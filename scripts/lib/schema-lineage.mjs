@@ -180,8 +180,8 @@ export const KEY_OWNERS = {
     ]
   },
   "source_order_no": {
-    "table": "ord_order",
-    "col": "order_no"
+    "table": "ord_pay_group",
+    "col": "pay_group_no"
   },
   "recharge_no": {
     "table": "sv_recharge",
@@ -405,7 +405,7 @@ export const KEY_OWNERS = {
     "table": "mkt_quote"
   },
   "group_no": {
-    "table": "mkt_group_buy"
+    "table": "pmt_group"
   },
   "period_no": {
     "table": "pmt_period"
@@ -436,6 +436,10 @@ export const KEY_OWNERS = {
     "col": "ledger_no"
   },
   "inviter_no": {
+    "table": "usr_account",
+    "col": "user_no"
+  },
+  "inviter_user_no": {
     "table": "usr_account",
     "col": "user_no"
   },
@@ -508,7 +512,7 @@ export const NAME_COLLISIONS = {
   "source_shipment_no": "lgs_waybill 与 lgs_channel_subscription 保存同一个上游发货身份的快照；更新订阅必须同时匹配 source_shipment_version，不能把历史订阅行当作当前运单主记录。",
   "parent_no": "cmt_community.parent_no是社区层级，prd_category.parent_no是商品类目层级；各自树内引用，不能按全局名字连线。",
   "provider_no": "通道回执需结合通道、资金方向与原请求。",
-  "scope_no": "角色授权范围与积分开关统计范围，须按各自范围类型解释；mkt_counter_campaign_fence 按 tenant_no+scope_kind 判别：ENTITY 对应经营主体 mch_entity.entity_no，PLATFORM 为固定 PLATFORM 哨兵，无无条件 FK。；统一扩展：角色授权范围与积分开关统计范围，须按各自范围类型解释。",
+  "scope_no": "角色授权范围与积分开关统计范围，须按各自范围类型解释；mkt_counter_campaign_fence 按 tenant_no+scope_kind 判别：ENTITY 对应经营主体 mch_entity.entity_no，PLATFORM 为固定 PLATFORM 哨兵，无无条件 FK。；统一扩展：角色授权范围与积分开关统计范围，须按各自范围类型解释。；mbr_member 的 scope_no 与 mbr_scope_member 同义，按本行 scope_type 解释：ENTITY 行为空，BRAND 行是品牌号，STORE 行是门店号（TDD-会员模型合并-范围会员并入）。",
   "revision_no": "商品版本与积分账单版本，各自独立。 零售选品版本只在entity/store/selection内有效；渠道交接证据revision_no属于履约动作修订，不是商品、选品或账单版本。",
   "holder_no": "积分持有人多态编号，必须结合 holder_type。",
   "position_no": "积分持仓与业务岗位分配的编号分别属于各自表，必须结合所属业务。；统一扩展：不同种类积分持仓的多态编号，必须结合持仓类型。",
@@ -519,7 +523,7 @@ export const NAME_COLLISIONS = {
   "current_version_no": "pmt_activity指活动版本，ent_template指权益模板版本，须按所属表限定。",
   "biz_no": "通道消息、储值凭证和权益异常各自按biz_type解释的多态业务号。 外部记账保留来源业务值、通知按biz_type保存业务引用，两者均不构成通用业务主表。",
   "account_no": "mch_payout_account为银行出款账户；sv_account为储值账户。",
-  "version_no": "活动版本和权益模板版本各自发号；活动子表指pmt_activity_version，ent_template每行一版、自持权益版本。",
+  "version_no": "活动版本和权益模板版本各自发号；活动子表指pmt_activity_version，ent_template每行一版、自持权益版本；mbr_segment是人群规则在本人群内的版本序号（从1起），须与segment_no一起定位。",
   "resource_no": "共用人员或物理资源在mch_resource；幂等结果与对账差异按各自资源类型解释，不可仅按同名字段关联。；统一扩展：幂等结果和对账差异按对应资源类型解释，不是同一实体。 实际资源段/桶引用tenant/entity内的mch_resource；品牌受众和费用快照保存营销资源与版本，须按其资源类型解释，不能连到人员或物理资源。",
   "actor_no": "审计操作人可为商家账号、运营或系统，必须结合actor_type解释。mch_pay_service_application按actor_realm区分OPERATOR/MERCHANT，不是任何账号族的通用外键。 零售选品、外部记账、品牌受众及营销命令保存原授权上下文中的操作人审计值，不因同名字段就归入统一账号族。 POS 员工 PIN 和恢复挑战按 subject_kind 及 tenant/entity/store 解释 actor_no。",
   "decision_no": "Core订单源决定与旧券迁移永久源决定分别发号。 渠道售后ord_channel_after_sale是另一决定族，仅同族明细按tenant/entity/store/admission限定引用。",
@@ -556,7 +560,7 @@ export const NAME_COLLISIONS = {
   "source_operation_no": "原始结算操作别名须核对完整作用域；仅服务数量单元登记带 caller/entity/store 的精确引用。",
   "declaration_no": "收款声明与声明动作属于原收款族；执行尝试仅以 tenant/entity/store 绑定原声明，不建立跨族全局别名。",
   "owner_no": "通知渠道的owner_no按owner_type解释；资源归属头在mch_booking_owner，不能按同名字段跨域关联。 实际占用mch_resource_occupation引用tenant/entity/store内的资源归属头，不能连接通知渠道。",
-  "source_order_no": "来源协议决定根：ent_usage 的 SERVICE_USE 指向服务单，ORDER_USE/STORE_USE 指向 ord_sub_order.sub_order_no；不能无条件连接 ord_order。仅 ent_legacy_coupon_operation 引用 tenant 内 ord_order.order_no。",
+  "source_order_no": "来源协议决定根：ent_usage 的 SERVICE_USE 指向服务单，ORDER_USE/STORE_USE 指向 ord_store_order.store_order_no；不能无条件连接 ord_pay_group。仅 ent_legacy_coupon_operation（旧表，正式的会员营销库没有）引用 tenant 内 ord_pay_group.pay_group_no。",
   "tier_no": "档位仅在 (tenant_no,version_no) 内唯一；pmt_activity_reservation 须同时匹配 tenant_no 与 version_no 才能引用 pmt_recharge_tier。；sv_recharge、sv_lot、sv_release_tier 保存各自活动/版本/发布上下文中的档位，不能只按tier_no连接全局根。",
   "catalog_no": "目录仅在主体内唯一；prd_store_catalog_version 须同时匹配 tenant_no 与 entity_no 才能引用 prd_store_catalog。",
   "actor_account_no": "支付 ord_checkout_payment_request 与 stl_payment_operation 保存解析后的 mch_account.mch_account_no（包括 USR 路径）；mch_staff_log 历史保存 login userNo，禁止全局连商家账号。",
@@ -571,7 +575,7 @@ export const NAME_COLLISIONS = {
   "rule_version_no": "V652 品牌费用规则版本由 pmt_brand_cost_rule 持有；快照须同时匹配 tenant/management/brand/issuer_entity，不能跨品牌套用规则。",
   "expense_entity_no": "V652 品牌费用账单及事实的费用承担主体引用 tenant 内 mch_entity.entity_no；不是发行主体的别名。",
   "buyer_no": "结算、人工服务及行业订单来源的 USER 买家引用 tenant 内 usr_account.user_no；mch_plan_purchase 按 buyer_kind 解释，不能无条件连用户账号。",
-  "guest_no": "访客根由mbr_guest_registration持有；已审计订单/结算/手工服务来源仅按tenant/entity/store引用本店登记，访客号本身不能授予认领权。",
+  "guest_no": "访客根由行业库ind_guest_registration持有（旧表mbr_guest_registration待删）；已审计订单/结算/手工服务来源仅按tenant/entity/store引用本店登记，访客号本身不能授予认领权。",
   "confirmation_operation_no": "库存原锁与执行retention保存确认操作协议标识；一个操作可覆盖多条原锁，原始行及确认hash仍须核验，不存在可按单列连接的确认操作主表。",
   "owner_user_no": "mch_entity是历史创建者审计值，不能替代mch_account真实成员授权；门店认领保存原所有人作用域。mch_operating_entity明确保存tenant内真实USR所有人，仅该来源登记usr_account引用。",
   "preparation_no": "积分退款准备行与渠道导入准备属于独立流程；渠道导入只按tenant/entity/store/admission引用ord_channel_preparation，不能连接积分退款行。",
@@ -627,6 +631,7 @@ export const COLLISION_MEMBERS = {
     "ord_points_earn_rule",
     "ord_points_earn_rule_revision",
     "mbr_scope_member",
+    "mbr_member",
     "sv_issuer",
     "pmt_sv_release_link",
     "pmt_sv_approval",
@@ -946,6 +951,7 @@ export const COLLISION_MEMBERS = {
     "sv_recharge_plan_version",
     "pmt_reservation",
     "mbr_level_rule",
+    "mbr_segment",
     "pmt_coupon_version"
   ],
   "resource_no": [
@@ -1533,8 +1539,8 @@ export const TABLE_KEY_OWNERS = {
   },
   "ent_legacy_coupon_operation": {
     "source_order_no": {
-      "table": "ord_order",
-      "col": "order_no",
+      "table": "ord_pay_group",
+      "col": "pay_group_no",
       "scope": [
         {
           "from": "tenant_no",

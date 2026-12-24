@@ -21,6 +21,7 @@ public class PlatformJdbcConfiguration {
     public static final String PLATFORM_JDBC_TEMPLATE = "platformJdbcTemplate";
     public static final String TRADE_JDBC_TEMPLATE = "tradeJdbcTemplate";
     public static final String COMMON_JDBC_TEMPLATE = "commonJdbcTemplate";
+    public static final String LOGISTICS_JDBC_TEMPLATE = "logisticsJdbcTemplate";
 
     @Bean
     @Primary
@@ -40,6 +41,11 @@ public class PlatformJdbcConfiguration {
 
     @Bean(COMMON_JDBC_TEMPLATE)
     JdbcTemplate commonJdbcTemplate(@Qualifier(ModuleDataSources.COMMON_DATA_SOURCE) DataSource dataSource) {
+        return new JdbcTemplate(dataSource);
+    }
+
+    @Bean(LOGISTICS_JDBC_TEMPLATE)
+    JdbcTemplate logisticsJdbcTemplate(@Qualifier(ModuleDataSources.LOGISTICS_DATA_SOURCE) DataSource dataSource) {
         return new JdbcTemplate(dataSource);
     }
 }

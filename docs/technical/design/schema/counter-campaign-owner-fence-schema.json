@@ -58,6 +58,9 @@
     "kind": "PLATFORM",
     "no": "PLATFORM"
   },
+  "retired": [
+    "pmt_enrollment_goods"
+  ],
   "inputs": [
     {
       "table": "mkt_campaign",

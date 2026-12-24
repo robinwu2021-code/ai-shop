@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort.Store;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -21,13 +19,9 @@ import java.util.Map;
 public final class BrandCouponModels {
     private BrandCouponModels() { }
 
-    @JsonIgnoreProperties("ruleLabel")
+    /** 币种不由端上传：保存时按出资主体的市场填进 {@link CouponTerms} */
     public record SaveCoupon(@NotBlank @Size(max = 100) String name,
-                             @NotBlank @Pattern(regexp = "cashCoupon") String type,
-                             @NotBlank @Pattern(regexp = "draft") String status,
                              @NotEmpty List<@NotBlank @Size(max = 64) String> storeIds,
-                             @NotBlank @Pattern(regexp = "CNY") String currency,
-                             @NotNull @Min(2) @Max(2) Integer currencyScale,
                              @NotNull @Positive Long faceValueMinor,
                              @NotNull @PositiveOrZero Long thresholdMinor,
                              @NotNull @Positive Integer validDays,
@@ -47,8 +41,16 @@ public final class BrandCouponModels {
                               @NotBlank @Pattern(regexp = "ALL") String audience,
                               @JsonAlias("previewToken") @NotBlank String audienceSnapshotNo) { }
 
+    /** 随源记录落库的券条款。以前存的行带固定的类型和状态、币种是 CNY，照样读得出来，币种保持原样 */
+    @JsonIgnoreProperties({"type", "status"})
+    public record CouponTerms(String name, List<String> storeIds, String currency, Integer currencyScale,
+                              Long faceValueMinor, Long thresholdMinor, Integer validDays, Long limit,
+                              Integer perPerson) {
+        public CouponTerms { storeIds = List.copyOf(storeIds); }
+    }
+
     /** Native definition and store ownership evidence are immutable even before publication is accepted. */
-    public record SourceSnapshot(SaveCoupon coupon, EntitlementDefinition definition, List<Store> stores) {
+    public record SourceSnapshot(CouponTerms coupon, EntitlementDefinition definition, List<Store> stores) {
         public SourceSnapshot { stores = List.copyOf(stores); }
     }
 

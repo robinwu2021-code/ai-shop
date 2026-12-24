@@ -32,6 +32,25 @@ class BeautyArchitectureTest {
     private static final Set<String> FORBIDDEN_IMPLEMENTATIONS = Set.of(
             "shop-core", "shop-app", "shop-gateway", "shop-merchant", "shop-inventory", "shop-report",
             "pay-domain", "pay-channel", "pay-svc", "food-api", "food-core", "food-web");
+    /** 美业准用的零售端口（TDD-美业与零售隔离 §1.1）；增减先改那张表。 */
+    private static final Set<String> RETAIL_PORTS = Set.of(
+            "trade.IndustryStoreOrderPort", "trade.StoreOrderCollectionPort",
+            // 查各行实付与已退；批准了的服务售后从这里退（TDD-美业售后与按量退），其余退款仍由收款人在零售做
+            "trade.IndustryOrderRefundPort",
+            // 上面那次退款里刷卡的各笔的申请号，只读（TDD-美业核心流程补齐-第三批）
+            "trade.IndustryTerminalRefundPort",
+            "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
+            "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
+            // 通知与单据上的商品名称，只读（TDD-美业通知提醒与单据打印）
+            "product.GoodsCatalogQueryPort",
+            // 随单买的商品的门店价（TDD-美业随单买商品）
+            "product.StoreGoodsQuotePort",
+            // 试算、按试算单建单、记履约（TDD-美业接零售试算与记履约）；后三个是来源端口的值类型
+            "trade.PricingCheckoutPort", "trade.IndustryOrderPort", "trade.IndustryFulfillmentPort",
+            "trade.PricingSourceFactsPort", "trade.PricingSourceRef", "trade.PricingSourceFacts",
+            "trade.IndustrySourceDeclaration",
+            // 预留给耗料，现在还没有调用方
+            "inventory.InventoryReservationPort");
 
     @Test
     void reactorContainsFiveModulesAndUsesPlatformParent() throws Exception {
@@ -140,6 +159,45 @@ class BeautyArchitectureTest {
         assertTrue(hits.isEmpty(), "beauty must not use the trade handle:\n" + String.join("\n", hits));
     }
 
+    /**
+     * 商品、订单、收款、履约、库存都是零售的，美业只经白名单里的端口用（TDD-美业与零售隔离 §0、§1.1）。
+     * 独立部署的远程协议 {@code XxxInternalApi} 跟着它的 {@code XxxPort} 走。
+     */
+    @Test
+    void productionCodeUsesOnlyWhitelistedRetailPorts() throws Exception {
+        List<String> hits = new ArrayList<>();
+        for (String name : MODULES) {
+            Path main = reactorRoot().resolve(name).resolve("src/main/java");
+            if (!Files.isDirectory(main)) continue;
+            try (var files = Files.walk(main)) {
+                for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                    var lines = Files.readAllLines(file);
+                    for (int i = 0; i < lines.size(); i++)
+                        for (String type : retailTypesOutsideWhitelist(lines.get(i)))
+                            hits.add(reactorRoot().relativize(file) + ":" + (i + 1) + "  " + type);
+                }
+            }
+        }
+        assertTrue(hits.isEmpty(), "beauty may only use the whitelisted retail ports:\n" + String.join("\n", hits));
+    }
+
+    @Test
+    void negativeFixtureRejectsRetailTypesOutsideWhitelist() {
+        assertEquals(List.of("trade.CheckoutPort"),
+                retailTypesOutsideWhitelist("import ai.neargo.shop.spi.trade.CheckoutPort.CheckoutQuote;"));
+        assertEquals(List.of("trade.*"), retailTypesOutsideWhitelist("import ai.neargo.shop.spi.trade.*;"));
+        assertEquals(List.of("trade.CheckoutInternalApi"),
+                retailTypesOutsideWhitelist("import ai.neargo.shop.spi.trade.CheckoutInternalApi;"));
+        assertEquals(List.of(),
+                retailTypesOutsideWhitelist("import ai.neargo.shop.spi.product.ServiceDefinitionInternalApi;"));
+    }
+
+    private static List<String> retailTypesOutsideWhitelist(String line) {
+        return Pattern.compile("ai\\.neargo\\.shop\\.spi\\.((?:trade|product|inventory)\\.(?:\\w+|\\*))").matcher(line)
+                .results().map(m -> m.group(1))
+                .filter(type -> !RETAIL_PORTS.contains(type.replaceFirst("InternalApi$", "Port"))).toList();
+    }
+
     /** 租户号只写在 {@code BeautyTenant} 一处（TDD-美业预约收口行业库 §2.11）。 */
     @Test
     void tenantLiteralLivesOnlyInBeautyTenant() throws Exception {
@@ -159,6 +217,46 @@ class BeautyArchitectureTest {
             }
         }
         assertTrue(hits.isEmpty(), "use BeautyTenant.NO instead of the literal tenant:\n" + String.join("\n", hits));
+    }
+
+    /** 美业自有表与占用表的状态、阶段取值只写在实体常量上，代码与注解 SQL 都引用常量（用户 2026-11-27 定）。 */
+    @Test
+    void statusLiteralsLiveOnlyOnEntityConstants() throws Exception {
+        List<String> hits = new ArrayList<>();
+        Path main = reactorRoot().resolve("beauty-core/src/main/java");
+        try (var files = Files.walk(main)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")
+                    && !f.getParent().getFileName().toString().equals("entity")).toList()) {
+                String source = Files.readString(file);
+                for (var hit : statusLiterals(source))
+                    hits.add(reactorRoot().relativize(file) + ":" + source.substring(0, hit.start()).lines().count()
+                            + "  " + hit.group().strip());
+            }
+        }
+        assertTrue(hits.isEmpty(), "use the constant on the owning entity:\n" + String.join("\n", hits));
+    }
+
+    @Test
+    void negativeFixtureRejectsStatusLiterals() {
+        for (String bad : List.of("AND w.status='OPEN'", "s.status NOT IN ('DONE','SKIPPED')", "#{targetStatus}='VOIDED'",
+                "phase = 'RECEIVED'", "root.setStatus(\"OPEN\")", "op.setPhase(\"SUCCEEDED\")",
+                "\"CONFIRMED\".equals(root.getStatus())", "\"HELD\".equals(unit.bookingStatus())",
+                "root.setStatus(late ? \"NO_SHOW\" : \"CANCELLED\")", ".eq(BtyStorePolicy::getStatus, \"ACTIVE\")"))
+            assertFalse(statusLiterals(bad).isEmpty(), bad);
+        for (String good : List.of("s.action='OPEN'", "\"CANCEL\".equals(action)", "root.setStatus(BtyWorkOrder.OPEN)",
+                "w.status IN (${@x.BtyWorkOrder@WORKING_SQL})", "\"ACTIVE\".equals(store.status())"))
+            assertTrue(statusLiterals(good).isEmpty(), good);
+    }
+
+    /** 门店、商品、人员的状态是平台事实（{@code store.status()} 等），不归这条管。 */
+    private static List<java.util.regex.MatchResult> statusLiterals(String source) {
+        String word = "[\"'][A-Z][A-Z_]+[\"']";
+        Pattern literal = Pattern.compile(
+                "(?:\\b(?:status|phase|trade_state)|#\\{(?:target|expected)?(?:Status|status)\\})\\s*(?:=|<>|(?:NOT\\s+)?IN\\s*\\()\\s*" + word
+                + "|\\.set(?:Status|Phase|TradeState)\\((?!\\w+\\.[A-Z_]+\\))[^;]*?(?:\\(|\\?|:)?\\s*(?<!equals\\()" + word + "(?!\\.equals)[^;]*;?"
+                + "|" + word + "\\s*\\.equals\\(\\w+\\.(?:get(?:Status|Phase|TradeState)|bookingStatus)\\("
+                + "|::get(?:Status|Phase|TradeState),\\s*" + word);
+        return literal.matcher(source).results().toList();
     }
 
     @Test

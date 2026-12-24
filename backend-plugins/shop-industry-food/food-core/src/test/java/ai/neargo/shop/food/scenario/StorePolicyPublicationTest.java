@@ -12,15 +12,18 @@ import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.OutboxHandler;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
+import ai.neargo.shop.food.dto.StoreTradingOptionsVO;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.OperationVO;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.StoreOperationServiceImpl;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import java.time.Clock;
 import java.time.Instant;
@@ -65,14 +68,8 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
         return f;
     }
     static void createPolicyTables(Fixture f) {
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
         IndustrySchema.create(f.sql().getDataSource(), "ind_store_policy");
-        f.sql().execute("CREATE TABLE fnb_action_log (" + common
-                + "action_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),object_type VARCHAR(32),object_no VARCHAR(32),"
-                + "action VARCHAR(32),operator_no VARCHAR(32),request_no VARCHAR(64),reason VARCHAR(255),"
-                + "before_ref VARCHAR(64),after_ref VARCHAR(64))");
+        ReceiptTable.create(f.sql());
     }
     @Test void seatingOptionsAreTheOnlyCapabilitiesAStoreMaySetItself() {
         runner().withUserConfiguration(Publication.class).run(c -> {
@@ -85,11 +82,89 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 预约前留桌多久由商家自己设；不认识这一项的端存设定时不冲掉，写错的不收 */
+    @Test void storesSetHowLongBeforeAReservationTheTableIsHeld() {
+        runner().withUserConfiguration(Publication.class).run(c -> {
+            fixture(c);
+            var service = c.getBean(StoreOperationService.class);
+            var latest = new GetPolicyQuery(null);
+            service.createPolicy("E", "A", "actor", seating(List.of(), 0), "a");
+            assertThat(hold(service)).isEqualTo(120);
+            service.createPolicy("E", "A", "actor", seating(List.of("RESERVATION_HOLD_MINUTES:45"), 1), "b");
+            assertThat(hold(service)).isEqualTo(45);
+            service.createPolicy("E", "A", "actor", seating(List.of(StoreSeatingOptions.GUEST_AUTO_JOIN), 2), "c");
+            assertThat(service.getPolicy("E", "A", latest).capabilities()).containsExactlyInAnyOrder(
+                    StoreSeatingOptions.GUEST_AUTO_JOIN, "RESERVATION_HOLD_MINUTES:45");
+            service.saveTradingOptions("E", "A", "ops", trading(true, 90, false, 3), "ops");
+            assertThat(hold(service)).as("平台改它的开关不影响").isEqualTo(45);
+            service.createPolicy("E", "A", "actor", seating(List.of("RESERVATION_HOLD_MINUTES:0"), 4), "d");
+            assertThat(hold(service)).isZero();
+            for (var wrong : List.of(List.of("RESERVATION_HOLD_MINUTES:1441"), List.of("RESERVATION_HOLD_MINUTES:"),
+                    List.of("RESERVATION_HOLD_MINUTES:-1"),
+                    List.of("RESERVATION_HOLD_MINUTES:30", "RESERVATION_HOLD_MINUTES:60")))
+                assertCode(() -> service.createPolicy("E", "A", "actor", seating(wrong, 5), "e"), ErrorCode.BAD_REQUEST);
+            assertThat(hold(service)).isZero();
+        });
+    }
+
+    private static int hold(StoreOperationService service) {
+        return StoreSeatingOptions.reservationHoldMinutes(
+                service.getPolicy("E", "A", new GetPolicyQuery(null)).capabilities());
+    }
+
+    private static SaveTradingOptionsReq trading(boolean prepay, int minutes, boolean defer, long version) {
+        return new SaveTradingOptionsReq(prepay, minutes, defer, version);
+    }
+    private static CreatePolicyReq seating(List<String> capabilities, long version) {
+        return new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY", capabilities, null, version);
+    }
+    @Test void platformSwitchesOneStoreAndTheMerchantCanNeitherDropNorOpenThem() {
+        runner().withUserConfiguration(Publication.class).run(c -> {
+            var f = fixture(c);
+            var service = c.getBean(StoreOperationService.class);
+            var latest = new GetPolicyQuery(null);
+            assertCode(() -> service.saveTradingOptions("E", "A", "ops", trading(true, 120, false, 0), "early"),
+                    ErrorCode.NOT_FOUND);
+            service.createPolicy("E", "A", "actor", seating(List.of(StoreSeatingOptions.GUEST_AUTO_JOIN), 0), "a");
+            service.createPolicy("E", "B", "actor", seating(List.of(), 0), "b");
+
+            var opened = service.saveTradingOptions("E", "A", "ops", trading(true, 120, false, 1), "open");
+            assertThat(opened.version()).isEqualTo(2);
+            assertThat(service.saveTradingOptions("E", "A", "ops", trading(true, 120, false, 1), "open"))
+                    .isEqualTo(opened);
+            assertThat(StoreTradingOptionsVO.of("E", "A", service.getPolicy("E", "A", latest)))
+                    .isEqualTo(new StoreTradingOptionsVO("E", "A", "PREPAY", true, 120, false, 2));
+            assertThat(service.getPolicy("E", "B", latest).capabilities()).isEmpty();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='TRADING_OPTIONS' "
+                    + "AND operator_no='ops'", Integer.class)).isOne();
+
+            // 商家改自己的设定：不带也不会清掉；带回已打开的可以；自己打开不行
+            service.createPolicy("E", "A", "actor", seating(List.of(StoreSeatingOptions.GUEST_OPEN_CHECK), 2), "c");
+            assertThat(service.getPolicy("E", "A", latest).capabilities()).containsExactlyInAnyOrder(
+                    StoreSeatingOptions.GUEST_OPEN_CHECK, "PREPAY_DINE_IN", "PREPAY_DINING_MINUTES:120");
+            service.createPolicy("E", "A", "actor",
+                    seating(List.of("PREPAY_DINE_IN", "PREPAY_DINING_MINUTES:120"), 3), "d");
+            assertThat(service.getPolicy("E", "A", latest).capabilities())
+                    .containsExactlyInAnyOrder("PREPAY_DINE_IN", "PREPAY_DINING_MINUTES:120");
+            assertCode(() -> service.createPolicy("E", "A", "actor",
+                    seating(List.of("POSTPAY_DEFER_RETAIL_ORDER"), 4), "e"), ErrorCode.FORBIDDEN);
+            assertCode(() -> service.createPolicy("E", "B", "actor", seating(List.of("PREPAY_DINE_IN"), 1), "f"),
+                    ErrorCode.FORBIDDEN);
+
+            // 关掉；旧版本号冲突；时长超界拒绝
+            assertCode(() -> service.saveTradingOptions("E", "A", "ops", trading(false, 90, false, 2), "stale"),
+                    ErrorCode.CONFLICT);
+            assertCode(() -> service.saveTradingOptions("E", "A", "ops", trading(false, 1441, false, 4), "long"),
+                    ErrorCode.BAD_REQUEST);
+            service.saveTradingOptions("E", "A", "ops", trading(false, 90, false, 4), "close");
+            assertThat(service.getPolicy("E", "A", latest).capabilities()).isEmpty();
+        });
+    }
     private static CreatePolicyReq request(long version, Instant time) {
         return new CreatePolicyReq("Asia/Shanghai", 240, time, "POSTPAY", List.of(), null, version);
     }
     private void empty(Fixture f) {
-        for (String table : List.of("ind_store_policy", "fnb_action_log", "sys_idempotent", "sys_outbox")) {
+        for (String table : List.of("ind_store_policy", "fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
         }
     }
@@ -102,10 +177,10 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
             assertThat(first.status()).isEqualTo("SUCCEEDED");
             assertThat(first.version()).isEqualTo(1);
             assertThat(service.createPolicy("E", "A", "actor", request(0, FIRST), "key")).isEqualTo(first);
-            for (String table : List.of("ind_store_policy", "fnb_action_log", "sys_idempotent", "sys_outbox")) {
+            for (String table : List.of("ind_store_policy", "fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
-            assertThat(f.sql().queryForObject("SELECT operator_no FROM fnb_action_log", String.class))
+            assertThat(f.sql().queryForObject("SELECT operator_no FROM fnb_operation_receipt", String.class))
                     .isEqualTo("actor");
             assertThat(f.sql().queryForObject("SELECT policy_no FROM ind_store_policy", String.class))
                     .isEqualTo(first.resultRef());
@@ -178,7 +253,7 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
             assertCode(() -> service.createPolicy("E", "A", "actor",
                     new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY", List.of("CASHIER"), null, 0L), "key"),
                     ErrorCode.FORBIDDEN);
-            // 入桌的两项门店设定和别的能力混在一起也不放行
+            // 入桌的门店设定和别的能力混在一起也不放行
             assertCode(() -> service.createPolicy("E", "A", "actor",
                     new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY",
                             List.of(StoreSeatingOptions.GUEST_AUTO_JOIN, "CASHIER"), null, 0L), "key"),
@@ -248,7 +323,7 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
                 assertThat(results.stream().filter(OperationVO.class::isInstance).count()).isEqualTo(1);
                 assertThat(results).contains(ErrorCode.CONFLICT);
             }
-            for (String table : List.of("ind_store_policy", "fnb_action_log", "sys_idempotent", "sys_outbox")) {
+            for (String table : List.of("ind_store_policy", "fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
         });
@@ -289,13 +364,16 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
             factory.setSqlSessionTemplate(template);
             return factory;
         }
-        @Bean MapperFactoryBean<ActionLogMapper> actions(
+        @Bean MapperFactoryBean<OperationReceiptMapper> actions(
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
-            var factory = new MapperFactoryBean<>(ActionLogMapper.class);
+            var factory = new MapperFactoryBean<>(OperationReceiptMapper.class);
             factory.setSqlSessionTemplate(template);
             return factory;
         }
-        @Bean StoreOperationService publication(StorePolicyMapper policies, ActionLogMapper actions,
+        @Bean ConfigReceipts configReceipts(OperationReceiptMapper receipts, PlatformTransactionManager manager) {
+            return new ConfigReceipts(receipts, manager);
+        }
+        @Bean StoreOperationService publication(StorePolicyMapper policies, OperationReceiptMapper actions,
             ServiceCalendarMapper calendars,
                 RequestIdempotencyPort idem, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
                 ObjectMapper json, PlatformTransactionManager manager, Signals signals, DataSource source) {

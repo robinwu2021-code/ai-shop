@@ -30,9 +30,17 @@ public interface PersonnelOperatorFactsPort {
         }
     }
 
+    /** 只有 {@link #LINKED} 带人员；其余说明这个账号现在为什么不是本店的在岗人员，不带任何人员或门店信息。 */
     enum LinkState {
         LINKED,
-        UNLINKED
+        /** 账号没绑到人员。 */
+        UNLINKED,
+        /** 绑了人员，但在本店没有任职，或已离职。 */
+        NOT_IN_STORE,
+        /** 在本店有任职，人员已停用。 */
+        SUSPENDED,
+        /** 在本店有任职，还没生效或已过期。 */
+        NOT_EFFECTIVE
     }
 
     /**

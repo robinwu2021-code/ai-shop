@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.user.service.PersonService;
@@ -30,7 +32,7 @@ class MemberEnrollFlowTest {
     private PersonService personService;
 
     @Autowired
-    private ai.neargo.shop.marketing.attribution.AttributionService attributionService;
+    private AttributionService attributionService;
 
     /** 这些表都在会员营销库：走会员营销句柄（单库时它就是主库） */
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -70,6 +72,42 @@ class MemberEnrollFlowTest {
         assertThat(detail.member().level()).isEqualTo(MbrMember.LEVEL_NEW);
     }
 
+    @Test
+    @DisplayName("★★ 柜台录 09 开头的台湾号，本人用 +886 注册 → 同一个人，线索转正")
+    void taiwanMemberEnrolledAtCounterIsClaimedOnRegistration() {
+        String e = entity();
+        String tail = "91200" + (++seq);
+        var lead = memberService.enroll(e, "0" + tail, "Alice", java.util.List.of(), "ST-1", "OP");
+        assertThat(lead.getStatus()).isEqualTo(MbrMember.LEAD);
+
+        personService.bindOnLogin("U-TW-" + seq, "+886" + tail);
+
+        var claimed = memberService.enroll(e, "+886" + tail, null, java.util.List.of(), "ST-1", "OP");
+        assertThat(claimed.getMemberNo()).isEqualTo(lead.getMemberNo());
+        assertThat(claimed.getStatus()).isEqualTo(MbrMember.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("★ 按手机查会员：台湾号各种写法都查得到；查不到的号码不会留下人档")
+    void lookingUpAPhoneNeverCreatesAPerson() {
+        String e = entity();
+        String tail = "92200" + (++seq);
+        String no = memberService.enroll(e, "0" + tail, null, java.util.List.of(), "ST-1", "OP").getMemberNo();
+        for (String typed : java.util.List.of("0" + tail, "+886" + tail, "886" + tail)) {
+            assertThat(memberService.list(e, byPhone(typed)).records()).as(typed)
+                    .extracting(ai.neargo.shop.member.dto.MemberVOs.MemberVO::memberNo).containsExactly(no);
+        }
+
+        String stranger = "093300" + seq;
+        assertThat(memberService.list(e, byPhone(stranger)).records()).isEmpty();
+        assertThat(personService.findByPhone(stranger)).isEmpty();
+    }
+
+    private static ai.neargo.shop.member.dto.MemberVOs.MemberQuery byPhone(String phone) {
+        return new ai.neargo.shop.member.dto.MemberVOs.MemberQuery(null, null, null, null, phone, java.util.List.of(),
+                null, null, null, null, 1, 20, null, null, null);
+    }
+
     private static int seq = 5000;
 
     private String person() {
@@ -93,8 +131,8 @@ class MemberEnrollFlowTest {
         assertThat(m.getSource()).isEqualTo(MbrMember.SOURCE_ORDER);
         assertThat(m.getFirstStoreNo()).isEqualTo("ST-1");
         assertThat(m.getOrderCount()).isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(6800);
-        assertThat(m.getFirstOrderAt()).isEqualTo(now);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(6800);
+        assertThat(UtcTime.millis(m.getFirstOrderAt())).isEqualTo(now);
         assertThat(m.getLevel()).isEqualTo(MbrMember.LEVEL_NEW);
     }
 
@@ -117,7 +155,7 @@ class MemberEnrollFlowTest {
 
         // 先扫码：归因落到这家店（来源 STORE_CODE）
         attributionService.report(u,
-                new ai.neargo.shop.marketing.attribution.AttributionService.Clue(e, null, null));
+                new AttributionService.Clue(e, null, null));
 
         memberService.onOrderPaid("SUB-SCAN" + seq, u, p, e, "ST-1", 3300, now);
 
@@ -127,7 +165,22 @@ class MemberEnrollFlowTest {
                 .isEqualTo(MbrMember.SOURCE_SCAN);
         // 下单这件事没有丢：明细是事件流水，两件事各一行
         assertThat(m.getOrderCount()).isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(3300);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(3300);
+    }
+
+    @Test
+    @DisplayName("先扫 A 店再扫 B 店，在 A 店首次下单仍是 SCAN")
+    void scanningAnotherStoreLaterDoesNotHideTheFirstScan() {
+        String p = person();
+        String first = entity();
+        String later = first + "-B";
+        String u = "U-SCAN2-" + seq;
+        attributionService.report(u, new AttributionService.Clue(first, null, null));
+        attributionService.report(u, new AttributionService.Clue(later, null, null));
+
+        memberService.onOrderPaid("SUB-SCAN2" + seq, u, p, first, "ST-1", 3300, System.currentTimeMillis());
+
+        assertThat(memberService.find(first, p).orElseThrow().getSource()).isEqualTo(MbrMember.SOURCE_SCAN);
     }
 
     /** 没扫过码的人照旧记 ORDER —— 别把所有人都标成扫码来的。 */
@@ -158,7 +211,7 @@ class MemberEnrollFlowTest {
 
         MbrMember m = memberService.find(e, p).orElseThrow();
         assertThat(m.getOrderCount()).as("同一张子订单只算一次").isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(5000);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(5000);
     }
 
     @Test
@@ -184,7 +237,7 @@ class MemberEnrollFlowTest {
 
         MbrMember m = memberService.find(e, p).orElseThrow();
         assertThat(m.getOrderCount()).isEqualTo(2);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(7000);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(7000);
 
         var detail = memberService.detail(e, m.getMemberNo()).orElseThrow();
         assertThat(detail.stores()).hasSize(2);

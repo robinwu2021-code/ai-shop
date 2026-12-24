@@ -1,24 +1,21 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.food.dto.ConfigRevisionContentVO;
 import ai.neargo.shop.food.dto.ConfigRevisionVO;
 import ai.neargo.shop.food.dto.MenuSourceContracts;
-import ai.neargo.shop.food.dto.MenuVO;
 import ai.neargo.shop.food.dto.MenuWithdrawalSourceContracts;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbMenu;
-import ai.neargo.shop.food.entity.FnbMenuStore;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.MenuDrafts;
 import ai.neargo.shop.food.policy.MenuSourcePolicy;
 import ai.neargo.shop.food.service.MenuWithdrawalSourceService;
-
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.transaction.PlatformTransactionManager;
@@ -38,24 +35,21 @@ import java.util.Set;
  * disable audit.
  */
 public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSourceService {
-    private final MenuMapper menus;
-    private final MenuStoreMapper stores;
+    private final MenuDrafts menus;
     private final ConfigRevisionMapper revisions;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final ObjectMapper json;
     private final TransactionTemplate read;
     private final Clock clock;
 
     public MenuWithdrawalSourceServiceImpl(
-            MenuMapper menus,
-            MenuStoreMapper stores,
+            StoreMenuPort menus,
             ConfigRevisionMapper revisions,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             ObjectMapper json,
             PlatformTransactionManager manager,
             Clock clock) {
-        this.menus = menus;
-        this.stores = stores;
+        this.menus = new MenuDrafts(menus, json);
         this.revisions = revisions;
         this.actions = actions;
         this.json = json;
@@ -84,34 +78,22 @@ public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSour
         return read.execute(
                 tx -> {
                     var head =
-                            menus.selectOne(
-                                    Wrappers.<FnbMenu>lambdaQuery()
-                                            .eq(FnbMenu::getEntityNo, q.entityNo())
-                                            .eq(FnbMenu::getMenuNo, q.menuNo()));
+                            menus.find(q.entityNo(), q.storeNo(), q.menuNo(), false);
                     require(
                             head != null
-                                    && head.getVersion() != null
-                                    && head.getVersion() >= 0
                                     && Set.of("DRAFT", "PUBLISHED", "DISABLED")
-                                            .contains(head.getStatus()));
-                    require(
-                            stores.selectCount(
-                                            Wrappers.<FnbMenuStore>lambdaQuery()
-                                                    .eq(FnbMenuStore::getEntityNo, q.entityNo())
-                                                    .eq(FnbMenuStore::getMenuNo, q.menuNo())
-                                                    .eq(FnbMenuStore::getStoreNo, q.storeNo()))
-                                    == 1);
-                    var proof = "DISABLED".equals(head.getStatus()) ? capture(q) : null;
+                                            .contains(head.status()));
+                    var proof = "DISABLED".equals(head.status()) ? capture(q) : null;
                     var now = clock.instant();
                     return new MenuWithdrawalSourceContracts.Disposition(
                             q,
-                            head.getStatus(),
-                            head.getVersion(),
+                            head.status(),
+                            head.version(),
                             proof,
                             now,
                             now.plusSeconds(30),
                             PricingSnapshotHash.of(
-                                    Arrays.asList(q, head.getStatus(), head.getVersion(), now)));
+                                    Arrays.asList(q, head.status(), head.version(), now)));
                 });
     }
 
@@ -133,22 +115,10 @@ public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSour
         return read.execute(
                 tx -> {
                     var head =
-                            menus.selectOne(
-                                    Wrappers.<FnbMenu>lambdaQuery()
-                                            .eq(FnbMenu::getEntityNo, q.entityNo())
-                                            .eq(FnbMenu::getMenuNo, q.menuNo()));
+                            menus.find(q.entityNo(), q.storeNo(), q.menuNo(), false);
                     require(
                             head != null
-                                    && "DISABLED".equals(head.getStatus())
-                                    && head.getVersion() != null
-                                    && head.getVersion() >= 0);
-                    require(
-                            stores.selectCount(
-                                            Wrappers.<FnbMenuStore>lambdaQuery()
-                                                    .eq(FnbMenuStore::getEntityNo, q.entityNo())
-                                                    .eq(FnbMenuStore::getMenuNo, q.menuNo())
-                                                    .eq(FnbMenuStore::getStoreNo, q.storeNo()))
-                                    == 1);
+                                    && "DISABLED".equals(head.status()));
                     var publication = revisions.findRevision(q.entityNo(), q.previousRevision());
                     require(
                             publication != null
@@ -172,40 +142,30 @@ public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSour
                                             "EFFECTIVE"),
                                     publication.getDefinitionSnapshot());
                     MenuSourcePolicy.project(json, originalQuery, frozen);
-                    var view =
-                            new MenuVO(
-                                    head.getMenuNo(),
-                                    q.storeNo(),
-                                    head.getName(),
-                                    head.getMenuType(),
-                                    head.getTimezone(),
-                                    head.getPriority(),
-                                    head.getExclusiveGroup(),
-                                    head.getStatus(),
-                                    head.getVersion(),
-                                    head.getConfigVersion());
+                    var view = head.view();
                     String after = FoodCommandFingerprint.hash(json.writeValueAsString(view));
                     var found =
                             actions.selectList(
-                                    Wrappers.<FnbActionLog>lambdaQuery()
-                                            .eq(FnbActionLog::getEntityNo, q.entityNo())
-                                            .eq(FnbActionLog::getStoreNo, q.storeNo())
-                                            .eq(FnbActionLog::getObjectType, "MENU")
-                                            .eq(FnbActionLog::getObjectNo, q.menuNo())
-                                            .eq(FnbActionLog::getAction, "DISABLE_MENU")
-                                            .eq(FnbActionLog::getAfterRef, after)
-                                            .orderByDesc(FnbActionLog::getId)
-                                            .last("LIMIT 2"));
-                    require(found.size() == 1 && found.getFirst().getCreatedAt() != null);
+                                    Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                            .eq(FnbOperationReceipt::getEntityNo, q.entityNo())
+                                            .eq(FnbOperationReceipt::getStoreNo, q.storeNo())
+                                            .eq(FnbOperationReceipt::getObjectType, "MENU")
+                                            .eq(FnbOperationReceipt::getObjectNo, q.menuNo())
+                                            .eq(FnbOperationReceipt::getAction, "DISABLE_MENU")
+                                            .eq(FnbOperationReceipt::getResultHash, after)
+                                            .orderByDesc(FnbOperationReceipt::getId)
+                                            .last("LIMIT 1"));
+                    // 内容摘要含版本号，真正做成的停用只有一条；更早的同摘要记录是中断后没做成的那次
+                    require(!found.isEmpty() && found.getFirst().getCreatedAt() != null);
                     var action = found.getFirst();
                     var data =
                             new MenuWithdrawalSourceContracts.Data(
                                     q,
-                                    head.getVersion(),
+                                    head.version(),
                                     publication.getContentHash(),
-                                    action.getActionNo(),
+                                    action.getOperationNo(),
                                     after,
-                                    action.getCreatedAt().toInstant(ZoneOffset.UTC));
+                                    RowTimes.instant(action.getCreatedAt()));
                     var now = clock.instant();
                     require(!data.withdrawnAt().isAfter(now));
                     return new MenuWithdrawalSourceContracts.Proof(

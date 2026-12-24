@@ -4,8 +4,12 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -28,23 +32,36 @@ public class StoreSaleDetail {
     static final String PAYMENT_EXCEPTION = "PAYMENT_EXCEPTION";
     /** 异常收款整笔退回顾客（B5） */
     static final String EXCEPTION_RETURNED = "EXCEPTION_RETURNED";
-    private static final Set<String> EXCEPTIONAL = Set.of("EXCEPTION", "RETURNED");
+    /** 终端收款尝试的状态：异常收款已退回 */
+    static final String RETURNED = "RETURNED";
+    static final Set<String> EXCEPTIONAL = Set.of("EXCEPTION", RETURNED);
 
-    private static long millis(LocalDateTime at) {
-        return at.toInstant(ZoneOffset.UTC).toEpochMilli();
+    /** 服务端本地时间的列：建单、建行、终端收款尝试表 */
+    private static long local(LocalDateTime at) {
+        return at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+    }
+
+    /** 流水那一行的时刻：实收时间，旧行没有的用建行时间 */
+    private static long moment(LocalDateTime receivedAt, LocalDateTime createdAt) {
+        return receivedAt == null ? local(createdAt) : OrderPaymentTimes.instant(receivedAt).toEpochMilli();
+    }
+
+    /** 一笔收款的付款时间：终端回查的时间优先，见 {@link OfflinePaymentMapper.SalePayment} */
+    static long paidAt(LocalDateTime attemptPaidAt, LocalDateTime receivedAt, LocalDateTime createdAt) {
+        return attemptPaidAt != null ? local(attemptPaidAt) : moment(receivedAt, createdAt);
     }
 
     public List<MerchantOrderFullVO.Operation> operations(OrdSubOrder sub) {
         var result = new ArrayList<MerchantOrderFullVO.Operation>();
         if (sub.getCreatedAt() != null) {
-            result.add(new MerchantOrderFullVO.Operation(millis(sub.getCreatedAt()),
+            result.add(new MerchantOrderFullVO.Operation(local(sub.getCreatedAt()),
                     "CREATED", null, "WAIT_PAY", "建立訂單", null, null));
         }
         for (var line : journal.storeSaleEvents(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo())) {
-            boolean refund = "REFUND".equals(line.purpose()) || line.amountMinor() < 0;
+            boolean refund = Purpose.REFUND.equals(line.purpose()) || line.amountMinor() < 0;
             String event;
             String label;
-            if (refund && StoreOrderSettlementServiceImpl.RETURN_NOTE.equals(line.note())) {
+            if (refund && RefundKind.RETURN.equals(line.note())) {
                 event = EXCEPTION_RETURNED;
                 label = "退回異常收款";
             } else if (refund) {
@@ -57,16 +74,16 @@ public class StoreSaleDetail {
                 event = "PAYMENT_SUCCEEDED";
                 label = "收款成功";
             }
-            result.add(new MerchantOrderFullVO.Operation(millis(line.atTime()), event, null, null, label, null,
+            result.add(new MerchantOrderFullVO.Operation(moment(line.receivedAt(), line.createdAt()), event, null, null, label, null,
                     line.actor()));
         }
         // 核对不过、没挂进流水的异常收款：钱不在订单上，也要列出来（B5 退回后再列一笔退回）
         for (var x : journal.storeSaleExceptions(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(),
                 sub.getStoreOrderNo())) {
-            result.add(new MerchantOrderFullVO.Operation(millis(x.paidAt()), PAYMENT_EXCEPTION, null, null, "異常收款",
+            result.add(new MerchantOrderFullVO.Operation(local(x.paidAt()), PAYMENT_EXCEPTION, null, null, "異常收款",
                     null, null));
-            if ("RETURNED".equals(x.status()) && x.settledAt() != null) {
-                result.add(new MerchantOrderFullVO.Operation(millis(x.settledAt()), EXCEPTION_RETURNED, null, null,
+            if (RETURNED.equals(x.status()) && x.settledAt() != null) {
+                result.add(new MerchantOrderFullVO.Operation(local(x.settledAt()), EXCEPTION_RETURNED, null, null,
                         "退回異常收款", null, null));
             }
         }
@@ -74,16 +91,17 @@ public class StoreSaleDetail {
         return List.copyOf(result);
     }
 
-    /** 付款明细：每笔已入账的收款一行；线上的给渠道与实际付款方式，现金记 OFFLINE。异常收款不算（见 {@link #operations}） */
+    /** 付款明细：每笔已入账的收款一行；线上的给渠道与实际付款方式，线下的渠道记 OFFLINE、方式用对外的词。异常收款不算（见 {@link #operations}） */
     public List<MerchantOrderFullVO.Payment> payments(OrdSubOrder sub) {
         return journal.storeSalePayments(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo())
                 .stream().map(p -> {
                     boolean offline = p.payOrderNo() == null;
                     return new MerchantOrderFullVO.Payment(offline ? "OFFLINE" : "ONLINE",
                             offline ? ai.neargo.shop.common.PayChannels.OFFLINE : p.payChannel(), p.amountMinor(),
-                            millis(p.atTime()), p.channelTradeNo(), sub.getStoreOrderNo(), offline ? p.actor() : null,
-                            offline ? null : p.paymentMethod(), p.payEntry(), p.refundRoute());
-                }).toList();
+                            paidAt(p.attemptPaidAt(), p.receivedAt(), p.createdAt()), p.channelTradeNo(),
+                            sub.getStoreOrderNo(), offline ? p.actor() : null, null,
+                            offline ? OfflineReceiptCodes.shownMethod(p.paymentMethod()) : p.paymentMethod(), p.payEntry(), p.refundRoute());
+                }).sorted(Comparator.comparing(MerchantOrderFullVO.Payment::at)).toList();
     }
 
     public MerchantOrderFullVO.Invoice invoice(OrdSubOrder sub) {

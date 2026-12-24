@@ -18,6 +18,7 @@ import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -158,7 +159,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                     && locked.getEnrollmentExpiresAt() != null
                                     && locked.getEnrollmentExpiresAt().isAfter(now())
                                     && secrets.matches(r.enrollmentCode(), locked.getEnrollmentHash())
-                                    && "WINDOWS".equals(r.platform()),
+                                    && r.platform() != null
+                                    && r.platform().equals(locked.getPlatform()),
                             "print.agentUnauthorized");
                     int version = locked.getCredentialVersion() + 1;
                     String token = locked.getAgentNo() + "." + version + "." + secrets.random();
@@ -338,12 +340,34 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
         return new DeviceAttemptVO(v, at.getStatus(), rt != null && !v.cancelRequested(), v.cancelRequested());
     }
 
+    /** 代理一般只能报 NONE；安卓代理直接连打印机、能读到回话，印完确认过的可以报「设备已确认」。 */
+    private static boolean evidenceAllowed(PrnAgent agent, DeviceResultReq r) {
+        return r.evidenceLevel() == PrintEvidenceLevel.NONE
+                || "ANDROID".equals(agent.getPlatform())
+                        && r.status() == ObservedPrintStatus.CONFIRMED
+                        && r.evidenceLevel() == PrintEvidenceLevel.DEVICE_CONFIRMED;
+    }
+
+    /** 代理报 ACCEPTED 即整张票已交出（电脑：进了系统队列；安卓：送进打印机但没有回话），凭证级别由服务端定。 */
+    private static PrintEvidenceLevel evidence(DeviceResultReq r) {
+        return r.status() == ObservedPrintStatus.ACCEPTED ? PrintEvidenceLevel.QUEUE_ACCEPTED : r.evidenceLevel();
+    }
+
+    /** 当场处理，下一次领取就能拿到下一张；没处理成的回执还在，由 print-lifecycle 接着处理。 */
+    private void applyNow(PrintScope scope, String receiptNo) {
+        try {
+            receipts.applyNow(scope, receiptNo);
+        } catch (RuntimeException later) {
+            LoggerFactory.getLogger(getClass()).warn("回执 {} 没有当场处理，留给定时任务", receiptNo, later);
+        }
+    }
+
     public DeviceResultVO reportResult(String attemptNo, DeviceResultReq r, PrintAgentIdentity i) {
-        current(i, r.sessionEpoch());
+        var agent = current(i, r.sessionEpoch());
         require(r.eventNo() != null && r.eventNo().matches("[A-Za-z0-9_-]{1,64}"), "print.invalidEvent");
         try {
             var at = attempt(attemptNo, i);
-            require(r.evidenceLevel() == PrintEvidenceLevel.NONE, "print.agentEvidenceUnsupported");
+            require(evidenceAllowed(agent, r), "print.agentEvidenceUnsupported");
             json.verify(r.details());
             var ack =
                     receipts.ingest(
@@ -353,10 +377,11 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                     r.eventNo(),
                                     at.getAttemptNo(),
                                     r.status(),
-                                    r.evidenceLevel(),
+                                    evidence(r),
                                     r.sequence(),
                                     r.occurredAt(),
                                     r.details()));
+            if ("ACK".equals(ack.status())) applyNow(scope(i), ack.receiptNo());
             return new DeviceResultVO(r.eventNo(), ack.status());
         } catch (PrintFailure f) {
             return new DeviceResultVO(

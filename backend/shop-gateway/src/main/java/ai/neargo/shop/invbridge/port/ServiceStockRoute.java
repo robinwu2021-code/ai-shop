@@ -23,9 +23,11 @@ class ServiceStockRoute {
     static final String ACTOR = "SYSTEM:order";
 
     private final InventoryReservationClient client;
+    private final StoreLocations locations;
 
-    ServiceStockRoute(InventoryReservationClient client) {
+    ServiceStockRoute(InventoryReservationClient client, StoreLocations locations) {
         this.client = client;
+        this.locations = locations;
     }
 
     /**
@@ -34,9 +36,12 @@ class ServiceStockRoute {
      */
     void reserve(String merchant, String lockNo, List<SkuQty> items, long ttlSeconds, int lifecycleVersion) {
         List<InventoryReservationApi.Line> lines = items.stream().map(ServiceStockRoute::line).toList();
-        translate(() -> client.reserve(merchant, ACTOR, key("reserve", lockNo, merchant,
-                        String.valueOf(lifecycleVersion), lines.toString()),
-                new InventoryReservationApi.Reserve(lockNo, lines, ttlSeconds, lifecycleVersion)));
+        translate(() -> {
+            items.forEach(item -> locations.ensure(merchant, item.storeNo(), ACTOR));
+            return client.reserve(merchant, ACTOR, key("reserve", lockNo, merchant,
+                            String.valueOf(lifecycleVersion), lines.toString()),
+                    new InventoryReservationApi.Reserve(lockNo, lines, ttlSeconds, lifecycleVersion));
+        });
     }
 
     void cancel(String merchant, String lockNo) {
@@ -112,6 +117,7 @@ class ServiceStockRoute {
 
     void setOnHand(String merchant, String skuNo, String storeNo, int onHand, String reason) {
         translate(() -> {
+            locations.ensure(merchant, storeNo, ACTOR);
             client.setOnHand(merchant, ACTOR, new InventoryStockApi.OnHand(null, skuNo, null, storeNo, onHand,
                     reason == null ? "OTHER" : reason, "GOODS_PAGE"));
             return null;

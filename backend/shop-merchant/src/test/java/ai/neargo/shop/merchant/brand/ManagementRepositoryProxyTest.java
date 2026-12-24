@@ -19,6 +19,6 @@ class ManagementRepositoryProxyTest {
   f.jdbc.update("INSERT INTO mch_payment_merchant VALUES('MAIN','PM1','E1','','WECHAT','ACTIVE','[\"JSAPI\"]',0)");
   for(String p:new String[]{"entity.read","payment.merchant.read"})f.scopes.grant(f.owner,m,new GrantCommand("MCH:MA1","ENTITY","E1",p,null,null,false,null,false));
   f.scopes.grant(f.owner,m,new GrantCommand("MCH:MA1","PAYMENT_MERCHANT","PM1","payment.merchant.read",null,null,false,null,false));
-  assertThat(new PaymentMerchantScopeServiceImpl(proxied(f),f.scopes).candidates(f.owner,m,"E1","WECHAT","JSAPI",null)).extracting(x->x.get("payMerchantNo")).containsExactly("PM1");
+  assertThat(new PaymentMerchantScopeServiceImpl(proxied(f),f.scopes,f.collecting).candidates(f.owner,m,"E1","WECHAT","JSAPI",null)).extracting(x->x.get("payMerchantNo")).containsExactly("PM1");
  }
 }

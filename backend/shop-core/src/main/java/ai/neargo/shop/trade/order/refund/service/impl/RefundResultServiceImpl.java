@@ -3,20 +3,15 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
 import ai.neargo.shop.spi.settle.RefundDispatchResult;
-import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.aftersale.AfterSaleSlots;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleRefundCompletion;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
-import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
-import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
-import ai.neargo.shop.trade.order.machine.order.OrderContext;
-import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
@@ -32,8 +27,6 @@ import ai.neargo.shop.trade.order.refund.service.RefundExecutionStore;
 import ai.neargo.shop.trade.order.refund.service.RefundLedger;
 import ai.neargo.shop.trade.order.refund.service.RefundObligationService;
 import ai.neargo.shop.trade.order.refund.service.RefundResultService;
-import ai.neargo.shop.trade.order.statemachine.Actor;
-import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -54,19 +47,18 @@ public class RefundResultServiceImpl implements RefundResultService {
     private final RefundExecutionStore store;
     private final StatusCasMapper locks;
     private final AfterSaleMapper afterSales;
-    private final TradeStatusWriter statuses;
-    private final AfterSaleSlots slots;
+    private final AfterSaleRefundCompletion completion;
     private final RefundLedger ledger;
     private final RefundLedgerMapper ledgerRows;
     private final RefundExecutionMapper sources;
     private final ai.neargo.shop.trade.order.refund.service.RefundObligationService obligations;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
     private final OriginalRefundEvidenceService originalEvidence;
-    private final OutboxEventBus events;
 
     public RefundResultServiceImpl(RefundExecutionStore store, StatusCasMapper locks, AfterSaleMapper afterSales,
-            TradeStatusWriter statuses, AfterSaleSlots slots, RefundLedgerMapper ledger, ObjectMapper json,
-            OutboxEventBus events, RefundExecutionMapper sources,
+            AfterSaleRefundCompletion completion, RefundLedgerMapper ledger, ObjectMapper json, CashSteps cashSteps,
+            RefundExecutionMapper sources,
             RefundObligationService obligations, OriginalRefundEvidenceService originalEvidence) {
         this.obligations=obligations;
         this.originalEvidence = originalEvidence;
@@ -74,12 +66,11 @@ public class RefundResultServiceImpl implements RefundResultService {
         this.store = store;
         this.locks = locks;
         this.afterSales = afterSales;
-        this.statuses = statuses;
-        this.slots = slots;
+        this.completion = completion;
         this.ledgerRows = ledger;
         this.ledger = new RefundLedger(new MybatisRefundLedgerStore(ledger));
         this.json = json;
-        this.events = events;
+        this.cashSteps = cashSteps;
     }
 
     @Override
@@ -136,7 +127,7 @@ public class RefundResultServiceImpl implements RefundResultService {
         }
         var originalItems = sources.items(child.getStoreOrderNo());
         // This lane still accepts only the original full refund. Never infer that from a cash receipt.
-        BasicRefundPolicy.verify(child, originalItems, plan);
+        BasicRefundPolicy.verify(child, originalItems, plan, cashSteps.of(child.getCurrency()));
         if (!plan.originalPortions().isEmpty() || !plan.allocationReleaseTargets().isEmpty())
             originalEvidence.verify(child, originalItems, plan);
         if (!Objects.equals(current.getAmountMinor(), plan.totalMinor())) {
@@ -194,26 +185,14 @@ public class RefundResultServiceImpl implements RefundResultService {
 
     private void finish(OrdRefundExecution current,OrdSubOrder child,OrdAfterSale as,boolean fullyRefunded) {
         as.setRefundPaymentNo(current.getPaymentNo());
-        as.setRefundedAt(current.getSucceededAt());
         as.setSplitReversed(true);
-        statuses.afterSale(as, current.getAmountMinor()==0 ? AfterSaleEvent.BENEFITS_SETTLED : AfterSaleEvent.REFUND_SUCCEEDED,
-                Actor.SYSTEM, null, current.getAmountMinor()==0 ? "零现金退款权益已结清" : "原路退款已确认到账",
-                AfterSaleContext.builder().refundProof(new ai.neargo.shop.trade.order.machine.aftersale.RefundTerminalProof(
-                        true,current.getAmountMinor(),current.getAmountMinor()>0,true,false)).build());
-        if (afterSales.updateById(as) != 1) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
-        slots.releaseIfDone(as);
-        if (fullyRefunded) {
-            statuses.order(child, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
-                    "子单现金已全额退回", OrderContext.authorizedOnly().withFullyRefunded(true));
-        }
+        long cash = current.getAmountMinor();
+        completion.complete(as, child, new AfterSaleRefundCompletion.Refunded(cash, current.getSucceededAt(),
+                fullyRefunded, fullyRefunded, cash == 0 ? "零现金退款权益已结清" : "原路退款已确认到账", "子单现金已全额退回"));
         if (printFacts != null) printFacts.recordControl(child.getPayGroupNo(),child.getStoreOrderNo(),
                 "REFUND_CONFIRMED","REFUND:"+current.getExecutionNo(),java.time.Instant.ofEpochMilli(current.getSucceededAt()));
         if (receiptFacts != null && Integer.valueOf(2).equals(current.getClosureVersion())
                 && child.getStoreNo()!=null && !child.getStoreNo().isBlank())
             receiptFacts.recordRefund(as,child,current);
-        events.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
-                as.getUserNo(), current.getAmountMinor()));
     }
 }

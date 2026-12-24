@@ -14,7 +14,13 @@ import { api } from "@/lib/api";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
+import { Toolbar } from "@/components/ui/toolbar";
 import { ErrorState, Skeleton } from "@/components/ui/misc";
+import { notify } from "@/lib/notify";
 import { useCopy } from "@/lib/use-copy";
 import { COMMUNITIES_COPY } from "./copy";
 import { useCan } from "@/lib/use-can";
@@ -41,28 +47,14 @@ function MapStatus({ status, c }: { status: string; c: Copy }) {
 
 export function PlacesTab({ enabled }: { enabled: boolean }) {
   const c = useCopy(COMMUNITIES_COPY);
-  const qc = useQueryClient();
   // 沉淀（试算与真跑同一个端点）后端判 community:community:update；无此码不出这块
   const canEdit = useCan()("community:community:update");
-  const [regionCode, setRegionCode] = useState("");
-  /** 试算的结果。**做完试算才允许真跑** —— 见下面那颗按钮 */
-  const [preview, setPreview] = useState<string>("");
+  const [promoting, setPromoting] = useState(false);
 
   const q = useQuery({
     queryKey: ["geo-places"],
     queryFn: () => api.listGeoPlaces({ limit: 200 }),
     enabled,
-  });
-
-  const promote = useMutation({
-    mutationFn: (dryRun: boolean) =>
-      api.promoteGeoPlaces({ regionCode, minHits: 10, dryRun }),
-    onSuccess: (r) => {
-      setPreview(r.dryRun
-        ? c.geoPromotePreview.replace("{n}", String(r.received))
-        : c.geoPromoteDone.replace("{n}", String(r.created)));
-      if (!r.dryRun) void qc.invalidateQueries({ queryKey: ["geo-places"] });
-    },
   });
 
   const columns: Column<GeoPlace>[] = [
@@ -98,45 +90,10 @@ export function PlacesTab({ enabled }: { enabled: boolean }) {
         </div>
       </div>
 
-      {/*
-        沉淀：**两步，且默认那一步是安全的那个**。
-        一次动几百行，而它的错误要到买家那一端才看得见 —— 与 import-estates 同一条规矩。
-      */}
       {canEdit && (
-      <div className="rounded-card border border-border bg-card p-4 space-y-3">
-        <div className="txt-body font-medium">{c.geoPromoteTitle}</div>
-        <div className="txt-caption text-muted-foreground">{c.geoPromoteHint}</div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="txt-caption text-muted-foreground" htmlFor="geo-region">
-            {c.geoRegionCode}
-          </label>
-          <input
-            id="geo-region"
-            className="h-[var(--ctl-h)] rounded-control border border-border bg-background px-3 txt-body focus-ring"
-            value={regionCode}
-            placeholder="440309"
-            onChange={(e) => setRegionCode(e.target.value.trim())}
-          />
-          <Button
-            variant="outline"
-            disabled={!regionCode || promote.isPending}
-            onClick={() => promote.mutate(true)}
-          >
-            {c.geoDryRun}
-          </Button>
-          {/*
-            **试算过才让真跑**：没试算过的那一下是盲的，而它的错误不会当场报错 ——
-            建出一批坐标可疑的聚落，症状是那些小区的人永远搜不到货。
-          */}
-          <Button
-            disabled={!regionCode || !preview || promote.isPending}
-            onClick={() => promote.mutate(false)}
-          >
-            {c.geoPromoteRun}
-          </Button>
-        </div>
-        {preview && <div className="txt-caption">{preview}</div>}
-      </div>
+        <Toolbar>
+          <Button size="sm" className="ms-auto" onClick={() => setPromoting(true)}>{c.geoPromoteTitle}</Button>
+        </Toolbar>
       )}
 
       {/*
@@ -151,6 +108,42 @@ export function PlacesTab({ enabled }: { enabled: boolean }) {
         onRetry={() => void q.refetch()}
         empty={c.geoEmpty}
       />
+
+      {promoting && <PromoteDialog c={c} onClose={() => setPromoting(false)} />}
     </div>
+  );
+}
+
+/**
+ * 沉淀：**两步，且第一步是安全的那个** —— 先试算，看过数量才变成「确认沉淀」。
+ * 一次动几百行，而它的错误要到买家那一端才看得见：建出一批坐标可疑的聚落，
+ * 症状是那些小区的人永远搜不到货。改了区划码要重新试算，上一次的数对不上新的区。
+ */
+function PromoteDialog({ c, onClose }: { c: Copy; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [regionCode, setRegionCode] = useState("");
+  const [preview, setPreview] = useState<number | null>(null);
+  const promote = useMutation({
+    mutationFn: (dryRun: boolean) => api.promoteGeoPlaces({ regionCode, minHits: 10, dryRun }),
+    onSuccess: (r) => {
+      if (r.dryRun) { setPreview(r.received); return; }
+      void qc.invalidateQueries({ queryKey: ["geo-places"] });
+      notify.success(c.geoPromoteDone.replace("{n}", String(r.created)));
+      onClose();
+    },
+  });
+  const previewed = preview !== null;
+  return (
+    <FormDialog open title={c.geoPromoteTitle} onClose={onClose}
+      submitText={previewed ? c.geoPromoteRun : c.geoDryRun}
+      disabled={!regionCode} submitting={promote.isPending} onSubmit={() => promote.mutate(!previewed)}>
+      <p className="txt-caption text-muted-foreground">{c.geoPromoteHint}</p>
+      <div className="space-y-1">
+        <Label htmlFor="geo-region" required>{c.geoRegionCode}</Label>
+        <Input id="geo-region" className="w-full" value={regionCode} placeholder="440309" disabled={promote.isPending}
+          onChange={(e) => { setRegionCode(e.target.value.trim()); setPreview(null); }} />
+      </div>
+      {previewed && <Notice>{c.geoPromotePreview.replace("{n}", String(preview))}</Notice>}
+    </FormDialog>
   );
 }

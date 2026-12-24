@@ -21,10 +21,6 @@ import java.util.List;
 public final class MenuCompositionDefinitions {
     private MenuCompositionDefinitions() {}
 
-    public static MenuCompositionVO normalize(ReplaceMenuCompositionReq req) {
-        return normalizeForCurrency(req, "CNY");
-    }
-
     /** Live write context chooses currency before accepting caller price labels. */
     public static MenuCompositionVO normalizeForCurrency(ReplaceMenuCompositionReq req, String currency) {
         return normalizeForCurrency(commandDefinition(req), currency);
@@ -43,10 +39,6 @@ public final class MenuCompositionDefinitions {
                         && req.version() >= 0
                         && req.version() < Long.MAX_VALUE);
         return new MenuCompositionVO(req.categories());
-    }
-
-    public static MenuCompositionVO normalize(MenuCompositionVO definition) {
-        return normalizeForCurrency(definition, "CNY");
     }
 
     /** Structural parsing alone grants no authority to maintain or publish a foreign-currency menu. */

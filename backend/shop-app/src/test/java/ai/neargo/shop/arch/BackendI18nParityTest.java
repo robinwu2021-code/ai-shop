@@ -76,6 +76,16 @@ class BackendI18nParityTest {
         }
     }
 
+    /** 繁体只登记已经翻译的几条，其余回落简体，所以不要求键集一致；登记了的要对得上简体那条 */
+    @Test
+    @DisplayName("★ 繁体词条：不重复、不多出、占位符与简体一致")
+    void traditionalChineseEntriesMatchTheBase() throws IOException {
+        String path = "i18n/messages_zh_TW.properties";
+        assertThat(allKeysOf(path)).doesNotHaveDuplicates();
+        assertThat(keysOf(path)).isNotEmpty().isSubsetOf(keysOf(BASE));
+        assertThat(placeholdersOf(BASE)).containsAllEntriesOf(placeholdersOf(path));
+    }
+
     @Test
     @DisplayName("★ 词条不能是空值 —— 空串会渲染成一个什么都不说的提示框")
     void noEmptyValues() throws IOException {
@@ -139,6 +149,7 @@ class BackendI18nParityTest {
         var calls = Pattern.compile("Messages\\.get\\(\\s*\"([^\"]+)\"");
         // 发票厂商显示名称（TDD-发票B端接口补齐 AC4）是第二个字面量 Messages.get 生产者
         for (String root : List.of("../shop-core/src/main/java/ai/neargo/shop/message",
+                "../shop-core/src/main/java/ai/neargo/shop/promotion", "../shop-core/src/main/java/ai/neargo/shop/member",
                 "../invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice")) {
             try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of(root))) {
                 for (var source : sources.filter(p -> p.toString().endsWith(".java")).toList()) {
@@ -168,6 +179,16 @@ class BackendI18nParityTest {
         while (refundMatcher.find()) refundKeys.add(refundMatcher.group(1));
         assertThat(keysOf(BASE)).containsAll(refundKeys);
         referenced.addAll(refundKeys);
+
+        // 注销拦截原因：两个检查类里的每个原因码各有一条给商家看的话
+        Set<String> blockerKeys = new LinkedHashSet<>();
+        for (String source : List.of("MerchantDeregisterChecks", "MerchantPayUnsettledChecks")) {
+            var codes = Pattern.compile("public static final String [A-Z_]+ = \"([A-Z_]+)\"").matcher(java.nio.file.Files.readString(
+                    java.nio.file.Path.of("../shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/" + source + ".java")));
+            while (codes.find()) blockerKeys.add("deregister.blocker." + codes.group(1).toLowerCase(java.util.Locale.ROOT));
+        }
+        assertThat(keysOf(BASE)).containsAll(blockerKeys);
+        referenced.addAll(blockerKeys);
 
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {

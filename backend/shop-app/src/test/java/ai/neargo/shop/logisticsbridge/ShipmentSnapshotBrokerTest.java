@@ -69,8 +69,8 @@ class ShipmentSnapshotBrokerTest {
                 new BrokerSubscription("shipment-snapshot", Set.of("LGS_SHIPMENT_SNAPSHOT"), true, false,
                         BrokerSubscription.Lane.DURABLE));
         broker.publish(new BrokerMessage("EV-1", "SHIPMENT", "SH-1", "LGS_SHIPMENT_SNAPSHOT",
-                "{\"shipmentNo\":\"SH-1\",\"version\":0,\"waybillNo\":\"SF1\",\"status\":\"DELIVERED\","
+                "{\"subOrderNo\":\"SUB-1\",\"shipmentNo\":\"SH-1\",\"version\":0,\"waybillNo\":\"SF1\",\"status\":\"DELIVERED\","
                         + "\"signedAt\":2000,\"signedNodeAt\":2000,\"firstTraceAt\":1500,\"source\":\"KD100\"}"));
-        verify(converger).converge("SH-1", 0L, "SF1", "DELIVERED", 2000L, 2000L, 1500L, "KD100");
+        verify(converger).converge("SUB-1", "SH-1", 0L, "SF1", "DELIVERED", 2000L, 1500L, "KD100");
     }
 }

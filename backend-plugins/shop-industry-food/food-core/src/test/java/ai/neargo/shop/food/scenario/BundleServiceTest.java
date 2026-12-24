@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.BundlePort;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,10 +15,7 @@ import ai.neargo.shop.food.dto.BundleGroupInput;
 import ai.neargo.shop.food.dto.CreateBundleReq;
 import ai.neargo.shop.food.dto.ListBundlesQuery;
 import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.service.BundleService;
 import ai.neargo.shop.food.service.impl.BundleServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -45,20 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Real primary Mappers verify composition and atomicity without inventing product or price facts. */
 class BundleServiceTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
-        var f = new OptionGroupServiceTest().fixture(c);
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-        f.sql().execute("CREATE TABLE fnb_bundle (" + common + "sku_no VARCHAR(32) UNIQUE,"
-                + "config_version BIGINT,status VARCHAR(16),published_revision_no VARCHAR(32))");
-        f.sql().execute("CREATE TABLE fnb_bundle_group (" + common + "group_no VARCHAR(32) UNIQUE,"
-                + "bundle_sku_no VARCHAR(32),name VARCHAR(64),min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),"
-                + "base_sku_no VARCHAR(32),sort_no INT)");
-        f.sql().execute("CREATE TABLE fnb_bundle_choice (" + common + "choice_no VARCHAR(32) UNIQUE,"
-                + "group_no VARCHAR(32),sku_no VARCHAR(32),units_per_pick DECIMAL(12,3),"
-                + "min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),default_qty DECIMAL(18,6),"
-                + "price_mode VARCHAR(24),sort_no INT,UNIQUE(group_no,sku_no))");
-        return f;
+        return new OptionGroupServiceTest().fixture(c);
     }
     private void run(BiConsumer<AssertableApplicationContext,Fixture> test) {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,
@@ -79,8 +65,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
     @Test void foreignBundleValidatesRootBaseAndChoicesBeforeAtomicDefinitionWrite() {
         run((c, f) -> {
             var source = new CatalogCurrencyBusinessTest.Sources();
-            var service = new BundleServiceImpl(c.getBean(BundleMapper.class), c.getBean(BundleGroupMapper.class),
-                    c.getBean(BundleChoiceMapper.class), c.getBean(ActionLogMapper.class),
+            var service = new BundleServiceImpl(c.getBean(BundlePort.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                     source.currencies);
             service.createBundle("E", "A", "actor", new CreateBundleReq("MEAL"), "foreign-create");
@@ -90,7 +75,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
             source.corrupt = true;
             assertThatThrownBy(() -> service.replaceDefinition("E", "A", "MEAL", "actor", fixed(1), "corrupt"))
                     .isInstanceOf(BizException.class);
-            assertThat(f.sql().queryForObject("SELECT version FROM fnb_bundle", Long.class)).isEqualTo(1);
+            assertThat(f.sql().queryForObject("SELECT version FROM prd_spec_dim", Long.class)).isEqualTo(1);
         });
     }
 
@@ -113,7 +98,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
                             choice("C2", "G1", "DRINK", "ADD_SKU", "0", "1", "0")));
             s.replaceDefinition("E", "A", "MEAL", "actor", req, "selectable");
             assertThat(s.getBundle("E", "A", "MEAL").config().data().choices()).hasSize(2);
-            for (String t : List.of("sys_idempotent", "fnb_action_log")) {
+            for (String t : List.of("sys_idempotent", "fnb_operation_receipt")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + t, Integer.class)).as(t).isEqualTo(3);
             }
         });
@@ -153,7 +138,8 @@ class BundleServiceTest extends FoodWriteGuardFixture {
             var changedSku = new ReplaceBundleDefinitionReq(1L, List.of(group("G1", "0", "1", null)),
                     List.of(choice("C1", "G1", "DRINK", "INCLUDED", "0", "1", "0")));
             code(() -> s.replaceDefinition("E", "A", "MEAL", "actor", changedSku, "rebind"), ErrorCode.CONFLICT);
-            f.sql().update("UPDATE fnb_bundle SET status='ACTIVE',published_revision_no='REV' WHERE sku_no='MEAL'");
+            f.sql().update("UPDATE prd_spec_dim SET status='ACTIVE' WHERE dim_no='MEAL'");
+            ProductTables.rule(f.sql(), "MEAL", "publishedRevisionNo", "REV");
             s.replaceDefinition("E", "A", "MEAL", "actor",
                     new ReplaceBundleDefinitionReq(1L, List.of(), List.of()), "clear");
             var v = s.getBundle("E", "A", "MEAL").config();
@@ -205,7 +191,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
             var v=s.getBundle("E","A","MEAL").config();
             assertThat(v.version()).isEqualTo(1); assertThat(v.data().configVersion()).isEqualTo(1);
             assertThat(v.data().choices()).hasSize(1);
-            for (String t:List.of("sys_idempotent","fnb_action_log"))
+            for (String t:List.of("sys_idempotent","fnb_operation_receipt"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM "+t,Integer.class)).as(t).isEqualTo(2);
             assertThatThrownBy(() -> f.tx().execute(tx -> s.createBundle("E","A","actor",new CreateBundleReq("X"),"x")))
                     .isInstanceOf(IllegalStateException.class);
@@ -230,8 +216,30 @@ class BundleServiceTest extends FoodWriteGuardFixture {
                     assertThat(created && replaced).isFalse();
                 } catch (Exception failure) { throw new AssertionError("Concurrent command failed", failure); }
             } finally { c.getBean(State.class).start = null; }
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_bundle b JOIN fnb_bundle_choice c "
-                    + "ON b.entity_no=c.entity_no AND b.sku_no=c.sku_no", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_dim b JOIN prd_bundle_choice c "
+                    + "ON b.entity_no=c.entity_no AND b.dim_no=c.sku_no", Integer.class)).isZero();
+        });
+    }
+    @Test
+    @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE", matches="true")
+    void simultaneousEditsOfOneBundleKeepExactlyOneOnMySql() {
+        run((c,f) -> {
+            var s = c.getBean(BundleService.class);
+            s.createBundle("E", "A", "actor", new CreateBundleReq("MEAL"), "a");
+            c.getBean(State.class).start = new CyclicBarrier(2);
+            try (var executor = Executors.newFixedThreadPool(2)) {
+                var one = executor.submit(() -> attempted(() -> s.replaceDefinition("E", "A", "MEAL", "actor",
+                        fixed(0), "race-one")));
+                var other = executor.submit(() -> attempted(() -> s.replaceDefinition("E", "A", "MEAL", "actor",
+                        new ReplaceBundleDefinitionReq(0L, List.of(group("G1", "0", "1", null)),
+                                List.of(choice("C1", "G1", "DRINK", "INCLUDED", "0", "1", "0"))), "race-two")));
+                try {
+                    assertThat(one.get(15, TimeUnit.SECONDS)).isNotEqualTo(other.get(15, TimeUnit.SECONDS));
+                } catch (Exception failure) { throw new AssertionError("Concurrent command failed", failure); }
+            } finally { c.getBean(State.class).start = null; }
+            var saved = s.getBundle("E", "A", "MEAL").config();
+            assertThat(saved.version()).isEqualTo(1);
+            assertThat(saved.data().choices()).hasSize(1);
         });
     }
     private static boolean attempted(Runnable call) {
@@ -251,19 +259,8 @@ class BundleServiceTest extends FoodWriteGuardFixture {
     @Configuration(proxyBeanMethods=false)
     static class Bundles {
         @Bean State bundleState() { return new State(); }
-        @Bean MapperFactoryBean<BundleMapper> bundleHeads(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var b=new MapperFactoryBean<>(BundleMapper.class); b.setSqlSessionTemplate(t); return b;
-        }
-        @Bean MapperFactoryBean<BundleGroupMapper> bundleGroups(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var b=new MapperFactoryBean<>(BundleGroupMapper.class); b.setSqlSessionTemplate(t); return b;
-        }
-        @Bean MapperFactoryBean<BundleChoiceMapper> bundleChoices(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var b=new MapperFactoryBean<>(BundleChoiceMapper.class); b.setSqlSessionTemplate(t); return b;
-        }
-        @Bean BundleService bundleService(BundleMapper heads,BundleGroupMapper groups,BundleChoiceMapper choices,
-                ActionLogMapper actions, RequestIdempotencyPort idem,
+        @Bean BundleService bundleService(BundlePort bundles,
+                OperationReceiptMapper actions, RequestIdempotencyPort idem,
                 ObjectMapper json,PlatformTransactionManager manager,State state) {
             var catalog=mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(),anyString(),anyString())).thenAnswer(i -> {
@@ -275,11 +272,11 @@ class BundleServiceTest extends FoodWriteGuardFixture {
                         "FOREIGN".equals(sku)?"OTHER":i.getArgument(0),
                         "WRONG_STORE".equals(sku)?"OTHER":i.getArgument(1),0);
             });
-            ActionLogMapper checked=FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-bundle-audit");
+            var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-bundle-audit"), manager);
             PlatformTransactionManager synchronizedStart = new PlatformTransactionManager() {
                 @Override public TransactionStatus getTransaction(TransactionDefinition definition) {
                     if (state.start != null
-                            && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_SERIALIZABLE) {
+                            && definition.getIsolationLevel() == TransactionDefinition.ISOLATION_READ_COMMITTED) {
                         try { state.start.await(5, TimeUnit.SECONDS); }
                         catch (Exception failure) { throw new AssertionError("Transaction start barrier", failure); }
                     }
@@ -288,7 +285,7 @@ class BundleServiceTest extends FoodWriteGuardFixture {
                 @Override public void commit(TransactionStatus status) { manager.commit(status); }
                 @Override public void rollback(TransactionStatus status) { manager.rollback(status); }
             };
-            return new BundleServiceImpl(heads,groups,choices,checked,idem,json,synchronizedStart,catalog);
+            return new BundleServiceImpl(bundles,checked,idem,json,synchronizedStart,catalog);
         }
     }
 }

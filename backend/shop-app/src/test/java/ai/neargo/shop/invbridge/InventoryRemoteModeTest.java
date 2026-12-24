@@ -9,6 +9,7 @@ import ai.neargo.shop.svc.ServiceLocator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -67,9 +68,10 @@ class InventoryRemoteModeTest {
                 .withProperty("shop.inventory.service.base-url", "http://127.0.0.1:8086"))).doesNotThrowAnyException();
     }
 
-    private static SysOutbox event(long id, String payload) {
+    /** 与统一发件箱投递时一样：只有事件号，没有行 id */
+    private static SysOutbox event(long eventNo, String payload) {
         SysOutbox e = new SysOutbox();
-        e.setId(id);
+        e.setEventNo(String.valueOf(eventNo));
         e.setPayload(payload);
         return e;
     }
@@ -80,7 +82,8 @@ class InventoryRemoteModeTest {
         InventoryClient client = mock(InventoryClient.class);
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner("M1", null, "SYSTEM")).thenReturn(session);
-        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
 
         consumer.consume(event(42, """
                 {"entityNo":"M1","skuNo":"S1","title":"蘋果","specText":"10斤裝","barcode":"471","saleUnit":"BOX"}"""));
@@ -94,12 +97,13 @@ class InventoryRemoteModeTest {
     }
 
     @Test
-    @DisplayName("★★ 业主没开：记警告不重投；服务不可用：抛出由发件箱重投；不记库存：跳过")
+    @DisplayName("★★ 物料不存在：记警告不重投；服务不可用：抛出由发件箱重投；不记库存：跳过")
     void failureHandling() {
         InventoryClient client = mock(InventoryClient.class);
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner(anyString(), any(), anyString())).thenReturn(session);
-        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
         String payload = """
                 {"entityNo":"M1","skuNo":"S1","title":"蘋果"}""";
 
@@ -122,7 +126,8 @@ class InventoryRemoteModeTest {
         InventoryClient client = mock(InventoryClient.class);
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner(anyString(), any(), anyString())).thenReturn(session);
-        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
         assertThat(consumer.supports("SKU_INV_MODE_CHANGED")).isTrue();
 
         SysOutbox on = event(7, """
@@ -155,7 +160,8 @@ class InventoryRemoteModeTest {
         InventoryClient client = mock(InventoryClient.class);
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner(anyString(), any(), anyString())).thenReturn(session);
-        var consumer = new ServiceItemProjectionConsumer(client, JsonMapper.builder().build());
+        var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
         assertThat(consumer.supports("SKU_RETIRED")).isTrue();
         assertThat(consumer.supports("GOODS_ON_SALE_CHANGED")).isTrue();
 

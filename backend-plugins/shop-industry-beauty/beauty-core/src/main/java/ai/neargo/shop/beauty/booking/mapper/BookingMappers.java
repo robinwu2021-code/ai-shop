@@ -35,7 +35,7 @@ public final class BookingMappers {
         @Select("""
                 <script>
                 SELECT * FROM rsv_resource
-                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='ACTIVE'
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResource@ACTIVE}'
                 AND resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
                 AND resource_no IN
                 <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">#{resource}</foreach>
@@ -49,13 +49,36 @@ public final class BookingMappers {
         /** 主体的全部 STAFF 与本店实体资源；STAFF 由 RsvPlatformJoin 按任职筛。 */
         @Select("""
                 SELECT * FROM rsv_resource
-                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='ACTIVE'
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0 AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResource@ACTIVE}'
                   AND (resource_type='STAFF' OR (resource_type IN ('ROOM','SEAT','DEVICE') AND store_no=#{store}))
                 ORDER BY resource_no LIMIT 5001
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         List<RsvResource> selectCandidateRows(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store);
+
+        /** 本店约得到的资源：主体的技师，加上本店的房间、座位、设备；停用的也算，它们身上可能还有预约。 */
+        @Select("""
+                SELECT * FROM rsv_resource
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND deleted=0
+                  AND (resource_type='${@ai.neargo.shop.beauty.booking.BeautyBooking$Type@STAFF}' OR store_no=#{store})
+                ORDER BY resource_no
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvResource> selectAllOfStore(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store);
+
+        /** 从 {@code from} 起在本店占过时段的技师的人员号，含现在停用的；放掉的占用也算，单据上还看得到。 */
+        @Select("""
+                SELECT DISTINCT r.personnel_no FROM rsv_resource r
+                JOIN rsv_booking_unit u ON u.tenant_no=r.tenant_no AND u.entity_no=r.entity_no
+                  AND u.resource_no=r.resource_no AND u.deleted=0
+                WHERE r.tenant_no=#{tenant} AND r.entity_no=#{entity} AND r.deleted=0
+                  AND r.resource_type='${@ai.neargo.shop.beauty.booking.BeautyBooking$Type@STAFF}'
+                  AND u.store_no=#{store} AND u.start_at>=#{from}
+                """)
+        List<String> selectBookedPersonnel(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("from") java.time.LocalDateTime from);
 
         /** 资源根锁：调用方按编号排序逐个调用；在用与否由引擎判断（新占用要 ACTIVE 且无未结束占用）。 */
         @Select("""
@@ -80,9 +103,9 @@ public final class BookingMappers {
                 FROM rsv_schedule_rule w
                 JOIN rsv_resource r ON r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no
                 AND r.resource_no=w.resource_no
-                WHERE w.tenant_no=#{tenant} AND w.entity_no=#{entity} AND w.deleted=0 AND w.status='ACTIVE'
+                WHERE w.tenant_no=#{tenant} AND w.entity_no=#{entity} AND w.deleted=0 AND w.status='${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@ACTIVE}'
                 AND w.local_date IS NULL AND w.weekday_mask IS NOT NULL
-                AND r.deleted=0 AND r.status='ACTIVE' AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
+                AND r.deleted=0 AND r.status='${@ai.neargo.shop.beauty.booking.entity.RsvResource@ACTIVE}' AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
                 AND w.valid_from &lt;= #{lastAnchor} AND (w.valid_to IS NULL OR w.valid_to>=#{firstAnchor})
                 AND r.resource_no IN
                 <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">#{resource}</foreach>
@@ -93,6 +116,20 @@ public final class BookingMappers {
         List<ScheduleRuleResourceRow> selectWindowRuleRows(@Param("tenant") String tenant,
                 @Param("entity") String entity, @Param("resourceNos") Collection<String> resourceNos,
                 @Param("firstAnchor") LocalDate firstAnchor, @Param("lastAnchor") LocalDate lastAnchor);
+
+        /** 本店在用的请假（有资源号）与停约（资源号为空），首末日与给定的日期相交。 */
+        @Select("""
+                SELECT * FROM rsv_schedule_rule
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND deleted=0
+                AND status='${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@ACTIVE}'
+                AND rule_type IN ('${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@LEAVE}',
+                  '${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@CLOSED}')
+                AND valid_to>=#{first} AND valid_from<=#{last}
+                ORDER BY valid_from, id
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvScheduleRule> selectExceptions(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("first") LocalDate first, @Param("last") LocalDate last);
     }
 
     @InterceptorIgnore(dataPermission = "true")
@@ -100,7 +137,7 @@ public final class BookingMappers {
         @Select("""
                 SELECT COUNT(*) FROM rsv_personnel_skill
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND personnel_no=#{personnel}
-                  AND status='VERIFIED' AND deleted=0 AND (store_no IS NULL OR store_no=#{store})
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill@VERIFIED}' AND deleted=0 AND (store_no IS NULL OR store_no=#{store})
                   AND goods_no=#{goods} AND (sku_no IS NULL OR sku_no=#{sku})
                   AND valid_from<=#{from} AND (valid_to IS NULL OR valid_to>=#{until})
                 """)
@@ -113,7 +150,7 @@ public final class BookingMappers {
         @Select("""
                 <script>
                 SELECT * FROM rsv_personnel_skill
-                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND status='VERIFIED' AND deleted=0
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND status='${@ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill@VERIFIED}' AND deleted=0
                   AND (store_no IS NULL OR store_no=#{store}) AND (valid_to IS NULL OR valid_to>#{at})
                   AND personnel_no IN
                 <foreach collection="personnelNos" item="personnel" open="(" separator="," close=")">#{personnel}</foreach>
@@ -154,7 +191,7 @@ public final class BookingMappers {
                 INSERT INTO rsv_resource_bucket (tenant_no,entity_no,store_no,resource_no,bucket_no,start_at,end_at,
                     capacity,status,unit)
                 VALUES (#{b.tenantNo},#{b.entityNo},#{b.storeNo},#{b.resourceNo},#{b.bucketNo},#{b.startAt},#{b.endAt},
-                    #{b.capacity},'OPEN','SLOT')
+                    #{b.capacity},'${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}','SLOT')
                 """)
         int insertBucket(@Param("b") RsvResourceBucket bucket);
 
@@ -165,7 +202,7 @@ public final class BookingMappers {
         @Update("""
                 UPDATE rsv_resource_bucket SET held_qty=held_qty+#{quantity},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND bucket_no=#{bucket}
-                  AND status='OPEN' AND deleted=0 AND held_qty+confirmed_qty+#{quantity}<=capacity
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0 AND held_qty+confirmed_qty+#{quantity}<=capacity
                 """)
         int addHeld(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
@@ -173,7 +210,7 @@ public final class BookingMappers {
         @Update("""
                 UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty+#{quantity},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND bucket_no=#{bucket}
-                  AND status='OPEN' AND deleted=0 AND held_qty+confirmed_qty+#{quantity}<=capacity
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0 AND held_qty+confirmed_qty+#{quantity}<=capacity
                 """)
         int addConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
@@ -182,7 +219,7 @@ public final class BookingMappers {
                 UPDATE rsv_resource_bucket SET held_qty=held_qty-#{quantity},
                     confirmed_qty=confirmed_qty+#{quantity},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND bucket_no=#{bucket}
-                  AND held_qty>=#{quantity} AND status='OPEN' AND deleted=0
+                  AND held_qty>=#{quantity} AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0
                 """)
         int heldToConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
@@ -190,11 +227,31 @@ public final class BookingMappers {
         @Update("""
                 UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND start_at=#{from}
-                  AND confirmed_qty>=#{quantity} AND status='OPEN' AND deleted=0
+                  AND confirmed_qty>=#{quantity} AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0
                 """)
         int consumeConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("from") LocalDateTime from,
                 @Param("quantity") int quantity);
+
+        /** {@code since} 之后各格已约份数（预留与确认）的最大值；没有为 0。 */
+        @Select("""
+                SELECT COALESCE(MAX(held_qty+confirmed_qty),0) FROM rsv_resource_bucket
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND end_at>#{since}
+                  AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        int peakReserved(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("since") LocalDateTime since);
+
+        /** 资源改容量时，{@code since} 之后已建的格子一起改：引擎要求两者相等。 */
+        @Update("""
+                UPDATE rsv_resource_bucket SET capacity=#{capacity},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND end_at>#{since}
+                  AND deleted=0
+                """)
+        int resize(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("capacity") int capacity,
+                @Param("since") LocalDateTime since);
 
         /** 释放：计数必须等于桶内同状态未释放单元的合计才扣（平台同款自证）；使用中的占用里没开始的项目仍是确认单元。 */
         @Update("""
@@ -211,7 +268,7 @@ public final class BookingMappers {
                        AND h.store_no=u.store_no AND h.hold_no=u.hold_no AND h.deleted=0
                      WHERE u.tenant_no=b.tenant_no AND u.entity_no=b.entity_no AND u.resource_no=b.resource_no
                        AND u.bucket_no=b.bucket_no AND u.deleted=0 AND u.status=#{status}
-                       AND (h.status=#{status} OR u.status='CONFIRMED' AND h.status='IN_USE')
+                       AND (h.status=#{status} OR u.status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}' AND h.status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@IN_USE}')
                        AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.qty&gt;0)
                 </script>
                 """)
@@ -256,7 +313,7 @@ public final class BookingMappers {
         @Select("""
                 SELECT hold_no FROM rsv_booking
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
-                  AND version=#{version} AND is_current=1 AND status='CONFIRMED' AND execution_started_at IS NULL
+                  AND version=#{version} AND is_current=1 AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@CONFIRMED}' AND execution_started_at IS NULL
                   AND deleted=0
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
@@ -272,9 +329,9 @@ public final class BookingMappers {
         int insertHold(@Param("h") RsvBooking hold);
 
         @Update("""
-                UPDATE rsv_booking SET status='CONFIRMED',version=#{version}+1
+                UPDATE rsv_booking SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@CONFIRMED}',version=#{version}+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
-                   AND source_type=#{sourceType} AND source_no=#{sourceNo} AND is_current=1 AND status='HELD'
+                   AND source_type=#{sourceType} AND source_no=#{sourceNo} AND is_current=1 AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@HELD}'
                    AND version=#{version} AND deleted=0
                 """)
         int confirm(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
@@ -282,18 +339,18 @@ public final class BookingMappers {
                 @Param("hold") String hold, @Param("version") long version);
 
         @Update("""
-                UPDATE rsv_booking SET status='IN_USE',version=#{version}+1,execution_started_at=#{at}
+                UPDATE rsv_booking SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@IN_USE}',version=#{version}+1,execution_started_at=#{at}
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
-                  AND status='CONFIRMED' AND version=#{version} AND is_current=1 AND deleted=0
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@CONFIRMED}' AND version=#{version} AND is_current=1 AND deleted=0
                   AND execution_started_at IS NULL
                 """)
         int start(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
                 @Param("hold") String hold, @Param("version") long version, @Param("at") LocalDateTime at);
 
         @Update("""
-                UPDATE rsv_booking SET status='FINISHED',version=#{version}+1,is_current=0,ended_at=#{at}
+                UPDATE rsv_booking SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@FINISHED}',version=#{version}+1,is_current=0,ended_at=#{at}
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
-                  AND status='IN_USE' AND version=#{version} AND is_current=1 AND deleted=0 AND ended_at IS NULL
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@IN_USE}' AND version=#{version} AND is_current=1 AND deleted=0 AND ended_at IS NULL
                 """)
         int end(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
                 @Param("hold") String hold, @Param("version") long version, @Param("at") LocalDateTime at);
@@ -342,6 +399,55 @@ public final class BookingMappers {
         List<RsvBookingUnit> selectByHold(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("hold") String hold);
 
+        /** 本店未完成的预约在这个资源上占着的格子（开始时刻，升序去重）。 */
+        @Select("""
+                SELECT DISTINCT start_at FROM rsv_booking_unit
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND resource_no=#{resource}
+                  AND status IN ('${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@HELD}','${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}') AND end_at>#{since} AND deleted=0
+                ORDER BY start_at
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<LocalDateTime> liveSlots(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resource") String resource,
+                @Param("since") LocalDateTime since);
+
+        /**
+         * 还没开工的各项服务在本店占着的各段：一项服务要的一个资源一行，已用掉、已放掉的不算。
+         * 服务中的预约也看：前一项开了工，后一项可能还没开。
+         *
+         * <p>从占用单元出发、按资源与时段走索引，只读到这一段里的单元。预约单没有占用号索引，经占用行拿到预约号再取。
+         * 单元都是五分钟一格，所以开始时刻早于 {@code from} 五分钟以上的不用看。
+         */
+        @Select("""
+                <script>
+                SELECT a.appointment_no, a.work_order_no, a.status, a.start_at AS appointment_start_at,
+                       a.end_at AS appointment_end_at, r.resource_no, r.personnel_no,
+                       MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at, i.sku_no, MAX(u.qty) AS qty
+                FROM rsv_booking_unit u
+                JOIN rsv_resource r ON r.tenant_no=u.tenant_no AND r.entity_no=u.entity_no
+                  AND r.resource_no=u.resource_no
+                JOIN rsv_booking b ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no AND b.hold_no=u.hold_no
+                  AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.hold_no=u.hold_no AND a.store_no=u.store_no AND a.deleted=0
+                  AND a.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}',
+                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}',
+                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}')
+                LEFT JOIN bty_appointment_item i ON i.tenant_no=a.tenant_no AND i.entity_no=a.entity_no
+                  AND i.appointment_item_no=SUBSTRING_INDEX(u.source_line_ref,':',1) AND i.deleted=0
+                WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store} AND u.deleted=0
+                  AND u.resource_no IN
+                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                  AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
+                  AND u.released_at IS NULL AND u.consumed_at IS NULL
+                GROUP BY a.id, u.source_line_ref, r.id, i.id
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<HeldSpanRow> selectHeldSpans(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resources") Collection<String> resources,
+                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
         @Insert("""
                 INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
                      unit_no,start_at,end_at,qty,status,source_line_ref)
@@ -351,20 +457,20 @@ public final class BookingMappers {
         int insertUnit(@Param("u") RsvBookingUnit unit);
 
         @Update("""
-                UPDATE rsv_booking_unit SET status='CONFIRMED',version=version+1
+                UPDATE rsv_booking_unit SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}',version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
-                   AND status='HELD' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                   AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@HELD}' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
                 """)
         int confirm(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
                 @Param("hold") String hold);
 
         @Update("""
                 <script>
-                UPDATE rsv_booking_unit SET status='CONSUMED',consumed_at=#{at},version=version+1
+                UPDATE rsv_booking_unit SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONSUMED}',consumed_at=#{at},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
                   AND source_line_ref IN
                   <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
-                  AND status='CONFIRMED' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
                 </script>
                 """)
         int consume(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
@@ -372,7 +478,7 @@ public final class BookingMappers {
 
         @Update("""
                 <script>
-                UPDATE rsv_booking_unit SET status='RELEASED', released_at=#{at}, version=version+1
+                UPDATE rsv_booking_unit SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@RELEASED}', released_at=#{at}, version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
                     AND source_line_ref IN
                     <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
@@ -407,6 +513,56 @@ public final class BookingMappers {
                 @Param("resources") Collection<String> resources, @Param("start") LocalDateTime start,
                 @Param("end") LocalDateTime end);
 
+        /** 各店技师还没做完、预计结束落在 {@code (from, to]}（UTC）的各段，拖得最短的在前。 */
+        @Select("""
+                SELECT a.entity_no, a.store_no, a.appointment_no, i.appointment_item_no AS item_no,
+                       JSON_UNQUOTE(JSON_EXTRACT(i.execution_snapshot,'$.goodsNo')) AS goods_no,
+                       r.personnel_no, s.expected_end_at
+                FROM rsv_booking_segment s
+                JOIN rsv_resource r ON r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.resource_no=s.resource_no
+                  AND r.personnel_no IS NOT NULL AND r.deleted=0
+                JOIN rsv_booking b ON b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no
+                  AND b.deleted=0 AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.deleted=0
+                JOIN bty_appointment_item i ON i.tenant_no=a.tenant_no AND i.entity_no=a.entity_no
+                  AND i.appointment_item_no=SUBSTRING_INDEX(s.source_group_ref,':',1) AND i.deleted=0
+                WHERE s.tenant_no=#{tenant} AND s.deleted=0 AND s.actual_start_at IS NOT NULL AND s.actual_end_at IS NULL
+                  AND s.expected_end_at>#{from} AND s.expected_end_at<=#{to}
+                ORDER BY s.expected_end_at DESC, s.id LIMIT #{limit}
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<OverdueSpanRow> selectOverdueSpans(@Param("tenant") String tenant, @Param("from") LocalDateTime from,
+                @Param("to") LocalDateTime to, @Param("limit") int limit);
+
+        /** 一位技师还没做完的一段；{@code itemNo} 是预约项目号。 */
+        record OverdueSpanRow(String entityNo, String storeNo, String appointmentNo, String itemNo, String goodsNo,
+                String personnelNo, LocalDateTime expectedEndAt) { }
+
+        /** 本店开了工的各段，与 {@code [from, to)} 相交的；还没做完的不看预计结束，由调用方算占到哪里。 */
+        @Select("""
+                <script>
+                SELECT a.appointment_no, a.work_order_no, s.resource_no, i.sku_no, s.qty, s.actual_start_at,
+                       s.expected_end_at, s.actual_end_at
+                FROM rsv_booking_segment s
+                JOIN rsv_booking b ON b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no
+                  AND b.store_no=#{store} AND b.deleted=0
+                  AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.deleted=0
+                LEFT JOIN bty_appointment_item i ON i.tenant_no=a.tenant_no AND i.entity_no=a.entity_no
+                  AND i.appointment_item_no=SUBSTRING_INDEX(s.source_group_ref,':',1) AND i.deleted=0
+                WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.deleted=0
+                  AND s.resource_no IN
+                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                  AND s.actual_start_at &lt; #{to} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{from})
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<UsedSpanRow> selectUsedSpans(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resources") Collection<String> resources,
+                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
         @Select("""
                 SELECT * FROM rsv_booking_segment
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND deleted=0
@@ -416,13 +572,33 @@ public final class BookingMappers {
         List<RsvBookingSegment> lockByOccupation(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("hold") String hold);
 
+        /** 同 {@link #lockByOccupation}，不加锁。 */
+        @Select("""
+                SELECT * FROM rsv_booking_segment
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND deleted=0
+                LIMIT 10001
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<RsvBookingSegment> selectByOccupation(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("hold") String hold);
+
+        /** 此刻还开着的使用段份数合计。 */
+        @Select("""
+                SELECT COALESCE(SUM(qty),0) FROM rsv_booking_segment
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource}
+                  AND actual_end_at IS NULL AND deleted=0
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        int openQuantity(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource);
+
         @Insert("""
                 INSERT INTO rsv_booking_segment (tenant_no,entity_no,occupation_no,segment_no,
-                    logical_demand_no,resource_no,personnel_no,source_group_ref,role_slot,qty,
-                    qualification_json,actual_start_at,expected_end_at,deleted)
+                    logical_demand_no,previous_segment_no,resource_no,personnel_no,source_group_ref,role_slot,qty,
+                    qualification_json,change_reason,actual_start_at,expected_end_at,deleted)
                 VALUES (#{s.tenantNo},#{s.entityNo},#{s.occupationNo},#{s.segmentNo},#{s.logicalDemandNo},
-                    #{s.resourceNo},#{s.personnelNo},#{s.sourceGroupRef},#{s.roleSlot},#{s.qty},
-                    #{s.qualificationJson},#{s.actualStartAt},#{s.expectedEndAt},0)
+                    #{s.previousSegmentNo},#{s.resourceNo},#{s.personnelNo},#{s.sourceGroupRef},#{s.roleSlot},
+                    #{s.qty},#{s.qualificationJson},#{s.changeReason},#{s.actualStartAt},#{s.expectedEndAt},0)
                 """)
         int insertSegment(@Param("s") RsvBookingSegment segment);
 
@@ -437,5 +613,14 @@ public final class BookingMappers {
                 """)
         int finish(@Param("tenant") String tenant, @Param("entity") String entity, @Param("hold") String hold,
                 @Param("segments") Collection<String> segments, @Param("at") LocalDateTime at);
+
+        /** 还没结束的一段改预计结束。 */
+        @Update("""
+                UPDATE rsv_booking_segment SET expected_end_at=#{endAt},version=version+1
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND occupation_no=#{hold} AND segment_no=#{segment}
+                  AND deleted=0 AND actual_end_at IS NULL
+                """)
+        int changeExpectedEnd(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("hold") String hold, @Param("segment") String segment, @Param("endAt") LocalDateTime endAt);
     }
 }

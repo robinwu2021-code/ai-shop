@@ -1963,14 +1963,14 @@ components:
       enum:
         - "FULL_CUT"
         - "DISCOUNT"
-      description: "券类型。与后端 `MktCoupon` 的常量逐字一致"
+      description: "券类型。取值由后端 `CouponVO` 给出"
     CouponStatus:
       type: "string"
       enum:
         - "ACTIVE"
         - "PAUSED"
         - "ENDED"
-      description: "券状态。与后端 `MktCoupon` 一致；平台列表要靠它筛出被停的券"
+      description: "券状态。与后端 `PmtCoupon` 的状态常量一致；平台列表要靠它筛出被停的券"
     CouponBestResult:
       type: "object"
       properties:
@@ -2046,7 +2046,7 @@ components:
         - "usableNow"
         - "receivedAt"
       additionalProperties: false
-      description: "领到手的那张券（`mkt_user_coupon` 的一行）。\n\n与  {@link  Coupon }  的关系：Coupon 是**模板**（活动配的那张）， UserCoupon 是**某个人手里的那一张**。领取接口返回的是后者 —— 契约此前写成返回 Coupon，而后端一直返回这个形状，字段一个都对不上。 页面恰好不读返回值（领完重拉列表），所以没人撞上；但契约说的是假话。"
+      description: "领到手的那张券（会员营销库 `ent_instance` 的一行）。\n\n与  {@link  Coupon }  的关系：Coupon 是**模板**（活动配的那张）， UserCoupon 是**某个人手里的那一张**。领取接口返回的是后者 —— 契约此前写成返回 Coupon，而后端一直返回这个形状，字段一个都对不上。 页面恰好不读返回值（领完重拉列表），所以没人撞上；但契约说的是假话。"
     Coupon:
       type: "object"
       properties:
@@ -3102,6 +3102,14 @@ components:
             - "string"
             - "null"
           description: "不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE`"
+        kind:
+          type: "string"
+          description: "`PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券"
+        goodsNos:
+          type: "array"
+          items:
+            type: "string"
+          description: "次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个"
       required:
         - "userCouponNo"
         - "couponNo"
@@ -3257,6 +3265,15 @@ components:
           items:
             type: "string"
           description: "他身上的商家标签名（名单卡片第二行）。只在名单接口里有"
+        gradeCode:
+          type: "string"
+          description: "权益等级（金卡、银卡，商家自己定的），与 `level` 是两回事；没定级不给"
+        gradeName:
+          type: "string"
+          description: "等级名字，取当前生效的规则"
+        payableRateBp:
+          type: "number"
+          description: "会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给"
       required:
         - "memberNo"
         - "personNo"
@@ -3396,6 +3413,11 @@ components:
             - "string"
             - "null"
           description: "评定该会员等级所用的规则版本号。"
+        birthday:
+          type:
+            - "string"
+            - "null"
+          description: "生日，格式 `MM-DD`（不存年份）；没登记为空"
         member:
           "$ref": "#/components/schemas/Member"
           description: "会员本身"
@@ -3443,6 +3465,11 @@ components:
         count:
           type: "number"
           description: "打了多少人。服务端 COUNT 出来的，不是冗余列"
+        autoIdleDays:
+          type:
+            - "number"
+            - "null"
+          description: "自动打标签：满多少天没来就打上；空 = 不自动"
       required:
         - "tagNo"
         - "name"
@@ -3704,12 +3731,16 @@ components:
               - "count"
             additionalProperties: false
           description: "发不出去的人按原因分类。**必须显示** —— 商家选了 30 个人实发 8 个，只说「发送成功」他会以为 30 个都收到了"
+        pending:
+          type: "number"
+          description: "还没轮到的人数：人多时一次请求发不完，后台接着发。通常是 0"
       required:
         - "taskNo"
         - "sent"
         - "pushed"
         - "skipped"
         - "skips"
+        - "pending"
       additionalProperties: false
     MyMembership:
       type: "object"
@@ -3746,6 +3777,63 @@ components:
         - "joinedAt"
       additionalProperties: false
       description: "「我是这家店的会员」（C 端，P7）。"
+    MemberGradeTier:
+      type: "object"
+      properties:
+        code:
+          type: "string"
+          description: "等级编码，同一家商家内不重复；会员的 `gradeCode` 指的就是它"
+        name:
+          type:
+            - "string"
+            - "null"
+          description: "等级名字，如「金卡」"
+        minOrders:
+          type:
+            - "number"
+            - "null"
+          description: "达到这一级要的单数；按消费定级时没有"
+        minSpentMinor:
+          type:
+            - "number"
+            - "null"
+          description: "达到这一级要的累计消费（分）；按单数定级时没有"
+        payableRateBp:
+          type:
+            - "number"
+            - "null"
+          description: "这一级的会员价：付标价的几成（万分比），95 折 = 9500；空或 10000 = 不打折"
+      required:
+        - "code"
+      additionalProperties: false
+      description: "一个权益等级的门槛。按单数定级有 `minOrders`，按消费定级有 `minSpentMinor`（分）。"
+    MemberGradeRule:
+      type: "object"
+      properties:
+        versionNo:
+          type: "string"
+          description: "规则版本号。每次改规则出一个新版本"
+        basis:
+          type: "string"
+          enum:
+            - "ORDER_COUNT"
+            - "SPEND"
+          description: "按什么定级：`ORDER_COUNT` 单数 / `SPEND` 累计消费"
+        tiers:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/MemberGradeTier"
+          description: "从低到高"
+        effectiveAt:
+          type: "number"
+          description: "从什么时候开始生效（毫秒）"
+      required:
+        - "versionNo"
+        - "basis"
+        - "tiers"
+        - "effectiveAt"
+      additionalProperties: false
+      description: "当前生效的会员等级规则（`GET /biz/member-grade/get`）。"
     MemberSetting:
       type: "object"
       properties:
@@ -3757,17 +3845,8 @@ components:
         gradeThresholds:
           type: "array"
           items:
-            type: "object"
-            properties:
-              code:
-                type: "string"
-              minOrders:
-                type: "number"
-            required:
-              - "code"
-              - "minOrders"
-            additionalProperties: false
-          description: "各权益等级的累计成交订单数下限。"
+            "$ref": "#/components/schemas/MemberGradeTier"
+          description: "各权益等级的门槛，从低到高。"
         memberScope:
           type: "string"
           description: "`ENTITY` 按主体（默认）/ `STORE` 按门店"
@@ -4145,6 +4224,11 @@ components:
         expiresAt:
           type: "string"
           description: "凭证失效时间，ISO 8601 UTC。"
+        memberNo:
+          type:
+            - "string"
+            - "null"
+          description: "他在这家店的会员号，柜台报价直接用；不是这家店的会员（含线索、已拉黑）时为空，当散客收银"
       required:
         - "customerRef"
         - "maskedName"
@@ -10986,7 +11070,7 @@ components:
           description: "优惠合计（券 + 活动），正数表示减掉多少"
         payableMinor:
           type: "number"
-          description: "应付：`goodsMinor + freightMinor - discountMinor - pointsDeductMinor`"
+          description: "应付。下单前是 `goodsMinor + freightMinor - discountMinor - pointsDeductMinor`； 已建好的单直接是这张单的应收，含服务费与税外加，可能不等于左边几项相加"
         paidMinor:
           type: "number"
           description: "实付。未支付时为 0；称重差价补退后与 payableMinor 可能不等"
@@ -11210,26 +11294,6 @@ components:
     OrderReturned:
       type: "object"
       properties:
-        couponReturn:
-          anyOf:
-            - type: "object"
-              properties:
-                sourceType:
-                  type: "string"
-                  enum:
-                    - "ORDER_CANCEL"
-                    - "AFTER_SALE"
-                discountMinor:
-                  type: "number"
-                decidedAt:
-                  type: "number"
-              required:
-                - "sourceType"
-                - "discountMinor"
-                - "decidedAt"
-              additionalProperties: false
-            - type: "null"
-          description: "原核销的返券决定，包括来源、冲回券额和决定时刻。"
         couponTitle:
           type:
             - "string"
@@ -13644,17 +13708,6 @@ components:
           description: "举证图：聊天记录、物流截图"
       required:
         - "reason"
-      additionalProperties: false
-    SaveCampaignReqBody:
-      "$ref": "#/components/schemas/CampaignDraft"
-    ToggleCampaignReq:
-      type: "object"
-      properties:
-        running:
-          type: "boolean"
-          description: "目标状态：true 启动、false 暂停。暂停不影响已领取的券"
-      required:
-        - "running"
       additionalProperties: false
     SubmitPaymentReq:
       type: "object"
@@ -34181,108 +34234,6 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/AppealReviewReq"
-  "/biz/campaign":
-    get:
-      operationId: "mCampaignList"
-      summary: "营销活动列表"
-      tags:
-        - "campaign"
-      security:
-        - bearerAuth: []
-      parameters: []
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    type: "array"
-                    items:
-                      "$ref": "#/components/schemas/MarketingCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-    post:
-      operationId: "mSaveCampaign"
-      summary: "新建/编辑活动"
-      tags:
-        - "campaign"
-      security:
-        - bearerAuth: []
-      parameters: []
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MarketingCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              "$ref": "#/components/schemas/SaveCampaignReqBody"
-  "/biz/campaign/{campaignNo}/toggle":
-    post:
-      operationId: "mToggleCampaign"
-      summary: "活动启停"
-      tags:
-        - "campaign"
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: "campaignNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MarketingCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              "$ref": "#/components/schemas/ToggleCampaignReq"
   "/biz/customers":
     get:
       operationId: "mCustomers"

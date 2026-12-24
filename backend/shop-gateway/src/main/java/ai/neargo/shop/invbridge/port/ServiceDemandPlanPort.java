@@ -36,7 +36,9 @@ public class ServiceDemandPlanPort implements InventoryDemandPlanPort {
 
     @Override
     public Receipt reserve(Plan plan, long ttlSeconds, int lifecycleVersion) {
-        return send(plan == null ? null : plan.scope(), "reserve", new Reserve(plan, ttlSeconds, lifecycleVersion));
+        String entityNo = entity(plan == null ? null : plan.scope());
+        return calls.callAt(entityNo, plan.branches().stream().map(Branch::storeNo).toList(), Receipt.class,
+                s -> s.demandPlan("reserve", new Reserve(plan, ttlSeconds, lifecycleVersion)));
     }
 
     @Override

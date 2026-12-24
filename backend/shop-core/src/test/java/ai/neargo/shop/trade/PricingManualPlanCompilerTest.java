@@ -3,6 +3,7 @@ package ai.neargo.shop.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PriceTaxMode;
@@ -47,16 +48,21 @@ class PricingManualPlanCompilerTest {
     }
 
     static Prepared prepared(PricingSourceRef source,long firstPrice) throws Exception {
+        return prepared(source,firstPrice,"FOOD","CNY");
+    }
+
+    static Prepared prepared(PricingSourceRef source,long firstPrice,String industry,String currency)
+            throws Exception {
         var first=new PricingUnit("L1",null,"G1","S1","R","I",BigDecimal.ZERO,BigDecimal.ONE,
-                new MoneyMinor("CNY",firstPrice),new MoneyMinor("CNY",firstPrice));
+                new MoneyMinor(currency,firstPrice),new MoneyMinor(currency,firstPrice));
         var second=new PricingUnit("L2",null,"G2","S2","R","I",BigDecimal.ZERO,BigDecimal.ONE,
-                new MoneyMinor("CNY",700),new MoneyMinor("CNY",700));
+                new MoneyMinor(currency,700),new MoneyMinor(currency,700));
         var snapshot=PricingSourceFacts.freeze(SCOPE,"BUYER",source,"POS","a".repeat(64),
                 List.of(new Component(Kind.MAIN,first),new Component(Kind.MAIN,second)));
-        var rows=PricingRuntimeFixture.rows();
-        var config=PricingRuntimeConfigPolicy.verify(rows.revision(),rows.template(),PricingRuntimeFixture.CAPS);
-        var runtime=new RuntimeConfig(SCOPE,"FOOD","CONF","R",1,"TR","PRICING_RULE_SPEC_V5",
-                rows.revision().getRuleCatalogVersion(),config,null,"b".repeat(64));
+        var row = PricingRuntimeFixture.revision();
+        var config=PricingRuntimeConfigPolicy.verify(row,PricingRuntimeFixture.CAPS);
+        var runtime=new RuntimeConfig(SCOPE,industry,"CONF","R",1,"TR","PRICING_RULE_SPEC_V5",
+                row.ruleCatalogVersion(),config,null,"b".repeat(64));
         var policies=GoodsPricingPolicyFacts.freeze(new GoodsPricingPolicyPort.Scope("MAIN","E","A"),
                 List.of(new GoodsPricingPolicyPort.Policy("P1","G1","S1",1,true,TaxClass.STANDARD),
                         new GoodsPricingPolicyPort.Policy("P2","G2","S2",1,true,TaxClass.STANDARD)));
@@ -76,7 +82,7 @@ class PricingManualPlanCompilerTest {
     }
     @Test void sharedEngineAndInvoiceTaxConserveApprovedManualDeduction() throws Exception {
         var prepared=prepared(); var row=approved();
-        var command=new PricingManualPlanCompiler().compile(prepared,row,NOW);
+        var command=new PricingManualPlanCompiler(CashStepsFixture.taiwan()).compile(prepared,row,NOW);
         var evidence=new PricingQuoteAssembler().prepare(new Context("MAIN","E","A","BUYER","STAFF"),
                 command,prepared.rules().config().canonicalJson());
         assertThat(evidence.amounts().manualDiscountMinor()).isEqualTo(101);
@@ -90,12 +96,12 @@ class PricingManualPlanCompilerTest {
         var prepared=prepared(); var row=approved();
         row.setManualKind("PERCENT"); row.setRequestedMinor(null);
         row.setPayableRateBp(9000); row.setDiscountMinor(100L);
-        var percentage=new PricingManualPlanCompiler().compile(prepared,row,NOW);
+        var percentage=new PricingManualPlanCompiler(CashStepsFixture.taiwan()).compile(prepared,row,NOW);
         assertThat(percentage.lines().stream().mapToLong(line -> line.amounts().manualDiscountMinor()).sum())
                 .isEqualTo(100);
         row.setManualKind("WAIVER"); row.setRequestedMinor(101L);
         row.setPayableRateBp(null); row.setDiscountMinor(101L);
-        var waiver=new PricingManualPlanCompiler().compile(prepared,row,NOW);
+        var waiver=new PricingManualPlanCompiler(CashStepsFixture.taiwan()).compile(prepared,row,NOW);
         assertThat(waiver.lines().stream().mapToLong(line -> line.amounts().waiverMinor()).sum()).isEqualTo(101);
         assertThat(waiver.lines().stream().mapToLong(line -> line.amounts().manualDiscountMinor()).sum()).isZero();
     }
@@ -109,7 +115,7 @@ class PricingManualPlanCompilerTest {
                 List.of(new Component(Kind.MAIN,first),new Component(Kind.ADDON,addon)));
         var mixed=new Prepared(snapshot,original.rules(),original.tax(),original.goodsPolicies(),
                 original.expiresAt(),original.preparationHash());
-        var command=new PricingManualPlanCompiler().compile(mixed,approved(),NOW);
+        var command=new PricingManualPlanCompiler(CashStepsFixture.taiwan()).compile(mixed,approved(),NOW);
         assertThat(command.lines().getLast().kind()).isEqualTo(
                 LineKind.ADDON);
         assertThat(command.lines().getLast().parentSourceLineNo()).isEqualTo(first.sourceLineNo());
@@ -120,7 +126,7 @@ class PricingManualPlanCompilerTest {
     }
     @Test void pendingOrExpiredApprovalCannotCompileAnExecutableQuote() throws Exception {
         var prepared=prepared(); var row=approved(); row.setStatus("PENDING");
-        var compiler=new PricingManualPlanCompiler();
+        var compiler=new PricingManualPlanCompiler(CashStepsFixture.taiwan());
         assertThatThrownBy(() -> compiler.compile(prepared,row,NOW)).isInstanceOf(IllegalArgumentException.class);
         row.setStatus("APPROVED");
         assertThatThrownBy(() -> compiler.compile(prepared,row,NOW.plusSeconds(120)))
@@ -128,26 +134,39 @@ class PricingManualPlanCompilerTest {
     }
     @Test void cashRoundingNeverBypassesMandatorySharedConfiguration() throws Exception {
         var prepared=prepared();
-        assertThatThrownBy(() -> new PricingManualPlanCompiler().assess(prepared,"STAFF",ManualKind.ROUNDING,
+        assertThatThrownBy(() -> new PricingManualPlanCompiler(CashStepsFixture.taiwan()).assess(prepared,"STAFF",ManualKind.ROUNDING,
                 1L,null,"PRICE_CORRECTION","MANUAL",NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
     @Test void clientAmountAboveAdmittedSourceCannotBeClampedIntoAnApproval() throws Exception {
         var prepared=prepared();
-        assertThatThrownBy(() -> new PricingManualPlanCompiler().assess(prepared,"STAFF",ManualKind.AMOUNT,
+        assertThatThrownBy(() -> new PricingManualPlanCompiler(CashStepsFixture.taiwan()).assess(prepared,"STAFF",ManualKind.AMOUNT,
                 1001L,null,"PRICE_CORRECTION","MANUAL",NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
-    /** 餐饮点餐 M9 步骤 1：人工调整的来源认预点单（CHECK），购物车照旧，其余来源仍拒绝。 */
-    @Test void manualAdjustmentAdmitsCheckSourceButNotArbitrarySources() throws Exception {
-        var compiler=new PricingManualPlanCompiler();
+    /** 来源收不收由来源登记处在准备时判断；到这里的来源都已准入，编译不再认行业 */
+    @Test void everyPreparedSourceCompilesUnderItsOwnIndustryCode() throws Exception {
+        var compiler=new PricingManualPlanCompiler(CashStepsFixture.taiwan());
         for (var type : List.of("CART","CHECK")) {
             var prepared=prepared(new PricingSourceRef("FOOD",type,"C",4,null,null));
-            assertThat(compiler.assess(prepared,"STAFF",ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION",
-                    "MANUAL",NOW)).as(type).isNotNull();
+            assertThat(compiler.compile(prepared,approved(),NOW).industry()).as(type).isEqualTo("FOOD");
         }
-        var other=prepared(new PricingSourceRef("FOOD","ORDER","C",4,null,null));
-        assertThatThrownBy(() -> compiler.assess(other,"STAFF",ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION",
-                "MANUAL",NOW)).isInstanceOf(IllegalArgumentException.class);
+        var demo=prepared(IndustrySourceFixture.DEMO_SOURCE,300,"DEMO_SERVICE","TWD");
+        var row=approved(); row.setDiscountMinor(100L);
+        assertThat(compiler.compile(demo,row,NOW).industry()).isEqualTo("DEMO_SERVICE");
+    }
+    /** 台币：减额先向下取到元，再按元摊到行；9 折 NT$10 减 1 元，按 3:7 摊是第二行 1 元 */
+    @Test void taiwanReductionAndItsSharesAreWholeDollars() throws Exception {
+        var compiler=new PricingManualPlanCompiler(CashStepsFixture.taiwan());
+        var prepared=prepared(IndustrySourceFixture.DEMO_SOURCE,300,"DEMO_SERVICE","TWD");
+        var row=approved(); row.setManualKind("PERCENT"); row.setRequestedMinor(null);
+        row.setPayableRateBp(8500); row.setDiscountMinor(100L);
+        var command=compiler.compile(prepared,row,NOW);
+        assertThat(command.allocations()).extracting(a -> a.amountMinor()).containsExactly(0L,100L);
+        assertThat(command.allocations()).extracting(a -> a.algorithmVersion())
+                .containsOnly("SHARED_COUPON_STEP_V1");
+        // 减额取到元以后是 0 的，不是一次有效的改价
+        assertThatThrownBy(() -> compiler.assess(prepared,"STAFF",ManualKind.AMOUNT,99L,null,
+                "PRICE_CORRECTION","MANUAL",NOW)).isInstanceOf(IllegalArgumentException.class);
     }
 }

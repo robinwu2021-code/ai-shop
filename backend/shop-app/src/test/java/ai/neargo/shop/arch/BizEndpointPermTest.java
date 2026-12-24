@@ -72,14 +72,18 @@ class BizEndpointPermTest {
                     "/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
                     "/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return",
+                    // 储值付款整笔退回：有储值退款权限，或凭店长授权单（服务里判）
+                    "/biz/stored-value/payment/refund",
                     // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
                     "/biz/store-orders/refunds",
                     "/biz/store-orders/refunds/get",
                     "/biz/store-orders/refunds/preview",
+                    // /refunds/get 的 GET 写法（TDD-零售接口方法合规）
+                    "/biz/store-orders/refund",
+                    // 本店退款单列表：看的是同一批退款，权限同上（控制器内判）
+                    "/biz/store-order/refund/list",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
-                    // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
-                    "/biz/stored-value/consumptions/order/{orderNo}/refund",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），
@@ -194,7 +198,12 @@ class BizEndpointPermTest {
                     "/biz/notify/wecom",
                     "/biz/notify/wecom/test",
                     "/biz/notify/sms-phones",
-                    "/biz/notify/email");
+                    "/biz/notify/email",
+                    // 上面四个 PUT 的 POST 写法（TDD-零售接口方法合规）：同一个处理逻辑，同一判法
+                    "/biz/notify/setting/update",
+                    "/biz/notify/wecom/update",
+                    "/biz/notify/sms-phones/update",
+                    "/biz/notify/email/update");
 
     /**
      * 端点 → 需要的权限码。
@@ -269,6 +278,11 @@ class BizEndpointPermTest {
                     put("/biz/print/printers/{printerNo}/status-changes", BizPerms.PRINT_DEVICE);
                     put("/biz/print/printers/{printerNo}/test-jobs", BizPerms.PRINT_DEVICE);
                     put("/biz/print/reprints", BizPerms.PRINT_REPRINT);
+                    // 零售小票并入打印任务（TDD-零售小票并入打印任务 §2）
+                    put("/biz/print/ticket/list", BizPerms.PRINT_READ);
+                    put("/biz/print/ticket/print", BizPerms.PRINT_SUBMIT);
+                    put("/biz/print/ticket/reprint", BizPerms.PRINT_REPRINT);
+                    put("/biz/print/ticket/local/report", BizPerms.PRINT_SUBMIT);
                     put("/biz/print/requests", BizPerms.PRINT_READ);
                     put("/biz/print/requests/{requestNo}", BizPerms.PRINT_READ);
                     put(
@@ -303,6 +317,11 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/abnormal-payments/return", BizPerms.PAY_REFUND);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/offline-import", BizPerms.ORDER_CREATE);
+                    // 柜台服务端算价（TDD-零售柜台服务端算价）：试算、看报价、确认报价建单都用建单码；
+                    // 改价与整单人工优惠在服务里按「这一单要不要」另判 biz:order:reprice
+                    put("/biz/store-order/quote/create", BizPerms.ORDER_CREATE);
+                    put("/biz/store-order/quote/get", BizPerms.ORDER_CREATE);
+                    put("/biz/store-order/quote/confirm", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
                     put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);
@@ -365,9 +384,6 @@ class BizEndpointPermTest {
                     put("/biz/personnel/account-links", BizPerms.STORE_ADMIN);
                     put("/biz/personnel/status-changes", BizPerms.STORE_ADMIN);
                     put("/biz/store-sales-catalog/versions", BizPerms.GOODS);
-                    put("/biz/checkout/{operationNo}/offline-receipts", BizPerms.CASH_RECEIVE);
-                    put("/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}", BizPerms.ORDER_VIEW);
-                    put("/biz/checkout/{operationNo}/offline-receipts/lookup", BizPerms.ORDER_VIEW);
                     // ---- 进销存（inv_*，独立库）----
                     // 三档权限，判据是「这个动作能改什么」而不是「它在哪一屏」：
                     //   · biz:stock          改库存与开单 —— 店员与理货员每天的活
@@ -405,15 +421,15 @@ class BizEndpointPermTest {
                     put("/biz/inventory/category-setting/{categoryNo}", BizPerms.GOODS);
                     put("/biz/goods/inv-mode", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/inv-mode", BizPerms.GOODS);
-                    // 门店库存同步（第二期）：看用库存的码，开同步 / 期初对齐 / 定线上放多少货是店主级
+                    // 门店库存同步（第二期）：看用库存的码，对齐用专用码（店长有），开同步 / 定线上放多少货是店主级
                     put("/biz/store/{storeNo}/stock-sync", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/stock-alignment", BizPerms.STOCK);
-                    put("/biz/store/{storeNo}/stock-alignment/confirm", BizPerms.STORE_ADMIN);
-                    put("/biz/store/{storeNo}/stock-alignment/preview", BizPerms.STORE_ADMIN);
+                    put("/biz/store/{storeNo}/stock-alignment/confirm", BizPerms.STOCK_ALIGN);
+                    put("/biz/store/{storeNo}/stock-alignment/preview", BizPerms.STOCK_ALIGN);
                     put("/biz/store/{storeNo}/stock-alignment/batch/{batchNo}", BizPerms.STOCK);
                     put(
                             "/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm",
-                            BizPerms.STORE_ADMIN);
+                            BizPerms.STOCK_ALIGN);
                     put("/biz/store/{storeNo}/stock-overview", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/stock-overview/batch", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/stock-reconcile", BizPerms.STORE_ADMIN);
@@ -495,6 +511,10 @@ class BizEndpointPermTest {
                     put("/biz/order/{subOrderNo}/express/quotes", BizPerms.SHIP);
                     put("/biz/order/{subOrderNo}/express/cancel", BizPerms.SHIP);
                     put("/biz/order/{subOrderNo}/confirm-offline-pay", BizPerms.RECEIVE);
+                    // 线上单当面收款带方式、店内备注、取消未付款（TDD-线上单当面收款与备注取消）
+                    put("/biz/order/offline-pay/confirm", BizPerms.RECEIVE);
+                    put("/biz/order/remark/update", BizPerms.ORDER_CREATE);
+                    put("/biz/order/cancel", BizPerms.ORDER_CREATE);
 
                     // ---- 订单与经营数据 ----
                     put("/biz/order", BizPerms.ORDER_VIEW);
@@ -506,6 +526,11 @@ class BizEndpointPermTest {
                     put("/biz/order/worklist", BizPerms.ORDER_VIEW);
                     put("/biz/order/delivery-tasks", BizPerms.DELIVERY_SELF);
                     put("/biz/order/delivery-completions", BizPerms.DELIVERY_SELF);
+                    put("/biz/order/delivery-task/assign", BizPerms.SHIP);
+                    put("/biz/order/delivery-task/cancel", BizPerms.SHIP);
+                    put("/biz/order/store-delivery-task/list", BizPerms.SHIP);
+                    put("/biz/order/delivery-task/courier/list", BizPerms.SHIP);
+                    put("/biz/order/delivery-task/start", BizPerms.DELIVERY_SELF);
                     put("/biz/review/replies", BizPerms.REVIEW);
                     put("/biz/order/{subOrderNo}/logistics-updates", BizPerms.ORDER_VIEW);
                     put("/biz/dashboard/stats", BizPerms.CUSTOMER);
@@ -525,6 +550,18 @@ class BizEndpointPermTest {
                     // ---- 商品：改库存与改价是两件事 ----
                     put("/biz/goods", BizPerms.STOCK);
                     put("/biz/payment/shift-cash", BizPerms.POS_SHIFT_OWN);
+                    // 班次、钱箱、日结（TDD-班次钱箱日结上服务端 §2.6）：动别人的班另由服务判「看别人的班次」
+                    put("/biz/cash-shift/open", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/close", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/current", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/get", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-shift/list", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-entry/create", BizPerms.POS_CASH_OUT);
+                    put("/biz/cash-entry/list", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/cash-count/create", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/day-close/create", BizPerms.POS_SHIFT_DAYEND);
+                    put("/biz/day-close/get", BizPerms.POS_SHIFT_DAYEND);
+                    put("/biz/day-close/list", BizPerms.POS_SHIFT_DAYEND);
                     put("/biz/register/hold-claims", BizPerms.CASH_RECEIVE);
                     put("/biz/register/hold-releases", BizPerms.CASH_RECEIVE);
                     put("/biz/register/hold-payments", BizPerms.CASH_RECEIVE);
@@ -590,77 +627,25 @@ class BizEndpointPermTest {
                     // 与批量导入同一张表同一批人。理货员扫得了码（找货判 STOCK），
                     // 但把码绑到哪件商品上是商品的事
                     put("/biz/sku-identity/barcode", BizPerms.GOODS);
+                    put("/biz/sku-identity/barcode/list", BizPerms.GOODS);
+                    put("/biz/sku-identity/barcode/delete", BizPerms.GOODS);
+                    put("/biz/sku-identity/barcode/primary/update", BizPerms.GOODS);
+                    // 按码找商品：收银、商品、库存三种岗位有其一即可（canAnyBiz），这里登记收银那个
+                    put("/biz/sku-identity/lookup", BizPerms.ORDER_CREATE);
+                    // 临时停售与限量：改的是商品能不能卖，判 GOODS；看的人还有库存与收银，有其一即可，这里登记商品那个
+                    put("/biz/sale-restriction/list", BizPerms.GOODS);
+                    put("/biz/sale-restriction/pause/update", BizPerms.GOODS);
+                    put("/biz/sale-restriction/pause/cancel", BizPerms.GOODS);
+                    put("/biz/sale-restriction/limit/update", BizPerms.GOODS);
+                    put("/biz/sale-restriction/limit/cancel", BizPerms.GOODS);
                     put("/biz/my-spec-dims/{dimNo}/rename", BizPerms.GOODS);
                     put("/biz/my-spec-dims/{dimNo}/archive", BizPerms.GOODS);
                     // 标准品搜索（TDD-标准品库）：建品链路的一环，与规格模板同一档 ——
                     // 只能改库存的角色（配送员、客服）建不了品，也就用不上标准品
                     put("/biz/spu-std", BizPerms.GOODS);
 
-                    // Same resource has read/write methods; registry records the stricter
-                    // permission.
-                    put("/biz/entitlement-templates", BizPerms.ENT_TEMPLATE_WRITE);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/draft",
-                            BizPerms.ENT_TEMPLATE_WRITE);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/publish",
-                            BizPerms.ENT_TEMPLATE_PUBLISH);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/status",
-                            BizPerms.ENT_TEMPLATE_PUBLISH);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/issue-policy",
-                            BizPerms.ENT_ISSUE_MANAGE);
-                    put("/biz/entitlement-issue-batches", BizPerms.ENT_ISSUE);
-                    put("/biz/entitlement-issue-batches/{batchNo}", BizPerms.ENT_READ);
-                    put("/biz/card-product-bindings", BizPerms.GOODS);
-                    put("/biz/entitlement-uses/preview", BizPerms.ENT_USE);
-                    put("/biz/entitlement-uses", BizPerms.ENT_USE);
-                    put("/biz/entitlement-uses/{operationNo}", BizPerms.ENT_READ);
-                    put("/biz/entitlement-uses/{operationNo}/cancel", BizPerms.ENT_USE);
-                    put("/biz/entitlement-usage", BizPerms.ENT_READ);
-                    put("/biz/stored-value/context", BizPerms.SV_PLAN_READ);
-                    put("/biz/stored-value/plans", BizPerms.SV_PLAN_MANAGE);
-                    put("/biz/stored-value/plans/{planNo}", BizPerms.SV_PLAN_READ);
-                    put("/biz/stored-value/plans/{planNo}/status", BizPerms.SV_PLAN_MANAGE);
-                    put("/biz/stored-value/account-directory", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/accounts/{accountRef}", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/records", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/records/{recordNo}", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/plan-recharges", BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/plan-recharges/{rechargeNo}", BizPerms.SV_RECHARGE_READ);
-                    put(
-                            "/biz/stored-value/plan-recharges/{rechargeNo}/submit",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/plan-recharges/{rechargeNo}/receive",
-                            BizPerms.SV_RECHARGE_RECEIVE);
-                    put(
-                            "/biz/stored-value/plan-recharges/{rechargeNo}/cancel",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/plan-recharges/resolve", BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/plan-recharges/cancel-create",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/accounts", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/consumptions", BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/consumptions/preview", BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/recharges", BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/recharges/{rechargeNo}", BizPerms.SV_RECHARGE_READ);
-                    put(
-                            "/biz/stored-value/recharges/{rechargeNo}/cancel",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/recharges/{rechargeNo}/submit",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/recharges/{rechargeNo}/receive",
-                            BizPerms.SV_RECHARGE_RECEIVE);
-                    put("/biz/entitlements/{instanceNo}", BizPerms.ENT_READ);
 
                     // ---- 营销与报价：都是对钱的承诺 ----
-                    put("/biz/campaign", BizPerms.CAMPAIGN);
-                    put("/biz/campaign/{campaignNo}/toggle", BizPerms.CAMPAIGN);
                     put("/biz/groups", BizPerms.CAMPAIGN);
                     // 团详情与散团（s10）：散团会给参团买家退款，与开团同一档
                     put("/biz/group/{groupNo}", BizPerms.CAMPAIGN);
@@ -670,6 +655,8 @@ class BizEndpointPermTest {
                     put("/biz/platform-activity/{activityNo}", BizPerms.CAMPAIGN);
                     put("/biz/platform-activity/{activityNo}/enrollment", BizPerms.CAMPAIGN);
                     put("/biz/platform-activity/{activityNo}/withdraw", BizPerms.CAMPAIGN);
+                    // 平台补贴明细是结算的一部分，看钱用财务权限
+                    put("/biz/platform-subsidy/list", BizPerms.FINANCE);
                     put("/biz/group/{groupNo}/dissolve", BizPerms.CAMPAIGN);
                     put("/biz/group-request/pool", BizPerms.CAMPAIGN);
                     put("/biz/group-request/{requestNo}/quote", BizPerms.CAMPAIGN);
@@ -715,15 +702,52 @@ class BizEndpointPermTest {
                     // 同一路径两个方法两种权限：读是 biz:customer，改是 biz:store:admin
                     // （改口径会改变全主体「新客」的含义）。表里按更严的那个记
                     put("/biz/member-settings", BizPerms.STORE_ADMIN);
+                    put("/biz/member/order/list", BizPerms.CUSTOMER);
+                    put("/biz/member-tag/idle-rule/update", BizPerms.CUSTOMER);
+                    // 柜台选券与报价是同一个人在做，用报价的权限；只看得到此刻能用的，看不到会员资料
+                    put("/biz/member/coupon/list", BizPerms.ORDER_CREATE);
+                    put("/biz/member-grade/get", BizPerms.CUSTOMER);
+                    put("/biz/member-grade/publish", BizPerms.STORE_ADMIN);
+                    put("/biz/member-grade/stop", BizPerms.STORE_ADMIN);
+                    // 会员储值：方案
+                    put("/biz/stored-value/plan/list", BizPerms.SV_PLAN_READ);
+                    put("/biz/stored-value/plan/get", BizPerms.SV_PLAN_READ);
+                    put("/biz/stored-value/plan/create", BizPerms.SV_PLAN_MANAGE);
+                    put("/biz/stored-value/plan/status/update", BizPerms.SV_PLAN_MANAGE);
+                    put("/biz/stored-value/recharge/create", BizPerms.SV_RECHARGE_CREATE);
+                    put("/biz/stored-value/recharge/receive", BizPerms.SV_RECHARGE_RECEIVE);
+                    put("/biz/stored-value/recharge/cancel", BizPerms.SV_RECHARGE_CREATE);
+                    put("/biz/stored-value/recharge/reverse", BizPerms.SV_REFUND);
+                    put("/biz/stored-value/recharge/get", BizPerms.SV_RECHARGE_READ);
+                    put("/biz/stored-value/recharge/list", BizPerms.SV_RECHARGE_READ);
+                    put("/biz/stored-value/payment/create", BizPerms.SV_CONSUME_CREATE);
+                    put("/biz/stored-value/payment/get", BizPerms.SV_CONSUME_CREATE);
+                    put("/biz/stored-value/payment/cancel", BizPerms.SV_CONSUME_CREATE);
+                    put("/biz/stored-value/account/list", BizPerms.SV_ACCOUNT_READ);
+                    put("/biz/stored-value/account/get", BizPerms.SV_ACCOUNT_READ);
+                    put("/biz/stored-value/record/list", BizPerms.SV_ACCOUNT_READ);
+                    put("/biz/stored-value/record/get", BizPerms.SV_ACCOUNT_READ);
                     // 券是花钱的东西，与看会员不是一件事：店员该能看名单，不该能发券
                     put("/biz/coupons", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}/status", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}/issue", BizPerms.CAMPAIGN);
                     put("/biz/coupon-issues", BizPerms.CAMPAIGN);
+                    put("/biz/coupon/usage/list", BizPerms.CAMPAIGN);
                     // 核销的人是收银台前的店员，不是建券的老板 —— 与自提核销同一个码
                     put("/biz/coupon-redeem/{code}", BizPerms.VERIFY);
                     put("/biz/coupon-redeem", BizPerms.VERIFY);
+                    // 次卡：定义是老板的事，扣错撤销是店员的事
+                    put("/biz/auto-coupon/list", BizPerms.CAMPAIGN);
+                    put("/biz/auto-coupon/update", BizPerms.CAMPAIGN);
+                    put("/biz/member/birthday/update", BizPerms.CUSTOMER);
+                    put("/biz/times-card/list", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/get", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/create", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/list", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/retry", BizPerms.CAMPAIGN);
                     put("/biz/activity-presets", BizPerms.CAMPAIGN);
                     put("/biz/card-product-presets", BizPerms.GOODS);
                     put("/biz/marketing-summary", BizPerms.CAMPAIGN);
@@ -828,6 +852,12 @@ class BizEndpointPermTest {
                     put("/biz/payment/collection", BizPerms.PAY_COLLECT);
                     put("/biz/payment/refund", BizPerms.PAY_REFUND);
                     put("/biz/payment/statement", BizPerms.PAY_STATEMENT);
+                    put("/biz/funds/overview", BizPerms.FINANCE);
+                    put("/biz/funds/daily", BizPerms.FINANCE);
+                    put("/biz/funds/payouts", BizPerms.FINANCE);
+                    put("/biz/funds/reconcile", BizPerms.FINANCE);
+                    put("/biz/funds/rates", BizPerms.FINANCE);
+                    put("/biz/funds/accounts", BizPerms.FINANCE);
                     put("/biz/payment/qr-code", BizPerms.PAY_QR);
                     put("/biz/payment/qr-code/disabled", BizPerms.PAY_QR);
                     put("/biz/payment/app-grant", BizPerms.PAY_APP_GRANT);
@@ -838,6 +868,7 @@ class BizEndpointPermTest {
                     // 实时通知（TDD-实时通知模块SSE §2.10）：门店端建连与确认收件箱消息；能收哪些业务另由归属域授权
                     put("/biz/realtime/stream", BizPerms.RECEIVE);
                     put("/biz/realtime/ack", BizPerms.RECEIVE);
+                    put("/biz/realtime/inbox/claim", BizPerms.RECEIVE);
                     put("/biz/payment/collect-status", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/orders/lookup", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/orders/{payOrderNo}", BizPerms.PAY_ORDER_VIEW);
@@ -907,21 +938,6 @@ class BizEndpointPermTest {
                      */
                     put("/biz/plan", BizPerms.STORE_ADMIN);
                     put("/biz/plan/trial", BizPerms.STORE_ADMIN);
-                    // P5 wallet reads and consumption recovery keep their existing scoped business
-                    // permissions.
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts",
-                            BizPerms.SV_ACCOUNT_READ);
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records",
-                            BizPerms.SV_ACCOUNT_READ);
-                    put(
-                            "/biz/stored-value/consumptions/orders/{orderNo}",
-                            BizPerms.SV_CONSUME_CREATE);
-                    put(
-                            "/biz/stored-value/consumptions/orders/{orderNo}/cancel",
-                            BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/consumptions/resolve", BizPerms.SV_CONSUME_CREATE);
 
                     // The syntax parser also recognizes fully qualified mapping/permission
                     // annotations.
@@ -947,37 +963,7 @@ class BizEndpointPermTest {
                     put("/biz/pricing-manual-adjustments/{no}:quote", BizPerms.CAMPAIGN);
                     // PUT 课税别与商家税配置同码；GET 在方法上仍是 biz:stock（店员看商品要看到课税别）
                     put("/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy", BizPerms.PRICING_TAX_UPDATE);
-                    put(
-                            "/biz/stored-value/plan-recharges/confirm-offline",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stores/{storeNo}/stored-value/customer-candidates", "biz:customer");
-                    put("/biz/stores/{storeNo}/stored-value/customer-selections", "biz:customer");
                     put("/biz/stores/{storeNo}/members", "biz:customer");
-                    put("/biz/stored-value/customer-candidates", "biz:customer");
-                    put("/biz/stored-value/customer-selections", "biz:customer");
-                    put("/biz/stores/{storeNo}/stored-value/issuers", "pay:sv:account:read");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/recharge-options",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}",
-                            "pay:sv:recharge:read");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel",
-                            "pay:sv:recharge:create");
-                    put("/biz/stores/{storeNo}/stored-value/issuer-records", "pay:sv:account:read");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}",
-                            "pay:sv:account:read");
 
                     // ALL batch: exact original grants; plugin routes are inspected, never made
                     // public.
@@ -1090,6 +1076,9 @@ class BizEndpointPermTest {
                     put("/biz/x/food/settlements/{settlementNo}", BizPerms.ORDER_VIEW);
                     put("/biz/x/food/checks/{checkNo}/tender", BizPerms.ORDER_VIEW);
                     put("/biz/x/food/checks/checkout", BizPerms.ORDER_CREATE);
+                    put("/biz/x/food/check/quote", BizPerms.ORDER_CREATE);
+                    put("/biz/x/food/batch/settlement/create", BizPerms.ORDER_CREATE);
+                    put("/biz/x/food/batch/settlement/quote", BizPerms.ORDER_CREATE);
                     put("/biz/stores/{storeNo}/channel-order-policies", BizPerms.STORE_ADMIN);
                     put(
                             "/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}",
@@ -1108,17 +1097,6 @@ class BizEndpointPermTest {
                     put("/biz/inventory/food-stock-projections/{sourceItemNo}", BizPerms.STOCK);
                     // 服务业人员、资源、排班：改的是门店结构，只有店主（biz:store:admin）
                     put("/biz/personnel", BizPerms.STORE_ADMIN);
-                    // 人工服务单与柜台收款（BizManualServiceAdmissionController）：多数是多个码同时要求，
-                    // 这里登记最外层的那个；完整条件见各方法的 @PreAuthorize
-                    put("/biz/service-orders/counter-quotes", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW
-                    put("/biz/service-orders/counter-quotes/{operationNo}", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW
-                    put("/biz/service-orders/counter-quotes/{operationNo}/state", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW
-                    put("/biz/service-orders/counter-quotes/{operationNo}/acceptances", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW + CASH_RECEIVE + MANUAL_CONFIRM
-                    put("/biz/service-orders/counter-quotes/{operationNo}/orders", BizPerms.CHECKOUT_PREPARE); // + ORDER_VIEW + CASH_RECEIVE + MANUAL_CONFIRM
-                    put("/biz/service-orders/manual-quotes", BizPerms.CHECKOUT_PREPARE);
-                    put("/biz/service-orders/{orderNo}/manual-receipts", BizPerms.CASH_RECEIVE); // + MANUAL_CONFIRM
-                    put("/biz/service-orders/{orderNo}/manual-admission", BizPerms.ORDER_VIEW);
-                    put("/biz/service-orders/{orderNo}/manual-source", BizPerms.ORDER_VIEW);
                     // 门店可售目录（商品维护用）
                     put("/biz/store-sales-catalog", BizPerms.GOODS);
                     // 连锁门店侧（n_base 四域 WP5，09 §5.2）：他店库存与总部下发的查看、套用，与改价、上下架同一级
@@ -1126,6 +1104,26 @@ class BizEndpointPermTest {
                     put("/biz/chain/store-dispatches", BizPerms.GOODS);
                     put("/biz/chain/store-dispatch", BizPerms.GOODS);
                     put("/biz/chain/store-dispatches/apply", BizPerms.GOODS);
+                    // 方法合规（TDD-零售接口方法合规 §2）：PUT 的 POST 写法、POST 查询的 GET 写法、活动新模型的独立地址。
+                    // 码与各自的旧写法相同，RetailMethodPairsTest 按注解逐对核对
+                    put("/biz/payment/store-method/update", BizPerms.PAY_STORE_METHOD);
+                    put("/biz/payment/store-method-preference/update", BizPerms.PAY_STORE_METHOD);
+                    put("/biz/payment/qr-code/disabled/update", BizPerms.PAY_QR);
+                    put("/biz/store/pay-setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/store/ship-setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/store/fulfillment/update", BizPerms.STORE);
+                    put("/biz/pricing-tax-settings/update", BizPerms.PRICING_TAX_UPDATE);
+                    put("/biz/invoice-setup/profile/update", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/store-settings/update", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoices/buyer-preferences/update", BizPerms.INVOICE_ISSUE);
+                    put("/biz/member-settings/update", BizPerms.STORE_ADMIN);
+                    put("/biz/inventory/safety-stock/update", BizPerms.STOCK);
+                    put("/biz/store-orders/split-plan", BizPerms.PAY_COLLECT);
+                    put("/biz/unified-activity/list", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/get", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/update", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/unified-activity/publish", BizPerms.CAMPAIGN);
                 }
             };
 
@@ -1156,6 +1154,7 @@ class BizEndpointPermTest {
             // 本机切店/解绑（09-API设计 §4）：账号级进门，目标店授权在方法内按 resolveStrict 再核
             Map.entry("/biz/devices/current/store", "@perm.merchantAccount()"),
             Map.entry("/biz/devices/current", "@perm.merchantAccount()"),
+            Map.entry("/biz/devices/current/delete", "@perm.merchantAccount()"),
             Map.entry("/biz/store/settings", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types", "@perm.merchantAccount()"),
             Map.entry("/biz/business-types/{typeCode}/plans", "@perm.merchantAccount()"),
@@ -1426,7 +1425,9 @@ class BizEndpointPermTest {
                                     || s.startsWith("mch:pay:")
                                     || s.equals(BizPerms.CASH_RECEIVE)
                                     || s.equals(BizPerms.POS_SHIFT_OWN)
-                                    // 柜台结账与人工服务确认（BizManualServiceAdmissionController 在用）
+                                    || s.equals(BizPerms.POS_CASH_OUT)
+                                    || s.equals(BizPerms.POS_SHIFT_DAYEND)
+                                    // 宿主端点已退役（ADR-072），码仍给美业模块的开单权限用
                                     || s.equals(BizPerms.CHECKOUT_PREPARE)
                                     || s.equals(BizPerms.MANUAL_CONFIRM))) {
                         out.add(s);
@@ -1448,7 +1449,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(145);
+        assertThat(ledger).hasSize(156);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

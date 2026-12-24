@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
-import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
+import ai.neargo.shop.trade.mapper.HistoricalManualReceiptMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleSlotMapper;
@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 class OrderCoreTradeBindingTest {
 
     private static final List<Class<?>> ENTITY_MAPPERS = List.of(AfterSaleMapper.class, OrderItemMapper.class,
-            RefundExecutionMapper.class, ManualAdmissionMapper.class, PaymentResolutionMapper.class,
+            RefundExecutionMapper.class, HistoricalManualReceiptMapper.class, PaymentResolutionMapper.class,
             OrderStatusLogMapper.class, TradeMappers.StatusLogMapper.class);
     private static final List<Class<?>> SQL_MAPPERS = List.of(StatusCasMapper.class, RefundLedgerMapper.class,
             RefundObligationMapper.class, AfterSaleSlotMapper.class, OrderPointsRefundBindingMapper.class);

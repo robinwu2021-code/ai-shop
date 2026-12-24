@@ -5,32 +5,33 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.SalesRestrictionReq;
 import ai.neargo.shop.food.dto.SalesRestrictionQuery;
 import ai.neargo.shop.food.dto.SalesRestrictionVO;
 import ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.OwnQuotaClaims;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
 import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.food.service.SalesRestrictionService;
+import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.ZoneId;
-import java.util.Comparator;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -42,21 +43,22 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Manages local restrictions on their own rows (the industry store policy is only read, TDD §8-Q3 A); no physical inventory or quota claims. */
 public class SalesRestrictionServiceImpl implements SalesRestrictionService {
-    private final SalesRestrictionMapper rows;
+    private final SalesQuotaPort rows;
     private final StorePolicyMapper policies;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final Clock clock;
     private final GoodsCatalogQueryPort goods;
+    private final OutboxPublisher publisher;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public SalesRestrictionServiceImpl(SalesRestrictionMapper rows, StorePolicyMapper policies, ActionLogMapper actions,
+    public SalesRestrictionServiceImpl(SalesQuotaPort rows, StorePolicyMapper policies, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json, PlatformTransactionManager manager,
-            Clock clock, GoodsCatalogQueryPort goods) {
+            Clock clock, GoodsCatalogQueryPort goods, OutboxPublisher publisher) {
         this.rows = rows; this.policies = policies; this.actions = actions; this.idem = idem;
-        this.json = json; this.clock = clock; this.goods = goods;
+        this.json = json; this.clock = clock; this.goods = goods; this.publisher = publisher;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         read = new TransactionTemplate(manager); read.setReadOnly(true);
@@ -86,34 +88,19 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                         var policy = storePolicy(entity, store);
                         var now = now();
                         if ("CLEAR".equals(req.mode())) {
-                            var row = rows.selectOne(Wrappers.<FnbSalesRestriction>lambdaQuery()
-                                    .eq(FnbSalesRestriction::getEntityNo, entity)
-                                    .eq(FnbSalesRestriction::getStoreNo, store)
-                                    .eq(FnbSalesRestriction::getRestrictionNo, req.restrictionNo()).last("FOR UPDATE"));
-                            if (row == null || !req.skuNo().equals(row.getSkuNo())) {
+                            var row = rows.lockRestriction(entity, store, req.restrictionNo());
+                            if (row == null || !req.skuNo().equals(row.skuNo())) {
                                 throw BizException.of(ErrorCode.NOT_FOUND);
                             }
-                            if (!Objects.equals(row.getVersion(), req.version()) || !"ACTIVE".equals(row.getStatus())
-                                    || req.orderSource() != null && !req.orderSource().equals(row.getOrderSource())
-                                    || req.fulfillment() != null && !req.fulfillment().equals(row.getFulfillment())) {
+                            if (!Objects.equals(row.version(), req.version()) || !"ACTIVE".equals(row.status())
+                                    || req.orderSource() != null && !req.orderSource().equals(row.orderSource())
+                                    || req.fulfillment() != null && !req.fulfillment().equals(row.fulfillment())) {
                                 throw BizException.of(ErrorCode.CONFLICT);
                             }
                             var before = view(row, now);
-                            if (rows.update(null, Wrappers.<FnbSalesRestriction>lambdaUpdate()
-                                    .eq(FnbSalesRestriction::getEntityNo, entity)
-                                    .eq(FnbSalesRestriction::getStoreNo, store)
-                                    .eq(FnbSalesRestriction::getRestrictionNo, req.restrictionNo())
-                                    .eq(FnbSalesRestriction::getVersion, req.version())
-                                    .eq(FnbSalesRestriction::getStatus, "ACTIVE")
-                                    .set(FnbSalesRestriction::getStatus, "CLEARED")
-                                    .set(FnbSalesRestriction::getReason, req.reason())
-                                    .set(FnbSalesRestriction::getVersion, req.version() + 1)
-                                    .set(FnbSalesRestriction::getUpdatedAt, now)
-                                    .set(FnbSalesRestriction::getUpdatedBy, actor)) != 1) {
-                                throw BizException.of(ErrorCode.CONFLICT);
-                            }
-                            row.setStatus("CLEARED"); row.setReason(req.reason()); row.setVersion(req.version() + 1);
-                            var after = view(row, now); record(entity, store, actor, key, "CLEAR", before, after);
+                            if (!rows.clear(row, req.reason(), now, actor)) throw BizException.of(ErrorCode.CONFLICT);
+                            var after = view(rows.lockRestriction(entity, store, req.restrictionNo()), now);
+                            record(entity, store, actor, key, "CLEAR", before, after);
                             return after;
                         }
                         var start = req.startsAt() == null ? now : utc(req.startsAt());
@@ -138,26 +125,18 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                         if (expiry != null && !expiry.isAfter(start)) {
                             throw BizException.of(ErrorCode.BAD_REQUEST);
                         }
-                        var existing = rows.selectList(Wrappers.<FnbSalesRestriction>lambdaQuery()
-                                .eq(FnbSalesRestriction::getEntityNo, entity).eq(FnbSalesRestriction::getStoreNo, store)
-                                .eq(FnbSalesRestriction::getSkuNo, req.skuNo())
-                                .eq(FnbSalesRestriction::getMode, req.mode())
-                                .eq(FnbSalesRestriction::getStatus, "ACTIVE").last("FOR UPDATE"));
-                        for (var row : existing) {
-                            if (overlap(row.getOrderSource(), req.orderSource())
-                                    && overlap(row.getFulfillment(), req.fulfillment())
-                                    && (row.getExpiresAt() == null || row.getExpiresAt().isAfter(start))
-                                    && (expiry == null || expiry.isAfter(row.getStartsAt()))) {
+                        for (var row : rows.uncleared(entity, store, List.of(req.skuNo()), true)) {
+                            if (req.mode().equals(row.mode()) && overlap(row.orderSource(), req.orderSource())
+                                    && overlap(row.fulfillment(), req.fulfillment())
+                                    && (row.expiresAt() == null || row.expiresAt().isAfter(start))
+                                    && (expiry == null || expiry.isAfter(row.startsAt()))) {
                                 throw BizException.of(ErrorCode.CONFLICT);
                             }
                         }
-                        var row = new FnbSalesRestriction(); row.setEntityNo(entity); row.setStoreNo(store);
-                        row.setRestrictionNo(BizKey.next("FSRS")); row.setSkuNo(req.skuNo()); row.setMode(req.mode());
-                        row.setBusinessDate(req.businessDate()); row.setQuotaQty(req.quota());
-                        row.setReservedQty(BigDecimal.ZERO); row.setConsumedQty(BigDecimal.ZERO);
-                        row.setStartsAt(start); row.setExpiresAt(expiry); row.setStatus("ACTIVE");
-                        row.setReason(req.reason()); row.setOrderSource(req.orderSource());
-                        row.setFulfillment(req.fulfillment()); row.setVersion(0L); rows.insert(row);
+                        var row = new SalesQuotaPort.Restriction(entity, BizKey.next("FSRS"), store, req.skuNo(),
+                                req.mode(), req.businessDate(), req.quota(), BigDecimal.ZERO, BigDecimal.ZERO, start,
+                                expiry, SalesQuotaPort.ACTIVE, req.reason(), req.orderSource(), req.fulfillment(), 0);
+                        rows.insert(row);
                         var after = view(row, now); record(entity, store, actor, key, "CREATE", null, after);
                         return after;
                     })));
@@ -172,25 +151,9 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
         int size = query == null || query.size() == null ? 20 : query.size();
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var now = now();
-            var filter = Wrappers.<FnbSalesRestriction>lambdaQuery().eq(FnbSalesRestriction::getEntityNo, entity)
-                    .eq(FnbSalesRestriction::getStoreNo, store);
-            if (query != null && query.skuNo() != null) filter.eq(FnbSalesRestriction::getSkuNo, query.skuNo());
-            if (query != null && query.status() != null) {
-                switch (query.status()) {
-                    case "CLEARED" -> filter.eq(FnbSalesRestriction::getStatus, "CLEARED");
-                    case "EXPIRED" -> filter.and(w -> w.eq(FnbSalesRestriction::getStatus, "EXPIRED")
-                            .or(x -> x.eq(FnbSalesRestriction::getStatus, "ACTIVE")
-                                    .le(FnbSalesRestriction::getExpiresAt, now)));
-                    case "ACTIVE" -> filter.eq(FnbSalesRestriction::getStatus, "ACTIVE")
-                            .and(w -> w.isNull(FnbSalesRestriction::getExpiresAt)
-                                    .or().gt(FnbSalesRestriction::getExpiresAt, now));
-                    default -> throw BizException.of(ErrorCode.BAD_REQUEST);
-                }
-            }
-            var result = rows.selectPage(new Page<FnbSalesRestriction>(page, size),
-                    filter.orderByAsc(FnbSalesRestriction::getRestrictionNo));
-            return PageData.of(result.getRecords().stream().map(r -> view(r, now)).toList(),
-                    result.getTotal(), page, size);
+            var result = rows.page(entity, store, query == null ? null : query.skuNo(),
+                    query == null ? null : query.status(), now, page, size);
+            return PageData.of(result.rows().stream().map(r -> view(r, now)).toList(), result.total(), page, size);
         }));
     }
 
@@ -201,17 +164,10 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
         SalesRestrictionPolicy.scope(source, fulfillment);
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var now = now();
-            var selected = rows.selectList(Wrappers.<FnbSalesRestriction>lambdaQuery()
-                    .eq(FnbSalesRestriction::getEntityNo, entity).eq(FnbSalesRestriction::getStoreNo, store)
-                    .eq(FnbSalesRestriction::getSkuNo, sku).eq(FnbSalesRestriction::getStatus, "ACTIVE")
-                    .le(FnbSalesRestriction::getStartsAt, now)
-                    .and(w -> w.isNull(FnbSalesRestriction::getExpiresAt)
-                            .or().gt(FnbSalesRestriction::getExpiresAt, now))
-                    .and(w -> w.isNull(FnbSalesRestriction::getOrderSource)
-                            .or().eq(FnbSalesRestriction::getOrderSource, source))
-                    .and(w -> w.isNull(FnbSalesRestriction::getFulfillment)
-                            .or().eq(FnbSalesRestriction::getFulfillment, fulfillment))
-                    .orderByAsc(FnbSalesRestriction::getRestrictionNo)).stream().map(r -> view(r, now)).toList();
+            var selected = rows.uncleared(entity, store, List.of(sku), false).stream()
+                    .filter(r -> !r.startsAt().isAfter(now) && (r.expiresAt() == null || r.expiresAt().isAfter(now))
+                            && overlap(r.orderSource(), source) && overlap(r.fulfillment(), fulfillment))
+                    .map(r -> view(OwnQuotaClaims.before(r), now)).toList();
             BigDecimal remaining = null; boolean blocked = false;
             for (var r : selected) {
                 if ("SOLD_OUT".equals(r.mode())) blocked = true;
@@ -231,29 +187,33 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
         if (policy == null) throw BizException.of(ErrorCode.CONFLICT);
         return policy;
     }
-    private SalesRestrictionVO view(FnbSalesRestriction row, LocalDateTime now) {
-        var status = "ACTIVE".equals(row.getStatus()) && row.getExpiresAt() != null
-                && !row.getExpiresAt().isAfter(now) ? "EXPIRED" : row.getStatus();
-        var v = new SalesRestrictionVO(row.getRestrictionNo(), row.getStoreNo(), row.getSkuNo(), row.getMode(),
-                row.getBusinessDate(), row.getQuotaQty(), row.getReservedQty(), row.getConsumedQty(),
-                row.getStartsAt().toInstant(ZoneOffset.UTC),
-                row.getExpiresAt() == null ? null : row.getExpiresAt().toInstant(ZoneOffset.UTC),
-                status, row.getReason(),
-                row.getOrderSource(), row.getFulfillment(), row.getVersion());
-        if (!SalesRestrictionPolicy.valid(v, row.getStoreNo())) {
+    private SalesRestrictionVO view(SalesQuotaPort.Restriction row, LocalDateTime now) {
+        var status = "ACTIVE".equals(row.status()) && row.expiresAt() != null
+                && !row.expiresAt().isAfter(now) ? "EXPIRED" : row.status();
+        var v = new SalesRestrictionVO(row.restrictionNo(), row.storeNo(), row.skuNo(), row.mode(),
+                row.businessDate(), row.quotaQty(), row.reservedQty(), row.consumedQty(),
+                row.startsAt().toInstant(ZoneOffset.UTC),
+                row.expiresAt() == null ? null : row.expiresAt().toInstant(ZoneOffset.UTC),
+                status, row.reason(),
+                row.orderSource(), row.fulfillment(), row.version());
+        if (!SalesRestrictionPolicy.valid(v, row.storeNo())) {
             throw new IllegalStateException("Invalid stored restriction");
         }
         return v;
     }
     private void record(String entity, String store, String actor, String key, String action,
             SalesRestrictionVO before, SalesRestrictionVO after) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("SALES_RESTRICTION");
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("SALES_RESTRICTION");
         audit.setObjectNo(after.restrictionNo()); audit.setAction(action); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("SALES_RESTRICTION", entity, store), key));
-        if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.insert(audit);
+        if (before != null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.record(audit);
+        // 与写入同一事务：回滚了就没有这条，其他设备不会白刷
+        publisher.publish(new FoodSalesRestrictionChanged(entity, store, after.restrictionNo(), after.skuNo(),
+                after.mode(), action, after.version()),
+                new PublishOptions("FOOD:RESTRICTION:" + after.restrictionNo(), 1));
     }
     private static LocalDateTime utc(Instant instant) {
         return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);

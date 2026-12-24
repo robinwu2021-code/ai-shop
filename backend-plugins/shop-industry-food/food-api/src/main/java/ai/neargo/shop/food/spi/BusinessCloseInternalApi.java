@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.spi;
 
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
@@ -25,6 +27,8 @@ public interface BusinessCloseInternalApi {
     DayVO open(@RequestBody OpenCommand command);
     @PostExchange("/internal/food/business-close/report")
     ReportVO report(@RequestBody ReportQuery command);
+    @PostExchange("/internal/food/business-close/closings")
+    List<DayClosing> closings(@RequestBody ClosingsQuery command);
     @PostExchange("/internal/food/business-close/preview")
     CloseVO preview(@RequestBody PreviewCommand command);
     @PostExchange("/internal/food/business-close/get")
@@ -54,6 +58,8 @@ public interface BusinessCloseInternalApi {
             @NotBlank @Size(max=128) String key) { }
     record ReportQuery(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotNull @Valid PreviewReq request) { }
+    record ClosingsQuery(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
+            @NotBlank @Size(max=32) String actor, @NotNull @Valid DaysReq request) { }
     record PreviewCommand(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotNull @Valid PreviewReq request,
             @NotBlank @Size(max=128) String key) { }

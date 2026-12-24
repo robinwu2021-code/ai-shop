@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import java.math.BigDecimal;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,38 +27,26 @@ import ai.neargo.svc.client.ServiceCallException;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the actual V1 JSON columns, standalone assembly and both original typed HTTP boundaries. */
 @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE", matches="true")
 class FoodDishPrimaryDatabaseTest {
     @Test void typedSaveUsesActualPrimaryDishAuditAndOutboxWithoutTouchingCoreTables() throws Exception {
-        String adminUrl = System.getenv("FOOD_TEST_JDBC_URL");
-        assertThat(adminUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/mysql");
-        var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
-        String database = "food_dish_it_" + UUID.randomUUID().toString().replace("-", "");
-        admin.execute("CREATE DATABASE " + database);
+        var database = new FoodServerDatabase("food_dish_it_");
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var executor = Executors.newCachedThreadPool();
         server.setExecutor(executor);
@@ -107,19 +97,12 @@ class FoodDishPrimaryDatabaseTest {
         });
         server.start();
         try {
-            String url = adminUrl.replace("/mysql", "/" + database);
-            var source = new DriverManagerDataSource(url, "root", "");
-            var fixture = Path.of(System.getProperty("food.reactor.root"),
-                    "food-core/src/test/resources/food-primary-fixture.sql");
-            new ResourceDatabasePopulator(new FileSystemResource(fixture)).execute(source);
-            Flyway.configure().dataSource(source).locations("classpath:db/industry/food").table("fnb_flyway_history")
-                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
+                    .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
-                            "spring.datasource.url=" + url, "spring.datasource.username=root",
-                            "spring.datasource.password=", "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
+                            "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
                             "shop.services.targets.PLATFORM=http://127.0.0.1:" + server.getAddress().getPort(),
                             "spring.autoconfigure.exclude=org.springframework.boot.data.redis.autoconfigure."
                                     + "DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure."
@@ -166,6 +149,8 @@ class FoodDishPrimaryDatabaseTest {
                                 return api.getDish(new DishInternalApi.Identity(entity,store,goods));
                             }
                         };
+                        var sql = new JdbcTemplate(c.getBean(DataSource.class));
+                        c.getBean(ProductPortStubs.Goods.class).add("E", "G");
                         var presentation = new DishPresentation("奶茶", List.of(), List.of(), List.of(), List.of("含奶"));
                         var req = new SaveDishReq("SINGLE", 60, presentation,
                                 new MeasurementPolicy("EA", "COUNT", 0, null), null);
@@ -183,30 +168,25 @@ class FoodDishPrimaryDatabaseTest {
                         assertThatThrownBy(() -> remote.saveDish("E", "A", "FOREIGN", "operator", req, "foreign"))
                                 .isInstanceOfSatisfying(ServiceCallException.class,
                                         e -> assertThat(e.statusCode()).isEqualTo(404));
-                        var sql = new JdbcTemplate(c.getBean(DataSource.class));
-                        sql.update("INSERT INTO fnb_option_group(entity_no,group_no,name,min_qty,max_qty,status,selection_rules,"
-                                +"created_at,created_by,updated_at,updated_by) VALUES('E','OG','糖度',1,1,'DRAFT','{}',NOW(3),'SYSTEM',NOW(3),'SYSTEM')");
-                        sql.update("INSERT INTO fnb_dish_option_group(entity_no,goods_no,group_no,sort_no,created_at,created_by,updated_at,updated_by) "
-                                +"VALUES('E','G','OG',0,NOW(3),'SYSTEM',NOW(3),'SYSTEM')");
-                        sql.update("INSERT INTO fnb_option_group_item(entity_no,option_item_no,group_no,source_kind,spec_value_no,min_qty,max_qty,default_qty,sort_no,"
-                                +"created_at,created_by,updated_at,updated_by) VALUES('E','OI','OG','SPEC_VALUE','SUGAR',0,1,1,0,NOW(3),'SYSTEM',NOW(3),'SYSTEM')");
+                        var options = c.getBean(ProductPortStubs.Options.class);
+                        options.seed(new OptionSpecPort.Group("E", "OG", "糖度", BigDecimal.ONE, BigDecimal.ONE, "DRAFT",
+                                "{\"mutexSets\":[],\"requires\":[]}", null, 0), new OptionSpecPort.Item("OG", "OI",
+                                "SPEC_VALUE", "SUGAR", BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE, 0));
+                        options.link("E", new OptionSpecPort.Link("G", "OG", 0));
                         var page=remote.listDishes("E","A",new ListDishesQuery(1,20,"原商品",null));
                         assertThat(page.total()).isEqualTo(1);
                         assertThat(page.records().getFirst().product().cover()).isEqualTo("base-cover");
                         var detail=remote.getDish("E","A","G");
                         assertThat(detail.optionGroups().getFirst().data().items().getFirst().optionItemNo()).isEqualTo("OI");
                         assertThat(detail.coreCatalog().skus()).hasSize(1);
-                        assertThat(sql.queryForObject("SELECT JSON_EXTRACT(presentation,'$.displayName') "
-                                + "FROM fnb_dish WHERE goods_no='G'", String.class)).isEqualTo("null");
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_dish", Integer.class)).isOne();
-                        for (String table : List.of("fnb_action_log", "sys_outbox", "sys_idempotent")) {
+                        assertThat(c.getBean(ProductPortStubs.Goods.class).profile("E", "FNB", "G", false).version())
+                                .isEqualTo(1);
+                        for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }
-                        // The existing fixture includes two one-column sentinels, not real product/order tables.
-                        for (String table : List.of("prd_goods", "ord_pay_group")) {
+                        // 没有人收菜品变更事件，发件箱不留行
+                        for (String table : List.of("sys_outbox", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
-                            assertThat(sql.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
-                                    + "WHERE table_schema=DATABASE() AND table_name=?", Integer.class, table)).isOne();
                         }
                     });
             assertThat(calls.get()).isEqualTo(7);
@@ -214,7 +194,7 @@ class FoodDishPrimaryDatabaseTest {
         } finally {
             server.stop(0);
             executor.shutdownNow();
-            admin.execute("DROP DATABASE " + database);
+            database.close();
         }
     }
 

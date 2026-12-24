@@ -1,10 +1,15 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.MoneyMinor;
+import ai.neargo.shop.food.dto.BundleChoiceInput;
+import ai.neargo.shop.food.dto.BundleConfigVO;
+import ai.neargo.shop.food.dto.BundleGroupInput;
 import ai.neargo.shop.food.dto.BundlePublicationSnapshot;
+import ai.neargo.shop.food.dto.CatalogBundleSkuVO;
 import ai.neargo.shop.food.dto.CatalogDependencyVO;
 import ai.neargo.shop.food.dto.CatalogItemVO;
 import ai.neargo.shop.food.dto.CatalogMenuVO;
@@ -21,13 +26,9 @@ import ai.neargo.shop.food.dto.PublicationSnapshot;
 import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbGuestSession;
-import ai.neargo.shop.food.entity.FnbMenu;
-import ai.neargo.shop.food.entity.FnbMenuStore;
 import ai.neargo.shop.food.entity.FnbServiceCalendar;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.policy.CatalogPolicy;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
@@ -35,6 +36,7 @@ import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
 import ai.neargo.shop.food.policy.MenuPricePolicy;
 import ai.neargo.shop.food.policy.MenuPublicationDocuments;
 import ai.neargo.shop.food.policy.MenuSchedulePolicy;
+import ai.neargo.shop.food.policy.PrepayCatalog;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.CatalogService;
@@ -42,6 +44,7 @@ import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.spi.product.DishOfferFacts;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
@@ -78,14 +81,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * Published display joins live original facts outside local read transactions; orders must quote
  * again.
  */
 public class CatalogServiceImpl implements CatalogService {
-    private final MenuMapper menus;
-    private final MenuStoreMapper bindings;
+    private final StoreMenuPort menus;
     private final ServiceCalendarMapper calendars;
     private final GuestSessionMapper sessions;
     private final ConfigRevisionService revisions;
@@ -99,6 +102,12 @@ public class CatalogServiceImpl implements CatalogService {
     private final TransactionTemplate read;
     private CheckCartMapper cartRows;
     private ServiceSlotLifecycle slots;
+    private GuestSessionRenewal renewal;
+
+    @Autowired(required = false)
+    public void setSessionRenewal(GuestSessionRenewal renewal) {
+        this.renewal = renewal;
+    }
 
     @Autowired(required = false)
     public void scheduledSources(CheckCartMapper cartRows, @Lazy ServiceSlotLifecycle slots) {
@@ -123,7 +132,9 @@ public class CatalogServiceImpl implements CatalogService {
                                                 .eq(FnbCheckCart::getEntityNo, entity)
                                                 .eq(FnbCheckCart::getStoreNo, store)
                                                 .eq(FnbCheckCart::getCartNo, cartNo)));
-        if (cart == null || cart.getScheduledAt() == null || !"OPEN".equals(cart.getStatus()))
+        if (cart == null || cart.getScheduledAt() == null
+                // 下单先锁车再重算价，锁住的预约车也要读得到
+                || !List.of("OPEN", "SUBMITTING").contains(cart.getStatus()))
             throw BizException.of(ErrorCode.CONFLICT);
         var at = cart.getScheduledAt().toInstant(ZoneOffset.UTC);
         slots.assertScheduledCart(entity, store, cartNo, at);
@@ -137,8 +148,7 @@ public class CatalogServiceImpl implements CatalogService {
     private record Selected(ConfigRevisionContentVO revision, MenuPublicationSnapshot body) {}
 
     public CatalogServiceImpl(
-            MenuMapper menus,
-            MenuStoreMapper bindings,
+            StoreMenuPort menus,
             ServiceCalendarMapper calendars,
             GuestSessionMapper sessions,
             ConfigRevisionService revisions,
@@ -151,7 +161,6 @@ public class CatalogServiceImpl implements CatalogService {
             PlatformTransactionManager manager,
             Clock clock) {
         this.menus = menus;
-        this.bindings = bindings;
         this.calendars = calendars;
         this.sessions = sessions;
         this.revisions = revisions;
@@ -167,12 +176,19 @@ public class CatalogServiceImpl implements CatalogService {
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
+    private boolean prepayComposition;
+
+    /** 先付单收不收套餐与收费加料；不收时餐牌上不出现。 */
+    public CatalogServiceImpl withPrepayComposition(boolean open) {
+        prepayComposition = open;
+        return this;
+    }
+
     /**
      * Embedded callers can use their existing full directory without a duplicate implementation.
      */
     public CatalogServiceImpl(
-            MenuMapper menus,
-            MenuStoreMapper bindings,
+            StoreMenuPort menus,
             ServiceCalendarMapper calendars,
             GuestSessionMapper sessions,
             ConfigRevisionService revisions,
@@ -186,7 +202,6 @@ public class CatalogServiceImpl implements CatalogService {
             Clock clock) {
         this(
                 menus,
-                bindings,
                 calendars,
                 sessions,
                 revisions,
@@ -249,6 +264,7 @@ public class CatalogServiceImpl implements CatalogService {
                 || row.getScope() == null
                 || !tableMenuScope(row.getScope())) throw BizException.of(ErrorCode.NOT_FOUND);
         card(row.getEntityNo(), store);
+        if (renewal != null) renewal.renew(row);
         return read(row.getEntityNo(), store, new CatalogQuery("QR", "DINE_IN", null));
     }
 
@@ -311,45 +327,8 @@ public class CatalogServiceImpl implements CatalogService {
             return new CatalogVO(
                     store, query.orderSource(), query.fulfillment(), at, List.of(), List.of());
         }
-        var heads =
-                DataScopeContext.executeWithoutScope(
-                        () ->
-                                read.execute(
-                                        tx -> {
-                                            var bound =
-                                                    bindings.selectList(
-                                                            Wrappers.<FnbMenuStore>lambdaQuery()
-                                                                    .eq(
-                                                                            FnbMenuStore
-                                                                                    ::getEntityNo,
-                                                                            entity)
-                                                                    .eq(
-                                                                            FnbMenuStore
-                                                                                    ::getStoreNo,
-                                                                            store));
-                                            if (bound.stream()
-                                                    .anyMatch(
-                                                            b ->
-                                                                    b.getOverrideRevisionNo()
-                                                                            != null)) {
-                                                throw BizException.of(ErrorCode.CONFLICT);
-                                            }
-                                            if (bound.isEmpty()) return List.<FnbMenu>of();
-                                            return menus.selectList(
-                                                    Wrappers.<FnbMenu>lambdaQuery()
-                                                            .eq(FnbMenu::getEntityNo, entity)
-                                                            .in(
-                                                                    FnbMenu::getMenuNo,
-                                                                    bound.stream()
-                                                                            .map(
-                                                                                    FnbMenuStore
-                                                                                            ::getMenuNo)
-                                                                            .toList())
-                                                            .ne(FnbMenu::getStatus, "DISABLED")
-                                                            .orderByAsc(FnbMenu::getMenuNo));
-                                        }));
         var selected = new ArrayList<Selected>();
-        for (var head : heads) {
+        for (String menuNo : menus.activeMenuNos(entity, store)) {
             ConfigRevisionContentVO revision;
             try {
                 revision =
@@ -357,7 +336,7 @@ public class CatalogServiceImpl implements CatalogService {
                                 entity,
                                 store,
                                 "MENU",
-                                head.getMenuNo(),
+                                menuNo,
                                 at.atOffset(ZoneOffset.UTC));
             } catch (BizException missing) {
                 if (missing.errorCode() == ErrorCode.NOT_FOUND) continue;
@@ -366,7 +345,7 @@ public class CatalogServiceImpl implements CatalogService {
             if (revision == null
                     || revision.publication() == null
                     || !"MENU".equals(revision.publication().configKind())
-                    || !head.getMenuNo().equals(revision.publication().configNo())
+                    || !menuNo.equals(revision.publication().configNo())
                     || !"EFFECTIVE".equals(revision.publication().status())
                     || revision.publication().revision() < 1
                     || revision.publication().effectiveAt() == null
@@ -376,7 +355,7 @@ public class CatalogServiceImpl implements CatalogService {
                 throw new IllegalStateException("Invalid effective menu revision");
             }
             MenuPublicationDocuments.validate(
-                    json, head.getMenuNo(), revision.definitionSnapshot());
+                    json, menuNo, revision.definitionSnapshot());
             var body = json.readValue(revision.definitionSnapshot(), MenuPublicationSnapshot.class);
             var frozen = body.menu();
             var definition = frozen.definition();
@@ -417,19 +396,7 @@ public class CatalogServiceImpl implements CatalogService {
         for (var s : selected)
             for (var fact : s.body().goodsFacts()) {
                 if (!current.containsKey(fact.goodsNo())) {
-                    GoodsFact live;
-                    try {
-                        live = goods.getGoods(entity, store, fact.goodsNo());
-                    } catch (BizException missing) {
-                        if (missing.errorCode() == ErrorCode.NOT_FOUND) live = null;
-                        else throw missing;
-                    }
-                    if (live != null
-                            && (!entity.equals(live.entityNo())
-                                    || !store.equals(live.storeNo())
-                                    || !fact.goodsNo().equals(live.goodsNo())))
-                        throw new IllegalStateException("Foreign live goods");
-                    current.put(fact.goodsNo(), live);
+                    current.put(fact.goodsNo(), liveGoods(entity, store, fact.goodsNo()));
                 }
             }
         var offerFacts = new HashMap<String, Offer>();
@@ -447,6 +414,11 @@ public class CatalogServiceImpl implements CatalogService {
                 }
             }
         }
+        // 套餐里可选的菜不一定在这份菜单上单卖，名称与规格另外取
+        var bundleGoods = new HashMap<String, GoodsFact>(current);
+        // 外带不管门店付法都先付；先付单还不收套餐与加料时，餐牌上不给点
+        final boolean plainOnly = !prepayComposition
+                && ("PREPAY".equals(policy.payPolicy()) || "PICKUP".equals(query.fulfillment()));
         var menuViews = new ArrayList<CatalogMenuVO>();
         var items = new ArrayList<CatalogItemVO>();
         for (var s : selected) {
@@ -463,7 +435,8 @@ public class CatalogServiceImpl implements CatalogService {
                                                     store,
                                                     query,
                                                     offerFacts,
-                                                    identities))
+                                                    identities,
+                                                    bundleGoods))
                             .toList();
             menuViews.add(
                     new CatalogMenuVO(
@@ -473,7 +446,7 @@ public class CatalogServiceImpl implements CatalogService {
                             header.name(),
                             header.priority(),
                             header.exclusiveGroup(),
-                            deps));
+                            plainOnly ? deps.stream().map(PrepayCatalog::withoutModifiers).toList() : deps));
             for (var category : definition.composition().categories())
                 for (var item : category.items()) {
                     if (!Boolean.TRUE.equals(item.enabled())) continue;
@@ -487,6 +460,15 @@ public class CatalogServiceImpl implements CatalogService {
                                     .filter(d -> item.goodsNo().equals(d.goodsNo()))
                                     .findFirst()
                                     .orElseThrow();
+                    if (plainOnly && "BUNDLE".equals(dish.dishKind())) continue;
+                    var configured =
+                            frozen.itemOptions().stream()
+                                    .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .optionGroupNos();
+                    var optionNos = plainOnly ? PrepayCatalog.groups(configured, deps) : configured;
+                    if (optionNos == null) continue;
                     var live = current.get(item.goodsNo());
                     boolean onSale =
                             live != null
@@ -511,12 +493,6 @@ public class CatalogServiceImpl implements CatalogService {
                                         .map(r -> r.recipeNo())
                                         .findFirst()
                                         .orElse(null);
-                        var itemGroups =
-                                frozen.itemOptions().stream()
-                                        .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
-                                        .findFirst()
-                                        .orElseThrow()
-                                        .optionGroupNos();
                         String quoteReason =
                                 "BUNDLE".equals(dish.dishKind())
                                         ? "BUNDLE_QUOTE_REQUIRED"
@@ -524,7 +500,7 @@ public class CatalogServiceImpl implements CatalogService {
                                                 ? "RECIPE_STOCK_UNVERIFIED"
                                                 : !"COUNT".equals(dish.measurement().mode())
                                                         ? "MEASURED_QUOTE_REQUIRED"
-                                                        : !itemGroups.isEmpty()
+                                                        : !optionNos.isEmpty()
                                                                 ? "SELECTION_QUOTE_REQUIRED"
                                                                 : null;
                         var skuView =
@@ -565,12 +541,6 @@ public class CatalogServiceImpl implements CatalogService {
                         }
                         skuViews.add(skuView);
                     }
-                    var optionNos =
-                            frozen.itemOptions().stream()
-                                    .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
-                                    .findFirst()
-                                    .orElseThrow()
-                                    .optionGroupNos();
                     items.add(
                             new CatalogItemVO(
                                     header.menuNo(),
@@ -621,7 +591,8 @@ public class CatalogServiceImpl implements CatalogService {
             String store,
             CatalogQuery query,
             Map<String, Offer> liveOffers,
-            Map<String, SkuIdentityFact> identities) {
+            Map<String, SkuIdentityFact> identities,
+            Map<String, GoodsFact> goodsFacts) {
         PublicationSnapshot simple =
                 dep.contentSchema() == 1
                         ? json.readValue(dep.definitionSnapshot(), PublicationSnapshot.class)
@@ -631,6 +602,11 @@ public class CatalogServiceImpl implements CatalogService {
                 "RECIPE".equals(dep.configKind())
                         ? json.readValue(dep.definitionSnapshot(), RecipePublicationSnapshot.class)
                                 .recipe()
+                        : null;
+        var bundle =
+                "BUNDLE".equals(dep.configKind())
+                        ? json.readValue(dep.definitionSnapshot(), BundlePublicationSnapshot.class)
+                                .bundle()
                         : null;
         CatalogSkuVO salesOffer = null;
         if (modifier != null && modifier.data().salesSkuNo() != null) {
@@ -668,10 +644,7 @@ public class CatalogServiceImpl implements CatalogService {
                                 modifier.kind(),
                                 modifier.data().salesSkuNo(),
                                 salesOffer),
-                "BUNDLE".equals(dep.configKind())
-                        ? json.readValue(dep.definitionSnapshot(), BundlePublicationSnapshot.class)
-                                .bundle()
-                        : null,
+                bundle,
                 recipe == null
                         ? null
                         : new CatalogRecipeVO(
@@ -694,7 +667,45 @@ public class CatalogServiceImpl implements CatalogService {
                                                         value.usageType(),
                                                         value.valueVersion(),
                                                         value.dimVersion()))
-                                .toList());
+                                .toList(),
+                bundle == null ? null : bundleSkus(bundle, entity, store, query, liveOffers, identities, goodsFacts));
+    }
+
+    /** 套餐里会出现的菜：可选的，加上按差价计的基准菜。 */
+    private List<CatalogBundleSkuVO> bundleSkus(BundleConfigVO bundle, String entity, String store, CatalogQuery query,
+            Map<String, Offer> liveOffers, Map<String, SkuIdentityFact> identities, Map<String, GoodsFact> goodsFacts) {
+        return Stream.concat(bundle.data().choices().stream().map(BundleChoiceInput::skuNo),
+                        bundle.data().groups().stream().map(BundleGroupInput::baseSkuNo).filter(Objects::nonNull))
+                .distinct()
+                .map(skuNo -> {
+                    var identity = identities.get(skuNo);
+                    if (identity == null) throw new IllegalStateException("Missing bundle SKU identity");
+                    if (!goodsFacts.containsKey(identity.goodsNo()))
+                        goodsFacts.put(identity.goodsNo(), liveGoods(entity, store, identity.goodsNo()));
+                    var live = goodsFacts.get(identity.goodsNo());
+                    var offer = liveOffers.get(skuNo);
+                    var view = offerView(entity, store, skuNo, null, null, offer, offer != null && offer.onSale(),
+                            true, null, query);
+                    String spec = live == null ? null : live.skus().stream().filter(s -> skuNo.equals(s.skuNo()))
+                            .map(GoodsCatalogQueryPort.SkuFact::spec).filter(Objects::nonNull).findFirst().orElse(null);
+                    return new CatalogBundleSkuVO(skuNo, identity.goodsNo(), live == null ? null : live.title(), spec,
+                            view.priceMinor(), view.currency(), view.onSale(), view.restricted());
+                })
+                .toList();
+    }
+
+    /** 商品现在的样子；已删除为空。 */
+    private GoodsFact liveGoods(String entity, String store, String goodsNo) {
+        GoodsFact live;
+        try {
+            live = goods.getGoods(entity, store, goodsNo);
+        } catch (BizException missing) {
+            if (missing.errorCode() == ErrorCode.NOT_FOUND) return null;
+            throw missing;
+        }
+        if (live != null && (!entity.equals(live.entityNo()) || !store.equals(live.storeNo())
+                || !goodsNo.equals(live.goodsNo()))) throw new IllegalStateException("Foreign live goods");
+        return live;
     }
 
     private CatalogSkuVO offerView(

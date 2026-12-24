@@ -2,7 +2,6 @@
 import type { PageCopy } from "@/lib/use-copy";
 
 const zh = {
-  templateTitle: "商家角色模板",
   templateInfo: "系统内置角色由适用门店共用，商家只能查看或复制。发布会同步更新内置名称和权限。关闭后停止新分配，已有授权继续生效，商家自定义角色独立维护。",
   addTemplate: "新增模板",
   revision: "版本",
@@ -13,7 +12,6 @@ const zh = {
   ARCHIVED: "已归档",
   allMerchants: "全部商家",
   pilot: "指定商家",
-  manageTemplate: "管理",
   roleId: "模板编码",
   roleLabel: "角色名称",
   draftSave: "保存草稿",
@@ -31,15 +29,12 @@ const zh = {
   removedCodes: "移除",
   applyScope: "应用开放范围",
   published: "已发布",
-  catalogError: "操作失败，请刷新后重试",
 
   enabledOn: "启用中",
   enabledOff: "已停用",
 
   toastEnabled: "已启用",
   toastDisabled: "已停用",
-  toastRoleChanged: "已调整角色",
-  toastScopeChanged: "已调整数据域",
   toastPermsSaved: "已保存角色权限",
   critical: "高危",
   moveUp: "上移",
@@ -52,12 +47,6 @@ const zh = {
   seededBadge: "演示账号",
   seededHint: "演示种子账号：口令是「登录名 + 123」，生产库里真实存在。请改口令或停用。",
   colRole: "角色",
-  /** `{name}` 是员工姓名 */
-  ariaRoleOf: "{name} 的角色",
-  /** `{name}` 是员工姓名 */
-  confirmPromoteTitle: "将 {name} 升为超级管理员",
-  confirmPromoteDesc: "超管拥有全部权限，包括授权、封禁、打款与环境切换。请输入工号确认。",
-  confirmPromoteOk: "确认升权",
   colScope: "数据域",
   scopeAll: "全量",
   /** `{no}` 是编号 */
@@ -67,7 +56,6 @@ const zh = {
   scopeUnbounded: "未限定（等同全量）",
   colLastLogin: "最近登录",
   colExempt: "免二次验证",
-  ariaExemptSwitch: "{name} 免二次验证开关",
   exemptHint: "打开后这个账号只凭密码登录，不再收邮件验证码",
   cannotExemptSelf: "不能给自己设置免二次验证 —— 第二因子防的正是管理账号被盗",
   exemptOnTitle: "让「{name}」免二次验证？",
@@ -77,13 +65,11 @@ const zh = {
   toastExemptOn: "已加入免二次验证白名单",
   toastExemptOff: "已恢复二次验证",
   colEnabled: "启用",
-  ariaEnableSwitch: "{name} 启用开关",
   /** `{name}` 是员工姓名 */
   confirmDisableTitle: "停用超级管理员 {name}",
   confirmDisableDesc: "停用最后一个超管会让系统失去管理入口（服务端会拒绝）。请输入登录名确认。",
   confirmDisableOk: "确认停用",
   colActions: "操作",
-  actionScope: "配数据域",
 
   colRoleLabel: "角色",
   colRoleCode: "编码",
@@ -138,11 +124,6 @@ const zh = {
   customRole: "自定义",
   notImplemented: "后端未实现",
   builtinReadOnly: "预置角色是代码里那份的镜像，改了会与回落表分叉 —— 只读。要调整请新建自定义角色。",
-  permAll: "全部",
-  colCriticalPerms: "高危权限",
-  /** `{n}` 是高危权限项数 */
-  criticalCount: "{n} 项",
-  roleBuiltIn: "内置不可改",
   actionView: "查看",
   actionNewRole: "新建角色",
   newRoleTitle: "新建自定义角色",
@@ -165,9 +146,6 @@ const zh = {
   colIp: "IP",
   colClientType: "操作端",
   colChange: "变更前 → 后",
-  yes: "是",
-  no: "否",
-  none: "无",
 
   readOnlyWhat: "账号与权限管理",
   readOnlyNote: "不能改角色、数据域或权限",
@@ -202,8 +180,6 @@ const zh = {
   auditReadOnlyWhat: "操作审计日志",
   emptyAudit: "没有符合条件的审计记录。换个操作人或时间范围看看 —— 高危操作一定会留痕。",
 
-  /** `{name}` 是员工姓名 */
-  scopeDrawerTitle: "{name} 的数据域",
   scopeNotice:
     "⚠️ 配置会保存，但「裁剪尚未生效」：后端各域的查询目前还没有按数据域过滤，配了也仍然能看到全量。按它裁剪是单独一批。\n\n数据域只对受限角色生效（社区运营、商家运营）。留空 = 不限定，等同全量 —— 这一点在列表里会用橙色标出来，避免“以为限制了其实没限制”。",
   phCommunity: "如 C001",
@@ -222,7 +198,6 @@ const zh = {
   matrixModule: "功能模块",
   matrixAllModules: "全部模块",
   matrixLoadFailed: "授权数据加载失败。",
-  matrixRetry: "重试",
   matrixLoading: "正在读取授权…",
   matrixPermission: "功能权限",
   matrixMenu: "菜单",
@@ -233,21 +208,24 @@ const zh = {
   matrixUnavailable: "不可用",
   matrixPlanned: "待交付",
   scopePayNote: "这里的商家编号只作用于商城自己的订单等数据，不作用于支付中心。支付中心能看哪些商户，由角色在支付中心「数据范围」页签里的授权决定。",
-  bizRolesTitle: "商家端预置角色",
-  bizRolesNotice: "这里维护平台给所有商家预置的门店角色能做什么。商家端判权只读库里的这份权限码，保存后对所有商家的下一个请求生效；老板的权力来自老板身份，不在此列。商家要不同的组合，自己复制为自定义角色。",
   bizRoleCol: "角色",
   bizRolePerms: "权限",
-  bizRoleEdit: "编辑权限",
-  bizRoleEditTitle: "编辑预置角色：{role}",
-  bizRoleSaved: "已保存预置角色权限",
   bizRoleEmpty: "库里还没有平台预置的商家角色。请先执行预置角色种子，再回到这里维护它们的权限。",
-  bizRoleNeedOne: "至少勾选一项权限",
-  bizRoleConfirmTitle: "保存预置角色「{role}」的权限？",
-  bizRoleConfirmDesc: "所有商家持有这个角色的人，下一个请求起按新权限判。",
+
+  templateDetail: "模板详情",
+  templateBasics: "基本信息",
+  templateEdit: "编辑模板草稿",
+  templateScope: "开放范围",
+  actionEnable: "启用",
+  actionDisable: "停用",
+  actionExemptOn: "免二次验证",
+  actionExemptOff: "恢复二次验证",
+  exemptBadge: "已免验证",
+  confirmDisableStaffTitle: "停用账号「{name}」？",
+  confirmDisableStaffDesc: "停用后这个账号不能再登录，需要时可以在这里重新启用。",
 };
 
 const en: typeof zh = {
-  templateTitle: "Merchant role templates",
   templateInfo: "Eligible stores share read-only system roles. Publishing changes their names and permissions. Closing stops new assignments and preserves existing grants. Merchant copies stay independent.",
   addTemplate: "New template",
   revision: "Version",
@@ -258,7 +236,6 @@ const en: typeof zh = {
   ARCHIVED: "Archived",
   allMerchants: "All businesses",
   pilot: "Selected businesses",
-  manageTemplate: "Manage",
   roleId: "Template code",
   roleLabel: "Role name",
   draftSave: "Save draft",
@@ -276,15 +253,12 @@ const en: typeof zh = {
   removedCodes: "Removed",
   applyScope: "Apply audience",
   published: "Published",
-  catalogError: "Request failed. Refresh and try again.",
 
   enabledOn: "Active",
   enabledOff: "Disabled",
 
   toastEnabled: "Enabled",
   toastDisabled: "Disabled",
-  toastRoleChanged: "Role updated",
-  toastScopeChanged: "Data scope updated",
   toastPermsSaved: "Role permissions saved",
   critical: "High risk",
   moveUp: "Move up",
@@ -297,11 +271,6 @@ const en: typeof zh = {
   seededBadge: "Demo",
   seededHint: "Seeded demo account — its password is \"<username>123\" and it exists in the production database. Change the password or disable it.",
   colRole: "Role",
-  ariaRoleOf: "Role of {name}",
-  confirmPromoteTitle: "Promote {name} to super admin",
-  confirmPromoteDesc:
-    "A super admin holds every permission, including granting access, suspending merchants, releasing payouts and switching environments. Type the staff number to confirm.",
-  confirmPromoteOk: "Promote",
   colScope: "Data scope",
   scopeAll: "Unrestricted",
   scopeMerchant: "Merchant {no}",
@@ -310,7 +279,6 @@ const en: typeof zh = {
   scopeUnbounded: "Unbounded (same as unrestricted)",
   colLastLogin: "Last sign-in",
   colExempt: "Skip 2nd factor",
-  ariaExemptSwitch: "Skip second factor for {name}",
   exemptHint: "When on, this account signs in with the password only — no email code",
   cannotExemptSelf: "You cannot exempt your own account — the second factor exists precisely for stolen admin accounts",
   exemptOnTitle: "Let {name} skip the second factor?",
@@ -320,13 +288,11 @@ const en: typeof zh = {
   toastExemptOn: "Added to the second-factor exemption list",
   toastExemptOff: "Second factor restored",
   colEnabled: "Enabled",
-  ariaEnableSwitch: "Enable {name}",
   confirmDisableTitle: "Disable super admin {name}",
   confirmDisableDesc:
     "Disabling the last super admin would leave the system with no way in (the server rejects it). Type the username to confirm.",
   confirmDisableOk: "Disable",
   colActions: "Actions",
-  actionScope: "Set scope",
 
   colRoleLabel: "Role",
   colRoleCode: "Code",
@@ -379,10 +345,6 @@ const en: typeof zh = {
   customRole: "Custom",
   notImplemented: "Backend not implemented",
   builtinReadOnly: "Built-in roles mirror the code-side table; editing them would diverge from the fallback path. Create a custom role instead.",
-  permAll: "All",
-  colCriticalPerms: "High-risk permissions",
-  criticalCount: "{n}",
-  roleBuiltIn: "Built-in, read-only",
   actionView: "View",
   actionNewRole: "New role",
   newRoleTitle: "New custom role",
@@ -405,9 +367,6 @@ const en: typeof zh = {
   colIp: "IP",
   colClientType: "Client",
   colChange: "Before → After",
-  yes: "Yes",
-  no: "No",
-  none: "None",
 
   readOnlyWhat: "account & permission management",
   readOnlyNote: "cannot change roles, data scopes or permissions",
@@ -438,7 +397,6 @@ const en: typeof zh = {
   auditReadOnlyWhat: "audit log",
   emptyAudit: "No audit records match. Try another operator or time range — high-risk actions are always recorded.",
 
-  scopeDrawerTitle: "Data scope for {name}",
   scopeNotice:
     "⚠️ The setting is saved, but 「filtering is not live yet」: backend queries do not honour data scope today, so a scoped account still sees everything. Enforcement ships separately.\n\nData scope only applies to restricted roles (community ops, merchant ops). Leaving it blank means unbounded, i.e. the same as unrestricted — the list marks that in amber so nobody assumes a limit that is not there.",
   phCommunity: "e.g. C001",
@@ -456,7 +414,6 @@ const en: typeof zh = {
   matrixModule: "Module",
   matrixAllModules: "All modules",
   matrixLoadFailed: "Grants could not be loaded.",
-  matrixRetry: "Retry",
   matrixLoading: "Loading grants…",
   matrixPermission: "Permission",
   matrixMenu: "Menu",
@@ -467,17 +424,23 @@ const en: typeof zh = {
   matrixUnavailable: "Unavailable",
   matrixPlanned: "Planned",
   scopePayNote: "The merchant number here only scopes the shop's own data such as orders, not the payment center. What a person sees in the payment center comes from their role's grants in the payment center Data scope tab.",
-  bizRolesTitle: "Built-in merchant roles",
-  bizRolesNotice: "Maintain what the store roles that the platform provides to every merchant can do. Merchant authorization reads only these stored permission codes; saving applies to every merchant from their next request. The owner's authority comes from being the owner and is not listed. Merchants who need a different combination copy a role into a custom one.",
   bizRoleCol: "Role",
   bizRolePerms: "Permissions",
-  bizRoleEdit: "Edit permissions",
-  bizRoleEditTitle: "Edit built-in role: {role}",
-  bizRoleSaved: "Built-in role permissions saved",
   bizRoleEmpty: "No platform built-in merchant roles are stored yet. Run the built-in role seed first, then return here to maintain their permissions.",
-  bizRoleNeedOne: "Select at least one permission",
-  bizRoleConfirmTitle: "Save permissions for built-in role \"{role}\"?",
-  bizRoleConfirmDesc: "Everyone holding this role at any merchant is authorized with the new permissions from their next request.",
+
+  templateDetail: "Template details",
+  templateBasics: "Basics",
+  templateEdit: "Edit template draft",
+  templateScope: "Availability",
+  actionEnable: "Enable",
+  actionDisable: "Disable",
+  actionExemptOn: "Skip 2nd factor",
+  actionExemptOff: "Restore 2nd factor",
+  exemptBadge: "Exempt",
+  confirmDisableStaffTitle: "Disable the account of {name}?",
+  confirmDisableStaffDesc: "This account can no longer sign in. You can enable it again here at any time.",
 };
 
 export const IAM_COPY: PageCopy<typeof zh> = { zh, en };
+
+export type IamCopy = typeof zh;

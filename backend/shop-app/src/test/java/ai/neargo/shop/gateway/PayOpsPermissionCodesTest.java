@@ -71,6 +71,58 @@ public class PayOpsPermissionCodesTest {
         assertThat(holders).containsOnly("SUPER_ADMIN");
     }
 
+    @Test
+    @DisplayName("收款限制、争议案件：四个码可勾选、两个菜单已登记，不默认授给任何角色")
+    void restrictionAndDisputeAreGrantableButNotGranted() {
+        assertThat(jdbc.queryForList("""
+                SELECT point_code FROM sys_function_point
+                WHERE deleted = 0 AND backend_status = 'IMPLEMENTED'
+                  AND (perm_code LIKE 'pay:restriction:%' OR perm_code LIKE 'pay:dispute:%')
+                """, String.class)).containsExactlyInAnyOrder(
+                "ACT__PAY_RESTRICTION_VIEW", "ACT__PAY_RESTRICTION_MANAGE", "ACT__PAY_DISPUTE_VIEW",
+                "ACT__PAY_DISPUTE_MANAGE", "OPS_FINANCE__PAYCENTER_RESTRICTIONS", "OPS_FINANCE__PAYCENTER_DISPUTES");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code = rp.point_code
+                WHERE fp.perm_code LIKE 'pay:restriction:%' OR fp.perm_code LIKE 'pay:dispute:%'
+                """, Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("资金结算六页：新码可勾选、不默认授给任何角色；「结算记录」恢复，旧「资金流水」停用")
+    void fundsAndSettlementAreGrantableButNotGranted() {
+        assertThat(jdbc.queryForList("""
+                SELECT point_code FROM sys_function_point WHERE deleted = 0 AND backend_status = 'IMPLEMENTED'
+                  AND perm_code IN ('pay:funds:view', 'pay:settle-rule:view', 'pay:settlement:manage', 'pay:settlement:view')
+                """, String.class)).containsExactlyInAnyOrder(
+                "ACT__PAY_FUNDS_VIEW", "ACT__PAY_SETTLE_RULE_VIEW", "ACT__PAY_SETTLEMENT_MANAGE",
+                "OPS_FINANCE__PAYCENTER_FUND_SUMMARY", "OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS",
+                "OPS_FINANCE__PAYCENTER_FUND_LEDGER", "OPS_FINANCE__PAYCENTER_CLEARING_DETAILS",
+                "OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES", "OPS_FINANCE__PAYCENTER_SETTLEMENTS");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code = rp.point_code
+                WHERE fp.perm_code IN ('pay:funds:view', 'pay:settle-rule:view', 'pay:settlement:manage')
+                """, Integer.class)).isZero();
+        assertThat(jdbc.queryForMap("SELECT backend_status, perm_code FROM sys_function_point"
+                + " WHERE point_code = 'OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES'"))
+                .containsEntry("BACKEND_STATUS", "NOT_IMPLEMENTED").containsEntry("PERM_CODE", null);
+    }
+
+    @Test
+    @DisplayName("near-pay 撤下的页面：功能点与授权都留着，但标未实现、不再给出权限码；主体审核照常")
+    void retiredPagesAreDisabledWithoutLosingGrants() {
+        List<String> retired = List.of("OPS_FINANCE__PAYCENTER_SV_ACCOUNTS", "OPS_FINANCE__PAYCENTER_SV_TRANSACTIONS",
+                "OPS_FINANCE__PAYCENTER_ACCESS", "OPS_FINANCE__PAYCENTER_APPROVAL_FLOWS",
+                "OPS_FINANCE__PAYCENTER_APP_APPLICATIONS", "ACT__PAY_COLLECTION_ENTRY_MANAGE");
+        String in = "('" + String.join("','", retired) + "')";
+        assertThat(jdbc.queryForList("SELECT point_code FROM sys_function_point WHERE deleted = 0"
+                + " AND backend_status = 'NOT_IMPLEMENTED' AND perm_code IS NULL AND point_code IN " + in, String.class))
+                .containsExactlyInAnyOrderElementsOf(retired);
+        assertThat(jdbc.queryForList("SELECT DISTINCT point_code FROM sys_role_point WHERE point_code IN " + in,
+                String.class)).containsExactlyInAnyOrderElementsOf(retired);
+        assertThat(jdbc.queryForObject("SELECT backend_status FROM sys_function_point"
+                + " WHERE point_code = 'OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES'", String.class)).isEqualTo("IMPLEMENTED");
+    }
+
     private static Set<String> missing(Set<String> wanted, Set<String> have) {
         Set<String> out = new TreeSet<>(wanted);
         out.removeAll(have);

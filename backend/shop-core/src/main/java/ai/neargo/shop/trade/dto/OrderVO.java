@@ -134,7 +134,7 @@ public record OrderVO(String orderNo,
                        *
                        * <p>合计仍在 {@code amount.discountMinor}，这里只是把它拆开：
                        * 买家看到的「优惠 −¥10」此前来历不明（活动？券？两者叠加？），
-                       * 而后端一直知道 —— `pmt_apply` 每一笔都记着是哪个活动减的。
+                       * 而后端一直知道 —— 使用记录（`ent_usage`）每一笔都记着是哪个活动减的。
                        *
                        * <p>明细是**解释不是账**：与合计对不上时以合计为准。
                        * 老订单（走老模型 mkt_campaign 的那些）没有明细，为空。
@@ -188,14 +188,19 @@ public record OrderVO(String orderNo,
                       String documentNo,
                       /** Core main-order summary number (OD), matching payOrderNo; not a Pay payment-attempt number. */
                       String payDocumentNo,
-                      ManualReceiptSummary manualReceipt) {
+                      ManualReceiptSummary manualReceipt,
+                      /**
+                       * 金额摘要（TDD-试算与报价统一 §6.8）。<b>只有预览填</b>；建单时原样带回，价变了就回 PRICE_CHANGED。
+                       * 内容不透明，端上不要解析
+                       */
+                      @JsonInclude(JsonInclude.Include.NON_NULL) String priceDigest) {
     /** Preserve all positional callers; history and previews may have no persisted mapping. */
-    public OrderVO(String orderNo, String payOrderNo, String status, String fulfillment, String merchantNo, String merchantName, List<ItemVO> items, Amount amount, String verifyCode, String pickupNo, String pickupName, Long payDeadlineAt, long createdAt, Long paidAt, String expressNo, String trafficSource, Long appointmentAt, Receiver receiver, List<TimelineNode> timeline, List<OrderVO> subOrders, String buyerNickname, boolean reviewed, AfterSaleVO afterSale, int payGroupSize, String arriveDate, Long cancellableUntil, String groupNo, Integer pickupDistanceM, String expressCompany, List<DiscountLine> discountLines, Returned returned, List<String> outOfRange, Offers offers, Boolean instantRefundEligible, Trace trace, StoreBrief store, Long preparedAt, PaymentResolutionView paymentResolution, LogisticsSync logisticsSync) { this(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode, pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver, timeline, subOrders, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo, pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace, store, preparedAt, paymentResolution, logisticsSync, null, null, null); }
+    public OrderVO(String orderNo, String payOrderNo, String status, String fulfillment, String merchantNo, String merchantName, List<ItemVO> items, Amount amount, String verifyCode, String pickupNo, String pickupName, Long payDeadlineAt, long createdAt, Long paidAt, String expressNo, String trafficSource, Long appointmentAt, Receiver receiver, List<TimelineNode> timeline, List<OrderVO> subOrders, String buyerNickname, boolean reviewed, AfterSaleVO afterSale, int payGroupSize, String arriveDate, Long cancellableUntil, String groupNo, Integer pickupDistanceM, String expressCompany, List<DiscountLine> discountLines, Returned returned, List<String> outOfRange, Offers offers, Boolean instantRefundEligible, Trace trace, StoreBrief store, Long preparedAt, PaymentResolutionView paymentResolution, LogisticsSync logisticsSync) { this(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode, pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver, timeline, subOrders, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo, pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace, store, preparedAt, paymentResolution, logisticsSync, null, null, null, null); }
     public OrderVO withDocumentNumbers(String documentNo, String payDocumentNo) {
-        return new OrderVO(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode, pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver, timeline, subOrders, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo, pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace, store, preparedAt, paymentResolution, logisticsSync, documentNo, payDocumentNo, manualReceipt);
+        return new OrderVO(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode, pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver, timeline, subOrders, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo, pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace, store, preparedAt, paymentResolution, logisticsSync, documentNo, payDocumentNo, manualReceipt, priceDigest);
     }
     public OrderVO withNumberedChildren(List<OrderVO> children, String documentNo, String payDocumentNo) {
-        return new OrderVO(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode, pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver, timeline, children, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo, pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace, store, preparedAt, paymentResolution, logisticsSync, documentNo, payDocumentNo, manualReceipt);
+        return new OrderVO(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode, pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver, timeline, children, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo, pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace, store, preparedAt, paymentResolution, logisticsSync, documentNo, payDocumentNo, manualReceipt, priceDigest);
     }
 
     /** Safe merchant declaration display; never exposes the cashier or reusable evidence. */
@@ -253,7 +258,17 @@ public record OrderVO(String orderNo,
                 logisticsSync,
                 documentNo,
                 payDocumentNo,
-                receipt);
+                receipt,
+                priceDigest);
+    }
+
+    /** 预览最后一步才调：前面那些 withXxx 走老构造，不带它 */
+    public OrderVO withPriceDigest(String digest) {
+        return new OrderVO(orderNo, payOrderNo, status, fulfillment, merchantNo, merchantName, items, amount, verifyCode,
+                pickupNo, pickupName, payDeadlineAt, createdAt, paidAt, expressNo, trafficSource, appointmentAt, receiver,
+                timeline, subOrders, buyerNickname, reviewed, afterSale, payGroupSize, arriveDate, cancellableUntil, groupNo,
+                pickupDistanceM, expressCompany, discountLines, returned, outOfRange, offers, instantRefundEligible, trace,
+                store, preparedAt, paymentResolution, logisticsSync, documentNo, payDocumentNo, manualReceipt, digest);
     }
 
     public record LogisticsSync(String status, String source, Long lastEventAt,
@@ -451,7 +466,7 @@ public record OrderVO(String orderNo,
                          String suggestedCouponNo, long suggestedDiscountMinor) {
     }
 
-    /** @param chosen 这一次预览实际用上的活动号；NONE = 顾客选了不参加；null = 这家店这次没有活动 */
+    /** @param chosen 这一次预览实际用上的活动号；NONE = 顾客选了不参加，或用会员价更省；null = 这家店这次没有活动 */
     /** @param storeNo 这一组的门店（ADR-031）。选活动按它回传；空 = 老数据，按主体 */
     public record MerchantOffers(String merchantNo, String merchantName, List<Option> options, String chosen,
                                  String storeNo) {
@@ -472,15 +487,10 @@ public record OrderVO(String orderNo,
     }
 
     /** 订单关闭后券与积分去了哪。三项都可能为空 / 0 —— 有才说 */
-    public record CouponReturn(String sourceType, long discountMinor, long decidedAt) { }
-
-    public record Returned(String couponTitle, long pointsReturned, long pointsClawedBack, CouponReturn couponReturn) {
-        public Returned(String couponTitle, long pointsReturned, long pointsClawedBack) {
-            this(couponTitle, pointsReturned, pointsClawedBack, null);
-        }
+    public record Returned(String couponTitle, long pointsReturned, long pointsClawedBack) {
         public boolean isEmpty() {
             return (couponTitle == null || couponTitle.isBlank())
-                    && couponReturn == null && pointsReturned <= 0 && pointsClawedBack <= 0;
+                    && pointsReturned <= 0 && pointsClawedBack <= 0;
         }
     }
 
@@ -557,8 +567,8 @@ public record OrderVO(String orderNo,
     /**
      * 一条优惠的来历。
      *
-     * @param kind ACTIVITY（商家 / 平台活动）或 COUPON（券）
-     * @param name 给人看的名字：活动名、券名
+     * @param kind ACTIVITY（商家 / 平台活动）、MEMBER_PRICE（会员价，名字是等级名）、COUPON（券）；门店销售单还有 MANUAL（人工优惠、取整）
+     * @param name 给人看的名字：活动名、券名；MANUAL 是店员填的原因，没填为空
      * @param amountMinor 这一条减了多少（正数）
      */
     public record DiscountLine(String kind, String name, long amountMinor,
@@ -568,7 +578,11 @@ public record OrderVO(String orderNo,
                                 */
                                String funder) {
         public static final String ACTIVITY = "ACTIVITY";
+        /** 会员价：按权益等级打折 */
+        public static final String MEMBER_PRICE = "MEMBER_PRICE";
         public static final String COUPON = "COUPON";
+        /** 整单人工优惠，只有门店销售单有 */
+        public static final String MANUAL = "MANUAL";
 
         /** 不带出资方（预览） */
         public DiscountLine(String kind, String name, long amountMinor) {
@@ -763,6 +777,17 @@ public record OrderVO(String orderNo,
                     goods + freight - discount - pointsDeduct, paid,
                     pointsDeduct, pointsUsed, 0, currency);
         }
+
+        /**
+         * 已建好的单：应付以单上记的应收为准。上面几项加不出它 —— 服务费、税外加、积分都不在里面，
+         * 收银端照加出来的数收款会少收。
+         *
+         * @param due 单上记的应收；旧单没记的（空）保留加出来的数
+         */
+        public Amount withPayable(Long due) {
+            return due == null ? this : new Amount(goodsMinor, freightMinor, discountMinor, due, paidMinor,
+                    pointsDeductMinor, pointsUsed, pointsEarn, currency);
+        }
     }
 
     public record ItemVO(String goodsNo,
@@ -807,17 +832,48 @@ public record OrderVO(String orderNo,
                          @JsonInclude(JsonInclude.Include.NON_NULL) @JsonFormat(shape = JsonFormat.Shape.STRING)
                          BigDecimal saleQuantity,
                          @JsonInclude(JsonInclude.Include.NON_NULL) String quantityUnit,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) String sourceComponentRef) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String sourceComponentRef,
+                         /** 这一行分到的优惠合计，{@code amount − payableMinor}。只有商家端的门店销售单给；没存过的旧单不给 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor,
+                         /** 这一行优惠后要付的，各行之和是订单应付。退款不减。与 {@code discountMinor} 同时出现 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long payableMinor,
+                         /** 这一行已退几件，钱退到才算；按金额退、没选商品的不计。只有商家端给，没退过是 0 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Integer refundedQty,
+                         /** 这一行已退多少钱。与 {@code refundedQty} 同时出现 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long refundedMinor,
+                         /** 订单行号，与售后 {@code returnItems[].itemId}、按行退款的行号是同一个。只有商家端给 */
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long itemId) {
         public ItemVO(String goods, String merchant, String sku, String title, String cover, String spec,
                 long price, int qty, long amount, String type, boolean gift, Integer max,
                 String reason, Integer perUser, Integer bought) {
             this(goods, merchant, sku, title, cover, spec, price, qty, amount, type, gift, max,
-                    reason, perUser, bought, null, null, null);
+                    reason, perUser, bought, null, null, null, null, null, null, null, null);
         }
         /** Original exact industry quantity is independent from the legacy integer billing-unit counter. */
         public ItemVO withPhysicalQuantity(BigDecimal quantity, String unit, String component) {
             return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
-                    isGift, maxQty, limitReason, limitPerUser, boughtQty, quantity, unit, component);
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, quantity, unit, component, discountMinor,
+                    payableMinor, refundedQty, refundedMinor, itemId);
+        }
+
+        /** 门店销售单这一行的实付 */
+        public ItemVO withPayable(long payable) {
+            return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, saleQuantity, quantityUnit,
+                    sourceComponentRef, amount - payable, payable, refundedQty, refundedMinor, itemId);
+        }
+
+        /** 商家端看的已退件数与金额 */
+        public ItemVO withRefunded(int refundedQty, long refundedMinor) {
+            return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, saleQuantity, quantityUnit,
+                    sourceComponentRef, discountMinor, payableMinor, refundedQty, refundedMinor, itemId);
+        }
+
+        public ItemVO withItemId(Long id) {
+            return new ItemVO(goodsNo, merchantNo, skuNo, title, cover, spec, price, qty, amount, type,
+                    isGift, maxQty, limitReason, limitPerUser, boughtQty, saleQuantity, quantityUnit,
+                    sourceComponentRef, discountMinor, payableMinor, refundedQty, refundedMinor, id);
         }
 
         public static final String LIMIT_STOCK = "STOCK";

@@ -38,8 +38,22 @@ public final class BasicRefundPolicy {
         return new RefundPlan(sub.getStoreOrderNo(), lines, freight);
     }
 
-    /** Original first full path stays intact; partial/remainder requires complete immutable cash snapshots. */
-    public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount) {
+    /**
+     * Original first full path stays intact; partial/remainder requires complete immutable cash snapshots.
+     *
+     * @param step 这张单的币种收得到的最小一笔（{@code CashSteps}），下同
+     */
+    public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
+            long step) {
+        return select(sub, items, requested, amount, step, ErrorCode.AFTERSALE_AMOUNT_INVALID);
+    }
+
+    /**
+     * @param lineBlock {@code null} = 有优惠的单也能退一部分，只认行实付（优惠已经摊在里面）；
+     *                  有值 = 有优惠的单要逐行对得上券额才行，对不上就报这个原因
+     */
+    public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
+            long step, ErrorCode lineBlock) {
         boolean untouched = nz(sub.getRefundedMinor()) == 0 && items.stream().allMatch(i ->
                 nz(i.getRefundedQty()) == 0 && nz(i.getRefundedMinor()) == 0);
         if (untouched && (requested == null || requested.isEmpty()
@@ -55,10 +69,10 @@ public final class BasicRefundPolicy {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
         boolean discounted = nz(sub.getDiscountAmount()) != 0 || nz(sub.getDiscountPlatform()) != 0 || nz(sub.getDiscountMerchant()) != 0;
-        if (items.isEmpty() || sub.getPayAmount() == null || sub.getPayAmount() < 0
-                || (discounted && !hasOriginalCoupon(sub, items)) || nz(sub.getPointsDeduct()) != 0
-                || nz(sub.getPointsDeductMinor()) != 0 || nz(sub.getPointsFeeMinor()) != 0)
-            throw invalid();
+        if (items.isEmpty() || sub.getPayAmount() == null || sub.getPayAmount() < 0) throw invalid();
+        if ((discounted && lineBlock != null && !hasOriginalCoupon(sub, items)) || usedPoints(sub)) {
+            throw lineBlock == null ? invalid() : BizException.of(lineBlock);
+        }
         Map<Long, OrdItem> originals = new HashMap<>();
         long originalGoods = 0, refundedGoods = 0;
         for (OrdItem item : items) {
@@ -71,7 +85,9 @@ public final class BasicRefundPolicy {
             refundedGoods = Math.addExact(refundedGoods, nz(item.getRefundedMinor()));
         }
         long freight = nz(sub.getFreightAmount());
+        // 台币部分退只退整元，订单上的已退额会比各行加起来少一点零头，那不是运费
         long refundedFreight = nz(sub.getRefundedMinor()) - refundedGoods;
+        if (refundedFreight < 0) refundedFreight += refundedGoods % step;
         if (freight < 0 || Math.addExact(originalGoods, freight) != sub.getPayAmount()
                 || refundedFreight < 0 || refundedFreight > freight) throw invalid();
         List<RefundLine> wanted = requested == null || requested.isEmpty() ? items.stream()
@@ -96,6 +112,25 @@ public final class BasicRefundPolicy {
         return plan;
     }
 
+    /**
+     * 这份方案实际退多少现金。台币按整张订单「退前、退后」各自取整再相减，零头留给后面的行；
+     * 剩下的一次退完时按订单余额退，一元不差。
+     */
+    public static long payable(OrdSubOrder sub, List<OrdItem> items, RefundPlan plan, long step) {
+        if (step == 1) return plan.totalMinor();
+        Map<Long, Integer> wanted = new HashMap<>();
+        plan.lines().forEach(l -> wanted.put(l.itemId(), l.qty()));
+        boolean last = items.stream()
+                .allMatch(i -> nz(i.getRefundedQty()) + wanted.getOrDefault(i.getId(), 0) == i.getQty());
+        if (last) return sub.getPayAmount() - nz(sub.getRefundedMinor());
+        long before = items.stream().mapToLong(i -> nz(i.getRefundedMinor())).sum();
+        return (before + plan.goodsMinor()) / step * step - before / step * step + plan.freightMinor();
+    }
+
+    public static boolean usedPoints(OrdSubOrder sub) {
+        return nz(sub.getPointsDeduct()) != 0 || nz(sub.getPointsDeductMinor()) != 0 || nz(sub.getPointsFeeMinor()) != 0;
+    }
+
     public static boolean hasOriginalCoupon(OrdSubOrder sub, List<OrdItem> items) {
         long discount = nz(sub.getDiscountAmount());
         if (nz(sub.getDiscountPlatform()) != 0 || nz(sub.getDiscountMerchant()) != discount) return false;
@@ -117,8 +152,8 @@ public final class BasicRefundPolicy {
                 Objects.equals(quantities.get(i.getId()), i.getQty()));
     }
 
-    public static void verify(OrdSubOrder sub, List<OrdItem> items, RefundPlan frozen) {
-        RefundPlan expected = select(sub, items, frozen.lines(), null);
+    public static void verify(OrdSubOrder sub, List<OrdItem> items, RefundPlan frozen, long step) {
+        RefundPlan expected = select(sub, items, frozen.lines(), null, step);
         if (expected.freightMinor() != frozen.freightMinor() || !expected.lines().equals(frozen.lines())) throw invalid();
     }
 

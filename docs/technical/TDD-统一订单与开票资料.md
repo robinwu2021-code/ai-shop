@@ -22,7 +22,7 @@
 | AC7 | 现金记录（`orderNo`）、收款码 / 付款链接（`bizNo`）、刷卡挂订单；**收款加总 = 总额**时订单转已付款并发 `ORDER_PAID` | `StoreOrderSettlementService`：现金记录写入 / 作废 / 更正同一事务内判；收款码按支付单号补单（内嵌）或已验签收款推送（独立形态）挂单（§2「P2 契约」） |
 | AC8 | 付清且 READY 且门店开票时机 `ON_PAID` → 自动开票 | 复用 `InvoiceAutoIssueConsumer`（`ORDER_PAID`）：门店零售单按 `ord_order.invoice_timing` → 门店设定判 |
 | AC9 | 开票只送订单号；不是 READY 回 `26002` 并附 `missing` | `SubOrderInvoiceSourcePortImpl` 读新字段；`BizException` data 带 missing |
-| AC10 | 混合税别的整单优惠按金额比例分摊到税别（最大余数法），分不了才回待补 | `SubOrderInvoiceSourcePortImpl` + `LineShares` 同口径分摊 |
+| AC10 | 混合税别的优惠按行实付归到税别（用户 2026-12-23 改定，见 [TDD-试算与报价统一](TDD-试算与报价统一.md) §6.6）；没有行实付的旧单按金额比例分摊（最大余数法，台币每份是整元），分不了才回待补 | `SubOrderInvoiceSourcePortImpl` + `LineShares` 同口径分摊 |
 | AC11 | 门店设定：默认课税别、常用品项（品名 + 课税别）、开票时机（付清自动开 / 手动 / 稍后） | `GET/PUT /biz/invoice-setup/store-settings`、`/store-items`（`ivc_store_setting` / `ivc_store_item`，`db/invoice` V15） |
 | AC12 | 会员结账自动带会员载具 | 建单 `member.memberNo` → 买受人取会员默认载具（`ivc_buyer_preference`） |
 | AC13 | 下单扣库存 | 复用库存端口（`StockPort` 预留 / 扣减），付款失效回补 |
@@ -51,6 +51,30 @@
 3. Pocket 列表和详情按入口展示，退款按逐笔路由判断，旧详情缺路由时仅以可确认的入口或单笔退款预览识别终端。混合付款走统一退款。
 4. 订单索引 paySummary 为空时，在已授权的当前页订单号内批量读取已入账付款方式，恢复现金标签与 H5 信用卡展示。无入账流水时不猜测。
 5. 现金、扫码、刷卡、链接和＋收款确认原单付清后，手动门店 READY 且有权限时前台仅进入一次确认页。延迟更新有限重查，不自动提交。自动门店继续由后端处理。测试覆盖错误单号、金额不符、晚到、重放及退出。
+
+### 2026-12-24 餐饮先付单的开票资料与自动开票（X47，AC2、AC4、AC8、AC14）
+
+不改库表、端点、权限码与配置。问题：行业建单（`IndustryOrderServiceImpl`）不写 `ord_item` 的四栏开票资料，先付单付清后详情显示要补资料；
+门店当面收清的先付单也从不自动开票，因为 `ORDER_PAID` 带的是门店订单号，而消费者只按合并支付单号找。
+
+1. **取值规则一份**：`LineInvoiceFacts`（商品课税别 → 门店默认 → 留空待补），`StoreOrderServiceImpl` 与行业先付单共用。
+2. **只对餐饮生效**：`StoreOrderIndustryPolicy.prepayInvoicedAsSale`（FOOD 是、BEAUTY 否）。美业先付单四栏照旧为空，开票看报价的课税别。
+   打开后，美业课税别不在课税范围、原来拒开的单会落到门店默认而变成可开，主体开了「自动开立」就会开始自动开票，要美业自己定。
+3. **各种行**：
+
+   | 行 | 先付单 | 后付结帐单 |
+   |---|---|---|
+   | 菜 | `SKU` + 菜名 + 商品课税别 | 同左 |
+   | 加料、套餐里的菜 | 各自成行，课税别跟着那道主菜 | 并在主菜那一行 |
+   | 服务费、茶位费等 | 不是订单行；开票时从报价的费用取，课税别按收费规则 | 「其他费用」自订行，课税别取门店默认 |
+
+   所以收费规则的课税别与门店默认不同时，费用在两种单上的课税别会不同。一道菜里主菜与加料的课税别不同，报价就会拒（`TaxEngine`），两条路都下不了单。
+4. **点菜单不写**：后付的点菜单不开票，开的是结帐单。
+5. **自动开票**：餐饮在门店渠道（`order_channel=STORE`）的先付单与结帐单一样看门店的开票时机，不看主体的「自动开立」。
+   顾客线上下的、美业的不变。店员代下的外带要有 X45（渠道记 `STORE`）才适用。
+6. **事件框架的外层事务**：框架调 `OutboxConsumer.deliver`，它内部调 `consume` 不经代理，标在 `consume` 上的 `NOT_SUPPORTED` 不生效。
+   发票库独立时，发票提交后补发「可以打印」的事件会失败：票已开出，事件丢失，消费者重试一次才算完成。
+   自动开票与退款折让两个消费者把 `NOT_SUPPORTED` 也标在 `deliver` 上；零售结帐单同样受益。
 
 ### 快捷收款默认品项与开票（AC3、AC6、AC11）
 
@@ -114,7 +138,7 @@ POST /biz/store-orders
   `invoice.timing` 存 `ord_order.invoice_timing`（null = 跟门店设定），响应 `invoiceTiming` 回显。
 - `PUT /biz/store-orders/{orderNo}/invoice-data`：行上可带 `storeItemNo`（与 `name` / `taxType` 互斥），只补空字段，零税率 / 免税不需另授权。
 - `POST /biz/store-orders/{orderNo}/cancel`：已挂收款（`paidMinor > 0`，部分付款）也回 `20024`，先作废现金记录 / 退收款。
-- `StoreSaleView.paidMinor` = 未作废现金记录 + 已成功收款码 / 付款链接（同币别加总）；付清后可大于 `totalMinor`（多收，POS 找零）。
+- `StoreSaleView.paidMinor` = 未作废现金记录 + 已成功收款码 / 付款链接（同币别加总）；只有收款码、付款链接、收款终端多收时会大于 `totalMinor`；店员自己记的付款超过应收会被拒（`20044`，2026-12-24 起，[TDD-Pocket只读数据补充](TDD-Pocket只读数据补充.md) §7.1）。
   `status: AWAITING_PAYMENT → PAID`，准备度随之 `NOT_PAID → READY / NEEDS_INFO`。
 - `POST /biz/payment/offline-records`（`orderNo` = 门店零售单子单号，**只对 `admission_kind='STORE_SALE'`**）：写入同一事务里锁子单、加总、够了就付清。
   单已付清 / 已取消 → `20024`（不再挂现金，挂上就作废不掉）；记录币别 ≠ 订单币别 → `20030 STORE_ORDER_CURRENCY_MISMATCH`。两种都整笔回滚、记录不落。
@@ -219,7 +243,7 @@ prd_sku_pricing_policy / mch_role` 的现行结构（`SHOW CREATE TABLE`，保�
 | AC5 补资料：只补空的、逐项稽核、幂等、冻结、开票后锁死 | `StoreOrderMysqlTest#ac5FillCompletesTheOrderButUnpaidStaysNotPaidAndEveryFieldIsAudited`；锁死见 `#ac10…` | ✅ |
 | AC6 零税率 / 免税要 `biz:invoice:tax-override`（建单与补资料两处） | `StoreOrderMysqlTest#ac6ZeroRatedOrExemptOnACustomLineNeedsTheOverridePermission` | ✅ |
 | AC9 不 READY 时 26002 带 `data.missing`（与准备度同形） | `StoreOrderMysqlTest#ac9NotReadySourceCarriesTheSameMissingListIn26002`；`SubOrderInvoiceSourcePortImplTest#storeOrderWithPendingFieldsReportsWhatIsMissing` | ✅ |
-| AC10 混合税别整单金额最大余数法分摊 | `StoreOrderMysqlTest#ac10PaidMixedTaxOrderSplitsTheDiscountByLargestRemainder`（2500 应税 + 1000 零税率 − 333 → −238 / −95）；`SubOrderInvoiceSourcePortImplTest#mixedTaxWholeOrderAmountsAreSplitByTaxTypeWithLargestRemainder`、`#storeOrderLinesUseFrozenInvoiceNameAndTaxClass` | ✅ |
+| AC10 混合税别整单金额最大余数法分摊 | `StoreOrderMysqlTest#ac10PaidMixedTaxOrderSplitsTheDiscountByLargestRemainder`（2500 应税 + 1000 零税率 − 333 → 当时 −238 / −95；2026-12-23 起按行实付归，−233 / −100）；`SubOrderInvoiceSourcePortImplTest#mixedTaxWholeOrderAmountsAreSplitByTaxTypeWithLargestRemainder`、`#storeOrderLinesUseFrozenInvoiceNameAndTaxClass` | ✅ |
 | AC15 同 `clientOrderNo` 幂等（换键补传返回原单；同键换单号 10409） | `StoreOrderMysqlTest#ac15SameClientOrderNoReturnsTheOriginalEvenWithANewKey` | ✅ |
 | 取消（仅未付款，可重复） | `StoreOrderMysqlTest#cancelOnlyUnpaidAndIsRepeatable` | ✅ |
 | 买受人不合规整单回滚 | `StoreOrderMysqlTest#invalidBuyerRollsBackTheWholeOrder` | ✅ |
@@ -260,7 +284,7 @@ BUILD SUCCESS
 |---|---|---|
 | AC7 现金足额 → PAID、`pay_channel=OFFLINE`、子单 COMPLETED、`ORDER_PAID` + `SUB_ORDER_PAID` 各一条、准备度 READY | `StoreOrderMysqlTest#ac7CashForTheFullTotalMarksPaidPublishesOrderPaidAndTurnsReady` | ✅ |
 | AC16 现金 400 + 收款码 600：部分付款不转、不发事件、不能取消；够了转 PAID（`MIXED`） | `#ac16SplitCashAndCollectionSettlesOnlyWhenTheSumReachesTheTotal` | ✅ |
-| 多收：1200 / 1000 照付清，`paidMinor=1200`；付清后再挂现金 20024，后到的收款码照记不再发事件 | `#overpaymentIsAcceptedAndRecordedAsPaidMinor` | ✅ |
+| 多收：现金 1200 / 1000 回 20044、不落记录；收款码 1200 照付清，`paidMinor=1200`；付清后再挂现金 20024，后到的收款码照记不再发事件 | `#cashOverTheDueIsRefusedButAnOverpaidCollectionIsRecorded` | 2026-12-24 改，未重跑 |
 | 作废未付清单的现金 → 重算；更正成足额 → 付清；已付清后作废 / 更正 → 20029 且记录不变 | `#voidingCashOnAnUnpaidOrderRecomputesButOnAPaidOrderIsRejected` | ✅ |
 | 币别不同 20030、已取消单 20024，都不落记录 | `#cashInAnotherCurrencyOrOnACancelledOrderIsRejectedAndNothingIsRecorded` | ✅ |
 | 收款码按 `bizNo` 挂：别店 / 币别不符 / 不是门店零售单不挂；支付单号补单按支付域事实挂、重复到达只挂一次 | `#collectionAttachesByBizNoOfTheSameStoreOnlyOnceAndViaThePaidPayOrder` | ✅ |
@@ -297,6 +321,22 @@ shop-core 146 · invoice-domain 61 · invoice-channel 58 · shop-app 555（Skipp
 BUILD SUCCESS
 ```
 追加「SKU 行回落门店默认税别」后重跑 `-Dtest=StoreOrderMysqlTest`：`Tests run: 22, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS。
+
+### X47 餐饮先付单（2026-12-24）
+
+| 情况 | 测试方法 |
+|---|---|
+| 取值顺序：商品 → 门店默认 → 留空 | `LineInvoiceFactsTest` |
+| 先付单冻结四栏、点菜单留空 | `IndustryOrderServiceTest#frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote` |
+| 美业先付单四栏仍为空 | `IndustryServiceOrderMysqlTest`（每次下单都断言） |
+| 门店渠道先付单看门店时机；美业、线上、点菜单不变；`deliver` 不在外层事务里跑 | `InvoiceAutoIssueConsumerTest` |
+| 同样两道菜：先付外带、先付堂食与后付结帐单的资料、金额、课税别一致，付清即可开 | `FoodPrepayInvoiceNativeIT#prepaidOrdersFreezeTheSameInvoiceFactsAsTheBill` |
+| 套餐加组合加料、整份免税 | `#addOnsAndSetDishesAreTaxedWithTheirMainDish` |
+| 商品不在课税范围，取门店默认 | `#dishOutOfScopeTakesTheStoreDefault` |
+| 付清自动开一张、手动再开仍是那张；退一道菜按退款额折让 | `#paidOrderIsInvoicedOnceAndAReturnedDishBecomesAnAllowance` |
+| 后付外带只有结帐单开票 | `#postpaidTakeawayIsInvoicedByItsBillOnly` |
+
+先付单目前不收人工折扣（`IndustrySourceDeclaration.FOOD` 的 `prepaidConcession=false`，带折扣的报价建单时被拒），所以没有「先付且打折」的用例。
 
 ## §6 对账二 · 设计 → 实现
 
@@ -411,7 +451,7 @@ P1 共 6 个提交（`git diff --stat 95209a38f..HEAD`，不含本文）：
    POS 只能靠现金记录付清 —— 发布前要确认，或另开「按 bizNo 拉 near-pay 收款」的补单入口（未做）。
 8. **`20026` 改义**（`STORE_ORDER_STORE_ITEM_UNSUPPORTED` → `…_UNAVAILABLE`）：P1 未发布，复用号段不留死码。
 9. **`invoice_data_source`**：品项 `STORE_ITEM`；默认税别 `STORE_DEFAULT`（只在品名、税别都没填时；填了品名、税别取默认的仍记 `ENTERED`）；补资料选品项仍记 `FILLED`（稽核行有值）。
-10. **多收**：`paidMinor` 如实大于总额，不记找零金额（POS 自己算）；退多收的钱是 P3。
+10. **多收**：收款码等顾客已付的，`paidMinor` 如实大于总额；店员自己记的不能超过应收（2026-12-24 改）。找零金额不上报，POS 自己算。退多收的钱是 P3。
 11. **收款码币别不符 / 别店 / 已取消后到账**：不报错（钱已收），只记日志或只记不转状态，需人工处理。
 12. **SKU 行回落门店默认税别**（用户 2026-11-24「用门店默认税别」，P2 中途追加）：商品没设课税别或 OUT_OF_SCOPE 的 SKU 行取门店
     `defaultTaxType`，`invoice_data_source=STORE_DEFAULT`；门店没设仍待补。改变了 P1 偏差 6 的前提（「SKU 行没税别只能补」）——

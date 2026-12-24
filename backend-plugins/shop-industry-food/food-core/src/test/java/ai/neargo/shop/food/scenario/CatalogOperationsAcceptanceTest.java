@@ -55,13 +55,16 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
             f.sql().execute("CREATE TABLE fnb_reservation_table (" + COMMON
                     + "store_no VARCHAR(32),reservation_no VARCHAR(32),table_no VARCHAR(32),"
                     + "UNIQUE(entity_no,reservation_no,table_no,deleted))");
-            for (String table : List.of("fnb_service_slot", "fnb_capacity_claim", "fnb_business_command",
+            for (String table : List.of("fnb_service_slot", "fnb_capacity_claim",
                     "fnb_reservation_preorder", "fnb_queue_notice")) collaborationTable(f, table);
+            ReceiptTable.create(f.sql());
             f.sql().execute("ALTER TABLE fnb_capacity_claim ADD COLUMN batch_no VARCHAR(32)");
             f.sql().execute("CREATE TABLE fnb_queue_ticket (" + COMMON
                     + "ticket_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),business_date DATE,party_size INT,contact_ref VARCHAR(64),"
                     + "status VARCHAR(16),called_at DATETIME(3),check_no VARCHAR(32),request_key VARCHAR(64),request_hash VARCHAR(64),"
-                    + "seat_request VARCHAR(10000),seat_actor_no VARCHAR(32),seat_request_hash VARCHAR(64))");
+                    + "seat_request VARCHAR(10000),seat_actor_no VARCHAR(32),seat_request_hash VARCHAR(64),"
+                    + "call_count INT DEFAULT 0 NOT NULL,last_called_at DATETIME(3),display_no VARCHAR(64),"
+                    + "UNIQUE(entity_no,store_no,business_date,display_no))");
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,store_no,policy_no,timezone,cutover_minute,pay_policy) VALUES('MAIN','FNB','E','A','P','UTC',0,'PREPAY')");
             test.run(c, f);
         });
@@ -89,11 +92,11 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
     private ReservationServiceImpl reservations(AssertableApplicationContext c) {
         return new ReservationServiceImpl(c.getBean(ReservationMapper.class), c.getBean(ReservationTableMapper.class),
                 c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(TableOccupancyMapper.class),
-                c.getBean(ActionLogMapper.class), mock(CheckService.class), c.getBean(StoreOperationService.class),
+                c.getBean(OperationReceiptMapper.class), mock(CheckService.class), c.getBean(StoreOperationService.class),
                 c.getBean(RequestIdempotencyPort.class), json(c), stores(), manager(c), manager(c));
     }
     private TableServiceImpl guardedTables(AssertableApplicationContext c) {
-        return new TableServiceImpl(c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(ActionLogMapper.class),
+        return new TableServiceImpl(c.getBean(TableAreaMapper.class), c.getBean(TableMapper.class), c.getBean(OperationReceiptMapper.class),
                 c.getBean(RequestIdempotencyPort.class), manager(c), c.getBean(ReservationTableMapper.class));
     }
     private TableVO table(AssertableApplicationContext c) {
@@ -132,7 +135,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT reserved_qty FROM fnb_service_slot", BigDecimal.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT consumed_qty FROM fnb_service_slot", BigDecimal.class)).isZero();
             // 时段在业务域、按请求键派生的时段号回查（TDD-餐饮域迁移新库 §8-Q1），建时段与预占都不再写永久命令回执。
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_business_command", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isZero();
         });
     }
 
@@ -157,7 +160,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForList("SELECT * FROM fnb_table")).isEqualTo(disabled);
             assertThat(f.sql().queryForList("SELECT * FROM fnb_reservation")).isEqualTo(before);
             assertThat(f.sql().queryForList("SELECT * FROM fnb_reservation_table")).isEqualTo(members);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(2);
             // Negative control: a cancelled appointment no longer prevents the same archive command.
             reservations.cancel("E", "A", "actor", reservation.reservation().reservationNo(),
                     new ReservationContracts.TransitionReq(0L, "cancelled"), "cancel");
@@ -226,7 +229,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
 
     private QueueServiceImpl queue(AssertableApplicationContext c, QueueNotificationServiceImpl notices) {
         var queue = new QueueServiceImpl(c.getBean(QueueTicketMapper.class), c.getBean(StorePolicyMapper.class),
-                c.getBean(ActionLogMapper.class), c.getBean(StoreOperationService.class), mock(CheckService.class), stores(),
+                c.getBean(OperationReceiptMapper.class), c.getBean(StoreOperationService.class), mock(CheckService.class), stores(),
                 c.getBean(RequestIdempotencyPort.class), json(c), manager(c));
         queue.setNotifications(notices); return queue;
     }
@@ -255,9 +258,68 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
                     .containsExactly("old-day", "foreign", "second");
             assertThat(notices.list("E", "A", "first")).hasSize(1).first().satisfies(n -> assertThat(n.status()).isEqualTo("PENDING"));
             assertThat(provider.calls).isEmpty();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isOne();
             assertThat(queue.callNext("E", "A", "actor", LocalDate.of(2026, 10, 24), "next").ticketNo()).isEqualTo("second");
         });
+    }
+    private QueueContracts.QueueVO issue(QueueServiceImpl queue, int party, String key) {
+        return queue.issue("E", "A", "actor", new QueueContracts.IssueReq(party, null), key);
+    }
+    /** 短号按人数分字母、各自连号；重发同一请求拿回同一个号；换营业日从头开始，旧票没有短号也不影响。 */
+    @Test void shortNumbersRunPerPrefixReplayTheSameAndRestartOnAnotherDay() {
+        run((c, f) -> {
+            f.sql().update("UPDATE ind_store_policy SET capabilities='[]'");
+            var queue = queue(c, null);
+            var first = issue(queue, 2, "k1");
+            assertThat(first.displayNo()).isEqualTo("A01");
+            assertThat(first.callCount()).isZero(); assertThat(first.lastCalledAt()).isNull();
+            assertThat(issue(queue, 2, "k1")).isEqualTo(first);
+            assertThat(issue(queue, 1, "k2").displayNo()).isEqualTo("A02");
+            assertThat(issue(queue, 4, "k3").displayNo()).isEqualTo("B01");
+            // 取消的号不回收
+            queue.change("E", "A", "actor", first.ticketNo(), "CANCEL",
+                    new QueueContracts.ChangeReq(first.version(), "left"), "cancel");
+            assertThat(issue(queue, 2, "k4").displayNo()).isEqualTo("A03");
+            f.sql().update("UPDATE fnb_queue_ticket SET business_date='2020-01-01'");
+            ticket(f, "legacy", "A", first.businessDate().toString(), "WAITING", "2026-10-24 00:00:01");
+            assertThat(issue(queue, 2, "k5").displayNo()).isEqualTo("A01");
+            assertThat(queue.get("E", "A", "actor", "legacy").displayNo()).isNull();
+        });
+    }
+    /** 再叫只加次数与最近时间：状态、第一次叫号时间、别的号和次序都不动；重发只算一次；不发顾客通知。 */
+    @Test void callingAgainCountsAndKeepsStatusOrderAndNoticesUnchanged() {
+        run((c, f) -> {
+            var notices = notices(c, f, new Provider(), NOW); var queue = queue(c, notices);
+            ticket(f, "first", "A", "2026-10-24", "WAITING", "2026-10-24 00:00:01");
+            ticket(f, "second", "A", "2026-10-24", "WAITING", "2026-10-24 00:00:02");
+            code(() -> callAgain(queue, "first", 0, "early"), ErrorCode.CONFLICT);
+            var called = queue.callNext("E", "A", "actor", LocalDate.of(2026, 10, 24), "call");
+            assertThat(called.callCount()).isOne(); assertThat(called.lastCalledAt()).isEqualTo(called.calledAt());
+            var again = callAgain(queue, "first", called.version(), "again");
+            assertThat(again.status()).isEqualTo("CALLED"); assertThat(again.callCount()).isEqualTo(2);
+            assertThat(again.calledAt()).isEqualTo(called.calledAt());
+            assertThat(again.lastCalledAt()).isAfterOrEqualTo(called.lastCalledAt());
+            assertThat(callAgain(queue, "first", called.version(), "again")).isEqualTo(again);
+            code(() -> callAgain(queue, "first", called.version(), "stale"), ErrorCode.CONFLICT);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt"
+                    + " WHERE action='QUEUE_CALL_AGAIN' AND object_no='first' AND operator_no='actor'", Integer.class)).isOne();
+            assertThat(notices.list("E", "A", "first")).hasSize(1);
+            assertThat(queue.get("E", "A", "actor", "second").callCount()).isZero();
+            // 叫号的原因一直不校验，端上传空字符串照样能叫
+            ticket(f, "blank", "A", "2026-10-25", "WAITING", "2026-10-25 00:00:01");
+            assertThat(queue.change("E", "A", "actor", "blank", "CALL",
+                    new QueueContracts.ChangeReq(0L, ""), "blank").callCount()).isOne();
+            // 过号后不能再叫，仍是过号
+            var gone = queue.change("E", "A", "actor", "first", "NO_SHOW",
+                    new QueueContracts.ChangeReq(again.version(), "absent"), "absent");
+            code(() -> callAgain(queue, "first", gone.version(), "late"), ErrorCode.CONFLICT);
+            assertThat(queue.get("E", "A", "actor", "first")).isEqualTo(gone);
+            assertThat(queue.callNext("E", "A", "actor", LocalDate.of(2026, 10, 24), "next").ticketNo())
+                    .isEqualTo("second");
+        });
+    }
+    private QueueContracts.QueueVO callAgain(QueueServiceImpl queue, String no, long version, String key) {
+        return queue.change("E", "A", "actor", no, "CALL_AGAIN", new QueueContracts.ChangeReq(version, null), key);
     }
     private String notice(AssertableApplicationContext c, Fixture f, QueueNotificationServiceImpl notices) {
         f.tx().execute(t -> { notices.called("E", "A", "ticket", 1, "contact-ref", "actor"); return null; });

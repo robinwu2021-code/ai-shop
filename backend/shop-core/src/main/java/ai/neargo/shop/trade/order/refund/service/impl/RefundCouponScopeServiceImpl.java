@@ -14,6 +14,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,11 +25,15 @@ public class RefundCouponScopeServiceImpl implements RefundCouponScopeService {
     private final RefundObligationMapper obligations;
     private final StoreOrderMapper children;
     private final ObjectMapper json;
-    public RefundCouponScopeServiceImpl(RefundObligationMapper obligations,StoreOrderMapper children,ObjectMapper json) {
-        this.obligations=obligations; this.children=children; this.json=json;
+    private final boolean closureEnabled;
+    public RefundCouponScopeServiceImpl(RefundObligationMapper obligations,StoreOrderMapper children,ObjectMapper json,
+            @Value("${shop.refund.closure.enabled:false}") boolean closureEnabled) {
+        this.obligations=obligations; this.children=children; this.json=json; this.closureEnabled=closureEnabled;
     }
     @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation=Propagation.MANDATORY)
     public void freeze(String orderNo,String couponNo,CouponPort.Allocation allocation) {
+        // 只有退款闭环读这份范围；开关关着时不写，正式库没有这张表（TDD-交易库迁移补齐在用表 §6 第 3 项）
+        if (!closureEnabled) return;
         DataScopeContext.executeWithoutScope(() -> {
             var all=children.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo,orderNo));
             boolean used=couponNo!=null && !couponNo.isBlank();

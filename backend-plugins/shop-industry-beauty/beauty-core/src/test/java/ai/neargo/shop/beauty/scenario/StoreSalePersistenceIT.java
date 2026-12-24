@@ -67,7 +67,7 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
             assertThat(advance(context, TradeState.PAID, TradeState.CANCELLED, null, null, null)).isZero();
             assertThat(advance(context, TradeState.PAID, TradeState.REFUNDED, null, null, null)).isOne();
             assertThat(state()).isEqualTo(TradeState.REFUNDED);
-            assertThat(sql.queryForObject("SELECT trade_paid_minor FROM bty_service_submission", Long.class))
+            assertThat(sql.queryForObject("SELECT trade_paid_amount FROM bty_service_submission", Long.class))
                     .isEqualTo(100L);
             assertThat(sql.queryForObject("SELECT status FROM bty_service_submission", String.class))
                     .isEqualTo("BOUND");
@@ -107,29 +107,23 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
     }
 
     @Test
-    void oldRecoveryNeverScansTradeRowsButOverlapSeesActiveOnes() {
-        // 即使状态与重试时刻像旧送审，零售门店订单送审也不进旧恢复
+    void overlapSeesOnlyActiveStoreSales() {
         tradeRow("SALE", Action.STORE_SALE, TradeState.UNKNOWN, null, null);
-        sql.update("UPDATE bty_service_submission SET status='RECEIVED', next_retry_at=? WHERE submission_no='SALE'",
-                T0);
         tradeRow("DONE", Action.STORE_SALE, TradeState.CANCELLED, "SO9", null);
+        // 换装前的旧送审行留在库里，不再占任务
         seed("bty_service_submission", "submission_no", "LEGACY", "store_no", "S", "work_order_no", "W",
                 "action", "SUBMIT_SOURCE", "request_key_hash", "l".repeat(64), "payload_hash", "p".repeat(64),
                 "status", "RECEIVED", "frozen_command", "{}", "next_retry_at", T0);
         runner().run(context -> {
-            var due = (List<?>) industryTx(context, () -> call(context, "ServiceSubmissionMapper",
-                    "selectDueForUpdate", "E", "S", T0, 100));
-            assertThat(due).extracting(row -> new BeanWrapperImpl(row).getPropertyValue("submissionNo"))
-                    .containsExactly("LEGACY");
             var active = (List<?>) industryTx(context, () -> call(context, "ServiceSubmissionMapper",
                     "selectActiveForWorkOrder", "E", "S", "W"));
             assertThat(active).extracting(row -> new BeanWrapperImpl(row).getPropertyValue("submissionNo"))
-                    .containsExactly("SALE", "LEGACY");
+                    .containsExactly("SALE");
         });
     }
 
     @Test
-    void storeSaleGuardAndBindingKeepManualAndCustomerColumnsEmpty() {
+    void storeSaleGuardAndBindingAcceptOnlyStoreOrders() {
         runner().run(context -> {
             var guards = context.getBean(BeautyMappers.SourceAllocationGuardMapper.class);
             var bindings = context.getBean(BeautyMappers.TradeBindingMapper.class);
@@ -144,14 +138,14 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
             assertThat(sql.queryForObject("SELECT admission_kind FROM bty_trade_binding", String.class))
                     .isEqualTo("STORE_SALE");
         });
-        // 库表约束：STORE_SALE 不带顾客与来源摘要，来源只能是门店订单
-        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET buyer_no='U1'"))
+        // 库表约束：准入只有零售门店订单，来源只能是门店订单
+        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET admission_kind='MANUAL_OFFLINE'"))
                 .hasMessageContaining("Check constraint");
-        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET source_snapshot_hash=?", "h".repeat(64)))
+        assertThatThrownBy(() -> sql.update("UPDATE bty_trade_binding SET source_kind='SERVICE_USE'"))
                 .hasMessageContaining("Check constraint");
         assertThatThrownBy(() -> sql.update("UPDATE bty_source_allocation_guard SET source_kind='SERVICE_USE'"))
                 .hasMessageContaining("Check constraint");
-        assertThatThrownBy(() -> sql.update("UPDATE bty_source_allocation_guard SET manual_source_revision=1"))
+        assertThatThrownBy(() -> sql.update("UPDATE bty_source_allocation_guard SET admission_kind='LEGACY_FUNDED'"))
                 .hasMessageContaining("Check constraint");
     }
 

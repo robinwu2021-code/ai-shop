@@ -4,10 +4,12 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.service.PlatformActivityService;
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
 import ai.neargo.shop.spi.approval.ApprovalPort;
 import ai.neargo.shop.spi.approval.ApprovalSubject;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -15,7 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.CRC32;
+import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,12 +43,21 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
     private final PlatformActivityService activities;
     private final ObjectProvider<ApprovalPort> approvals;
     /** 商家名在平台基础库，不跨库连表：经商户端口取 */
-    private final ObjectProvider<ai.neargo.shop.spi.user.MerchantQueryPort> merchants;
+    private final ObjectProvider<MerchantQueryPort> merchants;
     private final long recheckMinor;
 
-    public EnrollmentApprovalSubject(JdbcTemplate db, @Lazy PlatformActivityService activities, ObjectProvider<ApprovalPort> approvals,
-                                     ObjectProvider<ai.neargo.shop.spi.user.MerchantQueryPort> merchants,
+    /** 报名单在会员营销库；送审在报名的事务里读，所以必须是同一个连接 */
+    @Autowired
+    public EnrollmentApprovalSubject(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberMarketing,
+                                     @Lazy PlatformActivityService activities, ObjectProvider<ApprovalPort> approvals,
+                                     ObjectProvider<MerchantQueryPort> merchants,
                                      @Value("${shop.approval.enrollment-recheck-minor:10000000}") long recheckMinor) {
+        this(new JdbcTemplate(memberMarketing), activities, approvals, merchants, recheckMinor);
+    }
+
+    EnrollmentApprovalSubject(JdbcTemplate db, PlatformActivityService activities, ObjectProvider<ApprovalPort> approvals,
+                                     ObjectProvider<MerchantQueryPort> merchants,
+                                     long recheckMinor) {
         this.db = db;
         this.activities = activities;
         this.approvals = approvals;
@@ -76,9 +90,9 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
     public Snapshot snapshot(String enrollmentNo) {
         var e = row(enrollmentNo);
         var goods = goods(enrollmentNo);
-        long need = num(e.get("platform_max_minor"));
-        long reserved = num(e.get("enroll_reserved_minor"));
-        Object budget = e.get("budget_minor");
+        long need = num(e.get("platform_max_amount"));
+        long reserved = num(e.get("enroll_reserved_amount"));
+        Object budget = e.get("budget_amount");
         Map<String, Object> fields = new HashMap<>();
         fields.put("platformMaxMinor", need);
         fields.put(RECHECK_FIELD, need >= recheckMinor);
@@ -88,7 +102,7 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
                         Fact.of("商家", nz(e.get("entity_name")) + "（" + e.get("entity_no") + "）"),
                         Fact.of("报名份数", String.valueOf(e.get("quota"))),
                         Fact.of("平台补贴上限", yuan(need)),
-                        Fact.of("商家承担上限", yuan(num(e.get("merchant_max_minor")))),
+                        Fact.of("商家承担上限", yuan(num(e.get("merchant_max_amount")))),
                         Fact.change("活动已占预算", yuan(reserved), yuan(reserved + need)),
                         Fact.of("活动预算", budget == null ? "不限" : yuan(num(budget))),
                         Fact.of("报名商品", goods.size() + " 个：" + String.join("、", goods.subList(0, Math.min(10, goods.size()))))));
@@ -119,8 +133,8 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
     }
 
     static long revision(Map<String, Object> e, List<String> goods) {
-        String s = e.get("version") + "|" + e.get("status") + "|" + e.get("quota") + "|" + e.get("platform_max_minor")
-                + "|" + e.get("merchant_max_minor") + "|" + String.join(",", goods);
+        String s = e.get("version") + "|" + e.get("status") + "|" + e.get("quota") + "|" + e.get("platform_max_amount")
+                + "|" + e.get("merchant_max_amount") + "|" + String.join(",", goods);
         var crc = new CRC32();
         crc.update(s.getBytes(StandardCharsets.UTF_8));
         return crc.getValue();
@@ -128,8 +142,8 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
 
     private Map<String, Object> row(String enrollmentNo) {
         var rows = DataScopeContext.executeWithoutScope(() -> db.queryForList(
-                "SELECT e.enrollment_no,e.activity_no,e.entity_no,e.quota,e.platform_max_minor,e.merchant_max_minor,e.status,e.version,"
-                        + " a.name AS activity_name,a.budget_minor,a.enroll_reserved_minor"
+                "SELECT e.enrollment_no,e.activity_no,e.entity_no,e.quota,e.platform_max_amount,e.merchant_max_amount,e.status,e.version,"
+                        + " a.name AS activity_name,a.budget_amount,a.enroll_reserved_amount"
                         + " FROM pmt_enrollment e LEFT JOIN pmt_activity a ON a.activity_no=e.activity_no AND a.deleted=0"
                         + " WHERE e.enrollment_no=? AND e.deleted=0", enrollmentNo));
         if (rows.isEmpty()) throw new ApprovalApplyException("NOT_FOUND", "报名不存在：" + enrollmentNo);
@@ -137,13 +151,17 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
         var port = merchants.getIfAvailable();
         Object entityNo = row.get("entity_no");
         row.put("entity_name", port == null || entityNo == null ? null
-                : port.find(entityNo.toString()).map(ai.neargo.shop.spi.user.MerchantQueryPort.MerchantBrief::merchantName).orElse(null));
+                : port.find(entityNo.toString()).map(MerchantQueryPort.MerchantBrief::merchantName).orElse(null));
         return row;
     }
 
+    /** 当前这次提交选的商品；顺序参与修订号，固定按商品号排 */
     private List<String> goods(String enrollmentNo) {
         return DataScopeContext.executeWithoutScope(() -> db.queryForList(
-                "SELECT goods_no FROM pmt_enrollment_goods WHERE enrollment_no=? AND deleted=0 ORDER BY goods_no", String.class, enrollmentNo));
+                "SELECT s.ref_no FROM pmt_activity_scope s JOIN pmt_enrollment e ON e.tenant_no=s.tenant_no"
+                        + " AND e.enrollment_no=s.owner_no AND e.scope_version_no=s.version_no AND e.deleted=0"
+                        + " WHERE s.owner_type='ENROLLMENT' AND s.owner_no=? AND s.scope_dimension='TARGET'"
+                        + " AND s.scope_kind='GOODS' AND s.deleted=0 ORDER BY s.ref_no", String.class, enrollmentNo));
     }
 
     private static long num(Object v) {

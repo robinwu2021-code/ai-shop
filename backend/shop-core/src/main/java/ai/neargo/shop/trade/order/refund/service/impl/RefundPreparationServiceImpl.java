@@ -3,14 +3,15 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleRestock;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
@@ -54,6 +55,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
     private final RefundExecutionStore store;
     private final SettlePort settle;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
     private final ai.neargo.shop.trade.order.refund.service.RefundObligationService obligations;
     private final ai.neargo.shop.spi.platform.PlatformSwitchPort flags;
     private final boolean closureEnabled;
@@ -62,7 +64,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
 
     public RefundPreparationServiceImpl(AfterSaleMapper afterSales, StatusCasMapper locks, PaymentMapper payments,
             CreateIntentMapper intents, RefundableQuery query, RefundExecutionStore store, AfterSaleLineStore afterSaleLines, RefundFinancialOwnerService financialOwner, OriginalRefundEvidenceService originalEvidence,
-            SettlePort settle, ObjectMapper json, StoreOrderMapper children,
+            SettlePort settle, ObjectMapper json, CashSteps cashSteps, StoreOrderMapper children,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ai.neargo.shop.trade.order.refund.service.RefundObligationService obligations,
             ai.neargo.shop.spi.platform.PlatformSwitchPort flags,
@@ -79,6 +81,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         this.store = store;
         this.settle = settle;
         this.json = json;
+        this.cashSteps = cashSteps;
         this.children=children;
         this.transactions=new TransactionTemplate(manager);
         this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -130,7 +133,8 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         }
         List<OrdItem> items = query.lockItems(child);
         var saved = afterSaleLines.lines(as.getAfterSaleNo());
-        RefundPlan plan = BasicRefundPolicy.select(child, items, saved.isEmpty() ? null : saved, null);
+        RefundPlan plan = BasicRefundPolicy.select(child, items, saved.isEmpty() ? null : saved, null,
+                cashSteps.of(child.getCurrency()));
         if (!saved.isEmpty() && !plan.lines().equals(saved)) throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
         long approved = as.getApprovedMinor() == null ? as.getRefundMinor() : as.getApprovedMinor();
         if (approved != plan.totalMinor() || OrdAfterSale.EXCHANGE.equals(as.getType())
@@ -178,24 +182,13 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         row.setZeroLiability(BasicRefundPolicy.zeroLiability(child));
         row.setCurrency("CNY");
         row.setPlanJson(json.writeValueAsString(plan));
-        row.setStockNeedsJson(json.writeValueAsString(plan.lines().stream().map(line -> {
-            var item = items.stream().filter(i -> i.getId() == line.itemId()).findFirst().orElseThrow();
-            return new StockPort.SkuQty(item.getSkuNo(), line.qty(),
-                    item.getSupplyStoreNo() == null ? child.getStoreNo() : item.getSupplyStoreNo());
-        }).toList()));
+        row.setStockNeedsJson(json.writeValueAsString(AfterSaleRestock.needs(child, items, plan,
+                afterSaleLines.unsaleable(as.getAfterSaleNo()))));
         OrdCreateIntent intent = intents.selectOne(Wrappers.<OrdCreateIntent>lambdaQuery()
                 .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
         row.setStockAuthority(intent == null ? null : intent.getStockAuthority());
-        boolean shipped = items.stream().anyMatch(i -> i.getShippedQty() != null && i.getShippedQty() > 0)
-                || !OrdSubOrder.WAIT_FULFILL.equals(child.getStatus());
         row.setRestockApproved(Boolean.TRUE.equals(as.getRestockApproved()));
-        boolean inventoryV2 = Integer.valueOf(2).equals(child.getInventoryLifecycleVersion());
-        boolean physicallyReceivedReturn = OrdAfterSale.RETURN_REFUND.equals(as.getType())
-                && as.getReturnReceivedAt() != null && Boolean.TRUE.equals(as.getRestockApproved());
-        // V2 records the physical receipt and saleable disposition before refund execution;
-        // restoring those units again here would duplicate stock. Unshipped V2 refunds still
-        // release their reservation through the resource worker.
-        row.setRestoreStock(!shipped || (physicallyReceivedReturn && !inventoryV2));
+        row.setRestoreStock(AfterSaleRestock.required(as, child, items));
         row.setReason(as.getReason());
         row.setStatus(OrdRefundExecution.PREPARED);
         row.setPhase(OrdRefundExecution.REVERSAL);

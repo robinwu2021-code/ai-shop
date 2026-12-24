@@ -4,33 +4,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
+import ai.neargo.shop.promotion.mapper.PmtActivityReservationMapper;
+import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.promotion.service.impl.ActivityPricingServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** V644 on MySQL 9 plus real mapper/service races; no application or existing business database is changed. */
-@EnabledIfEnvironmentVariable(named = "R01_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:3308/.*")
+/** Real mapper/service races on MySQL 9; no application or existing business database is changed. */
+@EnabledIfEnvironmentVariable(named = "R01_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/.*")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RetailItemBenefitNativeMysqlTest {
     private final String schema = "retail_r01_" + UUID.randomUUID().toString().replace("-", "");
@@ -44,28 +46,17 @@ class RetailItemBenefitNativeMysqlTest {
         String url = System.getenv("R01_MYSQL_URL");
         String user = System.getenv("R01_MYSQL_USER");
         String password = System.getenv("R01_MYSQL_PASSWORD");
-        assertThat(url).startsWith("jdbc:mysql://127.0.0.1:3308/information_schema");
+        assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/information_schema.*");
         admin = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
         assertThat(admin.queryForObject("SELECT VERSION()", String.class)).startsWith("9.");
         admin.execute("CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
         var source = new DriverManagerDataSource(url.replace("information_schema", schema), user, password);
         jdbc = new JdbcTemplate(source);
-        String ddl = new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
-        for (String table : List.of("ord_item", "pmt_apply", "pmt_activity")) {
-            var matcher = Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS " + table + "\\s*\\(.*?\n\\);")
-                    .matcher(ddl);
-            assertThat(matcher.find()).as(table).isTrue();
-            String predecessor = matcher.group().replaceAll(
-                    "(?m)^    (activity_no|activity_benefit_type|activity_benefit_minor|budget_minor) [^\n]*\n", "");
-            // Only ord_item's activity_no and pmt_apply's budget_minor are new; activity roots keep theirs.
-            if (table.equals("pmt_activity")) predecessor = matcher.group();
-            jdbc.execute(predecessor);
-        }
-        new ResourceDatabasePopulator(new ClassPathResource(
-                "db/migration/V644__retail_item_benefit_snapshot.sql")).execute(source);
-        jdbc.execute("CREATE INDEX idx_pmt_apply_order ON pmt_apply(order_no)");
-        jdbc.execute("CREATE INDEX idx_pmt_apply_promo ON pmt_apply(promo_type,promo_no,applied_at)");
-        transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
+        // 按会员营销库的正式迁移建表
+        Flyway.configure().dataSource(source).locations("classpath:db/n_member").table("mbr_flyway_history")
+                .load().migrate();
+        var manager = new DataSourceTransactionManager(source);
+        transaction = new TransactionTemplate(manager);
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         var factory = new MybatisSqlSessionFactoryBean();
@@ -74,10 +65,16 @@ class RetailItemBenefitNativeMysqlTest {
         factory.setGlobalConfig(new GlobalConfig().setMetaObjectHandler(new AuditMetaObjectHandler()));
         var sessions = factory.getObject();
         sessions.getConfiguration().addMapper(ActivityMapper.class);
-        sessions.getConfiguration().addMapper(ApplyMapper.class);
+        sessions.getConfiguration().addMapper(EnrollmentMapper.class);
+        sessions.getConfiguration().addMapper(EntUsageMapper.class);
+        sessions.getConfiguration().addMapper(PmtActivityReservationMapper.class);
         var template = new SqlSessionTemplate(sessions);
-        pricing = new ActivityPricingServiceImpl(template.getMapper(ActivityMapper.class), null, null,
-                template.getMapper(ApplyMapper.class));
+        var quota = new ActivityOrderQuota(template.getMapper(ActivityMapper.class), template.getMapper(EnrollmentMapper.class),
+                null, null, null, template.getMapper(PmtActivityReservationMapper.class),
+                template.getMapper(EntUsageMapper.class), null, manager, manager);
+        var currencies = Mockito.mock(MarketingCurrency.class);
+        Mockito.when(currencies.of("M")).thenReturn("TWD");
+        pricing = new ActivityPricingServiceImpl(template.getMapper(ActivityMapper.class), null, null, quota, currencies);
     }
 
     @AfterAll
@@ -100,13 +97,13 @@ class RetailItemBenefitNativeMysqlTest {
             for (var result : results) assertThat(result.get(15, TimeUnit.SECONDS)).isTrue();
         }
         assertThat(value("quota_used", "ACT-R01-SAME")).isEqualTo(1);
-        assertThat(value("budget_used_minor", "ACT-R01-SAME")).isEqualTo(300);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_apply WHERE order_no='ORDER-SAME'", Long.class))
+        assertThat(value("budget_used_amount", "ACT-R01-SAME")).isEqualTo(300);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE source_order_no='ORDER-SAME'", Long.class))
                 .isEqualTo(1);
         transaction.executeWithoutResult(s -> pricing.release("ORDER-SAME"));
         transaction.executeWithoutResult(s -> pricing.commitItemUsage("U", "ORDER-SAME", "ACT-R01-SAME", "M", 1, 300));
         assertThat(value("quota_used", "ACT-R01-SAME")).isZero();
-        assertThat(value("budget_used_minor", "ACT-R01-SAME")).isZero();
+        assertThat(value("budget_used_amount", "ACT-R01-SAME")).isZero();
     }
 
     @Test
@@ -129,8 +126,9 @@ class RetailItemBenefitNativeMysqlTest {
             transaction.executeWithoutResult(s -> pricing.release(a ? "ORDER-B" : "ORDER-A"));
         }
         assertThat(value("quota_used", "ACT-R01-LAST")).isEqualTo(1);
-        assertThat(value("budget_used_minor", "ACT-R01-LAST")).isEqualTo(300);
-        assertThat(jdbc.queryForObject("SELECT SUM(budget_minor) FROM pmt_apply WHERE promo_no='ACT-R01-LAST'",
+        assertThat(value("budget_used_amount", "ACT-R01-LAST")).isEqualTo(300);
+        assertThat(jdbc.queryForObject("SELECT SUM(budget_amount) FROM pmt_reservation"
+                + " WHERE activity_no='ACT-R01-LAST'",
                 Long.class)).isEqualTo(300);
     }
 
@@ -152,14 +150,14 @@ class RetailItemBenefitNativeMysqlTest {
             go.countDown();
             for (var result : results) assertThat(result.get(15, TimeUnit.SECONDS)).isTrue();
         }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_apply WHERE order_no LIKE 'ORDER-GAP-%'",
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE source_order_no LIKE 'ORDER-GAP-%'",
                 Long.class)).isEqualTo(parallel);
     }
 
     private void activity(String no, int quota, long budget) {
         jdbc.update("INSERT INTO pmt_activity(activity_no,entity_no,name,trigger_type,benefit_type,status,"
                 + "quota,quota_used,"
-                + "budget_minor,budget_used_minor,created_at,updated_at) VALUES(?, 'M', 'R01', 'GOODS', 'PRICE',"
+                + "budget_amount,budget_used_amount,created_at,updated_at) VALUES(?, 'M', 'R01', 'GOODS', 'PRICE',"
                 + "'RUNNING',?,0,?,0,NOW(),NOW())", no, quota, budget);
     }
 

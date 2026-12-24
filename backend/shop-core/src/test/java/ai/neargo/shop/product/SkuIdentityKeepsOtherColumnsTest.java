@@ -3,6 +3,8 @@ package ai.neargo.shop.product;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.spi.product.ProductEvents;
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeBinding;
+import ai.neargo.shop.product.service.impl.SkuBarcodeBook;
 import ai.neargo.shop.product.service.impl.SkuIdentityServiceImpl;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -36,7 +38,7 @@ class SkuIdentityKeepsOtherColumnsTest {
         when(goods.selectList(any())).thenReturn(List.of());
         when(skus.updateById(any(PrdSku.class))).thenReturn(1);
         when(managed.managedSkus(anyList())).thenReturn(Set.of());
-        var service = new SkuIdentityServiceImpl(skus, goods, events, managed);
+        var service = new SkuIdentityServiceImpl(skus, goods, events, managed, mock(SkuBarcodeBook.class));
 
         service.apply("E", "skuNo,单位\nSKU,KG");
 
@@ -59,9 +61,9 @@ class SkuIdentityKeepsOtherColumnsTest {
         when(goods.selectList(any())).thenReturn(List.of());
         when(skus.updateById(any(PrdSku.class))).thenReturn(1);
         when(managed.managedSkus(anyList())).thenReturn(Set.of());
-        var service = new SkuIdentityServiceImpl(skus, goods, events, managed);
+        var service = new SkuIdentityServiceImpl(skus, goods, events, managed, mock(SkuBarcodeBook.class));
 
-        service.bindBarcode("E", "SKU", "123");
+        service.bindBarcode("E", new BarcodeBinding("SKU", "123", null, null, null, null));
 
         PrdSku written = written(skus);
         assertThat(written.getBarcode()).isEqualTo("123");

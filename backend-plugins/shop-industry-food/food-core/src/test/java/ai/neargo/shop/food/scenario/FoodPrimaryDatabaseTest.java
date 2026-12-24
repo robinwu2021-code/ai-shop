@@ -9,7 +9,9 @@ import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodAutoConfiguration;
+import ai.neargo.shop.food.config.FoodFeatures;
 import ai.neargo.shop.food.config.FoodProperties;
+import ai.neargo.shop.food.config.FoodTradeTables;
 import ai.neargo.shop.food.config.FoodSchemaReady;
 import ai.neargo.shop.food.config.FoodSchemaValidator;
 import ai.neargo.shop.food.entity.FnbTableArea;
@@ -152,7 +154,7 @@ class FoodPrimaryDatabaseTest {
                     + " fnb_bottle_custody(tenant_no,entity_no,store_no,custody_no,owner_ref,sku_no,unit,remaining_qty,expires_at,status,created_at,created_by,updated_at,updated_by)"
                     + " VALUES('MAIN','E','S','OLD','ORIGINAL_CUSTOMER','SKU','PIECE',2,'2099-01-01','ACTIVE','2026-10-29','A','2026-10-29','A')");
         assertThat(initialize(FoodProperties.MigrationMode.MIGRATE).version())
-                .isEqualTo("38");
+                .isEqualTo("48");
         var row =
                 sql.queryForMap(
                         "SELECT owner_ref,remaining_qty,deposited_qty,status FROM"
@@ -208,7 +210,7 @@ class FoodPrimaryDatabaseTest {
                                                                             "SKU", "STATION",
                                                                             "MAKE", 1, "REV",
                                                                             hash)))));
-                            sql.update(
+                            industrySql.update(
                                     "INSERT INTO"
                                         + " fnb_order_batch(entity_no,created_at,created_by,updated_at,updated_by,"
                                         + "batch_no,store_no,request_key,request_hash,source,buyer_no,operator_no,status,frozen_request,"
@@ -220,7 +222,7 @@ class FoodPrimaryDatabaseTest {
                                     "2".repeat(64),
                                     frozen,
                                     "3".repeat(64));
-                            sql.update(
+                            industrySql.update(
                                     "INSERT INTO"
                                         + " fnb_order_line(entity_no,created_at,created_by,updated_at,updated_by,"
                                         + "food_line_no,batch_no,goods_no,sku_no,qty,selection_version,display_snapshot,source_line_ref,config_revision_nos,unit)"
@@ -258,11 +260,7 @@ class FoodPrimaryDatabaseTest {
                                                     "SELECT COUNT(*) FROM fnb_kitchen_event",
                                                     Integer.class))
                                     .isOne();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM sys_outbox_delivery",
-                                                    Integer.class))
-                                    .isEqualTo(1);
+                            assertServiceEvents(1);
                             assertThatThrownBy(
                                             () ->
                                                     kitchen.act(
@@ -293,12 +291,18 @@ class FoodPrimaryDatabaseTest {
                             var ready = kitchen.queue("E", "S", null, "B").getFirst();
                             assertThat(ready.readyQty()).isEqualByComparingTo("1");
                             assertThat(ready.makingQty()).isEqualByComparingTo("1");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM sys_outbox_delivery",
-                                                    Integer.class))
-                                    .isEqualTo(2);
+                            assertServiceEvents(2);
                         });
+    }
+
+    /** 每个出品动作只发一次事件，每个登记的下游各得一条投递 */
+    private void assertServiceEvents(int actions) {
+        var targets = ai.neargo.shop.spi.food.FoodOutboxRouting.DELIVERY_TARGETS.get("DINING_SERVICE_EVENT").keySet();
+        var deliveries = new java.util.HashMap<String, Integer>();
+        sql.query("SELECT handler_id, COUNT(*) FROM sys_outbox_delivery GROUP BY handler_id",
+                row -> { deliveries.put(row.getString(1), row.getInt(2)); });
+        assertThat(deliveries).containsOnlyKeys(targets);
+        assertThat(deliveries.values()).containsOnly(actions);
     }
 
     @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
@@ -368,7 +372,7 @@ class FoodPrimaryDatabaseTest {
                     + " fnb_option_group_item(entity_no,created_at,created_by,updated_at,updated_by,option_item_no,group_no,source_kind,spec_value_no,min_qty,max_qty,default_qty,sort_no)"
                     + " VALUES('E',NOW(),'SYSTEM',NOW(),'SYSTEM','OLD','OG','SPEC_VALUE','OLD_VALUE',0,1,0,0)");
         assertThat(initialize(FoodProperties.MigrationMode.MIGRATE).version())
-                .isEqualTo("38");
+                .isEqualTo("48");
         assertThat(
                         sql.queryForObject(
                                 "SELECT spec_value_no FROM fnb_option_group_item", String.class))
@@ -379,25 +383,6 @@ class FoodPrimaryDatabaseTest {
                                 "SELECT spec_value_no FROM fnb_option_group_item", String.class))
                 .isEqualTo("V".repeat(64));
         assertThat(sql.queryForList(checksumQuery)).isEqualTo(checksums);
-    }
-
-    @Test
-    void validateRejectsNarrowSpecIdentityEvenWithCurrentHistory() {
-        appliedFood();
-        sql.execute(
-                "ALTER TABLE fnb_option_group_item MODIFY COLUMN spec_value_no VARCHAR(32) NULL");
-        assertThatThrownBy(
-                        () -> validator.initialize(source, FoodProperties.MigrationMode.VALIDATE))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("64 characters");
-        assertThat(
-                        sql.queryForObject(
-                                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns"
-                                        + " WHERE table_schema=DATABASE() AND"
-                                        + " table_name='fnb_option_group_item' AND"
-                                        + " column_name='spec_value_no'",
-                                Long.class))
-                .isEqualTo(32);
     }
 
     @Test
@@ -417,7 +402,7 @@ class FoodPrimaryDatabaseTest {
                     + " VALUES('E',NOW(),'SYSTEM',NOW(),'SYSTEM',"
                     + "'OLD_OCC','OLD_TABLE','OLD_CHECK',4,NOW())");
         var result = initialize(FoodProperties.MigrationMode.MIGRATE);
-        assertThat(result.version()).isEqualTo("38");
+        assertThat(result.version()).isEqualTo("48");
         assertThat(sql.queryForObject("SELECT sharing_mode FROM fnb_table_occupancy", String.class))
                 .isEqualTo("EXCLUSIVE");
         assertThat(
@@ -459,7 +444,7 @@ class FoodPrimaryDatabaseTest {
                                 "SELECT COUNT(*) FROM information_schema.tables WHERE"
                                         + " table_schema=DATABASE() AND table_name LIKE 'fnb\\_%'",
                                 Integer.class))
-                .isEqualTo(139);
+                .as("V1–V48 建 143 张餐饮表，另加迁移历史表").isEqualTo(144);
         assertThat(columnExists("fnb_bottle_custody", "owner_ref")).isTrue();
         assertThat(columnExists("fnb_bottle_custody", "deposited_qty")).isTrue();
         assertThat(columnExists("fnb_bottle_custody", "customer_no")).isFalse();
@@ -579,6 +564,25 @@ class FoodPrimaryDatabaseTest {
                             assertThat(mapper.deleteById(a.getId())).isOne();
                             assertThat(mapper.selectById(a.getId())).isNull();
                         });
+    }
+
+    /** 赠菜、合并、按份拆跟业务操作一起装配：没有那份配置时餐饮照样起得来，有时各只有一个。 */
+    @Test
+    void giftAndRegroupFollowBusinessOperations() {
+        appliedFood();
+        var base = withIndustryDatabase(runner());
+        base.run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(ai.neargo.shop.food.service.support.LinePortions.class)
+                .doesNotHaveBean(ai.neargo.shop.food.service.CheckGiftService.class)
+                .doesNotHaveBean(ai.neargo.shop.food.service.CheckRegroupService.class));
+        // 预点菜、加工单等开关一个都没打开
+        base.withConfiguration(AutoConfigurations.of(
+                        ai.neargo.shop.food.config.FoodBusinessOperationsConfiguration.class))
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(ai.neargo.shop.food.service.CheckGiftService.class)
+                        .hasSingleBean(ai.neargo.shop.food.service.CheckRegroupService.class));
     }
 
     @Test
@@ -715,9 +719,19 @@ class FoodPrimaryDatabaseTest {
                 .hasMessageContaining("fnb_table_area.name");
     }
 
-    /** F-0：三张关联旧表挂主库，唯一键在主库上查；交易句柄绑别处时那边不需要也不检查 {@code fnb_*}。 */
     @Test
-    void rejectsRelinkKeyDriftOnPrimaryWhileTradeHoldsOnlyHostFacts() {
+    void channelTableMayBeAbsentButIsStillCheckedWhenPresent() {
+        appliedFood();
+        sql.execute("ALTER TABLE fnb_menu_channel_binding DROP COLUMN menu_no");
+        assertThatThrownBy(() -> initialize(FoodProperties.MigrationMode.VALIDATE))
+                .hasMessageContaining("fnb_menu_channel_binding.menu_no");
+        sql.execute("DROP TABLE fnb_menu_channel_binding");
+        assertThat(initialize(FoodProperties.MigrationMode.VALIDATE).validated()).isTrue();
+    }
+
+    /** 外卖平台打开后，它留在主库的表唯一键在主库上查；交易库只要结账与退菜那 8 张。 */
+    @Test
+    void rejectsRelinkKeyDriftOnPrimaryWhileTradeHoldsItsOwnTables() {
         appliedFood();
         String tradeDatabase = database + "_trade";
         var credentials = (DriverManagerDataSource) source;
@@ -730,21 +744,47 @@ class FoodPrimaryDatabaseTest {
             for (String table : List.of("prd_goods", "ord_pay_group")) {
                 tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
             }
+            for (String table : FoodTradeTables.NAMES)
+                tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
             new JdbcTemplate(source).execute("ALTER TABLE fnb_channel_import_guard DROP INDEX uk_fnb_channel_import_guard");
             withIndustryDatabase(runnerWithTrade(trade))
+                    .withPropertyValues("shop.food.channel.enabled=true")
                     .run(context -> {
                         assertThat(context).hasFailed();
                         assertThat(context.getStartupFailure())
                                 .hasStackTraceContaining("fnb_channel_import_guard.unique(tenant_no,entity_no,store_no,import_no)")
                                 .satisfies(failure -> assertThat(failure).hasStackTraceContaining("Food prerequisites missing"));
                     });
-            assertThat(tradeSql.queryForObject(
-                            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name LIKE 'fnb\\_%'",
-                            Integer.class))
-                    .isZero();
         } finally {
             adminSql.execute("DROP DATABASE " + tradeDatabase);
         }
+    }
+
+    /** 缺表时说清是哪个库的哪张；没打开的功能缺表不算。 */
+    @Test
+    void missingTablesNameTheirDatabaseAndClosedFeaturesDoNotCount() {
+        appliedFood();
+        sql.execute("DROP TABLE fnb_fee_source_binding");
+        var industry = industry();
+        new JdbcTemplate(industry).execute("DROP TABLE fnb_check");
+        var closed = FoodFeatures.of(new org.springframework.mock.env.MockEnvironment());
+        assertThatThrownBy(() -> validator.initialize(
+                        source, source, industry, FoodProperties.MigrationMode.VALIDATE, closed))
+                .hasMessage("missing food tables or columns: [industry:fnb_check]");
+        assertThatThrownBy(() -> initialize(FoodProperties.MigrationMode.VALIDATE))
+                .hasMessage("missing food tables or columns: [industry:fnb_check, fnb_fee_source_binding]");
+    }
+
+    /** 各库按建表脚本建：主库没有餐饮迁移历史，也一样按表核对。 */
+    @Test
+    void scriptedDatabasesNeedNoFoodMigrationHistory() {
+        appliedFood();
+        sql.execute("DROP TABLE fnb_flyway_history");
+        var ready = initialize(FoodProperties.MigrationMode.VALIDATE);
+        assertThat(ready.ready()).isTrue();
+        assertThat(ready.version()).isEqualTo("scripted");
+        assertThatThrownBy(() -> validator.initialize(source, FoodProperties.MigrationMode.VALIDATE))
+                .hasMessageContaining("untracked food tables");
     }
 
     @ParameterizedTest
@@ -790,14 +830,22 @@ class FoodPrimaryDatabaseTest {
             industryDatabase = database + "_industry";
             new ResourceDatabasePopulator(
                             new ClassPathResource("db/n_industry/V1__industry_design.sql"),
-                            new ClassPathResource("db/n_industry/V2__industry_supplement.sql"))
+                            new ClassPathResource("db/n_industry/V2__industry_supplement.sql"),
+                            new ClassPathResource("db/n_industry/V3__order_tables.sql"),
+                            new ClassPathResource("db/n_industry/V4__order_exception.sql"),
+                            new ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
+                            new ClassPathResource("db/n_industry/V6__day_close.sql"),
+                        new ClassPathResource("db/n_industry/V7__recipe.sql"),
+                        new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
+                        new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
+                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"))
                     .execute(industry);
         }
         return industry;
     }
 
     private FoodSchemaReady initialize(FoodProperties.MigrationMode mode) {
-        return validator.initialize(source, source, industry(), mode);
+        return validator.initialize(source, source, industry(), mode, FoodFeatures.ALL);
     }
 
     private ApplicationContextRunner withIndustryDatabase(ApplicationContextRunner contextRunner) {

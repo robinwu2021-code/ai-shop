@@ -6,6 +6,7 @@ import java.util.List;
 
 import static ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING;
 import static ai.neargo.shop.common.config.ModuleDataSources.PRODUCT;
+import static ai.neargo.shop.common.config.ModuleDataSources.TRADE;
 import static ai.neargo.shop.media.MediaRefColumn.inModule;
 import static ai.neargo.shop.media.MediaRefColumn.of;
 
@@ -32,6 +33,7 @@ public class CoreMediaRefs implements MediaRefSource {
                  * 症状要等到回收真跑一次才出现，而那时图已经没了、也查不出谁删的。
                  */
                 inModule(PRODUCT, "prd_goods", "detail_images", "商品 · 详情图", "goods_no"),
+                inModule(PRODUCT, "prd_goods", "industry_ext", "商品 · 行业展示图片", "goods_no"),
                 /*
                  * 标准品的图（TDD-标准品库）。**必须算引用**：商家引用建品时会把这几张
                  * 复制进自己的商品，但标准品这一行自己也一直指着它们 —— 不登记的话，
@@ -43,8 +45,7 @@ public class CoreMediaRefs implements MediaRefSource {
                  * 回收扫描不把它算作引用，运营给主题换了封面之后，旧图会被判成孤儿收走 ——
                  * 而主题页上那张图就此变成裂图，没有任何报错。
                  */
-                // 专题在会员营销库（第 3 批）
-                inModule(MEMBER_MARKETING, "prd_topic", "cover", "主题 · 封面图", "topic_no"),
+                inModule(PRODUCT, "prd_topic", "cover", "主题 · 封面图", "topic_no"),
                 // 标准品：门店交易库的 prd_standard_goods（原 prd_spu_std，第 3 步批次 1）
                 inModule(PRODUCT, "prd_standard_goods", "cover", "标准品 · 主图", "std_no"),
                 inModule(PRODUCT, "prd_standard_goods", "images", "标准品 · 图集", "std_no"),
@@ -60,16 +61,16 @@ public class CoreMediaRefs implements MediaRefSource {
 
                 // —— 售后与评价：用户传的凭证 ——
                 of("ord_after_sale", "images", "售后 · 凭证图", "after_sale_no"),
-                of("rvw_review", "images", "评价 · 图", "review_no"),
-                of("rvw_appeal", "images", "差评申诉 · 举证图", "appeal_no"),
+                inModule(MEMBER_MARKETING, "rvw_review", "images", "评价 · 图", "review_no"),
+                inModule(MEMBER_MARKETING, "rvw_appeal", "images", "差评申诉 · 举证图", "appeal_no"),
                 // 评价里带的是下评价那一刻的头像快照，与 usr_account.avatar 指向同一张文件
-                of("rvw_review", "avatar", "评价 · 头像快照", "review_no"),
+                inModule(MEMBER_MARKETING, "rvw_review", "avatar", "评价 · 头像快照", "review_no"),
                 // 评价正文可能嵌图片地址
-                of("rvw_review", "content", "评价 · 正文内嵌", "review_no"),
+                inModule(MEMBER_MARKETING, "rvw_review", "content", "评价 · 正文内嵌", "review_no"),
 
                 // —— 营销 ——
-                of("pmt_group", "cover", "拼团 · 封面", "group_no"),
-                of("mkt_request", "images", "求购 · 图", "request_no"),
+                inModule(MEMBER_MARKETING, "pmt_group", "cover", "拼团 · 封面", "group_no"),
+                inModule(TRADE, "rfq_request", "images", "求购 · 图", "request_no"),
 
                 /*
                  * —— 内容中心 ——

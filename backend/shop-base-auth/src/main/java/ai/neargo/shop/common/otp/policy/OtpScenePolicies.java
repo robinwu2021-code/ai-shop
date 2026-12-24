@@ -43,7 +43,7 @@ public final class OtpScenePolicies {
                     override.getChannels() == null ? allowed : override.getChannels(), validity, mode,
                     override.getAccountHourly() == null ? (pickup ? 1 : settings.getAccountHourly()) : override.getAccountHourly(),
                     override.getAccountDaily() == null ? (pickup ? 3 : settings.getAccountDaily()) : override.getAccountDaily(), pickup || invoice || pin));
-            callers.put(scene, override.getEntries() == null ? (login ? Set.of(OtpEntries.BIZ_LOGIN, OtpEntries.LEGACY_AUTH)
+            callers.put(scene, override.getEntries() == null ? (login ? Set.of(OtpEntries.BIZ_LOGIN, OtpEntries.LEGACY_AUTH, OtpEntries.MP_LOGIN)
                             : invoice ? Set.of(OtpEntries.INVOICE_ARTIFACT) : pin ? Set.of(OtpEntries.POS_PIN_RECOVERY)
                             : reset ? Set.of(OtpEntries.BIZ_PASSWORD_RESET) : Set.of())
                     : Set.copyOf(override.getEntries()));
@@ -67,7 +67,8 @@ public final class OtpScenePolicies {
             throw BizException.of(ErrorCode.BAD_REQUEST);
     }
     public CaptchaMode mode(OtpScenePolicy rule, String entryCode) {
-        if (!captchaEnabled || (OtpScenes.LOGIN.equals(rule.scene()) && OtpEntries.LEGACY_AUTH.equals(entryCode))
+        if (!captchaEnabled || (OtpScenes.LOGIN.equals(rule.scene())
+                    && Set.of(OtpEntries.LEGACY_AUTH, OtpEntries.MP_LOGIN).contains(entryCode))
                 || (OtpScenes.INVOICE_ARTIFACT_ACCESS.equals(rule.scene()) && OtpEntries.INVOICE_ARTIFACT.equals(entryCode))
                 || (OtpScenes.POS_PIN_RECOVERY.equals(rule.scene()) && OtpEntries.POS_PIN_RECOVERY.equals(entryCode)))
             return CaptchaMode.RATE_ONLY;

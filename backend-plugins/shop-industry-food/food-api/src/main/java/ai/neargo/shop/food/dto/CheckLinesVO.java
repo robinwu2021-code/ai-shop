@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -27,11 +28,25 @@ public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> 
             String courseNo,
             String kitchenStatus,
             Instant orderedAt,
-            List<KitchenTaskVO> tasks) {
+            List<KitchenTaskVO> tasks,
+            /** 选了什么：口味、加料、套餐的菜，下单时的名称；没有或旧单为空数组。 */
+            List<String> options,
+            /** 这道菜的备注。 */
+            String note,
+            /** 所在批次的整单备注。 */
+            String orderNote,
+            /** 分过份的菜在这桌的几份；没分过为空数组。分到几桌时 {@code qty} 只算这桌的。 */
+            List<PortionVO> portions) {
         public CheckLineVO {
+            portions = portions == null ? List.of() : List.copyOf(portions);
+            options = options == null ? List.of() : List.copyOf(options);
             tasks = tasks == null ? List.of() : List.copyOf(tasks);
         }
     }
+
+    /** @param giftNo 赠送中的赠菜编号，撤销时用；没赠不带 */
+    public record PortionVO(String portionNo, BigDecimal qty, BigDecimal returnedQty,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String giftNo) {}
 
     /** 菜品行下的一个制作任务（含已作废）。taskRole：MAKE / ASSEMBLE / PACK；status 同 kitchenStatus 去掉 NOT_SENT。 */
     public record KitchenTaskVO(String taskNo, String stationNo, String taskRole, String status, long version) {}

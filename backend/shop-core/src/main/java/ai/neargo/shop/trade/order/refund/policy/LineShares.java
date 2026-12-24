@@ -1,9 +1,9 @@
 package ai.neargo.shop.trade.order.refund.policy;
 
+import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 
-import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * 行实付分摊：子单「商品实付」（实付 − 运费，已含优惠与积分抵扣）按各行金额比例分到每一行（TDD-订单状态机 AC19 / AC20）。
  *
- * <p><b>最大余数法</b>：先各自向下取整，再把差额按小数部分从大到小逐分补上 —— Σ 恰等于总额，零头不丢、不多。
+ * <p>怎么摊在 {@link ProportionalShares}（会员营销摊优惠也用它），这里只管订单行。
  *
  * <p>下单时落快照（{@code ord_item.paid_share_minor}）；存量行没有快照时读时用<b>同一算法</b>现算 ——
  * 不在迁移里回填，是因为「零头补到某一行」要 UPDATE 子查询引用同表，MySQL 报 1093、H2 语法又不同。
@@ -22,34 +22,33 @@ public final class LineShares {
     private LineShares() {
     }
 
-    /** 把 {@code total} 按 {@code weights} 比例分摊；权重全 0 或总额 ≤ 0 时全 0 */
+    /** 见 {@link ProportionalShares#allocate(long, long[])} */
     public static long[] allocate(long total, long[] weights) {
-        long[] out = new long[weights.length];
-        long sumW = Arrays.stream(weights).filter(w -> w > 0).reduce(0L, Math::addExact);
-        if (total <= 0 || sumW <= 0) {
-            return out;
+        return ProportionalShares.allocate(total, weights);
+    }
+
+    /** 见 {@link ProportionalShares#allocate(long, long[], long)} */
+    public static long[] allocate(long total, long[] amounts, long step) {
+        return ProportionalShares.allocate(total, amounts, step);
+    }
+
+    /**
+     * 费用行不打折：先收足，剩下的才摊给别的行。整单收的比费用还少时，全在费用行上。
+     *
+     * @param fees 哪几行是费用
+     */
+    public static long[] allocate(long total, long[] amounts, boolean[] fees, long step) {
+        long[] fee = new long[amounts.length];
+        long[] goods = amounts.clone();
+        for (int i = 0; i < fees.length; i++) {
+            if (!fees[i]) continue;
+            fee[i] = amounts[i];
+            goods[i] = 0;
         }
-        long[] rem = new long[weights.length];
-        long given = 0;
-        BigInteger totalMinor = BigInteger.valueOf(total);
-        BigInteger denominator = BigInteger.valueOf(sumW);
-        for (int i = 0; i < weights.length; i++) {
-            long w = Math.max(0, weights[i]);
-            var split = totalMinor.multiply(BigInteger.valueOf(w)).divideAndRemainder(denominator);
-            out[i] = split[0].longValueExact();
-            rem[i] = split[1].longValueExact();
-            given += out[i];
-        }
-        Integer[] order = new Integer[weights.length];
-        Arrays.setAll(order, i -> i);
-        Arrays.sort(order, (x, y) -> rem[x] != rem[y] ? Long.compare(rem[y], rem[x]) : Integer.compare(x, y));
-        for (int k = 0; given < total; k++) {
-            int i = order[k % order.length];
-            if (weights[i] > 0) {
-                out[i]++;
-                given++;
-            }
-        }
+        long kept = Math.min(total, Arrays.stream(fee).sum());
+        long[] out = allocate(kept, fee, step);
+        long[] rest = allocate(total - kept, goods, step);
+        for (int i = 0; i < out.length; i++) out[i] += rest[i];
         return out;
     }
 

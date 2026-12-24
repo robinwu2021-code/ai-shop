@@ -95,7 +95,7 @@ class AppointmentIncompleteSearchTest {
         var matching = new AppointmentMatching(catalog, beans.getBeanProvider(ServiceCatalogFactsPort.class), booking,
                 beans.getBeanProvider(PersonnelFactsPort.class), rules);
         var access = mock(AppointmentAccess.class);
-        return new Services(new AppointmentServiceImpl(null, access, matching, null, null, null, null),
-                new AppointmentAvailabilityServiceImpl(matching, access));
+        return new Services(new AppointmentServiceImpl(null, access, matching, null, null, null, null, null, null),
+                new AppointmentAvailabilityServiceImpl(null, matching, access, null));
     }
 }

@@ -36,12 +36,21 @@ public class BizPricingTaxSettingController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PRICING_TAX_READ + "')")
     public SettingVO get() { return service.getMerchant(access.merchant(false)); }
 
+    @PostMapping("/biz/pricing-tax-settings/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PRICING_TAX_UPDATE + "')")
+    public SettingVO update(@Valid @RequestBody PricingTaxSettingRequests.Save req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key) {
+        return service.saveMerchant(access.merchant(true),
+                new PricingTaxSettingCommands.SaveReq(req.expectedVersion(), req.rateBp(), req.priceTaxMode()), key);
+    }
+
+    /** @deprecated 用 {@code POST /biz/pricing-tax-settings/update}（TDD-零售接口方法合规） */
+    @Deprecated
     @PutMapping("/biz/pricing-tax-settings")
     @PreAuthorize("@perm.canBiz('" + BizPerms.PRICING_TAX_UPDATE + "')")
     public SettingVO save(@Valid @RequestBody PricingTaxSettingRequests.Save req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key) {
-        return service.saveMerchant(access.merchant(true),
-                new PricingTaxSettingCommands.SaveReq(req.expectedVersion(), req.rateBp(), req.priceTaxMode()), key);
+        return update(req, key);
     }
 
     @PostMapping("/biz/pricing-tax-settings/reset")

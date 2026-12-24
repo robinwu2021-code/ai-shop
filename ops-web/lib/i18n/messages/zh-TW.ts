@@ -53,6 +53,7 @@ export const zhTW: Messages = {
     deniedTitle: "沒有這個頁面的權限",
     deniedDesc: "你的角色沒有開放這一頁。需要的話請聯絡管理員在「角色權限」裡授予。",
     lockedDesc: "「{feature}」將於 {phase} 開放，系統當前處於 {current}。",
+    pendingDesc: "這個頁面的服務還沒有上線，選單裡暫時不顯示。開放後會重新出現在選單裡。",
     backHome: "返回工作臺",
   },
   login: {
@@ -240,8 +241,8 @@ export const zhTW: Messages = {
     POINTS_PROCESSING: "積分處理中",
     WAIT_PAY: "待支付",
     WAIT_OFFLINE_PAY: "待當面收款",
-    PAID: "待履約",
-    FULFILLING: "履約中",
+    PAID: "待處理",
+    FULFILLING: "進行中",
     COMPLETED: "已完成",
     CANCELLED: "已取消",
     REFUNDED: "已退款",
@@ -260,14 +261,15 @@ export const zhTW: Messages = {
   storeAuditStatus: { PENDING: "待稽核", PASSED: "已通過", REJECTED: "已駁回" },
   couponType: { FULL_CUT: "滿減", DISCOUNT: "折扣" },
   couponStatus: { DRAFT: "草稿", ACTIVE: "啟用中", PAUSED: "已暫停", ENDED: "已結束" },
-  // 商家自建活动的四种（/ops/campaigns 真正返回的取值）。与 platformSlotType 是两套 ——
-  // 共用一套的表现是 FULL_CUT / COUPON / BUY_GIFT 译不出来，原始枚举码直接打给用户
-  merchantCampaignType: { COUPON: "發券", FULL_CUT: "滿減", FLASH: "限時特價", BUY_GIFT: "買贈" },
-  merchantCampaignStatus: { RUNNING: "進行中", PAUSED: "已停用", ENDED: "已結束" },
+  // 商家活動（新模型）。類型由「觸發 × 優惠」得出，見 lib/ops-activity-type 的 opsActivityTypeOf；與 platformSlotType 是兩套
+  opsActivityType: { FULL_CUT: "滿減", QTY_CUT: "滿件減", DIRECT_CUT: "直減", FLASH: "限時特價", BUY_GIFT: "買贈", COUPON: "發券", GROUP: "團購", CUTOFF: "截單預購", COMBO: "組合優惠", FISSION: "裂變" },
+  opsActivityStatus: { DRAFT: "草稿", RUNNING: "進行中", PAUSED: "已暫停", ENDED: "已結束" },
+  opsActivitySchedule: { ONE_OFF: "短期", ALWAYS_ON: "長期", RECURRING: "週期" },
+  // 零售訂單的一條優惠減在哪（後端 OrderVO.DiscountLine 的 kind），顯示見 lib/order-discount；會員價是行上的單品優惠
+  orderDiscountKind: { ACTIVITY: "活動", MEMBER_PRICE: "會員價", COUPON: "優惠券", MANUAL: "人工優惠", OTHER: "其他優惠" },
   platformSlotType: { SECKILL: "秒殺", FLASH: "限時特價", FULL_REDUCE: "滿減", GIFT: "買贈", NEWCOMER: "新人禮包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待開始", RUNNING: "進行中", ENDED: "已結束" },
   slotKind: { HOME_FLOOR: "首頁樓層", BANNER: "Banner", CHANNEL: "頻道位" },
-  issueTarget: { ALL: "全體使用者", NEW_USER: "新客", COMMUNITY: "指定社群", SINGLE_USER: "指定使用者" },
   reviewStatus: { PENDING: "待稽核", PASSED: "已通過", REJECTED: "已下架" },
   appealStatus: { PENDING: "待裁決", UPHELD: "申訴成立", REJECTED: "維持原評價" },
   riskFlag: { SAME_DEVICE: "同裝置", SAME_IP: "同 IP", TEXT_DUP: "文案雷同", BURST: "短時集中" },
@@ -318,6 +320,12 @@ export const zhTW: Messages = {
     reveal: "顯示",
     hide: "隱藏",
     submitFailed: "提交失敗：{msg}",
+    outcomeUnknown: "結果還沒確認，表單已鎖定。請先查詢原記錄。",
+    outcomeAbsent: "沒有查到這筆已生效。可以用原來的內容原樣重試。",
+    outcomeLookup: "查詢原記錄",
+    outcomeRetry: "原樣重試",
+    outcomeDone: "原記錄已生效",
+    lookupFailed: "查詢失敗：{msg}",
   },
   payKit: {
     approvalRequired: "這項修改需要審批，提交後由審核人在「審核待辦」處理",

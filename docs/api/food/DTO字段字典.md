@@ -1082,6 +1082,12 @@
 | <code>int partySize</code> |
 | <code>List<String> tableNos</code> |
 | <code>long version</code> |
+| <code>String serviceState</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) List<String> releasedTableNos</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) Instant releasedAt</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) String releaseReason</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) Long owedMinor</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) String owedCurrency</code> |
 
 ## ai.neargo.shop.food.dto.ClearCheckReq
 

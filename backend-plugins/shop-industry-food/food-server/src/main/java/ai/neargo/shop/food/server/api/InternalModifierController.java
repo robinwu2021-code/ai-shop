@@ -44,6 +44,11 @@ public class InternalModifierController {
         return service.listModifiers(c.entityNo(), c.storeNo(), c.query());
     }
 
+    @PostMapping(ModifierInternalApi.SET_STATUS_PATH)
+    public ModifierMutationVO setStatusModifier(@Valid @RequestBody ModifierInternalApi.StatusCommand c) {
+        return service.setStatusModifier(c.entityNo(), c.storeNo(), c.actorNo(), c.change(), c.idempotencyKey());
+    }
+
     /** Preserves business failures across the shared HTTP transport without returning query or row contents. */
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {

@@ -14,7 +14,8 @@ public interface FoodPrintService {
     /** 来源类型 → 打印场景（打印中心的场景目录一对一）；本地与远程的打印来源端口共用。 */
     Map<String, String> SCENE_OF = Map.of("KITCHEN_RELEASE", "KITCHEN", "KITCHEN_ADDITION", "KITCHEN_ADD",
             "FOOD_SETTLEMENT", "CHECKOUT", "FOOD_BILL", "PRE_BILL", "KITCHEN_VOID", "KITCHEN_VOID",
-            "KITCHEN_URGE", "URGE", "FOOD_TABLE_TRANSFER", "TABLE_TRANSFER");
+            "KITCHEN_URGE", "URGE", "KITCHEN_HOLD", "KITCHEN_HOLD", "KITCHEN_FIRE", "KITCHEN_FIRE",
+            "FOOD_TABLE_TRANSFER", "TABLE_TRANSFER");
 
     /** 冻结这桌正在收款的那张结帐单的预结单；同一张结帐单重复要回同一张。没有正在收款的结帐单时冲突。 */
     PrintFactVO preBill(String entityNo, String storeNo, String checkNo);
@@ -30,7 +31,8 @@ public interface FoodPrintService {
     void freezeCheckout(String entityNo, String storeNo, String settlementNo);
 
     /**
-     * 后厨对一条制作任务的退菜（{@code VOID}）或催菜（{@code URGE}）：冻结一张退菜单或催菜单并发就绪事件，
+     * 后厨对一条制作任务的退菜（{@code VOID}）、催菜（{@code URGE}）、等叫（{@code HOLD}）或叫起（{@code FIRE}）：
+     * 冻结一张对应的单并发就绪事件，
      * 原票号填同一批次同一工位的出品单打印事实。别的动作、非制作任务不打。按后厨事件号去重。
      */
     void freezeTaskEvent(String entityNo, String storeNo, String eventNo, String taskNo, String action,
@@ -38,5 +40,9 @@ public interface FoodPrintService {
 
     /** 换台：这桌每个还有没出完的菜的工位冻结一张换台单并发就绪事件；没有剩菜的工位不打。按换台操作号去重。 */
     void freezeTransfer(String entityNo, String storeNo, String checkNo, String transferNo,
+            List<String> fromTableNos, List<String> toTableNos);
+
+    /** 先付桌换桌：没有预点单，按跟着走的批次出换台单，其余与 {@link #freezeTransfer} 相同。 */
+    void freezeBatchTransfer(String entityNo, String storeNo, List<String> batchNos, String transferNo,
             List<String> fromTableNos, List<String> toTableNos);
 }

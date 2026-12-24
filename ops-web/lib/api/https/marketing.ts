@@ -1,4 +1,4 @@
-// 覆盖范围：券 / 活动 / 内容位（P-7）。
+// 覆盖范围：券 / 内容位 / 会员卡（P-7）。商家活动读新模型，在 member.ts 的 listOpsPromoActivities。
 import { client } from "../http-client";
 import type { MarketingApi } from "../contracts/marketing";
 
@@ -20,15 +20,8 @@ export const marketingHttp: MarketingApi = {
     client.post("/ops/coupon/issue", {
       couponNo: v.couponNo, target: v.target, targetDesc: v.targetDesc, userNo: v.userNo, count: v.count,
     }),
-  listCouponIssues: (q) => client.get("/ops/coupon-issues", q),
   archiveCoupon: (no) => client.post("/ops/coupon/archive", { couponNo: no }),
   unarchiveCoupon: (no) => client.post("/ops/coupon/unarchive", { couponNo: no }),
-
-  listCampaigns: (q) => client.get("/ops/campaigns", q),
-  toggleCampaign: (no, running, reason) =>
-    client.post("/ops/campaign/toggle", { campaignNo: no, running, reason }),
-  archiveCampaign: (no) => client.post("/ops/campaign/archive", { campaignNo: no }),
-  unarchiveCampaign: (no) => client.post("/ops/campaign/unarchive", { campaignNo: no }),
 
   listContentSlots: (q) => client.get("/ops/content-slots", q),
   saveContentSlot: (v) => client.post("/ops/content-slots", v),

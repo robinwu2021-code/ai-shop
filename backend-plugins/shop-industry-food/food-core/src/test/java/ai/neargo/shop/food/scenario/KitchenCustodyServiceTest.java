@@ -7,6 +7,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
+import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
@@ -27,6 +28,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -37,6 +39,8 @@ import java.util.function.Supplier;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -47,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** In-memory control-flow coverage; transaction rollback and database races need the native integration phase. */
@@ -144,6 +149,18 @@ class KitchenCustodyServiceTest {
         assertThatThrownBy(() -> handover("1","hand-4")).isInstanceOf(BizException.class);
     }
 
+    /** 整单交接后厨房不能再动，只有客人退回来的菜还能记报损 */
+    @Test void wholeHandoverStillAllowsReturnDisposalButNothingElse() {
+        pack("3","pack-1"); handover("3","hand-1");
+        assertThat(facts).anyMatch(e -> "HANDOVER".equals(e.getAction()));
+        service.returnAct("E","S","A","TASK",new TaskActionReq(task.getVersion(),"RETURN_DISPOSE",BigDecimal.ONE,
+                "spoiled"),"return-1");
+        assertThat(facts).anyMatch(e -> "RETURN_LOSS".equals(e.getAction()) && BigDecimal.ONE.compareTo(e.getQty())==0);
+        for (String action : List.of("VOID","LOSS","SERVE"))
+            assertThatThrownBy(() -> service.act("E","S","A","TASK",new TaskActionReq(task.getVersion(),action,
+                    BigDecimal.ONE,"after handover"),"after-"+action)).isInstanceOf(BizException.class);
+    }
+
     @Test void netCancelledCompleteCustodyNeverProducesOriginalWholePickupEvidence() {
         when(returnItems.cancelledMainQty("E","L")).thenReturn(BigDecimal.ONE);
         task.setVoidQty(BigDecimal.ONE); task.setReadyQty(new BigDecimal("2"));
@@ -182,6 +199,29 @@ class KitchenCustodyServiceTest {
         assertThatThrownBy(() -> serve("serve-2")).isInstanceOf(BizException.class);
     }
 
+    /** 点的菜都不用原料、不占库存：没有用料清单，零售那张单也要收到上菜回报 */
+    @Test void orderWithoutAPlanIsStillReportedToRetail() {
+        var batch=new FnbOrderBatch(); batch.setEntityNo("E"); batch.setStoreNo("S"); batch.setBatchNo("B");
+        batch.setStatus("ACCEPTED"); batch.setFulfillment("DINE_IN"); batch.setPayMode("PREPAY");
+        batch.setCartNo("CART"); batch.setCartVersion(1L); batch.setFrozenRequest("{}");
+        when(batches.selectOne(any())).thenReturn(batch);
+        var binding=new FnbCoreOrderBinding(); binding.setBindingNo("BIND"); binding.setPaymentRootNo("ROOT");
+        binding.setStoreOrderNo("STORE_ORDER");
+        when(bindings.selectOne(any())).thenReturn(binding);
+        var owner=mock(IndustryFulfillmentPort.class);
+        when(owner.query(any(),any(),any())).thenReturn(
+                retail(null,"NOT_STARTED",3L));
+        when(owner.fulfill(any(),any())).thenReturn(
+                retail("FUL","PARTIAL",4L));
+        var beans=new StaticListableBeanFactory(); beans.addBean("owner",owner);
+        service.configureFulfillment(beans.getBeanProvider(IndustryFulfillmentPort.class));
+        assertThat(serve("serve-1").deliveryPending()).isFalse();
+        var sent=ArgumentCaptor.forClass(IndustryFulfillmentPort.Fulfill.class);
+        verify(owner).fulfill(sent.capture(),any());
+        assertThat(sent.getValue().planHash()).isNull();
+        assertThat(sent.getValue().reference().orderNo()).isEqualTo("ROOT");
+    }
+
     @Test void deniesUnboundOriginalScopeAndUnownedBatch() {
         when(bindings.selectOne(any())).thenReturn(null);
         assertThatThrownBy(() -> pack("1","pack-1")).isInstanceOf(BizException.class);
@@ -211,6 +251,9 @@ class KitchenCustodyServiceTest {
         assertThatThrownBy(() -> pack("1","pack-1")).isInstanceOf(BizException.class);
     }
 
+    private static IndustryFulfillmentPort.Receipt retail(String number,String status,long version) {
+        return new IndustryFulfillmentPort.Receipt(number,null,status,"WAIT_FULFILL",false,false,null,null,0,version);
+    }
     private CustodyReceiptVO pack(String qty,String key) {
         return service.confirmPacking("E","S","A","B",new PackingReq(
                 List.of(new HandoverLine("L",new BigDecimal(qty))),"checked"),key);

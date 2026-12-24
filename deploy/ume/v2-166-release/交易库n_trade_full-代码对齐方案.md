@@ -38,7 +38,7 @@
 | B-2 | 宿主的资源预约 `mch_resource*`、`mch_schedule*`、`mch_personnel_skill` 换成 `rsv_resource`、`rsv_schedule_rule`、`rsv_personnel_skill`、`rsv_booking*`、`rsv_resource_bucket`；归属改用 `rsv_booking.current_key` | 宿主商户模块（零售也用） | 三张纯改名，三张有列差；要和零售线对齐 |
 | B-3 | 服务执行、手工准入并进 `ord_execution` | 美业 core＋宿主 | B-2 |
 | B-4 | 结账改到 `ord_price_quote*`、`ord_payment`、`ord_item` | 宿主交易模块 | 和零售共用，和零售线一起做 |
-| B-5a | 宿主会员模块的到店登记 `MemberGuestRegistrationMapper` 改挂会员营销句柄（加 `MemberMarketingTableMapper` 标记，扫描加会员包，服务改用会员营销事务）。**11-29 核对**：`n_member.mbr_guest_registration` 少旧表的 `key_hash`、`request_hash`、`claim_token_cipher`、`claim_key_hash`、`claim_request_hash`，还少唯一键 `uk_mbr_guest_key`，而且 `uk_mbr_guest_no` 在设计里只是普通索引。代码靠这些防止重复登记和重复认领，要按 ADR-068 第 4 条补到 `n_member` 的补充脚本 | 宿主 shop-core | **属于防重，按用户 11-29「先不解决防重」暂缓** |
+| B-5a | 宿主会员模块的到店登记 `MemberGuestRegistrationMapper` 改挂会员营销句柄（加 `MemberMarketingTableMapper` 标记，扫描加会员包，服务改用会员营销事务）。**11-29 核对**：`n_member.mbr_guest_registration` 少旧表的 `key_hash`、`request_hash`、`claim_token_cipher`、`claim_key_hash`、`claim_request_hash`，还少唯一键 `uk_mbr_guest_key`，而且 `uk_mbr_guest_no` 在设计里只是普通索引。代码靠这些防止重复登记和重复认领，要按 ADR-068 第 4 条补到 `n_member` 的补充脚本 | 宿主 shop-core | **作废**：散客登记迁行业库，见 [TDD-散客登记迁行业库](../../../docs/technical/TDD-散客登记迁行业库.md) |
 | B-5b | 会员码与顾客识别票据 `mbr_identity_ticket`：新库里没有这张表，设计去向是平台库 `auth_ticket`（`MEMBER_CODE`、`CUST_REF` 两种用途，登录票据已在用）。按品牌选顾客所需的 `operator_scope_type`、`issuer_no`、`brand_scope_revision`、`scope_member_no` 4 列不在设计里 | 宿主 shop-core | 要补列，或者把品牌范围收进票据载荷，需要确定 |
 | B-6 | `ManualSourceBindingIT`、`ManualSourceV8Driver` 按新结构改写（这两个原生用例默认不跑） | 测试 | B-3 |
 

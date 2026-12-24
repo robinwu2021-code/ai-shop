@@ -5,12 +5,10 @@ import static org.mockito.Mockito.mock;
 
 import ai.neargo.shop.beauty.config.BeautyAppointmentConfiguration;
 import ai.neargo.shop.beauty.config.BeautyChannelAutoConfiguration;
-import ai.neargo.shop.beauty.config.BeautyCheckoutClientConfiguration;
 import ai.neargo.shop.beauty.config.BeautyMerchantClientConfiguration;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
-import ai.neargo.shop.beauty.port.RemoteCheckoutPort;
 import ai.neargo.shop.beauty.server.api.InternalBeautyGuestController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyOperationController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyReceptionController;
@@ -26,7 +24,6 @@ import ai.neargo.shop.beauty.service.WorkOrderBillService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.beauty.spi.BeautyReceptionInternalApi;
 import ai.neargo.shop.spi.security.InternalReply;
-import ai.neargo.shop.spi.trade.CheckoutPort;
 import ai.neargo.shop.svc.InternalHttp;
 
 import org.junit.jupiter.api.Test;
@@ -118,7 +115,7 @@ class BeautyBm04AssemblyTest {
                                         method ->
                                                 method.getReturnType().equals(InternalReply.class))
                                 .count())
-                .isEqualTo(19);
+                .isEqualTo(16);
         assertThat(metadata.path("bm04Protocol").path("status").asString())
                 .contains("DEPLOYMENT_DEFERRED");
     }
@@ -145,7 +142,6 @@ class BeautyBm04AssemblyTest {
                                 BeautyModuleHandles.class,
                                 BeautyAppointmentConfiguration.class,
                                 BeautyMerchantClientConfiguration.class,
-                                BeautyCheckoutClientConfiguration.class,
                                 InternalBeautyGuestController.class,
                                 InternalBeautyOperationController.class,
                                 InternalBeautyReceptionController.class,
@@ -181,16 +177,14 @@ class BeautyBm04AssemblyTest {
                     BeautyMappers.StorePolicyMapper.class,
                     BeautyMappers.StorePolicyVersionMapper.class,
                     BeautyMappers.ReceptionOperationMapper.class,
-                    BeautyMappers.GuestClaimReceiptMapper.class,
+                    BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.GuestRegistrationMapper.class,
                     BeautyMappers.ArrivalChallengeMapper.class,
                     BeautyMappers.WorkOrderMapper.class,
                     BeautyMappers.ServiceTaskMapper.class,
                     BeautyMappers.ServiceStepMapper.class,
                     BeautyMappers.ServiceParticipationMapper.class,
                     BeautyMappers.ServiceSubmissionMapper.class,
-                    BeautyMappers.ServiceExecutionFenceMapper.class,
-                    BeautyMappers.ServiceExecutionStockIntentMapper.class,
-                    BeautyMappers.SourceObservationMapper.class,
+                    BeautyMappers.ServiceAftersaleMapper.class,
                     BeautyMappers.SourceAllocationGuardMapper.class,
                     BeautyMappers.TradeBindingMapper.class
                 }) {
@@ -210,13 +204,10 @@ class BeautyBm04AssemblyTest {
                         context -> {
                             assertThat(context)
                                     .hasNotFailed()
-                                    .hasSingleBean(CheckoutPort.class)
                                     .hasSingleBean(InternalBeautyWorkOrderController.class)
                                     .hasSingleBean(WorkOrderService.class)
                                     .hasSingleBean(ServiceSubmissionService.class)
                                     .hasSingleBean(WorkOrderBillService.class);
-                            assertThat(context.getBean(CheckoutPort.class))
-                                    .isInstanceOf(RemoteCheckoutPort.class);
                             assertThat(
                                             context.getBean(WorkOrderService.class)
                                                     .getClass()

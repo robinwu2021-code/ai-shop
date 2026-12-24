@@ -17,6 +17,7 @@ import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.SaveReq;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.SettingVO;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.Snapshot;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.Source;
+import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingTaxSettingService;
 
 import org.slf4j.Logger;
@@ -49,12 +50,14 @@ import java.util.function.Supplier;
 public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
     private static final Logger LOG = LoggerFactory.getLogger(PricingTaxSettingServiceImpl.class);
     private static final String DEFAULT_KEY = "pricing.tax.default";
+    private static final String PLATFORM_OWNER = "PLATFORM";
     private final SettingPort settings;
     private final AuditLogPort audit;
     private final RequestIdempotencyPort idempotency;
     private final TransactionTemplate transactions;
     private final TransactionTemplate auditTransactions;
     private final ObjectMapper json;
+    private final PricingMarketPolicy markets;
     private OutboxEventBus sourceEvents;
 
     @Autowired
@@ -67,7 +70,8 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
             AuditLogPort audit,
             RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectMapper json) {
+            ObjectMapper json,
+            PricingMarketPolicy markets) {
         this.settings = settings;
         this.audit = audit;
         this.idempotency = idempotency;
@@ -76,6 +80,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
         this.auditTransactions.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.json = json;
+        this.markets = markets;
     }
 
     @Override
@@ -117,6 +122,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
     public SettingVO saveMerchant(Context context, SaveReq request, String key) {
         authorize(context, false);
         var value = custom(request);
+        if (!markets.acceptsTax(context.entityNo(), value.rateBp(), value.priceTaxMode())) throw bad();
         return write(
                 context,
                 "SAVE_MERCHANT",
@@ -218,29 +224,34 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
                         snapshot(
                                 Source.MERCHANT_CUSTOM,
                                 context.entityNo(),
-                                value.get(),
+                                value.get().version(),
                                 definition));
             }
         }
-        return new SettingVO(version, false, platformSnapshot(read(DEFAULT_KEY)));
+        // 平台默认全平台只有一份、不分市场；台湾有法定税率，不看它，版本写 0
+        var effective =
+                markets.defaultTax(context.entityNo())
+                        .map(tax -> snapshot(Source.PLATFORM_DEFAULT, PLATFORM_OWNER, 0, tax))
+                        .orElseGet(() -> platformSnapshot(read(DEFAULT_KEY)));
+        return new SettingVO(version, false, effective);
     }
 
     private Snapshot platformSnapshot(Optional<VersionedValue> value) {
         if (value.isEmpty()) return null;
         var definition = definition(value.get());
         if (!definition.custom()) throw blocked();
-        return snapshot(Source.PLATFORM_DEFAULT, "PLATFORM", value.get(), definition);
+        return snapshot(Source.PLATFORM_DEFAULT, PLATFORM_OWNER, value.get().version(), definition);
     }
 
     private Snapshot snapshot(
-            Source source, String owner, VersionedValue value, TaxSettingDefinition definition) {
+            Source source, String owner, long version, TaxSettingDefinition definition) {
         return new Snapshot(
                 source,
                 owner,
-                value.version(),
+                version,
                 definition.rateBp(),
                 definition.priceTaxMode(),
-                definition.snapshotHash(source + ":" + owner, value.version()));
+                definition.snapshotHash(source + ":" + owner, version));
     }
 
     private Optional<VersionedValue> read(String key) {

@@ -31,7 +31,7 @@ public class MybatisStatusStore implements StatusStore {
         return DataScopeContext.executeWithoutScope(() -> switch (aggregate) {
             case PAYMENT -> mapper.paymentStatus(no);
             case ORDER -> mapper.orderStatus(no);
-            case SHIPMENT -> mapper.shipmentStatus(no);
+            case SHIPMENT -> throw noShipmentRow();
             case AFTER_SALE -> mapper.afterSaleStatus(no);
         });
     }
@@ -45,9 +45,14 @@ public class MybatisStatusStore implements StatusStore {
         int rows = DataScopeContext.executeWithoutScope(() -> switch (aggregate) {
             case PAYMENT -> mapper.casPayment(no, from, to, now);
             case ORDER -> mapper.casOrder(no, from, to, now);
-            case SHIPMENT -> mapper.casShipment(no, from, to, now);
+            case SHIPMENT -> throw noShipmentRow();
             case AFTER_SALE -> mapper.casAfterSale(no, from, to, now);
         });
         return rows == 1;
+    }
+
+    /** 发货只记流水，没有状态行（TDD-快递发货改写运单 §1.1） */
+    private static IllegalStateException noShipmentRow() {
+        return new IllegalStateException("SHIPMENT_HAS_NO_STATUS_ROW");
     }
 }

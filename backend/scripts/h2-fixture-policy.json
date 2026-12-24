@@ -6,7 +6,7 @@
       "migration": "backend/shop-app/src/main/resources/db/migration/V603__counter_campaign_owner_fence.sql",
       "sourceSha256": "7151507414413188096b2bed9cebbea21bfb46e5ab5eab9636b5458b432f39bf",
       "descriptor": "backend/shop-core/src/main/resources/schema/counter-campaign-owner-fence-descriptor.json",
-      "descriptorSha256": "194d705c2b44d3ff0dde762df970d0a1216a8a9b00de263091fd07490901228d",
+      "descriptorSha256": "4fd7159e202a15630247f26215b7266ea7e20b5904133c3fd1928f0ab846ac15",
       "datasource": "PRIMARY",
       "mode": "PROJECT_WITH_NATIVE_TRIGGERS",
       "capability": "counter-campaign-fence",
@@ -20,7 +20,7 @@
     {
       "migration": "backend/shop-app/src/main/resources/db/migration/V604__manual_service_execution_authority.sql",
       "sourceSha256": "daac4b0956de310676f8795d41ba34e412c66179549445dd76f1cdf740643fc1",
-      "descriptor": "backend/shop-core/src/main/resources/META-INF/shop/manual-service-execution-schema.json",
+      "descriptor": "backend/scripts/h2-retired-schema/manual-service-execution-schema.json",
       "descriptorSha256": "567f1fd29570d937f58024925b23560cf4f310ed23a6b84f77ac5a30aca74bb9",
       "datasource": "PRIMARY",
       "mode": "NATIVE_OWNER_ABSENT",
@@ -36,7 +36,7 @@
     {
       "migration": "backend/shop-app/src/main/resources/db/migration/V605__execution_stock_retention.sql",
       "sourceSha256": "a0674ee3859ea27e400d63753983b7f7fd7bc4d533aba5d08abb62e7e596e155",
-      "descriptor": "backend/shop-core/src/main/resources/META-INF/shop/execution-stock-retention-schema.json",
+      "descriptor": "backend/scripts/h2-retired-schema/execution-stock-retention-schema.json",
       "descriptorSha256": "3cd80a0a5d33fd07341cd845c47e3b40222615a4a89dbf443716e6ab9cbbd309",
       "datasource": "PRIMARY",
       "mode": "NATIVE_OWNER_ABSENT",
@@ -50,7 +50,7 @@
     {
       "migration": "backend/shop-app/src/main/resources/db/migration/V606__execution_retention_route.sql",
       "sourceSha256": "d01896fa7cc345a3ab83f1404679859224f641547365c33b5bdfd06e7b35ddae",
-      "descriptor": "backend/shop-app/src/main/resources/META-INF/shop/execution-retention-route-schema.json",
+      "descriptor": "backend/scripts/h2-retired-schema/execution-retention-route-schema.json",
       "descriptorSha256": "e40325c930032a587c2a0b99dca1019e0e12e5dcd41963d8aba2e4b558630ade",
       "datasource": "PRIMARY",
       "mode": "NATIVE_OWNER_ABSENT",

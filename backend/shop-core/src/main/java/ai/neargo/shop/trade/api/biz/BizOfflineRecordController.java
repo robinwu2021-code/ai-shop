@@ -1,10 +1,9 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.trade.OfflineReceiptPort.MinorAmountDeserializer;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.OfflineRecordService.CorrectCmd;
 import ai.neargo.shop.trade.service.OfflineRecordService.ListQuery;
@@ -15,6 +14,7 @@ import ai.neargo.shop.trade.service.OfflineRecordService.Scope;
 import ai.neargo.shop.trade.service.OfflineRecordService.Summary;
 import ai.neargo.shop.trade.service.OfflineRecordService.VoidCmd;
 
+import ai.neargo.shop.trade.support.CounterOperator;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -58,13 +58,14 @@ import java.util.List;
 @RestController
 @Validated
 public class BizOfflineRecordController {
-    private static final String METHODS = "CASH|BANK_TRANSFER|EXTERNAL_POS|OTHER";
 
     private final OfflineRecordService records;
+    private final CounterOperator operator;
 
     /** 只依赖 trade 域的记账服务，不碰任何支付端口。 */
-    public BizOfflineRecordController(OfflineRecordService records) {
+    public BizOfflineRecordController(OfflineRecordService records, CounterOperator operator) {
         this.records = records;
+        this.operator = operator;
     }
 
     /** 记一笔；App 每打开一次记账表单生成一个幂等键，重送沿用。 */
@@ -74,7 +75,8 @@ public class BizOfflineRecordController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             @RequestBody @Valid RecordBody body) {
         return records.record(scope(), new RecordCmd(key, body.amountMinor(), body.currency(), body.method(),
-                body.orderNo(), body.bizNo(), body.note(), body.receivedAt() == null ? null : body.receivedAt().toInstant()));
+                body.orderNo(), body.bizNo(), body.note(), body.receivedAt() == null ? null : body.receivedAt().toInstant(),
+                body.splitShareNo()));
     }
 
     /** 本店记录，按实收时间倒序、游标翻页；读复用收款查看码。 */
@@ -83,7 +85,7 @@ public class BizOfflineRecordController {
     public RecordPage list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(name = "method", required = false) List<@Pattern(regexp = METHODS) String> methods,
+            @RequestParam(name = "method", required = false) List<@Pattern(regexp = OfflineReceiptCodes.METHODS) String> methods,
             @RequestParam(name = "status", required = false) List<@Pattern(regexp = "RECORDED|VOIDED|REFUNDED") String> statuses,
             @RequestParam(required = false) @Size(min = 1, max = 32) String q,
             @RequestParam(required = false) @Size(min = 1, max = 64) String orderNo,
@@ -136,21 +138,26 @@ public class BizOfflineRecordController {
         return records.ownCash(scope(), openedAtMs);
     }
 
-    private static Scope scope() {
+    private Scope scope() {
         return new Scope(BizContext.current().requireMerchantNo(), BizContext.requireStoreNo(),
-                SecurityUtils.currentUserNo());
+                operator.currentNo());
     }
 
-    /** 记一笔的请求体。金额只收 JSON 整数（不把 480.5 截成 480）。 */
+    /**
+     * 记一笔的请求体。金额只收 JSON 整数（不把 480.5 截成 480）。
+     *
+     * @param splitShareNo 分帐时收的是哪一份（须带 orderNo），金额必须正好等于这一份还没收的
+     */
     public record RecordBody(
             @JsonProperty(required = true) @JsonDeserialize(using = MinorAmountDeserializer.class)
                     @Positive @Max(99_999_999_999L) long amountMinor,
             @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
-            @NotNull @Pattern(regexp = METHODS) String method,
+            @NotNull @Pattern(regexp = OfflineReceiptCodes.METHODS) String method,
             @Size(min = 1, max = 64) String orderNo,
             @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String bizNo,
             @Size(max = 100) String note,
-            OffsetDateTime receivedAt) {
+            OffsetDateTime receivedAt,
+            @Pattern(regexp = "[A-Za-z0-9]{1,32}") String splitShareNo) {
         /** 未知字段（含 storeNo、recordedBy、旧字段 requestId）一律 10400。 */
         @JsonAnySetter
         public void unknown(String field, Object value) {
@@ -163,7 +170,7 @@ public class BizOfflineRecordController {
             @JsonProperty(required = true) @JsonDeserialize(using = MinorAmountDeserializer.class)
                     @Positive @Max(99_999_999_999L) long amountMinor,
             @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
-            @NotNull @Pattern(regexp = METHODS) String method,
+            @NotNull @Pattern(regexp = OfflineReceiptCodes.METHODS) String method,
             OffsetDateTime receivedAt,
             @NotBlank @Size(max = 100) String reason,
             @NotNull @Positive Long expectedVersion) {

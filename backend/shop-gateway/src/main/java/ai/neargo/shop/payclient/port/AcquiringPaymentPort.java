@@ -10,12 +10,14 @@ import ai.neargo.shop.pay.client.PortResult;
 import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import ai.neargo.shop.spi.pay.CallSourceCodec;
 import ai.neargo.shop.spi.pay.CallSources;
-import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import ai.neargo.svc.client.ServiceCalls;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,26 +35,43 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "v2")
 public class AcquiringPaymentPort implements OrdinaryPaymentPort {
 
-    private static final String BIZ_TYPE = PaymentPort.MALL_ORDER;
     private static final Set<String> PAID = Set.of("SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED");
 
     private final AcquiringOrderApi api;
+    private final AcquiringPaymentInitiationPort initiation;
     private final Map<String, String> credentials;
+    private final List<String> lookupTypes;
 
     @Autowired
-    public AcquiringPaymentPort(AcquiringOrderApi api, Environment env) {
-        this(api, NearPayClients.credentials(env));
+    public AcquiringPaymentPort(AcquiringOrderApi api, AcquiringPaymentInitiationPort initiation, Environment env,
+                                OnlinePaymentService online) {
+        this(api, initiation, NearPayClients.credentials(env), online.bizType(true));
     }
 
-    AcquiringPaymentPort(AcquiringOrderApi api, Map<String, String> credentials) {
+    AcquiringPaymentPort(AcquiringOrderApi api, AcquiringPaymentInitiationPort initiation,
+                         Map<String, String> credentials, String industryBizType) {
         this.api = api;
+        this.initiation = initiation;
         this.credentials = Map.copyOf(credentials);
+        this.lookupTypes = AcquiringCallers.lookupTypes(this.credentials, industryBizType);
     }
 
-    /** 行业单（美业）先登记支付意向的流程在新库下另做，见 issue #77；商城单不走这里 */
+    /**
+     * 行业单先登记：建支付单、不发起，按订单号幂等，超时重放拿回同一张（TDD-餐饮先付接收单v2）。商城单不走这里。
+     * 刚建的单还没有渠道码，主体 near-pay 也不回，这两项用请求里的。
+     */
     @Override
     public Attempt open(SettlePort.PaymentOpen request) {
-        throw new UnsupportedOperationException("ACQUIRING_V2_OPEN_NOT_SUPPORTED");
+        PortResult<OrderView> r = initiation.openIndustry(request);
+        if (r.errorCode() != null) throw AcquiringCallers.rejected("open", request.orderNo(), r.errorCode());
+        OrderView v = r.value();
+        if (v == null || !request.orderNo().equals(v.outOrderNo())) {
+            throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
+        }
+        Attempt a = attempt(v, request.userNo());
+        return new Attempt(a.paymentNo(), a.outTradeNo(), a.orderNo(), a.userNo(), request.entityNo(),
+                Objects.requireNonNullElse(a.payChannel(), request.payChannel()), a.tradeNo(), a.amountMinor(),
+                a.currency(), a.status(), a.documentNo());
     }
 
     @Override
@@ -83,11 +102,11 @@ public class AcquiringPaymentPort implements OrdinaryPaymentPort {
     }
 
     private Lookup lookup(String orderNo, String userNo, String expectedPayOrderNo) {
-        String app = AcquiringCallers.appOf(BIZ_TYPE);
-        String credential = AcquiringCallers.credential(credentials, app);
-        String source = CallSourceCodec.encode(CallSources.current());
-        PortResult<OrderView> r = ServiceCalls.call(ServiceName.PAY,
-                () -> api.query(app, credential, source, new OrderQuery(BIZ_TYPE, null, orderNo, null)));
+        PortResult<OrderView> r = null;
+        for (String bizType : lookupTypes) {
+            r = query(bizType, orderNo);
+            if (!"PAY_ORDER_NOT_FOUND".equals(r.errorCode())) break;
+        }
         if ("PAY_ORDER_NOT_FOUND".equals(r.errorCode())) return new Lookup(false, null);
         if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
         OrderView v = r.value();
@@ -96,6 +115,14 @@ public class AcquiringPaymentPort implements OrdinaryPaymentPort {
             throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
         }
         return new Lookup(true, attempt(v, userNo));
+    }
+
+    private PortResult<OrderView> query(String bizType, String orderNo) {
+        String app = AcquiringCallers.appOf(bizType);
+        String credential = AcquiringCallers.credential(credentials, app);
+        String source = CallSourceCodec.encode(CallSources.current());
+        return ServiceCalls.call(ServiceName.PAY,
+                () -> api.query(app, credential, source, new OrderQuery(bizType, null, orderNo, null)));
     }
 
     private static Attempt attempt(OrderView v, String userNo) {

@@ -3,19 +3,26 @@ package ai.neargo.shop.product.port;
 import java.util.Locale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.product.service.StoreStockReader;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
@@ -35,15 +42,34 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
         this.homeMarket = market.trim().toUpperCase(Locale.ROOT);
     }
 
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 价格取的是本市场那一行，币别就是本市场的币别；市场主数据里没有这个市场时报错，不冒充人民币。 */
+    private String homeCurrency() {
+        if (markets == null && "CN".equals(homeMarket)) return "CNY";
+        return Optional.ofNullable(markets).flatMap(port -> port.find(homeMarket))
+                .map(MarketPort.MarketBrief::currency)
+                .orElseThrow(() -> new IllegalStateException("Unknown home market currency: " + homeMarket));
+    }
+
     private final SkuMapper skus;
     private final GoodsMapper goods;
     private final GoodsQueryPort prices;
+    private final SkuListPrices listPrices;
     private final StoreStockReader stock;
+    private final InvManagedPort managed;
     private final String authority;
 
-    public DishOfferQueryPortImpl(SkuMapper skus, GoodsMapper goods, GoodsQueryPort prices, StoreStockReader stock,
+    public DishOfferQueryPortImpl(SkuMapper skus, GoodsMapper goods, GoodsQueryPort prices,
+            SkuListPrices listPrices, StoreStockReader stock, InvManagedPort managed,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority) {
-        this.skus = skus; this.goods = goods; this.prices = prices; this.stock = stock; this.authority = authority;
+        this.skus = skus; this.goods = goods; this.prices = prices; this.listPrices = listPrices;
+        this.stock = stock; this.managed = managed; this.authority = authority;
     }
 
     @Override
@@ -60,7 +86,7 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
         if (owned.isEmpty()) return List.of();
         var heads = goods.selectList(Wrappers.<PrdGoods>lambdaQuery()
                 .select(PrdGoods::getGoodsNo).eq(PrdGoods::getEntityNo, entity).eq(PrdGoods::getStoreNo, store)
-                .eq(PrdGoods::getOnSale, 1).eq(PrdGoods::getAuditStatus, "APPROVED")
+                .eq(PrdGoods::getOnSale, 1).eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
                 .in(PrdGoods::getGoodsNo, owned.stream().map(PrdSku::getGoodsNo).distinct().toList()))
                 .stream().map(PrdGoods::getGoodsNo).collect(Collectors.toSet());
         var bySku = owned.stream().filter(s -> heads.contains(s.getGoodsNo()))
@@ -68,16 +94,20 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
         if (bySku.isEmpty()) return List.of();
         var authorized = bySku.keySet().stream().sorted().toList();
         var snapshots = prices.snapshot(authorized, Map.of(entity, store));
-        var configured = prices.storePrices(Map.of(entity, store), authorized);
-        if (snapshots == null || configured == null) throw new IllegalStateException("Missing original offer facts");
+        var listed = listPrices.of(homeMarket, bySku.values(),
+                authorized.stream().collect(Collectors.toMap(Function.identity(), n -> store)));
+        if (snapshots == null) throw new IllegalStateException("Missing original offer facts");
         // Legacy stock readers iterate all markets. Ambiguous identities cannot provide scoped availability.
         var variants = skus.selectList(Wrappers.<PrdSku>lambdaQuery().select(PrdSku::getSkuNo)
                 .in(PrdSku::getSkuNo, authorized)).stream()
                 .collect(Collectors.groupingBy(PrdSku::getSkuNo, Collectors.counting()));
-        var safeStock = "PLATFORM".equals(authority) ? authorized.stream()
-                .filter(n -> variants.getOrDefault(n, 0L) == 1L).toList() : List.<String>of();
+        // 不记库存的菜不看商城库存，与库存归库存服务管时一样显示为不计数；看了会读到 0，被当成售完
+        var tracked = "PLATFORM".equals(authority) ? managed.managedSkus(authorized) : Set.<String>of();
+        var safeStock = authorized.stream()
+                .filter(n -> tracked.contains(n) && variants.getOrDefault(n, 0L) == 1L).toList();
         var quantities = safeStock.isEmpty() ? Map.<String,Integer>of() : stock.available(safeStock, store);
         if (quantities == null) throw new IllegalStateException("Missing original stock response");
+        String currency = homeCurrency();
         var result = new ArrayList<Offer>();
         for (String number : authorized) {
             var source = bySku.get(number);
@@ -88,12 +118,12 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
                 throw new IllegalStateException("Original offer ownership changed");
             }
             if (!snapshot.onSale()) continue;
-            boolean knownPrice = snapshot.price() >= 0 && (source.getPrice() != null
-                    || configured.containsKey(number) || snapshot.price() > 0);
+            // 三层都没标价时快照给的是 0，不能当成 0 元；标了价才认快照的价（已叠限时特价）
+            boolean knownPrice = snapshot.price() >= 0 && listed.get(number).known();
             Integer available = safeStock.contains(number) ? quantities.get(number) : null;
             if (available != null && available < 0) throw new IllegalStateException("Invalid original stock quantity");
             result.add(new Offer(number, source.getGoodsNo(), entity, store,
-                    knownPrice ? snapshot.price() : null, knownPrice ? "CNY" : null,
+                    knownPrice ? snapshot.price() : null, knownPrice ? currency : null,
                     knownPrice ? "KNOWN" : "UNAVAILABLE", available, available == null ? "UNKNOWN" : "KNOWN", true));
         }
         return List.copyOf(result);

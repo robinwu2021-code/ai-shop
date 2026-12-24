@@ -93,8 +93,21 @@ class OpsPermConfigFlowTest {
                   ('OPS_PRICING_TEMPLATE_READ', 'OPS_PRICING_TEMPLATE_UPDATE', 'OPS_PRICING_TEMPLATE_PUBLISH',
                    'OPS_PRICING_TAX_READ', 'OPS_PRICING_TAX_UPDATE')
                 """, String.class)).as("API-only 权限点不得自动扩大任何既有角色授权").isEmpty();
+        // V784：near-pay 收款限制、争议案件只登记不授权，由运营在角色页勾选
+        Set<String> unassignedPayRisk = Set.of("ACT__PAY_RESTRICTION_VIEW", "ACT__PAY_RESTRICTION_MANAGE",
+                "ACT__PAY_DISPUTE_VIEW", "ACT__PAY_DISPUTE_MANAGE",
+                "OPS_FINANCE__PAYCENTER_RESTRICTIONS", "OPS_FINANCE__PAYCENTER_DISPUTES");
+        assertThat(all).containsAll(unassignedPayRisk);
+        // V785：near-pay 资金结算六页同样只登记不授权
+        Set<String> unassignedPayFunds = Set.of("ACT__PAY_FUNDS_VIEW", "ACT__PAY_SETTLE_RULE_VIEW",
+                "ACT__PAY_SETTLEMENT_MANAGE", "OPS_FINANCE__PAYCENTER_FUND_SUMMARY",
+                "OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS", "OPS_FINANCE__PAYCENTER_FUND_LEDGER",
+                "OPS_FINANCE__PAYCENTER_CLEARING_DETAILS", "OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES");
+        assertThat(all).containsAll(unassignedPayFunds);
         Set<String> expected = new HashSet<>(all);
         expected.removeAll(unassignedPricing);
+        expected.removeAll(unassignedPayRisk);
+        expected.removeAll(unassignedPayFunds);
         String body = mvc().perform(get("/ops/perm/role/points").param("roleCode", "SUPER_ADMIN")
                         .header("Authorization", "Bearer " + admin))
                 .andReturn().getResponse().getContentAsString();
@@ -810,6 +823,10 @@ class OpsPermConfigFlowTest {
                     .as("**这是换源带来的新能力**：在判权读硬编码的时候，"
                             + "自定义角色只能改菜单，而菜单能看、接口 403 是最坏的一种")
                     .contains("order:order:read");
+
+            // 漏传功能点不能当成「清空」：拒掉，已有的授权一条不少
+            call("/ops/perm/role/points", admin, "{\"roleCode\":\"" + code + "\"}", 10400);
+            assertThat(permsOf(opsLogin("techops", "techops123"))).contains("order:order:read");
         } finally {
             String staffNo = staffNoOf(admin, "techops");
             mvc().perform(post("/ops/staff/roles")

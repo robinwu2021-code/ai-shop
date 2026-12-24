@@ -1,4 +1,4 @@
--- n_base：运营端「门店订单」「终端收款」「异常收款」三个只读页的菜单功能点，等同 ai-shop 迁移 V777，按 n_base 现行表结构改写
+-- n_base：运营端「门店订单」「终端收款」「异常收款」三个只读页的菜单功能点，等同 ai-shop 迁移 V788，按 n_base 现行表结构改写
 --   （sys_function_point / sys_role_point 带 tenant_no；backend_status 用 DONE —— 同 v2-166-release/31-ops-terminal-register-verify-perms.sql）。
 -- 依据：docs/technical/TDD-运营端门店订单与异常收款页面.md。接口早已有，权限码沿用 pay:order:view，不新增码。
 -- 授权：超管，以及已经持有任一 pay:order:view 功能点的角色（按 sys_role_point 实际数据）。

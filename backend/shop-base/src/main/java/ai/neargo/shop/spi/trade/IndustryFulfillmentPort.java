@@ -24,6 +24,13 @@ public interface IndustryFulfillmentPort {
         @Override public String toString() { return "IndustryPickupVerification[REDACTED]"; }
     }
     record ItemTarget(Long orderItemId,String sourceComponentRef,BigDecimal cumulativeQty,String unit) { }
+    /**
+     * @param kind     {@code PICKUP} 自提、{@code DINE_IN} 堂食上菜、{@code DELIVERY_HANDOVER} 交给骑手；
+     *                 {@code STORE_VERIFY} 到店服务完成（取 {@code Fulfillments.STORE_VERIFY}，只用于到店服务单）
+     * @param planHash 库存需求计划的哈希；到店服务不占库存、没有计划，必须为空
+     * @param lines    每行累计完成到多少（不是这次新增多少）。到店服务单退掉的份数不用再做；剩下的在退款前就做完了时，
+     *                 退款后用同样的累计数、新的幂等键再报一次，订单才会完成
+     */
     record Fulfill(Reference reference,String actorNo,long expectedVersion,String kind,String sourceOperationRef,
             String planHash,String verifyCode,String recipientNo,String recipientRef,List<ItemTarget> lines) {
         public Fulfill {lines=List.copyOf(lines);}

@@ -3,7 +3,6 @@ package ai.neargo.shop.trade.order.machine;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
 import ai.neargo.shop.trade.order.machine.order.OrderMachine;
 import ai.neargo.shop.trade.order.machine.payment.PaymentMachine;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentMachine;
 import ai.neargo.shop.trade.order.statemachine.Invariants;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +31,8 @@ class MachineTablesTest {
                 .row(List.of("WAIT_PAY"), "PAY_SUCCEEDED", List.of("CHANNEL"), "PAID")
                 .row(List.of("WAIT_OFFLINE_PAY"), "OFFLINE_CONFIRMED", List.of("MERCHANT"), "PAID")
                 .row(List.of("WAIT_PAY"), "COUNTER_COLLECTED", List.of("MERCHANT"), "PAID")
-                .row(List.of("POINTS_PENDING", "WAIT_PAY", "WAIT_OFFLINE_PAY"), "CANCEL", List.of("BUYER", "PLATFORM"), "CANCELLED")
+                .row(List.of("POINTS_PENDING", "WAIT_PAY", "WAIT_OFFLINE_PAY"), "CANCEL",
+                        List.of("BUYER", "PLATFORM", "MERCHANT"), "CANCELLED")
                 .row(List.of("POINTS_PENDING", "WAIT_PAY"), "PAY_TIMEOUT", List.of("SYSTEM"), "CLOSED")
                 .stay(List.of("CLOSED", "CANCELLED"), "LATE_PAY_SUCCEEDED", List.of("CHANNEL"));
         assertThat(Invariants.edges(PaymentMachine.MACHINE)).containsExactlyInAnyOrderElementsOf(t.edges());
@@ -68,19 +68,6 @@ class MachineTablesTest {
                 .row(List.of("WAIT_FULFILL", "FULFILLING", "COMPLETED"), "FULLY_REFUNDED", List.of("SYSTEM"), "REFUNDED")
                 .row(List.of("WAIT_FULFILL", "FULFILLING"), "INTERVENE", List.of("PLATFORM"), "FULFILLING", "COMPLETED");
         assertThat(Invariants.edges(OrderMachine.MACHINE)).containsExactlyInAnyOrderElementsOf(t.edges());
-    }
-
-    @Test
-    @DisplayName("发货单 H1–H6")
-    void shipment() {
-        EdgeTable t = new EdgeTable()
-                .row(List.of(E), "CREATE", List.of("MERCHANT"), "CREATED")
-                .row(List.of("CREATED"), "PICKED_UP", List.of("CHANNEL"), "SHIPPED")
-                .row(List.of("SHIPPED"), "SIGNED", List.of("CHANNEL"), "DELIVERED")
-                .row(List.of("CREATED", "SHIPPED", "DELIVERED"), "RECEIPT_CONFIRMED", List.of("BUYER", "SYSTEM"), "RECEIVED")
-                .row(List.of("CREATED", "SHIPPED", "DELIVERED"), "CORRECT_WAYBILL", List.of("MERCHANT", "PLATFORM"), "VOIDED")
-                .row(List.of("CREATED"), "CANCEL", List.of("MERCHANT"), "VOIDED");
-        assertThat(Invariants.edges(ShipmentMachine.MACHINE)).containsExactlyInAnyOrderElementsOf(t.edges());
     }
 
     @Test

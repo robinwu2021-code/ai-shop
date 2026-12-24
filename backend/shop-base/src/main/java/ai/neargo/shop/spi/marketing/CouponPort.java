@@ -1,7 +1,6 @@
 package ai.neargo.shop.spi.marketing;
 
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 
 import java.util.List;
 
@@ -12,16 +11,6 @@ import java.util.List;
  * （门槛、出资方、商家券只作用于本店），放在 trade 里算意味着每加一种券型都要改交易主干。
  */
 public interface CouponPort {
-    /** Quote only supported local coupon owners; this capability must never fall back to remote PAY routing. */
-    default Allocation quoteOrdinary(
-            String userNo, String userCouponNo, List<MerchantAmount> groups) {
-        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-    }
-
-    /** Hold the local migration root and instance on the existing platform transaction until order commit. */
-    default void lockOrdinary(String userNo, String userCouponNo) {
-        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-    }
 
     /**
      * 计算券在各子单上的分摊。
@@ -35,10 +24,9 @@ public interface CouponPort {
      * 下单成功后核销。
      *
      * @param allocation 这一单<b>实际减掉的分摊</b>（{@link #allocate} 的返回值原样带过来）。
-     *                   新模型要把它记进 {@code pmt_apply} —— 那一行记的是
+     *                   实现方要把它记下来 —— 那一行记的是
      *                   「<b>当时</b>减了多少」，而重算依赖的规则会变：
      *                   同一张券在三个月后重算，可能因为门槛改过、封顶调过而对不上账。
-     *                   老实现忽略这个参数（它只在用户券上盖一个 order_no）。
      */
     void markUsed(String userNo, String userCouponNo, String orderNo, Allocation allocation);
 
@@ -64,7 +52,17 @@ public interface CouponPort {
 
     /** 这一单此刻<b>正占用着</b>的券名（整单退款前告诉商家「会退回哪张券」）；没有返回 null */
     default String usedTitleOf(String orderNo) {
+        UsedCoupon used = usedOf(orderNo);
+        return used == null ? null : used.title();
+    }
+
+    /** 这一单此刻正占用着的券；没有返回 null */
+    default UsedCoupon usedOf(String orderNo) {
         return null;
+    }
+
+    /** @param funder 谁出的钱：MERCHANT / PLATFORM */
+    record UsedCoupon(String title, String funder) {
     }
 
     /**

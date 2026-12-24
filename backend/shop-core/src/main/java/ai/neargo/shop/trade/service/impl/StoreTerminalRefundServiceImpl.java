@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
@@ -68,6 +69,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@link StoreTerminalPaymentService#refunded} —— 与 {@code REFUND_SUCCEEDED} 推送同一事务体，子单行锁下按退款单号去重，
  * 推送和回查谁先到都只入账一次。入了账（或已入过）才把本行改成 SUCCEEDED；回查原单还没跟上（PENDING）或金额对不上
  * （EXCEPTION）时本行不动、记 {@code fail_code}，仍占着可退额，补偿不把它当过期收尾，下一轮再试。
+ *
+ * <p><b>判失败后的成功</b>：near-pay 判过失败的退款，渠道后来确认已退时 near-pay 会改判并推成功；本行按推送改回 SUCCEEDED，
+ * 见 {@link #succeeded}。
  */
 @Service
 public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundService {
@@ -107,26 +111,29 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private final ObjectProvider<StoreTerminalRefundPort> pay;
     private final ObjectProvider<ManagerGrantPort> grants;
     private final ObjectProvider<StoreTerminalPaymentService> bookings;
+    private final CashSteps cashSteps;
     private final TransactionTemplate writes;
     private final Clock clock;
 
     @Autowired
     public StoreTerminalRefundServiceImpl(TerminalRefundMapper refunds, TerminalPaymentMapper payments,
             OrderMapper orders, ObjectProvider<StoreTerminalRefundPort> pay, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<StoreTerminalPaymentService> bookings,
+            ObjectProvider<StoreTerminalPaymentService> bookings, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this(refunds, payments, orders, pay, grants, bookings, manager, Clock.systemDefaultZone());
+        this(refunds, payments, orders, pay, grants, bookings, cashSteps, manager, Clock.systemDefaultZone());
     }
 
     StoreTerminalRefundServiceImpl(TerminalRefundMapper refunds, TerminalPaymentMapper payments, OrderMapper orders,
             ObjectProvider<StoreTerminalRefundPort> pay, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<StoreTerminalPaymentService> bookings, PlatformTransactionManager manager, Clock clock) {
+            ObjectProvider<StoreTerminalPaymentService> bookings, CashSteps cashSteps, PlatformTransactionManager manager,
+            Clock clock) {
         this.refunds = refunds;
         this.payments = payments;
         this.orders = orders;
         this.pay = pay;
         this.grants = grants;
         this.bookings = bookings;
+        this.cashSteps = cashSteps;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
@@ -150,7 +157,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         OrdSubOrder order = unscoped(() -> requireOrder(scope, storeOrderNo));
         OrdTerminalPayment paid = unscoped(() -> requirePaid(order, cmd.payOrderNo(), false));
         // near-pay 对 TWD 只收整数元（同终端收款 G4）
-        if ("TWD".equals(paid.getCurrency()) && cmd.amountMinor() % 100 != 0) {
+        if (!cashSteps.onStep(cmd.amountMinor(), paid.getCurrency())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         checkRefundable(paid, cmd.amountMinor());
@@ -374,12 +381,15 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                 .set("updated_at", now())));
     }
 
+    /** 判过失败、后来确认已退并已补记的：状态 SUCCEEDED，fail_code 留这个痕 */
+    static final String SUCCEEDED_AFTER_FAILURE = "SUCCEEDED_AFTER_FAILURE";
+    /** 判过失败、后来确认已退，但同一笔异常收款已由另一笔退回退掉（钱可能退了两次）：留在 FAILED 待人工 */
+    static final String LATE_SUCCESS_NEEDS_REVIEW = "LATE_SUCCESS_NEEDS_REVIEW";
+
     @Override
     public void succeeded(String refundNo) {
         if (refundNo == null || refundNo.isBlank()) return;
-        // EXPIRED 也改：过期收尾是在查不到 near-pay 时做的，之后到的成功推送才是事实。
-        // FAILED 不改：near-pay 判过失败的单不会再推成功（其更新带 status='PROCESSING' 条件，2026-12-14 NearPay 确认），
-        // 真收到了就是两边对不上，可退额可能已被别的退款用掉，自动改成功会多退。记错误日志交人工核对。
+        // EXPIRED 也改：过期收尾是在查不到 near-pay 时做的，之后到的成功推送才是事实。FAILED 另走一条边，见下
         int n = unscoped(() -> refunds.update(null, new UpdateWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
                 .eq("refund_no", refundNo).notIn("status", SUCCEEDED, FAILED).set("status", SUCCEEDED)
                 .set("fail_code", null).set("settled_at", now()).set("updated_at", now()).setSql("version=version+1")));
@@ -389,10 +399,41 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         }
         OrdTerminalRefund row = unscoped(() -> refunds.selectOne(new QueryWrapper<OrdTerminalRefund>()
                 .eq("tenant_no", TENANT).eq("refund_no", refundNo)));
-        if (row != null && FAILED.equals(row.getStatus())) {
-            log.error("[terminal-refund] 需人工核对：本地已判失败却收到退款成功推送，未自动改成功 attempt={} refund={} failCode={}",
-                    row.getRefundAttemptNo(), refundNo, row.getFailCode());
+        if (row != null && FAILED.equals(row.getStatus())) succeededAfterFailure(row);
+    }
+
+    /**
+     * 判过失败的退款又收到成功。near-pay 会这样做（near-pay a4b5fc52，替代 2026-12-14「判失败后不再推成功」的约定）：
+     * 人工或本地判失败后渠道确认已退，near-pay 把退款单改回成功、补扣可退额，再推 {@code REFUND_SUCCEEDED}；
+     * 可退额不够时 near-pay 自己留在失败、不推。
+     *
+     * <p>调到这里时，推送已按退款单号入了账（{@link StoreTerminalPaymentService#refunded} 回 APPLIED / DUPLICATE）：
+     * 退款流水、已退额、订单投影、退款计划里的那一笔都已补上，只差本行，FAILED → SUCCEEDED，fail_code 记
+     * {@link #SUCCEEDED_AFTER_FAILURE} 留痕。重复推送时本行已是 SUCCEEDED，什么也不做。
+     *
+     * <p>例外：退回异常收款时，同一笔收款已有另一笔退回成功。入账那边回的 DUPLICATE 是「这笔收款已退回」，不是「这一笔记过」，
+     * 改成功会掩盖钱退了两次：本行留在 FAILED、fail_code 记 {@link #LATE_SUCCESS_NEEDS_REVIEW}，错误日志交人工，不自动冲正。
+     */
+    private void succeededAfterFailure(OrdTerminalRefund row) {
+        if (RETURN.equals(row.getKindRequested()) && otherReturnSucceeded(row)) {
+            if (LATE_SUCCESS_NEEDS_REVIEW.equals(row.getFailCode())) return;
+            update(row.getRefundAttemptNo(), Set.of(FAILED), FAILED, w -> w.set("fail_code", LATE_SUCCESS_NEEDS_REVIEW));
+            log.error("[terminal-refund] 需人工核对：退回判失败后渠道确认已退，但这笔收款已由另一笔退回退掉，可能退了两次 "
+                    + "attempt={} refund={} payment={} 原失败原因={}", row.getRefundAttemptNo(), row.getRefundNo(),
+                    row.getPaymentAttemptNo(), row.getFailCode());
+            return;
         }
+        if (update(row.getRefundAttemptNo(), Set.of(FAILED), SUCCEEDED,
+                w -> w.set("fail_code", SUCCEEDED_AFTER_FAILURE))) {
+            log.warn("[terminal-refund] 判失败后渠道确认已退，改为已退 attempt={} refund={} order={} 原失败原因={}",
+                    row.getRefundAttemptNo(), row.getRefundNo(), row.getStoreOrderNo(), row.getFailCode());
+        }
+    }
+
+    private boolean otherReturnSucceeded(OrdTerminalRefund row) {
+        return unscoped(() -> refunds.selectCount(new QueryWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
+                .eq("payment_attempt_no", row.getPaymentAttemptNo()).eq("kind_requested", RETURN)
+                .eq("status", SUCCEEDED).ne("refund_attempt_no", row.getRefundAttemptNo()))) > 0;
     }
 
     /**
@@ -541,7 +582,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo));
+                .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return order;
     }

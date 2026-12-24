@@ -14,18 +14,22 @@ import ai.neargo.shop.store.mapper.FulfillmentMappers;
 import ai.neargo.shop.store.mapper.OrderMappers;
 import ai.neargo.shop.store.mapper.PaymentMappers;
 import ai.neargo.shop.store.mapper.QuoteMappers;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
 import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
 import ai.neargo.shop.trade.order.machine.payment.PaymentStatus;
 import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.state.TradeStates;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -47,8 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "true")
 public class PaymentPortImpl implements PaymentPort {
-    private static final String CONFIRMED = "CONFIRMED";
-    private static final String REVERSED = "REVERSED";
     private static final String OFFLINE_DUE = TradeStates.code(PaymentStatus.WAIT_OFFLINE_PAY);
     private static final String PAID = TradeStates.code(PaymentStatus.PAID);
 
@@ -227,10 +229,10 @@ public class PaymentPortImpl implements PaymentPort {
         p.setBizType("ORDER");
         p.setBizNo(o.getPayGroupNo());
         p.setSource(c.source());
-        p.setPurpose("PAY");
+        p.setPurpose(Purpose.PAY);
         p.setNote(opt(c.note(), 400));
-        p.setReceivedAt(LocalDateTime.now());
-        p.setStatus(CONFIRMED);
+        p.setReceivedAt(OrderPaymentTimes.utc(Instant.now()));
+        p.setStatus(Status.CONFIRMED);
         p.setRecordedBy(c.actorNo());
         p.setCashShiftNo(opt(c.cashShiftNo(), 32));
         p.setPayOrderNo(opt(c.payOrderNo(), 64));
@@ -257,11 +259,11 @@ public class PaymentPortImpl implements PaymentPort {
         OrdPayGroup o = existing(c.scope(), c.orderNo());
         OrdPayment p = payment(o.getTenantNo(), c.recordNo());
         if (p == null || !o.getPayGroupNo().equals(p.getPayGroupNo())) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (REVERSED.equals(p.getStatus())) return view(o);
-        if (!unpaid(o) || !CONFIRMED.equals(p.getStatus())) throw conflict();
+        if (Status.REVERSED.equals(p.getStatus())) return view(o);
+        if (!unpaid(o) || !Status.CONFIRMED.equals(p.getStatus())) throw conflict();
         if (payments.update(null, Wrappers.<OrdPayment>lambdaUpdate()
-                .eq(OrdPayment::getId, p.getId()).eq(OrdPayment::getStatus, CONFIRMED)
-                .set(OrdPayment::getStatus, REVERSED).set(OrdPayment::getCorrected, 1)
+                .eq(OrdPayment::getId, p.getId()).eq(OrdPayment::getStatus, Status.CONFIRMED)
+                .set(OrdPayment::getStatus, Status.REVERSED).set(OrdPayment::getCorrected, 1)
                 .set(OrdPayment::getNote, opt(c.reason(), 400)).set(OrdPayment::getUpdatedBy, c.actorNo())
                 .setSql("version = version + 1")) != 1) {
             throw conflict();
@@ -290,7 +292,7 @@ public class PaymentPortImpl implements PaymentPort {
                         new PaymentContext(true, true, true, false))
                 : TradeStates.payment(o.getStatus(), PaymentEvent.PAY_SUCCEEDED, Actor.CHANNEL,
                         new PaymentContext(false, true, true, false));
-        List<OrdPayment> got = receipts(o).stream().filter(p -> CONFIRMED.equals(p.getStatus())).toList();
+        List<OrdPayment> got = receipts(o).stream().filter(p -> Status.CONFIRMED.equals(p.getStatus())).toList();
         Set<String> methods = new HashSet<>();
         got.forEach(p -> methods.add(p.getMethod()));
         long now = System.currentTimeMillis();
@@ -308,9 +310,12 @@ public class PaymentPortImpl implements PaymentPort {
         }
         if (orders.update(null, update) != 1) throw TradeStates.lost();
         for (OrdStoreOrder sub : subs) {
+            // 行业单上过菜也有一行交付进度，那不是待做的服务
             boolean service = units.selectCount(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                     .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
-                    .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())) > 0;
+                    .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
+                    .and(w -> w.isNull(OrdFulfillmentUnit::getSourceKind)
+                            .or().ne(OrdFulfillmentUnit::getSourceKind, IndustryLineProgress.SOURCE_KIND))) > 0;
             String next = TradeStates.order(sub.getStatus(), OrderEvent.PAY_CONFIRMED, Actor.SYSTEM,
                     OrderContext.authorizedOnly().withServiceClass(service));
             if (subOrders.update(null, Wrappers.<OrdStoreOrder>lambdaUpdate()
@@ -344,7 +349,7 @@ public class PaymentPortImpl implements PaymentPort {
     }
 
     private long paid(OrdPayGroup o) {
-        return receipts(o).stream().filter(p -> CONFIRMED.equals(p.getStatus())).mapToLong(p -> nz(p.getAmountMinor())).sum();
+        return receipts(o).stream().filter(p -> Status.CONFIRMED.equals(p.getStatus())).mapToLong(p -> nz(p.getAmountMinor())).sum();
     }
 
     private List<OrdPayment> receipts(OrdPayGroup o) {

@@ -2,8 +2,7 @@ package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.spi.trade.OfflineReceiptPort.MinorAmountDeserializer;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.BuyerCmd;
@@ -13,6 +12,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.FillLineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import ai.neargo.shop.trade.support.CounterOperator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -30,6 +30,7 @@ import java.time.OffsetDateTime;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,10 +61,23 @@ public class BizStoreOrderController {
     private static final String TAX_TYPE = "TAXABLE|ZERO_RATED|EXEMPT";
     private static final String BUYER_TYPE = "CONSUMER|COMPANY|CARRIER|DONATE";
 
-    private final StoreOrderService orders;
+    /** 并存期开关的取值：{@code DENY} = 这个端点不再收端上算的优惠，柜台改走先试算、带报价号建单 */
+    static final String CLIENT_DISCOUNT_DENY = "DENY";
 
-    public BizStoreOrderController(StoreOrderService orders) {
+    private final StoreOrderService orders;
+    private final CounterOperator operator;
+    /**
+     * 旧写法（端上把优惠金额放进 {@code adjustments}）还收不收（TDD-零售柜台服务端算价 §2.7）。默认 {@code ALLOW}，
+     * 行为与之前一样；Pocket 全量切到报价后改成 {@code DENY}。只管这一个端点：离线补传、行业结帐不走这里。
+     */
+    private final String clientDiscount;
+
+    public BizStoreOrderController(StoreOrderService orders, CounterOperator operator,
+            @Value("${shop.retail.counter.client-discount:ALLOW}")
+                    String clientDiscount) {
         this.orders = orders;
+        this.operator = operator;
+        this.clientDiscount = clientDiscount;
     }
 
     /** 建单；端上单号门店内唯一，离线补传同号返回原单。 */
@@ -72,6 +86,9 @@ public class BizStoreOrderController {
     public StoreSaleView create(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             @RequestBody @Valid CreateBody body) {
+        if (CLIENT_DISCOUNT_DENY.equals(clientDiscount) && body.adjustments() != null && !body.adjustments().isEmpty())
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
+                    java.util.Map.of("reason", "QUOTE_REQUIRED"));
         return orders.create(scope(), new CreateCmd(key, body.clientOrderNo(), body.channel(), body.currency(),
                 body.lines().stream().map(l -> new LineCmd(l.kind(), l.skuNo(), l.quantity(), l.unitPriceMinor(),
                         l.name(), l.taxType(), l.storeItemNo())).toList(),
@@ -124,9 +141,9 @@ public class BizStoreOrderController {
         return orders.cancel(scope(), storeOrderNo, body == null ? null : body.reason());
     }
 
-    private static Scope scope() {
+    private Scope scope() {
         var context = BizContext.current();
-        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo(),
+        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), operator.currentNo(),
                 context.can(BizPerms.ORDER_REPRICE), context.can(BizPerms.INVOICE_TAX_OVERRIDE));
     }
 
@@ -248,5 +265,5 @@ public class BizStoreOrderController {
         }
     }
 
-    public record CancelBody(@Size(max = 100) String reason) {}
+    public record CancelBody(@Size(max = CancelReasons.MAX) String reason) {}
 }

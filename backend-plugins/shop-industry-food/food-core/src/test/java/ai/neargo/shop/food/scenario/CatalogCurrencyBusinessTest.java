@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.CreateModifierReq;
@@ -21,12 +24,8 @@ import ai.neargo.shop.food.dto.MenuSourceContracts.Query;
 import ai.neargo.shop.food.dto.ModifierComponentInput;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.RepublishConfigReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.PublicationMarketPolicy;
@@ -114,17 +113,17 @@ class CatalogCurrencyBusinessTest {
         }
     }
 
-    static ModifierServiceImpl modifiers(AssertableApplicationContext c, Sources source, ActionLogMapper actions) {
-        return new ModifierServiceImpl(c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
+    static ModifierServiceImpl modifiers(AssertableApplicationContext c, Sources source, ConfigReceipts actions) {
+        return new ModifierServiceImpl(c.getBean(ModifierPort.class),
                 actions, c.getBean(RequestIdempotencyPort.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                 source.currencies);
     }
 
     static ConfigRevisionServiceImpl publications(AssertableApplicationContext c, Sources source) {
-        return new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class), c.getBean(ModifierMapper.class),
-                c.getBean(ModifierComponentMapper.class), c.getBean(OptionGroupMapper.class),
-                c.getBean(OptionGroupItemMapper.class), c.getBean(ActionLogMapper.class),
+        return new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class), c.getBean(ModifierPort.class),
+                c.getBean(OptionSpecPort.class),
+                c.getBean(ConfigReceipts.class),
                 c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                 (e, ids) -> List.of(), source.clock, null, null, null, null, null, () -> null, null,
@@ -186,7 +185,7 @@ class CatalogCurrencyBusinessTest {
     @Test void standaloneForeignAddonAndComboPublishWithoutAnExistingMenuAndHistorySurvivesOwnerOutage() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources();
-            var service = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             var pubs = publications(c, source);
             var child = service.createModifier("E", "A", "actor", addon(), "child");
             var childPublication = pubs.publishModifier("E", "A", child.configNo(), "actor", publish(0), "pc");
@@ -214,7 +213,7 @@ class CatalogCurrencyBusinessTest {
             c.getBean(ConfigRevisionService.class).publishModifier("E", "A", child.configNo(), "actor",
                     publish(0), "legacy-publication");
             var source = new Sources();
-            var service = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             var combo = service.createModifier("E", "A", "actor", new CreateModifierReq("Combo", "COMBO", "SKU",
                     List.of(new ModifierComponentInput(child.configNo(), BigDecimal.ONE))), "foreign-parent");
             assertThatThrownBy(() -> publications(c, source).publishModifier("E", "A", combo.configNo(), "actor",
@@ -226,7 +225,7 @@ class CatalogCurrencyBusinessTest {
     @Test void marketChangeBlocksRepublishWithoutChangingOriginalBytesOrAppendCount() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources();
-            var mod = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var mod = modifiers(c, source, c.getBean(ConfigReceipts.class));
             var pub = publications(c, source);
             var number = mod.createModifier("E", "A", "actor", addon(), "create").configNo();
             var first = pub.publishModifier("E", "A", number, "actor", publish(0), "publish");
@@ -246,10 +245,10 @@ class CatalogCurrencyBusinessTest {
     @Test void corruptForeignIdentityFailsBeforeWritingAnything() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources(); source.corrupt = true;
-            var service = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             assertThatThrownBy(() -> service.createModifier("E", "A", "actor", addon(), "bad"))
                     .isInstanceOf(BizException.class);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_modifier", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_dim", Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
         });
     }
@@ -257,11 +256,12 @@ class CatalogCurrencyBusinessTest {
     @Test void expiryAfterAuditWriteRollsBackBusinessAuditAndIdempotency() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources();
-            var service = modifiers(c, source, FoodAuditFault.afterInsert(c.getBean(ActionLogMapper.class),
-                    () -> source.clock.at = AT.plusSeconds(31)));
+            var service = modifiers(c, source, new ConfigReceipts(
+                    FoodAuditFault.afterInsert(c.getBean(OperationReceiptMapper.class),
+                            () -> source.clock.at = AT.plusSeconds(31)), c.getBean(PlatformTransactionManager.class)));
             assertThatThrownBy(() -> service.createModifier("E", "A", "actor", addon(), "expired"))
                     .isInstanceOf(BizException.class);
-            for (String table : List.of("fnb_modifier", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("prd_spec_dim", "fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
             }
         });
@@ -280,6 +280,14 @@ class CatalogCurrencyBusinessTest {
         verify(source.goods, never()).getCatalogSku(any());
     }
 
+    @Test void withoutPerStoreMarketsTheMenuUsesTheDeploymentCurrency() {
+        var source = new Sources();
+        var local = new CatalogCurrencyServiceImpl(source.goods, () -> { throw new AssertionError(); }, false,
+                Clock.systemUTC());
+        assertThat(local.open("E", "A").currency()).isEqualTo("CNY");
+        assertThat(local.withLocalCurrency(() -> "TWD").open("E", "A").currency()).isEqualTo("TWD");
+        assertThat(local.open("E", "A").managed()).isFalse();
+    }
     @Test void marketRefreshAndDependencyContextCannotSilentlySwitchCurrency() {
         var source = new Sources();
         CatalogCurrencySession session = source.currencies.open("E", "A");

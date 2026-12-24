@@ -14,12 +14,12 @@ JAR=$B/releases/shop-app-v2-$RELEASE-beauty.jar
 PAY_TARGET=$(cat "$B/conf/pay-target" 2>/dev/null || echo http://192.168.3.80:18093)
 DB='jdbc:mysql://192.168.3.61:3307'; Q='?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC'
 ds() { echo "--shop.datasources.$1.url=$DB/$2$Q --shop.datasources.$1.username=shop80_retail_45f2 --shop.datasources.$1.password=\${SPRING_DATASOURCE_PASSWORD} --shop.datasources.$1.driver-class-name=com.mysql.cj.jdbc.Driver --shop.datasources.$1.max-pool-size=4 --shop.datasources.$1.min-idle=0"; }
-ARGS="--shop.member.guest.existing-schema=n_member --shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-marketing=true --shop.booking.rsv-create.enabled=true --shop.booking.rsv-read.platform-schema=n_base --shop.booking.rsv-read.trade-schema=n_trade_full --shop.datasources.trade61.url=$DB/n_trade_full$Q --server.address=192.168.3.81 --server.port=18190 \
+ARGS="--shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-marketing=true --shop.booking.rsv-create.enabled=true --shop.booking.rsv-read.platform-schema=n_base --shop.booking.rsv-read.trade-schema=n_trade_full --shop.datasources.trade61.url=$DB/n_trade_full$Q --server.address=192.168.3.81 --server.port=18190 \
  --shop.services.targets.pay=$PAY_TARGET --shop.nearpay.store-sync.enabled=true --shop.pay.acquiring.mode=v2 --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false --shop.invoice.stub.enabled=true \
  --shop.obs.controller-timing=true --shop.master-data.common-dictionary-enabled=true --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
  $(ds industry81 n_industry) $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
- --shop.modules.member-marketing.datasource=member81 --shop.modules.risk.datasource=service61 --shop.risk.banned-word-table=risk_banned_word --shop.inventory.enabled=false --inventory.enabled=false --shop.inventory.stock-authority=PLATFORM \
+ --shop.modules.member-marketing.datasource=member81 --shop.modules.risk.datasource=service61 --shop.modules.logistics.datasource=service61 --shop.risk.banned-word-table=risk_banned_word --shop.inventory.enabled=false --inventory.enabled=false --shop.inventory.stock-authority=PLATFORM \
  --shop.capabilities.onboarding-v2=true --shop.capabilities.plan-confirmation=true --commerce.mall.enabled=true --commerce.mall.http.enabled=true --commerce.mall.http.buyer.enabled=true --commerce.mall.http.operator.enabled=true --commerce.mall.payment.enabled=true --commerce.mall.offline.enabled=true --commerce.mall.refund.enabled=true --commerce.catalog.enabled=true --commerce.mall.payment.mode=ZERO_ONLY --commerce.mall.payment.routes=INTERNAL:ZERO"
 case "$A" in
   start|restart) docker rm -f $NAME >/dev/null 2>&1 || true

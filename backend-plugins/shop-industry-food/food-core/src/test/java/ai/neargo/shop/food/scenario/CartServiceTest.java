@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
@@ -26,8 +28,13 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,22 +64,27 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
+import ai.neargo.shop.food.dto.SessionCommands;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.DiningOrderService;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.food.entity.FnbCheckCart;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
 import ai.neargo.shop.food.entity.FnbGuestSession;
+import ai.neargo.shop.food.entity.FnbCourse;
 import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CourseMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -90,6 +102,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -117,17 +130,25 @@ class CartServiceTest extends FoodWriteGuardFixture {
                 .withUserConfiguration(StorePolicyPublicationTest.Publication.class).run(c -> {
             var f = prepare(c); var template = c.getBean(SqlSessionTemplate.class);
             for (var type : List.of(CheckCartMapper.class, CheckCartItemMapper.class, CheckMapper.class,
-                    GuestSessionMapper.class, SeatMapper.class, TableOccupancyMapper.class,
+                    GuestSessionMapper.class, SeatMapper.class, CourseMapper.class, TableOccupancyMapper.class,
                     TableAreaMapper.class, TableMapper.class)) template.getConfiguration().addMapper(type);
-            for (var type : List.of(FnbActionLog.class, FnbCheckCart.class, FnbCheckCartItem.class,
+            for (var type : List.of(FnbOperationReceipt.class, FnbCheckCart.class, FnbCheckCartItem.class,
                     FnbCheck.class, FnbGuestSession.class,
-                    FnbSeat.class, FnbTableOccupancy.class, FnbTableArea.class, FnbTable.class)) create(f.sql(), type);
+                    FnbSeat.class, FnbCourse.class, FnbTableOccupancy.class, FnbTableArea.class, FnbTable.class)) create(f.sql(), type);
             f.sql().execute("CREATE UNIQUE INDEX ux_cart_no ON fnb_check_cart(cart_no)");
+            // 与 V39 同一个生成列与唯一键：同一张桌只能有一辆开着或提交中的先付桌车
+            // MySQL 那一路用 V1 原表，桌号列是 V39 加的
+            if("true".equals(System.getenv("FOOD_TEST_DISPOSABLE")))
+                f.sql().execute("ALTER TABLE fnb_check_cart ADD COLUMN table_no VARCHAR(64) NULL");
+            f.sql().execute("ALTER TABLE fnb_check_cart ADD COLUMN open_table_no VARCHAR(255) GENERATED ALWAYS AS "
+                    + "(CASE WHEN status IN ('OPEN','SUBMITTING') AND deleted=0 AND check_no IS NULL THEN table_no END)");
+            f.sql().execute("CREATE UNIQUE INDEX uk_check_cart_open_table "
+                    + "ON fnb_check_cart(entity_no,store_no,open_table_no)");
             f.sql().execute("CREATE UNIQUE INDEX ux_cart_line ON fnb_check_cart_item(cart_no,source_line_ref)");
             // Original placement guards and historical buyer reads use these durable source/binding facts.
             f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),store_no VARCHAR(32),cart_no VARCHAR(32),batch_no VARCHAR(32),"
-                    + "buyer_no VARCHAR(32),status VARCHAR(24),pay_mode VARCHAR(16),fulfillment VARCHAR(16),"
+                    + "buyer_no VARCHAR(32),status VARCHAR(24),pay_mode VARCHAR(16),fulfillment VARCHAR(16),cart_version BIGINT,"
                     + "deleted INT DEFAULT 0)");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
@@ -165,18 +186,19 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     template.getMapper(GuestSessionMapper.class),template.getMapper(SeatMapper.class),
                     template.getMapper(TableOccupancyMapper.class),template.getMapper(TableAreaMapper.class),
                     template.getMapper(TableMapper.class),
-                    FoodAuditFault.failAfterInsert(c.getBean(ActionLogMapper.class),fail::get,"after-cart-audit"),
+                    FoodAuditFault.failAfterInsert(c.getBean(OperationReceiptMapper.class),fail::get,"after-cart-audit"),
                     c.getBean(RequestIdempotencyPort.class),catalog,numbers -> Map.of("A",new StoreCard("A","Store","E",null,"ACTIVE",true,
                             null,null,null,null,0,0)),c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class),Clock.fixed(NOW,ZoneOffset.UTC));
             template.getConfiguration().addMapper(TableTokenMapper.class);
             var seating = new DiningSessionServiceImpl(template.getMapper(TableAreaMapper.class),
                     template.getMapper(TableMapper.class),template.getMapper(TableTokenMapper.class),
-                    template.getMapper(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
+                    template.getMapper(GuestSessionMapper.class),c.getBean(OperationReceiptMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean(PlatformTransactionManager.class));
             seating.setCheckReads(template.getMapper(CheckMapper.class),template.getMapper(TableOccupancyMapper.class));
             @SuppressWarnings("unchecked") var seatingProvider=(ObjectProvider<DiningSessionService>)mock(ObjectProvider.class);
             when(seatingProvider.getIfAvailable()).thenReturn(seating);
+            service.setCourses(template.getMapper(CourseMapper.class));
             service.setSessionService(seatingProvider);
             test.accept(new State(f,service,outage,fail,seating,template));
         });
@@ -223,6 +245,43 @@ class CartServiceTest extends FoodWriteGuardFixture {
             }
         });
     }
+    /** 店员代客先付没有预点单也没有会话：堂食只有先付店能建、能改，外带哪种店都行；顾客自己的外带车店员改不了 */
+    @Test void staffPrepaidCartNeedsNeitherCheckNorSessionButDineInOnlyInAPrepayStore() {
+        run(t -> {
+            var policy=mock(StoreOperationPolicyResultVO.class);
+            var operation=mock(StoreOperationService.class);
+            when(operation.getPolicy(any(),any(),any())).thenReturn(policy);
+            when(policy.capabilities()).thenReturn(List.of(StoreTradingOptions.PREPAY_DINE_IN));
+            @SuppressWarnings("unchecked")
+            var provider=(ObjectProvider<StoreOperationService>)mock(ObjectProvider.class);
+            when(provider.getIfAvailable()).thenReturn(operation);
+            t.service.setPolicies(provider);
+            var dineIn=new CreateCartReq(null,null,null,"POS","DINE_IN",null);
+
+            when(policy.payPolicy()).thenReturn("POSTPAY");
+            assertThatThrownBy(() -> t.service.createCart("E","A","staff",dineIn,"postpay"))
+                    .isInstanceOf(BizException.class);
+            // 外带不看门店的堂食付法
+            assertThat(t.service.createCart("E","A","staff",new CreateCartReq(null,null,null,"POS","PICKUP",null),
+                    "postpay-pickup").cart().fulfillment()).isEqualTo("PICKUP");
+
+            when(policy.payPolicy()).thenReturn("PREPAY");
+            var cart=t.service.createCart("E","A","staff",dineIn,"prepay").cart();
+            assertThat(cart.checkNo()).isNull();
+            assertThat(t.service.replaceLine("E","A",cart.cartNo(),"L1","staff",
+                    new ReplaceCartLineReq(line("L1"),0L),"prepay-line").version()).isEqualTo(1L);
+
+            when(policy.capabilities()).thenReturn(List.of());
+            assertThatThrownBy(() -> t.service.createCart("E","A","staff",dineIn,"closed-dine-in"))
+                    .isInstanceOf(BizException.class);
+            assertThat(t.service.createCart("E","A","staff",new CreateCartReq(null,null,null,"POS","PICKUP",null),
+                    "prepay-pickup").cart().fulfillment()).isEqualTo("PICKUP");
+
+            t.f.sql().update("UPDATE fnb_check_cart SET buyer_no='U1' WHERE cart_no=?",cart.cartNo());
+            assertThatThrownBy(() -> t.service.replaceLine("E","A",cart.cartNo(),"L1","staff",
+                    new ReplaceCartLineReq(line("L1"),1L),"buyer-cart")).isInstanceOf(BizException.class);
+        });
+    }
     private static String status(State t,String cart) {
         return t.f.sql().queryForObject("SELECT status FROM fnb_check_cart WHERE cart_no=?",String.class,cart);
     }
@@ -255,6 +314,66 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(status(t,cart)).isEqualTo("CLOSED");
         });
     }
+    /** 送去零售后作废的：版本加一才能再送；端上拿送单时的版本还归档得掉，中间改过就不行 */
+    @Test void refusedPlacementReopensUnderANewVersionThatTheSenderCanStillArchive() {
+        run(t -> {
+            String cart=cart(t);
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThatThrownBy(() -> t.service.archiveCart("E","A",cart,"staff",new CartVersionReq(0L),"early"))
+                    .isInstanceOf(BizException.class);
+            assertThat(t.service.reopenPlacement("E","A",cart,"SYSTEM")).isOne();
+            assertThat(t.service.reopenPlacement("E","A",cart,"SYSTEM")).isZero();
+            t.service.lockForPlacement("E","A",cart,1L,"staff","place-2");
+            t.service.unlockPlacement("E","A",cart,"SYSTEM");
+            assertThatThrownBy(() -> t.service.archiveCart("E","A",cart,"staff",new CartVersionReq(0L),"no-batch"))
+                    .isInstanceOf(BizException.class);
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,cart_no,batch_no,status,cart_version) "
+                    + "VALUES('E','A',?,'B1','FAILED',0)",cart);
+            t.service.archiveCart("E","A",cart,"staff",new CartVersionReq(0L),"after");
+            assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
+    /** 桌上的车锁在上一次送单里：再建车时先补查，收了场就把这辆车交出来 */
+    @Test void creatingACartRechecksThePlacementThatStillHoldsIt() {
+        run(t -> {
+            var req=new CreateCartReq("CHECK",null,null,"POS","DINE_IN",null);
+            var orders=mock(DiningOrderService.class);
+            ((CheckCartServiceImpl) t.service).setOrders(new StaticListableBeanFactory(Map.of("orders",orders))
+                    .getBeanProvider(DiningOrderService.class));
+            String cart=t.service.createCart("E","A","staff",req,"open-1").cart().cartNo();
+            verify(orders,never()).recheckPlacement(anyString(),anyString(),anyString());
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThatThrownBy(() -> t.service.createCart("E","A","other",req,"open-2"))
+                    .isInstanceOf(BizException.class);
+            doAnswer(call -> t.service.reopenPlacement("E","A",cart,"SYSTEM"))
+                    .when(orders).recheckPlacement("E","A","CHECK");
+            assertThat(t.service.createCart("E","A","other",req,"open-3").cart().cartNo()).isEqualTo(cart);
+        });
+    }
+
+    /** 改车先拿到行、下单后到：下单等它提交，随后按版本不符拒绝，不会拿旧内容去送厨 */
+    @Test void editHoldingTheCartRowWinsOverAPlacementOfTheOldVersion() {
+        run(t -> {
+            String cart=cart(t);
+            try (var executor=Executors.newSingleThreadExecutor(); var edit=t.f.source().getConnection()) {
+                edit.setAutoCommit(false);
+                try (var update=edit.prepareStatement("UPDATE fnb_check_cart SET version=version+1 WHERE cart_no=?")) {
+                    update.setString(1,cart);
+                    assertThat(update.executeUpdate()).isOne();
+                }
+                var placement=executor.submit(() -> t.service.lockForPlacement("E","A",cart,0L,"staff","place-1"));
+                assertThatThrownBy(() -> placement.get(300,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                edit.commit();
+                assertThatThrownBy(() -> placement.get(5,TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(BizException.class)
+                        .satisfies(e -> assertThat(((BizException) e.getCause()).errorCode())
+                                .isEqualTo(ErrorCode.CONFLICT));
+            } catch(java.sql.SQLException failure) { throw new IllegalStateException(failure); }
+            assertThat(status(t,cart)).isEqualTo("OPEN");
+            assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart WHERE cart_no=?",Long.class,cart))
+                    .isEqualTo(1L);
+        });
+    }
     @Test void staleSubmissionIsSettledByWhatHappenedToItsBatch() {
         run(t -> {
             String cart=cart(t);
@@ -285,6 +404,24 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(status(t,cart)).isEqualTo("CLOSED");
         });
     }
+    @Test void approvedGuestCanOrderWhileRejectedGuestCannot() {
+        run(t -> {
+            var order=new CreateCustomerCartReq("CHECK","G1","DINE_IN",null);
+            assertThatThrownBy(() -> t.service.customerCreateCart("A",guest("G1"),order,"before"))
+                    .isInstanceOf(BizException.class);
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant");
+            var cart=t.service.customerCreateCart("A",guest("G1"),order,"g1-create").cart();
+            t.service.customerReplaceLine(cart.cartNo(),"L1",guest("G1"),new ReplaceCartLineReq(line("L1"),0L),"g1-add");
+
+            t.seating.rejectSession("E","A","staff",new SessionCommands.Reject("G2",0L),"reject");
+            assertThatThrownBy(() -> t.service.customerCreateCart("A",guest("G2"),
+                    new CreateCustomerCartReq("CHECK","G2","DINE_IN",null),"g2-create"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            assertThatThrownBy(() -> t.service.customerGetCart(cart.cartNo(),guest("G2")))
+                    .isInstanceOf(BizException.class);
+        });
+    }
     @Test void prepaySessionsAtOneTableShareOneTableCart() {
         run(t -> {
             // 先付门店扫码入桌的会话：不挂预点单，能用桌车；G3 坐另一张桌
@@ -298,8 +435,15 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(t.service.customerCreateCart("A",guest("G2"),
                     new CreateCustomerCartReq(null,"G2","DINE_IN",null),"g2-create").cart().cartNo())
                     .isEqualTo(first.cartNo());
+            var events=new ArrayList<FoodCartChanged>();
+            t.service.setCartEvents((event,options) -> { events.add((FoodCartChanged) event); return null; });
             t.service.customerReplaceLine(first.cartNo(),"L1",guest("G2"),
                     new ReplaceCartLineReq(line("L1"),0L),"g2-add");
+            // 没有预点单，事件带桌号，同桌的人才收得到
+            assertThat(events).singleElement().satisfies(e -> {
+                assertThat(e.checkNo()).isNull();
+                assertThat(e.tableNo()).isEqualTo("TABLE");
+            });
             assertThat(t.service.customerGetCart(first.cartNo(),guest("G1")).cart().lines()).hasSize(1);
             // 建车的人走了（会话过期），同桌的人照样能改
             t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
@@ -312,6 +456,100 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     new CreateCustomerCartReq(null,"G3","DINE_IN",null),"g3-create").cart().cartNo())
                     .isNotEqualTo(first.cartNo());
         });
+    }
+    /** 同桌几个人同时第一次点菜：桌号加唯一键只让一辆进去，没抢到的重查一次拿到同一辆。 */
+    @Test void simultaneousFirstCartsAtOneTableEndUpInOneCart() {
+        run(t -> {
+            tableCarts(t);
+            try(var pool=Executors.newFixedThreadPool(2)) {
+                var start=new CountDownLatch(1);
+                var made=List.of("G1","G2").stream().map(who -> pool.submit(() -> {
+                    start.await();
+                    return tableCart(t,who,who+"-first");
+                })).toList();
+                start.countDown();
+                assertThat(made.getFirst().get(15,TimeUnit.SECONDS)).isEqualTo(made.getLast().get(15,TimeUnit.SECONDS));
+            } catch(Exception failure) { throw new AssertionError(failure); }
+            assertThat(t.f.sql().queryForObject("SELECT COUNT(*) FROM fnb_check_cart WHERE table_no='TABLE'",
+                    Integer.class)).isOne();
+        });
+    }
+    /** 上一桌的人都走了（会话都失效），后来扫码的人不能看到他们没下单的菜。 */
+    @Test void newcomersNeverSeeTheCartOfGuestsWhoLeft() {
+        run(t -> {
+            tableCarts(t);
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G3'");
+            String old=tableCart(t,"G1","old");
+            t.service.customerReplaceLine(old,"L1",guest("G1"),new ReplaceCartLineReq(line("L1"),0L),"old-line");
+            // 还有同桌的人在：后来的人是来拼一起点的
+            arrive(t,"G2",NOW.plusSeconds(60));
+            assertThat(tableCart(t,"G2","joins")).isEqualTo(old);
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
+            String fresh=tableCart(t,"G2","fresh");
+            assertThat(fresh).isNotEqualTo(old);
+            assertThat(t.service.customerGetCart(fresh,guest("G2")).cart().lines()).isEmpty();
+            assertThat(cartStatus(t,old)).isEqualTo("CLOSED");
+        });
+    }
+    @Test void guestWhoWasThereAllAlongKeepsTheCart() {
+        run(t -> {
+            tableCarts(t);
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G3'");
+            arrive(t,"G2",NOW.minusSeconds(60));
+            String cart=tableCart(t,"G1","first");
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
+            assertThat(tableCart(t,"G2","second")).isEqualTo(cart);
+        });
+    }
+    /** 先付用餐时长过了还没下单的车算上一桌的；没有门店设定时按 90 分钟。 */
+    @Test void cartIdleBeyondTheDiningWindowIsReplaced() {
+        run(t -> {
+            tableCarts(t);
+            String old=tableCart(t,"G1","old");
+            t.f.sql().update("UPDATE fnb_check_cart SET updated_at=?",
+                    RowTimes.local(NOW).minusMinutes(89));
+            assertThat(tableCart(t,"G2","still")).isEqualTo(old);
+            t.f.sql().update("UPDATE fnb_check_cart SET updated_at=?",
+                    RowTimes.local(NOW).minusMinutes(90));
+            assertThat(tableCart(t,"G2","after")).isNotEqualTo(old);
+            assertThat(cartStatus(t,old)).isEqualTo("CLOSED");
+        });
+    }
+    /** 清台、放台时关车：开着的关掉；正在下单的不动；下完还没付的也关，客人仍可在订单里付。 */
+    @Test void clearingTheTableClosesItsCartUnlessAnOrderIsBeingPlaced() {
+        run(t -> {
+            tableCarts(t);
+            String open=tableCart(t,"G1","open");
+            assertThat(t.service.closeTableCarts("E","A","OTHER","staff")).isZero();
+            assertThat(t.service.closeTableCarts("E","A","TABLE","staff")).isOne();
+            assertThat(t.service.closeTableCarts("E","A","TABLE","staff")).isZero();
+            assertThat(cartStatus(t,open)).isEqualTo("CLOSED");
+            String next=tableCart(t,"G1","next");
+            assertThat(next).isNotEqualTo(open);
+            t.service.lockForPlacement("E","A",next,0L,"G1","lock");
+            assertThat(t.service.closeTableCarts("E","A","TABLE","staff")).isZero();
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,cart_no,batch_no,status,pay_mode,fulfillment)"
+                    + " VALUES('E','A',?,'B1','PLACING','PREPAY','DINE_IN')",next);
+            assertThat(t.service.closeTableCarts("E","A","TABLE","staff")).isZero();
+            t.f.sql().update("UPDATE fnb_order_batch SET status='BOUND'");
+            assertThat(t.service.closeTableCarts("E","A","TABLE","staff")).isOne();
+            assertThat(tableCart(t,"G1","third")).isNotEqualTo(next);
+        });
+    }
+    private static void tableCarts(State t) {
+        t.f.sql().update("UPDATE fnb_guest_session SET scope='[\"TABLE_MENU\",\"TABLE_CART\"]'");
+    }
+    private String tableCart(State t,String who,String key) {
+        return t.service.customerCreateCart("A",guest(who),new CreateCustomerCartReq(null,who,"DINE_IN",null),key)
+                .cart().cartNo();
+    }
+    /** 会话的创建时间由公共填充按本机时区写。 */
+    private static void arrive(State t,String who,Instant at) {
+        t.f.sql().update("UPDATE fnb_guest_session SET created_at=? WHERE session_no=?",
+                LocalDateTime.ofInstant(at,ZoneId.systemDefault()),who);
+    }
+    private static String cartStatus(State t,String cart) {
+        return t.f.sql().queryForObject("SELECT status FROM fnb_check_cart WHERE cart_no=?",String.class,cart);
     }
     @Test void sessionWithoutTableCartScopeKeepsItsOwnCart() {
         run(t -> {
@@ -363,10 +601,10 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     "SELECT session_no FROM fnb_guest_session WHERE buyer_no='BUYER'",String.class));
             // 建会话记在入桌名下
             assertThat(t.f.sql().queryForObject(
-                    "SELECT COUNT(*) FROM fnb_action_log WHERE action='START_BUYER_SESSION'",Integer.class)).isOne();
+                    "SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='START_BUYER_SESSION'",Integer.class)).isOne();
         });
     }
-    private static void create(JdbcTemplate sql,Class<?> type) {
+    static void create(JdbcTemplate sql,Class<?> type) {
         var info=TableInfoHelper.getTableInfo(type);
         if("true".equals(System.getenv("FOOD_TEST_DISPOSABLE"))
                 && Set.of("fnb_check_cart","fnb_check_cart_item").contains(info.getTableName())) {
@@ -462,8 +700,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.f.sql().execute("DROP TABLE fnb_order_batch");
             for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class))
                 create(t.f.sql(), type);
-            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,version,deleted) "
-                    + "VALUES('E','A','CHECK','B1','ACCEPTED',0,0)");
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,fulfillment,"
+                    + "version,deleted) VALUES('E','A','CHECK','B1','ACCEPTED','DINE_IN',0,0)");
             for (String no : List.of("L1", "L2"))
                 t.f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,qty,version,deleted) "
                         + "VALUES('E','B1',?,1,0,0)", no);
@@ -487,6 +725,18 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     .satisfies(b -> assertThat(b.batchNo() + b.status() + b.lineCount()).isEqualTo("B1ACCEPTED2"));
             assertThat(seated.settlement().settlementNo()).isEqualTo("S1");
             assertThat(views.customerAccess(guest("G1")).checkNo()).isEqualTo("CHECK");
+            // 整桌帐单：按会话自己的预点单去算；没入桌、凭证不对的一律未找到，不去算
+            var checkout = mock(DiningPostpayCheckout.class);
+            views.withBill(() -> checkout, () -> null);
+            views.customerBill(guest("G1"));
+            verify(checkout).bill(eq("E"), eq("A"), eq("CHECK"), any());
+            assertThatThrownBy(() -> views.customerBill(guest("G3"))).isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> views.customerBill(new CartAccess("G1", "wrong", null)))
+                    .isInstanceOf(BizException.class);
+            t.f.sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='CHECK'");
+            assertThatThrownBy(() -> views.customerBill(guest("G1"))).isInstanceOf(BizException.class);
+            t.f.sql().update("UPDATE fnb_check SET status='OPEN' WHERE check_no='CHECK'");
+            verifyNoMoreInteractions(checkout);
             // 还没入桌的会话：看不到桌上的共用车，也没有批次与结帐单；同桌没挂单的只有它自己
             var waiting = views.customerView(guest("G3"));
             assertThat(waiting.checkNo()).isNull();
@@ -495,12 +745,81 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(waiting.sessionCount()).isEqualTo(1);
             assertThat(views.checkOfBatch("E", "B1")).isEqualTo("CHECK");
             assertThat(views.checkOfBatch("E", "NONE")).isNull();
+            assertThat(views.fulfillmentOfBatch("E", "B1")).isEqualTo("DINE_IN");
+            assertThat(views.fulfillmentOfBatch("E", "NONE")).isNull();
             // 凭证不对、会话撤了都认不出
             assertThatThrownBy(() -> views.customerAccess(new CartAccess("G1", "wrong", null)))
                     .isInstanceOf(BizException.class);
             t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
             assertThatThrownBy(() -> views.customerAccess(guest("G1"))).isInstanceOf(BizException.class);
             assertThat(views.customerView(guest("G2")).sessionCount()).isEqualTo(1);
+            // 店员送单建的代客方不算同桌的人
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=NULL,scope='[\"STAFF_PARTY\"]' WHERE session_no='G1'");
+            assertThat(views.customerView(guest("G2")).sessionCount()).isEqualTo(1);
+        });
+    }
+    /** 先付桌没有预点单：桌面视图列同桌共用的车、还在用餐的批次与金额；别桌的、过了用餐时长的、取消的不列。 */
+    @Test void prepayTableViewListsTheSharedCartAndTheOrderedBatches() {
+        run(t -> {
+            var template = t.template();
+            for (var type : List.of(OrderBatchMapper.class, OrderLineMapper.class, SettlementMapper.class))
+                if (!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
+            t.f.sql().execute("DROP TABLE fnb_order_batch");
+            for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class))
+                create(t.f.sql(), type);
+            tableCarts(t);
+            t.f.sql().update("UPDATE fnb_guest_session SET table_no='OTHER' WHERE session_no='G3'");
+            String cart = tableCart(t, "G1", "g1");
+            String insert = "INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,"
+                    + "table_no,frozen_request,accepted_at,version,deleted) "
+                    + "VALUES('E','A',?,?,'PREPAY','DINE_IN',?,?,?,0,0)";
+            String frozen = "{\"tableNo\":\"%s\",\"quote\":{\"currency\":\"HKD\","
+                    + "\"totals\":{\"receivableMinor\":%d}}}";
+            var now = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
+            t.f.sql().update(insert, "PAID", "ACCEPTED", "TABLE", frozen.formatted("TABLE", 8800), now.minusMinutes(5));
+            t.f.sql().update(insert, "UNPAID", "BOUND", "TABLE", frozen.formatted("TABLE", 1200), null);
+            t.f.sql().update(insert, "LONG_AGO", "ACCEPTED", "TABLE", frozen.formatted("TABLE", 1), now.minusHours(5));
+            t.f.sql().update(insert, "GONE", "CANCELLED", "TABLE", frozen.formatted("TABLE", 1), null);
+            t.f.sql().update(insert, "NEXT_TABLE", "BOUND", "OTHER", frozen.formatted("OTHER", 1), null);
+            t.f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,qty,version,deleted) "
+                    + "VALUES('E','PAID','L1',1,0,0)");
+            var views = new FoodTableViewServiceImpl(t.service, template.getMapper(CheckMapper.class),
+                    template.getMapper(TableMapper.class), template.getMapper(GuestSessionMapper.class),
+                    template.getMapper(CheckCartMapper.class), template.getMapper(OrderBatchMapper.class),
+                    template.getMapper(OrderLineMapper.class), template.getMapper(SettlementMapper.class),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            // 同桌的 G2 没建过车，也看得到 G1 建的那辆
+            var view = views.customerView(guest("G2"));
+            assertThat(view.checkNo()).isNull();
+            assertThat(view.carts()).extracting(c -> c.cartNo()).containsExactly(cart);
+            assertThat(view.batches()).extracting(b -> b.batchNo(), b -> b.status(), b -> b.lineCount(),
+                            b -> b.amountMinor(), b -> b.currency())
+                    .containsExactly(tuple("PAID", "ACCEPTED", 1, 8800L, "HKD"),
+                            tuple("UNPAID", "BOUND", 0, 1200L, "HKD"));
+            assertThat(views.customerView(guest("G3")).carts()).isEmpty();
+            // 只能看菜单的会话（先吃后付还没入单）看不到
+            t.f.sql().update("UPDATE fnb_guest_session SET scope='[\"TABLE_MENU\"]' WHERE session_no='G2'");
+            var menuOnly = views.customerView(guest("G2"));
+            assertThat(menuOnly.carts()).isEmpty();
+            assertThat(menuOnly.batches()).isEmpty();
+        });
+    }
+    /** 移单、移菜把两张预点单开着的车作废（要在新车上重新报价）：作废的车不占位，两桌都要能再开车加菜。 */
+    @Test void cartArchivedByACheckMoveDoesNotBlockTheNextCart() {
+        run(t -> {
+            var staff=new CreateCartReq("CHECK",null,null,"POS","DINE_IN",null);
+            String first=cart(t);
+            t.f.sql().update("UPDATE fnb_check_cart SET status='ARCHIVED',version=version+1 WHERE check_no='CHECK'"
+                    + " AND status='OPEN'");
+            var second=t.service.createCart("E","A","staff",staff,"after-move").cart();
+            assertThat(second.cartNo()).isNotEqualTo(first);
+            assertThat(second.status()).isEqualTo("OPEN");
+            // 新车照旧一桌一辆；再移一次也不受前面作废的车影响
+            assertThat(t.service.createCart("E","A","other",staff,"same-cart").cart().cartNo()).isEqualTo(second.cartNo());
+            t.f.sql().update("UPDATE fnb_check_cart SET status='ARCHIVED',version=version+1 WHERE check_no='CHECK'"
+                    + " AND status='OPEN'");
+            assertThat(t.service.createCart("E","A","staff",staff,"after-second-move").cart().cartNo())
+                    .isNotIn(first,second.cartNo());
         });
     }
     @Test void closingTheCartsOfACheckOnlyTouchesOpenOnesAndRepeatIsHarmless() {
@@ -514,6 +833,25 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(t.f.sql().queryForList("SELECT status FROM fnb_check_cart",String.class)).containsExactly("CLOSED");
             assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart",Long.class)).isEqualTo(1L);
         });
+    }
+    /** 分道上菜：道次要是这张预点单上还没关的，只有店员能排 */
+    @Test void aLineMayOnlyJoinAnOpenCourseOfItsOwnCheckAndOnlyByStaff() {
+        run(t -> {
+            String cart=cart(t);
+            t.f.sql().update("INSERT INTO fnb_course(entity_no,course_no,check_no,name,sequence_no,status,version,deleted)"
+                    +" VALUES('E','MAIN','CHECK','主菜',2,'HELD',0,0),('E','DONE','CHECK','前菜',1,'CLOSED',0,0),"
+                    +"('E','OTHER','CHECK-2','主菜',2,'HELD',0,0)");
+            assertThat(t.service.replaceLine("E","A",cart,"L1","staff",
+                    new ReplaceCartLineReq(inCourse("MAIN"),0L),"main").version()).isEqualTo(1L);
+            assertThat(t.service.getCart("E","A",cart).cart().lines()).extracting(OrderLineInput::courseNo)
+                    .containsExactly("MAIN");
+            for (String wrong : List.of("DONE","OTHER","NONE"))
+                assertThatThrownBy(() -> t.service.replaceLine("E","A",cart,"L1","staff",
+                        new ReplaceCartLineReq(inCourse(wrong),1L),"to-"+wrong)).isInstanceOf(BizException.class);
+        });
+    }
+    private static OrderLineInput inCourse(String course) {
+        return new OrderLineInput("L1","MENU","ITEM","REV","GOODS","SKU",BigDecimal.ONE,null,course,List.of(),List.of());
     }
     @Test void createsOneSharedCartAndKeepsSameSkuDifferentSourceLines() {
         run(t -> {
@@ -536,6 +874,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(events).extracting(FoodCartChanged::cartNo,FoodCartChanged::action,FoodCartChanged::version)
                     .containsExactly(tuple(cart,"LINE_CHANGED",1L),
                             tuple(cart,"LINE_CHANGED",2L));
+            assertThat(events).extracting(FoodCartChanged::tableNo).containsOnlyNulls();
         });
     }
     @Test void rejectsForeignStaleAndSubmittingWritesWithoutChangingDraft() {
@@ -599,7 +938,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
     @Test void failedAuditRollsBackCartVersionRowsAndReceipt() {
         run(t -> {
             String cart=cart(t);
-            var tables=List.of("fnb_check_cart_item","fnb_action_log","sys_idempotent");
+            var tables=List.of("fnb_check_cart_item","fnb_operation_receipt","sys_idempotent");
             var before=tables.stream().map(x -> t.f.sql().queryForObject("SELECT COUNT(*) FROM "+x,
                     Long.class)).toList();
             t.fail.set(true);

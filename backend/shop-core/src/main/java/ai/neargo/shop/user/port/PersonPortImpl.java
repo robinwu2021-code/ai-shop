@@ -5,6 +5,7 @@ import ai.neargo.shop.user.entity.UsrPerson;
 import ai.neargo.shop.user.service.PersonService;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -40,8 +41,18 @@ public class PersonPortImpl implements PersonPort {
     }
 
     @Override
+    public java.util.List<PersonView> findByUsers(Collection<String> userNos) {
+        return personService.findByUsers(userNos).stream().map(this::view).toList();
+    }
+
+    @Override
     public Optional<PersonView> find(String personNo) {
         return personService.find(personNo).map(this::view);
+    }
+
+    @Override
+    public int countLinked(Collection<String> userNos) {
+        return personService.countLinked(userNos);
     }
 
     @Override

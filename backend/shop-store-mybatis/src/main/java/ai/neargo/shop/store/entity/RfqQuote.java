@@ -2,6 +2,7 @@ package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -25,7 +26,7 @@ public class RfqQuote extends BaseEntity {
     private String entityNo;
 
     /** 报价单价（分） */
-    private Long unitPriceMinor;
+    private Long unitPriceAmount;
 
     /** 起订量 */
     private Integer minQty;
@@ -33,8 +34,8 @@ public class RfqQuote extends BaseEntity {
     /** 报价说明 */
     private String note;
 
-    /** 报价有效期截止（毫秒时间戳） */
-    private Long validUntil;
+    /** 报价有效期截止（UTC） */
+    private LocalDateTime validUntil;
 
     /** 已修改报价的次数 */
     private Integer revisionCount;

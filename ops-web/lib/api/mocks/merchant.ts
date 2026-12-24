@@ -48,7 +48,7 @@ const SUBMITTED_TO_CHANNEL: Record<string, number> = {
 };
 
 function onboardingRowOf(m: Merchant): OnboardingRow {
-  const ready = m.settleAccountReady;
+  const ready = m.settleAccountReady === true;
   // 提交时间 = 发给过通道的凭据。已开通的必然提交过；没开通的看它在不在上面那份里
   const appliedAt = ready ? Date.parse(m.createdAt) : (SUBMITTED_TO_CHANNEL[m.merchantNo] ?? null);
   return {

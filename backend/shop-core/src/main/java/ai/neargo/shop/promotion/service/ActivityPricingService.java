@@ -1,10 +1,6 @@
 package ai.neargo.shop.promotion.service;
 
 import ai.neargo.shop.spi.marketing.CampaignPort;
-
-import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
-import java.util.Set;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,33 +15,7 @@ import java.util.Map;
  * 活动是按商家查出来的，新旧两套表里可能各有一个满减，各减一次就是**减两次**。
  * 所以路由那边按<b>同类取最优</b>合并（既有口径），而不是相加。
  */
-public interface ActivityPricingService {
-    Set<String> itemOffers(String tenant, List<String> activityNos);
-    Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
-            String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
-
-    /**
-     * Reject unsupported scoped offers without evaluating cashier or fabricated guest audiences.
-     */
-    void rejectUnsupportedCounterChoices(
-            List<CampaignPort.MerchantAmount> groups, Map<String, String> choices);
-
-    void rejectUnsupportedCounterPriceEffects(Collection<String> goodsNos);
-
-    /** A combined-owner evaluation supplies one captured wall clock after acquiring its durable fence. */
-    void rejectUnsupportedCounterChoices(List<CampaignPort.MerchantAmount> groups,
-            Map<String, String> choices, long ownerNowMillis);
-
-    /** Mandatory purchased-goods effects remain forbidden for AUTO, NONE and explicit selections. */
-    void rejectUnsupportedCounterPriceEffects(List<CampaignPort.MerchantAmount> groups, long ownerNowMillis);
-
-    /** The same minimum-price algorithm checks only winning ordinary checkout price sources. */
-    Map<String, Long> ordinaryFlashPrices(
-            String buyerNo, Collection<String> goodsNos, Map<String, Long> competingPrices);
-
-    /** Validate selected local activity rules and hold their roots when called by checkout. */
-    void requireOrdinarySelection(String buyerNo, CampaignPort.Discount selected);
-
+public interface ActivityPricingService extends OrderActivityService {
     /**
      * 按商家算自动优惠。
      *
@@ -57,28 +27,21 @@ public interface ActivityPricingService {
     /** 商品页的活动标签（批 3）：这家店全主体、减钱类的进行中活动 */
     List<ai.neargo.shop.spi.marketing.CampaignPort.ActivityTag> activityTags(String merchantNo);
 
-    /** 这个活动号是不是新模型的（路由把老模型的活动交给新模型记配额之前要先筛掉） */
-    boolean ownsActivity(String activityNo);
-
     /** 每家店命中的全部活动（候选）。见实现上的注释 */
     List<ai.neargo.shop.spi.marketing.CampaignPort.AppliedActivity> candidates(
             String userNo, List<ai.neargo.shop.spi.marketing.CampaignPort.MerchantAmount> groups);
 
-    /** 关单：把这一单占掉的配额与预算退回去（执行计划 B6）。幂等 */
-    void release(String orderNo);
-
     /**
      * 这一单当时用上了哪些优惠（订单详情要显示依据）。
-     * **读 `pmt_apply` 那几行，不按现在的规则重算** —— 规则可能早就改了。
+     * **读使用记录（`ent_usage`）那几行，不按现在的规则重算** —— 规则可能早就改了。
      */
     java.util.List<CampaignPort.AppliedDiscount> appliedOf(String orderNo);
 
     /** 限时特价：这些商品此刻的活动价。只含命中的 */
     Map<String, Long> flashPrices(String userNo, Collection<String> goodsNos);
 
-    /** Selected local price sources with the same ordinary-checkout trigger checks as the price engine. */
-    Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos,
-            Map<String, Long> competingPrices, boolean ordinary);
+    /** 限时特价连同扣哪个活动的量。只含命中的 */
+    Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos);
 
     /** 买赠：这些商品此刻的「买 N 送 M」。只含命中的 */
     Map<String, CampaignPort.GiftRule> giftRules(String userNo, Collection<String> goodsNos);
@@ -100,7 +63,7 @@ public interface ActivityPricingService {
      * {@code hasQuotaLeft} 也就永远为真 —— 「限量 100 份」等于不限。
      *
      * <p>与 {@link #commit} 同一口径：<b>带条件的累加</b>（{@code quota_used + qty <= quota}），抢不到不抛、
-     * 照样记一行标 {@code QUOTA_OVERRUN}；扣中的每一份记一行 {@code pmt_apply}（金额 0 —— 优惠在价里，
+     * 照样记一行标 {@code QUOTA_OVERRUN}；扣中的记一行 {@code ent_usage}（份数照实记、金额 0 —— 优惠在价里，
      * 不进订单优惠额），取消订单时 {@link #release} 按行退。同一单同一活动重复调用不重复扣。
      *
      * @param qty 份数。份 = 单（「份数」的界面口径），调用方一单一个活动传 1

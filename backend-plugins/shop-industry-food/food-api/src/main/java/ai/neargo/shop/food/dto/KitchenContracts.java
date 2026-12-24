@@ -74,11 +74,24 @@ public final class KitchenContracts {
     }
     public record CourseFireReq(@JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version,
             @NotNull @Size(max=100) List<@NotBlank String> seatNos) { }
+    /** 固定路径的道次接口（TDD-餐饮分道上菜）；门店取登录的当前门店。 */
+    public record CreateCourseReq(@NotBlank @Size(max=32) String checkNo, @NotBlank @Size(max=64) String name,
+            @NotNull Integer sequenceNo) { }
+    public record ListCoursesReq(@NotBlank @Size(max=32) String checkNo) { }
+    /** {@code action}：HOLD 等叫、FIRE 叫起、CLOSE 关掉（要菜都上完）；{@code seatNos} 只叫起几个座位，关掉时不能带。 */
+    public record UpdateCourseReq(@NotBlank @Size(max=32) String courseNo,
+            @JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version,
+            @NotBlank String action,@Size(max=255) String reason,@Size(max=100) List<@NotBlank String> seatNos) { }
     public record CourseVO(String courseNo, String checkNo, String name, int sequenceNo, String status,long version) { }
+    /**
+     * @param title 菜名；{@code specText} 规格，{@code optionText} 顾客选的口味与加料，{@code tableLabel} 桌号。
+     *     这四项只有厨显的队列会带，查不到或不在桌上就是空
+     */
     public record TaskVO(String taskNo, String ticketNo, String batchNo, String foodLineNo, String componentNo,
             String stationNo, String taskRole, long routeVersion, BigDecimal qty, BigDecimal makingQty,
             BigDecimal readyQty, BigDecimal servedQty, BigDecimal voidQty, String status,
-            String seatNo, String courseNo, long version, String ticketKind, String originalTicketNo) { }
+            String seatNo, String courseNo, long version, String ticketKind, String originalTicketNo,
+            String title, String specText, String optionText, String tableLabel) { }
     public record EventVO(String eventNo, String taskNo, String action, BigDecimal qty, String reason,
             String inventoryDocNo) { }
     public record TicketVO(String ticketNo, String batchNo, String kind, String originalTicketNo,

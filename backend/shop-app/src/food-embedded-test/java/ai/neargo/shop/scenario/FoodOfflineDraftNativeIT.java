@@ -26,6 +26,9 @@ import ai.neargo.shop.food.service.OfflineDraftService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.ObjectMapper;
@@ -45,17 +48,22 @@ import java.util.UUID;
  * capture/replay, never evidence of a device database, offline sale, physical kitchen execution or
  * payment.
  */
+@Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true", "shop.food.offline-drafts.enabled=true",
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW", "shop.food.offline-drafts.enabled=true",
             "shop.food.menu-publication-enabled=true", "shop.food.recipe-publication-enabled=true",
             "shop.food.station-publication-enabled=true",
                     "shop.inventory.stock-authority=INVENTORY",
             "shop.services.internal-token=food-native-only",
-                    "shop.outbox.sources.platform.mode=UNIFIED",
-            "shop.outbox.sources.inventory.mode=UNIFIED"
+                    "shop.outbox.sources.platform.mode=UNIFIED"
         })
 class FoodOfflineDraftNativeIT extends FoodEmbeddedStartupIT {
+    @DynamicPropertySource
+    static void inventoryService(DynamicPropertyRegistry registry) {
+        FoodInventoryService.bind(registry);
+    }
+
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
     @Autowired DiningIdentityService identities;
@@ -153,13 +161,13 @@ class FoodOfflineDraftNativeIT extends FoodEmbeddedStartupIT {
                 lease(device, signer, pair, offline.state(ENTITY, STORE, device, access).fence());
         String item =
                 sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c"
-                                + " ON c.category_no=i.category_no WHERE c.menu_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c"
+                                + " ON c.category_no=i.category_no WHERE c.catalog_no=?",
                         String.class,
                         menu.number());
         String goods =
                 sql.queryForObject(
-                        "SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='CN'",
+                        "SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
                         String.class,
                         menu.skuNo());
         var line =
@@ -235,7 +243,7 @@ class FoodOfflineDraftNativeIT extends FoodEmbeddedStartupIT {
         // remain durable.
         String otherGoods =
                 sql.queryForObject(
-                        "SELECT goods_no FROM prd_sku WHERE sku_no='SK0003' AND market='CN'",
+                        "SELECT goods_no FROM prd_sku WHERE sku_no='SK0003' AND market='TW'",
                         String.class);
         var invalid =
                 new OrderLineInput(

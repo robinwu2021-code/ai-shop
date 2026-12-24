@@ -1,5 +1,11 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
+import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
+import ai.neargo.shop.food.service.support.ReturnRefundRecords;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.food.service.support.KitchenTaskLabels;
+import org.springframework.core.env.Environment;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.service.QueueService;
@@ -18,6 +24,14 @@ import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
+import ai.neargo.shop.food.service.support.BusinessDayFacts;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
+import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -48,42 +62,68 @@ public class FoodOperationsConfiguration {
         return new KitchenTaskServiceImpl(batches,lines,components,revisions,tickets,tasks,events,courses,checks,
                 returnItems,idem,json,manager,publisher,bindings,allocations);
     }
+    @Bean
+    KitchenTaskLabels kitchenTaskLabels(FoodMappers.TableOccupancyMapper occupancies, FoodMappers.TableMapper tables,
+            ObjectProvider<GoodsCatalogQueryPort> goods) {
+        return new KitchenTaskLabels(occupancies, tables, goods::getIfAvailable);
+    }
+    /** 日结 5 张表在行业库：写它们是行业库内的本地事务；收了多少、有哪些没处理在事务外读。 */
     @Bean @ConditionalOnMissingBean(BusinessCloseService.class)
     BusinessCloseService businessCloseService(FoodMappers.BusinessDayMapper days,FoodMappers.CloseRunMapper runs,
             FoodMappers.CloseBalanceMapper balances,FoodMappers.CloseExceptionMapper exceptions,
             FoodMappers.CloseAdjustmentMapper adjustments,FoodMappers.StorePolicyMapper policies,
-            FoodMappers.OrderBatchMapper batches,FoodMappers.OrderLineMapper lines,FoodMappers.SettlementMapper settlements,
-            FoodMappers.SettlementItemMapper settlementItems,FoodMappers.CoreOrderBindingMapper bindings,
-            FoodMappers.ReturnMapper returns,FoodMappers.KitchenTicketMapper tickets,FoodMappers.KitchenTaskMapper tasks,
-            FoodMappers.KitchenEventMapper events,ObjectProvider<StoreCardQueryPort> stores,RequestIdempotencyPort idem,ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,batches,lines,
-                settlements,settlementItems,bindings,returns,tickets,tasks,events,numbers -> stores.getObject().cards(numbers),idem,json,manager);
+            FoodMappers.OrderBatchMapper batches,FoodMappers.OrderLineMapper lines,
+            FoodMappers.OrderComponentMapper components,FoodMappers.CoreOrderBindingMapper bindings,
+            FoodMappers.CheckMapper checks,FoodMappers.OperationReceiptMapper receipts,
+            FoodMappers.TableOccupancyMapper occupancies,FoodMappers.TableMapper tables,
+            FoodMappers.OrderExceptionMapper orderExceptions,FoodMappers.KitchenTicketMapper tickets,
+            FoodMappers.KitchenTaskMapper tasks,FoodMappers.KitchenEventMapper events,
+            FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper returnItems,
+            FoodMappers.SettlementMapper settlements,FoodMappers.SettlementItemMapper settlementItems,
+            ObjectProvider<FoodBusinessOperationsMapper> operations,
+            ObjectProvider<FoodIndustryOperationsMapper> industryOperations,
+            ObjectProvider<DiningPostpayCheckout> postpay,ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            ObjectProvider<IndustryOrderPort> coreOrders,ObjectProvider<StoreCardQueryPort> stores,
+            RequestIdempotencyPort idem,ObjectMapper json,FoodReturnAmendmentMapper amendments,
+            FoodMappers.LineGiftMapper gifts,ai.neargo.shop.food.service.support.LinePortions portions,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,Environment environment) {
+        if (!FoodFeatures.of(environment).businessClose()) return FoodFeatures.disabled(BusinessCloseService.class);
+        var facts=new BusinessDayFacts(days,runs,exceptions,batches,lines,bindings,checks,receipts,occupancies,tables,
+                orderExceptions,tickets,tasks,events,returns,settlements,settlementItems,operations.getObject(),
+                industryOperations.getObject(),
+                new UnbilledBatchReceivable(lines,components,returns,returnItems,json),
+                new IndustryBatchCollectionPortImpl(batches,lines,checks,receipts,settlements,settlementItems,json),
+                postpay.getObject(),storeOrders::getIfUnique,coreOrders::getIfUnique,json)
+                .withRefunds(new ReturnRefundRecords(amendments,json)).withGifts(gifts,portions);
+        return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,facts,operations.getObject(),
+                numbers -> stores.getObject().cards(numbers),
+                ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),json,manager);
     }
     @Bean @ConditionalOnMissingBean(ProductionConsumptionService.class)
-    ProductionConsumptionService productionConsumptionService(FoodMappers.ProductionConsumptionMapper heads,
-            FoodMappers.ProductionConsumptionLineMapper lines,FoodMappers.OrderBatchMapper batches,
+    ProductionConsumptionService productionConsumptionService(FoodMappers.OperationReceiptMapper receipts,
+            FoodMappers.OrderBatchMapper batches,
             FoodMappers.OrderLineMapper orderLines,FoodMappers.KitchenTicketMapper tickets,
             FoodMappers.KitchenTaskMapper tasks,FoodMappers.KitchenEventMapper events,
             FoodMappers.ConfigRevisionMapper revisions,ObjectProvider<StoreCardQueryPort> stores,ObjectProvider<InventoryProductionPort> inventory,
-            ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new ProductionConsumptionServiceImpl(heads,lines,batches,orderLines,tickets,tasks,events,
+            ObjectMapper json,@Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new ProductionConsumptionServiceImpl(receipts,batches,orderLines,tickets,tasks,events,
                 revisions,numbers -> stores.getObject().cards(numbers),
                 new ai.neargo.shop.food.port.FoodProductionInventoryRouter(inventory::getIfUnique),json,manager);
     }
     @Bean @ConditionalOnMissingBean(KitchenReturnService.class)
     KitchenReturnService kitchenReturnService(FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper items,
             FoodMappers.OrderBatchMapper batches,FoodMappers.OrderLineMapper lines,
-            FoodMappers.CoreLineAllocationMapper allocations,FoodMappers.ActionLogMapper actions,
-            KitchenTaskService kitchen,ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager,
+            FoodMappers.CoreLineAllocationMapper allocations,FoodMappers.ReturnActionMapper actions,
+            KitchenTaskService kitchen,ObjectMapper json,@Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             FoodMappers.KitchenTicketMapper tickets,FoodMappers.OrderComponentMapper components) {
         return new KitchenReturnServiceImpl(returns,items,batches,lines,allocations,actions,kitchen,json,manager,
-                tickets,components);
+                tickets,components,orderManager);
     }
 
     @Bean @ConditionalOnMissingBean(QueueService.class)
     QueueService queueService(FoodMappers.QueueTicketMapper tickets,FoodMappers.StorePolicyMapper policies,
-            FoodMappers.ActionLogMapper actions,StoreOperationService operations,CheckService checks,
+            FoodMappers.OperationReceiptMapper actions,StoreOperationService operations,CheckService checks,
             ObjectProvider<StoreCardQueryPort> stores,RequestIdempotencyPort idem,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
@@ -93,7 +133,8 @@ public class FoodOperationsConfiguration {
     DiningPickupVerificationService diningPickupVerificationService(FoodMappers.OrderBatchMapper batches,
             FoodMappers.CoreOrderBindingMapper bindings,KitchenTaskService kitchen,
             ObjectProvider<IndustryFulfillmentPort> fulfillment,FoodMappers.OrderLineMapper lines,
-            FoodMappers.OrderComponentMapper components) {
-        return new DiningPickupVerificationServiceImpl(batches,bindings,kitchen,fulfillment::getIfUnique,lines,components);
+            FoodMappers.OrderComponentMapper components,ObjectProvider<UnpaidPickupServiceImpl> unpaid) {
+        return new DiningPickupVerificationServiceImpl(batches,bindings,kitchen,fulfillment::getIfUnique,lines,components)
+                .withUnpaid(unpaid.getIfAvailable());
     }
 }

@@ -128,7 +128,7 @@ public class BizAfterSaleController {
     public AfterSaleVO confirmReturn(@PathVariable String afterSaleNo,
                                       @RequestBody(required = false) ReceiveReq request) {
         String merchantNo = merchantFor(afterSaleNo);
-        if (request != null && request.lines() != null) {
+        if (request != null && request.lines() != null && !request.lines().isEmpty()) {
             return afterSaleService.confirmReturn(merchantNo, afterSaleNo,
                     request.receiptNo(), request.lines().stream().map(line ->
                             new AfterSaleService.ReturnReceiveLine(line.itemId(), line.receivedQty(), line.quality())).toList());

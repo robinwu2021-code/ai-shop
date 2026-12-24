@@ -12,6 +12,11 @@ import lombok.Setter;
 @TableName("ord_after_sale_item")
 public class OrdAfterSaleItem extends BaseEntity {
 
+    /** 退回来能再卖，加回库存 */
+    public static final String RESTOCK = "RESTOCK";
+    /** 退回来不能再卖，不加回库存 */
+    public static final String LOSS = "LOSS";
+
     private String afterSaleNo;
     @JsonProperty("subOrderNo") // D1b：字段已改名，JSON 名保留到所有端切换
     private String storeOrderNo;
@@ -22,4 +27,6 @@ public class OrdAfterSaleItem extends BaseEntity {
     private Long refundMinor;
     /** 此次结案实际退件对应的原券优惠。 */
     private Long couponReturnMinor;
+    /** 收到退货时定的去向：{@link #RESTOCK} 或 {@link #LOSS}；空 = 没有逐件定过 */
+    private String disposition;
 }

@@ -2,6 +2,7 @@ package ai.neargo.shop.common.pricing;
 
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Application;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Correction;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Definition;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Entry;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Plan;
@@ -24,6 +25,17 @@ public final class PricingFeeEngine {
             Rule rule,
             ScopeBasis previous,
             List<Application> applications) {
+        return calculate(prices, source, rule, previous, applications, 1);
+    }
+
+    /** 费用本身与摊到各行的都落在 {@code step} 上（TDD-试算与报价统一 §6.3） */
+    public Resolved calculate(
+            PricingFacts prices,
+            Source source,
+            Rule rule,
+            ScopeBasis previous,
+            List<Application> applications,
+            long step) {
         if (source == null
                 || rule == null
                 || previous == null
@@ -62,28 +74,14 @@ public final class PricingFeeEngine {
             if (source.waiverEvidence().isBlank() || source.waiverEvidence().length() > 255) bad();
             target = 0;
         } else
-            target =
-                    switch (d.method()) {
-                        case FIXED -> d.unitAmountMinor();
-                        case PER_QUANTITY ->
-                                BigDecimal.valueOf(d.unitAmountMinor())
-                                        .multiply(source.quantity())
-                                        .setScale(0, RoundingMode.HALF_UP)
-                                        .longValueExact();
-                        case PERCENT ->
-                                BigDecimal.valueOf(basis)
-                                        .multiply(BigDecimal.valueOf(d.rateBp()))
-                                        .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_UP)
-                                        .longValueExact();
-                        case MINIMUM -> Math.max(0, Math.subtractExact(d.unitAmountMinor(), basis));
-                    };
+            target = target(d, source.quantity(), basis, step);
         new MoneyMinor(prices.currency(), target).requireNonNegative().requireJsonSafe();
         long additional = Math.max(0, Math.subtractExact(target, previous.feeMinor()));
         var entries = new ArrayList<Entry>();
         {
             var weights = units.stream().map(u -> u.baseAmount().minor()).toList();
             if (current == 0) weights = units.stream().map(u -> 1L).toList();
-            var shares = PricingFeeAllocation.allocate(additional, weights);
+            var shares = PricingFeeAllocation.allocate(additional, weights, step);
             for (int i = 0; i < units.size(); i++)
                 entries.add(
                         new Entry(
@@ -122,7 +120,22 @@ public final class PricingFeeEngine {
         }
         if (reduction != 0) bad();
         return new Resolved(
-                source, rule, previous, current, target, additional, entries, corrections);
+                source, rule, previous, current, target, additional, entries, corrections,
+                step == 1 ? null : step);
+    }
+
+    /** 这条规则该收多少：只进位一次，四舍五入到步长。改单重算也调它，不另写一份 */
+    public static long target(Definition rule, BigDecimal quantity, long basis, long step) {
+        var exact =
+                switch (rule.method()) {
+                    case FIXED -> BigDecimal.valueOf(rule.unitAmountMinor());
+                    case PER_QUANTITY -> BigDecimal.valueOf(rule.unitAmountMinor()).multiply(quantity);
+                    case PERCENT -> BigDecimal.valueOf(basis).multiply(BigDecimal.valueOf(rule.rateBp(), 4));
+                    case MINIMUM -> BigDecimal.valueOf(
+                            Math.max(0, Math.subtractExact(rule.unitAmountMinor(), basis)));
+                };
+        return Math.multiplyExact(
+                exact.divide(BigDecimal.valueOf(step), 0, RoundingMode.HALF_UP).longValueExact(), step);
     }
 
     public void validatePlan(Plan plan, PricingFacts prices) {
@@ -151,7 +164,8 @@ public final class PricingFeeEngine {
                             .toList();
             var rebuilt =
                     calculate(
-                            prices, resolved.source(), resolved.rule(), resolved.previous(), apps);
+                            prices, resolved.source(), resolved.rule(), resolved.previous(), apps,
+                            resolved.step());
             if (!rebuilt.equals(resolved)) bad();
         }
     }

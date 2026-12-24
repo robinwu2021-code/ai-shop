@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdGoodsRevision;
 import ai.neargo.shop.product.service.MerchantGoodsService;
@@ -74,7 +75,7 @@ public class RetailProductSourcePortImpl implements RetailProductSourcePort {
                         throw BizException.of(ErrorCode.NOT_FOUND);
                     if (!q.historical()
                             && (!Integer.valueOf(1).equals(head.getOnSale())
-                                    || !"APPROVED".equals(head.getAuditStatus())))
+                                    || !GoodsKinds.APPROVED.equals(head.getAuditStatus())))
                         throw BizException.of(ErrorCode.CONFLICT);
                     var lookup =
                             Wrappers.<PrdGoodsRevision>lambdaQuery()

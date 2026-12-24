@@ -11,7 +11,7 @@ import ai.neargo.shop.spi.product.StockDispositionPort.Original;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.product.StockPort.RestoreResult;
 import ai.neargo.shop.spi.product.StockDispositionContract;
-import ai.neargo.shop.trade.mapper.ManualAdmissionMapper;
+import ai.neargo.shop.trade.mapper.HistoricalManualReceiptMapper;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -21,18 +21,16 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public final class OriginalStockReturnPortImpl implements OriginalStockReturnPort {
     private static final Logger log = LoggerFactory.getLogger(OriginalStockReturnPortImpl.class);
-    private final ManualAdmissionMapper admissions;
+    private final HistoricalManualReceiptMapper admissions;
     private final StockPortImpl platform;
     private final ObjectProvider<RemoteInventoryStockPort> inventory;
-    private final ObjectProvider<StockPort> legacy;
     private final ObjectMapper json;
 
-    public OriginalStockReturnPortImpl(ManualAdmissionMapper admissions, StockPortImpl platform,
-            ObjectProvider<RemoteInventoryStockPort> inventory, ObjectProvider<StockPort> legacy, ObjectMapper json) {
+    public OriginalStockReturnPortImpl(HistoricalManualReceiptMapper admissions, StockPortImpl platform,
+            ObjectProvider<RemoteInventoryStockPort> inventory, ObjectMapper json) {
         this.admissions = admissions;
         this.platform = platform;
         this.inventory = inventory;
-        this.legacy = legacy;
         this.json = json;
     }
 
@@ -44,13 +42,8 @@ public final class OriginalStockReturnPortImpl implements OriginalStockReturnPor
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         var rows = DataScopeContext.executeWithoutScope(() -> admissions.stockReturnOriginal(originalOrderNo));
-        if (rows.isEmpty()) {
-            if (DataScopeContext.executeWithoutScope(() -> admissions.trackedStockReturnIntent(originalOrderNo)) > 0
-                    || platform.hasTrackedOriginal(originalOrderNo)) throw unavailable();
-            // Positively untracked historical retail keeps its preexisting current adapter behavior.
-            legacy.getObject().restore(restoreNo, items);
-            return RestoreResult.COMPLETED;
-        }
+        // 没有冻结来源的单不归这里：普通线上单走 StockPort#restoreOriginal，按原锁行归还
+        if (rows.isEmpty()) throw unavailable();
         if (rows.size() != 1) throw BizException.of(ErrorCode.CONFLICT);
         var source = rows.getFirst();
         if (!Integer.valueOf(0).equals(source.getDeleted()) || !"MAIN".equals(source.getTenantNo())

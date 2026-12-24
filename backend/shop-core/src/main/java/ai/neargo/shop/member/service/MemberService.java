@@ -28,6 +28,17 @@ public interface MemberService {
     void onOrderPaid(String subOrderNo, String userNo, String personNo,
                      String entityNo, String storeNo, long amountMinor, long paidAt);
 
+    /**
+     * 已计入的一单退了钱：冲减累计消费，整单退完再减一单，重算分层。<b>按退款号幂等</b>。
+     *
+     * <p>最近下单时间不回退 —— 他确实来过。
+     *
+     * @param amountMinor 这一次退的，不是累计
+     * @return 这一次有没有真的冲减；这一单没计进过会员时为 {@code false}
+     */
+    boolean onOrderRefunded(String refundNo, String subOrderNo, String entityNo, long amountMinor,
+                            boolean orderVoided);
+
     /** 主动加入（C 端店铺页那个按钮）。没有人档时抛 {@code MEMBER_PHONE_REQUIRED} */
     MbrMember join(String entityNo, String personNo, String storeNo);
 
@@ -104,6 +115,12 @@ public interface MemberService {
      * 会员号可猜，收下就等于「谁都能替别人退订」。
      */
     void setReachOptOutByUser(String userNo, String entityNo, boolean optOut);
+
+    /** 他自己填这家店的生日，只有月日 {@code MM-DD}，空 = 清空。定位方式同上 */
+    void setBirthdayByUser(String userNo, String entityNo, String birthday);
+
+    /** 商家代填生日 */
+    void setBirthday(String entityNo, String memberNo, String birthday);
 
     /**
      * 买家自己关掉/打开这家店的消息（C 端会员卡上的开关，P7）。

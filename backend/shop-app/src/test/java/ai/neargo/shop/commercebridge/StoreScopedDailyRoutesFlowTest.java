@@ -310,6 +310,16 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 资金页六个接口在新模型门店上能进门店；支付服务不在时回 10505，不是 0")
+    void selectedStoreOpensFundsRoutes() throws Exception {
+        String[] o = newModelOwner("15965020190");
+        for (String path : new String[] {"overview", "daily", "payouts", "reconcile", "rates", "accounts"}) {
+            JsonNode r = call(o[0], o[1], "/biz/funds/" + path);
+            assertEquals(10505, r.path("code").asInt(), path + " → " + r);
+        }
+    }
+
+    @Test
     @DisplayName("★★★ App 外收款记录（/biz/payment/offline-records*）在新模型门店上能进门店：记一笔、列表、汇总都是 0，不是 70006")
     void new_model_store_member_reaches_offline_records() throws Exception {
         String[] o = newModelOwner("15965020117");
@@ -442,6 +452,36 @@ class StoreScopedDailyRoutesFlowTest {
             String body = response.getContentAsString();
             assertFalse(body.contains("STORE_ACCESS"), r[0] + " " + r[1] + " → " + body);
         }
+    }
+
+    @Test
+    @DisplayName("★★★ 定价配置、税设置、费用规则与费用调整在新模型门店上能进门店（12-23 餐饮验收：老板打不开服务费设定，70006 STORE_ACCESS）")
+    void pricingSettingRoutesPassAdmission() throws Exception {
+        String[] o = newModelOwner("15965020982");
+        // 只看门店准入：权限码与业务错误由控制器判。带编号的旧写法与 Pocket 用的不带编号写法都要进得去
+        for (String[] r : new String[][] {
+                {"POST", "/biz/pricing-configs/initialize"}, {"GET", "/biz/pricing-configs/PC-MISSING/draft"},
+                {"PUT", "/biz/pricing-configs/PC-MISSING/draft"}, {"POST", "/biz/pricing-configs/PC-MISSING/preview"},
+                {"POST", "/biz/pricing-configs/PC-MISSING/publish"}, {"POST", "/biz/pricing-configs/PC-MISSING/rollback"},
+                {"GET", "/biz/pricing-configs/PC-MISSING/revisions/R-MISSING"},
+                {"POST", "/biz/pricing-configs/PC-MISSING/reset"}, {"POST", "/biz/pricing-configs/PC-MISSING/upgrade"},
+                {"GET", "/biz/pricing-config/draft?configNo=PC-MISSING"},
+                {"GET", "/biz/pricing-tax-settings"}, {"PUT", "/biz/pricing-tax-settings"},
+                {"POST", "/biz/pricing-tax-settings/update"}, {"POST", "/biz/pricing-tax-settings/reset"},
+                {"GET", "/biz/pricing/fee-rules/FEE-SERVICE"}, {"POST", "/biz/pricing/fee-rules/FEE-SERVICE"},
+                {"GET", "/biz/pricing/fee-rule?ruleNo=FEE-SERVICE"},
+                {"GET", "/biz/pricing/fee-scopes/FS-MISSING/adjustments"},
+                {"POST", "/biz/pricing/fee-scopes/FS-MISSING/adjustments/FA-MISSING:apply"}}) {
+            String body = mvc.perform(request(HttpMethod.valueOf(r[0]), r[1]).header("Authorization", "Bearer " + o[0])
+                            .header("X-Store-No", o[1]).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andReturn().getResponse().getContentAsString();
+            assertFalse(body.contains("STORE_ACCESS"), r[0] + " " + r[1] + " → " + body);
+        }
+        // 登记只放进门店上下文：没有定价权限的店员仍被接口自己的权限码拦住，别家店主进不来
+        JsonNode picker = call(staffWithRole(o, "15965020984", "PICKER"), o[1], "/biz/pricing/fee-rules/FEE-SERVICE");
+        assertEquals(ErrorCode.BIZ_ROLE_FORBIDDEN.code(), picker.path("code").asInt(), picker.toString());
+        JsonNode outsider = call(newModelOwner("15965020983")[0], o[1], "/biz/pricing/fee-rules/FEE-SERVICE");
+        assertEquals(70006, outsider.path("code").asInt(), "别家店主进不了这家店 → " + outsider);
     }
 
     @Test
@@ -597,32 +637,6 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 储值对新模型门店开放（2026-11-19）：门店侧、门店命名空间下、管理空间下的入口都能进；没列出来的储值入口仍然关着")
-    void storedValueOpensForNewModelStoresButUnlistedStaysClosed() throws Exception {
-        String[] o = newModelOwner("15965020132");
-        for (String path : new String[] {"/biz/stored-value/plans", "/biz/stored-value/context?storeNo=" + o[1],
-                "/biz/stored-value/account-directory", "/biz/stored-value/brand-capability",
-                "/biz/stores/" + o[1] + "/stored-value/issuers", "/biz/stores/" + o[1] + "/stored-value/issuer-records",
-                "/biz/stores/" + o[1] + "/stored-value/store-summary",
-                "/biz/management/stored-value/settlement-bills", "/biz/management/stored-value/financial-capability",
-                "/biz/management/brands/B1/stored-value/activities", "/biz/management/stores/" + o[1] + "/stored-value/issuer"}) {
-            var response = mvc.perform(get(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1]))
-                    .andReturn().getResponse();
-            String body = response.getContentAsString();
-            assertFalse(body.contains("STORE_ACCESS"), path + " → " + body);
-            assertNotEquals(403, response.getStatus(), path + " → " + body);
-        }
-        // 逐条登记的意思：没列进去的照旧默认关闭（迁移清单、端上没有用的旧充值与流水入口）
-        for (String path : new String[] {"/biz/stored-value/records", "/biz/stored-value/recharges/R1",
-                "/biz/management/stored-value/issuers/I1"}) {
-            String body = mvc.perform(get(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1]))
-                    .andReturn().getResponse().getContentAsString();
-            assertEquals(70006, json.readTree(body).path("code").asInt(), path + " → " + body);
-            assertTrue(body.contains("STORE_ACCESS"), path + " → " + body);
-        }
-    }
-
-    @Test
     @DisplayName("★★ App 第二批写接口（门店公告、改店名、评价回复、加打印机）在新模型门店上能进门店（不是 70006）")
     void appSecondBatchWritesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020111");
@@ -766,14 +780,15 @@ class StoreScopedDailyRoutesFlowTest {
         String[] o = newModelOwner("15965020120");
         for (String path : new String[] {
                 "/biz/x/food/stores/" + o[1] + "/tables", "/biz/x/food/queue-tickets",
-                "/biz/x/food/stores/" + o[1] + "/kitchen/tasks", "/biz/x/food/reports/business-day",
+                "/biz/x/food/stores/" + o[1] + "/kitchen/tasks",
                 "/biz/x/commerce/orders/CO1", "/biz/x/commerce/providers",
                 "/biz/stores/" + o[1] + "/channel-order-policies",
                 "/biz/stores/" + o[1] + "/receivables/FST1?dueMinor=0&currency=TWD"}) {
             JsonNode r = call(o[0], o[1], path);
             assertNotEquals(70006, r.path("code").asInt(), path + " → " + r);
         }
-        for (String path : new String[] {"/biz/x/food/queue-tickets:call-next", "/biz/x/food/tasks/T1:start",
+        for (String path : new String[] {"/biz/x/food/queue-tickets:call-next", "/biz/x/food/business-day/report/get",
+                "/biz/x/food/tasks/T1:start",
                 "/biz/x/commerce/orders/CO1:accept",
                 "/biz/stores/" + o[1] + "/channel-order-policies/" + "a".repeat(64) + "/enabled"}) {
             String body = mvc.perform(post(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
@@ -791,16 +806,20 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★★ 美业插件 /biz/x/beauty/** 与人员在新模型门店上能进门店（开发计划 B3；26 个接口服务层判权已逐条审计）；已删的资源、排班旧路径不再登记")
     void beautyAndStaffingRoutesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020121");
-        for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/appointment?appointmentNo=A1",
-                "/biz/x/beauty/work-order/bill?workOrderNo=W1", "/biz/x/beauty/store-policies",
-                "/biz/x/beauty/service-definitions", "/biz/personnel",
+        for (String path : new String[] {"/biz/x/beauty/appointment/list", "/biz/x/beauty/appointment/get?appointmentNo=A1",
+                "/biz/x/beauty/work-order/bill?workOrderNo=W1", "/biz/x/beauty/store-policy",
+                "/biz/x/beauty/service-definition/list", "/biz/personnel", "/biz/x/beauty/resource/list",
+                "/biz/x/beauty/schedule/get?personnelNo=P1", "/biz/x/beauty/skill/list?personnelNo=P1",
                 "/biz/stores/" + o[1] + "/appointment-slots"}) {
             JsonNode r = call(o[0], o[1], path);
             assertNotEquals(70006, r.path("code").asInt(), path + " → " + r);
         }
-        for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/arrivals",
-                "/biz/x/beauty/work-order/task-preparations", "/biz/personnel/P1/assignments",
-                "/biz/appointment-slots/SL1/close"}) {
+        for (String path : new String[] {"/biz/x/beauty/appointment/create", "/biz/x/beauty/arrival/create",
+                "/biz/x/beauty/work-order-item/create", "/biz/x/beauty/work-order-goods/update",
+                "/biz/x/beauty/work-order/cancel",
+                "/biz/x/beauty/resource/create", "/biz/x/beauty/resource/update",
+                "/biz/x/beauty/schedule/update", "/biz/x/beauty/skill/update",
+                "/biz/personnel/P1/assignments", "/biz/appointment-slots/SL1/close"}) {
             String body = mvc.perform(post(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andReturn().getResponse().getContentAsString();

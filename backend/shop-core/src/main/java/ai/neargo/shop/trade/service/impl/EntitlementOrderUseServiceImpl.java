@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.AbsentTables;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.entitlement.DecisionRef;
@@ -46,6 +47,9 @@ import java.util.Map;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -63,12 +67,14 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
     private final OutboxEventBus events;
     private final ObjectMapper json;
     private final BrandCouponCostCapturePort costs;
+    private final JdbcTemplate db;
     public EntitlementOrderUseServiceImpl(EntitlementOrderUseMapper uses, EntitlementPaymentSealMapper seals,
             EntitlementAuthorizationMapper authorizations, OrderMapper orders, SubOrderMapper subs,
             OrderItemMapper items,
             EntitlementSourceDecisionService decisions, OutboxEventBus events, ObjectMapper json,
-            BrandCouponCostCapturePort costs) {
+            BrandCouponCostCapturePort costs, @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource source) {
         this.costs = costs;
+        this.db = new JdbcTemplate(source);
         this.uses = uses; this.seals = seals; this.authorizations = authorizations; this.orders = orders;
         this.subs = subs; this.items = items; this.decisions = decisions; this.events = events; this.json = json;
     }
@@ -191,6 +197,7 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
     public OrdOrder sealForPayment(String tenant, String no) {
         var order = lockOrder(tenant, no);
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus())) conflict();
+        if (!installed()) return order;
         var use = byOrder(tenant, no, true);
         if (use != null && !"APPLIED".equals(use.getStatus())) conflict();
         var prior = sealed(tenant, no);
@@ -206,6 +213,7 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
     }
     @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public void decideForTerminalOrder(String tenant, String no) {
+        if (!installed()) return;
         var order = lockOrder(tenant, no);
         var row = byOrder(tenant, no, true);
         if (row == null || !List.of("PENDING", "APPLIED").contains(row.getStatus())) return;
@@ -232,6 +240,10 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
         if (row.getStatus().equals(result.status().name())) return;
         if (!expected.equals(row.getStatus())) conflict();
         row.setStatus(result.status().name()); update(row, ctx.actorNo());
+    }
+    /** 登记表没建就不可能有单用过券：付款前不用封，付完、关单后也没有要定的。{@link #stage} 照旧写表，会报缺表 */
+    private boolean installed() {
+        return AbsentTables.present(db, "ord_ent_order_use");
     }
     private OrdEntOrderUse require(String tenant, String entity, String operation) {
         var row = unscoped(() -> uses.find(tenant, operation));

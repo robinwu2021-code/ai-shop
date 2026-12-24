@@ -57,7 +57,7 @@ public class OpsKitReconcileJob implements JobHandler {
         this.jobs = jobs;
     }
 
-    // 业务时区凌晨 3 点；独立调度器按系统时区解析同一 cron
+    // 业务时区凌晨 3 点；任务系统也按业务时区算同一 cron
     @Scheduled(cron = "${shop.job.opskit-approval-reconcile.cron:0 0 3 * * *}", zone = "Asia/Taipei")
     @SchedulerLock(name = "opskit-approval-reconcile", lockAtMostFor = "PT30M")
     public void reconcile() {

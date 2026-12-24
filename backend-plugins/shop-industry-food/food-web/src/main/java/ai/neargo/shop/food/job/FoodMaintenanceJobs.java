@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 
 /**
- * FOOD 的四个后台补偿任务，交给平台既有任务运行时（外部调度器经 {@code /internal/job/{name}/run} 触发）。
+ * FOOD 的后台补偿任务，交给平台既有任务运行时（外部调度器经 {@code /internal/job/{name}/run} 触发）。
  *
  * <p>它们原先是 food-core 里的 {@code @Scheduled}，而 {@code @EnableScheduling} 只挂在 worker profile ——
  * 生产跑 api,ops，所以<b>从未执行过</b>。现在与 {@link DiningTransactionRecoveryJob} 同形：
@@ -25,6 +25,7 @@ public class FoodMaintenanceJobs {
     static final String PRODUCTION_RECOVERY = "food-production-recovery";
     static final String RETURN_AMENDMENT_RECOVERY = "food-return-amendment-recovery";
     static final String TABLE_RECOVERY = "food-table-recovery";
+    static final String BATCH_STOCK_RECOVERY = "food-batch-stock-recovery";
     private static final String OWNER = "food-core";
     private static final String EVERY_15_SECONDS = "*/15 * * * * *";
 
@@ -44,10 +45,14 @@ public class FoodMaintenanceJobs {
         return new Handler(TABLE_RECOVERY, Task.TABLE_RECOVERY, 100, service);
     }
 
+    @Bean JobHandler foodBatchStockRecoveryJob(FoodMaintenanceService service) {
+        return new Handler(BATCH_STOCK_RECOVERY, Task.BATCH_STOCK_RECOVERY, 50, service);
+    }
+
     // 高频任务：logEveryRun=false，只在状态变化或失败时落日志
     @Bean JobDeclaration foodScheduledDispatchDeclaration() {
         return new JobDeclaration(SCHEDULED_DISPATCH, "餐饮预约出餐下厨",
-                "到点把预约的原批次推给后厨并补打单据；失败的批次留待下一轮重试，不新建订单",
+                "到点把预约取餐的原批次推给后厨；预约的客人到店开台后把预点的菜送厨房，每份只送一次；失败的留待下一轮重试",
                 OWNER, EVERY_15_SECONDS, true, 60, 120, true, false);
     }
     @Bean JobDeclaration foodQueueNoticeDeclaration() {
@@ -68,8 +73,14 @@ public class FoodMaintenanceJobs {
 
     @Bean JobDeclaration foodTableRecoveryDeclaration() {
         return new JobDeclaration(TABLE_RECOVERY, "餐饮开台补偿与清台补做",
-                "先占了桌、超过 5 分钟仍没有账单的占台按补偿结束；换台、并台、部分清台超过 5 分钟账单仍没落地的补上或记失败；账单已结束而占台仍在的结束占台；不新建账单",
+                "先占了桌、超过 5 分钟仍没有账单的占台按补偿结束；换台、并台、部分清台超过 5 分钟账单仍没落地的补上或记失败；账单已结束而占台仍在的结束占台；先付桌用餐时长到了的转待清；不新建账单",
                 OWNER, "0 * * * * *", true, 60, 120, true, false);
+    }
+
+    @Bean JobDeclaration foodBatchStockRecoveryDeclaration() {
+        return new JobDeclaration(BATCH_STOCK_RECOVERY, "餐饮批次库存补做",
+                "没有零售单的后付堂食批次：上菜没出成的库存、退菜或作废没放回的库存接着做；按累计数做，不会多扣多放",
+                OWNER, EVERY_15_SECONDS, true, 60, 120, true, false);
     }
 
     static final class Handler implements JobHandler {

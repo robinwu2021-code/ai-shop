@@ -102,6 +102,44 @@ class BizNotifyFlowTest {
                 .build();
     }
 
+    @Autowired
+    private ai.neargo.shop.spi.user.MerchantStaffPort merchantStaffPort;
+    @Autowired
+    private ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelMapper personnelMapper;
+
+    @Test
+    @DisplayName("人员号换登录号：没关联账号、账号停用、别家的人员都不返回（TDD-美业通知提醒与单据打印 AC4）")
+    void personnelResolveToTheirOwnLogins() {
+        account("MA-NOTICE-1", ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
+        account("MA-NOTICE-2", "DISABLED");
+        person("M0001", "PN-NOTICE-1", "MA-NOTICE-1");
+        person("M0001", "PN-NOTICE-2", "MA-NOTICE-2");
+        person("M0001", "PN-NOTICE-3", null);
+        person("M0002", "PN-NOTICE-4", "MA-NOTICE-1");
+        assertThat(merchantStaffPort.personnelUserNos("M0001",
+                java.util.Set.of("PN-NOTICE-1", "PN-NOTICE-2", "PN-NOTICE-3", "PN-NOTICE-4")))
+                .containsExactly("MA-NOTICE-1");
+    }
+
+    private void account(String no, String status) {
+        var row = new ai.neargo.shop.merchant.entity.MchAccount();
+        row.setMchAccountNo(no);
+        row.setEntityNo("M0001");
+        row.setIsOwner(false);
+        row.setStatus(status);
+        ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> merchantStaffMapper.insert(row));
+    }
+
+    private void person(String entityNo, String no, String accountNo) {
+        var row = new ai.neargo.shop.merchant.entity.MchPersonnel();
+        row.setEntityNo(entityNo);
+        row.setPersonnelNo(no);
+        row.setName(no);
+        row.setStatus("ACTIVE");
+        row.setMchAccountNo(accountNo);
+        ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> personnelMapper.insert(row));
+    }
+
     @Test
     @DisplayName("★ 支付成功 → 店主的 B 端收件箱收到「新订单」；C 端收件箱不被污染")
     void paidOrderNotifiesOwner() throws Exception {

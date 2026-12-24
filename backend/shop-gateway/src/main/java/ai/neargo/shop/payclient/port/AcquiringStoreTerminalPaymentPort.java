@@ -1,6 +1,7 @@
 package ai.neargo.shop.payclient.port;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
@@ -48,27 +49,30 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     private final PaySourceLinkApi sourceLinks;
     private final String sourceScope;
     private final Map<String, String> credentials;
+    private final CashSteps cashSteps;
 
     @Autowired
     public AcquiringStoreTerminalPaymentPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks,
-                                             ObjectProvider<StoreSyncProperties> storeSync, Environment env) {
+                                             ObjectProvider<StoreSyncProperties> storeSync, Environment env,
+                                             CashSteps cashSteps) {
         this(api, sourceLinks,
                 storeSync.getIfAvailable() == null ? "MAIN" : storeSync.getIfAvailable().sourceScope(),
-                NearPayClients.credentials(env));
+                NearPayClients.credentials(env), cashSteps);
     }
 
     AcquiringStoreTerminalPaymentPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks, String sourceScope,
-                                      Map<String, String> credentials) {
+                                      Map<String, String> credentials, CashSteps cashSteps) {
         this.api = api;
         this.sourceLinks = sourceLinks;
         this.sourceScope = sourceScope;
         this.credentials = Map.copyOf(credentials);
+        this.cashSteps = cashSteps;
     }
 
     @Override
     public Created create(Create r) {
         // near-pay 对 TWD 只收整数元（G4）
-        if ("TWD".equals(r.currency()) && r.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(r.amountMinor(), r.currency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         Owner owner = owner(r.entityNo(), r.storeNo());
         var cmd = new CreateOrder(STORE_ORDER, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
                 r.subject(), r.expireAt().toEpochMilli(), r.terminalNo(), r.operatorNo(),

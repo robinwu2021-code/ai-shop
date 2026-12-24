@@ -67,7 +67,7 @@ public interface StockSyncService {
 
     // ------------------------------------------------------------------ 开关与对齐
 
-    /** 本店的同步状态；从没设过返回 {@code null} */
+    /** 本店的同步状态；从没设过、写回关着返回 {@code null} */
     PrdStoreStockSync syncOf(String storeNo);
 
     boolean enabled(String storeNo);
@@ -77,6 +77,12 @@ public interface StockSyncService {
 
     /** 至少有一家店开着同步的主体（远程事件拉取按主体拉，TDD-进销存独立服务与多业态 §2.29） */
     List<String> enabledEntities();
+
+    /** 开着同步的门店；写回关着时一家都没有 */
+    List<EnabledStore> enabledStores();
+
+    record EnabledStore(String entityNo, String storeNo) {
+    }
 
     /** 打开 / 关闭同步。打开要求已对齐，否则抛 {@code STOCK_SYNC_NOT_ALIGNED} */
     PrdStoreStockSync setEnabled(String entityNo, String storeNo, boolean enabled, String operator);
@@ -122,4 +128,15 @@ public interface StockSyncService {
      */
     Result applyQuota(String entityNo, String storeNo, String skuNo, int qty, int available, String sourceRef,
                       String operator);
+
+    // ------------------------------------------------------------------ 线上单占用（TDD-进销存为准时线上额度拦单）
+
+    /** 这家店线上还能卖几件；空 = 写回不维护它（没有这个 SKU，或主体级库存且主体不止一家店），不能拿来拦单 */
+    Integer onlineLeft(String entityNo, String storeNo, String skuNo);
+
+    /**
+     * 线上单占住这几件：有一件不够就抛 {@code StockPort.ShortageException}，一件都不占。
+     * 释放与确认用 {@code StockPort} 本地实现的同一个单号。
+     */
+    void holdOnline(String entityNo, String storeNo, String lockNo, java.util.SortedMap<String, Integer> qty);
 }

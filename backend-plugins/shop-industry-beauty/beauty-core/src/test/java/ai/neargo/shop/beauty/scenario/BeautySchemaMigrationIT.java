@@ -1,6 +1,5 @@
 package ai.neargo.shop.beauty.scenario;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,19 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.neargo.shop.beauty.config.BeautyProperties;
 import ai.neargo.shop.beauty.config.BeautySchemaCheck;
-import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import com.mysql.cj.jdbc.MysqlDataSource;
 
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import javax.sql.DataSource;
 
@@ -35,25 +32,45 @@ class BeautySchemaMigrationIT {
             !"shared".equals(System.getProperty("beauty.test.industry-db", "separate"));
     MysqlDataSource source;
     /**
-     * 本进程建过的一次性库，测试进程退出时统一删掉（原来不删，本机曾积到 7600 多个、五十多 G，把磁盘占满）。
-     * 放在建库的唯一入口这里，所有美业集成测试都覆盖到。
+     * 本进程建过、还没删掉的一次性库。正常由 {@link #dropDatabases()} 在每个用例结束时删；
+     * 这里的退出钩子只兜底，不能指望它删几百个：surefire 在测试进程退出 30 秒后会强制终止（halt），
+     * 2026-12-23 查明本机残留 1500 多个库就是这样来的。
      */
     private static final java.util.Set<String> CREATED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     static {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            String url = System.getProperty("beauty.test.admin-url");
-            if (url == null || CREATED.isEmpty()) return;
-            var admin = new MysqlDataSource();
-            admin.setUrl(url);
-            admin.setUser("root");
-            admin.setPassword(System.getenv().getOrDefault("BEAUTY_NATIVE_MYSQL_PASSWORD", ""));
-            try (Connection connection = admin.getConnection(); var statement = connection.createStatement()) {
-                for (String database : CREATED) statement.execute("DROP DATABASE IF EXISTS `" + database + "`");
-            } catch (SQLException ignored) {
-                // 清理失败不影响测试结果；下次手工清
-            }
-        }, "beauty-test-database-cleanup"));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> drop(CREATED), "beauty-test-database-cleanup"));
     }
+    /** 本实例建过的库。 */
+    private final java.util.Set<String> own = new java.util.LinkedHashSet<>();
+
+    /** 删掉本实例建的库。组合使用本类（不继承）的测试要在自己的 {@code @AfterEach} 里调。 */
+    @AfterEach
+    void dropDatabases() {
+        drop(own);
+        own.clear();
+    }
+
+    /** 逐个删，一个失败不影响其余；清理失败不影响测试结果，没删掉的留给退出钩子再试。 */
+    private static void drop(java.util.Set<String> databases) {
+        if (databases.isEmpty()) return;
+        var admin = new MysqlDataSource();
+        admin.setUrl(System.getProperty("beauty.test.admin-url"));
+        admin.setUser("root");
+        admin.setPassword(System.getenv().getOrDefault("BEAUTY_NATIVE_MYSQL_PASSWORD", ""));
+        try (Connection connection = admin.getConnection(); var statement = connection.createStatement()) {
+            for (String database : java.util.List.copyOf(databases)) {
+                try {
+                    statement.execute("DROP DATABASE IF EXISTS `" + database + "`");
+                    CREATED.remove(database);
+                } catch (SQLException failure) {
+                    System.err.println("测试库没删掉：" + database + "，" + failure.getMessage());
+                }
+            }
+        } catch (SQLException failure) {
+            System.err.println("清理测试库时连不上 MySQL：" + failure.getMessage());
+        }
+    }
+
     /** 独立行业库；共用模式下为 null。 */
     MysqlDataSource industrySource;
 
@@ -74,6 +91,7 @@ class BeautySchemaMigrationIT {
                     "CREATE DATABASE `" + database + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
         }
         CREATED.add(database);
+        own.add(database);
         source = new MysqlDataSource();
         source.setUrl(url.replace("/mysql?", "/" + database + "?"));
         source.setUser("root");
@@ -85,6 +103,7 @@ class BeautySchemaMigrationIT {
                         + "COLLATE utf8mb4_0900_ai_ci"); // 与 .61 的 n_industry 一致
             }
             CREATED.add(database + "_ind");
+            own.add(database + "_ind");
             industrySource = new MysqlDataSource();
             industrySource.setUrl(url.replace("/mysql?", "/" + database + "_ind?"));
             industrySource.setUser("root");
@@ -130,7 +149,7 @@ class BeautySchemaMigrationIT {
         }
     }
 
-    /** 独立行业库：按 {@code db/n_industry} 的 V1、V2 建（已建过就跳过）。 */
+    /** 独立行业库：按 {@code db/n_industry} 建（已建过就跳过）。 */
     /** 行业表：独立模式建独立库，共用模式补到主库上；交易表（交易句柄测试里仍是主库）一并建。 */
     void industryTables() {
         if (industrySource == null) industrySharedTables();
@@ -162,9 +181,7 @@ class BeautySchemaMigrationIT {
                 rows.next();
                 if (rows.getInt(1) > 0) return;
             }
-            for (String script : java.util.List.of("db/n_industry/V1__industry_design.sql",
-                    "db/n_industry/V2__beauty_supplement.sql"))
-                for (String sql : BeautyIndustryDatabaseIT.statements(script)) statement.execute(sql);
+            for (String sql : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql")) statement.execute(sql);
         } catch (java.io.IOException | SQLException ex) {
             throw new AssertionError(ex);
         }
@@ -180,9 +197,7 @@ class BeautySchemaMigrationIT {
         try {
             if (count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
                     + "AND table_name='ind_store_policy'") > 0) return;
-            for (String script : java.util.List.of("db/n_industry/V1__industry_design.sql",
-                    "db/n_industry/V2__beauty_supplement.sql"))
-                for (String sql : BeautyIndustryDatabaseIT.statements(script)) execute(sql);
+            for (String sql : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql")) execute(sql);
         } catch (java.io.IOException | SQLException ex) {
             throw new AssertionError(ex);
         }
@@ -221,11 +236,12 @@ class BeautySchemaMigrationIT {
                 + " AND table_name IN ('bty_flyway_history','flyway_schema_history','ord_appointment')"));
     }
 
-    /** 行业库里不归美业序列的表（餐饮、行业共用 ind_*），按设计脚本建；美业表留给美业 Flyway。 */
+    /** 行业库里不归美业序列的表（餐饮、行业共用 ind_*），按设计脚本建；美业表与散客登记（V11）留给美业 Flyway。 */
     void industryTablesWithoutBeauty() {
         try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
             for (String sql : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql"))
-                if (!sql.startsWith("CREATE TABLE `bty_") && !sql.startsWith("CREATE TABLE `rsv_")) statement.execute(sql);
+                if (!sql.startsWith("CREATE TABLE `bty_") && !sql.startsWith("CREATE TABLE `rsv_")
+                        && !sql.startsWith("CREATE TABLE `ind_guest_registration`")) statement.execute(sql);
         } catch (java.io.IOException | SQLException ex) {
             throw new AssertionError(ex);
         }
@@ -243,10 +259,10 @@ class BeautySchemaMigrationIT {
                 + BeautySchemaCheck.HISTORY + " WHERE version IS NOT NULL ORDER BY installed_rank", String.class);
     }
 
-    /** 美业表（bty_*、rsv_*）的列、索引、约束、触发器，用来比对两个库是不是同一个形态。 */
+    /** 美业序列建的表（bty_*、rsv_*、散客登记）的列、索引、约束、触发器，用来比对两个库是不是同一个形态。 */
     static java.util.Map<String, java.util.List<String>> beautyShape(DataSource source) {
         var sql = new JdbcTemplate(source);
-        String beauty = " AND (table_name LIKE 'bty\\_%' OR table_name LIKE 'rsv\\_%') AND table_name<>'"
+        String beauty = " AND (table_name LIKE 'bty\\_%' OR table_name LIKE 'rsv\\_%' OR table_name='ind_guest_registration') AND table_name<>'"
                 + BeautySchemaCheck.HISTORY + "'";
         var shape = new java.util.LinkedHashMap<String, java.util.List<String>>();
         shape.put("columns", sql.queryForList("SELECT CONCAT_WS('|',table_name,ordinal_position,column_name,column_type,"
@@ -272,19 +288,21 @@ class BeautySchemaMigrationIT {
         industryTablesWithoutBeauty();
         var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
-        assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1"), history());
+        assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
+                "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
+                "12:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(3, history().size());
-        // 与按设计 DDL（测试夹具 V1 + 触发器补充）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
+        assertEquals(13, history().size());
+        // 与按设计 DDL（测试夹具）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
         industryDatabase();
         var designShape = beautyShape(industrySource);
         for (var part : flywayShape.keySet())
             assertEquals(designShape.get(part), flywayShape.get(part), part + " drift between beauty Flyway and design DDL");
-        assertTrue(flywayShape.get("triggers").size() == 5 && flywayShape.get("columns").size() > 500);
+        assertTrue(flywayShape.get("triggers").isEmpty() && flywayShape.get("columns").size() > 400);
     }
 
     @Test
@@ -298,7 +316,9 @@ class BeautySchemaMigrationIT {
         assertTrue(refused.getMessage().contains("bty_service_submission"), refused.getMessage());
         var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
-        assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1"), history());
+        assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
+                "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
+                "12:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }
@@ -337,28 +357,50 @@ class BeautySchemaMigrationIT {
         assertTrue(failure.getMessage().contains("bty_work_order"), failure.getMessage());
     }
 
-    @Test
-    void industryFenceStructureDamageIsCorrupt() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "结构只在独立的行业库核对");
-        for (String damage : new String[] {
-                "ALTER TABLE bty_service_execution_fence DROP INDEX uk_bsef_task",
-                "ALTER TABLE bty_service_execution_fence DROP CHECK ck_bsef_unit",
-                "ALTER TABLE bty_service_execution_fence DROP CHECK ck_bsef_json_execution_no,"
-                        + " ADD CONSTRAINT ck_bsef_json_execution_no CHECK (execution_no IS NOT NULL)",
-                "DROP TRIGGER trg_bsef_immutable",
-                "ALTER TABLE bty_service_execution_fence MODIFY intent_state varchar(32) CHARACTER SET utf8mb4"
-                        + " COLLATE utf8mb4_bin NOT NULL",
-                "ALTER TABLE bty_service_execution_fence MODIFY binding_json LONGTEXT CHARACTER SET utf8mb4"
-                        + " COLLATE utf8mb4_unicode_ci NOT NULL"}) {
-            isolatedDatabase();
-            initialize("migrate");
-            assertEquals(ServiceExecutionSchemaVerifier.Installation.INSTALLED,
-                    new ServiceExecutionSchemaVerifier(industrySource).installation(), damage);
-            try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
-                statement.execute(damage);
-            }
-            assertEquals(ServiceExecutionSchemaVerifier.Installation.CORRUPT,
-                    new ServiceExecutionSchemaVerifier(industrySource).installation(), damage);
+    /** 手工执行一份脚本，不经 Flyway，正式库就是这样做的。 */
+    private static void byHand(JdbcTemplate sql, String script) {
+        try {
+            for (String statement : BeautyIndustryDatabaseIT.statements("db/industry/beauty/" + script))
+                sql.execute(statement);
+        } catch (java.io.IOException ex) {
+            throw new AssertionError(ex);
         }
+    }
+
+    /**
+     * 新包在第二批脚本执行前后都能启动（没有历史表时只按实体列核对）：.61 是 root 手工执行、先换包后删列，
+     * 停在 V7、V8、V9 的库都要过得去。旧列删掉之前新列已补齐，之后仍在。
+     * 散客登记的 V11 先于 V10（甚至先于 V8）手工执行也成立；V12（补做排的预约）同样。
+     * 少执行其中一份，新包都拒绝启动。
+     */
+    @Test
+    void untrackedDatabasePassesTheStartupCheckAtEveryStepOfTheSecondBatch() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "美业序列建在独立的行业库上");
+        industryTablesWithoutBeauty();
+        var sql = new JdbcTemplate(industrySource);
+        beautyFlyway("7").migrate();
+        sql.update("INSERT INTO bty_service_submission (entity_no,submission_no,store_no,work_order_no,action,"
+                + "request_key_hash,payload_hash,status,frozen_command,next_retry_at,trade_state,trade_paid_minor)"
+                + " VALUES ('E','OLD','S','W','STORE_SALE',REPEAT('a',64),REPEAT('b',64),'BOUND','{}',NOW(3),'PAID',70)");
+        sql.execute("RENAME TABLE " + BeautySchemaCheck.HISTORY + " TO kept_history");
+        var refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("ind_guest_registration"), refused.getMessage());
+        byHand(sql, "V11__guest_registration.sql");
+        byHand(sql, "V11__guest_registration.sql"); // 可以重跑
+        refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("redo_appointment_no"), refused.getMessage());
+        byHand(sql, "V12__redo_appointment.sql");
+        sql.execute("RENAME TABLE kept_history TO " + BeautySchemaCheck.HISTORY);
+        for (String version : java.util.List.of("7", "8", "9", "10")) {
+            beautyFlyway(version).migrate();
+            sql.execute("RENAME TABLE " + BeautySchemaCheck.HISTORY + " TO kept_history");
+            BeautySchemaCheck.verify(industrySource);
+            sql.execute("RENAME TABLE kept_history TO " + BeautySchemaCheck.HISTORY);
+            assertEquals("7".equals(version) ? null : 70L, sql.queryForObject(
+                    "SELECT trade_paid_amount FROM bty_service_submission", Long.class));
+        }
+        assertEquals(0, count(industrySource, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"
+                + " AND table_name IN ('bty_service_execution_fence','bty_service_execution_stock_intent',"
+                + "'bty_source_observation')"));
     }
 }

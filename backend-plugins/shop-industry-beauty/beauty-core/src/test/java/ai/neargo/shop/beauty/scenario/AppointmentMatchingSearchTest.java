@@ -57,7 +57,7 @@ class AppointmentMatchingSearchTest {
         assertThat(ResourcePlanContract.decode(result.plan()).demands()).hasSize(2);
         // Candidate, personnel, schedule and capacity are read once, independent of search nodes.
         assertThat(reads.get()).isEqualTo(4);
-        var search = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var search = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(search.complete()).isTrue();
         assertThat(search.candidates()).hasSize(1);
@@ -79,7 +79,7 @@ class AppointmentMatchingSearchTest {
     void exhaustiveSmallImpossibleSearchReturnsCompleteEmptyAvailability() {
         var matching = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 2, 60)), List.of(60));
         assertError(matching, List.of(), ErrorCode.CONFLICT);
-        var result = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var result = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(result.candidates()).isEmpty();
         assertThat(result.complete()).isTrue();
@@ -91,7 +91,7 @@ class AppointmentMatchingSearchTest {
         var matching = fixture(resources, List.of(rule("A", "STAFF", 10, 60)),
                 IntStream.range(0, 9).mapToObj(i -> 60).toList());
         assertError(matching, List.of(), ErrorCode.BEAUTY_SEARCH_INCOMPLETE);
-        var result = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var result = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(result.complete()).isFalse();
         assertThat(result.candidates()).isEmpty();
@@ -110,7 +110,7 @@ class AppointmentMatchingSearchTest {
                 rule("B", "ROOM", 100, 60), rule("C", "ROOM", 100, 60)),
                 IntStream.range(0, 49).mapToObj(i -> 60).toList());
         assertError(matching, List.of(), ErrorCode.BEAUTY_SEARCH_INCOMPLETE);
-        var result = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var result = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(result.complete()).isFalse();
         assertThat(result.candidates()).isEmpty();
@@ -180,6 +180,39 @@ class AppointmentMatchingSearchTest {
         assertThat(result.snapshot().assignments()).hasSize(4);
         assertThat(result.snapshot().assignments()).extracting(a -> a.resourceNo())
                 .containsExactly("ROOM", "ROOM", "ROOM", "ROOM");
+    }
+
+    /** 第三批 AC4：查时段与试算收同一份按项指派，排法和拒绝都一样；不给时不限人。 */
+    @Test
+    void searchHonoursTheSameAssignmentsAsThePreview() {
+        var matching = fixture(List.of(staff("R1", "P1"), staff("R2", "P2")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(60, 60));
+        var second = List.of(new AppointmentAssignmentReq(0, "A", null, "P2"));
+        assertThat(matching.search(scope, false, items, second, null, null).match(at).snapshot().assignments())
+                .extracting(a -> a.personnelNo()).containsExactly("P2")
+                .isEqualTo(matching.match(scope, false, items, second, null, at).snapshot().assignments().stream()
+                        .map(a -> a.personnelNo()).toList());
+        assertThat(matching.search(scope, false, items, List.of(), null, null).match(at).snapshot().assignments())
+                .extracting(a -> a.personnelNo()).containsExactly("P1");
+        var elsewhere = matching.search(scope, false, items,
+                List.of(new AppointmentAssignmentReq(1, "A", null, "P2")), null, null);
+        assertThatThrownBy(() -> elsewhere.match(at)).isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+    }
+
+    /** 第三批 AC6：按项指定的优先于整单的；另说了由谁做的以安排为准，指定照记。 */
+    @Test
+    void eachItemFollowsItsOwnRequestedPerson() {
+        var matching = fixture(List.of(staff("R1", "P1"), staff("R2", "P2")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(120, 120));
+        var mixed = List.of(new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1));
+        var result = matching.match(scope, false, mixed, List.of(), "P1", at).snapshot();
+        assertThat(result.assignments()).extracting(a -> a.personnelNo()).containsExactly("P2", "P1");
+        assertThat(result.items()).extracting(i -> i.requestedPersonnelNo()).containsExactly("P2", null);
+        var instead = matching.match(scope, false, mixed,
+                List.of(new AppointmentAssignmentReq(0, "A", null, "P1")), null, at).snapshot();
+        assertThat(instead.assignments().getFirst().personnelNo()).isEqualTo("P1");
+        assertThat(instead.items().getFirst().requestedPersonnelNo()).isEqualTo("P2");
     }
 
     private AppointmentMatching asymmetric() {

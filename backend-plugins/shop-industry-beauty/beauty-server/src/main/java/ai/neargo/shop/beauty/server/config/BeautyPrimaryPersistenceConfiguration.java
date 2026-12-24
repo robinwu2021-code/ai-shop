@@ -1,6 +1,5 @@
 package ai.neargo.shop.beauty.server.config;
 
-import ai.neargo.shop.beauty.config.BeautyCheckoutClientConfiguration;
 import ai.neargo.shop.beauty.config.BeautyMerchantClientConfiguration;
 import ai.neargo.shop.beauty.config.BeautyProductClientConfiguration;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyEnabled;
@@ -23,7 +22,6 @@ import org.springframework.context.annotation.Import;
     AuditMetaObjectHandler.class,
     BeautyProductClientConfiguration.class,
     BeautyMerchantClientConfiguration.class,
-    BeautyCheckoutClientConfiguration.class,
     InternalHttp.class,
     ConfigServiceLocator.class
 })

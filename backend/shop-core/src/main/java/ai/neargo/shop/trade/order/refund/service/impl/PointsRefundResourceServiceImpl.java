@@ -4,14 +4,17 @@ import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleRestock;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
 import ai.neargo.shop.trade.order.refund.service.PointsRefundResourceService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -37,14 +40,16 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
     private final RefundExecutionMapper sources;
     private final CreateIntentMapper intents;
     private final StockPort stock;
+    private final AfterSaleLineStore afterSaleLines;
     private final String authority;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     public PointsRefundResourceServiceImpl(RefundObligationMapper tasks,RefundExecutionMapper sources,
-            CreateIntentMapper intents,StockPort stock,ObjectMapper json,
+            CreateIntentMapper intents,StockPort stock,AfterSaleLineStore afterSaleLines,ObjectMapper json,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        this.tasks=tasks; this.sources=sources; this.intents=intents; this.stock=stock; this.json=json;
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+        this.tasks=tasks; this.sources=sources; this.intents=intents; this.stock=stock;
+        this.afterSaleLines=afterSaleLines; this.json=json;
         this.authority=authority; this.tx=new TransactionTemplate(manager);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -92,30 +97,10 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                             intents.selectOne(
                                     Wrappers.<OrdCreateIntent>lambdaQuery()
                                             .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
-                    var lines =
-                            plan.lines().stream()
-                                    .filter(line -> line.qty() > 0)
-                                    .map(
-                                            line -> {
-                                                var item =
-                                                        items.stream()
-                                                                .filter(
-                                                                        it ->
-                                                                                it.getId()
-                                                                                        == line
-                                                                                                .itemId())
-                                                                .findFirst()
-                                                                .orElseThrow();
-                                                return new StockPort.SkuQty(
-                                                        item.getSkuNo(),
-                                                        line.qty(),
-                                                        item.getSupplyStoreNo() == null
-                                                                ? child.getStoreNo()
-                                                                : item.getSupplyStoreNo());
-                                            })
-                                    .toList();
+                    var lines = AfterSaleRestock.needs(child, items, plan,
+                            afterSaleLines.unsaleable(as.getAfterSaleNo()));
                     boolean full =
-                            plan.lines().stream().mapToLong(line -> line.qty()).sum()
+                            lines.stream().mapToLong(StockPort.SkuQty::qty).sum()
                                     == items.stream().mapToLong(it -> it.getQty()).sum();
                     var command =
                             new Command(
@@ -170,60 +155,58 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
             throw sourceConflict();
         }
         if (terminal(row)) return true;
-        String error=null;
-        boolean done=false;
+        String error;
         try {
             String payload=(String)row.get("payload_json");
             require(RefundCouponScopeServiceImpl.hash(payload).equals(row.get("input_hash")),"POINTS_RESOURCE_INPUT_CONFLICT");
             var command=json.readValue(payload,Command.class);
             require(Objects.equals(authority,command.authority()),"STOCK_SOURCE_AUTHORITY_MISMATCH");
-            if(command.lifecycle2() && command.unshipped()) {
-                require(command.full(),"STOCK_PARTIAL_RELEASE_REQUIRES_REVIEW");
-                stock.releaseAllocated(command.subOrderNo(),command.orderNo());
-                done=true;
-            } else {
-                done=stock.restoreOriginal("PRF-"+as,command.orderNo(),command.lines())==StockPort.RestoreResult.COMPLETED;
-            }
-            if(!done) error="STOCK_RESTORE_PENDING";
+            // 归还与「已完成」同一个事务提交（TDD-退款后归还补全 §2.8）：记不上就撤回这次归还，同一张退款只还一次
+            boolean complete=Boolean.TRUE.equals(tx.execute(status -> {
+                boolean kept=giveBack(as,command) && settle(as,row,true,null);
+                if(!kept) status.setRollbackOnly();
+                return kept;
+            }));
+            if(complete) return true;
+            error="STOCK_RESTORE_PENDING";
         } catch(RuntimeException failure) {
             error=failure instanceof IllegalStateException?failure.getMessage():"STOCK_RESTORE_UNCONFIRMED";
             if(error==null) error="STOCK_RESTORE_UNCONFIRMED";
             error=error.substring(0,Math.min(error.length(),128));
         }
-        boolean complete=done;
         String lastError=error;
-        Boolean retained =
-                tx.execute(
-                        status ->
-                                DataScopeContext.executeWithoutScope(
-                                        () -> {
-                                            var current = guard(as);
-                                            if (current == null || conflict(current)) {
-                                                return false;
-                                            }
-                                            if (!Objects.equals(
-                                                            current.get("input_hash"),
-                                                            row.get("input_hash"))
-                                                    || !Objects.equals(
-                                                            current.get("payload_json"),
-                                                            row.get("payload_json"))) {
-                                                reject(current);
-                                                return false;
-                                            }
-                                            tasks.update(
-                                                    number(row, "id"),
-                                                    (String) row.get("input_hash"),
-                                                    complete ? "SUCCEEDED" : "UNKNOWN",
-                                                    complete ? "STOCK_RESTORE:PRF-" + as : null,
-                                                    lastError,
-                                                    System.currentTimeMillis() + 120000);
-                                            if (complete) tasks.stockRestored(as);
-                                            return true;
-                                        }));
-        if (!Boolean.TRUE.equals(retained)) {
+        if(!Boolean.TRUE.equals(tx.execute(status -> settle(as,row,false,lastError)))) {
             throw sourceConflict();
         }
-        return complete;
+        return false;
+    }
+
+    private boolean giveBack(String as,Command command) {
+        if(command.lifecycle2() && command.unshipped()) {
+            require(command.full(),"STOCK_PARTIAL_RELEASE_REQUIRES_REVIEW");
+            stock.releaseAllocated(command.subOrderNo(),command.orderNo());
+            return true;
+        }
+        return stock.restoreOriginal("PRF-"+as,command.orderNo(),command.subOrderNo(),command.lines())
+                ==StockPort.RestoreResult.COMPLETED;
+    }
+
+    /** 在调用方的事务里记这次归还的结果；返回 false = 这一行已被判冲突，或要记完成时别人已经完成 */
+    private boolean settle(String as,Map<String,Object> row,boolean complete,String error) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var current=guard(as);
+            if(current==null || conflict(current)) return false;
+            if(!Objects.equals(current.get("input_hash"),row.get("input_hash"))
+                    || !Objects.equals(current.get("payload_json"),row.get("payload_json"))) {
+                reject(current);
+                return false;
+            }
+            if(terminal(current)) return !complete;
+            tasks.update(number(row,"id"),(String)row.get("input_hash"),complete?"SUCCEEDED":"UNKNOWN",
+                    complete?"STOCK_RESTORE:PRF-"+as:null,error,System.currentTimeMillis()+120000);
+            if(complete) tasks.stockRestored(as);
+            return true;
+        });
     }
 
     /** Caller holds a short Core transaction; child precedes task/execution source inspection. */

@@ -3,11 +3,14 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.member.service.MemberService;
+import ai.neargo.shop.merchant.service.impl.RolePointStore;
 import ai.neargo.shop.support.TestLogin;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +40,8 @@ class MemberCodeHttpFlowTest {
     @Autowired private OtpStore otp;
     @Autowired private TokenStores tokens;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private RolePointStore rolePoints;
+    @Autowired private MemberService members;
     private MockMvc mvc;
     private String consumer;
     private String merchant;
@@ -104,6 +109,28 @@ class MemberCodeHttpFlowTest {
     }
 
     @Test
+    void resolvesTheMemberNumberOnlyForAMemberOfThatVeryStore() throws Exception {
+        assertThat(resolvedMemberNo().isNull()).as("还不是会员：码照样能识别，会员号为空").isTrue();
+        String person = jdbc.queryForObject("SELECT person_no FROM usr_person WHERE user_no=?", String.class, user);
+        long now = System.currentTimeMillis();
+        members.onOrderPaid("MC-F-" + entity, user, person, "MC-HTTP-FOREIGN", "MC-HTTP-FOREIGN-S", 1_000, now);
+        assertThat(resolvedMemberNo().isNull()).as("别家的会员").isTrue();
+        members.onOrderPaid("MC-1-" + entity, user, person, entity, "MC-HTTP-SIBLING", 1_000, now);
+        assertThat(resolvedMemberNo().isNull()).as("同一主体，只在另一家店消费过").isTrue();
+        members.onOrderPaid("MC-2-" + entity, user, person, entity, store, 1_000, now);
+        assertThat(resolvedMemberNo().asString()).isEqualTo(members.find(entity, person).orElseThrow().getMemberNo());
+        jdbc.update("UPDATE mbr_member SET status='BLOCKED' WHERE entity_no=?", entity);
+        assertThat(resolvedMemberNo().isNull()).as("不在正常状态").isTrue();
+    }
+
+    private JsonNode resolvedMemberNo() throws Exception {
+        String code = call("/mp/member-code", consumer, null).path("data").path("memberCode").asString();
+        var result = call("/biz/member-code/resolve", merchant, json.writeValueAsString(new ResolveBody(code, store)));
+        assertThat(result.path("code").asInt()).isZero();
+        return result.path("data").path("memberNo");
+    }
+
+    @Test
     void wrongRealmsCannotMintOrResolveAndMalformedRequestsCannotCreateReferences() throws Exception {
         assertThat(call("/mp/member-code", merchant, null).path("code").asInt()).isNotZero();
         assertThat(call("/biz/member-code/resolve", consumer, "{}").path("code").asInt()).isNotZero();
@@ -134,7 +161,8 @@ class MemberCodeHttpFlowTest {
         // Other belongs to the same active merchant: only the staff subset can reject it.
         assertThat(call("/biz/member-code/resolve", merchant,
                 json.writeValueAsString(new ResolveBody(code, other))).path("code").asInt()).isEqualTo(10404);
-        jdbc.update("UPDATE mch_role SET perms='[]' WHERE entity_no=?", entity);
+        // 走角色服务真正的写入口：它会加角色版本号，别的实例和本机的权限缓存据此作废
+        rolePoints.replace(entity, "CODE_CUSTOMER", Set.of());
         assertThat(call("/biz/member-code/resolve", merchant,
                 json.writeValueAsString(new ResolveBody(code, store))).path("code").asInt()).isEqualTo(70006);
     }

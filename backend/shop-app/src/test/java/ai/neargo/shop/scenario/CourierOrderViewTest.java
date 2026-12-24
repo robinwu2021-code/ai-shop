@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 配送员的订单视图裁剪（需求 §4.4 的 🟡 那一行）。
@@ -37,6 +39,14 @@ class CourierOrderViewTest {
             "邻居小李",
             // 评价 / 售后 / 支付分组：只有 C 端订单详情才填，配送视角用不到
             false, null, 1);
+
+    /** 部分退款之后，要搬的只有没退的 */
+    @Test
+    void countsOnlyWhatStillHasToBeDelivered() {
+        OrderVO full = mock(OrderVO.class);
+        when(full.items()).thenReturn(List.of(FULL.items().getFirst().withRefunded(1, 580L), FULL.items().getLast()));
+        assertThat(CourierOrderVO.of(full).itemQty()).isEqualTo(2);
+    }
 
     // ---------------------------------------------------------------- 谁该被裁
 

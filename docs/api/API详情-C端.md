@@ -4080,7 +4080,7 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 
 ### CouponStatus
 
-券状态。与后端 `MktCoupon` 一致；平台列表要靠它筛出被停的券
+券状态。与后端 `PmtCoupon` 的状态常量一致；平台列表要靠它筛出被停的券
 
 枚举取值：
 
@@ -4090,7 +4090,7 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 
 ### CouponType
 
-券类型。与后端 `MktCoupon` 的常量逐字一致
+券类型。取值由后端 `CouponVO` 给出
 
 枚举取值：
 
@@ -4861,7 +4861,7 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 | `goodsMinor` | `number` | 是 | 商品小计（最小货币单位），不含运费与优惠 |
 | `freightMinor` | `number` | 是 | 运费 |
 | `discountMinor` | `number` | 是 | 优惠合计（券 + 活动），正数表示减掉多少 |
-| `payableMinor` | `number` | 是 | 应付：`goodsMinor + freightMinor - discountMinor - pointsDeductMinor` |
+| `payableMinor` | `number` | 是 | 应付。下单前是 `goodsMinor + freightMinor - discountMinor - pointsDeductMinor`； 已建好的单直接是这张单的应收，含服务费与税外加，可能不等于左边几项相加 |
 | `paidMinor` | `number` | 是 | 实付。未支付时为 0；称重差价补退后与 payableMinor 可能不等 |
 | `weighAdjustMinor` | `number` | 否 | 称重差价（正=补款 负=退款），仅 FRESH |
 | `pointsDeductMinor` | `number` | 是 | 积分抵扣的金额 |
@@ -5032,7 +5032,6 @@ Processing state of the order points refund projection.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `couponReturn` | `object`（见下） \| `null` | 否 | 原核销的返券决定，包括来源、冲回券额和决定时刻。 |
 | `couponTitle` | `string,null` | 否 | 这一单用过、现在已回到券包的券名 |
 | `pointsReturned` | `number,null` | 否 | 退回的抵扣积分（该单 REFUND 流水之和） |
 | `pointsClawedBack` | `number,null` | 否 | 收回的本单赠送积分（该单 CLAWBACK 流水之和） |
@@ -6068,7 +6067,7 @@ C 端门店卡片（TDD-C端门店化与门店门户）。**单位是门店，�
 
 ### UserCoupon
 
-领到手的那张券（`mkt_user_coupon` 的一行）。 与  {@link  Coupon }  的关系：Coupon 是**模板**（活动配的那张）， UserCoupon 是**某个人手里的那一张**。领取接口返回的是后者 —— 契约此前写成返回 Coupon，而后端一直返回这个形状，字段一个都对不上。 页面恰好不读返回值（领完重拉列表），所以没人撞上；但契约说的是假话。
+领到手的那张券（会员营销库 `ent_instance` 的一行）。 与  {@link  Coupon }  的关系：Coupon 是**模板**（活动配的那张）， UserCoupon 是**某个人手里的那一张**。领取接口返回的是后者 —— 契约此前写成返回 Coupon，而后端一直返回这个形状，字段一个都对不上。 页面恰好不读返回值（领完重拉列表），所以没人撞上；但契约说的是假话。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|

@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -97,6 +98,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final TransactionTemplate write;
+    /** 外层：先锁预点单、批次，再开方案自己的事务；方案先提交，外层只是锁，回滚也不留半截业务。 */
+    private final TransactionTemplate orderLock;
 
     public BusinessShareServiceImpl(
             BusinessSharePlanMapper plans,
@@ -108,6 +111,21 @@ public class BusinessShareServiceImpl implements BusinessShareService {
             RequestIdempotencyPort idem,
             ObjectMapper json,
             PlatformTransactionManager manager) {
+        this(plans, checks, batches, lines, bindings, allocations, idem, json, manager, manager);
+    }
+
+    /** @param orderManager 预点单、批次所在库（行业库）的事务管理器；{@code manager} 是平分方案所在库（交易库）的 */
+    public BusinessShareServiceImpl(
+            BusinessSharePlanMapper plans,
+            CheckMapper checks,
+            OrderBatchMapper batches,
+            OrderLineMapper lines,
+            CoreOrderBindingMapper bindings,
+            CoreLineAllocationMapper allocations,
+            RequestIdempotencyPort idem,
+            ObjectMapper json,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.plans = plans;
         this.checks = checks;
         this.batches = batches;
@@ -118,6 +136,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         this.json = json;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        orderLock = new TransactionTemplate(orderManager);
+        orderLock.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     @Override
@@ -205,8 +225,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                             row.setRequestHash(requestHash);
                             row.setMode(request.mode());
                             row.setCurrency(source.currency());
-                            row.setOriginalAmountMinor(source.originalAmountMinor());
-                            row.setEffectiveAmountMinor(source.effectiveAmountMinor());
+                            row.setOriginalAmount(source.originalAmountMinor());
+                            row.setEffectiveAmount(source.effectiveAmountMinor());
                             row.setSourceSnapshot(json.writeValueAsString(source));
                             row.setSourceHash(sourceHash(source));
                             row.setDivisionSnapshot(json.writeValueAsString(division));
@@ -237,15 +257,15 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         return transaction(
                 () -> {
                     var header = check(entity, store, check);
-                    var row = plan(entity, store, check, plan);
-                    boolean current = false;
+                    String now = null;
                     try {
-                        current =
-                                row.getSourceHash()
-                                        .equals(sourceHash(source(entity, store, header)));
+                        now = sourceHash(source(entity, store, header));
                     } catch (BizException invalidSource) {
                         if (invalidSource.errorCode() != ErrorCode.CONFLICT) throw invalidSource;
                     }
+                    // 先锁批次再锁方案行：两边不在一个库，次序反了数据库认不出死锁
+                    var row = plan(entity, store, check, plan);
+                    boolean current = row.getSourceHash().equals(now);
                     return view(row, current);
                 });
     }
@@ -293,15 +313,15 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                         request,
                         () -> {
                             var header = check(entity, store, check);
-                            var row = plan(entity, store, check, plan);
                             if (businessGuard != null)
                                 businessGuard.assertMutable(entity, store, check);
+                            String now = sourceHash(source(entity, store, header));
+                            var row = plan(entity, store, check, plan);
                             if (!request.version().equals(row.getVersion())
                                     || !request.sourceHash().equals(row.getSourceHash())
                                     || !request.planHash().equals(row.getPlanHash())
                                     || !DRAFT.equals(row.getStatus())
-                                    || !row.getSourceHash()
-                                            .equals(sourceHash(source(entity, store, header))))
+                                    || !row.getSourceHash().equals(now))
                                 throw conflict();
                             if (plans.update(
                                             null,
@@ -450,7 +470,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         var owner = orderSources.get();
         if (owner == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         var result = new TreeMap<String, Result>();
-        for (String batch : plans.currentBatchNos(entity, store, check)) {
+        for (String batch : checks.currentBatchNos(entity, store, check)) {
             var binding =
                     bindings.selectOne(
                             Wrappers.<FnbCoreOrderBinding>lambdaQuery()
@@ -492,9 +512,16 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         }
     }
 
+    private LinePortions portions;
+
+    @Autowired(required = false)
+    public void setPortions(LinePortions portions) {
+        this.portions = portions;
+    }
+
     private SourceSnapshot checkedSource(String entity, String store, FnbCheck check) {
         if (!"OPEN".equals(check.getStatus())) throw conflict();
-        var numbers = plans.currentBatchNos(entity, store, check.getCheckNo());
+        var numbers = checks.currentBatchNos(entity, store, check.getCheckNo());
         if (numbers == null
                 || numbers.isEmpty()
                 || numbers.size() > 100
@@ -502,6 +529,9 @@ public class BusinessShareServiceImpl implements BusinessShareService {
             throw conflict();
         }
         numbers = numbers.stream().sorted().toList();
+        // 分帐按整道菜的零售分摊额算，认不出赠掉、拆走的份：分过份的先不接
+        if (portions != null && !portions.load(entity, numbers).all().isEmpty())
+            throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
         var batchSources = new ArrayList<BatchSource>();
         var allocationSources = new ArrayList<AllocationSource>();
         var allocationIds = new HashSet<String>();
@@ -528,7 +558,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                     || !entity.equals(batch.getEntityNo())
                     || !store.equals(batch.getStoreNo())
                     || !number.equals(batch.getBatchNo())) throw conflict();
-            var memberships = plans.liveMemberships(entity, number);
+            var memberships = checks.liveMemberships(entity, number);
             if (memberships == null
                     || memberships.size() > 1
                     || !memberships.isEmpty() && !number.equals(memberships.getFirst().batchNo()))
@@ -626,7 +656,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                         || line.getVersion() == null
                         || !number.equals(line.getBatchNo())
                         || !entity.equals(line.getEntityNo())) throw conflict();
-                var lineOwners = plans.lineOwners(entity, line.getFoodLineNo());
+                var lineOwners = checks.lineOwners(entity, line.getFoodLineNo());
                 if (lineOwners.size() > 1) throw conflict();
                 boolean selected =
                         check.getCheckNo()
@@ -651,8 +681,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                             || row.getOrderItemId() == null
                             || row.getOrderItemId() <= 0
                             || !originalItems.add(row.getOrderItemId())
-                            || row.getCoreAmountMinor() == null
-                            || row.getCoreAmountMinor() < 0
+                            || row.getCoreAmount() == null
+                            || row.getCoreAmount() < 0
                             || !currency.equals(row.getCurrency())
                             || row.getQty() == null
                             || row.getQty().compareTo(unit.quantity()) != 0
@@ -662,7 +692,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                             || row.getVersion() == null
                             || !entity.equals(row.getEntityNo())
                             || !line.getFoodLineNo().equals(row.getFoodLineNo())) throw conflict();
-                    batchTotal = Math.addExact(batchTotal, row.getCoreAmountMinor());
+                    batchTotal = Math.addExact(batchTotal, row.getCoreAmount());
                     count++;
                     var effective =
                             authoritative == null
@@ -677,12 +707,12 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                                     || effective.saleQuantity().signum() < 0
                                     || effective.amountMinor() < 0)) throw conflict();
                     if (selected) {
-                        selectedTotal = Math.addExact(selectedTotal, row.getCoreAmountMinor());
+                        selectedTotal = Math.addExact(selectedTotal, row.getCoreAmount());
                         selectedEffective =
                                 Math.addExact(
                                         selectedEffective,
                                         effective == null
-                                                ? row.getCoreAmountMinor()
+                                                ? row.getCoreAmount()
                                                 : effective.amountMinor());
                         allocationSources.add(
                                 new AllocationSource(
@@ -702,7 +732,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                                                 "business-share-line:v1",
                                                 json.writeValueAsString(line)),
                                         row.getCurrency(),
-                                        row.getCoreAmountMinor(),
+                                        row.getCoreAmount(),
                                         authoritative == null
                                                         || authoritative.amendmentSourceHash()
                                                                 == null
@@ -739,7 +769,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         }
         if (allocationSources.size() > 1000
                 || !numbers.equals(
-                        plans.currentBatchNos(entity, store, check.getCheckNo()).stream()
+                        checks.currentBatchNos(entity, store, check.getCheckNo()).stream()
                                 .sorted()
                                 .toList())) throw conflict();
         return new SourceSnapshot(
@@ -796,7 +826,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                 row.getStatus(),
                 row.getMode(),
                 row.getCurrency(),
-                row.getOriginalAmountMinor(),
+                row.getOriginalAmount(),
                 row.getSourceHash(),
                 row.getPlanHash(),
                 current,
@@ -809,7 +839,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                 row.getCreatedBy(),
                 row.getConfirmedBy(),
                 row.getCancelledBy(),
-                row.getEffectiveAmountMinor());
+                row.getEffectiveAmount());
     }
 
     private static CreateReq canonical(CreateReq request) {
@@ -858,7 +888,8 @@ public class BusinessShareServiceImpl implements BusinessShareService {
 
     private <T> T transaction(Supplier<T> body) {
         try {
-            return DataScopeContext.executeWithoutScope(() -> write.execute(status -> body.get()));
+            return DataScopeContext.executeWithoutScope(
+                    () -> orderLock.execute(locked -> write.execute(status -> body.get())));
         } catch (ConcurrencyFailureException
                 | DuplicateKeyException
                 | ArithmeticException invalid) {

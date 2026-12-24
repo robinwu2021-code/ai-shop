@@ -11,27 +11,7 @@ public record OperationVO(
         String action,
         String recoveryAction,
         String workOrderNo,
-        String failureCode,
-        ServiceTaskPreparationVO taskPreparation) {
-    public OperationVO(
-            String operationNo,
-            String appointmentNo,
-            String state,
-            String action,
-            String recoveryAction,
-            String workOrderNo,
-            String failureCode) {
-        this(
-                operationNo,
-                appointmentNo,
-                state,
-                action,
-                recoveryAction,
-                workOrderNo,
-                failureCode,
-                null);
-    }
-
+        String failureCode) {
     public OperationVO(String operationNo, String appointmentNo, String state, String action, String recoveryAction) {
         this(operationNo, appointmentNo, state, action, recoveryAction, null, null);
     }

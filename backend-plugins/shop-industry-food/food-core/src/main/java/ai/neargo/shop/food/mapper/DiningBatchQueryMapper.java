@@ -1,6 +1,6 @@
 package ai.neargo.shop.food.mapper;
 
-import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 
@@ -16,7 +16,7 @@ import java.util.List;
  * One canonical filter is shared by count/page; batched detail reads are bounded and use the same
  * read snapshot.
  */
-public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> {
+public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatch> {
     String ANY_MEMBERSHIP =
             "SELECT 1 FROM fnb_check_batch_membership am WHERE am.tenant_no=b.tenant_no AND"
                     + " am.entity_no=b.entity_no AND am.batch_no=b.batch_no AND am.deleted=0 AND"
@@ -32,7 +32,7 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
                 + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND"
                 + " lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
                 + " bm.tenant_no=l.tenant_no AND bm.entity_no=l.entity_no AND"
-                + " bm.batch_no=l.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL ";
+                + " bm.batch_no=l.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL " + DishOwnership.JOIN_PORTIONS;
     String FILTER =
             SOURCE
                     + "<if test='query.originalCheckNo != null'> AND"
@@ -42,12 +42,12 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
                     + " null'> AND b.source=#{query.orderSource}</if><if test='query.checkNo !="
                     + " null'> AND EXISTS (SELECT 1 "
                     + CURRENT_LINE_JOINS
-                    + " JOIN fnb_check c ON c.check_no=COALESCE(lm.check_no,bm.check_no,b.check_no)"
+                    + " JOIN fnb_check c ON c.check_no=" + DishOwnership.OWNER
                     + " AND "
                     + SAFE_CHECK
                     + " WHERE l.tenant_no=b.tenant_no AND l.entity_no=b.entity_no AND"
-                    + " l.batch_no=b.batch_no AND l.deleted=0 AND"
-                    + " COALESCE(lm.check_no,bm.check_no,b.check_no)=#{query.checkNo})</if>";
+                    + " l.batch_no=b.batch_no AND l.deleted=0 AND "
+                    + DishOwnership.OWNER + "=#{query.checkNo})</if>";
     String PAGE_NUMBERS =
             "<foreach collection='numbers' item='number' open='(' separator=',' close=')'>"
                     + "#{number}</foreach>";
@@ -61,12 +61,15 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
     @Select(
             "<script>SELECT b.batch_no,b.store_no,b.check_no AS original_check_no,b.status,b.source"
                 + " AS order_source,b.business_date,b.fulfillment,b.pay_mode,b.quote_ref AS"
-                + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,CASE"
+                + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,"
+                + "b.frozen_request,b.table_no,CASE"
                 + " WHEN EXISTS ("
                     + ANY_MEMBERSHIP
                     + ") OR EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
                     + " lm.tenant_no=b.tenant_no AND lm.entity_no=b.entity_no AND lm.deleted=0 AND"
-                    + " lm.batch_no=b.batch_no AND lm.active_line_no IS NOT NULL) THEN 1 ELSE 0 END"
+                    + " lm.batch_no=b.batch_no AND lm.active_line_no IS NOT NULL)"
+                    + " OR EXISTS (SELECT 1 FROM fnb_order_line_portion ap WHERE ap.entity_no=b.entity_no AND"
+                    + " ap.batch_no=b.batch_no AND ap.status='ACTIVE' AND ap.deleted=0) THEN 1 ELSE 0 END"
                     + " AS membership_authoritative"
                     + FILTER
                     + " ORDER BY b.created_at DESC,b.batch_no DESC LIMIT #{size} OFFSET"
@@ -79,15 +82,15 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             @Param("size") int size);
 
     @Select(
-            "<script>SELECT DISTINCT b.batch_no,COALESCE(lm.check_no,bm.check_no,b.check_no) AS"
+            "<script>SELECT DISTINCT b.batch_no," + DishOwnership.OWNER + " AS"
                 + " check_no FROM fnb_order_batch b JOIN fnb_order_line l ON"
                 + " l.tenant_no=b.tenant_no AND l.entity_no=b.entity_no AND l.batch_no=b.batch_no"
                 + " AND l.deleted=0 LEFT JOIN fnb_check_line_membership lm ON"
                 + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND"
                 + " lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
                 + " bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                + " bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL JOIN"
-                + " fnb_check c ON c.check_no=COALESCE(lm.check_no,bm.check_no,b.check_no) AND "
+                + " bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL"
+                + DishOwnership.JOIN_PORTIONS + " JOIN fnb_check c ON c.check_no=" + DishOwnership.OWNER + " AND "
                     + SAFE_CHECK
                     + " WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} AND b.store_no=#{store}"
                     + " AND b.deleted=0 AND b.batch_no IN "
@@ -111,6 +114,34 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             @Param("store") String store,
             @Param("numbers") List<String> numbers);
 
+    /** 顾客本人下的先付单；店员代下的（actor_realm=MERCHANT）不算本人下单。 */
+    String MINE =
+            " FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.buyer_no=#{buyer}"
+                    + " AND b.pay_mode='PREPAY' AND b.deleted=0"
+                    + " AND (b.actor_realm IS NULL OR b.actor_realm<>'MERCHANT')";
+
+    @Select("SELECT COUNT(*)" + MINE)
+    long countMine(@Param("buyer") String buyer);
+
+    @Select(
+            "SELECT b.batch_no,b.store_no,b.fulfillment,b.status,b.created_at,b.frozen_request,b.table_no,"
+                    + "(SELECT MAX(k.payment_root_no) FROM fnb_core_order_binding k WHERE"
+                    + " k.tenant_no=b.tenant_no AND k.entity_no=b.entity_no AND k.batch_no=b.batch_no"
+                    + " AND k.deleted=0) AS order_no"
+                    + MINE
+                    + " ORDER BY b.created_at DESC,b.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<MineRow> pageMine(@Param("buyer") String buyer, @Param("offset") long offset, @Param("size") int size);
+
+    record MineRow(
+            String batchNo,
+            String storeNo,
+            String fulfillment,
+            String status,
+            LocalDateTime createdAt,
+            String frozenRequest,
+            String tableNo,
+            String orderNo) {}
+
     record SourceRow(
             String batchNo,
             String storeNo,
@@ -126,6 +157,8 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             LocalDateTime acceptedAt,
             LocalDateTime scheduledAt,
             long version,
+            String frozenRequest,
+            String tableNo,
             boolean membershipAuthoritative) {}
 
     record MembershipRow(String batchNo, String checkNo) {}

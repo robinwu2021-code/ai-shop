@@ -57,17 +57,10 @@ PLANS = {
 
 # 明确点名的类（对齐文档 §3–§7、结账文档 §5.2）：类简名 → (方案, 目标)
 CLASS_PLAN = {
-    'CheckoutServiceImpl': ('T0,T8,R2c', '拆为 CheckoutQuote/Confirmation/PlacementServiceImpl 后删除'),
-    'CheckoutService': ('T0', '拆为三个接口'),
-    'CheckoutQuoteGuard': ('T0', '收窄为 policy.CheckoutPriceSeal'),
-    'CounterOrderPlacementServiceImpl': ('T1', '并入 CheckoutPlacementServiceImpl'),
     'PricingQuoteServiceImpl': ('T0', '改名 PriceQuoteServiceImpl，报价唯一存取入口'),
     'PricingCheckoutServiceImpl': ('T0', '并入 CheckoutQuoteServiceImpl'),
     'PricingQuoteAssembler': ('T0', '与 CounterEconomicCodec 合并为一个报价装配器'),
-    'CounterEconomicCodec': ('T0', '并入报价装配器'),
-    'CheckoutPaymentServiceImpl': ('T2', '改写 ord_payment'),
     'IndustryCheckoutServiceImpl': ('T2', '收款部分并入收款服务'),
-    'OfflineReceiptServiceImpl': ('T2', '并入收款服务'),
     'OrderServiceImpl': ('T1,T8', '开单并入统一开单服务；按能力拆查询/取消/关单/收货/改价'),
     'StoreOrderServiceImpl': ('T1', '走统一开单与订单行组装'),
     'IndustryOrderServiceImpl': ('T1,T5,T7,T8', '走统一开单；去 PricingSourceFactsPort 回调；删 acceptUnpaid 旁路写（F3）'),
@@ -76,17 +69,12 @@ CLASS_PLAN = {
     'AppointmentPostpaidOrderStore': ('T1,T7', '删除：手写 SQL 建单，改走统一开单'),
     'OrderCreationRecoveryServiceImpl': ('T1', '按报价与下单意图恢复，不读操作/确认表'),
     'IndustryFulfillmentServiceImpl': ('T3,T8', '统一履约服务'),
-    'ServiceExecutionServiceImpl': ('T3,B3,T5', '并入履约推进；去 ServiceExecutionSourcePort 回调与 caller=BEAUTY'),
     'MerchantOrderServiceImpl': ('T3,T8', '履约部分并入履约服务'),
     'AfterSaleServiceImpl': ('T4,T8', '按申请/审核/退款执行拆'),
     'IndustryAfterSaleServiceImpl': ('T4', '并入售后服务'),
     'IndustryOrderAmendmentServiceImpl': ('T4,T8', '改应收并入售后「修改」类型'),
-    'ManualServiceAdmissionServiceImpl': ('T0,T8,R4', '柜台转发改调新结账服务；受理归履约'),
-    'ManualExecutionSourceReader': ('T0', '改读 ord_price_quote(_line)'),
-    'LegacyCouponCheckoutJournalImpl': ('R2f', '退役'),
     'PricingSourceServiceImpl': ('T5', '删除回调：来源快照随报价请求带入'),
     'FoodPricingSourceFactsPortImpl': ('T5', '删除（回调实现）'),
-    'ServiceExecutionSourcePortImpl': ('T5', '删除（回调实现）'),
     'FoodAmendmentSourcePortImpl': ('T5', '删除（回调实现）'),
     'DiningOrderServiceImpl': ('F3,F4,T8', '后付走 WAIT_OFFLINE_PAY；选配明细进 ord_item_component'),
     'DiningCheckoutServiceImpl': ('T2,F5', '收款经统一收款端口'),
@@ -95,7 +83,6 @@ CLASS_PLAN = {
     'WorkOrderCoordinator': ('T6,B4', '工单容器改用到店单'),
     'ServiceSubmissionServiceImpl': ('B4,T5,T8', '结账走统一报价开单；轮询改订阅事件'),
     'WorkOrderBillServiceImpl': ('B4,T5', '账单读报价与收款'),
-    'ServiceTaskExecutionServiceImpl': ('B3,T3', '经统一履约端口'),
 }
 
 # 表 → 方案（设计表按主干段；旧表按缺表清单「计划步骤」与拆库清单）
@@ -865,7 +852,7 @@ def main():
     # target-mappers.tsv：设计表 → 目标实体 / Mapper / 句柄（Mapper 层最终一表一 Mapper）
     COLL = [('ord_', 'trade.mapper.TradeMappers', 'TradeTableMapper'), ('prd_', 'product.mapper.ProductMappers', 'ProductTableMapper'),
             ('rsv_', 'merchant.booking.mapper.BookingMappers', 'TradeTableMapper'), ('chn_', 'trade.mapper.ChannelMappers', 'TradeTableMapper'),
-            ('cmt_', 'marketing.group.mapper.GroupMappers', 'TradeTableMapper'), ('rfq_', 'marketing.group.mapper.GroupMappers', 'TradeTableMapper'),
+            ('cmt_', 'trade.rfq.mapper.GroupMappers', 'TradeTableMapper'), ('rfq_', 'trade.rfq.mapper.GroupMappers', 'TradeTableMapper'),
             ('fnb_', 'food.mapper.FoodMappers', 'IndustryTableMapper'), ('bty_', 'beauty.mapper.BeautyMappers', 'IndustryTableMapper'),
             ('ind_', 'industry.mapper.IndustryMappers', 'IndustryTableMapper')]
     camel = lambda t: ''.join(x.capitalize() for x in t.split('_'))

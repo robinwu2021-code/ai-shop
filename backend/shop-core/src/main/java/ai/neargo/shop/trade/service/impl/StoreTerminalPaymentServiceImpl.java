@@ -17,6 +17,7 @@ import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -27,15 +28,16 @@ import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
-import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CardView;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -94,6 +96,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private final OfflinePaymentMapper offlinePayments;
     private final StoreOrderSettlementService settlements;
     private final ObjectProvider<StoreTerminalPaymentPort> pay;
+    private final CashSteps cashSteps;
     private final TransactionTemplate writes;
     private final Clock clock;
     private final Duration expireAfter;
@@ -101,23 +104,25 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Autowired
     public StoreTerminalPaymentServiceImpl(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subOrders,
             OfflinePaymentMapper offlinePayments, StoreOrderSettlementService settlements,
-            ObjectProvider<StoreTerminalPaymentPort> pay,
+            ObjectProvider<StoreTerminalPaymentPort> pay, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Value("${shop.store-terminal-payment.expire-minutes:10}") long expireMinutes) {
-        this(attempts, orders, subOrders, offlinePayments, settlements, pay, manager, Clock.systemDefaultZone(),
+        this(attempts, orders, subOrders, offlinePayments, settlements, pay, cashSteps, manager,
+                Clock.systemDefaultZone(),
                 Duration.ofMinutes(expireMinutes));
     }
 
     StoreTerminalPaymentServiceImpl(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subOrders,
             OfflinePaymentMapper offlinePayments, StoreOrderSettlementService settlements,
-            ObjectProvider<StoreTerminalPaymentPort> pay, PlatformTransactionManager manager, Clock clock,
-            Duration expireAfter) {
+            ObjectProvider<StoreTerminalPaymentPort> pay, CashSteps cashSteps, PlatformTransactionManager manager,
+            Clock clock, Duration expireAfter) {
         this.attempts = attempts;
         this.orders = orders;
         this.subOrders = subOrders;
         this.offlinePayments = offlinePayments;
         this.settlements = settlements;
         this.pay = pay;
+        this.cashSteps = cashSteps;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
@@ -132,12 +137,13 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
         // ADR-071 Q2：同单有待付的收款码 / 付款链接就先作废它；顾客可能正在付款时不发起
-        if (collections != null && !collections.revokeActive(scope.storeNo(), storeOrderNo, scope.operatorNo())) {
+        if (collections != null && !collections.revokeFor(scope.storeNo(), storeOrderNo, cmd.splitShareNo(),
+                scope.operatorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }
         // 摘要末段原是 productCode（S-5 起恒为空串），现放收款方式：刷卡仍为空串，已落库尝试的同 key 重放不会误判冲突
-        String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
-                + cmd.currency() + "|" + productCode(cmd.method()));
+        String sha = CollectionShares.terminalDigest(cmd.terminalNo(), cmd.amountMinor(), cmd.currency(),
+                productCode(cmd.method()), cmd.splitShareNo());
         OrdTerminalPayment row;
         boolean replayed;
         try {
@@ -170,15 +176,21 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             if (!same.getStoreOrderNo().equals(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
             return new Reserved(same, true);
         }
-        if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || !StoreOrderGate.counter(sub)) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!order.getCurrency().equals(cmd.currency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         long due = order.getPayAmount() - settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
                 sub.getStoreOrderNo(), order.getCurrency());
         if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (cmd.splitShareNo() != null) {
+            var split = splits == null ? null : splits.getIfAvailable();
+            if (split == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            due = Math.min(due, split.shareDue(order.getEntityNo(), order.getStoreNo(), sub.getStoreOrderNo(),
+                    cmd.splitShareNo()));
+        }
         long amount = cmd.amountMinor() == null ? due : cmd.amountMinor();
         if (amount != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）：建单前就拦，不留一行注定失败的占位
-        if ("TWD".equals(cmd.currency()) && amount % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(amount, cmd.currency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (hasActive(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
 
         var row = new OrdTerminalPayment();
@@ -257,7 +269,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Override
     public AttemptView cancel(Scope scope, String storeOrderNo, String attemptNo) {
         OrdTerminalPayment row = requireAttempt(scope, storeOrderNo, attemptNo);
-        if (CollectionEntry.COLLECT.contains(row.getEntry())) {
+        if (!CollectionEntry.TERMINAL.contains(row.getEntry())) {
             if (collections == null) throw BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
             collections.cancel(attemptNo, scope.operatorNo());
             return view(reload(attemptNo), false);
@@ -317,7 +329,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private Outcome apply(String attemptNo, String eventId, PaidFacts pushed, boolean refresh) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         // 收款码 / 付款链接（ADR-071）不经终端收款的推送与回查，由 CollectionAttempts 收尾
-        if (row == null || CollectionEntry.COLLECT.contains(row.getEntry())) return Outcome.IGNORED;
+        if (row == null || !CollectionEntry.TERMINAL.contains(row.getEntry())) return Outcome.IGNORED;
         // 已退回的异常收款：钱已还给顾客，收款推送重到不再挂单
         if (SUCCEEDED.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
         if (EXCEPTION.equals(row.getStatus())) return Outcome.EXCEPTION;
@@ -387,7 +399,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             return Outcome.EXCEPTION;
         }
         return unscoped(() -> writes.execute(tx -> {
-            // 锁序与发起一致：先子单、后尝试
+            // 锁序：合并支付单（行业先付单才有）→ 子单 → 尝试；下面入账要锁合并支付单，后锁会与现金收款、关单互等
+            settlements.lockPayGroup(row.getStoreOrderNo());
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                     .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
@@ -435,6 +448,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Autowired(required = false)
     public void setCollectionAttempts(CollectionAttempts collections) {
         this.collections = collections;
+    }
+
+    /** 分帐（TDD-餐饮分账收款）；没有这个 bean 的装配里不能按份收 */
+    private ObjectProvider<StoreOrderSplitService> splits;
+
+    @Autowired(required = false)
+    public void setSplits(ObjectProvider<StoreOrderSplitService> splits) {
+        this.splits = splits;
     }
 
     /** 22 号 D2 的异常原因：原单已被收银端另开的新单替代（新单未取消） */
@@ -593,9 +614,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     .setSql("version=version+1"));
             settlements.recordTerminalRefund(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                     locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), f.refundMinor(), next, next == paid,
-                    f.kind(), f.refundedAt() == null ? now()
-                            : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
-                    f.operator()));
+                    f.kind(), OrderPaymentTimes.utc(f.refundedAt(), clock), f.operator()));
             return Outcome.APPLIED;
         }));
     }
@@ -636,9 +655,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     && offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) == 0) {
                 settlements.recordTerminalReturn(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                         locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), paid, paid, true, f.kind(),
-                        f.refundedAt() == null ? now()
-                                : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
-                        f.operator()));
+                        OrderPaymentTimes.utc(f.refundedAt(), clock), f.operator()));
             }
             // fail_code 保留原异常原因，运营端已退回列表据此对账
             attempts.update(null, CollectionAttemptStatus.move(TENANT, locked.getAttemptNo(), Set.of(EXCEPTION),
@@ -699,7 +716,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .apply(StoreOrderGate.COUNTER).eq("store_order_no", storeOrderNo));
+                .apply(StoreOrderGate.ATTACHABLE).eq("store_order_no", storeOrderNo));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }
@@ -737,7 +754,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     }
 
     /** 请求摘要末段（06 号契约 §7.2，原 product_code）：刷卡为空串，钱包扫码 {@code WALLET_QR}；已落库尝试的同 key 重放照旧 */
-    private static String productCode(String method) {
+    static String productCode(String method) {
         return StoreTerminalPaymentPort.WALLET_QR.equals(CollectionEntry.terminalMethod(CollectionEntry.ofTerminalMethod(method)))
                 ? StoreTerminalPaymentPort.WALLET_QR : "";
     }

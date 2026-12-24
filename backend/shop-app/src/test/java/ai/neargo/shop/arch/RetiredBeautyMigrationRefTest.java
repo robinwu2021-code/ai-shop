@@ -15,14 +15,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 美业私有迁移 2026-11-29 已退役（美业插件 README）：私有迁移的校验类、迁移脚本目录、迁移历史表与迁移模式属性都已删除。
+ * 美业私有迁移 2026-11-29 已退役（美业插件 README）：私有迁移的校验类、迁移脚本目录、迁移历史表都已删除。
+ * {@code shop.beauty.migration.mode} 不在其内：现在的美业行业库迁移仍用它。
  * shop-app 测试源码不得再引用它们（TDD-交易域旧库配置清理 C1）。
  */
 @DisplayName("架构 · shop-app 测试不引用已退役的美业私有迁移")
 class RetiredBeautyMigrationRefTest {
     private static final Path TEST_SRC = Paths.get(System.getProperty("user.dir")).resolve("src/test/java");
     private static final Pattern RETIRED = Pattern.compile(
-            String.join("|", "shop\\.beauty\\.migration\\.mode", "Beauty" + "SchemaValidator",
+            String.join("|", "Beauty" + "SchemaValidator",
                     "db/industry/" + "beauty", "bty_flyway" + "_history"));
 
     @Test

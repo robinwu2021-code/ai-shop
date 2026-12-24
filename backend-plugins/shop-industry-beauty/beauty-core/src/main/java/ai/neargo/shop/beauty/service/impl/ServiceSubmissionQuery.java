@@ -9,7 +9,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -100,8 +99,7 @@ public final class ServiceSubmissionQuery {
                                     && IdempotencyScope.requestHash(
                                                     db.json.writeValueAsString(opened))
                                             .equals(draft.getPayloadHash())
-                                    && "RECEIVED".equals(draft.getStatus())
-                                    && draft.getNextRetryAt() == null);
+                                    && BtyServiceSubmission.STATUS_RECEIVED.equals(draft.getStatus()));
                     var rows = tasks.selectForWorkOrder(entity, store, number);
                     for (var reference : original.taskRefs()) {
                         AppointmentPersistence.require(
@@ -163,19 +161,11 @@ public final class ServiceSubmissionQuery {
                 });
     }
 
+    /** 柜台送审行（{@code STORE_SALE}）；旧送审、恢复请求等历史行一律查无。 */
     public BtyServiceSubmission submission(String entity, String store, String number) {
         var row = db.read(() -> submissions.selectSubmission(entity, store, number));
-        if (row == null
-                || !List.of("SUBMIT_SOURCE", "ADD_SOURCE", BtyServiceSubmission.Action.STORE_SALE)
-                        .contains(row.getAction())) {
+        if (row == null || !BtyServiceSubmission.Action.STORE_SALE.equals(row.getAction())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        // 零售门店订单送审的冻结命令是另一版（StoreSaleCheckout.Frozen），由它自己核对
-        if (!BtyServiceSubmission.Action.STORE_SALE.equals(row.getAction())) {
-            var command =
-                    db.json.readValue(
-                            row.getFrozenCommand(), ServiceSubmissionServiceImpl.Command.class);
-            AppointmentPersistence.require(ServiceSubmissionServiceImpl.validCommand(command, row));
         }
         root(entity, store, row.getWorkOrderNo());
         return row;

@@ -110,6 +110,10 @@ class StoreFeatureMatrixTest {
                 PayActivation.NOT_ACTIVE).actions();
         assertEquals("AVAILABLE", cash.get("order.refund.cash"));
         assertEquals("NO_PERMISSION", cash.get("order.refund.channel"));
+        assertEquals("NO_PERMISSION", cash.get("order.refund.external"));
+        assertEquals("AVAILABLE", StoreFeatureMatrix.forStore(store, catalog, Set.of(BizPerms.EXTERNAL_REFUND),
+                PayActivation.NOT_ACTIVE).actions().get("order.refund.external"));
+        assertEquals("NO_PERMISSION", manager.get("order.refund.external"));
         assertEquals("NO_PERMISSION", manager.get("order.refund.channel"));
         assertEquals("NO_PERMISSION", clerk.get("order.refund.cash"));
         assertEquals("NO_PERMISSION", clerk.get("invoice.read"));
@@ -307,7 +311,38 @@ class StoreFeatureMatrixTest {
         var manager = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.MANAGER)),
                 PayActivation.ACTIVE).features());
         assertTrue(manager.get("FNB_REPORT").canUse());
-        assertFalse(manager.get("FNB_REPORT").canManage(), "日结签核是 biz:finance，店长默认没有");
+        assertFalse(manager.get("FNB_REPORT").canManage(), "预置店长没有 biz:finance 也没有 biz:store");
+        var foodManager = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(),
+                Set.of(BizPerms.ORDER_VIEW, BizPerms.STORE), PayActivation.ACTIVE).features());
+        assertTrue(foodManager.get("FNB_REPORT").canManage(), "日结签核：biz:finance 或 biz:store");
+        assertFalse(clerk.get("FNB_REPORT").canManage(), "收银不能关账");
+        assertFalse(verifyOnly.get("FNB_REPORT").canManage(), "桌边服务不能关账");
+    }
+
+    @Test
+    @DisplayName("D32 线上订单：零售方案含零售端就有，权限与订单一致；没买零售端的店要升级，别的行业不返回")
+    void onlineOrderFollowsTheRetailEnd() {
+        var retail = new PlanCatalog("RETAIL", 1L, "PUBLISHED", List.of(
+                plan(PlanTier.FREE, List.of(BIZ)), plan(PlanTier.PRO, List.of(BIZ, "END_RETAIL"))));
+        var paid = freeStore(false, right("END_RETAIL", "ACTIVE", 999L));
+        var owner = byCode(StoreFeatureMatrix.forStore(paid, retail, OWNER, PayActivation.NOT_ACTIVE).features());
+        assertEquals("AVAILABLE", owner.get("ONLINE_ORDER").status(), "当面付的线上单不要求先开通收款");
+        assertTrue(owner.get("ONLINE_ORDER").canManage());
+
+        var manager = byCode(StoreFeatureMatrix.forStore(paid, retail, BizPerms.of(Set.of(BizPerms.MANAGER)),
+                PayActivation.ACTIVE).features());
+        assertEquals(manager.get("ORDERS").status(), manager.get("ONLINE_ORDER").status());
+        assertEquals("AVAILABLE", manager.get("ONLINE_ORDER").status());
+        var noOrderPerm = byCode(StoreFeatureMatrix.forStore(paid, retail, Set.of(BizPerms.GOODS),
+                PayActivation.ACTIVE).features());
+        assertEquals("NO_PERMISSION", noOrderPerm.get("ONLINE_ORDER").status());
+
+        var free = byCode(StoreFeatureMatrix.forStore(freeStore(true, right("END_RETAIL", "NOT_PURCHASED", null)),
+                retail, OWNER, PayActivation.ACTIVE).features());
+        assertEquals("NEED_PLAN", free.get("ONLINE_ORDER").status());
+        assertEquals(PlanTier.PRO, free.get("ONLINE_ORDER").requiredTier());
+        assertFalse(byCode(StoreFeatureMatrix.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.ACTIVE)
+                .features()).containsKey("ONLINE_ORDER"));
     }
 
     @Test

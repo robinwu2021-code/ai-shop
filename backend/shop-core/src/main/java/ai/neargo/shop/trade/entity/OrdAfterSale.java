@@ -50,6 +50,16 @@ public class OrdAfterSale extends BaseEntity {
     public static final String REFUND_ONLY = "REFUND_ONLY";
     public static final String RETURN_REFUND = "RETURN_REFUND";
     public static final String EXCHANGE = "EXCHANGE";
+    /** 行业单退菜：只减应收，不退钱；下单人看不到，也没有顾客侧的流程 */
+    public static final String RETURN_DISH = "RETURN_DISH";
+    /** 行业单改费用：只改应收，不退钱 */
+    public static final String AMEND = "AMEND";
+
+    /**
+     * 只看顾客售后：退菜和改费用也写在这张表，但不进商家待办、平台工单、时效处理，
+     * 也不算「有进行中的售后」。{@code type} 可空，空的按顾客售后算。
+     */
+    public static final String CUSTOMER_ONLY = "COALESCE(type,'') NOT IN ('" + RETURN_DISH + "','" + AMEND + "')";
 
     /*
      * ── 售后原因（`reason` 列）──────────────────────────────────────────
@@ -158,4 +168,9 @@ public class OrdAfterSale extends BaseEntity {
     private Boolean restockApproved;
     /** Actual merchant receipt; tracking information cannot establish receipt. */
     private Long returnReceivedAt;
+
+    /** 正式库这一列必填、默认 0，所以 0 也是「未核定」。 */
+    public Long getApprovedMinor() {
+        return approvedMinor == null || approvedMinor == 0 ? null : approvedMinor;
+    }
 }

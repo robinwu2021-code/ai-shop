@@ -1,13 +1,16 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingFeeEngine;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.common.pricing.TaxClass;
+import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Application;
@@ -24,8 +27,12 @@ import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Snapshot;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
+import ai.neargo.shop.store.entity.OrdPricingDefinition;
 import ai.neargo.shop.trade.entity.PricingFeeEvidenceRow;
 import ai.neargo.shop.trade.mapper.PricingFeeRuleMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
+import ai.neargo.shop.trade.policy.PricingDefinitions.FeeVersion;
+import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
 import ai.neargo.shop.trade.service.PricingFeeRuleService;
 
 import org.springframework.stereotype.Service;
@@ -47,8 +54,15 @@ public class PricingFeeRuleServiceImpl
         implements PricingFeeRuleService {
     private final PricingFeeRuleMapper mapper;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
+    private final PricingDefinitions definitions;
+    private final RequestIdempotencyPort idempotency;
 
-    public PricingFeeRuleServiceImpl(PricingFeeRuleMapper mapper, ObjectMapper json) {
+    public PricingFeeRuleServiceImpl(PricingFeeRuleMapper mapper, ObjectMapper json, CashSteps cashSteps,
+            PricingDefinitions definitions, RequestIdempotencyPort idempotency) {
+        this.definitions = definitions;
+        this.idempotency = idempotency;
+        this.cashSteps = cashSteps;
         this.mapper = mapper;
         this.json = json;
     }
@@ -66,57 +80,50 @@ public class PricingFeeRuleServiceImpl
                 || req.reason().length() > 255
                 || !Set.of("ACTIVE", "DISABLED").contains(req.status())) bad();
         validate(req.definition());
-        String keyHash = PricingSnapshotHash.of(key),
-                hash = PricingSnapshotHash.of(List.of(no, req, actor));
-        var old = mapper.command(scope.entityNo(), scope.storeNo(), keyHash);
-        if (!old.isEmpty()) {
-            if (!hash.equals(old.getFirst().get("request_hash"))
-                    || !actor.equals(old.getFirst().get("actor_no"))) conflict();
-            return revision(scope, old.getFirst(), req.status());
-        }
-        var current = mapper.rule(scope.entityNo(), scope.storeNo(), no, true);
-        if (current.isEmpty() && req.expectedVersion() != -1
-                || !current.isEmpty()
-                        && number(current.getFirst(), "version") != req.expectedVersion())
-            conflict();
-        String revision = BizKey.next("PFEE");
-        long version = req.expectedVersion() + 1;
-        if (current.isEmpty())
-            mapper.insertRule(scope.entityNo(), scope.storeNo(), no, revision, req.status(), actor);
-        else if (mapper.updateRule(
-                        scope.entityNo(),
-                        scope.storeNo(),
-                        no,
-                        revision,
-                        req.status(),
-                        req.expectedVersion(),
-                        actor)
-                != 1) conflict();
-        mapper.insertRevision(
-                scope.entityNo(),
-                scope.storeNo(),
-                no,
-                revision,
-                json.writeValueAsString(req.definition()),
-                keyHash,
-                hash,
-                actor,
-                version,
-                req.reason());
-        return new Rule(scope, no, revision, version, req.status(), req.definition());
+        var owner = Owner.feeRules(scope.tenantNo(), scope.entityNo(), scope.storeNo());
+        return DataScopeContext.executeWithoutScope(() -> idempotency.execute(key,
+                "PRICING:" + PricingSnapshotHash.of(List.of("FEE_RULE", no, owner)), actor,
+                PricingSnapshotHash.of(List.of(no, req, actor)), Rule.class, () -> publish(scope, owner, actor, no, req)));
+    }
+
+    /** 对外的版本号从 0 起，表里从 1 起 */
+    private Rule publish(Scope scope, Owner owner, String actor, String no, SaveReq req) {
+        var old = definitions.feeRule(owner, no, true);
+        if ((old == null ? -1 : old.getVersionNo() - 1) != req.expectedVersion()) conflict();
+        if (old != null) sameShape(definition(old), req.definition());
+        return rule(scope, definitions.saveFeeRule(owner, old, actor, no, new FeeVersion(
+                json.writeValueAsString(req.definition()), req.definition().currency(),
+                "ACTIVE".equals(req.status()), req.reason())));
+    }
+
+    /** 种类、单位、币种不能改：按人收改成按桌收，行业照旧传人数就会多收。要换就停用这条，另建一条 */
+    private static void sameShape(Definition old, Definition now) {
+        if (old.kind() != now.kind() || !old.unit().equals(now.unit()) || !old.currency().equals(now.currency())) bad();
     }
 
     @Override
     public Rule get(Scope scope, String no) {
-        var root = one(mapper.rule(scope.entityNo(), scope.storeNo(), no, false));
-        return revision(
-                scope,
-                one(
-                        mapper.revision(
-                                scope.entityNo(),
-                                scope.storeNo(),
-                                (String) root.get("revision_no"))),
-                (String) root.get("status"));
+        var row = DataScopeContext.executeWithoutScope(() -> definitions.feeRule(
+                Owner.feeRules(scope.tenantNo(), scope.entityNo(), scope.storeNo()), no, false));
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return rule(scope, row);
+    }
+
+    private Rule rule(Scope scope, OrdPricingDefinition row) {
+        return new Rule(scope, row.getTemplateCode(), row.getRevisionNo(), row.getVersionNo() - 1, row.getStatus(),
+                definition(row));
+    }
+
+    private Definition definition(OrdPricingDefinition row) {
+        return json.readValue(definitions.editable(row), Definition.class);
+    }
+
+    @Override
+    public Plan ofQuote(Scope scope, String quoteNo) {
+        var rows = mapper.quoteResult(scope.tenantNo(), scope.entityNo(), scope.storeNo(), quoteNo);
+        if (rows.isEmpty() || rows.getFirst().get("result_snapshot") == null) return null;
+        var node = json.readTree((String) rows.getFirst().get("result_snapshot")).get("feePlan");
+        return node == null || node.isNull() ? null : json.treeToValue(node, Plan.class);
     }
 
     @Override
@@ -152,7 +159,8 @@ public class PricingFeeRuleServiceImpl
                             .toList();
             result.add(
                     new PricingFeeEngine()
-                            .calculate(source.prices(), fee, rule, basis, applications));
+                            .calculate(source.prices(), fee, rule, basis, applications,
+                                    cashSteps.of(source.prices().currency())));
         }
         return new Plan(result, PricingSnapshotHash.of(result));
     }
@@ -331,7 +339,9 @@ public class PricingFeeRuleServiceImpl
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public void reconcileOnAmendment(
             IndustryFulfillmentPort.Reference ref, String amendment, String sourceHash) {
-        var evidence = one(mapper.amendmentSource(ref, amendment, sourceHash));
+        var evidence = one(mapper.amendmentSource(ref, amendment));
+        // 建单时没有费用计划就没有累计可退；正式交易库还没有费用累计那几张表
+        if (ofQuote(ref.scope(), (String) evidence.get("quote_no")) == null) return;
         List<Allocation> allocations =
                 ai.neargo.shop.trade.policy.IndustryOrderAllocationPolicy.read(json, (String) evidence.get("allocations_json"));
         var reductions = mapper.confirmedReductions(ref);
@@ -441,21 +451,11 @@ public class PricingFeeRuleServiceImpl
             var definition = frozen.rule().definition();
             long target = locked.feeMinor();
             if (frozen.source().waiverEvidence() != null) target = 0;
-            else if (definition.method() == Method.PER_QUANTITY
-                    && frozen.source().kind() == Kind.HOTPOT)
-                target =
-                        BigDecimal.valueOf(definition.unitAmountMinor())
-                                .multiply(remainingQuantity)
-                                .setScale(0, RoundingMode.HALF_UP)
-                                .longValueExact();
-            else if (definition.method() == Method.MINIMUM)
-                target = Math.max(0, Math.subtractExact(definition.unitAmountMinor(), basis));
-            else if (definition.method() == Method.PERCENT)
-                target =
-                        BigDecimal.valueOf(basis)
-                                .multiply(BigDecimal.valueOf(definition.rateBp()))
-                                .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_UP)
-                                .longValueExact();
+            else if (definition.method() == Method.MINIMUM
+                    || definition.method() == Method.PERCENT
+                    || definition.method() == Method.PER_QUANTITY
+                            && frozen.source().kind() == Kind.HOTPOT)
+                target = PricingFeeEngine.target(definition, remainingQuantity, basis, frozen.step());
             long delta = Math.subtractExact(target, locked.feeMinor());
             if (delta != 0) {
                 var candidates =
@@ -499,16 +499,6 @@ public class PricingFeeRuleServiceImpl
                     previous,
                     remaining);
         }
-    }
-
-    private Rule revision(Scope scope, PricingFeeEvidenceRow row, String status) {
-        return new Rule(
-                scope,
-                (String) row.get("rule_no"),
-                (String) row.get("revision_no"),
-                number(row, "version"),
-                status,
-                json.readValue((String) row.get("definition_snapshot"), Definition.class));
     }
 
     private ScopeBasis basis(PricingFeeEvidenceRow row) {

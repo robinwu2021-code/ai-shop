@@ -9,8 +9,12 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.config.BeautyAppointmentConfiguration;
 import ai.neargo.shop.beauty.config.BeautyCatalogConfiguration;
 import ai.neargo.shop.beauty.config.BeautyWriteGuardConfiguration;
+import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
+import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
+import ai.neargo.shop.beauty.dto.AppointmentVO;
 import ai.neargo.shop.beauty.dto.MyAppointmentVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
@@ -28,7 +32,6 @@ import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
@@ -37,6 +40,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -64,13 +68,12 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
     private final ObjectMapper json = new ObjectMapper();
     private boolean allowed = true;
     private boolean customerAllowed = true;
-    private boolean guestClaimed;
     private String revokedActor;
     private boolean failSettle;
     private long quotePrice = 1000;
     private Long goodsRevision = 7L;
-    private final OffsetDateTime start = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1)
-            .truncatedTo(ChronoUnit.DAYS).plusHours(10);
+    private final OffsetDateTime start = OffsetDateTime.now(ZoneId.of("Asia/Taipei")).plusDays(1)
+            .truncatedTo(ChronoUnit.DAYS).plusHours(18).withOffsetSameInstant(ZoneOffset.UTC);
 
     @BeforeEach
     void database() throws Exception {
@@ -158,10 +161,14 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     .containsEntry("status", "CONFIRMED").containsEntry("action", "CREATE")
                     .containsEntry("change_no", result.operationNo());
             assertThat(count("SELECT COALESCE(SUM(held_qty),0) FROM rsv_resource_bucket")).isZero();
-            assertThat(sql.queryForMap("SELECT appointment_kind, party_size FROM bty_appointment"))
-                    .containsEntry("appointment_kind", "SERVICE").containsEntry("party_size", 1);
-            assertThat(sql.queryForList("SELECT CONCAT(item_kind,'/',status) FROM bty_appointment_item", String.class))
-                    .containsExactly("SERVICE/CONFIRMED", "SERVICE/CONFIRMED");
+            assertThat(sql.queryForObject("SELECT party_size FROM bty_appointment", Integer.class)).isEqualTo(1);
+            // 记门店时区；时刻照旧存 UTC（5.48）
+            assertThat(sql.queryForMap("SELECT timezone, start_at FROM bty_appointment"))
+                    .containsEntry("timezone", "Asia/Taipei").containsEntry("start_at", start.toLocalDateTime());
+            assertThat(sql.queryForObject("SELECT timezone FROM bty_appointment_revision", String.class))
+                    .isEqualTo("Asia/Taipei");
+            assertThat(sql.queryForList("SELECT status FROM bty_appointment_item", String.class))
+                    .containsExactly("CONFIRMED", "CONFIRMED");
             // 同一预览不能被另一个请求键再用一次
             assertThatThrownBy(() -> service.createMyAppointment("USR1",
                     new CreateMyAppointmentReq(p.previewNo(), List.of(), null), "REUSE"))
@@ -239,6 +246,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             service.cancelMyAppointment("USR2", blocker.appointmentNo(),
                     new CancelAppointmentReq(blocker.revision(), "free"), "FREE");
             login(LoginUser.consumer("USR1", "customer"));
+            sql.update("UPDATE bty_appointment SET timezone='UTC'"); // 以前存成 UTC 的预约，改期后跟着记对
             var again = service.previewMyAppointmentChange("USR1", root.appointmentNo(), new
                     PreviewMyAppointmentChangeReq(root.revision(), start.plusHours(2),
                     List.of(new AppointmentItemReq("SKU", 1)), "P1"));
@@ -246,6 +254,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     new ChangeAppointmentReq(again.previewNo(), root.revision(), "change", null), "CHANGE");
             assertThat(accepted.status()).isEqualTo("CONFIRMED");
             assertThat(accepted.revision()).isGreaterThan(root.revision());
+            assertThat(sql.queryForMap("SELECT timezone, start_at FROM bty_appointment WHERE appointment_no=?",
+                    root.appointmentNo())).containsEntry("timezone", "Asia/Taipei")
+                    .containsEntry("start_at", start.plusHours(2).toLocalDateTime());
             assertThat(sql.queryForList("SELECT status FROM bty_appointment_revision WHERE appointment_no=? "
                     + "AND change_no IS NOT NULL ORDER BY arrangement_revision", String.class, root.appointmentNo()))
                     .containsExactly("SUPERSEDED", "REJECTED", "CONFIRMED");
@@ -406,6 +417,160 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         });
     }
 
+    /** 顾客在自己这端指定的人写在每一项上；没指定、由系统排的留空。 */
+    @Test
+    void consumerChoiceOfTechnicianIsKeptOnEveryItem() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            var chosen = service.previewMyAppointment("USR1", preview(2));
+            var root = service.createMyAppointment("USR1", new CreateMyAppointmentReq(chosen.previewNo(), List.of(),
+                    null), "CHOSEN");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P1", "P1");
+
+            var any = service.previewMyAppointment("USR1", preview(1, start.plusHours(3), null));
+            var open = service.createMyAppointment("USR1", new CreateMyAppointmentReq(any.previewNo(), List.of(),
+                    null), "ANY");
+            assertThat(requestedPersonnel(open.appointmentNo())).containsOnlyNulls().hasSize(1);
+        });
+    }
+
+    /** 顾客自己改约是重新说一遍要什么：换了人算新的，不再指定就留空。 */
+    @Test
+    void consumerChangeReplacesTheChoiceOfTechnician() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            var root = create(service, start, "BASE");
+            var second = consumerChange(service, root.appointmentNo(), root.revision(), "P2", "TO-P2");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P2");
+            consumerChange(service, root.appointmentNo(), second.revision(), null, "TO-ANY");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsOnlyNulls().hasSize(1);
+        });
+    }
+
+    /** 店里改约、换技师只是安排：顾客原来指定的人不变，店里添的项目没有指定。 */
+    @Test
+    void storeChangeKeepsTheCustomersChoice() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            var root = create(service, start, "BASE");
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointmentChange("E", "S", "M1", root.appointmentNo(),
+                    new PreviewAppointmentChangeReq(root.revision(), List.of(new AppointmentItemReq("SKU", 2)), start,
+                            List.of(new AppointmentAssignmentReq(0, "REQ", null, "P2"))));
+            assertThat(preview.preview().assignments().getFirst().personnelNo()).isEqualTo("P2");
+            service.changeAppointment("E", "S", "M1", root.appointmentNo(),
+                    new ChangeAppointmentReq(preview.previewNo(), root.revision(), "swap", null), "SWAP");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P1", null);
+        });
+    }
+
+    /** 店里只说由谁做：是店员的安排，留空，不当成顾客指定。 */
+    @Test
+    void storeBookingDoesNotClaimTheCustomerChose() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                    List.of(new AppointmentItemReq("SKU", 1)),
+                    List.of(new AppointmentAssignmentReq(0, "REQ", null, "P2")), start));
+            var root = service.createAppointment("E", "S", "M1",
+                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "STORE");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsOnlyNulls().hasSize(1);
+        });
+    }
+
+    /** 店里标明的顾客指定写到每一项；由谁做另说，两者可以不同。店里再改约换人，指定不变。 */
+    @Test
+    void storeBookingRecordsWhomTheCustomerAskedFor() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var asked = storeBooking(service, List.of(), "P2", start, "ASKED");
+            assertThat(asked.preview().assignments().getFirst().personnelNo()).isEqualTo("P2");
+            assertThat(requestedPersonnel(asked.root().appointmentNo())).containsExactly("P2");
+            var instead = storeBooking(service, List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1")), "P2",
+                    start.plusDays(1), "INSTEAD");
+            assertThat(instead.preview().assignments().getFirst().personnelNo()).isEqualTo("P1");
+            assertThat(requestedPersonnel(instead.root().appointmentNo())).containsExactly("P2");
+            assertThatThrownBy(() -> new PreviewAppointmentReq("S", null, List.of(new AppointmentItemReq("SKU", 1)),
+                    List.of(), start, null, " ")).isInstanceOf(BizException.class);
+        });
+    }
+
+    @Test
+    void storeChangeKeepsWhatTheStoreRecorded() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var root = storeBooking(service, List.of(), "P2", start, "ASKED").root();
+            var preview = service.previewAppointmentChange("E", "S", "M1", root.appointmentNo(),
+                    new PreviewAppointmentChangeReq(root.revision(), List.of(new AppointmentItemReq("SKU", 1)), start,
+                            List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1"))));
+            service.changeAppointment("E", "S", "M1", root.appointmentNo(),
+                    new ChangeAppointmentReq(preview.previewNo(), root.revision(), "swap", null), "SWAP");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P2");
+        });
+    }
+
+    /** 第三批 AC6、AC7、AC8：两项各指定各的；改约没说的沿用、说了的按这次，说明全按这次时没标的就取消；清单按项返回。 */
+    @Test
+    void eachItemKeepsItsOwnRequestedPerson() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                    List.of(new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1, "P1"),
+                            new AppointmentItemReq("SKU", 1)), List.of(), start));
+            assertThat(preview.assignments()).extracting(each -> each.personnelNo()).startsWith("P2", "P1");
+            String no = service.createAppointment("E", "S", "M1",
+                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "ITEMS").appointmentNo();
+            assertThat(requestedPersonnel(no)).containsExactly("P2", "P1", null);
+            assertThat(service.getAppointment("E", "S", "M1", no).appointment().items())
+                    .extracting(item -> item.requestedStaff() == null ? null : item.requestedStaff().personnelNo())
+                    .containsExactly("P2", "P1", null);
+
+            var plain = new AppointmentItemReq("SKU", 1);
+            var third = new AppointmentItemReq("SKU", 1, "P2");
+            restate(service, no, List.of(plain, plain, third), null, "KEEP");
+            assertThat(requestedPersonnel(no)).containsExactly("P2", "P1", "P2");
+            restate(service, no, List.of(plain, plain, third), true, "STATED");
+            assertThat(requestedPersonnel(no)).containsExactly(null, null, "P2");
+        });
+    }
+
+    private void restate(AppointmentService service, String no, List<AppointmentItemReq> items, Boolean stated,
+            String key) {
+        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class, no);
+        var preview = service.previewAppointmentChange("E", "S", "M1", no,
+                new PreviewAppointmentChangeReq(revision, items, start, List.of(), stated));
+        service.changeAppointment("E", "S", "M1", no,
+                new ChangeAppointmentReq(preview.previewNo(), revision, "change", null), key);
+    }
+
+    private record StoreBooking(AppointmentPreviewVO preview, AppointmentVO root) { }
+
+    private StoreBooking storeBooking(AppointmentService service, List<AppointmentAssignmentReq> assignments,
+            String asked, OffsetDateTime at, String key) {
+        var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                List.of(new AppointmentItemReq("SKU", 1)), assignments, at, null, asked));
+        return new StoreBooking(preview, service.createAppointment("E", "S", "M1",
+                new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), key));
+    }
+
+    private MyAppointmentVO consumerChange(AppointmentService service, String appointment, long revision,
+            String personnel, String key) {
+        var preview = service.previewMyAppointmentChange("USR1", appointment, new PreviewMyAppointmentChangeReq(
+                revision, start, List.of(new AppointmentItemReq("SKU", 1)), personnel));
+        return service.changeMyAppointment("USR1", appointment,
+                new ChangeAppointmentReq(preview.previewNo(), revision, "change", null), key);
+    }
+
+    /** 当前生效的各项上顾客指定的人，按服务先后。 */
+    private List<String> requestedPersonnel(String appointment) {
+        return sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item WHERE appointment_no=? "
+                + "AND status='CONFIRMED' ORDER BY sequence_no", String.class, appointment);
+    }
+
     private MyAppointmentVO create(AppointmentService service, OffsetDateTime at, String key) {
         var actor = ai.neargo.shop.auth.SecurityUtils.requireUser().userNo();
         var p = service.previewMyAppointment(actor, preview(1, at, "P1"));
@@ -446,7 +611,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             var root = service.createAppointment("E", "S", "OWNER_USER",
                     new CreateAppointmentReq(p.previewNo(), "MEMBER_TICKET", List.of(), null), "STAFF_CREATE");
             assertThat(service.listAppointments("E", "S", "OWNER_USER", new AppointmentQuery("S", null, null,
-                    "CONFIRMED", "P1", 1, 20, "ASSIGNED")).total()).isEqualTo(1);
+                    "CONFIRMED", "P1", 1, 20, "ASSIGNED", null)).total()).isEqualTo(1);
             allowed = false;
             assertThatThrownBy(() -> service.cancelAppointment("E", "S", "OWNER_USER", root.appointmentNo(),
                     new CancelAppointmentReq(root.revision(), "revoked"), "REVOKED")).isInstanceOf(BizException.class);
@@ -492,15 +657,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
 
     @Test
     void explicitOwnerGuestIdentitySurvivesCreationAndClaimedGuestMapsToUser() {
-        var guestOwner = org.mockito.Mockito.mock(GuestRegistrationPort.class);
-        org.mockito.Mockito.when(guestOwner.get(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyString())).thenAnswer(invocation -> {
-            outside(); String guest = invocation.getArgument(1);
-            if (!"GUE1".equals(guest)) { throw BizException.of(ErrorCode.NOT_FOUND); }
-            return new GuestRegistrationPort.GuestFact(guest, guestClaimed ? "CLAIMED" : "REGISTERED",
-                    guestClaimed ? "USR1" : null, guestClaimed ? 2 : 1);
-        });
-        business().withBean(GuestRegistrationPort.class, () -> guestOwner).run(context -> {
+        business().run(context -> {
+            guest("GUE1");
             var service = context.getBean(AppointmentService.class);
             login(LoginUser.merchant("M1", "staff"));
             var request = new PreviewAppointmentReq("S", null, List.of(new AppointmentItemReq("SKU", 1)),
@@ -514,7 +672,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             assertThat(sql.queryForObject("SELECT guest_ref FROM bty_appointment WHERE appointment_no=?",
                     String.class, created.appointmentNo())).isEqualTo("GUE1");
             var beforeClaim = service.previewAppointment("E", "S", "M1", request);
-            guestClaimed = true;
+            claimed("GUE1", "USR1");
             assertThatThrownBy(() -> service.createAppointment("E", "S", "M1",
                     new CreateAppointmentReq(beforeClaim.previewNo(), null, List.of(), null, "GUE1"), "changed"))
                     .isInstanceOf(BizException.class);
@@ -528,12 +686,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
 
     @Test
     void guestCreationReplaysOriginalOperationAfterClaim() {
-        var guests = org.mockito.Mockito.mock(GuestRegistrationPort.class);
-        org.mockito.Mockito.when(guests.get(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.eq("GUE1"))).thenAnswer(invocation ->
-                new GuestRegistrationPort.GuestFact("GUE1", guestClaimed ? "CLAIMED" : "REGISTERED",
-                        guestClaimed ? "USR1" : null, guestClaimed ? 2 : 1));
-        business().withBean(GuestRegistrationPort.class, () -> guests).run(context -> {
+        business().run(context -> {
+            guest("GUE1");
             var service = context.getBean(AppointmentService.class);
             login(LoginUser.merchant("M1", "staff"));
             var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
@@ -541,7 +695,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             var request = new CreateAppointmentReq(preview.previewNo(), null, List.of(), null, "GUE1");
             var original = service.createAppointment("E", "S", "M1", request, "ORIGINAL");
             assertThat(original.operationState()).isEqualTo("SUCCEEDED");
-            guestClaimed = true;
+            claimed("GUE1", "USR1");
             var replay = assertDoesNotThrow(() -> service.createAppointment("E", "S", "M1", request, "ORIGINAL"));
             assertThat(replay.appointmentNo()).isEqualTo(original.appointmentNo());
             assertThat(replay.operationNo()).isEqualTo(original.operationNo());

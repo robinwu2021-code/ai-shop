@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.MenuItemInput;
 import ai.neargo.shop.food.dto.MenuCompositionVO;
 import ai.neargo.shop.food.dto.MenuCompositionResultVO;
@@ -88,7 +89,7 @@ public class RemoteMenuService implements MenuService {
     public MenuCompositionResultVO replaceComposition(String entity, String store, String menu, String actor,
             ReplaceMenuCompositionReq req, String key) {
         context(entity, store, actor, key); MenuDefinitionPolicy.key(menu);
-        var expected = MenuCompositionDefinitions.normalize(req);
+        var expected = MenuCompositionDefinitions.normalizeStructure(req);
         var result = call(() -> api.replaceComposition(
                 new MenuInternalApi.CompositionCommand(entity, store, menu, actor, key, req)));
         var head = result == null ? null : result.menu();
@@ -121,7 +122,7 @@ public class RemoteMenuService implements MenuService {
 
     private static MenuCompositionVO receivedComposition(MenuCompositionVO definition) {
         try {
-            var normalized = MenuCompositionDefinitions.normalize(definition);
+            var normalized = MenuCompositionDefinitions.normalizeStructure(definition);
             for (var category : normalized.categories()) {
                 if (category.categoryNo() == null || category.items().stream().anyMatch(i -> i.menuItemNo() == null)) {
                     throw new IllegalStateException("Missing generated menu identity");
@@ -163,6 +164,20 @@ public class RemoteMenuService implements MenuService {
         if (!MenuDefinitionPolicy.valid(head, store) || !menu.equals(head.menuNo())
                 || head.version() != req.version() + 1 || !"DISABLED".equals(head.status())) {
             throw new IllegalStateException("Invalid menu disable receipt");
+        }
+        return result;
+    }
+
+    @Override
+    public MenuResultVO setStatusMenu(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        context(entity, store, actor, key);
+        var result = call(() -> api.setStatusMenu(
+                new MenuInternalApi.StatusCommand(entity, store, actor, key, req)));
+        var head = result == null ? null : result.menu();
+        if (!MenuDefinitionPolicy.valid(head, store) || !req.configNo().equals(head.menuNo())
+                || head.version() != req.version() + 1 || !req.status().equals(head.status())) {
+            throw new IllegalStateException("Invalid menu status receipt");
         }
         return result;
     }

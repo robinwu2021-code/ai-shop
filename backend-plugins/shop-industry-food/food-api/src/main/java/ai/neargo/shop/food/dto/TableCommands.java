@@ -2,9 +2,13 @@ package ai.neargo.shop.food.dto;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 
 /**
  * 桌区、桌台接口新格式的请求体（09-API设计 §0.6：一律 POST，路径不放编号）。
@@ -51,6 +55,28 @@ public final class TableCommands {
 
     public record TableArchive(
             @NotBlank @Size(max = 32) String tableNo, @JsonUnwrapped @Valid @NotNull ArchiveTableReq change) {
+    }
+
+    /** 占用历史：tableNo 不传是门店全部桌；from、to 取时间有重叠的 */
+    public record OccupancyList(@Size(max = 32) String tableNo, Instant from, Instant to,
+            @Min(1) Integer page, @Min(1) @Max(100) Integer size) {
+    }
+
+    /** 整桌操作记录：checkNo（先吃后付）、batchNo（先付桌或外带）必须给且只给一个；includeCart 才带购物车加改删 */
+    public record RecordList(@Size(max = 64) String checkNo, @Size(max = 64) String batchNo, Boolean includeCart,
+            @Min(1) Integer page, @Min(1) @Max(100) Integer size) {
+    }
+
+    /** 店员确认已清台 */
+    public record TableClean(
+            @NotBlank @Size(max = 32) String tableNo, @NotNull @PositiveOrZero Long version) {
+    }
+
+    /** 先付桌换到空桌；两张桌都带读到的版本 */
+    public record PrepayTransfer(
+            @NotBlank @Size(max = 32) String fromTableNo, @NotNull @PositiveOrZero Long fromVersion,
+            @NotBlank @Size(max = 32) String toTableNo, @NotNull @PositiveOrZero Long toVersion,
+            @NotBlank @Size(max = 255) String reason) {
     }
 
     public record TableShare(

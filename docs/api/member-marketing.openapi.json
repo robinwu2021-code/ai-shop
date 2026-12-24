@@ -1,0 +1,362 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "会员等级规则与券核销记录",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-会员营销通用能力-第一批.md（核销记录）、-第二批.md（等级规则）。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/member-grade/get": {
+      "get": {
+        "summary": "当前生效的会员等级规则",
+        "x-permission": "biz:customer",
+        "responses": {
+          "200": {
+            "description": "GradeRuleVO{versionNo,basis,tiers[],effectiveAt}；没有发布过或已停用时 data 为空"
+          }
+        }
+      }
+    },
+    "/biz/member-grade/publish": {
+      "post": {
+        "summary": "发布等级规则并给全部会员定级",
+        "x-permission": "biz:store:admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "basis": {
+                    "type": "string",
+                    "enum": [
+                      "ORDER_COUNT",
+                      "SPEND"
+                    ]
+                  },
+                  "tiers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "pattern": "[A-Z][A-Z0-9_]{0,31}"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "minOrders": {
+                          "type": "integer",
+                          "format": "int32",
+                          "minimum": 0
+                        },
+                        "minSpentMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0
+                        },
+                        "payableRateBp": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "format": "int32",
+                          "minimum": 1,
+                          "maximum": 10000,
+                          "description": "这一级的会员价：付标价的几成（万分比），95 折 = 9500；不填或 10000 = 不打折。读接口里不打折的是空"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "name"
+                      ]
+                    },
+                    "maxItems": 10,
+                    "minItems": 1
+                  },
+                  "expectedVersionNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "basis",
+                  "tiers"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "GradeRuleVO{versionNo,basis,tiers[],effectiveAt}；没有发布过或已停用时 data 为空"
+          }
+        }
+      }
+    },
+    "/biz/member-grade/stop": {
+      "post": {
+        "summary": "停用等级规则",
+        "x-permission": "biz:store:admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersionNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "expectedVersionNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "空"
+          }
+        }
+      }
+    },
+    "/biz/coupon/usage/list": {
+      "get": {
+        "summary": "商户券核销记录",
+        "x-permission": "biz:campaign",
+        "parameters": [
+          {
+            "name": "couponNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PageData{records[],total,page,size}；record 为 CouponUsageVO{usageNo,couponNo,title,userCouponNo,documentNo,phoneMasked,redeemMode,storeNo,operatorNo,times,amountMinor,currency,orderNo,usedAt,revertedAt}"
+          }
+        }
+      }
+    },
+    "/biz/member/order/list": {
+      "get": {
+        "summary": "会员消费记录",
+        "x-permission": "biz:customer",
+        "parameters": [
+          {
+            "name": "memberNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PageData{records[],total,page,size}；record 为 MemberOrderVO，字段见 TDD-会员营销通用能力-会员接口 §1"
+          }
+        }
+      }
+    },
+    "/biz/member/coupon/list": {
+      "get": {
+        "summary": "会员在当前门店此刻能用的券（柜台选券）",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "memberNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CounterCouponVO[]；use=ORDER_DISCOUNT 时 userCouponNo 放进报价 couponNos，TIMES_CARD、STORE_EXCHANGE 时为空"
+          }
+        }
+      }
+    },
+    "/biz/member-tag/idle-rule/update": {
+      "post": {
+        "summary": "设一个标签的沉睡天数并当场执行一次",
+        "x-permission": "biz:customer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tagNo": {
+                    "type": "string"
+                  },
+                  "idleDays": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 3650,
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "tagNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "IdleTagVO{tagNo,idleDays,tagged,untagged,skippedFull}"
+          }
+        }
+      }
+    },
+    "/ops/promotion/coupon-issue/list": {
+      "get": {
+        "summary": "发券记录：平台发给单个人的与商家批量发的",
+        "x-permission": "marketing:coupon:read",
+        "parameters": [
+          {
+            "name": "entityNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "couponNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PageData{records[],total,page,size}；record 为 OpsCouponIssueVO，字段见 TDD-会员营销通用能力-会员接口 §1"
+          }
+        }
+      }
+    }
+  }
+}

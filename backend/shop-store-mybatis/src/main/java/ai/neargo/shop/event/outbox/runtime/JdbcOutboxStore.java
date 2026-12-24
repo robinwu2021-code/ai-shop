@@ -67,7 +67,7 @@ public final class JdbcOutboxStore implements OutboxStore {
         this(source, dataSource, manager, json, "", List.of());
     }
 
-    private JdbcOutboxStore(Source source, DataSource dataSource, PlatformTransactionManager manager,
+    JdbcOutboxStore(Source source, DataSource dataSource, PlatformTransactionManager manager,
             ObjectMapper json, String catalogPrefix, List<DataSource> publicationSources) {
         OutboxTransactions.register(manager);
         this.source = source;
@@ -228,6 +228,46 @@ public final class JdbcOutboxStore implements OutboxStore {
         }
     }
 
+    /** 带稳定事件号的写入：同号同内容已在就不再写；同号不同内容报错。须在业务事务里调。 */
+    void appendOnce(OutboxEnvelope event, Map<String, Boolean> targets, boolean archiveOnly) {
+        if (recorded(event)) { return; }
+        try {
+            append(event, targets, archiveOnly);
+        } catch (DuplicateKeyException concurrent) {
+            // 另一个事务刚提交了同号事件；快照读看不到它，要用锁定读
+            if (!recorded(publicationWriter(), event, " FOR UPDATE")) { throw concurrent; }
+        }
+    }
+
+    /** 这个事件号是否已写过（切到统一模式之前的旧格式行也算）；内容不同则报错。 */
+    boolean recorded(OutboxEnvelope event) {
+        return recorded(publicationWriter(), event, "");
+    }
+
+    private boolean recorded(JdbcTemplate db, OutboxEnvelope event, String lock) {
+        var same = db.query("SELECT aggregate_type,aggregate_id,event_type,payload FROM " + events
+                        + " WHERE event_no=?" + lock,
+                (rs, n) -> event.aggregateType().equals(rs.getString("aggregate_type"))
+                        && event.aggregateId().equals(rs.getString("aggregate_id"))
+                        && event.eventType().equals(rs.getString("event_type"))
+                        && canonical(event.payload()).equals(canonical(rs.getString("payload"))),
+                event.eventNo());
+        if (same.isEmpty()) { return false; }
+        if (!same.getFirst()) {
+            throw new IllegalStateException("event number replay has different immutable facts: " + event.eventNo());
+        }
+        return true;
+    }
+
+    private Object canonical(String payload) {
+        return OutboxFingerprint.canonical(json.readValue(payload, Object.class));
+    }
+
+    /** 给没有业务事务的发布方：起一个本来源的独立事务。 */
+    <T> T inNewTransaction(java.util.function.Supplier<T> work) {
+        return transactions.execute(s -> work.get());
+    }
+
     @Override
     public List<DeliveryRef> findDue(Instant now, int limit) {
         return due(now, limit, null);
@@ -297,7 +337,7 @@ public final class JdbcOutboxStore implements OutboxStore {
     public boolean complete(ClaimedDelivery claim, DeliveryResult result, Instant now, RetryPolicy policy) {
         checkSource(claim.ref());
         return Boolean.TRUE.equals(transactions.execute(s -> {
-            lockEvent(claim.event().eventNo());
+            lockEvent(jdbc, claim.event().eventNo());
             String status = result.kind() == DeliveryResult.Kind.SENT ? "SENT"
                     : result.kind() == DeliveryResult.Kind.WARNING ? "WARNING" : "FAILED";
             Instant retry = null;
@@ -310,7 +350,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                             + " WHERE id=? AND status='PROCESSING' AND claim_token=? AND lease_until>?",
                     status, at(retry), "PENDING".equals(status) ? null : at(now), result.errorCode(),
                     truncate(result.detail(), 500), claim.ref().id(), claim.claimToken(), at(now));
-            if (changed == 1) { aggregate(claim.event().eventNo(), now); }
+            if (changed == 1) { aggregate(jdbc, claim.event().eventNo(), now); }
             return changed == 1;
         }));
     }
@@ -345,7 +385,7 @@ public final class JdbcOutboxStore implements OutboxStore {
         int recovered = 0;
         for (var row : rows) {
             recovered += transactions.execute(s -> {
-                lockEvent((String) row.get("event_no"));
+                lockEvent(jdbc, (String) row.get("event_no"));
                 int changed = jdbc.update("UPDATE " + deliveries
                                 + " SET status=CASE WHEN external_workflow=1 OR round_attempt_count>=" + retryPolicy.maxAttempts()
                                 + " THEN 'FAILED' ELSE 'PENDING' END,"
@@ -353,27 +393,27 @@ public final class JdbcOutboxStore implements OutboxStore {
                                 + " ELSE 'LEASE_EXPIRED' END,last_error='Lease expired before acknowledgement',"
                                 + "next_retry_at=NULL,claim_token=NULL,lease_until=NULL"
                                 + " WHERE id=? AND status='PROCESSING' AND lease_until<=?", row.get("id"), at(now));
-                if (changed == 1) { aggregate((String) row.get("event_no"), now); }
+                if (changed == 1) { aggregate(jdbc, (String) row.get("event_no"), now); }
                 return changed;
             });
         }
         return recovered;
     }
 
-    private void lockEvent(String eventNo) {
-        jdbc.queryForObject("SELECT event_no FROM " + events + " WHERE event_no=? FOR UPDATE", String.class, eventNo);
+    private void lockEvent(JdbcTemplate db, String eventNo) {
+        db.queryForObject("SELECT event_no FROM " + events + " WHERE event_no=? FOR UPDATE", String.class, eventNo);
     }
 
-    private void aggregate(String eventNo, Instant now) {
-        var counts = jdbc.queryForList("SELECT status,COUNT(*) AS n FROM " + deliveries
+    private void aggregate(JdbcTemplate db, String eventNo, Instant now) {
+        var counts = db.queryForList("SELECT status,COUNT(*) AS n FROM " + deliveries
                 + " WHERE event_no=? GROUP BY status", eventNo);
         var states = counts.stream().map(r -> (String) r.get("status")).toList();
         String state = states.contains("FAILED") ? "FAILED"
                 : states.contains("PENDING") || states.contains("PROCESSING") ? "PENDING"
                 : states.contains("WARNING") ? "WARNING" : states.contains("SKIPPED") ? "SKIPPED" : "SENT";
-        Integer attempts = jdbc.queryForObject("SELECT COALESCE(MAX(attempt_count),0) FROM " + deliveries
+        Integer attempts = db.queryForObject("SELECT COALESCE(MAX(attempt_count),0) FROM " + deliveries
                 + " WHERE event_no=?", Integer.class, eventNo);
-        jdbc.update("UPDATE " + events + " SET status=?,retry_count=?,sent_at=?,next_retry_at=NULL WHERE event_no=?",
+        db.update("UPDATE " + events + " SET status=?,retry_count=?,sent_at=?,next_retry_at=NULL WHERE event_no=?",
                 state, attempts, "SENT".equals(state) ? at(now) : null, eventNo);
     }
 
@@ -384,14 +424,14 @@ public final class JdbcOutboxStore implements OutboxStore {
                 || actor.isBlank() || actor.length() > 64 || reason == null || reason.isBlank() || reason.length() > 500) {
             throw new IllegalArgumentException("Operation requires bounded request ID, actor and reason");
         }
-        transactions.executeWithoutResult(s -> operateInTransaction(requestId,eventNo,handlerId,actor,reason,skip,now));
+        transactions.executeWithoutResult(s -> operateInTransaction(jdbc,requestId,eventNo,handlerId,actor,reason,skip,now));
     }
 
-    private void operateInTransaction(String requestId, String eventNo, String handlerId, String actor,
-                                      String reason, boolean skip, Instant now) {
+    private void operateInTransaction(JdbcTemplate db, String requestId, String eventNo, String handlerId,
+                                      String actor, String reason, boolean skip, Instant now) {
         // Locking the event serializes retries of this operation and aggregate updates.
-        lockEvent(eventNo);
-        var prior = jdbc.queryForList("SELECT * FROM " + operations + " WHERE request_id=?", requestId);
+        lockEvent(db, eventNo);
+        var prior = db.queryForList("SELECT * FROM " + operations + " WHERE request_id=?", requestId);
         if (!prior.isEmpty()) {
             var p = prior.getFirst();
             if (!eventNo.equals(p.get("event_no")) || !handlerId.equals(p.get("handler_id"))
@@ -401,17 +441,17 @@ public final class JdbcOutboxStore implements OutboxStore {
             }
             return;
         }
-        var before = jdbc.queryForList("SELECT * FROM " + deliveries
+        var before = db.queryForList("SELECT * FROM " + deliveries
                 + " WHERE event_no=? AND handler_id=? AND status='FAILED' FOR UPDATE", eventNo, handlerId);
         if (before.size() != 1) { throw new IllegalStateException("Only FAILED deliveries can be replayed or skipped"); }
         var snapshot = before.getFirst();
-        int changed = jdbc.update("UPDATE " + deliveries + " SET status=?,round_attempt_count=0,"
+        int changed = db.update("UPDATE " + deliveries + " SET status=?,round_attempt_count=0,"
                         + "replay_count=replay_count+1,last_replayed_at=?,next_retry_at=NULL,"
                         + "claim_token=NULL,lease_until=NULL,completed_at=?"
                         + " WHERE event_no=? AND handler_id=? AND status='FAILED'",
                 skip ? "SKIPPED" : "PENDING", at(now), skip ? at(now) : null, eventNo, handlerId);
         if (changed != 1) { throw new IllegalStateException("Only FAILED deliveries can be replayed or skipped"); }
-        jdbc.update("INSERT INTO " + operations + " (request_id,event_no,handler_id,operation,actor,reason,"
+        db.update("INSERT INTO " + operations + " (request_id,event_no,handler_id,operation,actor,reason,"
                         + "before_status,after_status,created_at,original_error_code,original_error,original_attempt_count,"
                         + "original_round_attempt_count,original_last_attempt_at,original_next_retry_at)"
                         + " VALUES (?,?,?,?,?,?,'FAILED',?,?,?,?,?,?,?,?)",
@@ -419,24 +459,24 @@ public final class JdbcOutboxStore implements OutboxStore {
                 skip ? "SKIPPED" : "PENDING", at(now), snapshot.get("last_error_code"), snapshot.get("last_error"),
                 snapshot.get("attempt_count"), snapshot.get("round_attempt_count"), snapshot.get("last_attempt_at"),
                 snapshot.get("next_retry_at"));
-        aggregate(eventNo, now);
+        aggregate(db, eventNo, now);
     }
 
     /** A replacement intent must not remain blocked behind an obsolete FAILED head. */
     public void supersedeFailed(String aggregateType, String aggregateId, java.util.Set<String> handlerIds,
                                 String actor, String reason, Instant now) {
-        requireOwnedTransaction(dataSource);
+        JdbcTemplate db = publicationWriter();
         if (handlerIds.isEmpty()) { return; }
         if (actor == null || actor.isBlank() || actor.length() > 64 || reason == null
                 || reason.isBlank() || reason.length() > 500) { throw new IllegalArgumentException("Audit identity required"); }
         var args = new ArrayList<Object>();
         args.add(aggregateType); args.add(aggregateId); args.addAll(new java.util.TreeSet<>(handlerIds));
-        var rows = jdbc.queryForList("SELECT d.event_no,d.handler_id FROM " + deliveries + " d JOIN " + events
+        var rows = db.queryForList("SELECT d.event_no,d.handler_id FROM " + deliveries + " d JOIN " + events
                 + " e ON e.event_no=d.event_no WHERE e.aggregate_type=? AND e.aggregate_id=?"
                 + " AND d.status='FAILED' AND d.handler_id IN ("
                 + String.join(",", java.util.Collections.nCopies(handlerIds.size(), "?")) + ") ORDER BY d.id", args.toArray());
         for (var row : rows) {
-            operateInTransaction(java.util.UUID.randomUUID().toString(), (String) row.get("event_no"),
+            operateInTransaction(db, java.util.UUID.randomUUID().toString(), (String) row.get("event_no"),
                     (String) row.get("handler_id"), actor, reason, true, now);
         }
     }
@@ -525,7 +565,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                             "OUTCOME_UNKNOWN".equals(state) ? state : null,
                             "SENT".equals(state) ? at(now) : null, at(now));
                 }
-                aggregate(record.eventNo(), now);
+                aggregate(jdbc, record.eventNo(), now);
                 String after = jdbc.queryForObject("SELECT status FROM " + events + " WHERE event_no=?",
                         String.class, record.eventNo());
                 jdbc.update("INSERT INTO " + operations

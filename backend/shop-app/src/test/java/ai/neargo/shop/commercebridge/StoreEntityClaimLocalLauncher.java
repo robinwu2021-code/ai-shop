@@ -166,7 +166,7 @@ public final class StoreEntityClaimLocalLauncher {
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/V645__merchant_login_ticket.sql")).execute(f.db.ds);
             }
             // Fail startup on incomplete owned history instead of interpreting a missing table as clean.
-            for (String table : List.of("ord_pay_group", "ord_store_order", "ord_offline_record", "ord_after_sale",
+            for (String table : List.of("ord_pay_group", "ord_store_order", "ord_payment", "ord_after_sale",
                     "mch_chain_store", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
                     "usr_login_ticket",
                     "mch_service_area", "mch_fulfillment_channel", "mch_entity_community")) f.db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
@@ -270,17 +270,15 @@ public final class StoreEntityClaimLocalLauncher {
 
     /** Physical owner facts only, extracted from frozen production SQL without H2 conversion. */
     private static void historySchema(BizLoginStoreNativeMysqlTest.LoginFixture f) throws IOException {
-        production(f, "V1__baseline.sql", "ord_pay_group", "ord_store_order", "ord_after_sale", "mkt_coupon", "prd_goods", "prd_sku");
-        production(f, "V637__ord_offline_record.sql", "ord_offline_record");
+        production(f, "V1__baseline.sql", "ord_pay_group", "ord_store_order", "ord_after_sale", "prd_goods", "prd_sku");
+        production(f, "../n_trade/V1__trade_baseline.sql", "ord_payment");
         production(f, "V599__checkout_source_foundation.sql", "ord_checkout_operation", "ord_checkout_confirmation");
         production(f, "V495__entitlement_service_order.sql", "ord_ent_service_order");
         production(f, "V612__external_certificate_consumption.sql", "ord_external_certificate_use");
-        production(f, "V231__pmt_coupon.sql", "pmt_apply", "pmt_coupon", "pmt_user_coupon", "pmt_coupon_issue");
+        production(f, "V775__coupon_grant_on_member_model.sql", "ent_usage");
         production(f, "V562__industry_order_source_binding.sql", "ord_industry_order_source");
         production(f, "V607__industry_channel_order_admission.sql", "ord_channel_import");
         production(f, "V608__industry_channel_admission_guard.sql", "ord_channel_admission_guard");
-        production(f, "V527__legacy_coupon_issue_projection.sql", "pmt_pay_coupon_projection");
-        production(f, "V523__legacy_coupon_source_commit.sql", "pmt_migration_decision");
         production(f, "V453__order_points_binding.sql", "ord_points_binding");
         production(f, "V454__order_points_source_facts.sql", "ord_points_source_fact");
         production(f, "V13__store_stock.sql", "prd_store_stock");
@@ -313,7 +311,7 @@ public final class StoreEntityClaimLocalLauncher {
     private static void production(BizLoginStoreNativeMysqlTest.LoginFixture f,String migration,String... tables) throws IOException {
         String sql = new ClassPathResource("db/migration/" + migration).getContentAsString(StandardCharsets.UTF_8);
         for (String table : tables) {
-            var match = Pattern.compile("(?s)CREATE TABLE(?: IF NOT EXISTS)?\\s+" + Pattern.quote(table) + "\\s*\\(.*?\n\\)(?:\\s*ENGINE[^;]*)?\\s*;").matcher(sql);
+            var match = Pattern.compile("(?s)CREATE TABLE(?: IF NOT EXISTS)?\\s+`?" + Pattern.quote(table) + "`?\\s*\\(.*?\n\\)(?:\\s*ENGINE[^;]*)?\\s*;").matcher(sql);
             if (!match.find()) throw new IllegalStateException("Missing production CREATE: " + table);
             f.db.jdbc.execute(mysqlDdl(match.group()));
         }

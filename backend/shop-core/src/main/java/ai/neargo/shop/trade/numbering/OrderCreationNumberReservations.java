@@ -14,7 +14,6 @@ import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PlatformOrderService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.aopalliance.intercept.MethodInterceptor;
-import org.springframework.util.ClassUtils;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Role;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
@@ -47,7 +46,6 @@ public class OrderCreationNumberReservations extends DefaultPointcutAdvisor {
             }
         });
         setAdvice((MethodInterceptor) invocation -> {
-            String type = ClassUtils.getUserClass(invocation.getThis()).getSimpleName();
             Object[] arguments = invocation.getArguments();
             boolean ownsCart = false;
             for (Object argument : arguments) {
@@ -70,7 +68,7 @@ public class OrderCreationNumberReservations extends DefaultPointcutAdvisor {
                 Map<DocumentType, Integer> counts;
                 if (invocation.getMethod().getName().equals("cancel")) {
                     counts = Map.of(DocumentType.AFTER_SALE, cancellationBudget((String) arguments[0], payments, children));
-                } else counts = creationBudget(type, arguments);
+                } else counts = creationBudget(arguments);
                 return numbers.withReservation(counts, () -> {
                     try { return invocation.proceed(); }
                     catch (RuntimeException | Error failure) { throw failure; }
@@ -81,16 +79,10 @@ public class OrderCreationNumberReservations extends DefaultPointcutAdvisor {
         });
     }
     static boolean owns(String type, String method) {
-        return type.equals("OrderServiceImpl") && Set.of("create", "createFor", "createCoreFor", "createBound", "cancel").contains(method)
-                || type.equals("PlatformOrderServiceImpl") && method.equals("createProxyOrder")
-                || type.equals("CheckoutServiceImpl") && method.equals("place")
-                || type.equals("CounterOrderPlacementServiceImpl") && method.equals("place");
+        return type.equals("OrderServiceImpl") && Set.of("create", "createFor", "cancel").contains(method)
+                || type.equals("PlatformOrderServiceImpl") && method.equals("createProxyOrder");
     }
-    static Map<DocumentType, Integer> creationBudget(String type, Object[] args) {
-        // Confirmed checkout is scoped to one entity/store and freezes exactly one child.
-        if (type.equals("CheckoutServiceImpl") || type.equals("CounterOrderPlacementServiceImpl")) {
-            return Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1);
-        }
+    static Map<DocumentType, Integer> creationBudget(Object[] args) {
         int count = 0;
         for (Object argument : args) {
             if (argument instanceof OrderService.CreateOrderCommand command)

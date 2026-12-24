@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,10 +36,18 @@ public class BizStorePayController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PutMapping("/biz/store/pay-setting")
-    public PaySettingVO save(@RequestBody PaySettingReq req) {
+    @PostMapping("/biz/store/pay-setting/update")
+    public PaySettingVO update(@RequestBody PaySettingReq req) {
         return service.save(BizContext.requireMerchantNo(), BizContext.requestedStore(req.storeNo()),
                 req.offlinePayEnabled(), req.codEnabled());
+    }
+
+    /** @deprecated 用 {@code POST /biz/store/pay-setting/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PutMapping("/biz/store/pay-setting")
+    public PaySettingVO save(@RequestBody PaySettingReq req) {
+        return update(req);
     }
 
     /** 两个开关都是「null = 不改」；{@code storeNo} 不传 = 所选门店（X-Store-No，09-API设计 §0.6） */

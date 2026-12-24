@@ -100,8 +100,6 @@ CONCLUSIONS = {
     # B 端
     'BizPaymentController': ('部分迁', '`/biz/pay/v2`：`collections`（收款）、`qr-codes`（收款码，停用为 POST `/disable`）、`apps` + `stores/{storeNo}/app-grants`（第三方授权，按 appNo 而非 id）',
                              '可迁 7 个：代客收款 1、收款码 3、第三方授权 3（形状不同，b-app 要改调）。等补 16 个：退款 2、对账单 1、收款单 6（列表还带沙箱/正式环境路由 `PaymentReadRouter`）、付款链接 3、收款状态 1、门店付款方式 4（near-pay 没有对应动作）'),
-    'BizEntitlementIssueController': ('等补', '无', '权益发放，near-pay 只有内部接口'),
-    'BizEntitlementTemplateController': ('等补', '无', '权益模板，near-pay 只有内部接口'),
     'BizStoredValueGovernanceCapabilityController': ('等补', '无', '储值治理，near-pay 只有内部接口；判权按管理范围（规则已在网关库里配）'),
     'BizStoredValueReportController': ('等补', '无', '同上'),
     'BizStoredValueSettlementController': ('等补', '无', '同上'),
@@ -113,9 +111,6 @@ CONCLUSIONS = {
     'OpsPaymentController': ('迁 10 / 等补 11', '`/pay-ops/v1`：`orders`、`refunds`（含复核）、`exceptions`、`notifies`、`qr-codes/{qrCode}/disabled`，同受 `AiShopOpsSessionFilter`，判权用同一组 `Perms.PAY_*`',
                              '可迁 10 个（订单 2、退款 2、异常 3、通知 2、停用收款码 1）；等补 11 个（应用 4、请求日志 2、收款码列表 1、平台密钥 4）。支付中心「退款」页签现在借道 `/ops/payments/refunds`，迁后改走透传'),
     'OpsFeeRuleController': ('等补', '无', '费率规则，near-pay 只有内部接口'),
-    'OpsEntitlementController': ('等补', '无', '权益异常，near-pay 只有内部接口'),
-    'OpsEntitlementLifecycleController': ('等补', '无', '同上'),
-    'OpsEntitlementReconciliationController': ('等补', '无', '同上'),
     'OpsBankFlowController': ('改判 C2', '—', 'standalone 下进程内：银行流水导入，ai-shop 结算表'),
     'OpsOrderPointsIntegrationController': ('改判 C2', '—', 'standalone 下进程内：订单积分，合 ai-shop 售后'),
     'OpsPayChannelController': ('改判 C2', '—', '进程内直连通道主数据（两种形态都装配，见 `OpsPayChannelAppServiceImpl` 注释）'),

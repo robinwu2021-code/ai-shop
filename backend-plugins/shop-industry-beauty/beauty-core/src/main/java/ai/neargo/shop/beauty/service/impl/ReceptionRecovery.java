@@ -1,5 +1,7 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
+import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.ReceptionPreparation.WalkInPayload;
@@ -43,7 +45,7 @@ public final class ReceptionRecovery {
                 var claimed = db.read(() -> rows.selectScoped(row.getEntityNo(), row.getStoreNo(),
                         row.getOperationNo()));
                 var projected = project(claimed, lease);
-                if ("REJECTED".equals(projected.getPhase()) || "SUCCEEDED".equals(projected.getPhase())) {
+                if (BtyReceptionOperation.REJECTED.equals(projected.getPhase()) || BtyReceptionOperation.SUCCEEDED.equals(projected.getPhase())) {
                     completed++;
                 } else {
                     pending++;
@@ -105,7 +107,7 @@ public final class ReceptionRecovery {
             var root = db.lock(db.root(observed.getAppointmentNo()));
             var linked = preparation.linkedReception(observed);
             if (linked.succeeded()) {
-                AppointmentPersistence.require("CONFIRMED".equals(root.getStatus()) && root.getHoldNo() != null);
+                AppointmentPersistence.require(BtyAppointment.CONFIRMED.equals(root.getStatus()) && root.getHoldNo() != null);
             } else {
                 AppointmentPersistence.require(root.getHoldNo() == null);
             }
@@ -122,7 +124,7 @@ public final class ReceptionRecovery {
                 row.setFrozenPayload(db.json.writeValueAsString(p.arrivalPending(outcome.rootVersion(), now())));
                 row.setPhase(BtyReceptionOperation.ARRIVAL_PENDING);
             } else {
-                row.setPhase("REJECTED"); row.setFailureCode("RESOURCE_REJECTED");
+                row.setPhase(BtyReceptionOperation.REJECTED); row.setFailureCode(BeautyReasons.RESOURCE_REJECTED);
             }
             steps.save(row);
             String requestId = MDC.get("requestId");

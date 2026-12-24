@@ -35,4 +35,11 @@ public interface OpenOrderPort {
     default long countOpenAfterSalesByStore(String storeNo) {
         return 0;
     }
+
+    /**
+     * 这个主体有没有走支付系统收过钱（含发起过的终端收款）。
+     *
+     * <p>给销户检查用：支付系统说没有这个商家时，靠它判断是真的从没开通过，还是两边对不上。
+     */
+    boolean collectedThroughPay(String entityNo);
 }

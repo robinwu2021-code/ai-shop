@@ -1,9 +1,12 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 活动 = 触发 × 优惠 × 排期 × 限量。
@@ -47,7 +50,7 @@ public class PmtActivity extends BaseEntity {
      *（起订量是商家的保护线，见 {@link #minQty}）。
      *
      * <p>优惠只能是 {@link #BENEFIT_PRICE}（集单价）。实例是「一期」：
-     * {@code pmt_period}，一个截单日一行（ADR-024）。
+     * {@code cmt_period}，一个截单日一行（ADR-024）。
      */
     public static final String TRIGGER_CUTOFF = "CUTOFF";
     /**
@@ -104,23 +107,23 @@ public class PmtActivity extends BaseEntity {
     private String goal;
 
     private String triggerType;
-    private Long triggerAmountMinor;
+    private Long triggerAmount;
     private Integer triggerQty;
 
     private String benefitType;
-    private Long benefitAmountMinor;
+    private Long benefitAmount;
     private Integer benefitQty;
     private String benefitRef;
 
     private String scheduleType;
-    private Long startAt;
-    private Long endAt;
+    private LocalDateTime startAt;
+    private LocalDateTime endAt;
     private String scheduleRule;
 
     private Integer quota;
     private Integer quotaUsed;
-    private Long budgetMinor;
-    private Long budgetUsedMinor;
+    private Long budgetAmount;
+    private Long budgetUsedAmount;
 
     private String status;
     /** 商家问「怎么停了」要有答案 —— 停了但说不出为什么，他会以为是系统坏了 */
@@ -161,14 +164,17 @@ public class PmtActivity extends BaseEntity {
     public static final String PLATFORM_ENTITY = "PLATFORM";
 
     private String owner;
+    /** 连锁活动所属的商户集团与品牌；商家、平台活动为空 */
+    private String managementNo;
+    private String brandNo;
     /** 平台出资占优惠额的万分比（10000 全额 / 5000 一半 / 0 不出）；商家活动为空 */
     private Integer platformShareBp;
     /** 报名截止（毫秒） */
-    private Long enrollDeadline;
+    private LocalDateTime enrollDeadline;
     /** 报名门槛 JSON：minRating / noViolationDays / categoryNos / cityCodes */
     private String enrollRule;
-    /** 已通过的报名占掉的平台预算（分）。带条件 UPDATE 占，不超过 budget_minor */
-    private Long enrollReservedMinor;
+    /** 已通过的报名占掉的平台预算（分）。带条件 UPDATE 占，不超过 budget_amount */
+    private Long enrollReservedAmount;
 
     public boolean isPlatform() {
         return OWNER_PLATFORM.equals(owner);
@@ -184,19 +190,22 @@ public class PmtActivity extends BaseEntity {
      * 混在一起会让「他不在受众里」和「活动已经过期」共用一条排查路径。
      */
     public boolean isActiveAt(long now, java.time.ZoneId zone) {
+        return inactiveReason(now, zone) == null;
+    }
+
+    /** 此刻为什么不生效；生效为空 */
+    public Reason inactiveReason(long now, java.time.ZoneId zone) {
         if (!RUNNING.equals(status)) {
-            return false;
+            return ENDED.equals(status) ? Reason.ENDED : Reason.NOT_RUNNING;
         }
-        if (startAt != null && startAt > now) {
-            return false;
+        if (startAt != null && UtcTime.millis(startAt) > now) {
+            return Reason.NOT_IN_PERIOD;
         }
-        if (endAt != null && endAt < now) {
-            return false;
+        if (endAt != null && UtcTime.millis(endAt) < now) {
+            return Reason.ENDED;
         }
-        if (!RECURRING.equals(scheduleType)) {
-            return true;
-        }
-        return RecurringRule.parse(scheduleRule).matches(now, zone);
+        return !RECURRING.equals(scheduleType) || RecurringRule.parse(scheduleRule).matches(now, zone)
+                ? null : Reason.NOT_IN_PERIOD;
     }
 
     /** 还有没有量。限量为空 = 不限 */
@@ -211,10 +220,10 @@ public class PmtActivity extends BaseEntity {
      * 此前算价只看限量，只设了预算的长期活动花多少都照减。
      */
     public long budgetLeft() {
-        if (budgetMinor == null || budgetMinor <= 0) {
+        if (budgetAmount == null || budgetAmount <= 0) {
             return Long.MAX_VALUE;
         }
-        return Math.max(0L, budgetMinor - (budgetUsedMinor == null ? 0L : budgetUsedMinor));
+        return Math.max(0L, budgetAmount - (budgetUsedAmount == null ? 0L : budgetUsedAmount));
     }
 
     /** 还有没有预算。没设预算 = 不限 */

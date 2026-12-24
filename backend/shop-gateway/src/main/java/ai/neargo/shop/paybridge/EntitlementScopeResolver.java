@@ -7,7 +7,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.entitlement.dto.CatalogScope;
 import ai.neargo.shop.promotion.service.EntitlementScopeValidationService;
-import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import org.springframework.stereotype.Component;
 
@@ -37,15 +36,6 @@ public class EntitlementScopeResolver {
                 throw BizException.of(ErrorCode.NOT_FOUND);
             }
         }
-        return context;
-    }
-
-    public CatalogScope resolveDefinition(EntitlementDefinition definition) {
-        if (definition == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        var context = resolve(definition.redemptionScope());
-        validation.validateDefinition(context.tenantNo(), context.entityNo(), definition);
         return context;
     }
 }

@@ -31,7 +31,7 @@ import java.util.function.Supplier;
  *
  * <ul>
  *   <li>连上先推一次全量刷新（断线重连就是一次补齐）；</li>
- *   <li>收到本店、涉及这条连接的桌面信号就推，带上信号里的预点单与桌；</li>
+ *   <li>收到本店、涉及这条连接的桌面信号就推，带上信号里的预点单与桌；本店的菜单信号都推；</li>
  *   <li>每 {@value #FALLBACK_SECONDS} 秒兜底推一次全量刷新。顾客连接这时重新核验会话：撤了、过期了就断开；
  *       会话后来挂上了预点单，从这时起也收这张单的信号。</li>
  * </ul>
@@ -130,9 +130,10 @@ public class FoodTableStreamTransportImpl implements FoodTableStreamTransport {
     }
 
     static boolean concerns(Signal signal, String entity, String store, Set<String> watched) {
+        if (!entity.equals(signal.entityNo()) || !store.equals(signal.storeNo())) return false;
+        // 菜单是整店的，顾客也要知道哪道菜刚沽清
+        if (FoodDeviceRefresh.MENU.equals(signal.kind())) return true;
         return FoodDeviceRefresh.TABLE.equals(signal.kind())
-                && entity.equals(signal.entityNo())
-                && store.equals(signal.storeNo())
                 && (watched == null || signal.refs().stream().anyMatch(watched::contains));
     }
 

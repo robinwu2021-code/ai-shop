@@ -127,8 +127,10 @@ components:
           type: "number"
           description: "信用档案：毁约次数（P-11.1.5 / ADR-003）"
         settleAccountReady:
-          type: "boolean"
-          description: "分账接收方报备状态（P-12.1.1，ADR-002）"
+          type:
+            - "boolean"
+            - "null"
+          description: "分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备"
         createdAt:
           type: "string"
           description: "入驻申请提交时间"
@@ -1598,6 +1600,13 @@ components:
         - "at"
       additionalProperties: false
       description: "人工干预的留痕。改状态这件事必须留下是谁、为什么。"
+    CancellationBlockedCode:
+      type: "string"
+      enum:
+        - "FORBIDDEN"
+        - "ORDER_STATE_ILLEGAL"
+        - "STORE_ORDER_COLLECTION_PENDING"
+      description: "不能取消的原因，取后端错误码的名字；真去取消时拒绝的是同一个码。 FORBIDDEN 没有整笔付款的权限；ORDER_STATE_ILLEGAL 当前状态不能取消； STORE_ORDER_COLLECTION_PENDING 门店正在收款或已经收到了款。"
     CancellationImpact:
       anyOf:
         - type: "object"
@@ -1606,7 +1615,7 @@ components:
               type: "boolean"
               const: false
             blockedCode:
-              type: "string"
+              "$ref": "#/components/schemas/CancellationBlockedCode"
           required:
             - "canCancel"
             - "blockedCode"
@@ -4003,6 +4012,80 @@ components:
         - "name"
         - "status"
       additionalProperties: false
+    FoodPayPolicy:
+      type: "string"
+      enum:
+        - "PREPAY"
+        - "POSTPAY"
+      description: "餐饮门店收款方案：PREPAY 先付后吃，POSTPAY 先吃后付"
+    FoodStoreCapability:
+      type: "object"
+      properties:
+        entityNo:
+          type: "string"
+          description: "所属商家主体"
+        storeNo:
+          type: "string"
+          description: "门店号"
+        payPolicy:
+          "$ref": "#/components/schemas/FoodPayPolicy"
+          description: "商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付"
+        prepayDineIn:
+          type: "boolean"
+          description: "先付堂食是否打开；收款方案是 PREPAY 才用得上"
+        prepayDiningMinutes:
+          type: "number"
+          description: "先付桌受理后多少分钟内算用餐中，1–1440"
+        postpayDeferRetailOrder:
+          type: "boolean"
+          description: "先吃后付送厨时不建零售订单；目前不开放，保存时原样带回"
+        version:
+          type: "number"
+          description: "营业设定的版本，保存时带回；商家或别人先改过就 10409"
+      required:
+        - "entityNo"
+        - "storeNo"
+        - "payPolicy"
+        - "prepayDineIn"
+        - "prepayDiningMinutes"
+        - "postpayDeferRetailOrder"
+        - "version"
+      additionalProperties: false
+      description: "一家店的餐饮点餐能力（`POST /ops/x/food/store-capability/get`）。平台逐店打开，存在餐饮的营业设定里。"
+    FoodStoreCapabilitySave:
+      "$ref": "#/components/schemas/Omit%3CFoodStoreCapability%2C%22payPolicy%22%3E"
+      description: "保存餐饮点餐能力的入参：不含只读的收款方案"
+    "Omit<FoodStoreCapability,\"payPolicy\">":
+      "$ref": "#/components/schemas/Pick%3CFoodStoreCapability%2CExclude%3C(%22entityNo%22%7C%22storeNo%22%7C%22payPolicy%22%7C%22prepayDineIn%22%7C%22prepayDiningMinutes%22%7C%22postpayDeferRetailOrder%22%7C%22version%22)%2C%22payPolicy%22%3E%3E"
+    "Pick<FoodStoreCapability,Exclude<(\"entityNo\"|\"storeNo\"|\"payPolicy\"|\"prepayDineIn\"|\"prepayDiningMinutes\"|\"postpayDeferRetailOrder\"|\"version\"),\"payPolicy\">>":
+      type: "object"
+      properties:
+        entityNo:
+          type: "string"
+          description: "所属商家主体"
+        storeNo:
+          type: "string"
+          description: "门店号"
+        prepayDineIn:
+          type: "boolean"
+          description: "先付堂食是否打开；收款方案是 PREPAY 才用得上"
+        prepayDiningMinutes:
+          type: "number"
+          description: "先付桌受理后多少分钟内算用餐中，1–1440"
+        postpayDeferRetailOrder:
+          type: "boolean"
+          description: "先吃后付送厨时不建零售订单；目前不开放，保存时原样带回"
+        version:
+          type: "number"
+          description: "营业设定的版本，保存时带回；商家或别人先改过就 10409"
+      required:
+        - "entityNo"
+        - "storeNo"
+        - "prepayDineIn"
+        - "prepayDiningMinutes"
+        - "postpayDeferRetailOrder"
+        - "version"
+      additionalProperties: false
     StoreStats:
       type: "object"
       properties:
@@ -4258,12 +4341,8 @@ components:
       description: "建券 / 改券入参（TDD-营销预算前置）。只建平台券——`funder` 不开放。\n\n与 `Coupon`（读模型）分开是因为写侧要按类型拆开的原始字段（`faceMinor`/ `discountRate`/`maxDiscountMinor`），读侧的 `value` 是按类型合并展示的那个数。"
     IssueTarget:
       type: "string"
-      enum:
-        - "ALL"
-        - "NEW_USER"
-        - "COMMUNITY"
-        - "SINGLE_USER"
-      description: "发放对象类型（P-7.1.2 发放留痕）。"
+      const: "SINGLE_USER"
+      description: "发放对象类型（P-7.1.2 发放留痕）。后端只支持发给单个用户；全体、新客、社区没有收件人来源，不提供"
     CouponIssue:
       type: "object"
       properties:
@@ -4286,7 +4365,7 @@ components:
           description: "发放对象类型"
         targetDesc:
           type: "string"
-          description: "定向说明：社区名 / 用户昵称 / 人群名"
+          description: "定向说明：用户昵称或发放原因"
         count:
           type: "number"
           description: "本次发放张数"
@@ -4372,66 +4451,7 @@ components:
         - "skuCount"
         - "createdAt"
       additionalProperties: false
-      description: "平台投放的营销场次。\n\n⚠️ **后端还没有这个对象，当前没有任何页面在用它**。 它连同  {@link  PlatformSlotType }  /  {@link  PlatformSlotStatus }  一起留在这里， 是因为这块 UI 已经设计完了（位置、场次重叠校验），等产品决定要不要建后端对象。\n\n「营销活动 · 活动」那个 tab 现在渲染的是  {@link  MerchantCampaign }  —— 商家自建的店铺活动，那是 `/ops/campaigns` 真正返回的东西。 两者曾经共用这一个类型，表现是**类型列一半中文一半原始枚举码**： `FLASH` 恰好两套都有所以译得出来，`FULL_CUT`/`COUPON`/`BUY_GIFT` 译不出来。"
-    MerchantCampaign:
-      type: "object"
-      properties:
-        archivedAt:
-          type:
-            - "string"
-            - "null"
-          description: "归档时间。**软删除标记** —— 有值即视为已删除，列表默认不返回。 契约禁止 `delete*`，一律 `archive*` / `unarchive*`（工程约定 §10.6）。"
-        documentNo:
-          type:
-            - "string"
-            - "null"
-          description: "Human-facing document number; null or absent for historical unmapped records."
-        campaignNo:
-          type: "string"
-          description: "活动号。跨端唯一，平台治理与商家自己看到的是同一个"
-        merchantNo:
-          type: "string"
-          description: "所属商家（主体号）。平台视角要按它归堆"
-        name:
-          type: "string"
-          description: "活动名，商家自己填的。C 端会原样展示，平台治理时也按它认人"
-        type:
-          "$ref": "#/components/schemas/MerchantCampaignType"
-          description: "COUPON / FULL_CUT / FLASH / BUY_GIFT —— 商家能建的四种"
-        status:
-          type: "string"
-          description: "RUNNING / ENDED / PAUSED"
-        startAt:
-          type: "number"
-          description: "开始时间（毫秒时间戳）"
-        endAt:
-          type: "number"
-          description: "结束时间（毫秒时间戳）"
-        goodsNos:
-          anyOf:
-            - type: "array"
-              items:
-                type: "string"
-            - type: "null"
-          description: "参与的商品号。**列表上只显示条数**，明细进详情看"
-      required:
-        - "campaignNo"
-        - "merchantNo"
-        - "name"
-        - "type"
-        - "status"
-        - "startAt"
-        - "endAt"
-      additionalProperties: false
-      description: "**商家自建的店铺活动**（`GET /ops/campaigns` 真正返回的东西）。\n\n<p>平台对它只有治理权：看得见、能停、能归档，**不能建也不能改内容** —— 那是商家自己的经营决定（矩阵 §2.3「平台停券与停活动」）。\n\n<p>字段对齐后端 `CampaignVO`。与  {@link  PlatformSlot }  是两个领域对象， 曾经被一根 HTTP 路径连着，见 `docs/technical/运营端营销列表契约错配.md`。"
-    MerchantCampaignType:
-      type: "string"
-      enum:
-        - "COUPON"
-        - "FULL_CUT"
-        - "FLASH"
-        - "BUY_GIFT"
-      description: "商家能建的活动类型。与 shared 的 `CampaignType` 同源（b-app 建的就是它）"
+      description: "平台投放的营销场次。\n\n⚠️ **后端还没有这个对象，当前没有任何页面在用它**。 它连同  {@link  PlatformSlotType }  /  {@link  PlatformSlotStatus }  一起留在这里， 是因为这块 UI 已经设计完了（位置、场次重叠校验），等产品决定要不要建后端对象。\n\n「营销活动 · 活动」那个 tab 渲染的是商家自己建的活动（新模型，`OpsPromoActivity`）， 与这里的平台场次是两个领域对象。"
     SlotKind:
       type: "string"
       enum:
@@ -16095,6 +16115,27 @@ components:
           items:
             type: "string"
           description: "风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见"
+        storeNo:
+          type:
+            - "string"
+            - "null"
+          description: "只对这家门店生效；空 = 全主体"
+        startAt:
+          type:
+            - "number"
+            - "null"
+          description: "开始时间（毫秒）；长期活动为空"
+        endAt:
+          type:
+            - "number"
+            - "null"
+          description: "结束时间（毫秒）；长期活动为空"
+        goodsCount:
+          type: "number"
+          description: "圈定的商品条数"
+        categoryCount:
+          type: "number"
+          description: "圈定的类目条数。与 `goodsCount` 都为 0 = 不限商品"
       required:
         - "couponNo"
         - "entityNo"
@@ -16111,6 +16152,20 @@ components:
         - "flags"
       additionalProperties: false
       description: "运营看到的一张券（新模型）。"
+    OpsActivityType:
+      type: "string"
+      enum:
+        - "FULL_CUT"
+        - "QTY_CUT"
+        - "DIRECT_CUT"
+        - "FLASH"
+        - "BUY_GIFT"
+        - "COUPON"
+        - "GROUP"
+        - "CUTOFF"
+        - "COMBO"
+        - "FISSION"
+      description: "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）， 换算在 `lib/ops-activity-type.ts`。"
     PlatformEnrollRule:
       type: "object"
       properties:
@@ -16372,12 +16427,129 @@ components:
         - "createdAt"
       additionalProperties: false
       description: "一份报名（s30 审核表的一行）"
+    OpsCouponIssue:
+      type: "object"
+      properties:
+        issueNo:
+          type: "string"
+          description: "发放批次号（内部键，不展示）"
+        documentNo:
+          type:
+            - "string"
+            - "null"
+          description: "展示用单号；历史记录可能没有"
+        couponNo:
+          type: "string"
+          description: "券模板号"
+        title:
+          type: "string"
+          description: "发放时那一版的券名"
+        entityNo:
+          type: "string"
+          description: "券所属商家"
+        entityName:
+          type:
+            - "string"
+            - "null"
+          description: "商家名；查不到时为空"
+        issueMode:
+          type: "string"
+          description: "`SINGLE_USER` 平台发给一个人 / `TARGETED` 商家按人群批量发"
+        targetDesc:
+          type:
+            - "string"
+            - "null"
+          description: "发给一个人时填的说明；批量发放为空"
+        segmentNo:
+          type:
+            - "string"
+            - "null"
+          description: "批量发放选的是一个人群时的人群号"
+        audiences:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              type:
+                type: "string"
+              value:
+                type:
+                  - "string"
+                  - "null"
+            required:
+              - "type"
+              - "value"
+            additionalProperties: false
+          description: "批量发放选的受众项，满足任一即可；发给一个人时为空数组"
+        planned:
+          type: "number"
+          description: "计划人数"
+        issued:
+          type: "number"
+          description: "发出张数"
+        skipped:
+          type: "number"
+          description: "跳过人数"
+        skipReasons:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              reason:
+                type: "string"
+              count:
+                type: "number"
+            required:
+              - "reason"
+              - "count"
+            additionalProperties: false
+          description: "跳过原因分项：`UNREACHABLE` / `ALREADY_HAS` / `SOLD_OUT`"
+        maxExposureAmount:
+          type: "number"
+          description: "这一批最多会花掉多少（最小货币单位）"
+        currency:
+          type:
+            - "string"
+            - "null"
+          description: "币种"
+        operatorNo:
+          type: "string"
+          description: "操作人"
+        issuedAt:
+          type: "number"
+          description: "发放时间（毫秒）"
+      required:
+        - "issueNo"
+        - "documentNo"
+        - "couponNo"
+        - "title"
+        - "entityNo"
+        - "entityName"
+        - "issueMode"
+        - "targetDesc"
+        - "segmentNo"
+        - "audiences"
+        - "planned"
+        - "issued"
+        - "skipped"
+        - "skipReasons"
+        - "maxExposureAmount"
+        - "currency"
+        - "operatorNo"
+        - "issuedAt"
+      additionalProperties: false
+      description: "运营看到的一次发券：平台发给单个人的、商家按人群批量发的都在"
     OpsPromoActivity:
       type: "object"
       properties:
         activityNo:
           type: "string"
           description: "活动号"
+        documentNo:
+          type:
+            - "string"
+            - "null"
+          description: "给人看的单号；历史数据可能没有"
         entityNo:
           type: "string"
           description: "所属商家"
@@ -16431,6 +16603,27 @@ components:
           items:
             type: "string"
           description: "风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见"
+        storeNo:
+          type:
+            - "string"
+            - "null"
+          description: "只在这家门店生效；空 = 这个商家的全部门店"
+        startAt:
+          type:
+            - "number"
+            - "null"
+          description: "开始时间（毫秒）。长期、周期活动没有"
+        endAt:
+          type:
+            - "number"
+            - "null"
+          description: "结束时间（毫秒）。长期、周期活动没有"
+        goodsCount:
+          type: "number"
+          description: "圈了几件商品；与 `categoryCount` 都是 0 = 全部商品"
+        categoryCount:
+          type: "number"
+          description: "圈了几个类目；与 `goodsCount` 都是 0 = 全部商品"
       required:
         - "activityNo"
         - "entityNo"
@@ -28799,48 +28992,6 @@ paths:
               required:
                 - "couponNo"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/coupon-issues":
-    get:
-      operationId: "listCouponIssues"
-      summary: "listCouponIssues"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    type: "object"
-                    properties:
-                      records:
-                        type: "array"
-                        items:
-                          "$ref": "#/components/schemas/CouponIssue"
-                      total:
-                        type: "integer"
-                      page:
-                        type: "integer"
-                      size:
-                        type: "integer"
-                    required:
-                      - "records"
-                      - "total"
-                      - "page"
-                      - "size"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
   "/ops/coupon/archive":
     post:
       operationId: "archiveCoupon"
@@ -28914,159 +29065,6 @@ paths:
                   type: "string"
               required:
                 - "couponNo"
-        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/campaigns":
-    get:
-      operationId: "listCampaigns"
-      summary: "**商家自建的店铺活动**（平台治理视角）"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    type: "object"
-                    properties:
-                      records:
-                        type: "array"
-                        items:
-                          "$ref": "#/components/schemas/MerchantCampaign"
-                      total:
-                        type: "integer"
-                      page:
-                        type: "integer"
-                      size:
-                        type: "integer"
-                    required:
-                      - "records"
-                      - "total"
-                      - "page"
-                      - "size"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/campaign/toggle":
-    post:
-      operationId: "toggleCampaign"
-      summary: "停用 / 启用商家活动（矩阵 §2.3）"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MerchantCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              properties:
-                campaignNo:
-                  type: "string"
-              required:
-                - "campaignNo"
-        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/campaign/archive":
-    post:
-      operationId: "archiveCampaign"
-      summary: "archiveCampaign"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MerchantCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              properties:
-                campaignNo:
-                  type: "string"
-              required:
-                - "campaignNo"
-        description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/campaign/unarchive":
-    post:
-      operationId: "unarchiveCampaign"
-      summary: "unarchiveCampaign"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/MerchantCampaign"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              properties:
-                campaignNo:
-                  type: "string"
-              required:
-                - "campaignNo"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
   "/ops/content-slots":
     get:
@@ -29680,6 +29678,48 @@ paths:
                     type: "array"
                     items:
                       "$ref": "#/components/schemas/OpsPromoCoupon"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/promotion/coupon-issue/list":
+    get:
+      operationId: "listOpsCouponIssues"
+      summary: "发券记录（平台发给个人的 + 商家批量发的），新的在前"
+      tags:
+        - "member"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                    properties:
+                      records:
+                        type: "array"
+                        items:
+                          "$ref": "#/components/schemas/OpsCouponIssue"
+                      total:
+                        type: "integer"
+                      page:
+                        type: "integer"
+                      size:
+                        type: "integer"
+                    required:
+                      - "records"
+                      - "total"
+                      - "page"
+                      - "size"
                 required:
                   - "code"
                   - "msg"
@@ -36540,6 +36580,120 @@ paths:
               required:
                 - "type"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/store-orders":
+    get:
+      operationId: "listStoreOrders"
+      summary: "listStoreOrders"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/store-order/detail":
+    post:
+      operationId: "getStoreOrder"
+      summary: "getStoreOrder"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/terminal-payments":
+    get:
+      operationId: "listTerminalPaymentExceptions"
+      summary: "listTerminalPaymentExceptions"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "array"
+                    items:
+                      type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/abnormal-payments":
+    get:
+      operationId: "listAbnormalPayments"
+      summary: "listAbnormalPayments"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "array"
+                    items:
+                      type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
   "/ops/store/operational-review":
     get:
       operationId: "getStoreOperationalReview"
@@ -36646,6 +36800,70 @@ paths:
               required:
                 - "storeNo"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/x/food/store-capability/get":
+    post:
+      operationId: "getFoodStoreCapability"
+      summary: "读一家店的餐饮点餐能力"
+      tags:
+        - "store"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/FoodStoreCapability"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/x/food/store-capability/update":
+    post:
+      operationId: "saveFoodStoreCapability"
+      summary: "保存餐饮点餐能力，返回保存后的值"
+      tags:
+        - "store"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/FoodStoreCapability"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
   "/ops/stores":
     get:
       operationId: "listStores"

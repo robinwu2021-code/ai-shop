@@ -26,95 +26,6 @@ public class PricingFeeRuleMapper {
         db = new JdbcTemplate(source);
     }
 
-    public List<PricingFeeEvidenceRow> rule(String e, String s, String rule, boolean lock) {
-        return rows(
-                "SELECT * FROM ord_pricing_fee_rule WHERE entity_no=? AND store_no=? AND rule_no=?"
-                        + (lock ? " FOR UPDATE" : ""),
-                e,
-                s,
-                rule);
-    }
-
-    public List<PricingFeeEvidenceRow> revision(String e, String s, String revision) {
-        return rows(
-                "SELECT * FROM ord_pricing_fee_revision WHERE entity_no=? AND store_no=? AND"
-                        + " revision_no=?",
-                e,
-                s,
-                revision);
-    }
-
-    public List<PricingFeeEvidenceRow> command(String e, String s, String key) {
-        return rows(
-                "SELECT * FROM ord_pricing_fee_revision WHERE entity_no=? AND store_no=? AND"
-                        + " request_key=?",
-                e,
-                s,
-                key);
-    }
-
-    public int insertRule(
-            String e, String s, String rule, String revision, String status, String actor) {
-        return db.update(
-                "INSERT INTO ord_pricing_fee_rule"
-                    + " (entity_no,store_no,rule_no,revision_no,status,version,updated_at,updated_by)"
-                    + " VALUES (?,?,?,?,?,0,UTC_TIMESTAMP(3),?)",
-                e,
-                s,
-                rule,
-                revision,
-                status,
-                actor);
-    }
-
-    public int updateRule(
-            String e,
-            String s,
-            String rule,
-            String revision,
-            String status,
-            long version,
-            String actor) {
-        return db.update(
-                "UPDATE ord_pricing_fee_rule SET"
-                    + " revision_no=?,status=?,version=version+1,updated_at=UTC_TIMESTAMP(3),updated_by=?"
-                    + " WHERE entity_no=? AND store_no=? AND rule_no=? AND version=?",
-                revision,
-                status,
-                actor,
-                e,
-                s,
-                rule,
-                version);
-    }
-
-    public int insertRevision(
-            String e,
-            String s,
-            String rule,
-            String revision,
-            String definition,
-            String key,
-            String hash,
-            String actor,
-            long version,
-            String reason) {
-        return db.update(
-                "INSERT INTO ord_pricing_fee_revision"
-                    + " (entity_no,store_no,rule_no,revision_no,definition_snapshot,request_key,request_hash,actor_no,version,reason,created_at)"
-                    + " VALUES (?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))",
-                e,
-                s,
-                rule,
-                revision,
-                definition,
-                key,
-                hash,
-                actor,
-                version,
-                reason);
-    }
-
     public List<PricingFeeEvidenceRow> scope(
             String e, String s, String no, String rule, boolean lock) {
         return rows(
@@ -153,6 +64,16 @@ public class PricingFeeRuleMapper {
         return rows(
                 "SELECT * FROM ord_pricing_fee_application WHERE entity_no=? AND store_no=? AND"
                         + " quote_no=? ORDER BY id",
+                e,
+                s,
+                quote);
+    }
+
+    public List<PricingFeeEvidenceRow> quoteResult(String tenant, String e, String s, String quote) {
+        return rows(
+                "SELECT result_snapshot FROM ord_price_quote WHERE tenant_no=? AND entity_no=? AND store_no=?"
+                        + " AND quote_no=?",
+                tenant,
                 e,
                 s,
                 quote);
@@ -304,21 +225,21 @@ public class PricingFeeRuleMapper {
     }
 
     public List<PricingFeeEvidenceRow> amendmentSource(
-            Reference ref, String amendment, String hash) {
+            Reference ref, String amendment) {
         return rows(
-                "SELECT n.allocations_json,a.amendment_no FROM ord_industry_order_source n JOIN"
-                        + " ord_industry_amendment a ON a.tenant_no=n.tenant_no AND"
+                "SELECT n.allocations_json,n.quote_no,a.after_sale_no FROM ord_industry_order_source n JOIN"
+                        + " ord_after_sale a ON a.tenant_no=n.tenant_no AND"
                         + " a.entity_no=n.entity_no AND a.store_no=n.store_no AND"
-                        + " a.sub_order_no=n.sub_order_no WHERE n.tenant_no=? AND n.entity_no=? AND"
+                        + " a.store_order_no=n.sub_order_no AND a.source_system=n.source_system"
+                        + " WHERE n.tenant_no=? AND n.entity_no=? AND"
                         + " n.store_no=? AND n.order_no=? AND n.sub_order_no=? AND n.deleted=0 AND"
-                        + " a.amendment_no=? AND a.source_hash=? AND a.status='CONFIRMED'",
+                        + " a.after_sale_no=? AND " + IndustryOrderAmendmentMapper.APPLIED,
                 ref.scope().tenantNo(),
                 ref.scope().entityNo(),
                 ref.scope().storeNo(),
                 ref.orderNo(),
                 ref.subOrderNo(),
-                amendment,
-                hash);
+                amendment);
     }
 
     public List<PricingFeeEvidenceRow> orderApplications(Reference ref) {
@@ -365,16 +286,18 @@ public class PricingFeeRuleMapper {
 
     public List<PricingFeeEvidenceRow> confirmedReductions(Reference ref) {
         return rows(
-                "SELECT l.order_item_id,l.source_component_ref,SUM(l.quantity) AS quantity FROM"
-                    + " ord_industry_amendment a JOIN ord_industry_amendment_line l ON"
-                    + " l.amendment_no=a.amendment_no WHERE a.tenant_no=? AND a.entity_no=? AND"
-                    + " a.store_no=? AND a.order_no=? AND a.sub_order_no=? AND a.status='CONFIRMED'"
-                    + " GROUP BY l.order_item_id,l.source_component_ref",
+                "SELECT l.item_id AS order_item_id,i.source_component_ref,SUM(l.quantity) AS quantity FROM"
+                    + " ord_after_sale a JOIN ord_after_sale_item l ON l.after_sale_no=a.after_sale_no"
+                    + " JOIN ord_item i ON i.id=l.item_id WHERE a.tenant_no=? AND a.entity_no=? AND"
+                    + " a.store_no=? AND a.pay_group_no=? AND a.store_order_no=? AND a.source_system=? AND "
+                    + IndustryOrderAmendmentMapper.APPLIED + " AND l.line_kind='GOODS'"
+                    + " GROUP BY l.item_id,i.source_component_ref",
                 ref.scope().tenantNo(),
                 ref.scope().entityNo(),
                 ref.scope().storeNo(),
                 ref.orderNo(),
-                ref.subOrderNo());
+                ref.subOrderNo(),
+                ref.source().sourceSystem());
     }
 
     public List<PricingFeeEvidenceRow> contribution(String app) {

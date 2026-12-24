@@ -2,6 +2,7 @@ package ai.neargo.shop.food.foodclient;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
@@ -9,8 +10,11 @@ import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.TableTokenVO;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.spi.DiningSessionInternalApi;
 import ai.neargo.shop.svc.ServiceName;
@@ -46,6 +50,14 @@ public class RemoteDiningSessionService implements DiningSessionService {
             throw new IllegalStateException("Invalid session receipt");
         return result;
     }
+    @Override public PageData<WaitingSessionVO> waitingSessions(String e,String s,
+            SessionCommands.WaitingList query) {
+        return invoke(() -> api.waiting(new DiningSessionInternalApi.WaitingCommand(e,s,query)));
+    }
+    @Override public SessionRejectionVO rejectSession(String e,String s,String actor,SessionCommands.Reject req,
+            String key) {
+        return invoke(() -> api.reject(new DiningSessionInternalApi.RejectCommand(e,s,actor,key,req)));
+    }
     @Override public CartSessionGrantVO openCheck(String session,String token,String buyer,int partySize,String key) {
         var result=invoke(() -> api.openCheck(
                 new DiningSessionInternalApi.OpenCheckCommand(session,token,buyer,partySize,key)));
@@ -70,6 +82,7 @@ public class RemoteDiningSessionService implements DiningSessionService {
                 case 403 -> ErrorCode.FORBIDDEN;
                 case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT;
+                case 410 -> ErrorCode.FOOD_TABLE_CODE_INVALID;
                 default -> null;
             };
             if (business != null) throw BizException.of(business);

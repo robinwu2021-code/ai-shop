@@ -44,7 +44,7 @@
   <text x="400" y="225" font-size="13" fill="#0f172a" font-weight="600">工单 OPEN · 任务 PENDING</text>
   <text x="400" y="244" font-size="12" fill="#334155">bty_work_order / bty_service_task</text>
   <text x="400" y="263" font-size="12" fill="#334155">binding_revision=0（未结）</text>
-  <text x="194" y="324" font-size="13" fill="#0f172a">① POST work-order/service-submissions</text>
+  <text x="194" y="324" font-size="13" fill="#0f172a">① POST service-submission/create</text>
   <text x="194" y="340" font-size="12" fill="#475569">source.mode=STORE_SALE · counterCustomer</text>
   <line x1="184" y1="349" x2="554" y2="349" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
   <rect x="390" y="367" width="340" height="69" rx="6" fill="#dbeafe" stroke="#2563eb"/>
@@ -80,7 +80,7 @@
   <text x="400" y="943" font-size="13" fill="#0f172a" font-weight="600">BeautyStoreOrderEventConsumer</text>
   <text x="400" y="962" font-size="12" fill="#334155">按 storeOrderNo 找送审行，找不到（旧单）忽略</text>
   <text x="400" y="981" font-size="12" fill="#334155">trade_state=PAID</text>
-  <text x="194" y="1042" font-size="13" fill="#0f172a">⑥ 技师 POST work-order/task-starts</text>
+  <text x="194" y="1042" font-size="13" fill="#0f172a">⑥ 技师 POST service-task/start</text>
   <line x1="184" y1="1051" x2="554" y2="1051" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
   <rect x="390" y="1069" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
   <text x="400" y="1091" font-size="13" fill="#0f172a" font-weight="600">requireStartable：看任务当前绑定</text>

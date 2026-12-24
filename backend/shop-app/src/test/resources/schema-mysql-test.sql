@@ -1013,6 +1013,7 @@ CREATE TABLE IF NOT EXISTS prd_goods (
   sale_mode varchar(16) NOT NULL DEFAULT 'NORMAL',
   audit_status varchar(10) NOT NULL DEFAULT 'DRAFT',
   audit_reason varchar(512) DEFAULT NULL,
+  platform_suspended tinyint NOT NULL DEFAULT 0,
   review_no varchar(32) DEFAULT NULL,
   online_revision_no int DEFAULT NULL,
   cutoff_at bigint DEFAULT NULL,
@@ -1263,7 +1264,7 @@ CREATE TABLE IF NOT EXISTS prd_sku_barcode (
   updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT prd_sku_barcode__uk_prd_sku_barcode_entity_no_barcode UNIQUE (entity_no, barcode)
+  CONSTRAINT prd_sku_barcode__uk_prd_sku_barcode_sku_no_barcode UNIQUE (sku_no, barcode)
 )
 $$
 CREATE TABLE IF NOT EXISTS prd_spec_dim (
@@ -1456,6 +1457,7 @@ CREATE TABLE IF NOT EXISTS prd_stock_lock (
   lifecycle_version int NOT NULL DEFAULT 0,
   confirmation_operation_no varchar(64) DEFAULT NULL,
   claim_no varchar(32) DEFAULT NULL,
+  claim_qty decimal(18,6) DEFAULT NULL,
   version bigint NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   created_by varchar(64) DEFAULT NULL,
@@ -1526,6 +1528,7 @@ CREATE TABLE IF NOT EXISTS prd_sales_quota (
   fulfillment varchar(32) DEFAULT NULL,
   status varchar(10) NOT NULL,
   reason varchar(255) NOT NULL,
+  active_key varchar(160) GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND deleted = 0 THEN CONCAT_WS('|', mode, store_no, sku_no, COALESCE(CONCAT(business_date, ''), ''), COALESCE(order_source, ''), COALESCE(fulfillment, '')) END),
   deleted tinyint NOT NULL DEFAULT 0,
   version bigint NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -1533,7 +1536,8 @@ CREATE TABLE IF NOT EXISTS prd_sales_quota (
   updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT prd_sales_quota__uk_food_1 UNIQUE (restriction_no)
+  CONSTRAINT prd_sales_quota__uk_food_1 UNIQUE (restriction_no),
+  CONSTRAINT prd_sales_quota__uk_prd_sales_quota_active_key UNIQUE (active_key)
 )
 $$
 CREATE TABLE IF NOT EXISTS prd_sellable_rule (
@@ -1554,6 +1558,51 @@ CREATE TABLE IF NOT EXISTS prd_sellable_rule (
   CONSTRAINT prd_sellable_rule__uk_prd_sell_rule UNIQUE (store_no, scope_type, scope_ref)
 )
 $$
+CREATE TABLE IF NOT EXISTS prd_topic (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  topic_no varchar(64) NOT NULL,
+  topic_type varchar(16) NOT NULL DEFAULT 'TOPIC',
+  rank_kind varchar(16) DEFAULT NULL,
+  capacity int DEFAULT NULL,
+  title varchar(128) NOT NULL,
+  subtitle varchar(128) DEFAULT NULL,
+  cover varchar(512) DEFAULT NULL,
+  community_nos text NULL,
+  sort int NOT NULL DEFAULT 0,
+  start_at datetime(3) DEFAULT NULL,
+  end_at datetime(3) DEFAULT NULL,
+  enabled tinyint NOT NULL DEFAULT 1,
+  status varchar(16) NOT NULL DEFAULT 'ACTIVE',
+  archived_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT prd_topic__uk_prd_topic_no UNIQUE (topic_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS prd_topic_goods (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  topic_no varchar(64) NOT NULL,
+  goods_no varchar(64) NOT NULL,
+  sku_no varchar(64) NOT NULL DEFAULT '',
+  entity_no varchar(64) NOT NULL,
+  sort int NOT NULL DEFAULT 0,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT prd_topic_goods__uk_prd_topic_goods UNIQUE (topic_no, goods_no, sku_no)
+)
+$$
 CREATE TABLE IF NOT EXISTS mbr_favorite (
   id bigint NOT NULL AUTO_INCREMENT,
   user_no varchar(32) DEFAULT NULL,
@@ -1561,15 +1610,197 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   entity_no varchar(32) DEFAULT NULL,
   store_no varchar(32) DEFAULT NULL,
   goods_no varchar(32) DEFAULT NULL,
-  tenant_no varchar(32) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
+  CONSTRAINT mbr_favorite__uk_user_store UNIQUE (user_no, store_no),
   CONSTRAINT mbr_favorite__uk_mbr_favorite_goods UNIQUE (tenant_no, user_no, favorite_type, goods_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS pmt_invite (
+  id bigint NOT NULL AUTO_INCREMENT,
+  invite_no varchar(32) DEFAULT NULL,
+  activity_no varchar(64) NOT NULL,
+  activity_version_no int DEFAULT NULL,
+  inviter_user_no varchar(64) NOT NULL,
+  invitee_user_no varchar(64) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  qualify_order_no varchar(32) DEFAULT NULL,
+  qualified_at datetime(3) DEFAULT NULL,
+  reward_type varchar(16) DEFAULT NULL,
+  reward_ref varchar(64) DEFAULT NULL,
+  rewarded_at datetime(3) DEFAULT NULL,
+  invalid_reason varchar(255) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  device_id varchar(64) DEFAULT NULL,
+  phone_tail varchar(8) DEFAULT NULL,
+  is_new_user tinyint NOT NULL DEFAULT 1,
+  reward_error varchar(255) DEFAULT NULL,
+  reward_on varchar(10) NOT NULL DEFAULT 'REGISTER',
+  first_paid_order_no varchar(64) DEFAULT NULL,
+  first_paid_at datetime(3) DEFAULT NULL,
+  reward_retry_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT pmt_invite__uk_pmt_invite_invitee UNIQUE (tenant_no, activity_no, invitee_user_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mkt_attribution (
+  id bigint NOT NULL AUTO_INCREMENT,
+  user_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL DEFAULT '',
+  inviter_no varchar(32) DEFAULT NULL,
+  channel varchar(32) DEFAULT NULL,
+  source varchar(16) NOT NULL,
+  rule_version_no varchar(32) DEFAULT NULL,
+  expire_at datetime(3) NOT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mkt_attribution__uk_user_entity UNIQUE (user_no, entity_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mkt_store_visit (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  visit_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_code varchar(64) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  user_no varchar(64) DEFAULT NULL,
+  device_id varchar(64) DEFAULT NULL,
+  ip varchar(64) DEFAULT NULL,
+  ua_hash varchar(64) DEFAULT NULL,
+  visited_at datetime(3) NOT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT mkt_store_visit__uk_store_visit_no UNIQUE (visit_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS cmt_period (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  period_no varchar(32) NOT NULL,
+  activity_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  period_date varchar(10) NOT NULL,
+  cutoff_at datetime(3) NOT NULL,
+  pickup_date varchar(10) NOT NULL,
+  status varchar(10) NOT NULL DEFAULT 'OPEN',
+  decide_deadline datetime(3) DEFAULT NULL,
+  decided_by varchar(32) DEFAULT NULL,
+  decided_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT cmt_period__uk_pmt_period_day UNIQUE (tenant_no, activity_no, period_date),
+  CONSTRAINT cmt_period__uk_pmt_period_no UNIQUE (period_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS rfq_request (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  request_no varchar(32) NOT NULL,
+  owner_id varchar(32) NOT NULL,
+  pickup_no varchar(32) DEFAULT NULL,
+  title varchar(255) NOT NULL,
+  description text NULL,
+  images text NULL,
+  expect_count int NOT NULL,
+  budget_amount bigint DEFAULT NULL,
+  interest_count int NOT NULL,
+  status varchar(10) NOT NULL,
+  chosen_quote_no varchar(32) DEFAULT NULL,
+  locked_price_amount bigint DEFAULT NULL,
+  group_no varchar(32) DEFAULT NULL,
+  end_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT rfq_request__uk_request_no UNIQUE (request_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS rfq_request_interest (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  request_no varchar(32) NOT NULL,
+  user_no varchar(32) NOT NULL,
+  at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT rfq_request_interest__uk_request_user UNIQUE (request_no, user_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS rfq_quote (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quote_no varchar(32) NOT NULL,
+  request_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  unit_price_amount bigint NOT NULL,
+  min_qty int NOT NULL,
+  note varchar(512) DEFAULT NULL,
+  valid_until datetime(3) NOT NULL,
+  revision_count int NOT NULL,
+  chosen tinyint NOT NULL,
+  status varchar(10) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT rfq_quote__uk_quote_no UNIQUE (quote_no),
+  CONSTRAINT rfq_quote__uk_request_entity UNIQUE (request_no, entity_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS rfq_quote_revision (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quote_no varchar(32) NOT NULL,
+  request_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  from_price_amount bigint NOT NULL,
+  to_price_amount bigint NOT NULL,
+  raised tinyint NOT NULL DEFAULT 0,
+  revised_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id)
 )
 $$
 -- ===== schema-test.sql
@@ -4236,6 +4467,7 @@ CREATE TABLE IF NOT EXISTS risk_event
     updated_by    VARCHAR(64)           DEFAULT NULL,
     version       BIGINT       NOT NULL DEFAULT 0,
     deleted       TINYINT      NOT NULL DEFAULT 0,
+    event_kind VARCHAR(16) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_risk_event_no UNIQUE (risk_event_no),
     CONSTRAINT uk_risk_event_dedup UNIQUE (dedup_key)
@@ -4288,9 +4520,9 @@ $$
 CREATE TABLE IF NOT EXISTS risk_rule
 (
     id           BIGINT      NOT NULL AUTO_INCREMENT,
-    type         VARCHAR(32) NOT NULL,
+    type VARCHAR(32) NULL,
     threshold    INT         NOT NULL,
-    window_hours INT         NOT NULL DEFAULT 24,
+    window_seconds INT NULL,
     auto_block   TINYINT     NOT NULL DEFAULT 0,
     tenant_no    VARCHAR(32) NOT NULL DEFAULT 'MAIN',
     created_at   DATETIME    NOT NULL,
@@ -4299,6 +4531,8 @@ CREATE TABLE IF NOT EXISTS risk_rule
     updated_by   VARCHAR(64)          DEFAULT NULL,
     version      BIGINT      NOT NULL DEFAULT 0,
     deleted      TINYINT     NOT NULL DEFAULT 0,
+    rule_no VARCHAR(64) NULL,
+    rule_kind VARCHAR(16) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_risk_rule_type UNIQUE (type)
 )
@@ -5096,6 +5330,8 @@ CREATE TABLE IF NOT EXISTS mbr_member
     deleted TINYINT(4) NOT NULL DEFAULT 0,
     grade_code VARCHAR(32) NULL,
     level_rule_version_no VARCHAR(64) NULL,
+    scope_type VARCHAR(16) NOT NULL DEFAULT 'ENTITY',
+    scope_no VARCHAR(64) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_mbr_member_no UNIQUE (member_no),
     CONSTRAINT uk_mbr_member_person UNIQUE (tenant_no, entity_no, person_no)
@@ -11923,7 +12159,7 @@ CREATE TABLE IF NOT EXISTS prn_request
     expected_results TEXT NULL,
     actual_results TEXT NULL,
     status VARCHAR(10) DEFAULT NULL,
-    block_code VARCHAR(32) DEFAULT NULL,
+    block_code VARCHAR(64) DEFAULT NULL,
     last_error_code VARCHAR(32) DEFAULT NULL,
     next_check_at DATETIME(3) DEFAULT NULL,
     deadline_at DATETIME(3) DEFAULT NULL,
@@ -12763,10 +12999,11 @@ CREATE TABLE IF NOT EXISTS ord_checkout_confirmation
             AND accepted_at IS NOT NULL AND accepted_at<=confirmed_at)),
     CONSTRAINT ck_counter_confirmation_namespace CHECK (authority_namespace_hash REGEXP '^[a-f0-9]{64}$'),
     CONSTRAINT ck_checkout_confirm_money CHECK (
-        amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
-        (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
-            AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON'))
-    )
+    amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
+    (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
+        AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')
+        OR (CHAR_LENGTH(currency) = 3 AND amount_minor > 0
+        AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')))
 )
 $$
 CREATE TABLE IF NOT EXISTS ord_checkout_line
@@ -23479,16 +23716,6 @@ WHERE point_code IN (
 $$
 UPDATE pts_point_type SET name=type_code WHERE name IS NULL OR TRIM(name)=''
 $$
-UPDATE sv_account SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_recharge SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_statement SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_user_store_index SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE mbr_identity_ticket SET customer_no=user_no WHERE customer_no IS NULL
-$$
 INSERT IGNORE INTO sys_function_point
  (point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,sort,created_at,updated_at)
 SELECT 'OPS_POINTS__TAB_EARNING_RULES','OPS_POINTS','赠送规则','积分配置','/points/earning-rules',
@@ -26091,6 +26318,267 @@ SELECT 'MAIN','ACT__IAM_TEMPLATE_PUBLISH','OPS_IAM','发布和开放角色模板
        'iam:template:publish','iam:template:publish','IMPLEMENTED',1,'P-1.1','ACTION','MENU',87,NOW(),NOW() FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE tenant_no='MAIN' AND point_code='ACT__IAM_TEMPLATE_PUBLISH')
 $$
+UPDATE risk_rule SET rule_kind = 'RISK', rule_no = CONCAT('RISK-', type), window_seconds = window_seconds * 3600
+WHERE rule_kind IS NULL
+$$
+UPDATE risk_event SET event_kind = 'RISK' WHERE event_kind IS NULL
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:cash:out','BIZ_ROLE_PERMS','从钱箱取出现金、现金进出','pos:cash:out','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:cash:out')
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:shift:dayend','BIZ_ROLE_PERMS','日结','pos:shift:dayend','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:shift:dayend')
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-shift/open','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#open','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-shift/open')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-shift/open'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-shift/close','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#close','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-shift/close')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-shift/close'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-shift/current','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#current','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-shift/current')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-shift/current'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-shift/get','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#get','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-shift/get')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-shift/get'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-shift/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-shift/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-shift/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-entry/create','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#record','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-entry/create')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:cash:out','pos:cash:out','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-entry/create'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/cash-entry/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#entries','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/cash-entry/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/cash-entry/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/cash-count/create','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCashShiftController#count','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/cash-count/create')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/cash-count/create'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/day-close/create','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDayCloseController#close','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/day-close/create')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/day-close/create'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/day-close/get','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDayCloseController#get','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/day-close/get')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/get'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/day-close/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDayCloseController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/day-close/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:ship','BIZ_ROLE_PERMS','发货与标记送达','biz:ship','IMPLEMENTED',1,'INLINE','ACTION',310,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:ship')
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/assign','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#assign','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/assign')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/assign'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/cancel','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#cancel','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/cancel')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/cancel'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/store-delivery-task/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#storeTasks','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/store-delivery-task/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/store-delivery-task/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/delivery-task/courier/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#couriers','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-task/courier/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-task/courier/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/start','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCourierController#start','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/start')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/start'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+UPDATE sys_function SET name='订单配送',sort=60,updated_at=NOW() WHERE function_code='OPS_ORDER' AND end_code='OPS'
+$$
+INSERT IGNORE INTO notify_scene_channel (scene_code, audience, channel, enabled, push_level, created_at, updated_at)
+SELECT t.scene_code, t.audience, t.channel, 1, 'NORMAL', NOW(), NOW()
+FROM (
+    SELECT 'SERVICE_APPOINTMENT_NOTICE' AS scene_code, 'C_USER' AS audience, 'INAPP' AS channel UNION ALL
+    SELECT 'SERVICE_APPOINTMENT_NOTICE', 'C_USER', 'PUSH' UNION ALL
+    SELECT 'SERVICE_PAYMENT_NOTICE', 'C_USER', 'INAPP' UNION ALL
+    SELECT 'SERVICE_PAYMENT_NOTICE', 'C_USER', 'PUSH' UNION ALL
+    SELECT 'SERVICE_TASK_NOTICE', 'B_STAFF', 'INAPP' UNION ALL
+    SELECT 'SERVICE_TASK_NOTICE', 'B_STAFF', 'PUSH' UNION ALL
+    SELECT 'SERVICE_SCHEDULE_NOTICE', 'B_STAFF', 'INAPP' UNION ALL
+    SELECT 'SERVICE_SCHEDULE_NOTICE', 'B_STAFF', 'PUSH' UNION ALL
+    SELECT 'SERVICE_TRADE_EXCEPTION', 'B_STAFF', 'INAPP' UNION ALL
+    SELECT 'SERVICE_TRADE_EXCEPTION', 'B_STAFF', 'PUSH'
+) t
+WHERE NOT EXISTS (
+    SELECT 1 FROM notify_scene_channel m
+    WHERE m.scene_code = t.scene_code AND m.audience = t.audience AND m.channel = t.channel
+)
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_RESTRICTION_VIEW','OPS_FINANCE','收款限制：查看','支付中心',NULL,'pay:restriction:view','pay:restriction:view','IMPLEMENTED',1,NULL,'ACTION',681,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:restriction:view' OR point_code='ACT__PAY_RESTRICTION_VIEW')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_RESTRICTION_MANAGE','OPS_FINANCE','收款限制：管理','支付中心',NULL,'pay:restriction:manage','pay:restriction:manage','IMPLEMENTED',1,NULL,'ACTION',682,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:restriction:manage' OR point_code='ACT__PAY_RESTRICTION_MANAGE')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_DISPUTE_VIEW','OPS_FINANCE','争议案件：查看','支付中心',NULL,'pay:dispute:view','pay:dispute:view','IMPLEMENTED',1,NULL,'ACTION',683,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:dispute:view' OR point_code='ACT__PAY_DISPUTE_VIEW')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_DISPUTE_MANAGE','OPS_FINANCE','争议案件：管理','支付中心',NULL,'pay:dispute:manage','pay:dispute:manage','IMPLEMENTED',1,NULL,'ACTION',684,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:dispute:manage' OR point_code='ACT__PAY_DISPUTE_MANAGE')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_RESTRICTIONS','OPS_FINANCE','收款限制','风控','/payment-center?tab=restrictions','pay:restriction:view','pay:restriction:view','IMPLEMENTED',1,NULL,'MENU',564,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_DISPUTES','OPS_FINANCE','争议案件','风控','/payment-center?tab=disputes','pay:dispute:view','pay:dispute:view','IMPLEMENTED',1,NULL,'MENU',565,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+UPDATE sys_function_point SET backend_status='NOT_IMPLEMENTED',perm_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE (backend_status<>'NOT_IMPLEMENTED' OR perm_code IS NOT NULL) AND (point_code IN ('OPS_FINANCE__PAYCENTER_SV_ACCOUNTS','OPS_FINANCE__PAYCENTER_SV_TRANSACTIONS','OPS_FINANCE__PAYCENTER_ACCESS','OPS_FINANCE__PAYCENTER_APPROVAL_FLOWS','OPS_FINANCE__PAYCENTER_APP_APPLICATIONS') OR perm_code IN ('pay:stored-value:view','pay:collection-entry:view','pay:collection-entry:manage','pay:approval-flow:view'))
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_FUNDS_VIEW','OPS_FINANCE','资金查询：查看','支付中心',NULL,'pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'ACTION',685,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:funds:view' OR point_code='ACT__PAY_FUNDS_VIEW')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_SETTLE_RULE_VIEW','OPS_FINANCE','结算规则：查看','支付中心',NULL,'pay:settle-rule:view','pay:settle-rule:view','IMPLEMENTED',1,NULL,'ACTION',686,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:settle-rule:view' OR point_code='ACT__PAY_SETTLE_RULE_VIEW')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_SETTLEMENT_MANAGE','OPS_FINANCE','结算与应收：处理','支付中心',NULL,'pay:settlement:manage','pay:settlement:manage','IMPLEMENTED',1,NULL,'ACTION',687,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:settlement:manage' OR point_code='ACT__PAY_SETTLEMENT_MANAGE')
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_FUND_SUMMARY','OPS_FINANCE','资金概览','资金结算','/payment-center?tab=fund-summary','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',566,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS','OPS_FINANCE','资金账户','资金结算','/payment-center?tab=fund-accounts','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',567,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_FUND_LEDGER','OPS_FINANCE','资金流水','资金结算','/payment-center?tab=fund-ledger','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',568,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_CLEARING_DETAILS','OPS_FINANCE','清分明细','资金结算','/payment-center?tab=clearing-details','pay:funds:view','pay:funds:view','IMPLEMENTED',1,NULL,'MENU',569,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) VALUES ('OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES','OPS_FINANCE','结算规则','资金结算','/payment-center?tab=settlement-rules','pay:settle-rule:view','pay:settle-rule:view','IMPLEMENTED',1,NULL,'MENU',570,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE point_code=point_code
+$$
+UPDATE sys_function_point SET backend_status='IMPLEMENTED',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_SETTLEMENTS' AND backend_status<>'IMPLEMENTED'
+$$
+UPDATE sys_function_point SET backend_status='NOT_IMPLEMENTED',perm_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES' AND (backend_status<>'NOT_IMPLEMENTED' OR perm_code IS NOT NULL)
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'mch:pay:external:refund','BIZ_ROLE_PERMS','线下收款退款（非现金）','mch:pay:external:refund','IMPLEMENTED',0,'NONE','ACTION',821,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='mch:pay:external:refund')
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:stock:align','BIZ_ROLE_PERMS','盘点后对齐全店可售量','biz:stock:align','IMPLEMENTED',1,'INLINE','ACTION',850,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:stock:align')
+$$
 INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
     backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
 SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS','OPS_FINANCE','门店订单','门店订单','/store-orders',
@@ -26358,6 +26846,10 @@ $$
 ALTER TABLE sys_role ADD CONSTRAINT ck_sys_role_not_biz CHECK (end_code <> 'BIZ')
 $$
 ALTER TABLE sys_role_point ADD CONSTRAINT ck_sys_role_point_not_biz CHECK (end_code <> 'BIZ')
+$$
+ALTER TABLE ent_instance ADD COLUMN expiry_reminded_days INT DEFAULT NULL
+$$
+ALTER TABLE ent_instance ADD COLUMN expiry_remind_batch VARCHAR(32) DEFAULT NULL
 $$
 INSERT INTO sys_function (function_code, name, end_code, icon, href, sort, enabled, tenant_no, created_at, updated_at)
 SELECT 'BIZ_ROLE_PERMS', 'B 端角色权限点', 'BIZ', NULL, NULL, 0, 1, 'MAIN', NOW(), NOW() FROM (SELECT 1 AS x) d
@@ -26659,6 +27151,142 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS ord_fulfillment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    fulfillment_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source_system varchar(32) DEFAULT NULL,
+    source_type varchar(32) DEFAULT NULL,
+    source_no varchar(32) DEFAULT NULL,
+    source_version bigint DEFAULT NULL,
+    actor_no varchar(64) DEFAULT NULL,
+    verify_code_hash char(64) DEFAULT NULL,
+    status varchar(10) DEFAULT NULL,
+    inventory_receipt_json longtext NULL,
+    error_code varchar(32) DEFAULT NULL,
+    fulfillment_kind varchar(32) DEFAULT NULL,
+    command_snapshot TEXT NULL,
+    external_fulfillment_ref varchar(128) DEFAULT NULL,
+    stage varchar(24) DEFAULT NULL,
+    rider_ref varchar(256) DEFAULT NULL,
+    express_company varchar(32) DEFAULT NULL,
+    express_no varchar(32) DEFAULT NULL,
+    pickup_no varchar(32) DEFAULT NULL,
+    pickup_name varchar(128) DEFAULT NULL,
+    pickup_address varchar(255) DEFAULT NULL,
+    pickup_time_slot varchar(32) DEFAULT NULL,
+    arrived_at datetime(3) DEFAULT NULL,
+    verify_type varchar(16) DEFAULT NULL,
+    verified_by varchar(32) DEFAULT NULL,
+    delivered_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    evidence_json TEXT NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_fulfillment_industry_fulfillment_no UNIQUE (fulfillment_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_fulfillment_unit
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    unit_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    caller varchar(16) DEFAULT NULL,
+    source_operation_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source_line_no varchar(40) DEFAULT NULL,
+    order_item_id bigint DEFAULT NULL,
+    unit_ordinal int DEFAULT NULL,
+    ordered_units int NOT NULL DEFAULT 0,
+    quantity int NOT NULL DEFAULT 0,
+    uom varchar(8) DEFAULT NULL,
+    task_no varchar(32) DEFAULT NULL,
+    work_order_no varchar(32) DEFAULT NULL,
+    binding_no varchar(32) DEFAULT NULL,
+    binding_revision bigint DEFAULT NULL,
+    state varchar(10) DEFAULT NULL,
+    current_execution_no varchar(32) DEFAULT NULL,
+    attempt_no int DEFAULT NULL,
+    source_kind varchar(32) DEFAULT NULL,
+    source_component_ref varchar(64) DEFAULT NULL,
+    sku_no varchar(32) DEFAULT NULL,
+    definition_version_no varchar(32) DEFAULT NULL,
+    appointment_item_no varchar(32) DEFAULT NULL,
+    done_qty decimal(18,6) NOT NULL DEFAULT 0,
+    voided_qty decimal(18,6) NOT NULL DEFAULT 0,
+    started_at datetime(3) DEFAULT NULL,
+    finished_at datetime(3) DEFAULT NULL,
+    execution_snapshot TEXT NULL,
+    failure_code varchar(32) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_seu_source_unit UNIQUE (tenant_no,source_line_no,unit_ordinal),
+    CONSTRAINT uk_seu_task UNIQUE (tenant_no,entity_no,caller,task_no),
+    CONSTRAINT uk_seu_unit UNIQUE (tenant_no,unit_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_pricing_definition
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    template_no varchar(32) NOT NULL,
+    version_no bigint NOT NULL,
+    revision_no varchar(32) NOT NULL,
+    status varchar(10) NOT NULL,
+    active_flag tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND deleted = 0 THEN 1 END),
+    effective_from datetime(3) DEFAULT NULL,
+    effective_to datetime(3) DEFAULT NULL,
+    definition_kind varchar(24) NOT NULL,
+    scope_type varchar(16) NOT NULL,
+    industry_code varchar(32) NOT NULL DEFAULT '',
+    entity_no varchar(32) NOT NULL DEFAULT '',
+    store_no varchar(32) NOT NULL DEFAULT '',
+    template_code varchar(64) NOT NULL DEFAULT '',
+    name varchar(128) DEFAULT NULL,
+    base_definition_no varchar(32) DEFAULT NULL,
+    base_version_no bigint DEFAULT NULL,
+    content TEXT NOT NULL,
+    schema_version int DEFAULT NULL,
+    engine_spec_version varchar(64) DEFAULT NULL,
+    rule_catalog_version varchar(64) DEFAULT NULL,
+    currency char(3) DEFAULT NULL,
+    is_default tinyint DEFAULT NULL,
+    previous_version_no bigint DEFAULT NULL,
+    rollback_from_version_no bigint DEFAULT NULL,
+    seed_version varchar(64) DEFAULT NULL,
+    published_at datetime(3) DEFAULT NULL,
+    published_by varchar(32) DEFAULT NULL,
+    publish_reason varchar(256) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_pricing_definition_version UNIQUE (tenant_no,template_no,version_no),
+    CONSTRAINT uk_ord_pricing_definition_revision UNIQUE (tenant_no,revision_no),
+    CONSTRAINT uk_ord_pricing_definition_scope UNIQUE (tenant_no,definition_kind,industry_code,entity_no,store_no,template_code,version_no),
+    CONSTRAINT uk_ord_pricing_definition_active UNIQUE (tenant_no,definition_kind,industry_code,entity_no,store_no,template_code,active_flag)
+)
+$$
 ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL
@@ -26696,6 +27324,8 @@ $$
 ALTER TABLE ord_store_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
 $$
 ALTER TABLE ord_store_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_store_order ADD COLUMN store_remark varchar(255) DEFAULT NULL
 $$
 ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL
 $$
@@ -26756,6 +27386,8 @@ $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN expires_at datetime(3) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN bearer_entity_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN benefit_name varchar(128) DEFAULT NULL
 $$
 ALTER TABLE ord_after_sale ADD COLUMN store_no varchar(32) DEFAULT NULL
 $$
@@ -26831,7 +27463,7 @@ ALTER TABLE ord_refund_obligation ADD COLUMN quantity decimal(20,6) NOT NULL DEF
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN result_json mediumtext NULL
 $$
-ALTER TABLE ord_refund_obligation ADD COLUMN attempt_count int NOT NULL DEFAULT 0
+ALTER TABLE ord_refund_obligation ADD COLUMN attempt_count bigint NOT NULL DEFAULT 0
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN last_attempt_at bigint DEFAULT NULL
 $$
@@ -26851,6 +27483,8 @@ ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
 ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
+ALTER TABLE ord_after_sale MODIFY COLUMN user_no varchar(32) NULL
+$$
 ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'
 $$
 ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'
@@ -26858,6 +27492,798 @@ $$
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
 $$
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
+$$
+ALTER TABLE mbr_tag ADD COLUMN auto_idle_days int DEFAULT NULL
+$$
+UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN scope_no varchar(64) NOT NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN entity_no varchar(64) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN source varchar(16) NULL
+$$
+ALTER TABLE mbr_member DROP CONSTRAINT uk_mbr_member_person
+$$
+ALTER TABLE mbr_member ADD CONSTRAINT uk_mbr_member_scope_person UNIQUE (tenant_no, scope_type, scope_no, person_no)
+$$
+ALTER TABLE mbr_member ADD CONSTRAINT ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL))
+$$
+CREATE TABLE IF NOT EXISTS pmt_platform_subsidy (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  entry_no varchar(64) NOT NULL,
+  entry_kind varchar(16) NOT NULL,
+  store_order_no varchar(64) NOT NULL,
+  pay_group_no varchar(64) DEFAULT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  source_type varchar(16) NOT NULL,
+  source_no varchar(32) NOT NULL DEFAULT '',
+  seq_no int NOT NULL,
+  title varchar(100) DEFAULT NULL,
+  refund_no varchar(64) DEFAULT NULL,
+  subsidy_amount bigint NOT NULL,
+  currency varchar(8) DEFAULT NULL,
+  occurred_at datetime(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  sent_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_subsidy_entry UNIQUE (tenant_no, entry_no),
+  CONSTRAINT uk_subsidy_order_source UNIQUE (tenant_no, store_order_no, source_type, source_no, seq_no)
+)
+$$
+DROP TABLE IF EXISTS sv_account
+$$
+CREATE TABLE IF NOT EXISTS sv_account (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  account_no varchar(64) NOT NULL,
+  customer_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  currency varchar(8) NOT NULL,
+  status varchar(16) NOT NULL DEFAULT 'ACTIVE',
+  principal_amount bigint NOT NULL DEFAULT 0,
+  bonus_amount bigint NOT NULL DEFAULT 0,
+  held_principal_amount bigint NOT NULL DEFAULT 0,
+  held_bonus_amount bigint NOT NULL DEFAULT 0,
+  account_seq bigint NOT NULL DEFAULT 0,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_account UNIQUE (tenant_no, account_no),
+  CONSTRAINT uk_sv_account_owner UNIQUE (tenant_no, customer_no, entity_no, store_no, currency)
+)
+$$
+DROP TABLE IF EXISTS sv_lot
+$$
+CREATE TABLE IF NOT EXISTS sv_lot (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  lot_no varchar(64) NOT NULL,
+  account_no varchar(64) NOT NULL,
+  recharge_no varchar(64) NOT NULL,
+  plan_no varchar(64) DEFAULT NULL,
+  origin_principal_amount bigint NOT NULL DEFAULT 0,
+  origin_bonus_amount bigint NOT NULL DEFAULT 0,
+  principal_amount bigint NOT NULL DEFAULT 0,
+  bonus_amount bigint NOT NULL DEFAULT 0,
+  held_principal_amount bigint NOT NULL DEFAULT 0,
+  held_bonus_amount bigint NOT NULL DEFAULT 0,
+  credited_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_lot UNIQUE (tenant_no, lot_no),
+  CONSTRAINT uk_sv_lot_recharge UNIQUE (tenant_no, recharge_no)
+)
+$$
+DROP TABLE IF EXISTS sv_recharge
+$$
+CREATE TABLE IF NOT EXISTS sv_recharge (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  recharge_no varchar(64) NOT NULL,
+  request_id varchar(64) NOT NULL,
+  payload_hash char(64) NOT NULL,
+  plan_no varchar(64) NOT NULL,
+  plan_title varchar(100) NOT NULL,
+  customer_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  store_name varchar(100) DEFAULT NULL,
+  currency varchar(8) NOT NULL,
+  principal_amount bigint NOT NULL,
+  bonus_amount bigint NOT NULL,
+  status varchar(24) NOT NULL,
+  collection_method varchar(16) DEFAULT NULL,
+  actual_amount bigint DEFAULT NULL,
+  collection_note varchar(200) DEFAULT NULL,
+  collection_device_no varchar(64) DEFAULT NULL,
+  payment_record_no varchar(64) DEFAULT NULL,
+  operator_no varchar(64) DEFAULT NULL,
+  received_by varchar(64) DEFAULT NULL,
+  received_at datetime(3) DEFAULT NULL,
+  credited_at datetime(3) DEFAULT NULL,
+  cancelled_at datetime(3) DEFAULT NULL,
+  reversed_by varchar(64) DEFAULT NULL,
+  reversed_at datetime(3) DEFAULT NULL,
+  close_reason varchar(200) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_recharge UNIQUE (tenant_no, recharge_no),
+  CONSTRAINT uk_sv_recharge_request UNIQUE (tenant_no, entity_no, request_id)
+)
+$$
+DROP TABLE IF EXISTS sv_voucher
+$$
+CREATE TABLE IF NOT EXISTS sv_voucher (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  voucher_no varchar(64) NOT NULL,
+  account_no varchar(64) NOT NULL,
+  account_seq bigint NOT NULL,
+  biz_type varchar(24) NOT NULL,
+  biz_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  origin_voucher_no varchar(64) DEFAULT NULL,
+  title varchar(100) DEFAULT NULL,
+  operator_no varchar(64) DEFAULT NULL,
+  currency varchar(8) NOT NULL,
+  principal_delta_amount bigint NOT NULL,
+  bonus_delta_amount bigint NOT NULL,
+  after_principal_amount bigint NOT NULL,
+  after_bonus_amount bigint NOT NULL,
+  occurred_at datetime(3) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_voucher UNIQUE (tenant_no, voucher_no),
+  CONSTRAINT uk_sv_voucher_biz UNIQUE (tenant_no, biz_type, biz_no),
+  CONSTRAINT uk_sv_voucher_seq UNIQUE (tenant_no, account_no, account_seq),
+  CONSTRAINT uk_sv_voucher_origin UNIQUE (tenant_no, biz_type, origin_voucher_no)
+)
+$$
+DROP TABLE IF EXISTS sv_entry
+$$
+CREATE TABLE IF NOT EXISTS sv_entry (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  voucher_no varchar(64) NOT NULL,
+  lot_no varchar(64) NOT NULL,
+  principal_delta_amount bigint NOT NULL,
+  bonus_delta_amount bigint NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_entry UNIQUE (tenant_no, voucher_no, lot_no)
+)
+$$
+DROP TABLE IF EXISTS sv_hold_allocation
+$$
+CREATE TABLE IF NOT EXISTS sv_hold_allocation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  operation_no varchar(64) NOT NULL,
+  lot_no varchar(64) NOT NULL,
+  principal_amount bigint NOT NULL,
+  bonus_amount bigint NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_sv_hold_allocation UNIQUE (tenant_no, operation_no, lot_no)
+)
+$$
+ALTER TABLE ent_use_intent ADD COLUMN pay_amount bigint DEFAULT NULL
+$$
+CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  rule_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  trigger_type varchar(16) NOT NULL,
+  coupon_no varchar(32) NOT NULL,
+  idle_days int DEFAULT NULL,
+  total_limit int NOT NULL,
+  enabled tinyint NOT NULL DEFAULT 0,
+  scan_after_id bigint NOT NULL DEFAULT 0,
+  scanned_at datetime(3) DEFAULT NULL,
+  last_error varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_auto_coupon_rule UNIQUE (tenant_no, rule_no),
+  CONSTRAINT uk_auto_coupon_type UNIQUE (tenant_no, entity_no, trigger_type)
+)
+$$
+ALTER TABLE ent_template ADD COLUMN sale_sku_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE mbr_member ADD COLUMN birthday char(5) DEFAULT NULL
+$$
+DROP TABLE IF EXISTS pmt_quota
+$$
+CREATE TABLE pmt_quota (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quota_no varchar(32) NOT NULL,
+  target_type varchar(24) NOT NULL,
+  target_no varchar(32) NOT NULL,
+  activity_no varchar(32) DEFAULT NULL,
+  quota_dimension varchar(16) NOT NULL,
+  user_no varchar(32) NOT NULL DEFAULT '',
+  store_no varchar(32) DEFAULT NULL,
+  period_key varchar(32) DEFAULT NULL,
+  service_day date DEFAULT NULL,
+  currency varchar(8) DEFAULT NULL,
+  quota_limit bigint DEFAULT NULL,
+  quota_held bigint DEFAULT NULL,
+  quota_used bigint DEFAULT NULL,
+  budget_limit_amount bigint DEFAULT NULL,
+  budget_held_amount bigint DEFAULT NULL,
+  budget_used_amount bigint DEFAULT NULL,
+  outstanding_amount bigint DEFAULT NULL,
+  per_user_limit int DEFAULT NULL,
+  max_paid_amount bigint DEFAULT NULL,
+  max_bonus_amount bigint DEFAULT NULL,
+  max_bonus_bps int DEFAULT NULL,
+  require_review tinyint DEFAULT NULL,
+  enabled tinyint DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_quota_no UNIQUE (tenant_no, quota_no),
+  CONSTRAINT uk_quota_target UNIQUE (tenant_no, target_type, target_no, quota_dimension, user_no)
+)
+$$
+DROP TABLE IF EXISTS pmt_reservation
+$$
+CREATE TABLE pmt_reservation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  reservation_no varchar(32) NOT NULL,
+  reservation_type varchar(16) NOT NULL,
+  source_type varchar(24) DEFAULT NULL,
+  source_no varchar(32) DEFAULT NULL,
+  source_snapshot text NULL,
+  activity_no varchar(32) DEFAULT NULL,
+  version_no varchar(32) DEFAULT NULL,
+  template_no varchar(32) DEFAULT NULL,
+  template_version_no varchar(32) DEFAULT NULL,
+  tier_no varchar(32) DEFAULT NULL,
+  quota_no varchar(32) DEFAULT NULL,
+  user_no varchar(32) DEFAULT NULL,
+  entity_no varchar(32) DEFAULT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  currency varchar(8) DEFAULT NULL,
+  quota_units int DEFAULT NULL,
+  budget_amount bigint DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  permit_snapshot text NULL,
+  deadline datetime(3) DEFAULT NULL,
+  grant_no varchar(32) DEFAULT NULL,
+  pay_fact_no varchar(32) DEFAULT NULL,
+  source_decision_no varchar(32) DEFAULT NULL,
+  source_key char(64) NOT NULL,
+  payload_hash char(64) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT pmt_reservation__uk_reservation UNIQUE (tenant_no, reservation_no),
+  CONSTRAINT pmt_reservation__uk_reserve_source UNIQUE (tenant_no, reservation_type, source_key)
+)
+$$
+ALTER TABLE mkt_attribution ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mkt_attribution ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mkt_attribution_rule ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mkt_attribution_rule ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_setting ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_setting ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_member ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_member ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_member_source ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_member_source ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_tag ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_tag ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_member_tag ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_member_tag ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity ADD COLUMN management_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity ADD COLUMN brand_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_reach_log ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_reach_log ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_enrollment ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_enrollment ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_reach_task ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_reach_task ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity_version ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity_version ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity_scope ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity_scope ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_command_dedup ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
+$$
+ALTER TABLE mbr_store_profile ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
+$$
+ALTER TABLE mbr_store_profile ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_store_profile ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE sv_issuer ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE sv_issuer ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE sv_issuer_store_access ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE sv_issuer_store_access ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
+$$
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_brand_audience_snapshot ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_brand_cost_rule ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_brand_cost_source ALTER COLUMN tenant_no SET DEFAULT 'MAIN'
+$$
+ALTER TABLE pmt_brand_cost_source ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_level_rule ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE mbr_level_rule ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_invite ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_invite ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_group ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_group ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_group_member ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_group_member ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_template ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_template ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_issue_batch ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_issue_batch ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_grant ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_grant ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_instance ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_instance ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_ledger ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_ledger ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_use_intent ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_use_intent ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_usage ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE ent_usage ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+CREATE TABLE IF NOT EXISTS ord_cash_shift (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  shift_no varchar(32) NOT NULL,
+  day_no varchar(32) NOT NULL,
+  business_date date NOT NULL,
+  device_no varchar(64) NOT NULL,
+  device_shift_id varchar(64) NOT NULL,
+  cashier_no varchar(64) NOT NULL,
+  currency char(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  opened_at datetime(3) NOT NULL,
+  closed_at datetime(3) DEFAULT NULL,
+  closed_by varchar(64) DEFAULT NULL,
+  close_count_no varchar(32) DEFAULT NULL,
+  cash_sale_amount bigint DEFAULT NULL,
+  cash_refund_amount bigint DEFAULT NULL,
+  open_cashier_key varchar(100) GENERATED ALWAYS AS (CASE WHEN status = 'OPEN' THEN CONCAT(store_no, '|', cashier_no) END),
+  open_device_key varchar(100) GENERATED ALWAYS AS (CASE WHEN status = 'OPEN' THEN CONCAT(store_no, '|', device_no) END),
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_no UNIQUE (tenant_no, shift_no),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_device_shift UNIQUE (tenant_no, store_no, device_no, device_shift_id),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_open_cashier UNIQUE (tenant_no, open_cashier_key),
+  CONSTRAINT ord_cash_shift__uk_cash_shift_open_device UNIQUE (tenant_no, open_device_key)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_cash_entry (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  entry_no varchar(32) NOT NULL,
+  shift_no varchar(32) NOT NULL,
+  kind varchar(10) NOT NULL,
+  amount bigint NOT NULL,
+  currency char(3) NOT NULL,
+  reason_code varchar(24) DEFAULT NULL,
+  note varchar(100) DEFAULT NULL,
+  count_no varchar(32) DEFAULT NULL,
+  device_entry_id varchar(64) NOT NULL,
+  operator_no varchar(64) NOT NULL,
+  occurred_at datetime(3) NOT NULL,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  CONSTRAINT ord_cash_entry__uk_cash_entry_no UNIQUE (tenant_no, entry_no),
+  CONSTRAINT ord_cash_entry__uk_cash_entry_device UNIQUE (tenant_no, shift_no, device_entry_id)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_cash_count (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  count_no varchar(32) NOT NULL,
+  shift_no varchar(32) NOT NULL,
+  purpose varchar(10) NOT NULL,
+  currency char(3) NOT NULL,
+  expected_amount bigint NOT NULL,
+  counted_amount bigint NOT NULL,
+  variance_amount bigint NOT NULL,
+  pieces text DEFAULT NULL,
+  reason varchar(100) DEFAULT NULL,
+  counted_by varchar(64) NOT NULL,
+  counted_at datetime(3) NOT NULL,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  CONSTRAINT ord_cash_count__uk_cash_count_no UNIQUE (tenant_no, count_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_day_close (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  close_no varchar(32) NOT NULL,
+  day_no varchar(32) NOT NULL,
+  business_date date NOT NULL,
+  currency char(3) NOT NULL,
+  shift_count int NOT NULL,
+  opening_amount bigint NOT NULL,
+  cash_sale_amount bigint NOT NULL,
+  cash_refund_amount bigint NOT NULL,
+  pay_in_amount bigint NOT NULL,
+  pay_out_amount bigint NOT NULL,
+  expected_amount bigint NOT NULL,
+  counted_amount bigint NOT NULL,
+  variance_amount bigint NOT NULL,
+  late_cash_amount bigint NOT NULL,
+  unassigned_cash_amount bigint NOT NULL,
+  closed_by varchar(64) NOT NULL,
+  closed_at datetime(3) NOT NULL,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) NOT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  CONSTRAINT ord_day_close__uk_day_close_no UNIQUE (tenant_no, close_no),
+  CONSTRAINT ord_day_close__uk_day_close_day UNIQUE (tenant_no, day_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_business_day (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL,
+  entity_no varchar(32) NOT NULL,
+  day_no varchar(32) NOT NULL,
+  store_no varchar(32) NOT NULL,
+  business_date date NOT NULL,
+  policy_no varchar(32) NOT NULL,
+  starts_at datetime(3) NOT NULL,
+  ends_at datetime(3) NOT NULL,
+  status varchar(10) NOT NULL,
+  current_close_refs text NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ord_business_day__uk_food_1 UNIQUE (day_no),
+  CONSTRAINT ord_business_day__uk_food_2 UNIQUE (store_no, business_date)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_payment_exception_notice (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  exception_no varchar(64) NOT NULL,
+  kind varchar(16) NOT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  biz_type varchar(16) NOT NULL,
+  biz_no varchar(64) DEFAULT NULL,
+  pay_order_no varchar(100) NOT NULL,
+  payment_no varchar(64) NOT NULL,
+  exception_amount bigint NOT NULL,
+  currency char(3) NOT NULL,
+  detected_at datetime(3) NOT NULL,
+  result varchar(16) DEFAULT NULL,
+  refund_no varchar(64) DEFAULT NULL,
+  closed_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ord_payment_exception_notice__uk_payment_exception_no UNIQUE (tenant_no, exception_no)
+)
+$$
+DROP TABLE IF EXISTS ord_offline_record_event
+$$
+DROP TABLE IF EXISTS ord_offline_record
+$$
+DROP TABLE IF EXISTS ord_store_collection
+$$
+ALTER TABLE mbr_reach_log ADD CONSTRAINT uk_mbr_reach_task_member UNIQUE (task_no, member_no)
+$$
+ALTER TABLE mbr_member RENAME COLUMN total_spent_minor TO total_spent_amount
+$$
+ALTER TABLE mbr_member RENAME COLUMN d90_spent_minor TO d90_spent_amount
+$$
+ALTER TABLE mbr_store_profile RENAME COLUMN total_spent_minor TO total_spent_amount
+$$
+ALTER TABLE mbr_store_profile RENAME COLUMN d90_spent_minor TO d90_spent_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN trigger_amount_minor TO trigger_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN benefit_amount_minor TO benefit_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN budget_minor TO budget_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN budget_used_minor TO budget_used_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN enroll_reserved_minor TO enroll_reserved_amount
+$$
+ALTER TABLE pmt_enrollment RENAME COLUMN platform_max_minor TO platform_max_amount
+$$
+ALTER TABLE pmt_enrollment RENAME COLUMN merchant_max_minor TO merchant_max_amount
+$$
+ALTER TABLE pmt_group RENAME COLUMN group_price_minor TO group_price_amount
+$$
+ALTER TABLE pmt_group RENAME COLUMN origin_price_minor TO origin_price_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN benefit_cap_minor TO benefit_cap_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN min_amount_minor TO min_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN paid_amount_minor TO paid_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN bonus_amount_minor TO bonus_amount
+$$
+ALTER TABLE ent_issue_batch RENAME COLUMN max_exposure_minor TO max_exposure_amount
+$$
+ALTER TABLE ent_use_intent RENAME COLUMN discount_minor TO discount_amount
+$$
+ALTER TABLE ent_use_intent RENAME COLUMN reversed_discount_minor TO reversed_discount_amount
+$$
+ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount
+$$
+ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount
+$$
+DROP TABLE IF EXISTS pmt_brand_cost_source
+$$
+CREATE TABLE pmt_brand_cost_source (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    source_type VARCHAR(16) NOT NULL,
+    source_no VARCHAR(64) NOT NULL,
+    resource_version VARCHAR(64) NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    sub_order_no VARCHAR(64) NOT NULL,
+    consumer_entity_no VARCHAR(64) NOT NULL,
+    store_no VARCHAR(64) NOT NULL,
+    total_amount BIGINT NOT NULL,
+    basis_json TEXT NOT NULL,
+    refund_state_json TEXT NULL,
+    payload_hash CHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
+    CHECK (total_amount>0)
+)
+$$
+ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN last_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN joined_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN claimed_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member_source MODIFY COLUMN occurred_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_store_profile MODIFY COLUMN first_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_store_profile MODIFY COLUMN last_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member_tag MODIFY COLUMN tagged_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_segment MODIFY COLUMN counted_at datetime(3) NULL
+$$
+ALTER TABLE pmt_activity MODIFY COLUMN start_at datetime(3) NULL
+$$
+ALTER TABLE pmt_activity MODIFY COLUMN end_at datetime(3) NULL
+$$
+ALTER TABLE pmt_activity MODIFY COLUMN enroll_deadline datetime(3) NULL
+$$
+ALTER TABLE pmt_enrollment MODIFY COLUMN reviewed_at datetime(3) NULL
+$$
+ALTER TABLE pmt_group MODIFY COLUMN end_at datetime(3) NOT NULL
+$$
+ALTER TABLE pmt_group MODIFY COLUMN notified_at datetime(3) NULL
+$$
+ALTER TABLE pmt_group_member MODIFY COLUMN joined_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task MODIFY COLUMN scheduled_at datetime(3) NULL
+$$
+ALTER TABLE mbr_reach_task MODIFY COLUMN sent_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task MODIFY COLUMN stats_until datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_log MODIFY COLUMN sent_at datetime(3) NULL
+$$
+ALTER TABLE mbr_reach_log MODIFY COLUMN opened_at datetime(3) NULL
+$$
+ALTER TABLE mbr_reach_log MODIFY COLUMN ordered_at datetime(3) NULL
+$$
+ALTER TABLE mkt_attribution MODIFY COLUMN expire_at datetime(3) NOT NULL
+$$
+ALTER TABLE mkt_attribution_log MODIFY COLUMN at datetime(3) NOT NULL
+$$
+CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
+BEGIN
+  SET SESSION group_concat_max_len = 65535;
+  SELECT CONCAT('ALTER TABLE `', p_table, '` ', GROUP_CONCAT(CONCAT('MODIFY COLUMN `', column_name, '` ', column_type,
+      IF(character_set_name IS NULL, '', CONCAT(' CHARACTER SET ', character_set_name, ' COLLATE ', collation_name)),
+      ' NULL', CASE WHEN column_default IS NULL THEN '' WHEN extra LIKE '%DEFAULT_GENERATED%'
+        THEN CONCAT(' DEFAULT (', column_default, ')') ELSE CONCAT(' DEFAULT ', QUOTE(column_default)) END)
+      SEPARATOR ', ')) INTO @t_nullable_sql
+    FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=p_table
+      AND FIND_IN_SET(column_name, p_columns);
+  PREPARE t_nullable_stmt FROM @t_nullable_sql;
+  EXECUTE t_nullable_stmt;
+  DEALLOCATE PREPARE t_nullable_stmt;
+END
+$$
+CALL t_nullable('mbr_setting', 'entity_no')
+$$
+CALL t_nullable('mbr_member', 'member_no,entity_no,person_no,source,joined_at')
+$$
+CALL t_nullable('pmt_activity', 'activity_no,entity_no,name,trigger_type,benefit_type')
+$$
+CALL t_nullable('mbr_reach_log', 'entity_no,member_no,scene')
+$$
+CALL t_nullable('pmt_activity_version', 'tenant_no,version_no,activity_no,version_index,schema_version,rule_snapshot,published_by,published_at,created_by,updated_by')
+$$
+CALL t_nullable('pmt_activity_scope', 'tenant_no,version_no,created_by,updated_by')
+$$
+CALL t_nullable('mbr_store_profile', 'created_by,updated_by')
+$$
+CALL t_nullable('sv_issuer', 'tenant_no,issuer_no,scope_type,scope_no,name,status,created_by,updated_by')
+$$
+CALL t_nullable('sv_issuer_store_access', 'tenant_no,access_no,issuer_no,store_no,operating_entity_no,source_binding_no,source_revision,can_issue,can_redeem,status,effective_from,created_by,updated_by')
+$$
+CALL t_nullable('mbr_brand_audience_snapshot', 'created_by,updated_by')
+$$
+CALL t_nullable('pmt_brand_cost_rule', 'tenant_no,management_no,brand_no,issuer_entity_no,title,currency,headquarters_bp,store_bp,status,created_by')
+$$
+CALL t_nullable('mbr_level_rule', 'tenant_no,rule_no,version_no,entity_no,scope_type,scope_no,status,basis,levels_json,benefits_json,downgrade_policy,created_by,updated_by')
+$$
+CALL t_nullable('pmt_invite', 'status')
+$$
+CALL t_nullable('ent_template', 'tenant_no,template_no,version_no,status,kind,entity_no,title,funder,currency,benefit_mode,validity_mode')
+$$
+CALL t_nullable('ent_issue_batch', 'tenant_no,batch_no,entity_no,template_version_no,issue_mode,planned_count,status,issued_at')
+$$
+CALL t_nullable('ent_grant', 'tenant_no,grant_no,grant_type,source_type,source_no,template_version_no,user_no,entity_no,quantity,status')
+$$
+CALL t_nullable('ent_instance', 'tenant_no,instance_no,template_version_no,grant_no,unit_index,user_no,entity_no,kind,status')
+$$
+CALL t_nullable('ent_ledger', 'tenant_no,entry_no,instance_no,asset_seq,biz_type,biz_no,occurred_at')
+$$
+CALL t_nullable('ent_use_intent', 'tenant_no,operation_no,intent_type,source_type,source_no,user_no,entity_no,asset_kind,status')
+$$
+CALL t_nullable('ent_usage', 'tenant_no,usage_no,usage_type,promo_type,user_no,entity_no,status,occurred_at')
 $$
 SET SESSION sql_mode = DEFAULT
 $$

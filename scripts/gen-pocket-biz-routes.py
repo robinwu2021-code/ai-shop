@@ -3,7 +3,7 @@
 
 用法：python3 scripts/gen-pocket-biz-routes.py [pocket 仓库路径，默认 ../pocket] [--check]
 读 Pocket 已提交（HEAD）的 Kotlin 源码里的 "/biz/..." 字符串，与本仓库控制器的映射对上，
-新 POST 路径按 biz-noid-aliases.tsv 换成过滤器转去的旧路径（门店准入看到的是旧路径），
+新 POST 路径按 biz-noid-aliases.tsv、改过名的旧地址按 biz-legacy-paths.tsv 换成过滤器转去的旧路径（门店准入看到的是旧路径），
 写出 backend/shop-app/src/test/resources/pocket-biz-routes.tsv：方法<TAB>路径模式<TAB>Pocket 写法。
 """
 import re, subprocess, sys
@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "backend/shop-app/src/test/resources/pocket-biz-routes.tsv"
 ALIASES = ROOT / "backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv"
+LEGACY = ROOT / "backend/shop-gateway/src/main/resources/gateway/biz-legacy-paths.tsv"
 MAP = re.compile(r'@(Get|Post|Put|Delete|Patch|Request)Mapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?(\{[^)]*\}|"[^"]*")')
 
 
@@ -48,7 +49,7 @@ def main():
     used = sorted({l.split(":", 1)[-1].strip('"') for l in raw.split()})
     eps = endpoints()
     alias = {}
-    for line in ALIASES.read_text(encoding="utf-8").splitlines():
+    for line in (ALIASES.read_text(encoding="utf-8") + "\n" + LEGACY.read_text(encoding="utf-8")).splitlines():
         if line and not line.startswith("#"):
             c = line.split("\t")
             alias[(c[0], norm(c[1]))] = (c[3] if len(c) > 3 and c[3] else c[0], c[2])

@@ -138,7 +138,8 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
     @Override
     public void setPassword(String loginNo, String rawPassword, String setBy, boolean mustChange,
                             LocalDateTime tempExpiresAt) {
-        if (rawPassword == null || rawPassword.isBlank() || rawPassword.length() < PASSWORD_MIN
+        int min = mustChange && tempExpiresAt != null ? TEMP_PASSWORD_MIN : PASSWORD_MIN;
+        if (rawPassword == null || rawPassword.isBlank() || rawPassword.length() < min
                 || rawPassword.length() > PASSWORD_MAX) throw BizException.of(ErrorCode.BAD_REQUEST);
         MchLogin login = require(loginNo);
         String hash = hasher.encode(rawPassword);

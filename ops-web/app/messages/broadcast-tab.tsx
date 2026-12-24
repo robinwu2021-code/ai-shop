@@ -6,18 +6,22 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { fill } from "@/lib/use-copy";
 import { fmtTime } from "@/lib/utils";
 import { usePaging } from "@/lib/use-paging";
 import type { NotifyPushTask } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DataTable, type Column } from "@/components/ui/data-table";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Input, Select } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { HelpNote } from "@/components/ui/help-note";
-import { Pagination } from "@/components/ui/misc";
+import { PagedTable } from "@/components/ui/paged-table";
+import { Toolbar } from "@/components/ui/toolbar";
 import { notify } from "@/lib/notify";
 import { useCan } from "@/lib/use-can";
 import type { MessageCopy } from "./copy";
@@ -25,6 +29,7 @@ import type { MessageCopy } from "./copy";
 export function BroadcastTab({ c }: { c: MessageCopy }) {
   const qc = useQueryClient();
   const canWrite = useCan()("message:template:update");
+  const [creating, setCreating] = useState(false);
   const { page, setPage, size, setSize } = usePaging();
 
   const tasks = useQuery({
@@ -52,6 +57,12 @@ export function BroadcastTab({ c }: { c: MessageCopy }) {
     },
   });
 
+  const { confirm, dialog } = useConfirm();
+  const askCancel = (r: NotifyPushTask) => void confirm({
+    title: fill(c.bcCancelTitle, { name: r.name }), danger: true, confirmText: c.bcCancelOk,
+    action: () => cancel.mutateAsync(r.taskNo),
+  });
+
   const cols: Column<NotifyPushTask>[] = [
     { header: c.bcName, cell: (r) => r.name },
     { header: c.bcColAudience, cell: (r) => audLabel[r.audienceType] ?? r.audienceType },
@@ -60,37 +71,33 @@ export function BroadcastTab({ c }: { c: MessageCopy }) {
     { header: c.bcColReach, cell: (r) => `${r.sentCount} / ${r.estimatedCount}` },
     { header: c.bcColSchedule, cell: (r) => r.scheduledAt ? fmtTime(r.scheduledAt) : c.bcSoon },
     {
-      header: "",
+      header: c.colActions,
       // 只有待发的能取消 —— 已在下发/完成的拦不住了
-      cell: (r) => r.status === "QUEUED" && canWrite
-        ? <Button variant="ghost" size="sm" disabled={cancel.isPending}
-                  onClick={() => cancel.mutate(r.taskNo)}>{c.bcCancel}</Button>
-        : null,
+      cell: (r) => (
+        <RowActions actions={[
+          r.status === "QUEUED" && canWrite && { label: c.bcCancelOk, danger: true, onSelect: () => askCancel(r) },
+        ]} />
+      ),
     },
   ];
 
   return (
-    <div className="space-y-4">
-      <HelpNote>{c.bcNotice}</HelpNote>
-      {canWrite && <CreateBroadcastCard c={c} onCreated={() =>
-        void qc.invalidateQueries({ queryKey: ["push-tasks"] })} />}
-
-      <Card>
-        <CardHeader><CardTitle>{c.bcTitle}</CardTitle></CardHeader>
-        <CardContent>
-          <DataTable columns={cols} rows={tasks.data?.records ?? []} loading={tasks.isLoading}
-                     error={tasks.error} onRetry={() => tasks.refetch()}
-                     rowKey={(r) => r.taskNo} empty={c.bcEmpty} />
-        </CardContent>
-      </Card>
-      <Pagination page={page} size={size} onSize={setSize}
-                  total={tasks.data?.total ?? 0} onPage={setPage} />
-    </div>
+    <>
+      <HelpNote className="mb-3">{c.bcNotice}</HelpNote>
+      <Toolbar onAdd={() => setCreating(true)} addLabel={c.bcCreate} canAdd={canWrite} />
+      <PagedTable
+        query={tasks} page={page} size={size} onPage={setPage} onSize={setSize} loading={tasks.isLoading}
+        columns={cols} rowKey={(r) => r.taskNo} empty={c.bcEmpty}
+      />
+      {creating && <CreateBroadcastDialog c={c} onClose={() => setCreating(false)} />}
+      {dialog}
+    </>
   );
 }
 
-/** 新建广播 + 实时预估触达。 */
-function CreateBroadcastCard({ c, onCreated }: { c: MessageCopy; onCreated: () => void }) {
+/** 新建广播 + 实时预估触达。六项同属一次群发，一次提交。 */
+function CreateBroadcastDialog({ c, onClose }: { c: MessageCopy; onClose: () => void }) {
+  const qc = useQueryClient();
   const [name, setName] = useState("");
   const [audience, setAudience] = useState("ALL_APP_USER");
   const [title, setTitle] = useState("");
@@ -111,63 +118,56 @@ function CreateBroadcastCard({ c, onCreated }: { c: MessageCopy; onCreated: () =
     }),
     onSuccess: () => {
       notify.success(c.bcCreated);
-      setName(""); setTitle(""); setBody(""); setLink(""); setScheduledAt("");
-      onCreated();
+      void qc.invalidateQueries({ queryKey: ["push-tasks"] });
+      onClose();
     },
   });
 
   const ready = name.trim() && title.trim() && body.trim();
 
   return (
-    <Card>
-      <CardHeader><CardTitle>{c.bcCreate}</CardTitle></CardHeader>
-      <CardContent className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Label htmlFor="bc-name">{c.bcName}</Label>
-            <Input id="bc-name" value={name} placeholder={c.bcNamePh}
-                   onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="bc-aud">{c.bcAudience}</Label>
-            <Select id="bc-aud" value={audience} onChange={(e) => setAudience(e.target.value)}>
-              <option value="ALL_APP_USER">{c.bcAudUser}</option>
-              <option value="ALL_STAFF">{c.bcAudStaff}</option>
-            </Select>
-          </div>
+    <FormDialog open wide title={c.bcCreate} onClose={onClose} submitText={c.bcSubmit}
+      submitting={create.isPending} disabled={!ready} onSubmit={() => create.mutate()}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="bc-name">{c.bcName}</Label>
+          <Input id="bc-name" value={name} placeholder={c.bcNamePh}
+                 onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="bc-title">{c.bcTitleField}</Label>
-          <Input id="bc-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Label htmlFor="bc-aud">{c.bcAudience}</Label>
+          <Select id="bc-aud" value={audience} onChange={(e) => setAudience(e.target.value)}>
+            <option value="ALL_APP_USER">{c.bcAudUser}</option>
+            <option value="ALL_STAFF">{c.bcAudStaff}</option>
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="bc-title">{c.bcTitleField}</Label>
+        <Input id="bc-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="bc-body">{c.bcBody}</Label>
+        {/* Textarea 的 onChange 直接给值（本仓 README 约定），不是 event */}
+        <Textarea id="bc-body" rows={2} value={body} onChange={(v) => setBody(v)} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="bc-link">{c.bcLink}</Label>
+          <Input id="bc-link" value={link} placeholder={c.bcLinkPh}
+                 onChange={(e) => setLink(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="bc-body">{c.bcBody}</Label>
-          {/* Textarea 的 onChange 直接给值（本仓 README 约定），不是 event */}
-          <Textarea id="bc-body" rows={2} value={body} onChange={(v) => setBody(v)} />
+          <Label htmlFor="bc-sched">{c.bcSchedule}</Label>
+          <Input id="bc-sched" type="datetime-local" value={scheduledAt}
+                 onChange={(e) => setScheduledAt(e.target.value)} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Label htmlFor="bc-link">{c.bcLink}</Label>
-            <Input id="bc-link" value={link} placeholder={c.bcLinkPh}
-                   onChange={(e) => setLink(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="bc-sched">{c.bcSchedule}</Label>
-            <Input id="bc-sched" type="datetime-local" value={scheduledAt}
-                   onChange={(e) => setScheduledAt(e.target.value)} />
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button disabled={!ready || create.isPending} onClick={() => create.mutate()}>
-            {c.bcSubmit}
-          </Button>
-          {/* 发起前就把覆盖面摆在按钮边上 —— 发之前先知道这一发有多大 */}
-          <span className="txt-caption text-muted-foreground">
-            {est.isLoading ? c.bcEstimating
-              : `${c.bcEstimatePrefix}${est.data?.count ?? 0}${c.bcEstimateSuffix}`}
-          </span>
-        </div>
-      </CardContent>
-    </Card>
+      </div>
+      {/* 发起前就把覆盖面摆在按钮边上 —— 发之前先知道这一发有多大 */}
+      <p className="txt-body text-muted-foreground">
+        {est.isLoading ? c.bcEstimating
+          : `${c.bcEstimatePrefix}${est.data?.count ?? 0}${c.bcEstimateSuffix}`}
+      </p>
+    </FormDialog>
   );
 }

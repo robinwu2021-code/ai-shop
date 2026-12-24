@@ -38,12 +38,12 @@ class BookingServerWiringTest {
                 BeautyMappers.AppointmentItemMapper.class,
                 BeautyMappers.StorePolicyMapper.class,
                 BeautyMappers.StorePolicyVersionMapper.class, BeautyMappers.ReceptionOperationMapper.class,
-                BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.ArrivalChallengeMapper.class,
+                BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.GuestRegistrationMapper.class, BeautyMappers.ArrivalChallengeMapper.class,
                 BeautyMappers.WorkOrderMapper.class,
                 BeautyMappers.ServiceTaskMapper.class, BeautyMappers.ServiceStepMapper.class,
                 BeautyMappers.ServiceParticipationMapper.class, BeautyMappers.ServiceSubmissionMapper.class,
-                BeautyMappers.ServiceExecutionFenceMapper.class, BeautyMappers.ServiceExecutionStockIntentMapper.class,
-                BeautyMappers.SourceObservationMapper.class, BeautyMappers.SourceAllocationGuardMapper.class,
+                BeautyMappers.ServiceAftersaleMapper.class,
+                BeautyMappers.SourceAllocationGuardMapper.class,
                 BeautyMappers.TradeBindingMapper.class}) {
             runner = runner.withBean(type, () -> mock(type));
         }

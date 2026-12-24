@@ -8,7 +8,7 @@
 import type {
   MerchantStatus, MerchantTier, OrderStatus, FulfillmentType, TrafficSource,
   PickupPointType, PickupStatus, BatchStatus, StoreAuditStatus,
-  CouponType, CouponStatus, MerchantCampaignType, PlatformSlotType, PlatformSlotStatus, SlotKind,
+  CouponType, CouponStatus, OpsActivityType, PlatformSlotType, PlatformSlotStatus, SlotKind,
   ReviewStatus, AppealStatus, RiskFlag,
   AfterSaleType, AfterSaleStatus, GroupStatus, DemandStatus,
   CategoryTemplate, SkuStatus, SettleStatus, AttrSource, RiskType, RiskStatus, BlacklistAppealStatus,
@@ -181,29 +181,44 @@ export function CouponStatusBadge({ value }: { value: CouponStatus }) {
 }
 
 /**
- * **商家自建活动**的类型（`/ops/campaigns` 真正返回的取值）。
+ * 商家活动的类型（新模型）。取值由 {@link opsActivityTypeOf} 从「触发 × 优惠」得出。
  *
  * 与 {@link usePlatformSlotTypeMap} 是两套 —— 后者是平台投放场次，后端还没有那个对象。
- * 曾经共用一套的表现是：`FLASH` 恰好两边都有所以译得出来，
- * `FULL_CUT` / `COUPON` / `BUY_GIFT` 译不出来，**原始枚举码直接打给用户**。
  */
-export function useMerchantCampaignTypeMap(): StatusMap<MerchantCampaignType> {
+export function useOpsActivityTypeMap(): StatusMap<OpsActivityType> {
   const { t } = useI18n();
   return {
-    COUPON: { label: t("merchantCampaignType.COUPON"), tone: "info" },
-    FULL_CUT: { label: t("merchantCampaignType.FULL_CUT"), tone: "muted" },
-    FLASH: { label: t("merchantCampaignType.FLASH"), tone: "warning" },
-    BUY_GIFT: { label: t("merchantCampaignType.BUY_GIFT"), tone: "muted" },
+    FULL_CUT: { label: t("opsActivityType.FULL_CUT"), tone: "muted" },
+    QTY_CUT: { label: t("opsActivityType.QTY_CUT"), tone: "muted" },
+    DIRECT_CUT: { label: t("opsActivityType.DIRECT_CUT"), tone: "warning" },
+    FLASH: { label: t("opsActivityType.FLASH"), tone: "warning" },
+    BUY_GIFT: { label: t("opsActivityType.BUY_GIFT"), tone: "muted" },
+    COUPON: { label: t("opsActivityType.COUPON"), tone: "info" },
+    GROUP: { label: t("opsActivityType.GROUP"), tone: "info" },
+    CUTOFF: { label: t("opsActivityType.CUTOFF"), tone: "muted" },
+    COMBO: { label: t("opsActivityType.COMBO"), tone: "muted" },
+    FISSION: { label: t("opsActivityType.FISSION"), tone: "info" },
   };
 }
 
-/** 商家活动状态。停用是平台唯一能改的那一个 */
-export function useMerchantCampaignStatusMap(): StatusMap<string> {
+/** 商家活动状态。平台能做的只有停止：进行中或已暂停 → 已结束 */
+export function useOpsActivityStatusMap(): StatusMap<string> {
   const { t } = useI18n();
   return {
-    RUNNING: { label: t("merchantCampaignStatus.RUNNING"), tone: "success" },
-    PAUSED: { label: t("merchantCampaignStatus.PAUSED"), tone: "danger" },
-    ENDED: { label: t("merchantCampaignStatus.ENDED"), tone: "muted" },
+    DRAFT: { label: t("opsActivityStatus.DRAFT"), tone: "muted" },
+    RUNNING: { label: t("opsActivityStatus.RUNNING"), tone: "success" },
+    PAUSED: { label: t("opsActivityStatus.PAUSED"), tone: "warning" },
+    ENDED: { label: t("opsActivityStatus.ENDED"), tone: "muted" },
+  };
+}
+
+/** 商家活动的排期。没有起止时间的活动，时间列显示它 */
+export function useOpsActivityScheduleMap(): StatusMap<string> {
+  const { t } = useI18n();
+  return {
+    ONE_OFF: { label: t("opsActivitySchedule.ONE_OFF"), tone: "muted" },
+    ALWAYS_ON: { label: t("opsActivitySchedule.ALWAYS_ON"), tone: "muted" },
+    RECURRING: { label: t("opsActivitySchedule.RECURRING"), tone: "muted" },
   };
 }
 

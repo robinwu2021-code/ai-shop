@@ -39,12 +39,26 @@ public final class AppointmentAccess {
         if (!allowed(user, entity, store, BizPerms.BOOKING_MANAGE)
                 && (write || !allowed(user, entity, store, BizPerms.BOOKING_VIEW))) { denied(); }
     }
+    /** 能不能管本店的预约（{@link BizPerms#BOOKING_MANAGE}）；要按结果选另一条权限时用，只核权限的用 {@link #merchant}。 */
+    public boolean canManage(String entity, String store, String actor) {
+        return allowed(current(actor), entity, store, BizPerms.BOOKING_MANAGE);
+    }
+    /** 有没有本店的某条权限；只核、不拒绝。 */
+    public boolean can(String entity, String store, String actor, String permission) {
+        return allowed(current(actor), entity, store, permission);
+    }
+
+    /** 能不能看本店订单与金额（{@link BizPerms#ORDER_VIEW}）；看不了的只是不给金额。 */
+    public boolean canViewOrders(String entity, String store, String actor) {
+        return allowed(current(actor), entity, store, BizPerms.ORDER_VIEW);
+    }
+    /** 顾客用别人的单号与不存在的一样，不让人试出单号存不存在。 */
     public void root(BtyAppointment root, boolean write) {
         if (root == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var user = SecurityUtils.requireUser();
         if ("CONSUMER".equals(user.realm().name())) {
             consumer(user.userNo());
-            if (!ownership.owns(root, user.userNo())) { denied(); }
+            if (!ownership.owns(root, user.userNo())) { throw BizException.of(ErrorCode.NOT_FOUND); }
         } else {
             merchant(root.getEntityNo(), root.getStoreNo(), user.userNo(), write);
         }

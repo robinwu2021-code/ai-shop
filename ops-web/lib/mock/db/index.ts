@@ -10,8 +10,8 @@ export { posts, rankings, questions } from "./ugc";
 export { kpi, trend, funnel, merchantRanking } from "./dashboard";
 export { addresses, communities, communityApplies, pickups, regions } from "./community";
 export { batches, sorting, redeemStats, overdueRule } from "./fulfillment";
-export { storeAudits, storeQrcodes, storeAcquisition, storeTemplates, stores } from "./store";
-export { coupons, couponIssues, merchantCampaigns, platformSlots, contentSlots, memberCards } from "./marketing";
+export { storeAudits, storeQrcodes, storeAcquisition, storeTemplates, stores, foodStoreCapabilities } from "./store";
+export { coupons, couponIssues, platformSlots, contentSlots, memberCards } from "./marketing";
 export { reviews, reviewAppeals, scoreConfig } from "./review";
 export { afterSales, fastRefundRule } from "./aftersale";
 export { groupCampaigns, demandOrders, quotes } from "./group";
@@ -24,5 +24,5 @@ export { msgTemplates, notifyQuota, tickets, faqs, defaultLang, inAppLogs } from
 export { materials } from "./content";
 export { appearance, markets, ruleTexts, featureFlags, industries, storeIndustries, authCodeAdmins, serviceScopes, otpTestPhones, testIdentities, appVersions, apiResources } from "./system";
 export { mediaStoreUsage, mediaReclaimable, mediaBatches } from "./media";
-export { opsMembers, reachStats, levelPolicy, opsPromoCoupons, opsPromoActivities } from "./member";
+export { opsMembers, reachStats, levelPolicy, opsPromoCoupons, opsPromoActivities, merchantCouponIssues } from "./member";
 export { sceneChannels } from "./scene-channel";

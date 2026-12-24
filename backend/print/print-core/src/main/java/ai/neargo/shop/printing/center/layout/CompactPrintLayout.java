@@ -5,14 +5,29 @@ import ai.neargo.shop.spi.printing.*;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.printing.center.support.PrintJsonCodec;
 
+import tools.jackson.databind.JsonNode;
+
 import java.math.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/** V2 keeps business coordinates immutable; only protected header/footer slots change on copy. */
+/**
+ * V2 keeps business coordinates immutable; only protected header/footer slots change on copy.
+ * 厨房票（文档带 {@code kitchenTicket}）用同一套坐标和槽位，只是票头大一号、数量单独一栏、票尾只有一行编号；
+ * 票头槽位里记下这件事，补印时照样画。
+ */
 final class CompactPrintLayout {
     private static final BigDecimal MM = new BigDecimal("0.3527777778");
+    private static final int KITCHEN_TITLE = 12;
+    private static final String NOT_AT_LINE_START = "，。、；：！？）」』】》…,.;:!?)]}";
+    /** 数量栏与菜名之间的空 */
+    private static final BigDecimal LEAD_GAP = BigDecimal.valueOf(3);
+    private static final Map<String, String> TRADITIONAL =
+            Map.of(
+                    "原票结果待核实", "原票結果待核實",
+                    "原票结果未明，存在重复出纸风险", "原票結果未明，可能重複出紙",
+                    "模拟打印，非真实出票", "模擬列印，非真實出票");
     private final PrintFontMetricsPort metrics;
     private final PrintJsonCodec json;
 
@@ -24,12 +39,27 @@ final class CompactPrintLayout {
     PrintLayout layout(PrintDocument document, LayoutProfile profile) {
         String notice = json.tree(document.businessData()).path("mandatoryNotice").asText();
         String zone = json.tree(document.businessData()).path("timezone").asText("UTC");
+        JsonNode kitchen = json.tree(document.businessData()).path("kitchenTicket");
+        boolean isKitchen = kitchen.isObject();
         FontRef font = profile.font();
         BigDecimal width = profile.paperWidthMm();
         int headerLines =
-                wrap("补打 · " + notice, font, 8, width.subtract(BigDecimal.valueOf(8))).size();
-        if (headerLines > 3) throw new PrintFailure("print.systemMarkLimit");
-        BigDecimal top = BigDecimal.valueOf(3 + headerLines * 3.5 + 4.5), y = top;
+                wrap(
+                                "补打 · " + notice,
+                                font,
+                                isKitchen ? KITCHEN_TITLE : 8,
+                                width.subtract(BigDecimal.valueOf(8)),
+                                false,
+                                isKitchen)
+                        .size();
+        // 出品站名多长都要印出来，厨房票不限行数
+        if (headerLines > 3 && !isKitchen) throw new PrintFailure("print.systemMarkLimit");
+        BigDecimal top =
+                        isKitchen
+                                ? titleY(headerLines).add(BigDecimal.ONE)
+                                : BigDecimal.valueOf(3 + headerLines * 3.5 + 4.5),
+                y = top;
+        BigDecimal column = leadColumn(json.tree(document.businessData()).path("rows"), font, width);
         var pages = new ArrayList<PrintPage>();
         var body = new ArrayList<PrintDrawing>();
         for (var row : json.tree(document.businessData()).path("rows")) {
@@ -45,6 +75,7 @@ final class CompactPrintLayout {
                                     font,
                                     notice,
                                     zone,
+                                    kitchen,
                                     headerLines,
                                     body,
                                     y,
@@ -65,7 +96,18 @@ final class CompactPrintLayout {
             int size = row.path("size").asInt(10);
             String left = row.path("text").asText(), right = row.path("right").asText();
             BigDecimal available = width.subtract(BigDecimal.valueOf(8));
-            var lines = new ArrayList<>(wrap(left, font, size, available));
+            boolean hanging = row.has("leadLength");
+            int leadLength = row.path("leadLength").asInt();
+            String lead = left.substring(0, leadLength);
+            var lines =
+                    new ArrayList<>(
+                            hanging
+                                    ? wrap(left.substring(leadLength).strip(), font, size, available.subtract(column), false, isKitchen)
+                                    : wrap(left, font, size, available, false, isKitchen));
+            // 数量太宽放不进自己那栏：先单独占一行，菜名从下一行起
+            boolean leadAlone =
+                    !lead.isEmpty() && measure(lead, font, size).add(LEAD_GAP).compareTo(column) > 0;
+            if (leadAlone) lines.addFirst("");
             // Values are indivisible when possible; a long identifier may wrap rather than
             // truncate.
             var rightLines =
@@ -94,7 +136,11 @@ final class CompactPrintLayout {
             }
             for (var pair : visual) {
                 BigDecimal height =
-                        BigDecimal.valueOf(size).multiply(MM).add(BigDecimal.valueOf(1));
+                        BigDecimal.valueOf(size)
+                                .multiply(MM)
+                                // 大字的下缘比字号低，多留一点才不贴着下一行
+                                .multiply(isKitchen ? new BigDecimal("1.12") : BigDecimal.ONE)
+                                .add(BigDecimal.valueOf(1));
                 if (y.add(height).compareTo(profile.maxHeightMm().subtract(BigDecimal.valueOf(44)))
                         > 0) {
                     if (pages.size() >= 199) throw new PrintFailure("print.pageLimit");
@@ -105,12 +151,17 @@ final class CompactPrintLayout {
                                     font,
                                     notice,
                                     zone,
+                                    kitchen,
                                     headerLines,
                                     body,
                                     y,
                                     document.systemSlots()));
                     body = new ArrayList<>();
                     y = top;
+                }
+                if (!lead.isEmpty()) {
+                    body.add(text(lead, font, size, BigDecimal.valueOf(4), y));
+                    lead = "";
                 }
                 String align = row.path("align").asText("left");
                 if (!pair[0].isEmpty())
@@ -128,7 +179,7 @@ final class CompactPrintLayout {
                                                                                     pair[0], font,
                                                                                     size))
                                                                     .divide(BigDecimal.valueOf(2)))
-                                            : BigDecimal.valueOf(4),
+                                            : hanging ? column.add(BigDecimal.valueOf(4)) : BigDecimal.valueOf(4),
                                     y));
                 if (!pair[1].isEmpty())
                     body.add(
@@ -149,6 +200,7 @@ final class CompactPrintLayout {
                         font,
                         notice,
                         zone,
+                        kitchen,
                         headerLines,
                         body,
                         y,
@@ -168,6 +220,7 @@ final class CompactPrintLayout {
             FontRef font,
             String notice,
             String zone,
+            JsonNode kitchen,
             int headerLines,
             List<PrintDrawing> body,
             BigDecimal y,
@@ -181,7 +234,16 @@ final class CompactPrintLayout {
                 List.of(
                         new LayoutSlot(
                                 "COMPACT_HEADER",
-                                json.freeze(Map.of("lineCount", headerLines, "notice", notice)),
+                                json.freeze(
+                                        kitchen.isObject()
+                                                ? Map.of(
+                                                        "lineCount",
+                                                        headerLines,
+                                                        "notice",
+                                                        notice,
+                                                        "kitchenTicket",
+                                                        kitchen)
+                                                : Map.of("lineCount", headerLines, "notice", notice)),
                                 json.freeze(Map.of()),
                                 Set.of(notice)),
                         new LayoutSlot(
@@ -199,6 +261,24 @@ final class CompactPrintLayout {
         return apply(new PrintPage(index, width, anchor, drawings, slots), marks);
     }
 
+    /** 数量栏多宽：放得下这张票最长的数量，最多占半张纸。没有数量栏的票为 0。 */
+    private BigDecimal leadColumn(JsonNode rows, FontRef font, BigDecimal width) {
+        BigDecimal column = BigDecimal.ZERO;
+        BigDecimal limit = width.subtract(BigDecimal.valueOf(8)).divide(BigDecimal.valueOf(2));
+        for (var row : rows) {
+            int length = row.path("leadLength").asInt();
+            if (length == 0) continue;
+            String lead = row.path("text").asText().substring(0, length);
+            var need = measure(lead, font, row.path("size").asInt()).add(LEAD_GAP);
+            if (need.compareTo(limit) <= 0) column = column.max(need);
+        }
+        return column;
+    }
+
+    private static BigDecimal titleY(int line) {
+        return BigDecimal.valueOf(3 + line * 5.25);
+    }
+
     PrintLayout instantiateCopy(PrintLayout source, SystemPrintSlots marks) {
         var pages = source.pages().stream().map(p -> apply(p, marks)).toList();
         return new PrintLayout(
@@ -212,6 +292,7 @@ final class CompactPrintLayout {
 
     private PrintPage apply(PrintPage page, SystemPrintSlots marks) {
         var header = json.tree(page.systemSlots().get(0).geometry());
+        if (header.path("kitchenTicket").isObject()) return applyKitchen(page, marks);
         var footer = json.tree(page.systemSlots().get(1).geometry());
         int count = header.path("lineCount").asInt(), start = footer.path("startIndex").asInt();
         var font = ((PrintDrawing.TextRun) page.drawings().getFirst()).font();
@@ -284,6 +365,74 @@ final class CompactPrintLayout {
                 page.pageIndex(), page.widthMm(), height, drawings, page.systemSlots());
     }
 
+    private PrintPage applyKitchen(PrintPage page, SystemPrintSlots marks) {
+        var header = json.tree(page.systemSlots().get(0).geometry());
+        var footer = json.tree(page.systemSlots().get(1).geometry());
+        boolean traditional = header.path("kitchenTicket").path("traditional").asBoolean();
+        int count = header.path("lineCount").asInt(), start = footer.path("startIndex").asInt();
+        var font = ((PrintDrawing.TextRun) page.drawings().getFirst()).font();
+        var available = page.widthMm().subtract(BigDecimal.valueOf(8));
+        String kind =
+                switch (marks.jobKind()) {
+                    case INITIAL -> "";
+                    case REPRINT -> traditional ? "補印" : "补印";
+                    case EXTRA -> "加印";
+                    case VOID -> traditional ? "沖銷" : "冲销";
+                    case TEST -> traditional ? "測試" : "测试";
+                };
+        var titles =
+                wrap(
+                        (kind.isEmpty() ? "" : kind + " · ") + header.path("notice").asText(),
+                        font,
+                        KITCHEN_TITLE,
+                        available,
+                        false,
+                        true);
+        if (titles.size() > count) throw new PrintFailure("print.systemMarkLimit");
+        var drawings = new ArrayList<PrintDrawing>(page.drawings().subList(0, start));
+        // 多出来的一个槽位是通用票头的提示行，厨房票的提示都在票尾
+        for (int i = 0; i <= count; i++)
+            drawings.set(
+                    i,
+                    text(
+                            i < titles.size() ? titles.get(i) : "",
+                            font,
+                            KITCHEN_TITLE,
+                            BigDecimal.valueOf(4),
+                            titleY(i)));
+        var lines = new ArrayList<String>();
+        String numbers = header.path("kitchenTicket").path("footer").asText();
+        if (marks.copyIndex() > 1)
+            numbers += (numbers.isEmpty() ? "" : " · ") + "第 " + marks.copyIndex() + (traditional ? " 聯" : " 联");
+        if (!numbers.isEmpty()) lines.add(numbers);
+        if (page.pageIndex() > 1) lines.add((traditional ? "續頁 " : "续页 ") + page.pageIndex());
+        if (!kind.isEmpty())
+            lines.add(
+                    kind
+                            + (traditional ? "時間：" : "时间：")
+                            + DateTimeFormatter.ofPattern("MM-dd HH:mm")
+                                    .withZone(ZoneId.of(footer.path("zone").asText()))
+                                    .format(marks.generatedAt()));
+        for (String warning : new TreeSet<>(marks.warnings()))
+            // 补印、加印已经写在第一行
+            if (!warning.endsWith("副本"))
+                lines.add(traditional ? TRADITIONAL.getOrDefault(warning, warning) : warning);
+        if (marks.reason() != null && !marks.reason().isBlank()) lines.add(kind + "原因：" + marks.reason());
+        var wrapped = new ArrayList<String>();
+        for (String line : lines) wrapped.addAll(wrap(line, font, 8, available, false, true));
+        if (wrapped.size() > 10) throw new PrintFailure("print.systemMarkLimit");
+        BigDecimal y = footer.path("anchorY").decimalValue();
+        for (String line : wrapped) {
+            drawings.add(text(line, font, 8, BigDecimal.valueOf(4), y));
+            y = y.add(BigDecimal.valueOf(3.5));
+        }
+        BigDecimal height = y.add(BigDecimal.valueOf(3));
+        if (height.compareTo(BigDecimal.valueOf(270)) > 0)
+            throw new PrintFailure("print.systemMarkLimit");
+        return new PrintPage(
+                page.pageIndex(), page.widthMm(), height, drawings, page.systemSlots());
+    }
+
     private PrintDrawing.TextRun text(
             String value, FontRef font, int size, BigDecimal x, BigDecimal y) {
         var advances = new ArrayList<BigDecimal>();
@@ -300,13 +449,24 @@ final class CompactPrintLayout {
     }
 
     private List<String> wrap(String value, FontRef f, int size, BigDecimal limit) {
-        return wrap(value, f, size, limit, false);
+        return wrap(value, f, size, limit, false, false);
     }
 
     private List<String> wrap(
             String value, FontRef f, int size, BigDecimal limit, boolean atomicNumber) {
+        return wrap(value, f, size, limit, atomicNumber, false);
+    }
+
+    /** {@code tidy}：标点不落行首，换行时带上前一个字。只有厨房票用，别的票版面不变。 */
+    private List<String> wrap(
+            String value,
+            FontRef f,
+            int size,
+            BigDecimal limit,
+            boolean atomicNumber,
+            boolean tidy) {
         var out = new ArrayList<String>();
-        var line = new StringBuilder();
+        var line = new ArrayList<String>();
         BigDecimal width = BigDecimal.ZERO;
         var matcher =
                 java.util.regex.Pattern.compile(
@@ -315,8 +475,8 @@ final class CompactPrintLayout {
         while (matcher.find()) {
             String token = matcher.group();
             if (token.equals("\n")) {
-                out.add(line.toString());
-                line.setLength(0);
+                out.add(String.join("", line));
+                line.clear();
                 width = BigDecimal.ZERO;
                 continue;
             }
@@ -330,15 +490,29 @@ final class CompactPrintLayout {
                 BigDecimal w = measure(unit, f, size);
                 if (w.compareTo(limit) > 0) throw new PrintFailure("print.glyphTooWide");
                 if (width.add(w).compareTo(limit) > 0) {
-                    out.add(line.toString());
-                    line.setLength(0);
-                    width = BigDecimal.ZERO;
+                    int cut = tidy ? lineBreak(line, unit) : line.size();
+                    var carried = String.join("", line.subList(cut, line.size()));
+                    // 带下去放不下就照常换行
+                    if (measure(carried + unit, f, size).compareTo(limit) > 0) {
+                        cut = line.size();
+                        carried = "";
+                    }
+                    out.add(String.join("", line.subList(0, cut)));
+                    line.subList(0, cut).clear();
+                    width = carried.isEmpty() ? BigDecimal.ZERO : measure(carried, f, size);
                 }
-                line.append(unit);
+                line.add(unit);
                 width = width.add(w);
             }
         }
-        if (!line.isEmpty() || out.isEmpty()) out.add(line.toString());
+        if (!line.isEmpty() || out.isEmpty()) out.add(String.join("", line));
         return out;
+    }
+
+    /** 这一行从哪里断开：下一行第一个字不能是标点；前面没有字可带时断在行尾。 */
+    private static int lineBreak(List<String> line, String next) {
+        int cut = line.size();
+        while (cut > 0 && NOT_AT_LINE_START.contains(next)) next = line.get(--cut);
+        return cut > 0 ? cut : line.size();
     }
 }

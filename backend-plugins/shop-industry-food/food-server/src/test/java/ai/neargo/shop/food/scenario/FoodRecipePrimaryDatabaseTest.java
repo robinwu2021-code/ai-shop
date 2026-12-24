@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -61,7 +62,6 @@ import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -69,23 +69,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
@@ -94,11 +88,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE", matches="true")
 class FoodRecipePrimaryDatabaseTest {
     @Test void typedCreateAndQueriesUseOriginalPrimaryWithoutTouchingGoodsOrOrders() throws Exception {
-        String adminUrl = System.getenv("FOOD_TEST_JDBC_URL");
-        assertThat(adminUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/mysql");
-        var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
-        String database = "food_recipe_it_" + UUID.randomUUID().toString().replace("-", "");
-        admin.execute("CREATE DATABASE " + database);
+        var database = new FoodServerDatabase("food_recipe_it_");
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var executor = Executors.newCachedThreadPool();
         var bridgeFailure = new AtomicReference<Throwable>();
@@ -154,19 +144,12 @@ class FoodRecipePrimaryDatabaseTest {
         var frozen = new AtomicReference<ConfigRevisionContentVO>();
         server.start();
         try {
-            String url = adminUrl.replace("/mysql", "/" + database);
-            var source = new DriverManagerDataSource(url, "root", "");
-            var fixture = Path.of(System.getProperty("food.reactor.root"),
-                    "food-core/src/test/resources/food-primary-fixture.sql");
-            new ResourceDatabasePopulator(new FileSystemResource(fixture)).execute(source);
-            Flyway.configure().dataSource(source).locations("classpath:db/industry/food").table("fnb_flyway_history")
-                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
+                    .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
-                            "spring.datasource.url=" + url, "spring.datasource.username=root",
-                            "spring.datasource.password=", "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
+                            "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
                             "shop.food.recipe-publication-enabled=true",
                             "shop.food.menu-publication-enabled=true",
                             "shop.food.station-publication-enabled=true",
@@ -250,19 +233,14 @@ class FoodRecipePrimaryDatabaseTest {
                         for (String table : List.of("fnb_recipe", "fnb_recipe_line")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isOne();
                         }
-                        for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+                        for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }
-                        sql.update("INSERT INTO fnb_option_group(entity_no,created_at,created_by,updated_at,updated_by,"
-                                + "group_no,name,min_qty,max_qty,status,selection_rules) "
-                                + "VALUES('E',CURRENT_TIMESTAMP(3),"
-                                + "'operator',"
-                                + "CURRENT_TIMESTAMP(3),'operator','SUGAR','Sugar',0,1,'DRAFT','{}')");
-                        sql.update("INSERT INTO fnb_option_group_item(entity_no,created_at,created_by,updated_at,"
-                                + "updated_by,option_item_no,group_no,source_kind,spec_value_no,min_qty,max_qty,"
-                                + "default_qty,sort_no) VALUES('E',CURRENT_TIMESTAMP(3),'operator',"
-                                + "CURRENT_TIMESTAMP(3),"
-                                + "'operator','NO_SUGAR','SUGAR','SPEC_VALUE','V1',0,1,0,0)");
+                        c.getBean(ProductPortStubs.Goods.class).add("E", "G");
+                        var options = c.getBean(ProductPortStubs.Options.class);
+                        options.seed(new OptionSpecPort.Group("E", "SUGAR", "Sugar", BigDecimal.ZERO, BigDecimal.ONE,
+                                "DRAFT", "{\"mutexSets\":[],\"requires\":[]}", null, 0), new OptionSpecPort.Item("SUGAR",
+                                "NO_SUGAR", "SPEC_VALUE", "V1", BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, 0));
                         var baseLine = view.lines().getFirst();
                         var adjustmentDefinition = new ReplaceRecipeDefinitionReq(1L, BigDecimal.ONE, "EA",
                                 List.of(new RecipeLineInput(baseLine.lineNo(), baseLine.itemRef(), baseLine.qty(),
@@ -283,10 +261,7 @@ class FoodRecipePrimaryDatabaseTest {
                         var revisions = http.client(ServiceName.FOOD, ConfigRevisionInternalApi.class,
                                 Duration.ofSeconds(5));
                         var now = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-                        sql.update("UPDATE fnb_option_group SET selection_rules='{\"mutexSets\":[],\"requires\":[]}'");
-                        sql.update("INSERT INTO fnb_dish_option_group(entity_no,created_at,created_by,updated_at,"
-                                + "updated_by,goods_no,group_no,sort_no) VALUES('E',CURRENT_TIMESTAMP(3),'operator',"
-                                + "CURRENT_TIMESTAMP(3),'operator','G','SUGAR',0)");
+                        options.link("E", new OptionSpecPort.Link("G", "SUGAR", 0));
                         revisions.publishOptionGroup(new ConfigRevisionInternalApi.Command("E", "A", "SUGAR",
                                 "operator", "group-publish", new PublishConfigReq(0L, now, null)));
                         var publish = new ConfigRevisionInternalApi.Command("E", "A", id, "operator", "publish",
@@ -308,21 +283,19 @@ class FoodRecipePrimaryDatabaseTest {
                                 "E", "B", publication.publication().revisionNo())))
                                 .isInstanceOfSatisfying(ServiceCallException.class,
                                         e -> assertThat(e.statusCode()).isEqualTo(404));
-                        menusOverHttp(http, sql, goodsUnavailable, id);
+                        menusOverHttp(http, sql, c.getBean(ProductPortStubs.Menus.class), goodsUnavailable, id);
                         stationsOverHttp(http, goodsUnavailable);
                         channelDraftOverHttp(http);
                         assertThat(bridgeFailure.get()).isNull();
                         assertThat(expectedUpstreamFailures).hasValue(1);
-                        for (String table : List.of("prd_goods", "ord_pay_group")) {
-                            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
-                        }
+                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_pay_group", Integer.class)).isZero();
                     });
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
+                    .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
-                            "spring.datasource.url=" + url, "spring.datasource.username=root",
-                            "spring.datasource.password=", "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
+                            "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
                             "spring.autoconfigure.exclude=org.springframework.boot.data.redis.autoconfigure."
                                     + "DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure."
                                     + "DataRedisRepositoriesAutoConfiguration")
@@ -342,16 +315,15 @@ class FoodRecipePrimaryDatabaseTest {
         } finally {
             server.stop(0);
             executor.shutdownNow();
-            admin.execute("DROP DATABASE " + database);
+            database.close();
         }
     }
 
-    private static void menusOverHttp(InternalHttp http, JdbcTemplate sql, AtomicBoolean unavailable,
-            String recipeNo) {
-        sql.update("INSERT INTO fnb_store_policy(entity_no,created_at,created_by,updated_at,updated_by,policy_no,"
-                + "store_no,timezone,cutover_minute,effective_from,pay_policy,capabilities,settings) "
-                + "VALUES('E',CURRENT_TIMESTAMP(3),'operator',CURRENT_TIMESTAMP(3),'operator','MENU_POLICY',"
-                + "'A','Asia/Shanghai',240,'2026-01-01 00:00:00','PREPAY','[]','{}')");
+    private static void menusOverHttp(InternalHttp http, JdbcTemplate sql, ProductPortStubs.Menus store,
+            AtomicBoolean unavailable, String recipeNo) {
+        sql.update("INSERT INTO ind_store_policy(tenant_no,entity_no,policy_no,store_no,industry_code,timezone,"
+                + "cutover_minute,pay_policy,capabilities,status) VALUES('MAIN','E','MENU_POLICY','A','FNB',"
+                + "'Asia/Shanghai',240,'PREPAY','[]','ACTIVE')");
         var api = http.client(ServiceName.FOOD, MenuInternalApi.class, Duration.ofSeconds(5));
         var create = new MenuInternalApi.CreateCommand("E", "A", "operator", "menu-create",
                 new CreateMenuReq("午餐%_特别", "TIME", "Asia/Shanghai", 10, "MEAL"));
@@ -371,8 +343,8 @@ class FoodRecipePrimaryDatabaseTest {
         assertThatThrownBy(() -> api.getMenu(new MenuInternalApi.GetQuery("E", "B", id)))
                 .isInstanceOfSatisfying(ServiceCallException.class, failure -> assertThat(failure.statusCode())
                         .isEqualTo(404));
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_menu_store", Integer.class)).isEqualTo(1);
-        assertThat(sql.queryForObject("SELECT exclusive_group FROM fnb_menu", String.class)).isNull();
+        assertThat(store.activeMenuNos("E", "A")).containsExactly(id);
+        assertThat(store.menu("E", "A", id, false).exclusiveGroup()).isNull();
         var rules = new ReplaceMenuScheduleReq("SCHEDULE", 1L,
                 List.of(new WeekScheduleInput(1, "22:00", "02:00", 1)),
                 List.of(new ExceptionInput("2026-10-19", "CLOSED", null, null, 0)),
@@ -382,7 +354,8 @@ class FoodRecipePrimaryDatabaseTest {
         assertThat(api.replaceSchedule(command)).isEqualTo(scheduled);
         assertThat(scheduled.menu().version()).isEqualTo(2);
         assertThat(api.getMenu(new MenuInternalApi.GetQuery("E", "A", id)).schedule()).isEqualTo(scheduled.schedule());
-        assertThat(sql.queryForObject("SELECT end_day_offset FROM fnb_menu_schedule", Integer.class)).isEqualTo(1);
+        assertThat(store.rules("E", id)).filteredOn(rule -> rule.weekday() != null)
+                .singleElement().extracting(rule -> rule.endDayOffset()).isEqualTo(1);
         assertThatThrownBy(() -> api.replaceSchedule(new MenuInternalApi.ScheduleCommand("E", "B", id,
                 "operator", "bad-store", rules))).isInstanceOfSatisfying(ServiceCallException.class,
                         failure -> assertThat(failure.statusCode()).isEqualTo(404));
@@ -390,8 +363,7 @@ class FoodRecipePrimaryDatabaseTest {
                 new ReplaceMenuScheduleReq("SCHEDULE", 2L, List.of(), List.of(), null, null)));
         assertThat(cleared.schedule().weekSchedules()).isEmpty();
         assertThat(api.replaceSchedule(command)).isEqualTo(scheduled);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_menu_schedule", Integer.class)).isZero();
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_menu_exception", Integer.class)).isZero();
+        assertThat(store.rules("E", id)).isEmpty();
 
         var dishes = http.client(ServiceName.FOOD, DishInternalApi.class, Duration.ofSeconds(5));
         var dish = dishes.saveDish(new DishInternalApi.SaveCommand("E", "A", "G", "operator", "native-dish",
@@ -442,8 +414,7 @@ class FoodRecipePrimaryDatabaseTest {
         assertThat(snapshot.goodsFacts().getFirst().goodsNo()).isEqualTo("G");
         assertThat(new ObjectMapper().readTree(content.definitionSnapshot()).get("goodsFacts").get(0)
                 .has("price")).isFalse();
-        assertThat(sql.queryForObject("SELECT published_revision_no FROM fnb_menu WHERE menu_no=?", String.class,
-                id)).isEqualTo(published.publication().revisionNo());
+        assertThat(store.releases()).hasSize(1);
         var draft = api.updateMenu(new MenuInternalApi.UpdateCommand("E", "A", id, "operator", "native-next-draft",
                 new UpdateMenuReq("Next draft", "TIME", "Asia/Shanghai", 20, null, 6L)));
         assertThat(draft.menu().version()).isEqualTo(7);
@@ -459,8 +430,8 @@ class FoodRecipePrimaryDatabaseTest {
                             OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS), null))))
                     .isInstanceOf(ServiceCallException.class);
         } finally { unavailable.set(false); }
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_config_revision WHERE config_kind='MENU' "
-                + "AND config_no=?", Integer.class, id)).isOne();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM ind_config_revision WHERE config_kind='MENU' "
+                + "AND policy_no=?", Integer.class, id)).isOne();
         // Exercise the real revision timeline query and immutable rollback over typed HTTP.
         api.updateMenu(new MenuInternalApi.UpdateCommand("E", "A", id, "operator", "native-exclusive",
                 new UpdateMenuReq("Exclusive meal", "TIME", "Asia/Shanghai", 20, "MEAL", 7L)));

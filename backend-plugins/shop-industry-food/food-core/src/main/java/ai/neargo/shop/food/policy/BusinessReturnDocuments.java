@@ -10,12 +10,19 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
 /** Business sources are deliberately incompatible with the legacy financial command snapshot. */
 public final class BusinessReturnDocuments {
     private BusinessReturnDocuments() {}
+
+    /** 退的是哪几份；没分过份的菜不在里面 */
+    public static List<String> portionNos(Frozen frozen) {
+        return frozen.portions() == null ? List.of()
+                : frozen.portions().stream().map(BusinessReturnContracts.PortionReturn::portionNo).toList();
+    }
 
     public static Frozen read(FnbReturn row, ObjectMapper json) {
         if (row == null
@@ -43,6 +50,7 @@ public final class BusinessReturnDocuments {
                     || !Set.of(
                                     FnbReturn.BUSINESS_REQUESTED,
                                     "CANCELLED",
+                                    "REJECTED",
                                     FnbReturn.APPROVAL_PENDING,
                                     FnbReturn.APPROVAL_UNKNOWN,
                                     "APPROVED")

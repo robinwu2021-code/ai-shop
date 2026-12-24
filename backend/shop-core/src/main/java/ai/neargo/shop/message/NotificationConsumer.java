@@ -12,12 +12,15 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.message.entity.MsgMessage;
 import ai.neargo.shop.message.entity.MchNotifyPref;
 import ai.neargo.shop.message.entity.SysNotifyLog;
+import ai.neargo.shop.spi.notify.BusinessNotice;
 import ai.neargo.shop.spi.notify.NotifyBizType;
 import ai.neargo.shop.message.entity.MsgSceneChannel;
+import ai.neargo.shop.message.notify.NewOrderTexts;
 import ai.neargo.shop.message.notify.SceneChannelRouting;
 import ai.neargo.shop.message.notify.WxSubscribeSender;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
 import ai.neargo.shop.spi.trade.SubOrderBuyerPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +28,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -112,6 +117,12 @@ public class NotificationConsumer implements OutboxConsumer {
 
     @Autowired(required = false)
     public void setSends(EventIdempotency sends) { this.sends = sends; }
+
+    /** 顾客通知要写明是哪家店。 */
+    private MerchantQueryPort merchants;
+
+    @Autowired(required = false)
+    public void setMerchants(MerchantQueryPort merchants) { this.merchants = merchants; }
 
     /** 这个事件是不是第一次给这个收件人发这个通道。 */
     private boolean firstSend(String channel, String recipient) {
@@ -303,10 +314,21 @@ public class NotificationConsumer implements OutboxConsumer {
             }
             case NotifyScene.GROUP_FORMED -> fanOutToGroup(event, payload, true);
             case NotifyScene.GROUP_FAILED -> fanOutToGroup(event, payload, false);
+            // ------------------------------------------------------------ 行业服务
+            case NotifyScene.SERVICE_APPOINTMENT_NOTICE -> businessNotice(event);
+            case NotifyScene.SERVICE_PAYMENT_NOTICE -> businessNotice(event);
+            case NotifyScene.SERVICE_TASK_NOTICE -> businessNotice(event);
+            case NotifyScene.SERVICE_SCHEDULE_NOTICE -> businessNotice(event);
+            case NotifyScene.SERVICE_TRADE_EXCEPTION -> businessNotice(event);
             // ------------------------------------------------------------ B 端
             case NotifyScene.SUB_ORDER_PAID -> {
                 // 断网时卖的单事后补传：货早给了，不提醒「来新单」
                 if (payload.path("offline").asBoolean(false)) return;
+                var placement = buyerPort.placementOf(nz(text(payload, "subOrderNo"), ""));
+                // 餐饮后付的结帐单：受理时已经出过厨房单、提醒过，付清不再当新单提醒
+                if (placement.map(SubOrderBuyerPort.Placement::foodBill).orElse(false)) return;
+                var notice = NewOrderTexts.of(placement,
+                        merchants == null ? null : merchants.marketOf(text(payload, "entityNo")));
                 /*
                  * 深链落到**订单详情页**（通知就是针对这一单），带上 storeNo 与 src=notify：
                  * 详情按当前门店过滤，而点通知的人当前选的店多半不是这单的店 ——
@@ -319,7 +341,7 @@ public class NotificationConsumer implements OutboxConsumer {
                         + (paidStore == null || paidStore.isBlank() ? "" : "&store=" + paidStore)
                         + "&src=notify";
                 fanOutToStaff(event, text(payload, "entityNo"), paidStore, ORDER_ROLES,
-                        "新订单", "有新的订单待备货，记得按时送到自提点",
+                        notice.title(), notice.body(),
                         detailLink,
                         // 来单：App 响铃与微信**都发**（wxFirst=false）—— 厂商通道没报备，App 在后台收不到（通知 TDD §13.3②）
                         new WxStaff(WxSubscribePort.SCENE_MCH_NEW_ORDER, Map.of(
@@ -681,6 +703,29 @@ public class NotificationConsumer implements OutboxConsumer {
         return "%.2f元".formatted(minor / 100.0);
     }
 
+    /** 行业给好文案与收件人的一条（{@link BusinessNotice}）：这里只管送。顾客的正文前面加上店名。 */
+    private void businessNotice(SysOutbox event) {
+        var notice = json.readValue(event.getPayload(), BusinessNotice.class);
+        var biz = new MessageService.BizRef(notice.bizType(), notice.bizNo(), notice.storeNo(), notice.entityNo());
+        if (notice.customerUserNo() != null) {
+            String store = merchants == null ? null
+                    : merchants.storeNames(Set.of(notice.storeNo())).get(notice.storeNo());
+            String body = store == null ? notice.body() : "【" + store + "】" + notice.body();
+            messageService.pushTo(MsgMessage.RECEIVER_USER, notice.customerUserNo(), MessageService.TRADE,
+                    notice.title(), body, null, event.getEventNo(), biz);
+            cPush(notice.scene(), notice.customerUserNo(), notice.title(), body, null);
+            return;
+        }
+        var userNos = new LinkedHashSet<String>();
+        if (!notice.staffRoles().isEmpty()) {
+            userNos.addAll(merchantStaffPort.staffUserNos(notice.entityNo(), Set.copyOf(notice.staffRoles())));
+        }
+        if (!notice.personnelNos().isEmpty()) {
+            userNos.addAll(merchantStaffPort.personnelUserNos(notice.entityNo(), Set.copyOf(notice.personnelNos())));
+        }
+        deliverToStaff(event, userNos, notice.storeNo(), notice.title(), notice.body(), null, null, biz);
+    }
+
     /**
      * @param storeNo 这件事发生在哪家店 —— **门店级开关要它**
      *                （TDD-来单四渠道与商家通知设置 §2.2）。历史 outbox payload 里
@@ -696,20 +741,28 @@ public class NotificationConsumer implements OutboxConsumer {
          * 自己先问 routing 再问商家的话，串联顺序会在各个调用点分叉
          * （TDD-来单四渠道与商家通知设置 §2.2）。
          */
+        boolean wx = wxStaff != null && prefs.on(storeNo, scene, MsgSceneChannel.CH_WXSUB);
+        deliverToStaff(event, merchantStaffPort.staffUserNos(entityNo, roles), storeNo, title, body, link,
+                wx ? wxStaff : null, null);
+    }
+
+    /** 逐个送到店员：站内信必发，微信按 {@code wxStaff} 有无，推送看平台总闸与门店分闸。 */
+    private void deliverToStaff(SysOutbox event, Collection<String> userNos, String storeNo, String title,
+                                String body, String link, WxStaff wxStaff, MessageService.BizRef biz) {
+        String scene = event.getEventType();
         boolean push = prefs.on(storeNo, scene, MsgSceneChannel.CH_PUSH);
         boolean ring = push
                 && MsgSceneChannel.LEVEL_RING.equals(routing.pushLevel(scene, MsgSceneChannel.AUD_B_STAFF));
-        boolean wx = wxStaff != null && prefs.on(storeNo, scene, MsgSceneChannel.CH_WXSUB);
-        List<String> userNos = merchantStaffPort.staffUserNos(entityNo, roles);
         for (String userNo : userNos) {
             messageService.pushTo(MsgMessage.RECEIVER_STAFF, userNo, MessageService.TRADE,
-                    title, body, link, event.getEventNo() + ":" + userNo);
+                    title, body, link, event.getEventNo() + ":" + userNo, biz);
             /*
              * 店主的商家账号与 C 端同一个 user_no，小程序 openid 现成；店员多半查不到 openid → 静默跳过、只走 App。
              * 没额度 / 没模板同样静默跳过 —— 那正是「微信优先、没发出去才回落 App」里「没发出去」的那一半。
              */
             OutboxLease.check();
-            boolean wxSent = wx && wxSender.fielded(userNo, wxStaff.scene(), wxStaff.values(), mpBizPage(link));
+            boolean wxSent = wxStaff != null
+                    && wxSender.fielded(userNo, wxStaff.scene(), wxStaff.values(), mpBizPage(link));
             if (!push || (wxSent && wxStaff.wxFirst())) {
                 continue;
             }

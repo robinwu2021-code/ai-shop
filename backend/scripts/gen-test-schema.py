@@ -345,6 +345,7 @@ def project_migration(path, policies):
     _policy_require(set(entry["absentTables"]) == (set(names) if absent else set()), "table omission set")
     trigger_specs = descriptor.get("triggers")
     _policy_require(isinstance(trigger_specs, list) and trigger_specs, "descriptor trigger set")
+    trigger_specs = trigger_specs + descriptor.get("retiredTriggers", [])  # 迁移里仍建、运行期不再核对的
     expected = {trigger["name"]: trigger for trigger in trigger_specs}
     _policy_require(len(expected) == len(trigger_specs), "duplicate descriptor trigger")
     seen_tables = []
@@ -459,7 +460,8 @@ def main():
                        + ",".join(entry["absentTables"]) + "\n")
         else:
             out.append("-- Native trigger projection: " + entry["migration"] + " | "
-                       + ",".join(trigger["name"] for trigger in policy.descriptor["triggers"]) + "\n")
+                       + ",".join(trigger["name"] for trigger in policy.descriptor["triggers"]
+                                  + policy.descriptor.get("retiredTriggers", [])) + "\n")
     for name in order:
         cols = []
         for col in tables[name]:
@@ -909,6 +911,10 @@ def replay_statements(statements, tables, order, seeds, renames, altered):
             #    直接语法错（H2 的 UPDATE 不接 JOIN），整个 schema 加载失败。
             #    而它要搬的是存量自提点的归属，H2 测试库里一行都没有 —— 搬无可搬。
             if re.search(r"\b(join|select)\b", low):
+                pass
+            elif re.fullmatch(r"update (\w+) set (\w+)\s*=\s*(?!null\b)[a-z_]\w* where \2 is null", low.strip().rstrip(";")):
+                # 新列照抄旧列（如 `SET customer_no=user_no WHERE customer_no IS NULL`）也是回填存量数据：
+                # 建库时表是空的，搬无可搬；而旧列后来会被删掉，重放时就停在这一句。
                 pass
             elif re.search(r"\bJSON_[A-Za-z_]+\s*\(", _sql_code_mask(stmt), re.I):
                 # JSON writes to an empty business owner are historical backfills,

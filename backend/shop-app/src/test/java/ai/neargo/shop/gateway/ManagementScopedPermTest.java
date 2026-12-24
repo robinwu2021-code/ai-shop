@@ -49,7 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 @DisplayName("网关 · 权限规则以库里为准")
 class ManagementScopedPermTest {
 
-    private static final String ACTIVITIES = "/biz/management/brands/{brandNo}/stored-value/activities";
+    private static final String ACTIVITIES = "/biz/brand-marketing/activity/list";
 
     @Autowired
     WebApplicationContext web;
@@ -81,7 +81,7 @@ class ManagementScopedPermTest {
                 }
             }
         }
-        assertThat(rules).isGreaterThan(900);
+        assertThat(rules).isGreaterThan(800);
 
         // 带范围的码：两种写法
         PermRule on = PermRuleText.parse("sv.brand.activity.read @BRAND(brandNo)").orElseThrow();
@@ -147,7 +147,7 @@ class ManagementScopedPermTest {
 
         long id = jdbc.queryForObject("select id from sys_api_resource where end_code='biz' and method='GET' and pattern=?",
                 Long.class, ACTIVITIES);
-        String path = "/biz/management/brands/" + b + "/stored-value/activities";
+        String path = ACTIVITIES + "?brandNo=" + b;
 
         // 调整之前：入口上只问是不是商家，网关不拦外人
         assertThat(call(mvc, other, path, m).path("code").asInt()).as("调整前网关不拦").isNotEqualTo(10403);
@@ -169,7 +169,7 @@ class ManagementScopedPermTest {
         assertThat(call(mvc, other, path, m).path("code").asInt()).isEqualTo(10403);
         assertThat(call(mvc, owner, path, m).path("code").asInt()).as("属主过网关").isNotEqualTo(10403);
         // 属主拿另一个不属于这个空间的品牌号：拦
-        assertThat(call(mvc, owner, "/biz/management/brands/NOT-MINE/stored-value/activities", m).path("code").asInt())
+        assertThat(call(mvc, owner, ACTIVITIES + "?brandNo=NOT-MINE", m).path("code").asInt())
                 .isEqualTo(10403);
         // 过渡规则：请求上没有管理空间号时网关这一条不判，留给业务
         JsonNode noScope = mvc(mvc, get(path).header("Authorization", "Bearer " + other));

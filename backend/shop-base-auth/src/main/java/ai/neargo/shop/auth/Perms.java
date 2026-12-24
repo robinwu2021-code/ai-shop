@@ -267,6 +267,15 @@ public final class Perms {
     public static final String PAY_REFUND_RULE_MANAGE = "pay:refund-rule:manage";
     public static final String PAY_OUTBOX_VIEW = "pay:outbox:view";
     public static final String PAY_OUTBOX_RETRY = "pay:outbox:retry";
+    /** near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色） */
+    public static final String PAY_RESTRICTION_VIEW = "pay:restriction:view";
+    public static final String PAY_RESTRICTION_MANAGE = "pay:restriction:manage";
+    public static final String PAY_DISPUTE_VIEW = "pay:dispute:view";
+    public static final String PAY_DISPUTE_MANAGE = "pay:dispute:manage";
+    /** near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色；查看结算记录用 PAY_SETTLEMENT_VIEW） */
+    public static final String PAY_FUNDS_VIEW = "pay:funds:view";
+    public static final String PAY_SETTLE_RULE_VIEW = "pay:settle-rule:view";
+    public static final String PAY_SETTLEMENT_MANAGE = "pay:settlement:manage";
     public static final String PAY_MERCHANT_REPAIR = "pay:merchant:repair";
     public static final String PAY_MERCHANT_REPAIR_APPROVE = "pay:merchant:repair:approve";
     /** 台湾 P0 O1：主体审核里看门店照片与敏感字段（明文、证件）；查看记审计。只授超管（V742）。 */

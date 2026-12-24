@@ -13,9 +13,14 @@ import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.FoodPrintSourceFactsPortImpl;
+import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
+import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -40,15 +45,19 @@ public class FoodPrintAutoConfiguration {
     FoodPrintServiceImpl foodPrintService(PrintFactMapper facts, KitchenTicketMapper tickets,
             KitchenTaskMapper tasks, StationMapper stations, OrderBatchMapper batches, OrderLineMapper lines,
             SettlementMapper settlements, TableOccupancyMapper occupancies, TableMapper tables,
-            StorePolicyMapper policies, ObjectProvider<StoreCardQueryPort> stores,
-            ObjectProvider<GoodsCatalogQueryPort> goods, ObjectMapper json,
+            StorePolicyMapper policies, ObjectProvider<StoreOperationService> operations,
+            ObjectProvider<TableOccupancyOperations> departures, ObjectProvider<StoreCardQueryPort> stores,
+            ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<CatalogPriceSourcePort> markets,
+            ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
             @Qualifier("transactionManager") PlatformTransactionManager main,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> events) {
+        var dining = new PrepayDiningBatches(batches, operations.getIfAvailable(), Clock.systemUTC())
+                .withOccupancies(departures::getIfAvailable);
         return new FoodPrintServiceImpl(facts, new FoodPrintServiceImpl.Kitchen(tickets, tasks, stations),
                 new FoodPrintServiceImpl.Orders(batches, lines, settlements),
-                new FoodPrintServiceImpl.Places(occupancies, tables, policies), stores::getIfAvailable,
-                goods::getIfAvailable, json, industry, main, events.getIfAvailable());
+                new FoodPrintServiceImpl.Places(occupancies, tables, policies, dining), stores::getIfAvailable,
+                goods::getIfAvailable, markets::getIfAvailable, json, industry, main, events.getIfAvailable());
     }
 
     @Bean

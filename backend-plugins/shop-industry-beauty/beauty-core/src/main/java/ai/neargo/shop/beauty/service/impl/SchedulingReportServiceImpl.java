@@ -19,10 +19,13 @@ import java.util.Map;
 public class SchedulingReportServiceImpl implements SchedulingReportService {
     private static final Duration MAX_WINDOW = Duration.ofDays(93);
     private final BeautyMappers.AppointmentMapper appointments;
+    private final BeautyMappers.ServiceParticipationMapper participations;
     private final AppointmentAccess access;
 
-    public SchedulingReportServiceImpl(BeautyMappers.AppointmentMapper appointments, AppointmentAccess access) {
+    public SchedulingReportServiceImpl(BeautyMappers.AppointmentMapper appointments,
+            BeautyMappers.ServiceParticipationMapper participations, AppointmentAccess access) {
         this.appointments = appointments;
+        this.participations = participations;
         this.access = access;
     }
 
@@ -44,20 +47,21 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
                 String status = (String) value(row, "status");
                 long n = count(row);
                 switch (status) {
-                    case "HELD" -> { continue; }
+                    case BtyAppointment.HELD -> { continue; }
                     // 开工后预约进入服务中、关单后已完成，都是到过店（TDD-美业服务执行开工完工 §2.2）
                     case BtyAppointment.ARRIVED, BtyAppointment.IN_SERVICE, BtyAppointment.COMPLETED -> arrived += n;
-                    case "NO_SHOW" -> noShow += n;
-                    case "CANCELLED" -> cancelled += n;
+                    case BtyAppointment.NO_SHOW -> noShow += n;
+                    case BtyAppointment.CANCELLED -> cancelled += n;
                     default -> { }
                 }
                 booked += n;
             }
             long expected = booked - cancelled;
             Integer rate = expected <= 0 ? null : (int) (arrived * 10_000 / expected);
-            List<SchedulingReportVO.PersonnelCount> people = appointments
-                    .reportPersonnelCounts(entity, store, from, to).stream()
-                    .map(r -> new SchedulingReportVO.PersonnelCount((String) value(r, "personnel_no"), count(r)))
+            List<SchedulingReportVO.PersonnelCount> people = participations
+                    .reportPersonnelWork(entity, store, from, to).stream()
+                    .map(r -> new SchedulingReportVO.PersonnelCount((String) value(r, "personnel_no"), count(r),
+                            number(r, "designated"), number(r, "seconds")))
                     .toList();
             List<SchedulingReportVO.ServiceCount> services = appointments
                     .reportTopServices(entity, store, from, to).stream()
@@ -77,6 +81,10 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
     }
 
     private static long count(Map<String, Object> row) {
-        return ((Number) value(row, "n")).longValue();
+        return number(row, "n");
+    }
+
+    private static long number(Map<String, Object> row, String key) {
+        return ((Number) value(row, key)).longValue();
     }
 }

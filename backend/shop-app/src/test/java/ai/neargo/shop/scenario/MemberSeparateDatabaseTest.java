@@ -3,11 +3,11 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.marketing.attribution.AttributionService;
+import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.member.service.MemberTagService;
+import ai.neargo.shop.portal.service.CustomerReportingService;
 import ai.neargo.shop.user.service.PersonService;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -32,13 +31,14 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class MemberSeparateDatabaseTest {
     private static final String[] TABLES = {"mbr_member", "mbr_member_source", "mbr_store_profile", "mbr_tag",
-            "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule", "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
+            "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule", "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log", "pmt_invite", "ent_usage"};
     @Autowired MemberService members;
     @Autowired MemberTagService tags;
     @Autowired AttributionService attribution;
     @Autowired PersonService persons;
     @Autowired ai.neargo.shop.member.service.MemberReachService reach;
     @Autowired ai.neargo.shop.member.service.OpsMemberService ops;
+    @Autowired CustomerReportingService customers;
     @Autowired JdbcTemplate main;
     @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
     private JdbcTemplate rights;
@@ -46,11 +46,7 @@ class MemberSeparateDatabaseTest {
 
     @BeforeEach void memberTables() throws Exception {
         rights = new JdbcTemplate(memberData);
-        String schema = new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        for (String table : TABLES) {
-            int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-            rights.execute(schema.substring(from, schema.indexOf(");", from) + 2));
-        }
+        MemberMarketingTestTables.create(rights, TABLES);
     }
 
     @Test void memberTagAndAttributionLiveOnlyInTheMemberMarketingDatabase() {
@@ -75,6 +71,17 @@ class MemberSeparateDatabaseTest {
         // 归因留痕与归因在同一个库、同一个事务（P6-A）
         assertThat(rights.queryForObject("SELECT COUNT(*) FROM mkt_attribution_log WHERE user_no=?", Integer.class, "U" + seq)).isEqualTo(1);
         assertThat(main.queryForObject("SELECT COUNT(*) FROM mkt_attribution_log WHERE user_no=?", Integer.class, "U" + seq)).isZero();
+    }
+
+    /** 运营端会员名单读会员营销库。详情的 SQL 只能在 MySQL 上跑，由 CustomerReportingMysqlTest 覆盖 */
+    @Test void opsCustomerListReadsTheMemberMarketingDatabase() {
+        String person = persons.resolveOrCreateByPhone("1350000" + (++seq)).getPersonNo();
+        String entity = "M-SEP-" + seq;
+        members.onOrderPaid("SUB-SEP-" + seq, "U" + seq, person, entity, "ST-1", 100, System.currentTimeMillis());
+
+        var mine = new CustomerReportingService.Scope("MAIN", false, java.util.Set.of(entity));
+        var page = customers.members(mine, new CustomerReportingService.Filter(null, null, null, 1, 20));
+        assertThat(page.records()).extracting(CustomerReportingService.Person::personNo).containsExactly(person);
     }
 
     @Test void reachTaskAndLogLiveOnlyInTheMemberMarketingDatabase() {

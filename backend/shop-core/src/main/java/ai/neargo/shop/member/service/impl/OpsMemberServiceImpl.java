@@ -4,10 +4,12 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.OpsMemberVO;
 import ai.neargo.shop.member.dto.MemberVOs.OpsPersonVO;
 import ai.neargo.shop.member.dto.MemberVOs.ReachStatVO;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrReachTask;
 import ai.neargo.shop.member.entity.MbrSegment;
@@ -84,7 +86,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         long pageSize = size <= 0 ? 20 : Math.min(size, 100);
         // 接数据域（2026-08-29）：mbr_member 有 MERCHANT 锚点，entityNo 这个入参是**过滤**，
         // 数据域是**边界** —— 两者不是一回事：没有数据域时，不传 entityNo 就是全平台会员库。
-        var w = Wrappers.<MbrMember>lambdaQuery()
+        var w = MemberRows.entityRows()
                 .eq(entityNo != null && !entityNo.isBlank(), MbrMember::getEntityNo, entityNo)
                 .orderByDesc(MbrMember::getId);
         /*
@@ -109,7 +111,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         return DataScopeContext.executeWithoutScope(() -> {
             var view = personPort.find(personNo)
                     .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
-            List<OpsMemberVO> ms = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+            List<OpsMemberVO> ms = memberMapper.selectList(MemberRows.entityRows()
                             .eq(MbrMember::getPersonNo, personNo))
                     .stream().map(this::vo).toList();
             return new OpsPersonVO(personNo, view.phoneTail(), view.userNo(), ms, List.of());
@@ -151,11 +153,11 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         // 「给这个人配了只看某商家」在这一页上完全不生效，而页面上没有任何线索。
         Map<String, Integer> sent = new HashMap<>();
         for (MbrReachLog r : reachMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
-                .ge(MbrReachLog::getSentAt, since))) {
+                .ge(MbrReachLog::getSentAt, UtcTime.of(since)))) {
             sent.merge(r.getEntityNo(), 1, Integer::sum);
         }
         Map<String, int[]> members = new HashMap<>();
-        for (MbrMember m : memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+        for (MbrMember m : memberMapper.selectList(MemberRows.entityRows()
                 .eq(MbrMember::getStatus, MbrMember.ACTIVE))) {
             int[] c = members.computeIfAbsent(m.getEntityNo(), k -> new int[2]);
             c[0]++;
@@ -166,7 +168,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         // 批次头（批 C 起才有）：触达次数与跳过。之前发的没有批次头，这两列从上线那天起算
         Map<String, int[]> tasks = new HashMap<>();
         for (MbrReachTask t : taskMapper.selectList(Wrappers.<MbrReachTask>lambdaQuery()
-                .ge(MbrReachTask::getSentAt, since))) {
+                .ge(MbrReachTask::getSentAt, UtcTime.of(since)))) {
             int[] c = tasks.computeIfAbsent(t.getEntityNo(), k -> new int[3]);
             c[0]++;
             c[1] += t.getSkippedCount() == null ? 0 : t.getSkippedCount();
@@ -210,8 +212,8 @@ public class OpsMemberServiceImpl implements OpsMemberService {
                         .orElse(null);
         return new OpsMemberVO(m.getMemberNo(), m.getPersonNo(), tail,
                 m.getEntityNo(), entityName(m.getEntityNo()), m.getStatus(), m.getSource(),
-                m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentMinor()),
-                m.getReachOptOut() != null && m.getReachOptOut() == 1, nz(m.getJoinedAt()));
+                m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentAmount()),
+                m.getReachOptOut() != null && m.getReachOptOut() == 1, nz(UtcTime.millis(m.getJoinedAt())));
     }
 
     private String entityName(String entityNo) {

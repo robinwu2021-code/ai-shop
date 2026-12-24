@@ -2456,106 +2456,6 @@
 ],
 "remark": "当前版本和草稿由版本状态表达。发行量、每人限领和预算在 pmt_quota，适用范围在 pmt_activity_scope，所有者为 ENT_TEMPLATE。储值充值事实进入 sv_recharge；发布审核单号和结果保留于模板。"
 },
-"ent_use_reversal": {
-"fields": [
-[
-"tenant_no",
-"varchar(32)",
-"租户",
-"原有"
-],
-[
-"reverse_no",
-"varchar(64)",
-"反向操作号",
-"原有"
-],
-[
-"usage_no",
-"varchar(64)",
-"原成功使用明细",
-"原有"
-],
-[
-"payload_hash",
-"char(64)",
-"原命令摘要",
-"原有"
-],
-[
-"command_snapshot",
-"json",
-"不可变回补来源与决策",
-"原有"
-],
-[
-"origin_operation_no",
-"varchar(64)",
-"原成功使用",
-"原有"
-],
-[
-"instance_no",
-"varchar(64)",
-"原用户券",
-"原有"
-],
-[
-"source_type",
-"varchar(16)",
-"来源类型 ORDER_CANCEL / AFTER_SALE",
-"V711"
-],
-[
-"source_no",
-"varchar(64)",
-"订单取消取订单号，售后退款取售后号",
-"V711"
-],
-[
-"after_sale_no",
-"varchar(64)",
-"权威售后号，订单取消时为空",
-"原有"
-],
-[
-"source_decision_no",
-"varchar(64)",
-"源补偿决策",
-"原有"
-],
-[
-"units",
-"int",
-"本次恢复使用次数",
-"原有"
-],
-[
-"discount_minor",
-"bigint",
-"原优惠的本次回补归属",
-"原有"
-],
-[
-"occurred_at",
-"datetime(3)",
-"实际应用时间",
-"原有"
-],
-[
-"source_stage",
-"varchar(16)",
-"同一售后已记金额，延后整单退结时另记 CLOSURE",
-"V719"
-]
-],
-"keys": [
-"租户 + 冲回号唯一",
-"租户 + 来源类型 + 来源号 + 原操作号 + 实例号 + 来源阶段唯一",
-"租户 + 原核销号索引",
-"恢复次数和冲回金额均非负"
-]
-},
 "ent_usage": {
 "fields": [
 [
@@ -19334,7 +19234,8 @@
 "keys": [
 "履约单元编号唯一",
 "商家订单号 + 订单行 + 份序号唯一",
-"到店单号索引"
+"到店单号索引",
+"门店 + 状态 建索引（按门店列还没做的）"
 ],
 "remark": "原美业的来源行仲裁、来源观察与多处 hash/epoch 字段属一致性控制技术件，未保留；订单行的履约进度由本表按行汇总，不再单存进度表。"
 },
@@ -19403,7 +19304,7 @@
 [
 "category_type",
 "varchar(16)",
-"商品大类：FRESH 生鲜、GOODS 普通商品、DISH 菜品、SERVICE 服务、CARD 卡项",
+"商品种类（下单时的快照）：NORMAL 普通商品、FRESH 生鲜、SERVICE 服务、CARD 卡、VIRTUAL 虚拟商品；没有商品的行为空",
 "原有"
 ],
 [
@@ -20831,6 +20732,12 @@
 "bigint",
 "确认成交后绑定原交易行，承接 POS 活动分摊",
 "新增"
+],
+[
+"benefit_name",
+"varchar(128)",
+"下单时的优惠名称快照：活动名、券名、等级名，活动改名不跟着变；人工优惠为空，原因在 reason",
+"设计 DDL"
 ]
 ],
 "keys": [
@@ -21780,6 +21687,12 @@
 "varchar(255)",
 "顾客下单备注",
 "原有"
+],
+[
+"store_remark",
+"varchar(255)",
+"店内备注，商家填写，顾客看不到",
+"新增"
 ],
 [
 "tenant_no",
@@ -31534,25 +31447,25 @@
 [
 "mode",
 "varchar(16)",
-"方式：SOLD_OUT 估清 / QUOTA 限量 / PREORDER_LIMIT 预订限量",
+"方式：SOLD_OUT 临时停售 / QUOTA 限量 / PREORDER_LIMIT 预订限量",
 "原有"
 ],
 [
 "business_date",
 "date",
-"额度所属营业日；非每日规则可空",
+"限量算哪一天的；停售为空",
 "原有"
 ],
 [
 "starts_at",
 "datetime(3)",
-"时段开始",
+"从这一刻起生效（含），UTC",
 "原有"
 ],
 [
 "expires_at",
 "datetime(3)",
-"时段结束",
+"到这一刻失效（不含），UTC；空表示直到手动解除",
 "原有"
 ],
 [
@@ -31564,13 +31477,13 @@
 [
 "reserved_qty",
 "decimal(18,6)",
-"已占（下单锁住未终结）的量，初值 0",
+"先占住、还没算卖出的量，初值 0；零售下单直接算卖出，不用这一列",
 "原有"
 ],
 [
 "consumed_qty",
 "decimal(18,6)",
-"已售（已受理）的量，初值 0",
+"已卖出的量，初值 0；没付款就取消的会减回来，离线补传可以让它超过总量",
 "原有"
 ],
 [
@@ -31588,19 +31501,26 @@
 [
 "status",
 "varchar(16)",
-"状态：ACTIVE 生效 / CLEARED 已解除 / EXPIRED 已过期",
+"状态：ACTIVE 生效 / CLEARED 已解除；过期看 expires_at，不改状态",
 "原有"
 ],
 [
 "reason",
 "varchar(255)",
-"设置原因，如食材用完",
+"设置原因，没填为空串",
 "原有"
+],
+[
+"active_key",
+"varchar(160)",
+"生成列：生效时 = 方式|门店|SKU|营业日|来源|履约，否则为空；配唯一键",
+"新增"
 ]
 ],
 "keys": [
 "限量规则编号唯一",
-"门店 + SKU + 营业日 + 状态 建索引"
+"active_key 唯一（同店同 SKU 同方式同一天至多一条生效）",
+"门店 + SKU + 状态 建索引"
 ]
 },
 "prd_sellable_rule": {
@@ -31889,8 +31809,8 @@
 ]
 ],
 "keys": [
-"主体 + 条码 唯一（同一主体内一个码只指向一个 SKU）",
-"SKU 建索引"
+"SKU + 条码 唯一（商品归属门店，同一主体两家店的同码商品是两个 SKU；一店一码由应用查重）",
+"主体 + 条码 建索引"
 ],
 "remark": "SKU 主表上的 barcode 保留为主码冗余，扫码查找以本表为准；两者一致性由应用在写主码时同步。"
 },
@@ -32358,7 +32278,7 @@
 [
 "lock_no",
 "varchar(64)",
-"锁单号，等于订单号",
+"锁单号，等于订单号；QUOTA 行必须为空，库存按它找自己的行",
 "原有"
 ],
 [
@@ -32394,7 +32314,7 @@
 [
 "batch_no",
 "varchar(32)",
-"提交批次号（餐饮加菜按批提交）",
+"QUOTA 时占用的是哪一单：零售为门店订单号",
 "并入自 fnb_sales_quota_claim"
 ],
 [
@@ -32402,6 +32322,12 @@
 "int",
 "锁定数量",
 "原有"
+],
+[
+"claim_qty",
+"decimal(18,6)",
+"限量占用的小数数量（称重菜）；空表示数量就是 qty",
+"设计 DDL"
 ],
 [
 "presale",
@@ -32412,7 +32338,7 @@
 [
 "fulfillment_ref",
 "varchar(64)",
-"所属的商家子订单号",
+"所属的门店订单号；QUOTA 行必须为空",
 "原有"
 ],
 [
@@ -32439,7 +32365,7 @@
 "门店 + SKU + 状态 建索引",
 "限量规则 + 状态 建索引"
 ],
-"remark": "去掉了 source_manifest_hash、lifecycle_version、confirmation_operation_no（幂等与乐观锁类技术件）。限量额度原为 decimal(18,6)，这里 qty 仍是 int，称重或份量小数的限量若要锁需改成 decimal。"
+"remark": "去掉了 source_manifest_hash、lifecycle_version、confirmation_operation_no（幂等与乐观锁类技术件）。限量额度原为 decimal(18,6)，这里 qty 仍是 int，称重或份量小数的数量记在 claim_qty。"
 },
 "prd_store_catalog": {
 "fields": [

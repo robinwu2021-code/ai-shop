@@ -58,6 +58,9 @@
 #   · /biz/payment/links**  门店收银台的链接记录、再次分享、作废（TDD-门店收银台与付款链接，同日再加 3 条）。
 #   使用方是 ai-shop-bapp-mall 的 apps/merchant_app（Flutter），本脚本只扫 uni-app 的 b-app。
 #   扫描面覆盖 merchant_app 之后连同本段一起删。
+#
+# 2026-12-22 加 1 条，**出口在餐饮浏览器端，另一个包做**（TDD-餐饮先付后吃-整体开发 §2.1）：
+#   · POST /mp/user/login-otp/send  手机浏览器没登录时发登录验证码，默认关。浏览器端接上后删本行。
 b-app GET /biz/inventory/export
 b-app POST /biz/geo/geocode
 b-app POST /biz/quote/*/revise
@@ -81,6 +84,7 @@ c-app POST /mp/group-buy/*/join
 c-app POST /mp/risk/appeal
 c-app POST /mp/store/*/rebuy
 c-app POST /mp/ticket
+c-app POST /mp/user/login-otp/send
 c-app POST /mp/user/token/refresh
 b-app GET /biz/store/*/stock-reconcile/*
 b-app POST /biz/store/*/stock-reconcile
@@ -100,19 +104,13 @@ b-app POST /biz/payment/links/*/void
 # 全部来自 10-21～10-29 的美业 / 餐饮 / 服务结账后端（1679a32b0 人员、6d675af2f 排班、6d5f83fa5 服务目录、
 # dbb635a7c 服务结账、741b38178 线下收据、c4b8eb364 柜台报价、fb8fc86d5 手工接单、59614f10d / b91bcc006 餐饮库存与渠道策略）。
 # 后端做好了、uni-app b-app / c-app 还没接；Flutter 商户端与这些行业页面另行排期。不是本次（商城、收款、付款链接）的改动。
-b-app GET /biz/checkout/*/offline-receipts/*
 b-app GET /biz/inventory/food-stock-projections
 b-app GET /biz/inventory/food-stock-projections/*
 b-app GET /biz/personnel
-b-app GET /biz/service-orders/*/manual-admission
-b-app GET /biz/service-orders/*/manual-source
-b-app GET /biz/service-orders/counter-quotes/*
 b-app GET /biz/store-sales-catalog
 b-app GET /biz/stores/*/channel-order-policies
 b-app GET /biz/stores/*/channel-order-policies/*
 b-app GET /biz/stores/*/receivables/*
-b-app POST /biz/checkout/*/offline-receipts
-b-app POST /biz/checkout/*/offline-receipts/lookup
 b-app POST /biz/personnel
 b-app POST /biz/personnel/*/account-links
 b-app POST /biz/personnel/*/assignments
@@ -120,25 +118,22 @@ b-app POST /biz/personnel/*/status-changes
 b-app POST /biz/personnel/account-links
 b-app POST /biz/personnel/assignments
 b-app POST /biz/personnel/status-changes
-b-app POST /biz/service-orders/*/manual-receipts
-b-app POST /biz/service-orders/counter-quotes
-b-app POST /biz/service-orders/counter-quotes/*/acceptances
-b-app POST /biz/service-orders/counter-quotes/*/orders
-b-app POST /biz/service-orders/manual-quotes
 b-app POST /biz/store-sales-catalog/versions
 b-app POST /biz/stores/*/channel-after-sale-decisions
 b-app POST /biz/stores/*/channel-after-sale-decisions/release-unissued
 b-app POST /biz/stores/*/channel-order-policies/*
 b-app POST /biz/stores/*/channel-order-policies/*/enabled
-c-app GET /mp/checkout/*
-c-app GET /mp/checkout/*/payments/*
-c-app POST /mp/checkout/*/confirmations
-c-app POST /mp/checkout/*/orders
-c-app POST /mp/checkout/*/payments
-c-app POST /mp/checkout/*/payments/lookup
 
 # 2026-11-06 商家在 App 申请支付服务（TDD-运营端申请支付服务 §7）：入口做在 Flutter 商户端（ai-shop-bapp），uni-app b-app 不接。
 b-app POST /biz/merchant/pay-service/apply
+
+# 2026-12-23 商户资金页（TDD-商户App资金 §2.4、§2.7）：出口在 Flutter 商户端（ai-shop-bapp），uni-app b-app 不接。
+b-app GET /biz/funds/accounts
+b-app GET /biz/funds/daily
+b-app GET /biz/funds/overview
+b-app GET /biz/funds/payouts
+b-app GET /biz/funds/rates
+b-app GET /biz/funds/reconcile
 
 # 2026-11-08 App 外收款记录的更正、作废（TDD-商户App外部记账）：出口在 Flutter 商户端（ai-shop-bapp），uni-app b-app 不接。
 # 记一笔、列表、汇总已登记在 b-app/src/api/endpoints.ts；这两条是「复数资源 + id」，登进去会撞 /biz 单数约定
@@ -173,6 +168,8 @@ b-app POST /biz/store-orders/split-plans/create
 b-app POST /biz/store-orders/split-plans/get
 # 2026-12-14：Pocket 离线号段（22 号 D1 §2.6），只有 Pocket 调用；出口同上。
 b-app POST /biz/number/segment/allocate
+# 2026-12-24：门店退款单列表（TDD-Pocket只读数据补充 §7.2），给 Pocket 用，后端先行；Pocket 接上并同步出口清单后删本行。
+b-app GET /biz/store-order/refund/list
 b-app POST /biz/auth/verify-password
 
 # 2026-12-13：Pocket 19 号方案「员工门店代码登录」v3 的员工管理端点（A9 建议编号、A12 重发临时密码、A13 门店型补手机或 Email；
@@ -185,3 +182,49 @@ b-app POST /biz/staff/temp-password
 b-app GET /biz/invoice-channel-routes/activations/check
 b-app POST /biz/invoice-channel-accounts/*/verification
 b-app POST /biz/invoice-channel-routes/activations
+
+# 2026-12-22：平台补贴明细（TDD-平台补贴随结算单补给商家）。页面在 Pocket，随功能-21 做；补贴真正进结算单之前先不露出。
+b-app GET /biz/platform-subsidy/list
+
+# 2026-12-23：次卡的定义（TDD-次卡定义售卖扣次退次）。后端先行，页面在 Pocket 随会员营销功能-20 做。
+b-app GET /biz/times-card/get
+b-app GET /biz/times-card/issue-failure/list
+b-app GET /biz/times-card/list
+b-app POST /biz/times-card/create
+b-app POST /biz/times-card/issue-failure/retry
+b-app POST /biz/times-card/status/update
+b-app POST /biz/times-card/update
+
+# 2026-12-23：会员生日与自动发券规则（TDD-会员生日来源与自动发券）。后端先行，页面随会员营销功能-15 做。
+b-app GET /biz/auto-coupon/list
+b-app POST /biz/auto-coupon/update
+b-app POST /biz/member/birthday/update
+c-app POST /mp/my-membership/birthday/update
+
+# 储值（2026-12-23）：后端先做完，充值与付款开关默认关。门店页面在 Pocket 还没排，顾客侧 H5 用户定了先不做；
+# 顾客确认付款没有页面之前，不能打开储值付款。
+b-app GET /biz/stored-value/account/get
+b-app GET /biz/stored-value/account/list
+b-app GET /biz/stored-value/payment/get
+b-app GET /biz/stored-value/plan/get
+b-app GET /biz/stored-value/plan/list
+b-app GET /biz/stored-value/recharge/get
+b-app GET /biz/stored-value/recharge/list
+b-app GET /biz/stored-value/record/get
+b-app GET /biz/stored-value/record/list
+b-app POST /biz/stored-value/payment/cancel
+b-app POST /biz/stored-value/payment/create
+b-app POST /biz/stored-value/payment/refund
+b-app POST /biz/stored-value/plan/create
+b-app POST /biz/stored-value/plan/status/update
+b-app POST /biz/stored-value/recharge/cancel
+b-app POST /biz/stored-value/recharge/create
+b-app POST /biz/stored-value/recharge/receive
+b-app POST /biz/stored-value/recharge/reverse
+c-app GET /mp/stored-value/payment/get
+c-app GET /mp/stored-value/payment/list
+c-app GET /mp/stored-value/record/get
+c-app GET /mp/stored-value/record/list
+c-app GET /mp/stored-value/store/list
+c-app POST /mp/stored-value/payment/confirm
+c-app POST /mp/stored-value/payment/reject

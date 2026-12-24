@@ -57,16 +57,8 @@ const cutsBy = (src: string, code: string) =>
  * 「因为它是对的」不算理由。
  */
 const EXEMPT: Record<string, string> = {
-  "stored-value/pay:sv:consume:create":
-    "消费浮层先ensureScope，再can(consume:create)；无权限不读商品或创建预览；独立详情入口也按该码裁消费按钮。列表/充值流程不强加消费权限。",
   "stored-value/biz:stock":
     "消费浮层选商品前先ensureScope，再can(biz:stock)；商品列表与新建预览仅在有库存查看权限时开放，原单恢复不依赖商品重查，所有API失败在浮层单独展示。",
-  "stored-value/pay:sv:account:read":
-    "load先ensureScope与ensureStores，账户和流水tab按account:read裁剪；CustomerAccountList无account:read时不请求mSvAccounts，仅保留有biz:customer与recharge:create的选客充值入口。",
-  "stored-value/pay:sv:plan:manage":
-    "PlanList只有merchant.can('pay:sv:plan:manage')时绘制新建方案按钮；只读及充值角色仍可查看允许的方案，互不强加管理码。",
-  "stored-value-account/pay:sv:account:read":
-    "load先ensureScope；独立账户入口由denied强制account:read，会员充值入口先selectStoredValueMember，只有can(account:read)才请求mSvAccount，未授权不展示账户与流水。",
 
   "messages/biz:aftersale":
     "消息归本人；load先ensureScope再can('biz:aftersale')查询待办，无售后权限不发请求、不展示待办入口；查询失败保留原消息并可重试。",
@@ -78,9 +70,9 @@ const EXEMPT: Record<string, string> = {
   "order/biz:store":
     "发货卡读「发货设置」（mShipSetting）只为带出默认快递公司与重量：调用前先 ensureScope 再 can('biz:store')、失败单独 catch —— "
     + "店员、配送员、客服进得来订单详情，没有这个码只是不预填，发货照样能发（TDD-快递100商家寄件 §7）",
-  "stock-align/biz:store:admin":
-    "对照清单只要 biz:stock 就能看；确认对齐（调实存）那两个按钮所在的贴底条整条按 can('biz:store:admin') 裁掉 —— "
-    + "店长、店员、理货员进得来、看得到差额，按不到确认，页面里不会出现他打不通的请求",
+  "stock-align/biz:stock:align":
+    "对照清单只要 biz:stock 就能看；确认对齐（调实存）那两个按钮所在的贴底条整条按 can('biz:stock:align') 裁掉 —— "
+    + "理货员进得来、看得到差额，按不到确认，页面里不会出现他打不通的请求",
   "purchase-edit/biz:campaign":
     "只有从社区集单「去采购」进来时才调 mPeriodPurchaseLines 预填，调用前先 can('biz:campaign')、失败单独 catch —— "
     + "理货员与店员进得来这一页（门禁是 biz:stock），他们手动挑货不受影响，只是没有预填",

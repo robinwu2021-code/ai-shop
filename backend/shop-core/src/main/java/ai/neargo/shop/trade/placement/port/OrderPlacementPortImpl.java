@@ -15,6 +15,7 @@ import ai.neargo.shop.store.entity.OrdStoreOrder;
 import ai.neargo.shop.store.mapper.FulfillmentMappers;
 import ai.neargo.shop.store.mapper.OrderMappers;
 import ai.neargo.shop.store.mapper.QuoteMappers;
+import ai.neargo.shop.trade.delivery.DeliveryUnitState;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
@@ -23,20 +24,17 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.policy.QuoteConfirmationDigest;
 import ai.neargo.shop.trade.state.TradeStates;
+import ai.neargo.shop.trade.support.DerivedNumbers;
 import ai.neargo.shop.trade.visit.port.VisitPortImpl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -233,8 +231,9 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
             }
             units.update(null, Wrappers.<OrdFulfillmentUnit>lambdaUpdate()
                     .eq(OrdFulfillmentUnit::getTenantNo, s.tenantNo()).eq(OrdFulfillmentUnit::getUnitNo, s.unitNo())
-                    .eq(OrdFulfillmentUnit::getState, "PENDING")
-                    .set(OrdFulfillmentUnit::getState, "DOING").set(OrdFulfillmentUnit::getStartedAt, now)
+                    .eq(OrdFulfillmentUnit::getState, DeliveryUnitState.PENDING.name())
+                    .set(OrdFulfillmentUnit::getState, DeliveryUnitState.DOING.name())
+                    .set(OrdFulfillmentUnit::getStartedAt, now)
                     .set(OrdFulfillmentUnit::getUpdatedBy, s.actorNo()).setSql("version = version + 1"));
             e = executions.selectById(e.getId());
         } else if (!"DOING".equals(e.getState())) {
@@ -249,14 +248,16 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         ref(s.storeNo(), 32);
         ref(s.unitNo(), 32);
         ref(s.startKey(), 32);
-        String executionNo = "EX" + hash30(s.tenantNo() + "|" + s.unitNo() + "|" + s.startKey());
+        String executionNo = DerivedNumbers.of("EX", s.tenantNo() + "|" + s.unitNo() + "|" + s.startKey());
         OrdExecution existing = executionByNo(s.tenantNo(), executionNo);
         if (existing != null) return existing;
         OrdFulfillmentUnit unit = units.selectOne(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                 .eq(OrdFulfillmentUnit::getTenantNo, s.tenantNo()).eq(OrdFulfillmentUnit::getUnitNo, s.unitNo())
                 .eq(OrdFulfillmentUnit::getEntityNo, s.entityNo()).eq(OrdFulfillmentUnit::getStoreNo, s.storeNo()));
         if (unit == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!Set.of("PENDING", "DOING").contains(unit.getState())) throw conflict();
+        if (!Set.of(DeliveryUnitState.PENDING.name(), DeliveryUnitState.DOING.name()).contains(unit.getState())) {
+            throw conflict();
+        }
         int attempt = (unit.getAttemptNo() == null ? 0 : unit.getAttemptNo()) + 1;
         OrdExecution e = new OrdExecution();
         e.setTenantNo(s.tenantNo());
@@ -312,7 +313,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         if (units.selectCount(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                 .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
                 .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
-                .ne(OrdFulfillmentUnit::getState, "PENDING")) > 0) {
+                .ne(OrdFulfillmentUnit::getState, DeliveryUnitState.PENDING.name())) > 0) {
             throw conflict();
         }
         String reason = opt(reasonCode, 100);
@@ -340,7 +341,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         units.update(null, Wrappers.<OrdFulfillmentUnit>lambdaUpdate()
                 .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
                 .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
-                .set(OrdFulfillmentUnit::getState, "VOIDED").setSql("voided_qty = quantity")
+                .set(OrdFulfillmentUnit::getState, DeliveryUnitState.VOIDED.name()).setSql("voided_qty = quantity")
                 .setSql("version = version + 1"));
         if (sub.getVisitNo() != null) {
             visits.detachPlacedBatch(new VisitPort.Scope(id.tenantNo(), sub.getEntityNo(), sub.getStoreNo()),
@@ -393,7 +394,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
                 + "|" + c.key().sourceRevision();
         OrdStoreOrder sub = new OrdStoreOrder();
         sub.setTenantNo(id.tenantNo());
-        sub.setStoreOrderNo("SO" + hash30(base));
+        sub.setStoreOrderNo(DerivedNumbers.of("SO", base));
         sub.setEntityNo(id.entityNo());
         sub.setStoreNo(id.storeNo());
         sub.setUserNo(opt(id.buyerNo(), 32));
@@ -412,7 +413,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         if (PREPAY.equals(c.mode())) {
             OrdPayGroup order = new OrdPayGroup();
             order.setTenantNo(id.tenantNo());
-            order.setPayGroupNo("PO" + hash30(base));
+            order.setPayGroupNo(DerivedNumbers.of("PO", base));
             order.setEntityNo(id.entityNo());
             order.setStoreNo(id.storeNo());
             order.setUserNo(sub.getUserNo());
@@ -448,7 +449,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         it.setActivityBenefitMinor(nz(q.getActivityDiscountMinor()));
         it.setLineKind(l.lineKind());
         it.setTaxClass(opt(q.getTaxClass(), 16));
-        it.setLineNo("LN" + hash30(sub.getStoreOrderNo() + "|" + l.lineKey()));
+        it.setLineNo(DerivedNumbers.line(sub.getStoreOrderNo(), l.lineKey()));
         it.setClientLineRef(l.lineKey());
         it.setCreatedBy(sub.getUpdatedBy());
         it.setUpdatedBy(sub.getUpdatedBy());
@@ -458,7 +459,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     private OrdFulfillmentUnit newUnit(OrdStoreOrder sub, OrdItem it, Line l) {
         OrdFulfillmentUnit u = new OrdFulfillmentUnit();
         u.setTenantNo(sub.getTenantNo());
-        u.setUnitNo("FU" + hash30(it.getLineNo() + "|1"));
+        u.setUnitNo(DerivedNumbers.deliveryUnit(it.getLineNo(), 1));
         u.setEntityNo(sub.getEntityNo());
         u.setStoreNo(sub.getStoreNo());
         u.setCaller(sub.getCaller());
@@ -471,7 +472,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         u.setOrderedUnits(1);
         u.setQuantity(it.getQty());
         u.setUom(opt(l.uom(), 8));
-        u.setState("PENDING");
+        u.setState(DeliveryUnitState.PENDING.name());
         u.setSourceKind("STORE_ORDER");
         u.setSkuNo(l.skuNo());
         u.setWorkOrderNo(sub.getVisitNo());
@@ -527,7 +528,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     }
 
     static String operationNo(Identity id, SourceKey k) {
-        return "PL" + hash30(id.tenantNo() + "|" + id.storeNo() + "|" + k.sourceType() + "|" + k.sourceNo() + "|"
+        return DerivedNumbers.of("PL", id.tenantNo() + "|" + id.storeNo() + "|" + k.sourceType() + "|" + k.sourceNo() + "|"
                 + k.sourceRevision());
     }
 
@@ -536,15 +537,6 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
             insert.run();
         } catch (DuplicateKeyException e) {
             throw conflict();
-        }
-    }
-
-    private static String hash30(String text) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(d).substring(0, 30);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
         }
     }
 

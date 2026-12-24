@@ -30,6 +30,9 @@ const zh = {
   platformCities: "城市（逗号分隔，暂只展示）",
   platformSaveDraft: "存草稿",
   platformPublish: "发布报名",
+  platformPublishTitle: "发布「{name}」？",
+  platformPublishDesc: "发布后商家即可报名，之后只能改报名截止与预算。",
+  platformAdjust: "调整截止与预算",
   platformSaved: "已保存",
   platformColName: "活动",
   platformColRule: "规则",
@@ -61,6 +64,9 @@ const zh = {
   auditGoodsN: "{n} 件",
   auditPass: "通过",
   auditReject: "驳回",
+  auditPassTitle: "通过「{name}」的报名？",
+  auditPassDesc: "通过后占用平台预算 {amount}。",
+  auditRejectTitle: "驳回「{name}」的报名？",
   auditRejectReason: "驳回理由（商家原样看到）",
   auditDone: "已审核",
   auditEmpty: "这一栏还没有报名。商家在 App 里报名后会先出现在「待审」。",
@@ -88,6 +94,7 @@ const zh = {
   exposureUnlimited: "不限",
   exposureNone: "未设",
   exposureStop: "强制停止",
+  exposureStopTitle: "强制停止「{name}」？",
   exposureStopReason: "停止原因（商家看得见，至少四个字）",
   exposureStopDone: "已停止",
   flag_NO_BUDGET: "没设预算",
@@ -128,6 +135,12 @@ const zh = {
   bvPoints: "{n} 倍",
   actionNewCard: "新建会员卡",
   actionEditCard: "编辑",
+  cardToActive: "开售",
+  cardToPaused: "暂停售卖",
+  cardToEnded: "停售",
+  /** `{action}` 是开售 / 暂停售卖 / 停售 */
+  cardStatusTitle: "{action}「{name}」？",
+  cardEndedDesc: "停售后不能重新开卖，已售出的权益继续兑现；要再卖需新建一张卡。",
   actionRemoveBenefit: "移除",
   emptyCard: "还没有会员卡。新建一张草稿卡、配好权益再启用 —— 启用后有人开卡，权益就锁死了。",
   newCardTitle: "新建会员卡",
@@ -135,7 +148,6 @@ const zh = {
   lockedNotice: "这张卡已有 {n} 人持卡，权益与月费已锁定。要调整请新建一张卡，并把这张停售。",
   secCardBasic: "基本信息",
   secBenefits: "权益",
-  secHolders: "持卡情况",
   fieldPrice: "月费（元）",
   fieldBenefitKind: "权益类型",
   fieldBenefitValue: "权益值",
@@ -148,9 +160,6 @@ const zh = {
   toastCardStatus: "会员卡状态已更新",
   memberReadOnlyWhat: "会员卡与权益",
 
-  targetAll: "全体用户",
-  targetNewUser: "新客",
-  targetCommunity: "指定社区",
   targetSingleUser: "指定用户",
 
   /** `{n}` 是折扣数，如 8.5 */
@@ -176,7 +185,6 @@ const zh = {
   colStatus: "状态",
   colActions: "操作",
   entityCoupon: "券模板",
-  entityCampaign: "活动",
   entitySlot: "内容位",
   btnActivate: "启用",
   btnIssue: "发券",
@@ -185,8 +193,6 @@ const zh = {
   colIssueNo: "发放单号",
   colCoupon: "券",
   colTarget: "发放对象",
-  colCount: "张数",
-  colAmount: "占用预算",
   colOperator: "操作人",
   colTime: "时间",
 
@@ -196,11 +202,11 @@ const zh = {
   btnPause: "暂停",
   pauseCouponTitle: "暂停这张券？",
   resumeCouponTitle: "恢复这张券？",
-  pauseCampaignTitle: "停用这个商家活动？",
-  resumeCampaignTitle: "恢复这个商家活动？",
-  toastCampaignToggled: "已更新活动状态",
-  colRange: "起止时间",
-  colSkuCount: "商品数",
+  colRange: "时间",
+  colScope: "适用商品",
+  scopeAllGoods: "全部商品",
+  scopeGoodsCount: "{n} 件商品",
+  scopeCategoryCount: "{n} 个类目",
 
   colSlotNo: "位号",
   colTitle: "标题",
@@ -240,15 +246,12 @@ const zh = {
   readOnlyNote: "不能新建、改预算、启停或归档",
   couponNotice:
     "预算是唯一挡住「发着发着超支」的地方：超预算的发放会被直接拒绝，改预算也不能改到低于已发放金额。客服的补偿券走同一套校验（矩阵 §2.3）。",
-  // 这里列的「不是平台场次」：后端 /ops/campaigns 返回的是店铺级活动（商家自己建的），
-  // 而这一页的位置/场次重叠那套对应的后端对象还没有。不说清楚的话，
-  // 运营会把商家的活动当成自己投放的 —— 而「误以为是自己建的」比看不到更危险。
-  // 见 docs/technical/运营端营销列表契约错配.md
+  // 这一页读的是结算时实际算价的那套活动（pmt_activity）。旧表 mkt_campaign 的管理接口已下线
+  // （TDD-旧活动接口下线）。「不能恢复」必须写在这儿：运营按旧习惯会以为停了还能再开。
   campaignNotice:
-    "这里是「商家自建的店铺活动」：平台看得见、能停，但不能建也不能改内容 —— 那是商家自己的经营决定。平台投放的营销场次（位置、秒杀场次重叠校验）是另一件事，后端尚未实现。",
+    "这里是商家自己建的活动，也就是顾客结算时实际生效的那些。平台看得见、能强制停止，但不能建也不能改内容 —— 那是商家自己的经营决定。强制停止要写原因（商家看得见），停了不能恢复。平台自己发起的活动在「平台活动」。",
   searchCoupons: "搜索券编号 / 名称",
-  searchIssues: "搜索发放单号 / 券名 / 操作人",
-  searchCampaigns: "搜索活动编号 / 名称 / 位置",
+  searchCampaigns: "搜索活动编号 / 名称 / 商家",
   searchSlots: "搜索位号 / 标题",
   filterCouponType: "按券类型筛选",
   filterCouponTypeAll: "全部券类型",
@@ -260,7 +263,7 @@ const zh = {
   filterKindAll: "全部位置",
   emptyCoupons: "没有符合条件的券模板。C 端领券中心的券都来自这里，没有券它就是空的。",
   emptyIssues: "还没有发放记录。每次发券都会在这里留痕（含客服的补偿券）。",
-  emptyCampaigns: "没有符合条件的活动。清空筛选，或换个时间段看看。",
+  emptyCampaigns: "没有符合条件的活动。清空筛选再看看；商家还没建过活动时这里也是空的。",
   emptySlots: "没有符合条件的内容位。C 端首页的楼层与 Banner 都由这里下发。",
 
   /** `{name}` 是券名 */
@@ -269,13 +272,12 @@ const zh = {
   fieldRemainBudget: "剩余预算",
   /** `{value}` 是单张面额 */
   perCoupon: "（单张 {value}）",
-  fieldTarget: "发放对象",
   fieldUserNo: "收券人 userNo",
   userNoPlaceholder: "如：U202608...",
   // 只有这一种能真发：其余三种的收件人在入口处就给不出来
-  userNoHint: "从工单或订单详情里复制。目前只有「指定用户」这一种能真正发出去。",
+  userNoHint: "从工单或订单详情里复制。",
   fieldTargetDesc: "定向说明",
-  targetDescPlaceholder: "如：锦绣花园 / 海棠（售后补偿）",
+  targetDescPlaceholder: "如：海棠（售后补偿）",
   fieldCount: "发放张数",
   countHint: "超出剩余预算会被拒绝，不会部分发放。",
 
@@ -309,6 +311,20 @@ const zh = {
   btnSaveCoupon: "保存券模板",
   toastCouponSaved: "券模板已保存",
   issuedLockedNotice: "已发放 {n} 张 —— 发行量不能改到低于它。",
+
+  // 发放记录（功能-23）
+  issuesNotice: "平台发给单个顾客的、商家按人群批量发的都在这里。顾客自己领的券和活动送的券不在内。",
+  issueFilterMerchant: "按商家筛选", issueFilterMerchantPh: "完整商家编号",
+  issueFilterCoupon: "按券筛选", issueFilterCouponPh: "完整券编号",
+  emptyIssuesFiltered: "没有符合条件的发放记录。编号要填完整。",
+  colIssueMode: "发放方式", colIssuedPlanned: "已发 / 计划", colSkipped: "跳过", colMaxExposure: "最多优惠",
+  issuePlatform: "平台", issueOneUser: "指定顾客",
+  issueMode_SINGLE_USER: "平台发给个人", issueMode_TARGETED: "商家批量发放",
+  issueAudJoin: "、",
+  issueAud_ALL: "全部会员", issueAud_LEVEL: "{value}", issueAud_TAG: "标签 {value}", issueAud_SEGMENT: "人群 {value}", issueAud_SOURCE: "来源：{value}",
+  issueLEVEL_NEW: "新客", issueLEVEL_REGULAR: "常客", issueLEVEL_LOYAL: "熟客", issueLEVEL_SLEEPING: "沉睡会员",
+  issueSOURCE_ORDER: "下单", issueSOURCE_SHARE: "分享", issueSOURCE_SCAN: "扫码", issueSOURCE_MANUAL: "手工录入", issueSOURCE_FAVORITE: "收藏", issueSOURCE_SEARCH: "搜索",
+  issueSkip_UNREACHABLE: "联系不到", issueSkip_ALREADY_HAS: "已领满", issueSkip_SOLD_OUT: "券已发完",
 };
 
 const en: typeof zh = {
@@ -340,6 +356,9 @@ const en: typeof zh = {
   platformCities: "Cities (comma-separated, display only)",
   platformSaveDraft: "Save draft",
   platformPublish: "Publish",
+  platformPublishTitle: "Publish “{name}”?",
+  platformPublishDesc: "Stores can enroll right away; afterwards only the deadline and budget can change.",
+  platformAdjust: "Adjust deadline & budget",
   platformSaved: "Saved",
   platformColName: "Campaign",
   platformColRule: "Rule",
@@ -371,6 +390,9 @@ const en: typeof zh = {
   auditGoodsN: "{n}",
   auditPass: "Approve",
   auditReject: "Reject",
+  auditPassTitle: "Approve the enrollment from {name}?",
+  auditPassDesc: "Approving reserves {amount} of the platform budget.",
+  auditRejectTitle: "Reject the enrollment from {name}?",
   auditRejectReason: "Reason (shown to the store)",
   auditDone: "Reviewed",
   auditEmpty: "No enrollments here yet. New ones from stores show up under “Pending” first.",
@@ -398,6 +420,7 @@ const en: typeof zh = {
   exposureUnlimited: "No limit",
   exposureNone: "None",
   exposureStop: "Force stop",
+  exposureStopTitle: "Force-stop “{name}”?",
   exposureStopReason: "Reason (visible to the merchant, at least four characters)",
   exposureStopDone: "Stopped",
   flag_NO_BUDGET: "No budget",
@@ -438,6 +461,11 @@ const en: typeof zh = {
   bvPoints: "{n}x",
   actionNewCard: "New card",
   actionEditCard: "Edit",
+  cardToActive: "Put on sale",
+  cardToPaused: "Pause sales",
+  cardToEnded: "Retire",
+  cardStatusTitle: "{action}: {name}?",
+  cardEndedDesc: "A retired card cannot go back on sale. Benefits already sold are still honoured; create a new card to sell again.",
   actionRemoveBenefit: "Remove",
   emptyCard: "No membership cards yet. Draft one, set its benefits, then put it on sale — once someone buys it, those benefits are locked.",
   newCardTitle: "New membership card",
@@ -445,7 +473,6 @@ const en: typeof zh = {
   lockedNotice: "{n} people hold this card, so its benefits and fee are locked. To change them, create a new card and retire this one.",
   secCardBasic: "Basics",
   secBenefits: "Benefits",
-  secHolders: "Holders",
   fieldPrice: "Monthly fee (¥)",
   fieldBenefitKind: "Benefit type",
   fieldBenefitValue: "Value",
@@ -458,9 +485,6 @@ const en: typeof zh = {
   toastCardStatus: "Card state updated",
   memberReadOnlyWhat: "membership cards and benefits",
 
-  targetAll: "All users",
-  targetNewUser: "New customers",
-  targetCommunity: "Selected communities",
   targetSingleUser: "Selected users",
 
   discountValue: "{n}% off",
@@ -483,7 +507,6 @@ const en: typeof zh = {
   colStatus: "Status",
   colActions: "Actions",
   entityCoupon: "coupon template",
-  entityCampaign: "campaign",
   entitySlot: "content slot",
   btnActivate: "Activate",
   btnIssue: "Issue",
@@ -492,8 +515,6 @@ const en: typeof zh = {
   colIssueNo: "Issue no.",
   colCoupon: "Coupon",
   colTarget: "Issued to",
-  colCount: "Count",
-  colAmount: "Budget used",
   colOperator: "Operator",
   colTime: "Time",
 
@@ -503,11 +524,11 @@ const en: typeof zh = {
   btnPause: "Pause",
   pauseCouponTitle: "Pause this coupon?",
   resumeCouponTitle: "Resume this coupon?",
-  pauseCampaignTitle: "Pause this merchant campaign?",
-  resumeCampaignTitle: "Resume this merchant campaign?",
-  toastCampaignToggled: "Campaign status updated",
   colRange: "Runs",
-  colSkuCount: "Products",
+  colScope: "Applies to",
+  scopeAllGoods: "All products",
+  scopeGoodsCount: "Products: {n}",
+  scopeCategoryCount: "Categories: {n}",
 
   colSlotNo: "Slot no.",
   colTitle: "Title",
@@ -547,10 +568,9 @@ const en: typeof zh = {
   couponNotice:
     "The budget is the only thing standing between you and quietly overspending: an issue that exceeds it is rejected outright, and the budget itself cannot be lowered below what has already been issued. Support's goodwill coupons go through the same checks (matrix §2.3).",
   campaignNotice:
-    "These are 「merchant-owned store campaigns」: the platform can see them and stop them, but cannot create or edit them \u2014 that is the merchant's own call. Platform-placed marketing slots (placements, overlap checks) are a separate thing, not implemented on the backend yet.",
+    "These are campaigns merchants set up themselves \u2014 the ones that actually apply at checkout. The platform can see them and force-stop them, but cannot create or edit them: that is the merchant's own call. A force stop needs a reason (the merchant sees it) and cannot be undone. Campaigns the platform runs are under Platform campaigns.",
   searchCoupons: "Search coupon no. / name",
-  searchIssues: "Search issue no. / coupon name / operator",
-  searchCampaigns: "Search campaign no. / name / placement",
+  searchCampaigns: "Search campaign no. / name / merchant",
   searchSlots: "Search slot no. / title",
   filterCouponType: "Filter by coupon type",
   filterCouponTypeAll: "All coupon types",
@@ -562,19 +582,18 @@ const en: typeof zh = {
   filterKindAll: "All placements",
   emptyCoupons: "No coupon templates match these filters. Everything in the C-end coupon centre comes from here — with none, it is empty.",
   emptyIssues: "No issue records yet. Every issue is recorded here, including support's goodwill coupons.",
-  emptyCampaigns: "No campaigns match these filters. Clear them, or try another period.",
+  emptyCampaigns: "No campaigns match these filters. Clear them and look again; this is also empty until a merchant creates one.",
   emptySlots: "No content slots match these filters. The C-end home floors and banners are all published from here.",
 
   issueTitle: "Issue “{name}”",
   btnConfirmIssue: "Confirm issue",
   fieldRemainBudget: "Remaining budget",
   perCoupon: " ({value} each)",
-  fieldTarget: "Issue to",
   fieldUserNo: "Recipient userNo",
   userNoPlaceholder: "e.g. U202608...",
-  userNoHint: "Copy it from the ticket or order detail. Only \"single user\" actually sends today.",
+  userNoHint: "Copy it from the ticket or order detail.",
   fieldTargetDesc: "Targeting note",
-  targetDescPlaceholder: "e.g. Jinxiu Garden / Haitang (after-sales goodwill)",
+  targetDescPlaceholder: "e.g. Haitang (after-sales goodwill)",
   fieldCount: "Number of coupons",
   countHint: "Exceeding the remaining budget is rejected outright — nothing is partially issued.",
 
@@ -607,6 +626,20 @@ const en: typeof zh = {
   btnSaveCoupon: "Save coupon template",
   toastCouponSaved: "Coupon template saved",
   issuedLockedNotice: "{n} already issued — total count cannot go below that.",
+
+  // Issue records
+  issuesNotice: "Coupons sent by the platform to one customer and coupons sent in bulk by merchants. Coupons customers claimed themselves or earned from campaigns are not included.",
+  issueFilterMerchant: "Filter by merchant", issueFilterMerchantPh: "Full merchant no.",
+  issueFilterCoupon: "Filter by coupon", issueFilterCouponPh: "Full coupon no.",
+  emptyIssuesFiltered: "No matching issue records. Enter the full number.",
+  colIssueMode: "Method", colIssuedPlanned: "Issued / planned", colSkipped: "Skipped", colMaxExposure: "Max discount",
+  issuePlatform: "Platform", issueOneUser: "Selected customer",
+  issueMode_SINGLE_USER: "Platform to one customer", issueMode_TARGETED: "Merchant bulk issue",
+  issueAudJoin: ", ",
+  issueAud_ALL: "All members", issueAud_LEVEL: "{value}", issueAud_TAG: "Tag {value}", issueAud_SEGMENT: "Segment {value}", issueAud_SOURCE: "Source: {value}",
+  issueLEVEL_NEW: "New", issueLEVEL_REGULAR: "Regular", issueLEVEL_LOYAL: "Loyal", issueLEVEL_SLEEPING: "Dormant",
+  issueSOURCE_ORDER: "Order", issueSOURCE_SHARE: "Share", issueSOURCE_SCAN: "Scan", issueSOURCE_MANUAL: "Manual entry", issueSOURCE_FAVORITE: "Favorite", issueSOURCE_SEARCH: "Search",
+  issueSkip_UNREACHABLE: "Unreachable", issueSkip_ALREADY_HAS: "At limit", issueSkip_SOLD_OUT: "Sold out",
 };
 
 export const MARKETING_COPY: PageCopy<typeof zh> = { zh, en };

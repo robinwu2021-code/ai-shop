@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.order.contract.CancellationImpact;
 
@@ -79,25 +78,6 @@ public interface OrderService {
     ai.neargo.shop.trade.dto.OrderPayMethodVO payMethods(String orderNo);
 
     PayResult pay(String orderNo, String payChannel);
-
-    /**
-     * Build an online instruction only from the original consumed checkout confirmation and order
-     * facts.
-     */
-    SettlePort.PaymentOpen paymentInstructionForCheckout(
-            String orderNo, String buyerNo, String requestedChannel);
-
-    /**
-     * Authorize a previously accepted, unsent online instruction from current ordinary-order facts.
-     * Requires no caller transaction; does not resolve a new route or change frozen money.
-     */
-    void requireCheckoutPaymentSendAllowed(String orderNo, String buyerNo);
-
-    /**
-     * Preserve an already received offline amount even after the original confirmed order has
-     * closed.
-     */
-    SettlePort.PaymentOpen offlineReceiptInstructionForCheckout(String orderNo, String buyerNo);
 
     /** 支付结果回查（端上轮询用）。 */
     OrderVO payResult(String orderNo);
@@ -189,6 +169,9 @@ public interface OrderService {
      */
     void closeUnpaid(String orderNo, String reason);
 
+    /** 同上，但是有人要取消，不是到点：取消事件的 {@code event} 是 {@code CANCEL}，流水记下操作人（没有店员的传 {@code SYSTEM}） */
+    void cancelUnpaid(String orderNo, String reason, String operatorNo);
+
     /** 订单列表：**子单粒度**（Q6）—— 用户心智里「订单」就是按店分的。 */
     /**
      * 买家订单列表。
@@ -209,6 +192,12 @@ public interface OrderService {
      * 执行者记平台（TDD-订单状态机 AC15）。{@code orderNo} 可传子单号。
      */
     void cancelByPlatform(String orderNo, String reason, String operatorNo);
+
+    /**
+     * 商家取消（未付款 / 待当面收款的单）：与买家取消同一条路，执行者记商家。
+     * 这笔付款是不是全属于这家店，由调用方先核过（{@code MerchantOrderService#cancel}）。
+     */
+    void cancelByMerchant(String payGroupNo, String reason, String operatorNo);
 
     /** 完整授权的整笔取消影响；读取不改变任何事实。 */
     CancellationImpact cancellationImpact(String orderNo);
@@ -306,7 +295,27 @@ public interface OrderService {
                                * 没出现的商家用全局 {@code addressId}；
                                * null / 空 = 全部用全局地址，与加这个字段之前逐字相同
                                */
-                              java.util.Map<String, String> addressChoices) {
+                              java.util.Map<String, String> addressChoices,
+                              /**
+                               * 预览给的金额摘要（TDD-试算与报价统一 §6.8）。带了就核对，价变了回 {@code PRICE_CHANGED}；
+                               * 不带不核。空值不写进序列化：不带它的请求，指纹与加字段之前相同，换包前后重试认得出是同一单
+                               */
+                              @com.fasterxml.jackson.annotation.JsonInclude(
+                                      com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                              String priceDigest) {
+
+        /** 不带金额摘要的签名：存量调用方 */
+        public CreateOrderCommand(List<Item> items, String fulfillment, String pickupNo,
+                                  String addressId, String couponNo, Long usePoints, String remark,
+                                  Long appointmentAt, String payMode, String payScene,
+                                  String appointmentSlotNo, String groupNo, boolean openGroup,
+                                  java.util.Map<String, String> activityChoices,
+                                  java.util.Map<String, String> storeChoices,
+                                  java.util.Map<String, String> addressChoices) {
+            this(items, fulfillment, pickupNo, addressId, couponNo, usePoints, remark,
+                    appointmentAt, payMode, payScene, appointmentSlotNo, groupNo, openGroup,
+                    activityChoices, storeChoices, addressChoices, null);
+        }
 
         /** 不带地址覆盖的签名：存量调用方 */
         public CreateOrderCommand(List<Item> items, String fulfillment, String pickupNo,
@@ -343,7 +352,7 @@ public interface OrderService {
         public CreateOrderCommand withChoices(java.util.Map<String, String> choices, String coupon) {
             return new CreateOrderCommand(items, fulfillment, pickupNo, addressId, coupon, usePoints, remark,
                     appointmentAt, payMode, payScene, appointmentSlotNo, groupNo, openGroup, choices, storeChoices,
-                    addressChoices);
+                    addressChoices, priceDigest);
         }
 
         /** 不参团的下单（代客下单、测试与存量调用方）。行为与加团字段之前逐字相同 */

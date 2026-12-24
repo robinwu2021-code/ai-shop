@@ -1,0 +1,897 @@
+{
+  "_说明": "目标形态的规则（2026-12-22 用户决定，零售任务清单 T7.1–T7.5）。scripts/gen-target-ddl.py 读本文件，在现行设计 DDL（../ddl/）上生成目标形态。改规则后重跑生成器。时间（T7.2）与金额（T7.3）是按列名的通用规则，这里只写例外和要改名的。",
+  "libs": {
+    "n_base": {
+      "file": "01-n_base.sql",
+      "title": "平台基础库",
+      "fields_doc": "01-平台基础库.md"
+    },
+    "n_common": {
+      "file": "02-n_common.sql",
+      "title": "基础能力库",
+      "fields_doc": "02-基础能力库.md"
+    },
+    "n_trade": {
+      "file": "05-n_trade.sql",
+      "title": "门店交易库",
+      "fields_doc": "05-门店交易库.md"
+    },
+    "n_member": {
+      "file": "07-n_member.sql",
+      "title": "会员营销库",
+      "fields_doc": "07-会员营销库.md"
+    },
+    "n_report": {
+      "file": "13-n_report.sql",
+      "title": "报表库",
+      "fields_doc": "13-报表库.md",
+      "fields_doc_public": true
+    }
+  },
+  "drop_tables": {
+    "n_report": {
+      "rpt_event": "事件是公共能力，业务库不建技术件：报表改从基础能力库的公共事件（sys_outbox 投递、sys_event_consumed 消费去重）取数；读到哪了仍记在 rpt_source_checkpoint"
+    }
+  },
+  "add_tables": {
+    "n_trade": [
+      {
+        "table": "ord_pos_hold",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V7__pos_hold.sql",
+        "after": "ord_offline_draft"
+      },
+      {
+        "table": "ord_cash_shift",
+        "after": "ord_business_day",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      },
+      {
+        "table": "ord_cash_entry",
+        "after": "ord_cash_shift",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      },
+      {
+        "table": "ord_cash_count",
+        "after": "ord_cash_entry",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      },
+      {
+        "table": "ord_day_close",
+        "after": "ord_cash_count",
+        "source": "backend/shop-core/src/main/resources/db/n_trade/V8__cash_shift.sql"
+      }
+    ]
+  },
+  "time": {
+    "_说明": "bigint 且列名以 _at、_until、_deadline（可带 _ms）结尾或就叫 at 的，都是毫秒数，改 datetime(3)。exclude 排除不是时刻的；include 补列名规则认不出的；rename 给去掉 _ms 后缀的新列名。",
+    "exclude": [],
+    "include": [],
+    "rename": {
+      "mch_pos_staff_pin.locked_until_ms": "locked_until",
+      "mch_manager_grant.approved_at_ms": "approved_at",
+      "mch_manager_grant.expires_at_ms": "expires_at",
+      "mch_manager_grant.consumed_at_ms": "consumed_at",
+      "rpt_funds_daily_refund.succeeded_at_ms": "succeeded_at",
+      "rpt_daily_expectation.ready_at_ms": "ready_at",
+      "rpt_daily_expectation.deadline_at_ms": "deadline_at",
+      "rpt_daily_expectation.first_qualified_at_ms": "first_qualified_at",
+      "rpt_source_checkpoint.updated_at_ms": "checkpoint_at"
+    }
+  },
+  "money": {
+    "_说明": "列名以 _minor 结尾的一律改 _amount（已经以 amount_minor 结尾的去掉 _minor）。rename 列出不带后缀的金额列（整数分）改成什么。",
+    "rename": {
+      "prd_sku.price": "price_amount",
+      "prd_sku.origin_price": "origin_price_amount",
+      "prd_sku.cost_price": "cost_price_amount",
+      "prd_store_sku.price": "price_amount",
+      "prd_store_sku.origin_price": "origin_price_amount",
+      "prd_catalog_item_sku.price": "price_amount",
+      "ord_store_order.discount_platform": "discount_platform_amount",
+      "ord_store_order.discount_merchant": "discount_merchant_amount",
+      "ord_item.price": "price_amount"
+    }
+  },
+  "own_no": {
+    "_说明": "表自己的业务编号：改非空；以它为键的唯一键里的租户、主体、门店列一并改非空（唯一键挡不住空值）。只列设计里已经有键（唯一键或名为 uk_ 的索引）的；没有键的在 keys 里补。",
+    "n_base": {
+      "mch_entity": [
+        "entity_no"
+      ],
+      "mch_store": [
+        "store_no"
+      ],
+      "mch_store_service_area": [
+        "area_no"
+      ],
+      "mch_personnel": [
+        "personnel_no"
+      ],
+      "mch_grant": [
+        "grant_no"
+      ],
+      "mch_store_end_grant": [
+        "grant_no"
+      ],
+      "usr_guest_session": [
+        "session_no"
+      ],
+      "mch_category_license": [
+        "license_no"
+      ],
+      "mch_store_code": [
+        "code_no"
+      ],
+      "mch_attendance": [
+        "attendance_no"
+      ],
+      "agr_agreement_consent": [
+        "consent_no"
+      ]
+    },
+    "n_common": {
+      "sys_open_app": [
+        "app_no"
+      ],
+      "sys_outbox": [
+        "event_no"
+      ],
+      "sys_document_number": [
+        "document_no"
+      ],
+      "sys_approval": [
+        "approval_no"
+      ]
+    },
+    "n_trade": {
+      "prd_category": [
+        "category_no"
+      ],
+      "prd_store_category": [
+        "category_no"
+      ],
+      "prd_goods": [
+        "goods_no"
+      ],
+      "prd_goods_revision": [
+        "goods_no",
+        "revision_no"
+      ],
+      "prd_sku": [
+        "sku_no"
+      ],
+      "prd_fulfillment_requirement": [
+        "requirement_no",
+        "revision_no"
+      ],
+      "prd_bundle_choice": [
+        "choice_no"
+      ],
+      "prd_spec_dim": [
+        "dim_no"
+      ],
+      "prd_spec_value": [
+        "value_no"
+      ],
+      "prd_store_catalog": [
+        "catalog_version_no"
+      ],
+      "prd_catalog_schedule": [
+        "schedule_no"
+      ],
+      "ord_cart": [
+        "cart_no"
+      ],
+      "ord_cart_item": [
+        "cart_item_no"
+      ],
+      "ord_pay_group": [
+        "pay_group_no"
+      ],
+      "ord_store_order": [
+        "store_order_no"
+      ],
+      "ord_item": [
+        "store_order_no",
+        "line_no"
+      ],
+      "ord_item_component": [
+        "component_no"
+      ],
+      "ord_offline_draft": [
+        "draft_no"
+      ],
+      "ord_visit": [
+        "check_no"
+      ],
+      "ord_visit_line": [
+        "membership_no"
+      ],
+      "ord_visit_attendee": [
+        "attendee_no"
+      ],
+      "ord_pricing_definition": [
+        "template_no"
+      ],
+      "ord_price_quote": [
+        "quote_no"
+      ],
+      "ord_price_quote_allocation": [
+        "allocation_no"
+      ],
+      "ord_payment": [
+        "record_no"
+      ],
+      "ord_split_share": [
+        "share_no"
+      ],
+      "ord_after_sale": [
+        "after_sale_no"
+      ],
+      "ord_fulfillment": [
+        "fulfillment_no"
+      ],
+      "ord_fulfillment_unit": [
+        "unit_no"
+      ],
+      "ord_execution": [
+        "execution_no"
+      ],
+      "chn_connection": [
+        "connection_no"
+      ],
+      "chn_resource_mapping": [
+        "mapping_no"
+      ],
+      "chn_catalog_scope": [
+        "scope_no"
+      ],
+      "chn_order": [
+        "channel_order_no"
+      ]
+    },
+    "n_report": {
+      "rpt_build_batch": [
+        "build_no"
+      ]
+    }
+  },
+  "not_null": {
+    "n_base": {
+      "mch_store_setting": [
+        "entity_no",
+        "domain",
+        "setting_key"
+      ],
+      "mch_hq_release_store": [
+        "release_no",
+        "store_no"
+      ],
+      "mch_role_point": [
+        "tenant_no",
+        "entity_no",
+        "role_code",
+        "perm_code"
+      ],
+      "agr_agreement_version": [
+        "tenant_no",
+        "agreement_code",
+        [
+          "market",
+          "''"
+        ],
+        [
+          "locale",
+          "''"
+        ],
+        "version_no"
+      ]
+    },
+    "n_common": {
+      "sys_outbox_attempt": [
+        "delivery_no",
+        "attempt_no"
+      ],
+      "sys_dict_item": [
+        "tenant_no",
+        "dict_type",
+        "item_code"
+      ]
+    },
+    "n_report": {
+      "rpt_publication_revision": [
+        "publication_id",
+        "revision_no"
+      ],
+      "rpt_source_checkpoint": [
+        "tenant_no",
+        "source_code",
+        [
+          "stream_key",
+          "''"
+        ]
+      ]
+    }
+  },
+  "uk_keep_plain": {},
+  "keys": {
+    "n_base": {
+      "mch_category_license": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_category_license_no",
+            "columns": [
+              "license_no"
+            ],
+            "why": "授权记录号；每次授予一行"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_mch_category_license_entity",
+            "columns": [
+              "entity_no",
+              "license_code",
+              "status"
+            ],
+            "why": "查主体当前有哪些授权、撤销时定位"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_mch_category_license_code",
+            "columns": [
+              "license_code",
+              "status"
+            ],
+            "why": "数某个授权码下有多少商家"
+          }
+        ]
+      },
+      "mch_store_setting": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_store_setting",
+            "columns": [
+              "entity_no",
+              "store_no",
+              "domain",
+              "setting_key"
+            ],
+            "why": "一个门店一个设置域的一个设置项一行；代码未用到这张表，按列含义定"
+          }
+        ]
+      },
+      "mch_store_code": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_store_code_no",
+            "columns": [
+              "code_no"
+            ],
+            "why": "按码号取"
+          },
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_store_code_token",
+            "columns": [
+              "token_hash"
+            ],
+            "why": "扫码时按令牌摘要取；取自被吸收的 fnb_table_token"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_mch_store_code_target",
+            "columns": [
+              "entity_no",
+              "target_type",
+              "target_no",
+              "status"
+            ],
+            "why": "吊销某张桌的旧码"
+          }
+        ]
+      },
+      "mch_hq_release_store": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_hq_release_store",
+            "columns": [
+              "release_no",
+              "store_no"
+            ],
+            "why": "一次下发对一家店一行；现行补充脚本已有"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_mch_hq_release_store_store",
+            "columns": [
+              "store_no",
+              "release_no"
+            ],
+            "why": "门店侧看收到的下发"
+          }
+        ]
+      },
+      "mch_attendance": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_attendance_no",
+            "columns": [
+              "attendance_no"
+            ],
+            "why": "打卡记录号；代码未用到这张表，按列含义定"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_mch_attendance_person",
+            "columns": [
+              "entity_no",
+              "personnel_no",
+              "work_date"
+            ],
+            "why": "按员工和工作日看打卡；代码未用到这张表，按列含义定"
+          }
+        ]
+      },
+      "mch_role_point": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_mch_role_point",
+            "columns": [
+              "tenant_no",
+              "entity_no",
+              "role_code",
+              "perm_code"
+            ],
+            "why": "一个角色一个权限码一行；现行补充脚本已有"
+          }
+        ]
+      },
+      "agr_agreement_version": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_agr_agreement_version",
+            "columns": [
+              "tenant_no",
+              "agreement_code",
+              "market",
+              "locale",
+              "version_no"
+            ],
+            "why": "同一协议同一市场语言内版本号不重；代码未用到这张表，按列注释定"
+          }
+        ]
+      },
+      "agr_agreement_consent": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_agr_agreement_consent_no",
+            "columns": [
+              "tenant_no",
+              "consent_no"
+            ],
+            "why": "同意记录号；代码未用到这张表，按列含义定"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_agr_agreement_consent_subject",
+            "columns": [
+              "tenant_no",
+              "subject_kind",
+              "subject_no",
+              "agreement_code"
+            ],
+            "why": "查某人对某份协议最近的同意或撤回；代码未用到这张表，按列含义定"
+          }
+        ]
+      }
+    },
+    "n_common": {
+      "sys_outbox_stream": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_sys_outbox_stream_key",
+            "columns": [
+              "stream_key"
+            ],
+            "why": "取号先插入、靠重复键判断已存在，启动自检也要求它；现行表里它是主键"
+          }
+        ]
+      },
+      "sys_outbox_attempt": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_sys_outbox_attempt",
+            "columns": [
+              "delivery_no",
+              "attempt_no"
+            ],
+            "why": "一次投递的第几次发送只有一行；取自被吸收的 pay_biz_notify_attempt"
+          }
+        ]
+      },
+      "sys_dict_item": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_sys_dict_item",
+            "columns": [
+              "tenant_no",
+              "dict_type",
+              "item_code"
+            ],
+            "why": "同一字典类型内编码不重；代码现在靠先数后插来防"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_sys_dict_item_parent",
+            "columns": [
+              "dict_type",
+              "parent_code"
+            ],
+            "why": "按上级取下级（行政区划、子行业）"
+          }
+        ]
+      },
+      "sys_approval": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_sys_approval_no",
+            "columns": [
+              "approval_no"
+            ],
+            "why": "审批单号；业务表存的就是它"
+          }
+        ]
+      }
+    },
+    "n_report": {
+      "rpt_publication_revision": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_rpt_publication_revision",
+            "columns": [
+              "publication_id",
+              "revision_no"
+            ],
+            "why": "发布头 + 版本号唯一；代码未用到这张表，按字段文档定"
+          }
+        ]
+      },
+      "rpt_funds_daily_refund": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_rpt_funds_daily_refund",
+            "columns": [
+              "revision_id",
+              "refund_no"
+            ],
+            "why": "发布版本 + 退款单号唯一；代码未用到这张表，按字段文档定"
+          }
+        ]
+      },
+      "rpt_source_checkpoint": {
+        "add": [
+          {
+            "kind": "UNIQUE KEY",
+            "name": "uk_rpt_source_checkpoint",
+            "columns": [
+              "tenant_no",
+              "source_code",
+              "stream_key"
+            ],
+            "why": "租户 + 来源 + 流标识一行；没有流标识的（作业水位）填空串，否则唯一键管不住"
+          }
+        ]
+      }
+    }
+  },
+  "comments": {
+    "n_trade": {
+      "ord_after_sale.external_state": "外部渠道侧售后状态：原样存渠道给的值，各渠道不同，本系统不枚举、不拿它做判断",
+      "chn_order.platform_status": "平台侧订单状态：原样存平台给的值（如已支付、已取消、配送中），各平台不同，本系统不枚举、不拿它做判断",
+      "ord_store_order.ready_at": [
+        "已备好时间（线上订单）；履约进度里的「已备好」由它推出",
+        "T7.1",
+        "注释随重复状态列去掉而改"
+      ],
+      "ord_store_order.paid_at": [
+        "付款成功时间（毫秒时间戳）；堂食点菜单在所属结账单付清时写入，「这张点菜单付没付」由它推出",
+        "T7.1",
+        "注释随重复状态列去掉而改"
+      ],
+      "ord_store_order_points.points_deduct": [
+        "本单抵扣的积分数（平台内部，不下发商家端）；积分账在支付库",
+        "T7.1",
+        "注释对齐归属边界（积分归支付库）"
+      ],
+      "ord_payment.cash_shift_no": [
+        "收银班次编号（ord_cash_shift.shift_no）；交班时由班次服务写入",
+        "T2.4",
+        "注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）"
+      ],
+      "ord_business_day.policy_no": [
+        "切日规则编号（门店几点切日）；零售按自然日时写 NATURAL",
+        "T2.4",
+        "注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）"
+      ]
+    },
+    "n_report": {
+      "rpt_build_batch.status": "状态：QUEUED 排队、RUNNING 运行中、VALIDATING 结果已暂存待校验、PUBLISHED 已发布、FAILED 失败待重试、CANCELLED 已取消（枚举 ReportContracts.BuildStatus）",
+      "rpt_daily_expectation.state": "状态：WAITING 等待、READY 已就绪、PUBLISHED 已发布、OVERDUE 逾期（代码还没有这张表，取值是设计拟的，落地时以枚举为准）"
+    },
+    "n_common": {
+      "sys_outbox.status": "发出状态，各投递的汇总：PENDING 待发 / SENT 已发 / WARNING 已发但有告警 / FAILED 有失败 / SKIPPED 人工跳过",
+      "sys_outbox_delivery.status": "投递状态：PENDING 待投 / PROCESSING 投递中 / SENT 已送达 / WARNING 送达但有告警 / FAILED 失败待重试 / SKIPPED 人工跳过",
+      "sys_outbox_operation.before_status": "操作前的状态：重放、跳过时是投递状态 FAILED；旧事件迁入（ADOPT）时是 LEGACY",
+      "sys_outbox_operation.after_status": "操作后的状态：重放 PENDING、跳过 SKIPPED；旧事件迁入（ADOPT）时是事件当时的发出状态（PENDING / SENT / WARNING / FAILED / SKIPPED）"
+    },
+    "n_base": {
+      "mch_session": [
+        "由支付库的收银班次 `pay_cash_shift` 承担",
+        "由门店交易库的收银班次 `ord_cash_shift` 承担",
+        "T2.4",
+        "表注释随班次钱箱上服务端而改（TDD-班次钱箱日结上服务端 §2.8）"
+      ]
+    }
+  },
+  "split": {
+    "n_trade": {
+      "ord_store_order": {
+        "ref": "store_order_no",
+        "ref_comment": "所属门店订单号（ord_store_order.store_order_no），一张订单至多一行",
+        "ext": [
+          {
+            "table": "ord_store_order_pickup",
+            "comment": "门店订单的团购与自提信息：参了哪个团、哪一期、到哪个自提点取、谁承接；只有拼团、集单、到店自提、邻里自提的单有这一行",
+            "columns": [
+              "group_no",
+              "period_no",
+              "arrive_date",
+              "pickup_no",
+              "pickup_name",
+              "pickup_owner_ref",
+              "pickup_owner_store_no",
+              "require_buyer_confirm"
+            ],
+            "keys": [
+              {
+                "kind": "KEY",
+                "name": "idx_oso_pickup_point",
+                "columns": [
+                  "pickup_no",
+                  "store_order_no"
+                ]
+              },
+              {
+                "kind": "KEY",
+                "name": "idx_oso_pickup_group",
+                "columns": [
+                  "group_no"
+                ]
+              },
+              {
+                "kind": "KEY",
+                "name": "idx_oso_pickup_period",
+                "columns": [
+                  "period_no"
+                ]
+              }
+            ]
+          },
+          {
+            "table": "ord_store_order_delivery",
+            "comment": "门店订单的收货与快递信息：收货人快照、所选地址、快递单号；只有要送货的单（快递、商家自送、外卖与渠道配送、上门预约）有这一行",
+            "columns": [
+              "address_id",
+              "receiver_name",
+              "receiver_phone",
+              "receiver_address",
+              "receiver_salutation",
+              "express_no",
+              "express_company"
+            ],
+            "keys": [
+              {
+                "kind": "KEY",
+                "name": "idx_oso_delivery_express",
+                "columns": [
+                  "express_no"
+                ]
+              }
+            ]
+          },
+          {
+            "table": "ord_store_order_points",
+            "comment": "门店订单的积分信息：抵扣了多少积分、折多少钱、积分手续费；只有用了积分的线上单有这一行（积分账本在支付库，这里只是订单侧的快照）",
+            "columns": [
+              "points_integrated",
+              "points_deduct",
+              "points_deduct_minor",
+              "points_granted",
+              "points_fee_minor"
+            ]
+          },
+          {
+            "table": "ord_store_order_fee",
+            "comment": "门店订单的分润与手续费快照：商家实收、支付通道手续费、平台佣金、履约服务费；只有走平台分账的线上单有这一行",
+            "columns": [
+              "merchant_recv_minor",
+              "channel_fee_minor",
+              "commission_minor",
+              "service_fee_minor"
+            ]
+          },
+          {
+            "table": "ord_store_order_appointment",
+            "comment": "门店订单的预约信息：约的时间、占的时段名额、名额何时归还；只有上门预约的单有这一行",
+            "columns": [
+              "appointment_at",
+              "appointment_slot_no",
+              "appointment_released_at"
+            ]
+          }
+        ],
+        "drop_columns": {
+          "pay_state": "可由 order_channel、status、refund_progress、order_kind、paid_at 推出（规则见 ddl-target/README.md §3）；堂食点菜单「所属结账单是否付清」这一位改由 paid_at 承载",
+          "progress": "可由 order_channel、status、fulfillment、completed_at、ready_at 推出（规则见 ddl-target/README.md §3），没有任何取值带额外信息"
+        },
+        "drop_keys": [
+          "idx_pickup_code",
+          "uk_ord_sub_order_pickup_no_verify_code",
+          "idx_sub_order_group",
+          "idx_sub_order_period",
+          "idx_sub_pickup_status",
+          "idx_store_channel_paystate",
+          "idx_store_progress"
+        ],
+        "drop_keys_note": {
+          "idx_pickup_code": "pickup_no 移到 ord_store_order_pickup；代码按 verify_code 单列查，没有按自提点 + 码的组合查询",
+          "uk_ord_sub_order_pickup_no_verify_code": "pickup_no 移走；uk_verify_code（单列唯一）已经更强",
+          "idx_sub_order_group": "改在 ord_store_order_pickup.idx_oso_pickup_group",
+          "idx_sub_order_period": "改在 ord_store_order_pickup.idx_oso_pickup_period",
+          "idx_sub_pickup_status": "改在 ord_store_order_pickup.idx_oso_pickup_point，状态回主表按订单号过滤",
+          "idx_store_channel_paystate": "pay_state 去掉，由 idx_store_channel_status 接替",
+          "idx_store_progress": "progress 去掉，由 idx_store_status_fulfillment 接替"
+        },
+        "add_keys": [
+          {
+            "kind": "KEY",
+            "name": "idx_store_channel_status",
+            "columns": [
+              "tenant_no",
+              "store_no",
+              "order_channel",
+              "status",
+              "refund_progress",
+              "checkout_at",
+              "id"
+            ],
+            "why": "接替 idx_store_channel_paystate：门店订单按付款状态筛与计数，改成按订单状态 + 退款进度"
+          },
+          {
+            "kind": "KEY",
+            "name": "idx_store_status_fulfillment",
+            "columns": [
+              "tenant_no",
+              "store_no",
+              "status",
+              "fulfillment",
+              "created_at",
+              "id"
+            ],
+            "why": "接替 idx_store_progress：线上订单按履约进度筛与计数，改成按订单状态 + 履约方式"
+          }
+        ]
+      }
+    }
+  },
+  "id_refs": {
+    "n_trade": [
+      {
+        "table": "ord_store_order_delivery",
+        "column": "address_id",
+        "replace_with": [
+          {
+            "name": "address_no",
+            "definition": "varchar(32) DEFAULT NULL COMMENT '下单所选收货地址编号（地址表的业务编号，AD 开头；收货信息另有快照字段）'"
+          }
+        ],
+        "why": "存的本来就是地址业务编号，只是列名叫 _id；改名对齐「业务编号用 _no」"
+      },
+      {
+        "table": "ord_after_sale_item",
+        "column": "item_id",
+        "replace_with": [
+          {
+            "name": "line_no",
+            "definition": "varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '退的订单行号（ord_item.line_no，与 store_order_no 一起定位订单行）；费用调整行为空'"
+          }
+        ],
+        "why": "原来存 ord_item.id；前提是所有建单路径都填 ord_item.line_no（现在只有两条路径填）"
+      },
+      {
+        "table": "ord_fulfillment_unit",
+        "column": "order_item_id",
+        "replace_with": [],
+        "why": "原来存 ord_item.id；同一行已有 source_line_no（ord_item.line_no），这一列是重复引用，去掉"
+      }
+    ],
+    "n_base": [
+      {
+        "table": "usr_account",
+        "column": "active_address_id",
+        "replace_with": [
+          {
+            "name": "active_address_no",
+            "definition": "varchar(32) DEFAULT NULL COMMENT '当前生效的位置（收货地址编号，地址表的业务编号），与默认地址是两回事'"
+          }
+        ],
+        "why": "存的本来就是地址业务编号，只是列名叫 _id；改名对齐「业务编号用 _no」"
+      }
+    ],
+    "n_common": [
+      {
+        "table": "sys_open_app_grant",
+        "column": "pay_app_id",
+        "replace_with": [
+          {
+            "name": "app_no",
+            "definition": "varchar(32) NOT NULL COMMENT '被授权应用的 AppId（sys_open_app.app_no）'"
+          }
+        ],
+        "why": "原来存 sys_open_app.id"
+      },
+      {
+        "table": "sys_open_app",
+        "column": "sec_key_id",
+        "replace_with": [
+          {
+            "name": "sec_key_alias",
+            "definition": "varchar(64) DEFAULT NULL COMMENT '签名密钥或 AppSecret 在密钥库的密钥别名（sec_key.key_alias）；本表不存任何密钥'"
+          }
+        ],
+        "why": "原来存密钥库 sec_key.id；密钥库给业务表引用的是别名"
+      }
+    ]
+  },
+  "doc_alias": {
+    "n_base": {
+      "sys_agreement_version": "agr_agreement_version",
+      "sys_agreement_consent": "agr_agreement_consent",
+      "guest_session": "usr_guest_session",
+      "sys_ops_staff": "ops_staff"
+    },
+    "n_common": {
+      "core_document_number": "sys_document_number",
+      "pay_operation_audit": "sys_audit_log"
+    },
+    "n_trade": {
+      "trd_cart": "ord_cart",
+      "trd_cart_item": "ord_cart_item",
+      "ord_order": "ord_pay_group",
+      "ord_sub_order": "ord_store_order",
+      "cim_connection": "chn_connection",
+      "cim_resource_mapping": "chn_resource_mapping",
+      "cim_catalog_scope": "chn_catalog_scope",
+      "cim_account": "chn_account",
+      "cim_order": "chn_order",
+      "ful_batch": "cmt_arrival_batch",
+      "mkt_request": "rfq_request",
+      "mkt_request_interest": "rfq_request_interest",
+      "mkt_quote": "rfq_quote"
+    }
+  }
+}

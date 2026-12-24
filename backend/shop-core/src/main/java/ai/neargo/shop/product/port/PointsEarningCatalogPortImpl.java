@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.product.policy.CategoryStates;
 import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.entity.PrdCategory;
@@ -22,7 +23,7 @@ public class PointsEarningCatalogPortImpl implements PointsEarningCatalogPort {
             var all = categories.selectList(Wrappers.<PrdCategory>lambdaQuery().orderByAsc(PrdCategory::getSort));
             Map<String, PrdCategory> byNo = new HashMap<>();
             all.forEach(c -> byNo.put(c.getCategoryNo(), c));
-            return all.stream().filter(c -> "ACTIVE".equals(c.getStatus())).map(c -> {
+            return all.stream().filter(c -> CategoryStates.ACTIVE.equals(c.getStatus())).map(c -> {
                 var names = new ArrayList<String>();
                 var seen = new HashSet<String>();
                 for (var n = c; n != null; n = byNo.get(n.getParentNo())) {

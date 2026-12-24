@@ -166,7 +166,25 @@ export interface OpsPromoCoupon {
   status: string;
   /** 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 */
   flags: string[];
+  /** 只对这家门店生效；空 = 全主体 */
+  storeNo?: string | null;
+  /** 开始时间（毫秒）；长期活动为空 */
+  startAt?: number | null;
+  /** 结束时间（毫秒）；长期活动为空 */
+  endAt?: number | null;
+  /** 圈定的商品条数 */
+  goodsCount?: number;
+  /** 圈定的类目条数。与 `goodsCount` 都为 0 = 不限商品 */
+  categoryCount?: number;
 }
+
+/**
+ * 运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4），
+ * 换算在 `lib/ops-activity-type.ts`。
+ */
+export type OpsActivityType =
+  | "FULL_CUT" | "QTY_CUT" | "DIRECT_CUT" | "FLASH" | "BUY_GIFT"
+  | "COUPON" | "GROUP" | "CUTOFF" | "COMBO" | "FISSION";
 
 /** 平台活动的报名门槛（原型 s29「报名门槛」「类目」「城市」） */
 export interface PlatformEnrollRule {
@@ -291,10 +309,52 @@ export interface OpsEnrollment {
   createdAt: number;
 }
 
+/** 运营看到的一次发券：平台发给单个人的、商家按人群批量发的都在 */
+export interface OpsCouponIssue {
+  /** 发放批次号（内部键，不展示） */
+  issueNo: string;
+  /** 展示用单号；历史记录可能没有 */
+  documentNo: string | null;
+  /** 券模板号 */
+  couponNo: string;
+  /** 发放时那一版的券名 */
+  title: string;
+  /** 券所属商家 */
+  entityNo: string;
+  /** 商家名；查不到时为空 */
+  entityName: string | null;
+  /** `SINGLE_USER` 平台发给一个人 / `TARGETED` 商家按人群批量发 */
+  issueMode: string;
+  /** 发给一个人时填的说明；批量发放为空 */
+  targetDesc: string | null;
+  /** 批量发放选的是一个人群时的人群号 */
+  segmentNo: string | null;
+  /** 批量发放选的受众项，满足任一即可；发给一个人时为空数组 */
+  audiences: { type: string; value: string | null }[];
+  /** 计划人数 */
+  planned: number;
+  /** 发出张数 */
+  issued: number;
+  /** 跳过人数 */
+  skipped: number;
+  /** 跳过原因分项：`UNREACHABLE` / `ALREADY_HAS` / `SOLD_OUT` */
+  skipReasons: { reason: string; count: number }[];
+  /** 这一批最多会花掉多少（最小货币单位） */
+  maxExposureAmount: number;
+  /** 币种 */
+  currency: string | null;
+  /** 操作人 */
+  operatorNo: string;
+  /** 发放时间（毫秒） */
+  issuedAt: number;
+}
+
 /** 运营看到的一场活动（新模型）。`audienceCount === 0` 表示对所有人生效 */
 export interface OpsPromoActivity {
   /** 活动号 */
   activityNo: string;
+  /** 给人看的单号；历史数据可能没有 */
+  documentNo?: string | null;
   /** 所属商家 */
   entityNo: string;
   /** 商家名 */
@@ -328,6 +388,16 @@ export interface OpsPromoActivity {
   endedReason: string | null;
   /** 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 */
   flags: string[];
+  /** 只在这家门店生效；空 = 这个商家的全部门店 */
+  storeNo?: string | null;
+  /** 开始时间（毫秒）。长期、周期活动没有 */
+  startAt?: number | null;
+  /** 结束时间（毫秒）。长期、周期活动没有 */
+  endAt?: number | null;
+  /** 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 */
+  goodsCount?: number;
+  /** 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 */
+  categoryCount?: number;
 }
 
 export type { EarningContext, EarningRule, EarningRulePage, EarningChange, EarningCalculation, OrderEarningInspection, EarningCategory } from "../points-earning";

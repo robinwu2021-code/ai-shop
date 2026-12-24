@@ -1,5 +1,10 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
+import ai.neargo.shop.food.policy.MenuDrafts;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
+import ai.neargo.shop.spi.product.industry.ModifierPort;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.food.dto.PublicationMarketContext;
 import ai.neargo.shop.food.policy.PublicationMarketPolicy;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
@@ -24,6 +29,9 @@ import ai.neargo.shop.food.policy.MenuPublicationDocuments;
 import ai.neargo.shop.food.policy.StationPublicationDocuments;
 import ai.neargo.shop.food.spi.MenuChannelAuthorityPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsFact;
+import java.util.function.Predicate;
+import java.util.Optional;
+import java.util.HashMap;
 import java.util.function.Supplier;
 import java.util.TreeMap;
 import ai.neargo.shop.food.dto.BundleConfigVO;
@@ -42,22 +50,15 @@ import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.PublishConfigResultVO;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.SelectionRules;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbModifier;
-import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.policy.BundlePublicationSource;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.ProductDraftViews;
 import ai.neargo.shop.food.policy.OptionPublicationPolicy;
 import ai.neargo.shop.food.policy.OptionSelectionPolicy;
 import ai.neargo.shop.food.policy.PublicationDocuments;
@@ -99,12 +100,10 @@ import tools.jackson.databind.ObjectMapper;
 public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final CatalogCurrencyService currencies;
     private final ConfigRevisionMapper revisions;
-    private final ModifierMapper modifiers;
-    private final ModifierComponentMapper components;
-    private final OptionGroupMapper groups;
-    private final OptionGroupItemMapper items;
-    private final ActionLogMapper actions;
-    private final RequestIdempotencyPort idem;
+    private final ModifierPort modifiers;
+    private final OptionSpecPort options;
+    private final ConfigReceipts actions;
+    private RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort goods;
@@ -113,6 +112,13 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final TransactionTemplate read;
     private final TransactionTemplate write;
     private final TransactionTemplate bundleWrite;
+    /** 选配、菜单、套餐、加料的草稿在商品库，发布这几类用商品事务。 */
+    private TransactionTemplate productRead;
+    private TransactionTemplate productWrite;
+    private TransactionTemplate productSerializable;
+    /** 配方、工位的草稿与发布修订同在行业库，发布是一个行业事务。 */
+    private TransactionTemplate industryRead;
+    private TransactionTemplate industrySerializable;
     private final BundlePublicationSource bundles;
     private final RecipePublicationSource recipes;
     private final MaterialCatalogQueryPort materials;
@@ -121,76 +127,71 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final Supplier<MenuChannelAuthorityPort> channelAuthority;
     private final MenuChannelBindingMapper channelBindings;
     /** 门店上架的菜单（交易库）；排他菜单冲突检查先取菜单号再查行业库的发布修订。 */
-    private ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper menuStores;
+    private StoreMenuPort storeMenus;
+    private MenuDrafts menuDrafts;
 
-    public ConfigRevisionServiceImpl withMenuStores(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper menuStores) {
-        this.menuStores = menuStores;
+    public ConfigRevisionServiceImpl withStoreMenus(StoreMenuPort storeMenus) {
+        this.storeMenus = storeMenus;
+        this.menuDrafts = new MenuDrafts(storeMenus, json);
         return this;
     }
 
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs) {
-        this(revisions, modifiers, components, groups, items, actions, idem, publisher, json,
+        this(revisions, modifiers, options, actions, idem, publisher, json,
                 manager, goods, specs, Clock.systemUTC());
     }
 
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock) {
-        this(revisions, modifiers, components, groups, items, actions, idem, publisher, json,
+        this(revisions, modifiers, options, actions, idem, publisher, json,
                 manager, goods, specs, clock, null);
     }
 
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles) {
-        this(revisions, modifiers, components, groups, items, actions, idem, publisher, json, manager,
+        this(revisions, modifiers, options, actions, idem, publisher, json, manager,
                 goods, specs, clock, bundles, null, null);
     }
 
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials) {
-        this(revisions, modifiers, components, groups, items, actions, idem, publisher, json, manager,
+        this(revisions, modifiers, options, actions, idem, publisher, json, manager,
                 goods, specs, clock, bundles, recipes, materials, null, null, () -> null);
     }
 
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials, MenuPublicationSource menus, StationPublicationSource stations,
             Supplier<MenuChannelAuthorityPort> channelAuthority) {
-        this(revisions, modifiers, components, groups, items, actions, idem, publisher, json, manager,
+        this(revisions, modifiers, options, actions, idem, publisher, json, manager,
                 goods, specs, clock, bundles, recipes, materials, menus, stations, channelAuthority, null);
     }
 
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials, MenuPublicationSource menus, StationPublicationSource stations,
             Supplier<MenuChannelAuthorityPort> channelAuthority, MenuChannelBindingMapper channelBindings) {
-        this(revisions, modifiers, components, groups, items, actions, idem, publisher, json, manager,
+        this(revisions, modifiers, options, actions, idem, publisher, json, manager,
                 goods, specs, clock, bundles, recipes, materials, menus, stations, channelAuthority,
                 channelBindings, (entity, store) -> CatalogCurrencySession.legacy(goods, entity, store));
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+    public ConfigRevisionServiceImpl(ConfigRevisionMapper revisions, ModifierPort modifiers, OptionSpecPort options,
+            ConfigReceipts actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort goods, SpecValueCatalogQueryPort specs,
             Clock clock, BundlePublicationSource bundles, RecipePublicationSource recipes,
             MaterialCatalogQueryPort materials, MenuPublicationSource menus, StationPublicationSource stations,
@@ -200,8 +201,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         this.channelBindings = channelBindings;
         this.menus = menus; this.stations = stations; this.channelAuthority = channelAuthority;
         this.recipes = recipes; this.materials = materials;
-        this.revisions = revisions; this.modifiers = modifiers; this.components = components;
-        this.groups = groups; this.items = items; this.actions = actions; this.idem = idem;
+        this.revisions = revisions; this.modifiers = modifiers;
+        this.options = options; this.actions = actions; this.idem = idem;
         this.publisher = publisher; this.json = json; this.goods = goods; this.specs = specs; this.clock = clock;
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
@@ -211,6 +212,68 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         this.bundles = bundles;
         bundleWrite = new TransactionTemplate(manager);
         bundleWrite.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        productRead = read;
+        productWrite = write;
+        productSerializable = bundleWrite;
+        industryRead = read;
+        industrySerializable = bundleWrite;
+    }
+
+    public ConfigRevisionServiceImpl withIndustryTransactions(PlatformTransactionManager manager) {
+        industryRead = new TransactionTemplate(manager);
+        industryRead.setReadOnly(true);
+        industryRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        industrySerializable = new TransactionTemplate(manager);
+        industrySerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        idem = ReleasingIdempotency.wrap(idem);
+        return this;
+    }
+
+    /** 回执在平台库、与商品库不同事务：业务失败时要释放自己的占位。 */
+    public ConfigRevisionServiceImpl withProductTransactions(PlatformTransactionManager manager) {
+        productRead = new TransactionTemplate(manager);
+        productRead.setReadOnly(true);
+        productRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        productWrite = new TransactionTemplate(manager);
+        productWrite.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        productSerializable = new TransactionTemplate(manager);
+        productSerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        idem = ReleasingIdempotency.wrap(idem);
+        return this;
+    }
+
+    private TransactionTemplate reading(String kind) {
+        return switch (kind) {
+            case "RECIPE", "STATION" -> industryRead;
+            default -> productRead;
+        };
+    }
+
+    private TransactionTemplate serializable(String kind) {
+        return switch (kind) {
+            case "RECIPE", "STATION" -> industrySerializable;
+            // 草稿头与商家自定义规格同表，串行化会锁住空档、挡住商家新建规格；草稿头已逐行加锁，读已提交就够
+            case "BUNDLE", "MODIFIER" -> productWrite;
+            default -> productSerializable;
+        };
+    }
+
+    private TransactionTemplate publishing(String kind) {
+        return switch (kind) {
+            case "OPTION_GROUP" -> productWrite;
+            default -> serializable(kind);
+        };
+    }
+
+    /** 配方在行业库、引用的选项在商品库：发布期间另开一笔商品事务，才锁得住选项。 */
+    private <T> T withOptionsLocked(String kind, Supplier<T> work) {
+        return "RECIPE".equals(kind) ? productWrite.execute(tx -> work.get()) : work.get();
+    }
+
+    /** 上一修订跳过已取消的。 */
+    private static String previous(List<FnbConfigRevision> history) {
+        return history.stream().filter(r -> !"CANCELLED".equals(r.getStatus()))
+                .map(FnbConfigRevision::getRevisionNo).findFirst().orElse(null);
     }
 
     @Override
@@ -270,7 +333,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         }
         // Capture and all original remote reads finish before starting the local write transaction.
-        var preliminary = read.execute(tx -> capture(entity, store, kind, number, effective, false));
+        var preliminary = reading(kind).execute(tx -> capture(entity, store, kind, number, effective, false));
         var fullGoods = new ArrayList<GoodsFact>();
         if (preliminary.menu() != null) {
             for (String goodsNo : menus.goodsNos(preliminary.menu())) {
@@ -284,7 +347,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             }
         }
         var candidate = preliminary.menu() == null ? preliminary
-                : read.execute(tx -> capture(entity, store, kind, number, effective, false, fullGoods));
+                : reading(kind).execute(tx -> capture(entity, store, kind, number, effective, false, fullGoods));
         read.execute(tx -> { validateCurrencyDependencies(entity, currency, candidate); return null; });
         var requestedSkus = new TreeSet<>(candidate.skuNos());
         if (candidate.menu() != null) for (var item : MenuPublicationDocuments.items(candidate.menu())) {
@@ -314,9 +377,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         currency.refresh();
         final PublicationMarketContext marketContext = currency.frozen();
         try {
-            var transaction = Set.of("BUNDLE", "RECIPE", "MENU", "STATION").contains(kind) ? bundleWrite : write;
-            return transaction.execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
-                    PublishConfigResultVO.class, () -> {
+            return publishing(kind).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
+                    PublishConfigResultVO.class, () -> withOptionsLocked(kind, () -> {
                 currency.guardTransaction();
                 if (requested.isBefore(now.minusMinutes(5))) throw bad();
                 var locked = capture(entity, store, kind, number, effective, true, fullGoods);
@@ -351,7 +413,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                         RecipePublicationDocuments.validate(json, number, document), entity, store);
                 PublicationDocuments.validate(json, kind, number, document);
                 if (menu) checkMenuConflict(entity, store, number, document, effective);
-                var history = revisions.findObject(entity, kind, number);
+                var history = actions.cancelInterrupted(revisions,
+                        revisions.findObject(entity, kind, number), req.version());
                 long sequence = history.isEmpty() ? 1 : Math.addExact(history.getFirst().getRevision(), 1);
                 var row = new FnbConfigRevision();
                 row.setEntityNo(entity); row.setCreatedBy(actor); row.setRevisionNo(BizKey.next("FREV"));
@@ -360,23 +423,23 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 row.setDefinitionSnapshot(document); row.setContentHash(hash(document));
                 row.setEffectiveAt(effective.toLocalDateTime()); row.setScopeStoreNos(json.writeValueAsString(List.of(store)));
                 row.setStatus(effective.isAfter(now) ? "SCHEDULED" : "EFFECTIVE");
-                row.setPreviousRevisionNo(history.isEmpty() ? null : history.getFirst().getRevisionNo());
-                if (revisions.append(row) != 1) throw new IllegalStateException("Missing publication append");
+                row.setPreviousRevisionNo(previous(history));
                 if (menu) menus.advance(entity, store, number, req.version(), row);
                 else if (station) stations.advance(entity, store, number, req.version(), row);
                 else if (recipe) recipes.advance(entity, store, number, req.version(), row);
                 else advance(entity, kind, number, req.version(), row);
                 var result = new PublishConfigResultVO(view(row, now));
-                var audit = new FnbActionLog();
-                audit.setEntityNo(entity); audit.setStoreNo(store); audit.setActionNo(BizKey.next("FACT"));
+                var audit = new FnbOperationReceipt();
+                audit.setEntityNo(entity); audit.setStoreNo(store); audit.setOperationNo(BizKey.next("FACT"));
                 audit.setObjectType(kind); audit.setObjectNo(number); audit.setAction("PUBLISH_" + kind);
                 audit.setOperatorNo(actor); audit.setRequestNo(FoodCommandFingerprint.hash(endpoint, key));
-                audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(candidate)));
-                audit.setAfterRef(row.getContentHash()); actions.insert(audit);
-                publisher.publish(new ConfigPublished(entity, store, audit.getActionNo(), result.publication()),
+                audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(candidate)));
+                audit.setResultHash(row.getContentHash());
+                actions.publish(revisions, row, audit, req.version());
+                publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + kind + ":" + number, 1));
                 return result;
-            }));
+            })));
         } catch (ConcurrencyFailureException | DuplicateKeyException | ArithmeticException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -411,7 +474,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         if (requested.getYear() < 1000 || requested.getYear() > 9999
                 || requested.isBefore(now.minusMinutes(5))) throw bad();
         var effective = requested.isAfter(now) ? requested : now;
-        read.execute(tx -> currentVersion(entity, store, source.getConfigKind(), source.getConfigNo(), false));
+        reading(source.getConfigKind()).execute(tx -> currentVersion(entity, store, source.getConfigKind(), source.getConfigNo(), false));
         var currency = currencies.open(entity, store);
         currency.requireFrozen(source.getContentSchema() == 6
                 ? PublicationDocuments.marketContext(json, source.getConfigKind(), source.getDefinitionSnapshot())
@@ -419,7 +482,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         revalidateHistorical(entity, store, source, new HashSet<>(), currency);
         currency.refresh();
         try {
-            return bundleWrite.execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
+            return serializable(source.getConfigKind()).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
                     PublishConfigResultVO.class, () -> {
                 currency.guardTransaction();
                 var original = revisions.findRevision(entity, sourceNo);
@@ -433,7 +496,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                             MenuPublicationSnapshot.class).menu(), true);
                     checkMenuConflict(entity, store, source.getConfigNo(), source.getDefinitionSnapshot(), effective);
                 }
-                var history = revisions.findObject(entity, source.getConfigKind(), source.getConfigNo());
+                var history = actions.cancelInterrupted(revisions, revisions.findObject(entity,
+                        source.getConfigKind(), source.getConfigNo()), req.version());
                 var row = new FnbConfigRevision(); row.setEntityNo(entity); row.setCreatedBy(actor);
                 row.setRevisionNo(BizKey.next("FREV")); row.setConfigKind(source.getConfigKind());
                 row.setConfigNo(source.getConfigNo());
@@ -443,17 +507,17 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 row.setContentHash(source.getContentHash()); row.setEffectiveAt(effective.toLocalDateTime());
                 row.setScopeStoreNos(json.writeValueAsString(List.of(store)));
                 row.setStatus(effective.isAfter(now) ? "SCHEDULED" : "EFFECTIVE");
-                row.setPreviousRevisionNo(history.getFirst().getRevisionNo());
-                if (revisions.append(row) != 1) throw new IllegalStateException("Missing republication append");
+                row.setPreviousRevisionNo(previous(history));
                 advanceHead(entity, store, row.getConfigKind(), row.getConfigNo(), req.version(), row);
                 var result = new PublishConfigResultVO(view(row, now));
-                var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-                audit.setActionNo(BizKey.next("FACT")); audit.setObjectType(row.getConfigKind());
+                var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+                audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType(row.getConfigKind());
                 audit.setObjectNo(row.getConfigNo()); audit.setAction("REPUBLISH_CONFIG");
                 audit.setOperatorNo(actor); audit.setReason(auditReason);
                 audit.setRequestNo(FoodCommandFingerprint.hash(endpoint, key));
-                audit.setBeforeRef(sourceNo); audit.setAfterRef(row.getRevisionNo()); actions.insert(audit);
-                publisher.publish(new ConfigPublished(entity, store, audit.getActionNo(), result.publication()),
+                audit.setRequestHash(sourceNo); audit.setResultHash(row.getRevisionNo());
+                actions.publish(revisions, row, audit, req.version());
+                publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + row.getConfigKind() + ":" + row.getConfigNo(), 1));
                 return result;
             }));
@@ -466,9 +530,10 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             OffsetDateTime effective) {
         var candidate = json.readValue(document, MenuPublicationSnapshot.class).menu();
         if (candidate.definition().config().exclusiveGroup() == null) return;
-        var menus = menuStores.activeMenuNos(entity, store);
+        var menus = storeMenus.activeMenuNos(entity, store);
         var timeline = menus.isEmpty() ? List.<FnbConfigRevision>of()
-                : revisions.menuTimeline(entity, menus).stream().filter(r -> inStore(r, store)).toList();
+                : revisions.menuTimeline(entity, menus).stream().filter(r -> inStore(r, store))
+                        .filter(notSuperseded(entity, store)).toList();
         if (timeline.size() > 10000) throw BizException.of(ErrorCode.CONFLICT);
         var start = effective.toLocalDateTime();
         var end = timeline.stream().filter(r -> number.equals(r.getConfigNo()) && r.getEffectiveAt().isAfter(start))
@@ -503,20 +568,16 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         if ("RECIPE".equals(kind) && recipes != null) return recipes.currentVersion(entity, store, number, lock);
         if ("BUNDLE".equals(kind) && bundles != null) return bundles.currentVersion(entity, store, number, lock);
         if ("MODIFIER".equals(kind)) {
-            var query = Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                    .eq(FnbModifier::getModifierNo, number);
-            if (lock) query.last("FOR UPDATE"); var row = modifiers.selectOne(query);
+            var row = modifiers.modifier(entity, number, lock);
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            if (!editable(row.getStatus()) || row.getVersion() == null) throw BizException.of(ErrorCode.CONFLICT);
-            return row.getVersion();
+            if (!editable(row.status())) throw BizException.of(ErrorCode.CONFLICT);
+            return row.version();
         }
         if ("OPTION_GROUP".equals(kind)) {
-            var query = Wrappers.<FnbOptionGroup>lambdaQuery().eq(FnbOptionGroup::getEntityNo, entity)
-                    .eq(FnbOptionGroup::getGroupNo, number);
-            if (lock) query.last("FOR UPDATE"); var row = groups.selectOne(query);
+            var row = options.group(entity, number, lock);
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            if (!editable(row.getStatus()) || row.getVersion() == null) throw BizException.of(ErrorCode.CONFLICT);
-            return row.getVersion();
+            if (!editable(row.status())) throw BizException.of(ErrorCode.CONFLICT);
+            return row.version();
         }
         throw BizException.of(ErrorCode.NOT_FOUND);
     }
@@ -667,7 +728,10 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             List<GoodsFact> fullGoods) {
         if ("MENU".equals(kind)) {
             if (menus == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            var value = menus.capture(entity, store, number, lock, (k, n) -> selected(entity, store, k, n, at),
+            // 停用的配方当作没有可用版本，新发布的餐牌因此被拒；已发布的不经过这里
+            var value = menus.capture(entity, store, number, lock, (k, n) ->
+                    "RECIPE".equals(k) && recipes != null && recipes.disabled(entity, store, n) ? null
+                            : selected(entity, store, k, n, at),
                     revision -> revisions.findRevision(entity, revision), fullGoods);
             return new Candidate(value.definition().config().version(), null, null, null, List.of(),
                     menus.skuNos(value), List.of(), null, value, null);
@@ -693,67 +757,54 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                     value.skuNos(), List.of(), null, null, null);
         }
         if ("MODIFIER".equals(kind)) {
-            var query = Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                    .eq(FnbModifier::getModifierNo, number);
-            if (lock) query.last("FOR UPDATE");
-            var row = modifiers.selectOne(query);
+            var row = modifiers.modifier(entity, number, lock);
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            if (!editable(row.getStatus()) || !validKey(row.getSalesSkuNo(), 32)) throw bad();
-            skuNos.add(row.getSalesSkuNo());
-            var children = components.selectList(Wrappers.<FnbModifierComponent>lambdaQuery()
-                    .eq(FnbModifierComponent::getEntityNo, entity).eq(FnbModifierComponent::getComboNo, number)
-                    .orderByAsc(FnbModifierComponent::getMemberNo));
-            if (!("ADDON".equals(row.getKind()) || "COMBO".equals(row.getKind())) || children.size() > 100
-                    || "ADDON".equals(row.getKind()) != children.isEmpty()) throw bad();
+            if (!editable(row.status()) || !validKey(row.salesSkuNo(), 32)) throw bad();
+            skuNos.add(row.salesSkuNo());
+            var children = modifiers.members(entity, List.of(number));
+            if (!("ADDON".equals(row.kind()) || "COMBO".equals(row.kind())) || children.size() > 100
+                    || "ADDON".equals(row.kind()) != children.isEmpty()) throw bad();
             var seen = new HashSet<String>();
             for (var child : children) {
-                if (!seen.add(child.getMemberNo()) || child.getQuantity() == null || child.getQuantity().signum() <= 0
-                        || child.getQuantity().stripTrailingZeros().scale() > 3
-                        || child.getQuantity().compareTo(new BigDecimal("999999999.999")) > 0) throw bad();
-                dependency(entity, store, child.getMemberNo(), at, true, deps, skuNos);
+                if (!seen.add(child.memberNo()) || child.quantity().signum() <= 0
+                        || child.quantity().stripTrailingZeros().scale() > 3
+                        || child.quantity().compareTo(new BigDecimal("999999999.999")) > 0) throw bad();
+                dependency(entity, store, child.memberNo(), at, true, deps, skuNos);
             }
-            var definition = new ModifierConfigVO(number, row.getKind(), row.getVersion(), row.getStatus(),
-                    new ModifierConfigVO.Data(row.getName(), row.getSalesSkuNo(), row.getPublishedRevisionNo(),
-                            children.stream().map(p -> new ModifierConfigVO.Component(p.getComponentNo(),
-                                    p.getMemberNo(), p.getQuantity())).toList(), row.getInventoryMode()));
-            return new Candidate(row.getVersion(), definition, null, null, deps, List.copyOf(skuNos),
+            var definition = ProductDraftViews.modifier(row, children);
+            return new Candidate(row.version(), definition, null, null, deps, List.copyOf(skuNos),
                     List.of(), null, null, null);
         }
-        var query = Wrappers.<FnbOptionGroup>lambdaQuery().eq(FnbOptionGroup::getEntityNo, entity)
-                .eq(FnbOptionGroup::getGroupNo, number);
-        if (lock) query.last("FOR UPDATE");
-        var row = groups.selectOne(query);
+        var row = options.group(entity, number, lock);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!editable(row.getStatus())) throw bad();
-        var children = items.selectList(Wrappers.<FnbOptionGroupItem>lambdaQuery()
-                .eq(FnbOptionGroupItem::getEntityNo, entity).eq(FnbOptionGroupItem::getGroupNo, number));
-        var input = new ReplaceOptionGroupItemsReq(row.getVersion(), children.stream().map(p -> new OptionItemInput(
-                p.getOptionItemNo(), p.getSourceKind(), p.getSpecValueNo(), p.getModifierNo(),
-                p.getMinQty(), p.getMaxQty(), p.getDefaultQty(), p.getSortNo())).toList(), List.of(),
-                json.readValue(row.getSelectionRules(), SelectionRules.class));
+        if (!editable(row.status())) throw bad();
+        var children = options.items(entity, List.of(number));
+        var input = new ReplaceOptionGroupItemsReq(row.version(), children.stream().map(p -> new OptionItemInput(
+                p.itemNo(), p.sourceKind(), p.specValueNo(), p.modifierNo(),
+                p.minQty(), p.maxQty(), p.defaultQty(), p.sortNo())).toList(), List.of(),
+                json.readValue(row.selectionRules(), SelectionRules.class));
         var normalized = OptionSelectionPolicy.normalize(input);
-        OptionPublicationPolicy.validate(row.getMinQty(), row.getMaxQty(), normalized);
+        OptionPublicationPolicy.validate(row.minQty(), row.maxQty(), normalized);
         for (var item : normalized.items()) {
             if ("SPEC_VALUE".equals(item.sourceKind())) specNos.add(item.specValueNo());
             else dependency(entity, store, item.modifierNo(), at, false, deps, skuNos);
         }
         Map<String,Object> rules = json.readValue(json.writeValueAsString(normalized.selectionRules()),
                 json.getTypeFactory().constructMapType(Map.class, String.class, Object.class));
-        var definition = new OptionGroupConfigVO(number, "OPTION_GROUP", row.getVersion(), row.getStatus(),
-                new OptionGroupConfigVO.Data(row.getName(), row.getMinQty(), row.getMaxQty(), row.getPublishedRevisionNo(),
+        var definition = new OptionGroupConfigVO(number, "OPTION_GROUP", row.version(), row.status(),
+                new OptionGroupConfigVO.Data(row.name(), row.minQty(), row.maxQty(), row.publishedRevisionNo(),
                         rules, normalized.items().stream().map(p -> new OptionGroupConfigVO.Item(p.optionItemNo(),
                                 p.sourceKind(), p.specValueNo(), p.modifierNo(), p.minQty(), p.maxQty(),
                                 p.defaultQty(), p.sortNo())).toList()));
         deps.sort(Comparator.comparing(Dependency::configNo));
-        return new Candidate(row.getVersion(), null, definition, null, deps, List.copyOf(skuNos),
+        return new Candidate(row.version(), null, definition, null, deps, List.copyOf(skuNos),
                 List.copyOf(specNos), null, null, null);
     }
 
     private void dependency(String entity, String store, String number, OffsetDateTime at, boolean addon,
             List<Dependency> refs, Set<String> skus) {
-        var head = modifiers.selectOne(Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                .eq(FnbModifier::getModifierNo, number));
-        if (head == null || !editable(head.getStatus()) || addon && !"ADDON".equals(head.getKind())) throw bad();
+        var head = modifiers.modifier(entity, number, false);
+        if (head == null || !editable(head.status()) || addon && !"ADDON".equals(head.kind())) throw bad();
         var row = selected(entity, store, "MODIFIER", number, at);
         if (row == null) throw bad();
         var frozen = frozen(row);
@@ -770,17 +821,21 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             return;
         }
         if ("MODIFIER".equals(kind)) {
-            var row = modifiers.selectOne(Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                    .eq(FnbModifier::getModifierNo, number));
-            row.setVersion(version); row.setStatus("EFFECTIVE".equals(revision.getStatus()) ? "ACTIVE" : "DRAFT");
-            if ("EFFECTIVE".equals(revision.getStatus())) row.setPublishedRevisionNo(revision.getRevisionNo());
-            if (modifiers.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
+            var row = modifiers.modifier(entity, number, true);
+            boolean effective = "EFFECTIVE".equals(revision.getStatus());
+            if (row == null || !modifiers.update(new ModifierPort.Modifier(entity, number, row.name(), row.kind(),
+                    row.salesSkuNo(), row.inventoryMode(), effective ? "ACTIVE" : "DRAFT",
+                    effective ? revision.getRevisionNo() : row.publishedRevisionNo(), version))) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
         } else {
-            var row = groups.selectOne(Wrappers.<FnbOptionGroup>lambdaQuery().eq(FnbOptionGroup::getEntityNo, entity)
-                    .eq(FnbOptionGroup::getGroupNo, number));
-            row.setVersion(version); row.setStatus("EFFECTIVE".equals(revision.getStatus()) ? "ACTIVE" : "DRAFT");
-            if ("EFFECTIVE".equals(revision.getStatus())) row.setPublishedRevisionNo(revision.getRevisionNo());
-            if (groups.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
+            var row = options.group(entity, number, true);
+            boolean effective = "EFFECTIVE".equals(revision.getStatus());
+            if (row == null || !options.updateGroup(new OptionSpecPort.Group(entity, number, row.name(), row.minQty(),
+                    row.maxQty(), effective ? "ACTIVE" : "DRAFT", row.selectionRules(),
+                    effective ? revision.getRevisionNo() : row.publishedRevisionNo(), version))) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
         }
     }
 
@@ -877,12 +932,13 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     @Override
     public ConfigRevisionContentVO getRevision(String entity, String store, String number) {
         scope(entity, store); identifier(number);
-        return read.execute(tx -> {
+        // 同 resolveRevision：顾客报价、下单按版本号取菜单，不受登录顾客的数据范围限制
+        return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var row = revisions.findRevision(entity, number);
             if (row == null || !inStore(row, store)) throw BizException.of(ErrorCode.NOT_FOUND);
             validateFrozen(row);
             return new ConfigRevisionContentVO(view(row, now()), row.getDefinitionSnapshot());
-        });
+        }));
     }
 
     @Override
@@ -890,20 +946,32 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             OffsetDateTime asOf) {
         scope(entity, store); kind(kind); identifier(number);
         if (asOf == null) throw bad();
-        return read.execute(tx -> {
+        // 生效版本是顾客看菜单、报价也要读的，按商家与门店取；登录顾客的数据范围里没有这张表，不关掉过滤就查成空
+        return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var row = selected(entity, store, kind, number, asOf.withOffsetSameInstant(ZoneOffset.UTC));
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
             validateFrozen(row);
             return new ConfigRevisionContentVO(view(row, asOf), row.getDefinitionSnapshot());
-        });
+        }));
     }
 
     private FnbConfigRevision selected(String entity, String store, String kind, String number, OffsetDateTime at) {
+        Predicate<FnbConfigRevision> usable = "MENU".equals(kind) ? notSuperseded(entity, store) : r -> true;
         return revisions.findObject(entity, kind, number).stream().filter(r -> !"CANCELLED".equals(r.getStatus())
+                        && usable.test(r)
                         && inStore(r, store)
                         && !r.getEffectiveAt().isAfter(at.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()))
                 .max(Comparator.comparing(FnbConfigRevision::getEffectiveAt).thenComparing(FnbConfigRevision::getRevision))
                 .orElse(null);
+    }
+
+    /** 餐牌停用后重新启用，要再发布才生效：启用前的版本一律不认。每份餐牌只读一次草稿行。 */
+    private Predicate<FnbConfigRevision> notSuperseded(String entity, String store) {
+        if (menuDrafts == null) return r -> true;
+        var heads = new HashMap<String, Optional<MenuDrafts.Menu>>();
+        return r -> heads.computeIfAbsent(r.getConfigNo(),
+                number -> Optional.ofNullable(menuDrafts.find(entity, store, number, false)))
+                .map(head -> !head.superseded(r.getRevision())).orElse(true);
     }
 
     private boolean inStore(FnbConfigRevision row, String store) {

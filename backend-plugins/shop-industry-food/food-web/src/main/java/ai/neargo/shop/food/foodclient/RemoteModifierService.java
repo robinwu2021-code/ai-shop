@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.CreateModifierReq;
 import ai.neargo.shop.food.dto.CreateModifierResultVO;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
@@ -44,6 +45,17 @@ public class RemoteModifierService implements ModifierService {
         if (result == null || !number.equals(result.configNo()) || req == null || req.version() == null
                 || req.version() < 0 || req.version() == Long.MAX_VALUE || result.version() != req.version() + 1) {
             throw new IllegalStateException("Invalid modifier update receipt");
+        }
+        return result;
+    }
+
+    @Override
+    public ModifierMutationVO setStatusModifier(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        var result = invoke(() -> api.setStatusModifier(
+                new ModifierInternalApi.StatusCommand(entity, store, actor, key, req)));
+        if (result == null || !req.configNo().equals(result.configNo()) || result.version() != req.version() + 1) {
+            throw new IllegalStateException("Invalid modifier status receipt");
         }
         return result;
     }

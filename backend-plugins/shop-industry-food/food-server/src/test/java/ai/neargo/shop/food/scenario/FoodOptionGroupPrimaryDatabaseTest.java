@@ -21,37 +21,25 @@ import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.ObjectMapper;
 
 /** Actual frozen migration, primary JSON, service-token ingress and original typed HTTP response shapes. */
 @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE", matches="true")
 class FoodOptionGroupPrimaryDatabaseTest {
     @Test void typedCreateAndQueriesUseOriginalPrimaryWithoutTouchingGoodsOrOrders() throws Exception {
-        String adminUrl = System.getenv("FOOD_TEST_JDBC_URL");
-        assertThat(adminUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/mysql");
-        var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
-        String database = "food_group_it_" + UUID.randomUUID().toString().replace("-", "");
-        admin.execute("CREATE DATABASE " + database);
+        var database = new FoodServerDatabase("food_group_it_");
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var executor = Executors.newCachedThreadPool();
         server.setExecutor(executor);
@@ -68,19 +56,12 @@ class FoodOptionGroupPrimaryDatabaseTest {
         });
         server.start();
         try {
-            String url = adminUrl.replace("/mysql", "/" + database);
-            var source = new DriverManagerDataSource(url, "root", "");
-            var fixture = Path.of(System.getProperty("food.reactor.root"),
-                    "food-core/src/test/resources/food-primary-fixture.sql");
-            new ResourceDatabasePopulator(new FileSystemResource(fixture)).execute(source);
-            Flyway.configure().dataSource(source).locations("classpath:db/industry/food").table("fnb_flyway_history")
-                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
+                    .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
-                            "spring.datasource.url=" + url, "spring.datasource.username=root",
-                            "spring.datasource.password=", "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
+                            "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
                             "shop.services.targets.PLATFORM=http://127.0.0.1:" + server.getAddress().getPort(),
                             "spring.autoconfigure.exclude=org.springframework.boot.data.redis.autoconfigure."
                                     + "DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure."
@@ -148,10 +129,8 @@ class FoodOptionGroupPrimaryDatabaseTest {
                                 .isInstanceOfSatisfying(ServiceCallException.class,
                                         e -> assertThat(e.statusCode()).isEqualTo(409));
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
-                        assertThat(sql.queryForObject("SELECT JSON_LENGTH(selection_rules) FROM fnb_option_group",
-                                Integer.class)).isEqualTo(2);
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_option_group", Integer.class)).isOne();
-                        for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+                        assertThat(c.getBean(ProductPortStubs.Options.class).page("E", 1, 20).total()).isOne();
+                        for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class))
                                     .as(table).isEqualTo(2);
                         }
@@ -162,7 +141,7 @@ class FoodOptionGroupPrimaryDatabaseTest {
         } finally {
             server.stop(0);
             executor.shutdownNow();
-            admin.execute("DROP DATABASE " + database);
+            database.close();
         }
     }
 

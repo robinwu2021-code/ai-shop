@@ -3,9 +3,6 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.pricing.TaxClass;
-import ai.neargo.inventory.domain.mapper.InventoryMappers.ItemMapper;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.StockPostingService;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
@@ -23,8 +20,6 @@ import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,23 +27,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import javax.sql.DataSource;
-
 /** Original owner fixtures plus actual HTTP; no business owner replacement or payment writes. */
 final class FoodComplexDishNativeScenario {
     private static final String STORE = FoodNonPaymentNativeHttpIT.STORE;
     private final FoodNonPaymentNativeHttpIT f;
     private final String token;
     private final JdbcTemplate inv;
-    private final InventoryAclService acl;
+    private final FoodInventoryService inventory = FoodInventoryService.get();
+    /** 餐牌开给哪些下单入口；顾客自己点的用例另加 */
+    List<Map<String, String>> menuContexts = List.of(
+            Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+            Map.of("orderSource", "POS", "fulfillment", "PICKUP"));
 
     record Product(String goods, String sku) {}
 
     FoodComplexDishNativeScenario(FoodNonPaymentNativeHttpIT fixture) {
         f = fixture;
         token = f.token();
-        inv = new JdbcTemplate(f.context.getBean("invDataSource", DataSource.class));
-        acl = f.context.getBean(InventoryAclService.class);
+        inv = inventory.sql();
     }
 
     private JsonNode post(String path, Object body) throws Exception {
@@ -82,6 +78,8 @@ final class FoodComplexDishNativeScenario {
         g.setGoodsNo(goodsNo);
         g.setStoreNo(STORE);
         g.setTitle("native " + tag);
+        g.setIndustryCode(null);
+        g.setIndustryExt(null);
         g.setSales(0);
         g.setVersion(0L);
         g.setFulfillments("[\"DINE_IN\",\"STORE_PICKUP\"]");
@@ -92,7 +90,7 @@ final class FoodComplexDishNativeScenario {
                                 sm.selectOne(
                                         new QueryWrapper<PrdSku>()
                                                 .eq("sku_no", "SK0001")
-                                                .eq("market", "CN"))),
+                                                .eq("market", "TW"))),
                         PrdSku.class);
         s.setId(null);
         s.setSkuNo(skuNo);
@@ -135,38 +133,9 @@ final class FoodComplexDishNativeScenario {
     }
 
     private String stock(String sku, String unit, boolean measured) {
-        String item = acl.upsertItem("M0001", sku, "native material", "fixture", null, null, unit);
-        acl.locationIdOf("M0001", STORE);
-        if (measured) {
-            var mapper = f.context.getBean(ItemMapper.class);
-            var row =
-                    mapper.selectOne(
-                            new QueryWrapper<ai.neargo.inventory.domain.entity.InvItem>()
-                                    .eq("item_id", item));
-            row.setWeighed(1);
-            mapper.updateById(row);
-        }
-        f.context
-                .getBean(StockPostingService.class)
-                .post(
-                        new StockPostingService.PostingDoc(
-                                acl.ownerIdOf("M0001"),
-                                "IN",
-                                "CPLX-" + prefix(),
-                                "PURCHASE",
-                                LocalDateTime.now(ZoneOffset.UTC),
-                                "NATIVE",
-                                List.of(
-                                        new StockPostingService.Line(
-                                                1,
-                                                item,
-                                                acl.stockLocationOfExistingStore("M0001", STORE),
-                                                20,
-                                                100L,
-                                                null,
-                                                null,
-                                                "CNY",
-                                                null))));
+        String item = inventory.upsertItem("M0001", sku, "native material", unit);
+        if (measured) inventory.markWeighed(item);
+        inventory.receive("M0001", STORE, item, 20);
         return item;
     }
 
@@ -247,7 +216,7 @@ final class FoodComplexDishNativeScenario {
             if (root.sku().equals(recipe.get("skuNo"))) continue;
             String goods =
                     f.sql.queryForObject(
-                            "SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='CN'",
+                            "SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
                             String.class,
                             recipe.get("skuNo"));
             menuItems.add(
@@ -291,7 +260,7 @@ final class FoodComplexDishNativeScenario {
                                 "version",
                                 definition.path("menu").path("version").asLong(),
                                 "contexts",
-                                List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"))));
+                                menuContexts));
         var schedules =
                 put(
                         "/biz/x/food/menus/" + menu + "/definition",
@@ -329,8 +298,8 @@ final class FoodComplexDishNativeScenario {
                         .asString();
         String itemNo =
                 f.sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=? AND i.goods_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=? AND i.goods_no=?",
                         String.class,
                         menu,
                         root.goods());
@@ -377,8 +346,33 @@ final class FoodComplexDishNativeScenario {
         return no;
     }
 
+    /** 可点的一行、各工位该收到的菜与份数、它们共用的原料 */
+    record Dish(Map<String, Object> line, Map<String, BigDecimal> tasks, String ingredient) {}
+
+    /** 配方按选项加料：配方在行业库、选项在商品库，存和发布都要锁到选项。这张配方不挂菜单，不影响后面的扣料 */
+    private void recipeChangedByOption(String sku, String option) throws Exception {
+        String recipe = f.recipe(token, sku);
+        var before = f.ok("GET", "/biz/x/food/recipes/" + recipe, null, token).path("recipe");
+        var base = before.path("lines").get(0);
+        var line = Map.of("lineNo", base.path("lineNo").asString(), "itemRef", base.path("itemRef").asString(),
+                "qty", 1, "unit", "COUNT", "lossRate", 0);
+        var saved = put("/biz/x/food/recipes/" + recipe + "/definition", Map.of("version",
+                before.path("version").asLong(), "yieldQty", 1, "yieldUnit", "EA", "lines", List.of(line),
+                "adjustments", List.of(Map.of("optionItemNo", option, "targetLineNo", base.path("lineNo").asString(),
+                        "action", "SET", "qty", "2", "unit", "COUNT")))).path("recipe");
+        assertThat(saved.path("adjustments")).hasSize(1);
+        post("/biz/x/food/recipes/" + recipe + ":publish",
+                Map.of("version", saved.path("version").asLong(), "effectiveAt", effective()));
+    }
+
     void bundleAndCombo() throws Exception {
         f.policy(token);
+        var dish = bundleWithCombo();
+        execute(dish.line(), 1600, dish.tasks(), dish.ingredient(), BigDecimal.ONE, 4);
+    }
+
+    /** 套餐 10 元，含一道不加价、一道加 4 元，另加 2 元的组合加料：一套 16 元，三份菜各在一个工位 */
+    Dish bundleWithCombo() throws Exception {
         var root = product(1000, "BUNDLE", "EA", false);
         var sideA = product(300, "SINGLE", "EA", false);
         var sideB = product(400, "SINGLE", "EA", false);
@@ -396,6 +390,7 @@ final class FoodComplexDishNativeScenario {
                         "/biz/x/food/stores/" + STORE + "/option-groups",
                         Map.of("name", "combo " + prefix(), "minQty", 1, "maxQty", 1));
         String groupNo = group.path("configNo").asString();
+        String option = "OPT" + prefix();
         var groupDef =
                 put(
                         "/biz/x/food/option-groups/" + groupNo + "/items",
@@ -406,7 +401,7 @@ final class FoodComplexDishNativeScenario {
                                 List.of(
                                         Map.of(
                                                 "optionItemNo",
-                                                "OPT" + prefix(),
+                                                option,
                                                 "sourceKind",
                                                 "MODIFIER",
                                                 "modifierNo",
@@ -498,6 +493,7 @@ final class FoodComplexDishNativeScenario {
         var recipes = new ArrayList<Map<String, String>>();
         for (var p : List.of(sideA, sideB, extra))
             recipes.add(Map.of("skuNo", p.sku(), "recipeNo", f.recipe(token, p.sku())));
+        recipeChangedByOption(root.sku(), option);
         routes(List.of(root.sku(), sideA.sku(), sideB.sku(), extra.sku()));
         var line = menu(root, List.of(groupNo), recipes);
         line.put(
@@ -517,9 +513,8 @@ final class FoodComplexDishNativeScenario {
                                 1,
                                 "configVersion",
                                 groupPub.path("publication").path("revision").asLong())));
-        execute(
+        return new Dish(
                 line,
-                1600,
                 Map.of(
                         sideA.sku(),
                         BigDecimal.ONE,
@@ -527,16 +522,14 @@ final class FoodComplexDishNativeScenario {
                         BigDecimal.ONE,
                         extra.sku(),
                         BigDecimal.ONE),
-                acl.itemIdOf("M0001", "SK0003"),
-                BigDecimal.ONE,
-                4);
+                inventory.itemIdOf("M0001", "SK0003"));
     }
 
     void measuredRecipe() throws Exception {
         f.policy(token);
         var root = product(10000, "SINGLE", "KG", true);
         var material = product(100, "SINGLE", "KG", true);
-        String ingredient = acl.itemIdOf("M0001", material.sku());
+        String ingredient = inventory.itemIdOf("M0001", material.sku());
         var draft =
                 post(
                                 "/biz/x/food/stores/" + STORE + "/recipes",
@@ -591,12 +584,9 @@ final class FoodComplexDishNativeScenario {
     private JsonNode report(String date, String currency) throws Exception {
         var result =
                 f.ok(
-                        "GET",
-                        "/biz/x/food/reports/business-day?businessDate="
-                                + date
-                                + "&currency="
-                                + currency,
-                        null,
+                        "POST",
+                        "/biz/x/food/business-day/report/get",
+                        Map.of("businessDate", date, "currency", currency),
                         token);
         assertThat(result.path("currency").asString()).isEqualTo(currency);
         assertThat(result.path("effectiveReceivableMinor").isIntegralNumber()).isTrue();
@@ -732,11 +722,11 @@ final class FoodComplexDishNativeScenario {
                     .isEqualTo(price);
             String date =
                     f.sql.queryForObject(
-                                    "SELECT business_date FROM fnb_order_batch WHERE batch_no=?",
+                                    "SELECT business_date FROM " + FoodEmbeddedStartupIT.ind("fnb_order_batch") + " WHERE batch_no=?",
                                     java.time.LocalDate.class,
                                     batchNo)
                             .toString();
-            var before = report(date, "CNY");
+            var before = report(date, "TWD");
             assertThat(receivable(before, batchNo).path("effectiveMinor").asLong())
                     .isEqualTo(price);
             assertThat(report(date, "AED").path("effectiveReceivableMinor").asLong()).isZero();
@@ -751,16 +741,16 @@ final class FoodComplexDishNativeScenario {
                     f.sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,COALESCE(c.sku_no,l.sku_no) AS"
                                 + " sku_no FROM " + FoodEmbeddedStartupIT.ind("fnb_kitchen_task") + " t JOIN " + FoodEmbeddedStartupIT.ind("fnb_kitchen_ticket") + " k ON"
-                                + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
-                                + " l.food_line_no=t.food_line_no LEFT JOIN fnb_order_component c"
+                                + " k.ticket_no=t.ticket_no JOIN " + FoodEmbeddedStartupIT.ind("fnb_order_line") + " l ON"
+                                + " l.food_line_no=t.food_line_no LEFT JOIN " + FoodEmbeddedStartupIT.ind("fnb_order_component") + " c"
                                 + " ON c.component_no=t.component_no WHERE k.batch_no=? AND"
                                 + " k.kind='MAKE' ORDER BY t.task_no",
                             batchNo);
             assertThat(tasks).hasSize(taskQuantities.size());
             assertThat(tasks.stream().map(task -> task.get("sku_no").toString()).toList())
                     .containsExactlyInAnyOrderElementsOf(taskQuantities.keySet());
-            String owner = acl.ownerIdOf("M0001"),
-                    location = acl.stockLocationOfExistingStore("M0001", STORE);
+            String owner = inventory.ownerIdOf("M0001"),
+                    location = inventory.stockLocationOf("M0001", STORE);
             String materialScope = " WHERE owner_id=? AND location_id=? AND item_id=?";
             var materialBefore =
                     inv.queryForObject(
@@ -782,25 +772,13 @@ final class FoodComplexDishNativeScenario {
                 assertThat((BigDecimal) task.get("qty")).isEqualByComparingTo(qty);
                 assertThat(
                                 f.sql.queryForObject(
-                                        "SELECT COUNT(*) FROM fnb_sku_station WHERE"
-                                            + " entity_no='M0001' AND sku_no=? AND station_no=?",
+                                        "SELECT COUNT(*) FROM prd_fulfillment_requirement WHERE"
+                                            + " requirement_type='STATION' AND deleted=0 AND entity_no='M0001' AND sku_no=? AND station_no=?",
                                         Integer.class,
                                         sku,
                                         task.get("station_no")))
                         .isEqualTo(1);
-                var start =
-                        post(
-                                "/biz/x/food/tasks/" + taskNo + ":start",
-                                Map.of(
-                                        "version",
-                                        f.taskVersion(taskNo),
-                                        "qty",
-                                        qty,
-                                        "reason",
-                                        "complex start"));
-                String event = start.path("eventNo").asString();
-                String consumeKey = f.key(),
-                        path = "/biz/x/food/production-events/" + event + ":consume";
+                // 开工即自动扣料（KitchenTaskServiceImpl），所以「扣料前」取在开工之前；下面再显式扣一次验证不重扣
                 var balanceBeforeConsume =
                         inv.queryForList(
                                 "SELECT * FROM inv_stock_balance" + materialScope,
@@ -821,6 +799,19 @@ final class FoodComplexDishNativeScenario {
                                 owner,
                                 location,
                                 ingredient);
+                var start =
+                        post(
+                                "/biz/x/food/tasks/" + taskNo + ":start",
+                                Map.of(
+                                        "version",
+                                        f.taskVersion(taskNo),
+                                        "qty",
+                                        qty,
+                                        "reason",
+                                        "complex start"));
+                String event = start.path("eventNo").asString();
+                String consumeKey = f.key(),
+                        path = "/biz/x/food/production-events/" + event + ":consume";
                 var receipt = f.post(path, Map.of(), token, consumeKey);
                 assertThat(receipt.path("status").asString()).isEqualTo("CONFIRMED");
                 var replayLedger =
@@ -926,7 +917,7 @@ final class FoodComplexDishNativeScenario {
                             location);
             String foodLine =
                     f.sql.queryForObject(
-                            "SELECT food_line_no FROM fnb_order_line WHERE batch_no=?",
+                            "SELECT food_line_no FROM " + FoodEmbeddedStartupIT.ind("fnb_order_line") + " WHERE batch_no=?",
                             String.class,
                             batchNo);
             var quantities = List.of(Map.of("foodLineNo", foodLine, "qty", line.get("qty")));
@@ -948,7 +939,7 @@ final class FoodComplexDishNativeScenario {
                             Map.of(
                                     "batchVersion",
                                     f.sql.queryForObject(
-                                            "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                            "SELECT version FROM " + FoodEmbeddedStartupIT.ind("fnb_order_batch") + " WHERE batch_no=?",
                                             Long.class,
                                             batchNo),
                                     "lines",
@@ -957,9 +948,11 @@ final class FoodComplexDishNativeScenario {
                                     "complex return"));
             String returnNo = returned.path("returnNo").asString(),
                     approvalKey = f.key(),
-                    approvalPath = "/biz/x/food/business-returns/" + returnNo + ":approve";
+                    approvalPath = "/biz/x/food/return/approve";
             var approval =
                     Map.of(
+                            "returnNo",
+                            returnNo,
                             "version",
                             returned.path("version").asLong(),
                             "reason",
@@ -998,12 +991,12 @@ final class FoodComplexDishNativeScenario {
                     .isEqualTo(items);
             assertThat(
                             f.sql.queryForObject(
-                                    "SELECT SUM(amount_minor) FROM"
-                                        + " ord_industry_receivable_adjustment WHERE order_no=?",
+                                    "SELECT SUM(receivable_delta_minor) FROM ord_after_sale"
+                                        + " WHERE status='CLOSED' AND pay_group_no=?",
                                     Long.class,
                                     order))
                     .isEqualTo(-price);
-            var after = report(date, "CNY");
+            var after = report(date, "TWD");
             assertThat(receivable(after, batchNo).path("effectiveMinor").asLong()).isZero();
             assertThat(receivable(after, batchNo).path("adjustmentMinor").asLong())
                     .isEqualTo(-price);

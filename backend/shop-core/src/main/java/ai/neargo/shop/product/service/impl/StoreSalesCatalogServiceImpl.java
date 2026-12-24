@@ -2,15 +2,13 @@ package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.auth.Realm;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.PlatformWritePrerequisites;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.product.policy.StoreCatalogStages;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.store.entity.PrdStoreCatalog;
 import ai.neargo.shop.product.service.StoreSalesCatalogService;
@@ -34,7 +32,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -51,8 +48,6 @@ import javax.sql.DataSource;
  */
 @Service
 public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
-    private static final String STAGE_PUBLISHED = "PUBLISHED";
-
     private final ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper catalogs;
     /** 按版本号加锁读最新一版，见 {@link ai.neargo.shop.product.mapper.StoreCatalogSqlMapper} */
     private ai.neargo.shop.product.mapper.StoreCatalogSqlMapper catalogSql;
@@ -73,7 +68,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
     public StoreSalesCatalogServiceImpl(ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper catalogs,
             StoreDirectoryPort stores, GoodsQueryPort quotes,
             RequestIdempotencyPort idempotency,
-            // 商品库句柄（第 4 批）：与交易绑同一个数据源名时就是同一个连接池，结账事务里的 hasResource 判据照旧成立
+            // 商品库句柄（第 4 批）：与交易绑同一个数据源名时就是同一个连接池
             @Qualifier(ModuleDataSources.PRODUCT_DATA_SOURCE) DataSource source, ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<PlatformWritePrerequisites> writePrerequisites) {
@@ -89,61 +84,6 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         reads = new TransactionTemplate(manager);
         reads.setReadOnly(true);
         reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-    }
-
-    @Autowired
-    @Qualifier("checkoutClock")
-    private ObjectProvider<Clock> checkoutClocks;
-
-    @Override
-    public Snapshot lockForCheckout(String buyerNo, String entityNo, String storeNo, Instant at) {
-        var current = SecurityUtils.requireUser();
-        if (current.realm() != Realm.CONSUMER
-                || current.subjectKind() != SubjectKind.USR
-                || !"MAIN".equals(current.tenantNo())
-                || !current.userNo().equals(buyerNo)
-                || SecurityUtils.currentToken().filter(t -> !t.isBlank()).isEmpty()) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return lockCurrentCatalog(entityNo, storeNo, at);
-    }
-
-    @Override
-    public Snapshot lockForCounterCheckout(String tenant, String entity, String store, Instant at) {
-        var current = SecurityUtils.requireUser();
-        if (current.realm() != Realm.MERCHANT
-                || !"MAIN".equals(tenant)
-                || !tenant.equals(current.tenantNo())
-                || !(current.subjectKind() == SubjectKind.MCH
-                        || current.subjectKind() == SubjectKind.USR)) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return lockCurrentCatalog(entity, store, at);
-    }
-
-    private Snapshot lockCurrentCatalog(String entityNo, String storeNo, Instant at) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(source)) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        if (at == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        return DataScopeContext.executeWithoutScope(
-                () -> {
-                    stores.checkoutCardInCurrentTransaction("MAIN", entityNo, storeNo);
-                    var locked = catalogSql.lockLatest(entityNo, storeNo);
-                    if (locked == null) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    // Acquiring the lock may have crossed a scheduled version boundary.
-                    var currentTime = checkoutClocks.getIfAvailable(Clock::systemUTC).instant();
-                    var version = effective(entityNo, storeNo, locked.getCatalogNo(), currentTime);
-                    if (version == null) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    return snapshot(locked, version);
-                });
     }
 
     @Override
@@ -215,7 +155,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         // 首发用门店号作目录号：两个人同时首发撞 (entity, catalog_no, version_no) 唯一键，只留一份目录
         version.setCatalogNo(head == null ? store : head.getCatalogNo());
         version.setCatalogVersionNo(BizKey.next("PCV"));
-        version.setStage(STAGE_PUBLISHED);
+        version.setStage(StoreCatalogStages.PUBLISHED);
         version.setVersionNo(Math.toIntExact(Math.addExact(current, 1L)));
         version.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
         version.setEffectiveAt(request.validFrom().toLocalDateTime());
@@ -244,10 +184,11 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
     }
-    /** 这家店目录的最新一版（不论生效与否）：目录号与当前版本号取它 */
+    /** 这家店目录的最新一版（不论生效与否）：目录号与当前版本号取它。有 catalog_type 的是行业餐牌，不算 */
     private PrdStoreCatalog latest(String entity, String store) {
         return catalogs.selectOne(Wrappers.<PrdStoreCatalog>lambdaQuery().eq(PrdStoreCatalog::getTenantNo, "MAIN")
                 .eq(PrdStoreCatalog::getEntityNo, entity).eq(PrdStoreCatalog::getStoreNo, store)
+                .isNull(PrdStoreCatalog::getCatalogType)
                 .orderByDesc(PrdStoreCatalog::getVersionNo).last("LIMIT 1"));
     }
 

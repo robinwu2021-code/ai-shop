@@ -4,11 +4,13 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.CartItemVO;
 import ai.neargo.shop.trade.dto.OrderVO;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CartService;
 import ai.neargo.shop.trade.service.OrderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -174,7 +176,7 @@ public class MpTradeController {
     }
 
     @PostMapping("/mp/order/{orderNo}/cancel")
-    public OrderVO cancel(@PathVariable String orderNo, @RequestBody(required = false) CancelReq req) {
+    public OrderVO cancel(@PathVariable String orderNo, @RequestBody(required = false) @Valid CancelReq req) {
         return orderService.cancel(orderNo, req == null ? null : req.reason());
     }
 
@@ -252,7 +254,7 @@ public class MpTradeController {
     public record CartRemoveReq(List<String> skuNos) {
     }
 
-    public record CancelReq(String reason) {
+    public record CancelReq(@Size(max = CancelReasons.MAX) String reason) {
     }
 
     /**
@@ -295,7 +297,12 @@ public class MpTradeController {
                                   * 逐商家收货地址覆盖（TDD-多地址下单）：每家店送到哪个地址。
                                   * 不传 = 全部用 addressId（存量端上没有这个字段）
                                   */
-                                 List<AddressChoice> addressChoices) {
+                                 List<AddressChoice> addressChoices,
+                                 /*
+                                  * 预览返回的 priceDigest 原样带回（TDD-试算与报价统一 §6.8）：价变了回 PRICE_CHANGED，端上重新预览。
+                                  * 不传 = 不核对（存量端上没有这个字段）。预览忽略它
+                                  */
+                                 String priceDigest) {
 
         public record Item(String goodsNo, String skuNo, int qty) {
         }
@@ -344,7 +351,8 @@ public class MpTradeController {
                     addressChoices == null ? null : addressChoices.stream()
                             .filter(c -> c.key() != null && c.addressId() != null && !c.addressId().isBlank())
                             .collect(java.util.stream.Collectors.toMap(AddressChoice::key,
-                                    AddressChoice::addressId, (a, b) -> b)));
+                                    AddressChoice::addressId, (a, b) -> b)),
+                    priceDigest);
         }
     }
 }

@@ -37,11 +37,7 @@ const zh = {
   jobsColName: "任务",
   jobsColCron: "频率",
   jobsColLast: "最后一次",
-  jobsColNext: "下次",
-  jobsColFails: "连败",
   jobsColState: "状态",
-  jobsOn: "运行中",
-  jobsOff: "已停",
   jobsMissing: "代码里已不存在",
   jobsMissingHint: "这个任务在代码里已经没有了，但记录留着——静默消失比留着危险：运营会以为它还在跑。",
   jobsRunning: "正在执行",
@@ -53,9 +49,7 @@ const zh = {
   jobsDescToggle: "说明",
   jobsDisable: "停用",
   jobsTrigger: "立即执行",
-  jobsEditCron: "改频率",
   jobsLogs: "执行日志",
-  jobsCronInvalid: "不是合法的 cron 表达式（6 段）。",
   jobsDisableConfirm: "停用之后这个任务不再执行。关掉关单任务，库存就从那一刻起不再释放。",
   jobsLogEmpty: "这个任务还没有执行记录。开启后由调度器按 cron 触发，空着说明它一次都没跑过。",
   jobsColStarted: "开始",
@@ -77,6 +71,8 @@ const zh = {
   jobsGroupOff: "{n} 个关着",
   jobsGroupAllOff: "整组都关着",
   jobsGroupOther: "其它",
+
+  jobsDisableTitle: "停用任务「{name}」？",
 };
 
 const en: typeof zh = {
@@ -114,11 +110,7 @@ const en: typeof zh = {
   jobsColName: "Job",
   jobsColCron: "Schedule",
   jobsColLast: "Last run",
-  jobsColNext: "Next run",
-  jobsColFails: "Fails",
   jobsColState: "State",
-  jobsOn: "Running",
-  jobsOff: "Stopped",
   jobsMissing: "Gone from code",
   jobsMissingHint: "This job no longer exists in the code, but the row is kept on purpose — "
     + "disappearing silently is worse: people would assume it still runs.",
@@ -130,9 +122,7 @@ const en: typeof zh = {
   jobsDescToggle: "What it does",
   jobsDisable: "Disable",
   jobsTrigger: "Run now",
-  jobsEditCron: "Edit schedule",
   jobsLogs: "Run log",
-  jobsCronInvalid: "Not a valid cron expression (6 fields).",
   jobsDisableConfirm: "Once disabled this job stops running. Disable order auto-close and stock "
     + "stops being released from that moment on.",
   jobsLogEmpty: "This job has no run history. Once enabled the scheduler triggers it on its cron — an empty list means it has never run.",
@@ -151,6 +141,8 @@ const en: typeof zh = {
   jobsGroupOff: "{n} off",
   jobsGroupAllOff: "whole group off",
   jobsGroupOther: "Other",
+
+  jobsDisableTitle: "Disable the job {name}?",
 };
 
 export type JobsCopy = typeof zh;

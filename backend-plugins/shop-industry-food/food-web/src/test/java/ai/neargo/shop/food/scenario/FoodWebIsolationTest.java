@@ -34,6 +34,8 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 class FoodWebIsolationTest {
+    /** 桌边呼叫凭扫码会话、不用登录；餐饮内核不在时路由也在，回「依赖不可用」。 */
+    private static final String SERVICE_CALL = "/mp/x/food/service-call/create";
 
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(FoodWebAutoConfiguration.class))
@@ -55,7 +57,8 @@ class FoodWebIsolationTest {
                 .run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(FoodWebAutoConfiguration.class);
                     assertThat(routes(context.getBean(RequestMappingHandlerMapping.class)))
-                            .containsExactlyInAnyOrder("/mp/food-test-probe", "/biz/food-test-probe", "/mp/retail-test-probe");
+                            .containsExactlyInAnyOrder("/mp/food-test-probe", "/biz/food-test-probe", "/mp/retail-test-probe",
+                                    SERVICE_CALL);
                 });
     }
 
@@ -104,7 +107,7 @@ class FoodWebIsolationTest {
         runner.withPropertyValues("shop.food.enabled=true", "spring.profiles.active=api,ops")
                 .run(context -> assertThat(routes(context.getBean(RequestMappingHandlerMapping.class)))
                         .containsExactlyInAnyOrder("/mp/food-test-probe", "/biz/food-test-probe",
-                                "/ops/food-test-probe", "/mp/retail-test-probe"));
+                                "/ops/food-test-probe", "/mp/retail-test-probe", SERVICE_CALL));
     }
 
     @ParameterizedTest

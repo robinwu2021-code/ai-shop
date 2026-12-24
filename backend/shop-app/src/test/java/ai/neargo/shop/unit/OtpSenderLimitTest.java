@@ -2,6 +2,7 @@ package ai.neargo.shop.unit;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.ratelimit.InMemoryRateLimiter;
 import ai.neargo.shop.common.ratelimit.OtpSendGuard;
 import ai.neargo.shop.common.ratelimit.RateLimiter;
 import ai.neargo.shop.common.ratelimit.RateRule;
@@ -105,5 +106,63 @@ class OtpSenderLimitTest {
             int n = i;
             assertThatCode(() -> g.check("1770000000" + n, null)).doesNotThrowAnyException();
         }
+    }
+
+    private static ErrorCode loginDenied(OtpSendGuard guard, String phone, String ip) {
+        try {
+            guard.checkAnonymousLogin(phone, ip);
+            return null;
+        } catch (BizException e) {
+            return e.errorCode();
+        }
+    }
+
+    private static OtpSendGuard loginGuard(InMemoryRateLimiter limiter, int hourly, int daily, int platform) {
+        OtpSendGuard guard = new OtpSendGuard(limiter, true, 60, 10, 20, 15);
+        guard.setLoginLimits(hourly, daily, platform);
+        return guard;
+    }
+
+    @Test
+    @DisplayName("★★★ 没登录发码：同一网络地址每小时只能发给有限个不同号码，已发过的号码不再占名额")
+    void anonymousLoginLimitsDistinctNumbersPerIp() {
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter();
+        OtpSendGuard guard = loginGuard(limiter, 2, 50, 100);
+        assertThat(loginDenied(guard, "A", "1.1.1.1")).isNull();
+        assertThat(loginDenied(guard, "A", "1.1.1.1")).as("60 秒间隔仍在").isEqualTo(ErrorCode.OTP_TOO_FREQUENT);
+        limiter.reset("otp:interval:A");
+        assertThat(loginDenied(guard, "A", "1.1.1.1")).as("同号重发不占名额").isNull();
+        assertThat(loginDenied(guard, "B", "1.1.1.1")).isNull();
+        assertThat(loginDenied(guard, "C", "1.1.1.1")).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+        assertThat(loginDenied(guard, "C", "2.2.2.2")).as("别的地址不受影响，C 的额度没被扣").isNull();
+        limiter.reset("otp:interval:B");
+        assertThat(loginDenied(guard, "B", "1.1.1.1")).as("满额后已发过的号码仍可重发").isNull();
+    }
+
+    @Test
+    @DisplayName("★★ 没登录发码：每天的不同号码数另有上限；取不到网络地址的共用一份")
+    void anonymousLoginLimitsDailyNumbersAndUnknownAddress() {
+        OtpSendGuard guard = loginGuard(new InMemoryRateLimiter(), 10, 1, 100);
+        assertThat(loginDenied(guard, "A", null)).isNull();
+        assertThat(loginDenied(guard, "B", " ")).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    @DisplayName("★★ 没登录发码：全平台每分钟有总量上限，被别的闸拒掉的不占额度")
+    void anonymousLoginLimitsPlatformPerMinute() {
+        OtpSendGuard guard = loginGuard(new InMemoryRateLimiter(), 10, 50, 2);
+        assertThat(loginDenied(guard, "A", "1.1.1.1")).isNull();
+        assertThat(loginDenied(guard, "A", "1.1.1.1")).isEqualTo(ErrorCode.OTP_TOO_FREQUENT);
+        assertThat(loginDenied(guard, "B", "2.2.2.2")).isNull();
+        assertThat(loginDenied(guard, "C", "3.3.3.3")).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    @DisplayName("★★ 关掉 shop.otp.rate-limit 也不放开没登录发码的上限")
+    void anonymousLoginLimitsStayWhenSharedSwitchIsOff() {
+        OtpSendGuard guard = new OtpSendGuard(new InMemoryRateLimiter(), false, 60, 10, 20, 15);
+        guard.setLoginLimits(1, 50, 100);
+        assertThat(loginDenied(guard, "A", "1.1.1.1")).isNull();
+        assertThat(loginDenied(guard, "B", "1.1.1.1")).isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
     }
 }

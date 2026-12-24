@@ -1,5 +1,8 @@
 package ai.neargo.shop.trade;
 
+import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
@@ -10,13 +13,13 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.trade.api.biz.BizOrderController;
 import ai.neargo.shop.trade.service.FulfillmentChangeService;
+import java.util.List;
 import java.util.Set;
 import ai.neargo.shop.trade.order.service.receipt.MybatisReceiptReadStore;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
@@ -52,7 +55,8 @@ class GenericIndustryFulfillmentGuardTest {
     @Test void bizDeliveredCannotCompleteUnpaidSourceOwnedPickupEvenWhenBuyerConfirmationRequired() {
         when(subs.selectOne(any())).thenReturn(child());
         when(subs.countIndustrySources("MAIN","E","S","O","SUB")).thenReturn(1L);
-        var controller=new BizOrderController(merchant(),mock(LogisticsPort.class),mock(FulfillmentChangeService.class));
+        var controller=new BizOrderController(merchant(),mock(LogisticsPort.class),mock(FulfillmentChangeService.class),
+                mock(ai.neargo.shop.trade.support.CounterOperator.class));
         BizContext.set(new BizContext("E",Set.of(),Set.of()).withStore("S"));
         try {
             assertThatThrownBy(() -> controller.delivered("SUB")).isInstanceOf(BizException.class);
@@ -69,6 +73,35 @@ class GenericIndustryFulfillmentGuardTest {
         assertThatThrownBy(() -> service.complete("SUB","actor","已核销")).isInstanceOf(BizException.class);
         verifyNoInteractions(writer,bus);
     }
+    /** 核销台凭 serviceStoreNo 放行服务单；行业单给了它，扫码会从「找不到」变成抛错，批量里还会连累别的单 */
+    @Test void onlyRetailStoreVerifyOrdersNameTheirServiceStore() {
+        var service=new FulfillmentQueryPortImpl(subs,mock(OrderItemMapper.class),mock(OrderStatusLogMapper.class),
+                mock(UserQueryPort.class),bus);
+        var sub=child(); sub.setFulfillment(Fulfillments.STORE_VERIFY);
+        when(subs.selectOne(any())).thenReturn(sub);
+        for (String caller : new String[]{null, Caller.RETAIL}) {
+            sub.setCaller(caller);
+            assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isEqualTo("S");
+        }
+        for (String caller : new String[]{Caller.BEAUTY, Caller.FOOD}) {
+            sub.setCaller(caller);
+            assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isNull();
+        }
+        sub.setCaller(Caller.RETAIL); sub.setFulfillment(Fulfillments.EXPRESS);
+        assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isNull();
+    }
+    /** 自提台、分拣看到的件数是还要交的；交完以后再看，是当时交的 */
+    @Test void pickupCountsOnlyWhatIsStillOwed() {
+        var partly=new OrdItem(); partly.setSkuNo("K1"); partly.setQty(3); partly.setRefundedQty(1);
+        var gone=new OrdItem(); gone.setSkuNo("K2"); gone.setQty(1); gone.setRefundedQty(1);
+        var items=mock(OrderItemMapper.class); when(items.selectList(any())).thenReturn(List.of(partly,gone));
+        var service=new FulfillmentQueryPortImpl(subs,items,mock(OrderStatusLogMapper.class),mock(UserQueryPort.class),bus);
+        var sub=child(); when(subs.selectOne(any())).thenReturn(sub);
+        assertThat(service.findByVerifyCode("246810").orElseThrow().items())
+                .singleElement().satisfies(i -> assertThat(i.qty()).isEqualTo(2));
+        sub.setStatus(OrdSubOrder.COMPLETED);
+        assertThat(service.findByVerifyCode("246810").orElseThrow().items()).hasSize(2);
+    }
     @Test void legacyPickupWithoutSourceKeepsExistingCompletionBehavior() {
         var sub=child(); sub.setInventoryLifecycleVersion(2); sub.setRequireBuyerConfirm(0);
         when(subs.selectOne(any())).thenReturn(sub);
@@ -83,7 +116,7 @@ class GenericIndustryFulfillmentGuardTest {
     @Test void sourceBuyerConfirmationNeedsOriginalReceiptButLegacyPaidContractIsUnchanged() {
         var payments=mock(PaymentMapper.class); var parent=new OrdOrder(); parent.setStatus(OrdOrder.PAID);
         when(payments.selectOne(any())).thenReturn(parent);
-        var read=new MybatisReceiptReadStore(mock(StatusCasMapper.class),mock(ShipmentMapper.class),
+        var read=new MybatisReceiptReadStore(mock(StatusCasMapper.class),
                 mock(OrderItemMapper.class),payments,mock(OrderStatusLogMapper.class),mock(AfterSaleMapper.class),subs);
         var sub=child();
         assertThat(read.parentPaid(sub)).isTrue(); // legacy PAID without paidAt or a source binding

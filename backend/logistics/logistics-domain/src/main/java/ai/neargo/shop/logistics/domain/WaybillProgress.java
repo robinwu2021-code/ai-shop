@@ -103,7 +103,7 @@ public class WaybillProgress {
         }
         if (t.changed()) {
             if (w.getSourceShipmentNo() != null && w.getSourceShipmentVersion() != null) {
-                events.publish(new LogisticsEvents.ShipmentSnapshot(w.getSourceShipmentNo(),
+                events.publish(new LogisticsEvents.ShipmentSnapshot(w.getBizRef(), w.getSourceShipmentNo(),
                         w.getSourceShipmentVersion(), w.getWaybillNo(), t.next(), patch.getSignedAt(),
                         t.firstDelivered() ? signedNodeAt(trace, now) : null,
                         t.firstDelivered() ? firstPersistedTraceAt(w.getShipmentNo(), now) : null, channel));
@@ -120,7 +120,7 @@ public class WaybillProgress {
             // 微信可能先只报“签收”状态，带时间的承运商轨迹随后才到；补发快照让交易域复核。
             Long signedNode = signedNodeAt(trace, now);
             if (signedNode != null) {
-                events.publish(new LogisticsEvents.ShipmentSnapshot(w.getSourceShipmentNo(),
+                events.publish(new LogisticsEvents.ShipmentSnapshot(w.getBizRef(), w.getSourceShipmentNo(),
                         w.getSourceShipmentVersion(), w.getWaybillNo(), w.getStatus(), signedNode,
                         signedNode, firstPersistedTraceAt(w.getShipmentNo(), now), channel));
             }

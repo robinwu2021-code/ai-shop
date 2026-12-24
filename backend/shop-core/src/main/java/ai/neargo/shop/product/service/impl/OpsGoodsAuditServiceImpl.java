@@ -3,6 +3,7 @@ package ai.neargo.shop.product.service.impl;
 import static ai.neargo.shop.product.policy.GoodsKinds.APPROVED;
 import static ai.neargo.shop.product.policy.GoodsKinds.AUDITING;
 import static ai.neargo.shop.product.policy.GoodsKinds.DRAFT;
+import static ai.neargo.shop.product.policy.GoodsKinds.REJECTED;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
@@ -23,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OpsGoodsAuditServiceImpl.class);
-    private static final String REJECTED = "REJECTED";
     /** 过审换版的发布人是平台审核，不是商家：历史里要分得开 */
     private static final String PLATFORM_AUDIT = "PLATFORM_AUDIT";
 
@@ -33,18 +33,20 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
     private final GoodsCommands commands;
     private final ListingGate gate;
     private final SpecBaker baker;
+    private final StoreShelfRows shelf;
     private final OnSaleEffects effects;
     private final GoodsDetailReader reader;
 
     public OpsGoodsAuditServiceImpl(GoodsWriteSupport writes, GoodsRevisionService revisions, GoodsDraftSwap swap,
-                                    GoodsCommands commands, ListingGate gate, SpecBaker baker, OnSaleEffects effects,
-                                    GoodsDetailReader reader) {
+                                    GoodsCommands commands, ListingGate gate, SpecBaker baker,
+                                    StoreShelfRows shelf, OnSaleEffects effects, GoodsDetailReader reader) {
         this.writes = writes;
         this.revisions = revisions;
         this.swap = swap;
         this.commands = commands;
         this.gate = gate;
         this.baker = baker;
+        this.shelf = shelf;
         this.effects = effects;
         this.reader = reader;
     }
@@ -55,8 +57,7 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
         if (!approved && (reason == null || reason.isBlank())) {
             throw BizException.of(ErrorCode.BAD_REQUEST); // 不写理由的驳回等于让商家猜着改
         }
-        PrdGoods g = writes.byNo(goodsNo);
-        writes.lockOwnership(g.getEntityNo(), g.getStoreNo());
+        PrdGoods g = writes.lockByNo(goodsNo);
         PrdGoodsRevision submitted = revisions.submittedDraft(g.getGoodsNo());
         if (submitted == null && !AUDITING.equals(g.getAuditStatus()) && !DRAFT.equals(g.getAuditStatus())) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -73,12 +74,15 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
         // 原因落在商品行上，是商家能看到的那半边；过审清空，旧原因留着会被当成「还有问题没改完」
         g.setAuditReason(approved ? null : reason.trim());
         if (!approved) {
-            g.setOnSale(0); // 驳回同时强制下架：结论要落到买家看得见的地方
+            shelf.takeDown(g); // 驳回同时下架：结论要落到买家看得见的地方
             revisions.recordRejected(goodsNo, reason.trim());
         } else if (submitted != null) {
             return approveDraft(g, submitted);
         } else if (Integer.valueOf(1).equals(g.getPendingOnSale())) {
             listIfPossible(g);
+        }
+        if (approved) {
+            g.setPlatformSuspended(0); // 过审就是平台放行，包括没有上架意向、过审后仍停售的
         }
         // 用完清零：留着的话下一次审核会把一个过期的意向再兑现一遍
         g.setPendingOnSale(0);
@@ -105,9 +109,9 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
     /** 过审兑现上架意向；闸门或规格不过就保持下架待商家处理，不让整次审核失败 */
     private void listIfPossible(PrdGoods g) {
         try {
-            gate.requireListable(g.getEntityNo(), listingStore(g), g.getCategoryNo());
+            gate.requireListable(g.getEntityNo(), listingStore(g), g);
             baker.bakeForPublish(g);
-            g.setOnSale(1);
+            shelf.openForSale(g, listingStore(g));
         } catch (BizException e) {
             log.warn("[上架烘焙] 过审商品的规格解析失败，保持下架待商家处理：goods={} msg={}", g.getGoodsNo(), e.getMessage());
         }
@@ -122,7 +126,8 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
         String categoryNo = cmd.stdNo() == null || cmd.stdNo().isBlank() ? cmd.categoryNo() : commands.applyStd(cmd).categoryNo();
         if (Integer.valueOf(1).equals(live.getOnSale())) {
             try {
-                gate.requireListable(live.getEntityNo(), listingStore(live), categoryNo);
+                gate.requireListable(live.getEntityNo(), listingStore(live), categoryNo,
+                        cmd.skus().stream().map(s -> s.skuNo()).toList());
             } catch (BizException e) {
                 return e.getMessage();
             }

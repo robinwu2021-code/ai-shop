@@ -1,6 +1,9 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 门店零售单（TDD-统一订单与开票资料，ADR-065）：店员在 POS 给散客建单，订单行自带开票品名与课税别。
@@ -46,6 +49,16 @@ public interface StoreOrderService {
     StoreSaleView get(Scope scope, String storeOrderNo);
 
     /**
+     * 一次读一批单的状态与金额，与 {@link #get} 同一口径，不带行、发票与退款明细；查询次数不随张数增长。查不到的不在结果里。
+     * 不按门店过滤，归属由调用方核对。
+     */
+    List<SaleAmounts> amounts(java.util.Collection<String> storeOrderNos);
+
+    /** @param lineMinor 各行金额合计；没有行为空 */
+    record SaleAmounts(String entityNo, String storeNo, String storeOrderNo, String clientOrderNo, String status,
+            String currency, long totalMinor, long paidMinor, long refundedMinor, Long lineMinor) {}
+
+    /**
      * 没付款的快捷支付单自动取消（订单领域 N3）：一分没收、没有进行中的收款、{@code idle} 以来也没再发起收款的。收款码、链接只有
      * near-pay 确认关闭后才不算进行中；取消前照店员取消的同一套再作废一次，作废不了的这一轮不取消。返回取消张数。
      */
@@ -62,6 +75,12 @@ public interface StoreOrderService {
      * —— 先作废现金记录 / 退收款，再取消。
      */
     StoreSaleView cancel(Scope scope, String storeOrderNo, String reason);
+
+    /**
+     * 行业取消自己没付款的单：门店销售单同 {@link #cancel}；到店服务的先付单连合并支付单一起关，券、活动名额照超时关单归还。
+     * 已取消的原样返回，已付、收过一部分、收款进行中的拒绝。
+     */
+    StoreSaleView cancelForIndustry(Scope scope, String storeOrderNo, String reason);
 
     /**
      * @param mayReprice     操作人有 {@code biz:order:reprice}：SKU 行可按不同于商品价的成交价卖
@@ -105,20 +124,51 @@ public interface StoreOrderService {
     /** 离线补传：当时的下单时间与店员 */
     record Offline(java.time.Instant orderedAt, String staffNo) {}
 
-    /** @param memberNo 会员号：有没有选活动都记到订单上（N4） */
+    /** 调整项种类。{@link #ADJUSTMENT_COUPON}、{@link #ADJUSTMENT_MEMBER_PRICE} 只来自服务端报价（{@link Quoted}），端上不能直接送 */
+    String ADJUSTMENT_DISCOUNT = "DISCOUNT", ADJUSTMENT_ACTIVITY = "ACTIVITY", ADJUSTMENT_COUPON = "COUPON",
+            ADJUSTMENT_MEMBER_PRICE = "MEMBER_PRICE";
+
+    /**
+     * 按柜台报价建的单（TDD-零售柜台服务端算价）：调整项取自报价，建单同一事务把报价标成已用、占用这张券。
+     *
+     * @param couponNo  报价里用的券（顾客持有的那张的号）；没用券为空
+     * @param itemLines 报价里每个单品活动减在哪几行（活动号 → 从 0 数的行）：占名额时按同样的行重算
+     * @param memberPrice 报价里的会员价；没有为空
+     */
+    record Quoted(String quoteNo, String couponNo, Map<String, List<Integer>> itemLines, MemberPrice memberPrice) {
+        public Quoted {
+            if (itemLines == null) itemLines = Map.of();
+        }
+
+        public Quoted(String quoteNo, String couponNo) {
+            this(quoteNo, couponNo, null, null);
+        }
+    }
+
+    /**
+     * @param memberNo 会员号：有没有选活动都记到订单上（N4）
+     * @param quoted   按柜台报价建单时带；空 = 调整项由调用方给（旧写法、离线补传、行业结帐）
+     */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
             Integer activityFactsVersion, String memberNo, String replacesStoreOrderNo, Source source,
-            String remark) {
+            String remark, Quoted quoted) {
         public CreateCmd {
             if (source == null) source = Source.RETAIL;
         }
 
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
+                String memberNo, String replacesStoreOrderNo, Source source, String remark) {
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
+                    replacesStoreOrderNo, source, remark, null);
+        }
+
+        public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
+                List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
                 String memberNo, String replacesStoreOrderNo) {
             this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
-                    replacesStoreOrderNo, Source.RETAIL, null);
+                    replacesStoreOrderNo, Source.RETAIL, null, null);
         }
 
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
@@ -166,11 +216,13 @@ public interface StoreOrderService {
     /**
      * 对外视图（POS 契约，TDD §2「关键数据结构」）。{@code status}：AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED。
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
-     * {@code totalMinor}（多收，POS 找零）；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
+     * {@code totalMinor}（收款码付完又到一笔），退款不减；{@code refundedMinor}：退成的累计；{@code invoiceTiming}：本单开票时机，null = 跟门店设定；
+     * {@code deliveries}：每行服务做了几份，没有登记过的给空数组；{@code discountMinor}：优惠总额，已经从 {@code totalMinor} 里减掉。
      */
     record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
-            long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
-            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark) {}
+            long totalMinor, long paidMinor, long refundedMinor, String invoiceTiming, List<LineView> lines,
+            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark,
+            List<ServiceDeliveryVO> deliveries, long discountMinor) {}
 
     /**
      * 终端退款与它的发票处理（P3 刷卡 T-10）。
@@ -182,9 +234,14 @@ public interface StoreOrderService {
     record RefundView(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt,
             String invoiceAction, String invoiceNo, String allowanceNo) {}
 
-    /** @param taxType TAXABLE / ZERO_RATED / EXEMPT；null = 待补 */
+    /**
+     * @param taxType       TAXABLE / ZERO_RATED / EXEMPT；null = 待补
+     * @param discountMinor 这一行分到的优惠合计；{@code payableMinor = amountMinor - discountMinor}
+     * @param payableMinor  这一行优惠后要付的，各行之和是 {@code totalMinor}，退款不减；没存过行实付的旧单、行业先付单两个都为空
+     * @param name          开票品名，没填时是菜名、服务名；都没有为空。{@code frozen} 只看开票品名
+     */
     record LineView(int lineNo, String kind, String skuNo, String name, String taxType, int quantity,
-            long unitPriceMinor, long amountMinor, boolean frozen) {}
+            long unitPriceMinor, long amountMinor, boolean frozen, Long discountMinor, Long payableMinor) {}
 
     /** @param state NOT_PAID / NEEDS_INFO / READY / ISSUED / REFUNDED */
     record InvoiceReadinessView(String state, List<MissingView> missing, boolean buyerSet, String invoiceNo) {}

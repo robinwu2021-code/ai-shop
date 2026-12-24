@@ -3,6 +3,7 @@ package ai.neargo.shop.invbridge.port;
 import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
+import ai.neargo.inventory.client.InventoryConsole;
 import ai.neargo.inventory.client.InventoryHostApi;
 import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
@@ -11,9 +12,11 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.invbridge.IndustryDemandPlans;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.RemoteInventoryLifecycleConsumer;
+import ai.neargo.shop.product.service.PresaleStockService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -42,6 +46,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** TDD-进销存独立服务与多业态 §2.30：远程形态 + INVENTORY 的 {@code StockPort}、付款分配命令、原单处置（客户端 mock）。 */
@@ -52,6 +57,8 @@ class RemoteInventoryStockPortTest {
     private InventoryProductPort products;
     private AfterSaleMapper afterSales;
     private OutboxEventBus events;
+    private StockPort storeStock;
+    private InventoryConsole console;
     private RemoteInventoryStockPort port;
 
     @BeforeEach
@@ -69,8 +76,65 @@ class RemoteInventoryStockPortTest {
         as.setEntityNo("M1");
         when(afterSales.selectList(any())).thenReturn(List.of(as));
         events = mock(OutboxEventBus.class);
+        storeStock = mock(StockPort.class);
+        console = mock(InventoryConsole.class);
+        when(reservations.console(anyString(), eq("SYSTEM:order"))).thenReturn(console);
+        var presale = mock(PresaleStockService.class);   // 没有预售的单
+        when(presale.releaseTo(anyString(), any()))
+                .thenAnswer(i -> new PresaleStockService.Split(i.getArgument(1), List.of()));
         port = new RemoteInventoryStockPort(client, products, afterSales, null, events,
-                mock(ObjectProvider.class));
+                mock(ObjectProvider.class), storeStock, mock(ObjectProvider.class), presale,
+                mock(PresaleArrivals.class), new StoreLocations(reservations));
+    }
+
+    private void managed(boolean managed) {
+        when(products.skus("M1", List.of("SKU-A"))).thenReturn(List.of(new InventoryProductPort.SkuFact(
+                1L, "SKU-A", "G-1", "M1", "", "PCS", 0)));
+        when(products.isManaged("M1", "G-1")).thenReturn(managed);
+    }
+
+    private void verifyLocationAsked(String store, int times) {
+        verify(console, times(times)).get(eq("/stock/summary"), eq(Map.of("storeRef", store)), eq(JsonNode.class));
+    }
+
+    @Test
+    @DisplayName("★★★ 新门店：改库存、占库存之前先把库位建出来，建过不再问；没建成就不往下走，下次重来")
+    void storeLocationIsCreatedBeforeItIsUsed() {
+        managed(true);
+        when(console.get(eq("/stock/summary"), eq(Map.of("storeRef", "S1")), eq(JsonNode.class)))
+                .thenThrow(InventoryException.of(InventoryError.UNAVAILABLE)).thenReturn(null);
+        assertThatThrownBy(() -> port.setOnHand("SKU-A", "S1", 5, "OTHER")).isInstanceOf(BizException.class);
+        verify(reservations, never()).setOnHand(anyString(), anyString(), any());
+
+        port.setOnHand("SKU-A", "S1", 5, "OTHER");
+        port.lock("ORD-1", List.of(new SkuQty("SKU-A", 1, "S1")));
+        verifyLocationAsked("S1", 2);
+        port.lock("ORD-2", List.of(new SkuQty("SKU-A", 1, "S2")));
+        verifyLocationAsked("S2", 1);
+    }
+
+    @Test
+    @DisplayName("★★★ 改库存：服务上没有这件货要报错，不能回成功；建商品时不连服务，初始库存跟着事件走；不记库存的货不发")
+    void onHandReportsWhatDidNotHappen() {
+        managed(true);
+        doThrow(InventoryException.of(InventoryError.NOT_FOUND, "itemRef"))
+                .when(reservations).setOnHand(eq("M1"), anyString(), any());
+        assertThatThrownBy(() -> port.setOnHand("SKU-A", "S1", 5, "OTHER"))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        port.seedOnHand("SKU-A", "S1", 5, "OTHER");
+        verify(reservations, times(1)).setOnHand(eq("M1"), anyString(), any());
+
+        managed(false);
+        port.setOnHand("SKU-A", "S1", 5, "OTHER");
+        verify(reservations, times(1)).setOnHand(eq("M1"), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("★★ 开门店库存：照旧在门店交易库开那一行，不发给服务")
+    void startingStoreStockStaysInTheTradeDatabase() {
+        port.startStoreStock("M1", "S1", "SKU-A");
+        verify(storeStock).startStoreStock("M1", "S1", "SKU-A");
+        verifyNoMoreInteractions(storeStock, reservations);
     }
 
     @Test
@@ -147,17 +211,18 @@ class RemoteInventoryStockPortTest {
     }
 
     @Test
-    @DisplayName("★★★ AC-77：普通退货按售后单找回原订单与商家、按原单回补（键 = 售后单 + 商家）；退款资源按 SKU 商家回补")
+    @DisplayName("★★★ AC-77：线上单退货按原单回补（键 = 用途号 + 商家），商家订单号不发给服务；一次回补按 SKU 所属商家分开")
     void restoreByOriginal() {
-        port.restore("AS-1", List.of(new SkuQty("SKU-A", 1, "S1", "F-1", 1)));
+        assertThat(port.restoreOriginal("AS-1", "ORD-1", "F-1", List.of(new SkuQty("SKU-A", 1, "S1"))))
+                .isEqualTo(StockPort.RestoreResult.COMPLETED);
         ArgumentCaptor<InventoryStockApi.Restore> body = ArgumentCaptor.forClass(InventoryStockApi.Restore.class);
         verify(reservations).restore(eq("M1"), eq("SYSTEM:order"), eq(ServiceStockRoute.key("restore", "AS-1", "M1")),
                 body.capture());
         assertThat(body.getValue().originalRef()).isEqualTo("ORD-1");
         assertThat(body.getValue().lines()).containsExactly(
-                new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, "F-1"));
+                new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, null));
 
-        assertThat(port.restoreOriginal("PRF-AS-1", "ORD-1", List.of(new SkuQty("SKU-B", 1, "S2"))))
+        assertThat(port.restoreOriginal("PRF-AS-1", "ORD-1", "F-2", List.of(new SkuQty("SKU-B", 1, "S2"))))
                 .isEqualTo(StockPort.RestoreResult.COMPLETED);
         verify(reservations).restore(eq("M2"), anyString(), anyString(), any());
     }
@@ -195,7 +260,8 @@ class RemoteInventoryStockPortTest {
     @Test
     @DisplayName("★★★ AC-75：付款分配命令送到服务；服务不可用就抛、留给发件箱重投")
     void allocateCommandReachesTheService() {
-        var consumer = new RemoteInventoryLifecycleConsumer(reservations, JsonMapper.builder().build());
+        var consumer = new RemoteInventoryLifecycleConsumer(reservations, JsonMapper.builder().build(),
+                mock(IndustryDemandPlans.class));
         SysOutbox event = new SysOutbox();
         event.setEventType(InvMirrorEvent.ALLOCATE);
         event.setPayload("{\"type\":\"INV_MIRROR_ALLOCATE\",\"ref\":\"ORD-5\",\"items\":[],\"orderNo\":\"ORD-5\"}");
@@ -206,6 +272,30 @@ class RemoteInventoryStockPortTest {
 
         doThrow(InventoryException.of(InventoryError.UNAVAILABLE)).when(reservations).allocatePaidByRef(anyString(), anyString());
         assertThatThrownBy(() -> consumer.consume(event)).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("★★★ 按需求计划占的先付单：付清分配计划、关单落可重投的撤回命令，都不走按单号的整件预留")
+    void plannedPrepayOrderAllocatesAndWithdrawsItsOwnPlan() {
+        var plans = mock(IndustryDemandPlans.class);
+        when(plans.allocatePaid("ORD-7")).thenReturn(true);
+        when(plans.planned("ORD-7")).thenReturn(true);
+        var consumer = new RemoteInventoryLifecycleConsumer(reservations, JsonMapper.builder().build(), plans);
+        SysOutbox event = new SysOutbox();
+        event.setEventType(InvMirrorEvent.ALLOCATE);
+        event.setPayload("{\"ref\":\"ORD-7\"}");
+        consumer.consume(event);
+        verify(reservations, never()).allocatePaidByRef(anyString(), anyString());
+
+        port.demandPlans(plans);
+        port.release("ORD-7");
+        verify(events).publish(new InventoryLifecycleCommand(InvMirrorEvent.RELEASE, "ORD-7", List.of(), "ORD-7"));
+        verify(reservations, never()).releaseByRef(anyString(), anyString());
+
+        event.setEventType(InvMirrorEvent.RELEASE);
+        assertThat(consumer.supports(InvMirrorEvent.RELEASE)).isTrue();
+        consumer.consume(event);
+        verify(plans).withdraw("ORD-7");
     }
 
     @Test

@@ -31,14 +31,16 @@ public class PaymentResultMqConsumer {
     static final String MERCHANT_COLLECTION = "MERCHANT_COLLECTION.";
     static final String MALL = "MALL.";
     /** 订了 {@code MALL.*} 就必须一起订的键：near-pay mandatory 发送，漏订会被退回并一直重推（26 号文档 §7 第 3 项） */
-    static final java.util.List<String> MALL_REQUIRED = java.util.List.of("MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED");
+    static final java.util.List<String> MALL_REQUIRED = java.util.List.of("MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
+            "MALL.PAYMENT_EXCEPTION", "MALL.PAYMENT_EXCEPTION_CLOSED");
     /**
      * 订单改造 C2：near-pay（C1）把门店订单、合并支付单的成功 / 关单 / 退款和「＋收款」的关单 / 退款发到 {@code STORE_ORDER}，
      * 同样 mandatory。收单 v2 下与 {@code MALL.*} 一起补齐；载荷同 MALL，交同一个 {@link OrderPaymentResultService}
      */
     static final String STORE_ORDER = "STORE_ORDER.";
     static final java.util.List<String> STORE_ORDER_REQUIRED = java.util.List.of(
-            "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED");
+            "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED",
+            "STORE_ORDER.PAYMENT_EXCEPTION", "STORE_ORDER.PAYMENT_EXCEPTION_CLOSED");
 
     private final PaymentCollectionSecurity security;
     private final PaymentResultIntake intake;

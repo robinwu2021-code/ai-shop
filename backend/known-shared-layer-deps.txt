@@ -1,0 +1,14 @@
+# 共用层 store / numbering 反过来依赖业务域、桥接或出口 —— 只准变短，不准变长。
+#
+# 守卫：ArchitectureTest#sharedLayersMustNotDependOnBusiness（shop-app 的架构测试）。
+# 规则：store（共用持久层）与 numbering（单号与号段）是各域共用的底层，不得向上依赖业务域、桥接包与 portal。
+#       它们不在域清单里，这种依赖此前没有任何规则管（零售评审 §4.7）。
+#
+# 这里是立闸那天（2026-12-22）已有的依赖。改法：把认识业务的那段放回那个域，或经 spi 包的端口倒过来调。
+#
+# 现有一处（2026-12-22）：numbering 里的邀请单号预留切面直接用了营销活动的实体、Mapper 与用户域的登录服务。
+# store 没有任何向上依赖。
+#
+# 一行 = 「共用层的顶层类 -> 被依赖的顶层类」（类名省去前缀 ai.neargo.shop.）。
+# 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
+

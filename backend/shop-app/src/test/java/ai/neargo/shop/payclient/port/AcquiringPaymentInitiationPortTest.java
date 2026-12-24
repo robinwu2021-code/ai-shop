@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
@@ -23,7 +24,7 @@ import ai.neargo.shop.pay.client.AcquiringOrderApi.StartView;
 import ai.neargo.shop.pay.client.PortResult;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
 import ai.neargo.shop.spi.settle.SettlePort;
-import ai.neargo.shop.spi.user.MerchantQueryPort.PaymentRoute;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,12 +43,21 @@ class AcquiringPaymentInitiationPortTest {
     private final AcquiringOrderApi api = mock(AcquiringOrderApi.class);
     private final PaySourceLinkApi links = mock(PaySourceLinkApi.class);
     private final AcquiringPaymentInitiationPort port = new AcquiringPaymentInitiationPort(
-            api, links, "MAIN", Map.of("MALL", "cred"), CLOCK, Duration.ofMinutes(30));
+            api, links, "MAIN", Map.of("MALL", "cred"), new CashSteps(new TaiwanMarketPort()), CLOCK, Duration.ofMinutes(30), "PAY_GROUP",
+            no -> this.subs);
+    private List<OrdSubOrder> subs = List.of(sub("S1", "ST1"));
 
+    /** 与 {@code OrderServiceImpl#pay} 一致：商城单的请求不带主体、门店 */
     private static SettlePort.PaymentOpen open(long amount, String currency) {
-        var route = new PaymentRoute("E1", "ST1", null, "NEWEBPAY_CARD_ONETIME", null, null, null);
-        return new SettlePort.PaymentOpen("O1", "U1", "E1", "NEWEBPAY_CARD_ONETIME", amount, "items", currency,
-                List.of(new SettlePort.PaymentStore("S1", route)));
+        return new SettlePort.PaymentOpen("O1", "U1", null, "NEWEBPAY_CARD_ONETIME", amount, "items", currency, List.of());
+    }
+
+    private static OrdSubOrder sub(String no, String storeNo) {
+        var sub = new OrdSubOrder();
+        sub.setStoreOrderNo(no);
+        sub.setEntityNo("E1");
+        sub.setStoreNo(storeNo);
+        return sub;
     }
 
     private static OrderView order() {
@@ -111,11 +121,33 @@ class AcquiringPaymentInitiationPortTest {
         verify(api, never()).start(any(), any(), any(), any());
     }
 
+    /** 有角分的币种不受整元限制 */
+    @Test
+    void otherCurrenciesKeepTheirCents() {
+        when(links.status("MAIN", "E1")).thenReturn(new PaySourceLinkApi.Status("APPROVED", "PM1", "VERIFIED", null, null));
+        when(api.create(any(), any(), any(), any())).thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+        port.initiate(open(10050, "CNY"));
+        var created = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(any(), any(), any(), created.capture());
+        assertThat(created.getValue().amountMinor()).isEqualTo(10050);
+    }
+
     @Test
     void rejectsNonWholeDollarTwdWithoutCallingPay() {
         assertThatThrownBy(() -> port.initiate(open(10050, "TWD")))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        verifyNoInteractions(api, links);
+    }
+
+    @Test
+    void mallOrderMustBelongToExactlyOneStore() {
+        for (var bad : List.of(List.of(sub("S1", "ST1"), sub("S2", "ST2")), List.of(sub("S1", null)), List.<OrdSubOrder>of())) {
+            subs = bad;
+            assertThatThrownBy(() -> port.initiate(open(10000, "TWD")))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        }
         verifyNoInteractions(api, links);
     }
 

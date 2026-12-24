@@ -16,6 +16,7 @@ import ai.neargo.shop.fulfillment.dto.VerifyResultVO;
 import ai.neargo.shop.fulfillment.service.PickupService;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleStoreRefunds;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import ai.neargo.shop.fulfillment.dto.PickupOrderVO;
@@ -33,6 +34,9 @@ import java.util.Map;
  *
  * <p>作用域是 {@code pickup_no}，与商家域的 {@code entity_no} **正交**：
  * 一家店可以不做自提点，一个自提点也会承接别家的货。因此这里不复用 `/biz/order` 的过滤。
+ *
+ * <p>例外是核销（{@code /verify}、{@code /verify/batch}）：到店核销的服务单没有自提点，
+ * 按「能管这张单所属门店、且在那家店有 {@code biz:verify}」判（TDD-服务单核销权限）。
  */
 @Profile("api")
 @RestController
@@ -137,10 +141,25 @@ public class BizPickupController {
                          * 端上据它屏蔽全部 biz:invoice:* —— 店主的 "*" 也不例外，
                          * 否则没装发票的环境里店主会看到一排点了就 404 的入口。
                          */
-                        "invoice", invoicePort.getIfAvailable() != null),
+                        "invoice", invoicePort.getIfAvailable() != null,
+                        // 售后退款走不走统一退款单：线上单能不能按商品退、现金由谁退，端上的说法跟着它变
+                        "unifiedRefund", unifiedRefund()),
                 SecurityUtils.currentUserNo(),
                 operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
                 pinEnabled(ctx.merchantNo()), loginCodeOf(ctx.currentStoreNo()));
+    }
+
+    private ObjectProvider<AfterSaleStoreRefunds> storeRefunds;
+
+    @Autowired
+    void setStoreRefunds(ObjectProvider<AfterSaleStoreRefunds> storeRefunds) {
+        this.storeRefunds = storeRefunds;
+    }
+
+    /** 与真正决定走哪条退款的是同一个变量，不另读一遍配置 */
+    private boolean unifiedRefund() {
+        var refunds = storeRefunds == null ? null : storeRefunds.getIfAvailable();
+        return refunds != null && refunds.enabled();
     }
 
     private ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes;

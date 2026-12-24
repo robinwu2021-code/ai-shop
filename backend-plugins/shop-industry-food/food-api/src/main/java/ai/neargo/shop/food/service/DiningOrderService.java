@@ -32,6 +32,17 @@ public interface DiningOrderService {
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningOrderBatchVO recoverOriginal(String entity, String store, String number);
 
+    /**
+     * 零售从来没有这张单：标成 {@code FAILED}，放限量、解锁购物车。零售有、还有请求在途、或批次已有结果时什么都不做。
+     * 回批次是不是已经以没成单收场。
+     */
+    default boolean settleRejected(String entity, String store, String batchNo) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+
+    /** 马上补查这张预点单上结果不明的送单，不等恢复任务。还有请求在途的不碰；补查不出结果也不报错。 */
+    default void recheckPlacement(String entity, String store, String checkNo) { }
+
     /** 待付的先付堂食批次在零售的状态（TDD-餐饮先付堂食 第 3a、5 步）。{@code retailStatus} 是零售订单状态原值。 */
     record UnpaidPrepay(String retailStatus, String paymentRootNo, String storeOrderNo) {
         /** 没付就关了：到期自动关单或被取消。 */
@@ -45,7 +56,7 @@ public interface DiningOrderService {
         }
     }
 
-    /** 先付堂食批次还是待付（BOUND、不挂预点单）就按原身份读一次零售，否则回 null；只读，不写。 */
+    /** 先付批次（堂食、自提）还是待付（BOUND、不挂预点单）就按原身份读一次零售，否则回 null；顾客自提已付的也回 null（由结帐单收尾）。只读，不写。 */
     default UnpaidPrepay unpaidPrepay(String entity, String store, String batchNo) {
         return null;
     }

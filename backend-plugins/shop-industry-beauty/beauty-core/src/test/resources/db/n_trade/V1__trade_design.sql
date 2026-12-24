@@ -86,6 +86,7 @@ CREATE TABLE `prd_goods` (
   `sale_mode` varchar(16) NOT NULL DEFAULT 'NORMAL' COMMENT '销售方式：NORMAL 正常售卖 / ACTIVITY_ONLY 仅在活动中售卖',
   `audit_status` varchar(10) NOT NULL DEFAULT 'DRAFT' COMMENT '审核结果：DRAFT 草稿（不进待审）/ AUDITING 待审 / APPROVED 已过审 / REJECTED 已驳回',
   `audit_reason` varchar(512) DEFAULT NULL COMMENT '最近一次驳回或强制下架的原因，过审时清空',
+  `platform_suspended` tinyint NOT NULL DEFAULT 0 COMMENT '是否被平台压下（强制下架或平台下架）：1 是；过审或商家重新上架时清零',
   `review_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '最近一次送审的审核单号（审核过程在审核服务）',
   `online_revision_no` int DEFAULT NULL COMMENT '当前线上生效的商品修订号',
   `cutoff_at` bigint DEFAULT NULL COMMENT '截单时间（毫秒）',
@@ -355,7 +356,8 @@ CREATE TABLE `prd_sku_barcode` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_prd_sku_barcode_entity_no_barcode` (`entity_no`, `barcode`)
+  UNIQUE KEY `uk_prd_sku_barcode_sku_no_barcode` (`sku_no`, `barcode`),
+  KEY `idx_prd_sku_barcode_entity_no_barcode` (`entity_no`, `barcode`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='SKU 条码：一个 SKU 可以有多个条码，记码的类型（单品码、箱码）与换算数量';
 
 CREATE TABLE `prd_spec_dim` (
@@ -1791,6 +1793,7 @@ CREATE TABLE `ord_fulfillment_unit` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
+  KEY `idx_seu_open` (`tenant_no`, `entity_no`, `store_no`, `state`),
   KEY `idx_seu_source` (`tenant_no`, `entity_no`, `store_no`, `source_line_no`, `unit_ordinal`),
   UNIQUE KEY `uk_seu_source_unit` (`tenant_no`, `source_line_no`, `unit_ordinal`),
   UNIQUE KEY `uk_seu_task` (`tenant_no`, `entity_no`, `caller`, `task_no`),

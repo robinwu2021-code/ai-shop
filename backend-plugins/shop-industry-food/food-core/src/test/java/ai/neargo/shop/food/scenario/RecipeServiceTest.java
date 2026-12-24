@@ -1,11 +1,16 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.policy.RecipePublicationSource;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
+import ai.neargo.shop.food.policy.DishProfiles;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CreateRecipeReq;
@@ -16,12 +21,7 @@ import ai.neargo.shop.food.dto.RecipeLineInput;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.ReplaceRecipeDefinitionReq;
 import ai.neargo.shop.food.dto.SelectionRules;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -48,6 +48,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -115,10 +116,9 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                             "BASE_ONLY", "INTEGER_ONLY",
                             MaterialCatalogFacts.definitionHash("MILK", entity, "Milk", "KG", 1, "OWN")));
             var service = new RecipeServiceImpl(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
-                    c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class),
+                    c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class), source.goods, materials,
-                    c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionGroupItemMapper.class),
-                    c.getBean(OptionGroupMapper.class), source.currencies);
+                    c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionSpecPort.class), source.currencies);
             var recipe = service.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "foreign-create")
                     .recipe();
             var updated = service.replaceDefinition("E", "A", recipe.recipeNo(), "actor",
@@ -152,7 +152,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
             assertThat(s.getRecipe("E", "A", first.recipeNo()).recipe()).isEqualTo(result);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_recipe_line WHERE conversion_ref IS NOT NULL",
                     Integer.class)).isZero();
-            for (String table : List.of("sys_idempotent", "fnb_action_log")) {
+            for (String table : List.of("sys_idempotent", "fnb_operation_receipt")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class))
                         .as(table).isEqualTo(2);
             }
@@ -173,7 +173,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                     line("invented", "MILK", "1", "KG")), "bad-id"), ErrorCode.CONFLICT);
             assertThat(s.getRecipe("E", "A", id).recipe().version()).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_recipe_line", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_type='RECIPE'", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_type='RECIPE'", Integer.class)).isOne();
         });
     }
 
@@ -219,7 +219,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
             state.fail.set(true);
             assertThatThrownBy(() -> s.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "create"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("fnb_recipe", "sys_idempotent", "fnb_action_log")) {
+            for (String table : List.of("fnb_recipe", "sys_idempotent", "fnb_operation_receipt")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
             }
             state.fail.set(false);
@@ -277,7 +277,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                         .containsExactlyInAnyOrder("OK", "CONFLICT");
             } catch (Exception failure) { throw new AssertionError(failure); }
             assertThat(service.getRecipe("E", "A", id).recipe().version()).isEqualTo(1);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_type='RECIPE'", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_type='RECIPE'", Integer.class)).isEqualTo(2);
         });
     }
 
@@ -293,21 +293,11 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                 + "\",\"action\":\"" + action + "\",\"qty\":" + qty + ",\"unit\":\"" + unit + "\"}]";
     }
     static void options(Fixture f) {
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-        f.sql().execute("CREATE TABLE fnb_option_group (" + common + "group_no VARCHAR(32) UNIQUE,"
-                + "name VARCHAR(64),min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),"
-                + "published_revision_no VARCHAR(32),status VARCHAR(16),selection_rules TEXT)");
-        f.sql().execute("CREATE TABLE fnb_option_group_item (" + common + "option_item_no VARCHAR(32) UNIQUE,"
-                + "group_no VARCHAR(32),source_kind VARCHAR(16),spec_value_no VARCHAR(64),modifier_no VARCHAR(32),"
-                + "min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),default_qty DECIMAL(18,6),sort_no INT)");
-        f.sql().update("INSERT INTO fnb_option_group(entity_no,group_no,name,min_qty,max_qty,status) "
-                + "VALUES('E','SUGAR','糖量',0,1,'DRAFT'),('OTHER','FOREIGN','外部',0,1,'DRAFT')");
-        f.sql().update("INSERT INTO fnb_option_group_item(entity_no,option_item_no,group_no,source_kind,"
-                + "spec_value_no,min_qty,max_qty,default_qty,sort_no) VALUES"
-                + "('E','NO_SUGAR','SUGAR','SPEC_VALUE','V1',0,1,0,0),"
-                + "('OTHER','BAD','FOREIGN','SPEC_VALUE','V2',0,1,0,0)");
+        ProductTables.create(f.sql());
+        ProductTables.group(f.sql(), "E", "SUGAR", "糖量", 0, 1, "DRAFT");
+        ProductTables.group(f.sql(), "OTHER", "FOREIGN", "外部", 0, 1, "DRAFT");
+        ProductTables.specItem(f.sql(), "E", "SUGAR", "NO_SUGAR", "V1", 0);
+        ProductTables.specItem(f.sql(), "OTHER", "FOREIGN", "BAD", "V2", 0);
     }
 
     @Test void adjustmentsSaveReplayPreserveAndClearWithoutLosingBaseLineIdentity() {
@@ -337,7 +327,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
             var clear = service.replaceDefinition("E", "A", id, "actor", adjusted(json, 3, input, "[]"), "clear");
             assertThat(clear.recipe().version()).isEqualTo(4);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_recipe_adjustment", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_type='RECIPE'", Integer.class)).isEqualTo(5);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_type='RECIPE'", Integer.class)).isEqualTo(5);
         });
     }
 
@@ -370,7 +360,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                     .isInstanceOf(IllegalStateException.class);
             assertThat(service.getRecipe("E", "A", id).recipe().version()).isEqualTo(1);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_recipe_adjustment", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE object_type='RECIPE'", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_type='RECIPE'", Integer.class)).isEqualTo(2);
         });
     }
 
@@ -379,9 +369,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
             var service = c.getBean(RecipeService.class);
             var json = c.getBean(ObjectMapper.class);
             options(f);
-            f.sql().update("INSERT INTO fnb_option_group_item(entity_no,option_item_no,group_no,source_kind,"
-                    + "spec_value_no,min_qty,max_qty,default_qty,sort_no) "
-                    + "VALUES('E','LESS_SUGAR','SUGAR','SPEC_VALUE','V3',0,1,0,1)");
+            ProductTables.specItem(f.sql(), "E", "SUGAR", "LESS_SUGAR", "V3", 0);
             var id = service.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "create")
                     .recipe().recipeNo();
             var initial = service.replaceDefinition("E", "A", id, "actor", definition(0,
@@ -418,7 +406,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                             noSugar.adjustmentNo(), "NO_SUGAR", first.lineNo(), "REMOVE", null, "KG"))), "remove");
             assertThat(removed.recipe().adjustments().getFirst().qty()).isNull();
             assertThat(service.getRecipe("E", "A", id)).isEqualTo(removed);
-            f.sql().update("UPDATE fnb_option_group SET status='DISABLED' WHERE group_no='SUGAR'");
+            f.sql().update("UPDATE prd_spec_dim SET status='DISABLED' WHERE dim_no='SUGAR'");
             code(() -> service.replaceDefinition("E", "A", id, "actor",
                     new ReplaceRecipeDefinitionReq(4L, n("1"), "EA", baseLines), "disabled"), ErrorCode.BAD_REQUEST);
             assertThat(service.getRecipe("E", "A", id)).isEqualTo(removed);
@@ -453,23 +441,13 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
     @Test void actualOptionDeleteAndRecreateCannotSilentlyRebindSavedAdjustmentIdentity() {
         run((c, f) -> {
             options(f);
-            f.sql().update("UPDATE fnb_option_group SET selection_rules='{}'");
-            f.sql().execute("CREATE TABLE fnb_dish_option_group(id BIGINT AUTO_INCREMENT PRIMARY KEY,"
-                    + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),created_at DATETIME(3),"
-                    + "created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),"
-                    + "version BIGINT DEFAULT 0,deleted INT DEFAULT 0,goods_no VARCHAR(32),"
-                    + "group_no VARCHAR(32),sort_no INT)");
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var mapper : List.of(DishMapper.class, DishOptionGroupMapper.class, ModifierMapper.class)) {
-                if (!template.getConfiguration().hasMapper(mapper)) template.getConfiguration().addMapper(mapper);
-            }
             var sources = new OptionGroupServiceTest.Sources();
-            var groups = new OptionGroupServiceImpl(c.getBean(OptionGroupMapper.class),
-                    c.getBean(OptionGroupItemMapper.class), c.getBean(ActionLogMapper.class),
+            var groups = new OptionGroupServiceImpl(c.getBean(OptionSpecPort.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class),
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class),
-                    template.getMapper(DishMapper.class), template.getMapper(DishOptionGroupMapper.class),
-                    template.getMapper(ModifierMapper.class), sources, sources);
+                    c.getBean(DishProfiles.class),
+                    ProductTables.modifiers(template, c.getBean(ObjectMapper.class)), sources, sources);
             var service = c.getBean(RecipeService.class);
             var json = c.getBean(ObjectMapper.class);
             var id = service.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "create")
@@ -494,8 +472,8 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
             groups.replaceOptionGroupItems("E", "A", "SUGAR", "actor",
                     new ReplaceOptionGroupItemsReq(2L, List.of(recreated), List.of(),
                             new SelectionRules(List.of(), List.of())), "recreate-option");
-            assertThat(f.sql().queryForObject("SELECT spec_value_no FROM fnb_option_group_item "
-                    + "WHERE option_item_no='NO_SUGAR'", String.class)).isEqualTo("V99");
+            assertThat(f.sql().queryForObject("SELECT aliases FROM prd_spec_value "
+                    + "WHERE value_no='NO_SUGAR'", String.class)).isEqualTo("[\"SPEC_VALUE:V99\"]");
             assertThat(service.replaceDefinition("E", "A", id, "actor", req, "adjust")).isEqualTo(saved);
             code(() -> service.replaceDefinition("E", "A", id, "actor", definition(3, input), "preserve"),
                     ErrorCode.CONFLICT);
@@ -526,6 +504,7 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
         final AtomicBoolean outage = new AtomicBoolean();
     }
     @Configuration(proxyBeanMethods=false)
+    @Import(ProductTables.Ports.class)
     static class Recipes {
         @Bean State recipeState() { return new State(); }
         @Bean MapperFactoryBean<RecipeMapper> recipeHeads(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
@@ -539,18 +518,10 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
             var b = new MapperFactoryBean<>(RecipeAdjustmentMapper.class); b.setSqlSessionTemplate(t); return b;
         }
-        @Bean MapperFactoryBean<OptionGroupItemMapper> recipeOptionItems(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var b = new MapperFactoryBean<>(OptionGroupItemMapper.class); b.setSqlSessionTemplate(t); return b;
-        }
-        @Bean MapperFactoryBean<OptionGroupMapper> recipeOptionGroups(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var b = new MapperFactoryBean<>(OptionGroupMapper.class); b.setSqlSessionTemplate(t); return b;
-        }
-        @Bean RecipeService recipeService(RecipeMapper heads, RecipeLineMapper lines, ActionLogMapper actions,
+        @Bean RecipeService recipeService(RecipeMapper heads, RecipeLineMapper lines, OperationReceiptMapper actions,
                 RequestIdempotencyPort idem,
                 ObjectMapper json, PlatformTransactionManager manager, State state, RecipeAdjustmentMapper adjustments,
-                OptionGroupItemMapper items, OptionGroupMapper groups) {
+                OptionSpecPort options) {
             var catalog = mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(), anyString(), anyString())).thenAnswer(i -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
@@ -567,9 +538,34 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
                         "牛奶", "KG", 1, "OWN", "BASE_ONLY", "INTEGER_ONLY",
                         MaterialCatalogFacts.definitionHash("MILK", owner, "牛奶", "KG", 1, "OWN"))) : List.of();
             };
-            ActionLogMapper checked = FoodAuditFault.failAfterInsert(actions, state.fail::get, "after-recipe-audit");
+            var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions, state.fail::get, "after-recipe-audit"), manager);
             return new RecipeServiceImpl(heads, lines, checked, idem, json, manager, catalog, materials,
-                    adjustments, items, groups);
+                    adjustments, options);
         }
+    }
+
+    @Test void disableIsStoreScopedReplaysAndMarksRecipeUnusableForNewMenus() {
+        run((c, f) -> {
+            var s = c.getBean(RecipeService.class);
+            var number = s.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "create").recipe().recipeNo();
+            var request = new SetConfigStatusReq(number, 0L, "DISABLED", "配方作废");
+            var source = new RecipePublicationSource(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
+                    c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionSpecPort.class), () -> true,
+                    c.getBean(ObjectMapper.class));
+            assertThat(source.disabled("E", "A", number)).isFalse();
+            code(() -> s.setStatusRecipe("E", "B", "actor", request, "store"), ErrorCode.NOT_FOUND);
+            code(() -> s.setStatusRecipe("OTHER", "A", "actor", request, "foreign"), ErrorCode.NOT_FOUND);
+            code(() -> s.setStatusRecipe("E", "A", "actor",
+                    new SetConfigStatusReq(number, 3L, "DISABLED", "配方作废"), "stale"), ErrorCode.CONFLICT);
+            var result = s.setStatusRecipe("E", "A", "actor", request, "disable");
+            assertThat(result.recipe().status()).isEqualTo("DISABLED");
+            assertThat(result.recipe().version()).isEqualTo(1);
+            assertThat(result.recipe().configVersion()).isEqualTo(1);
+            assertThat(s.setStatusRecipe("E", "A", "actor", request, "disable")).isEqualTo(result);
+            assertThat(source.disabled("E", "A", number)).isTrue();
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='DISABLE_RECIPE'",
+                    String.class)).isEqualTo("配方作废");
+            code(() -> s.replaceDefinition("E", "A", number, "actor", definition(1), "edit"), ErrorCode.CONFLICT);
+        });
     }
 }

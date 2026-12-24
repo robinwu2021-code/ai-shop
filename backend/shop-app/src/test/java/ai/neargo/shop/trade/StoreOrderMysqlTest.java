@@ -10,8 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -36,6 +40,7 @@ import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentNumberGenerator;
 import ai.neargo.shop.numbering.DocumentOwner;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.ZoneId;
 import ai.neargo.shop.numbering.DocumentType;
@@ -46,6 +51,7 @@ import ai.neargo.shop.numbering.store.PrefixSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
+import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -53,22 +59,33 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
 import ai.neargo.shop.spi.user.UserQueryPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.mapper.PosHoldMapper;
+import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
+import ai.neargo.shop.trade.service.CounterQuoteService.QuoteView;
 import ai.neargo.shop.trade.service.OfflineRecordService;
+import ai.neargo.shop.trade.service.PosHoldService;
+import ai.neargo.shop.trade.service.PosHoldService.Counter;
+import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.BuyerCmd;
@@ -83,14 +100,19 @@ import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl;
+import ai.neargo.shop.spi.product.StockDispositionContract;
+import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.service.impl.OfflineRecordServiceImpl;
+import ai.neargo.shop.trade.service.impl.PosHoldServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -121,6 +143,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -136,6 +159,12 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
+import ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl;
+import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
+import ai.neargo.shop.trade.service.impl.StoreOrderClosingServiceImpl;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.impl.StoreTerminalRefundServiceImpl;
@@ -159,13 +188,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 自动开票走真实 {@code InvoiceAutoIssueConsumer}；支付域的「已成功支付单」用替身（{@link FakeCollections}）。
  */
 @SpringJUnitConfig(StoreOrderMysqlTest.Config.class)
+@org.springframework.test.annotation.DirtiesContext // 收尾删库，上下文不留给同配置的用例
 class StoreOrderMysqlTest {
 
     static final Scope CLERK = new Scope("E1", "S1", "U1", false, false);
     static final Scope MANAGER = new Scope("E1", "S1", "U2", true, true);
     static final BuyerCmd CARRIER = new BuyerCmd("CARRIER", null, null, "3J0002", "/ABC+123", null);
 
-    @Autowired PosActivityPort activities;
+    @Autowired OrderActivityService activities;
+    @Autowired ai.neargo.shop.common.CashSteps cashSteps;
+    @Autowired ai.neargo.shop.spi.marketing.OrderBenefitPort benefits;
     @Autowired PosSaleMemberPort members;
     @Autowired PosActivitySaleMapper saleFacts;
     @Autowired StoreOrderService orders;
@@ -193,9 +225,16 @@ class StoreOrderMysqlTest {
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
     @Autowired SubOrderMapper subOrders;
+    @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
+    @Autowired PosHoldService holds;
+    @Autowired OrderLineDelivery delivery;
+    @Autowired FakeCoupons coupons;
+    @Autowired tools.jackson.databind.ObjectMapper objectMapper;
 
     @BeforeEach
     void reset() {
+        coupons.amounts.clear();
+        coupons.usedBy.clear();
         invoices.buyers.clear();
         invoices.active.clear();
         invoices.items.clear();
@@ -219,6 +258,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.failCode = null;
         collectionRefunds.pending = null;
         collectionRefunds.calls.clear();
+        collectionRefunds.byOut.clear();
     }
 
     @Test
@@ -469,7 +509,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.status = "SUCCEEDED";
         job.run(null);
         job.run(null);
-        assertEquals(List.of("PYO-K6-LATE/1000/" + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-K6-LATE")),
+        assertEquals(List.of("PYO-K6-LATE/1000/" + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-K6-LATE", 0)),
                 collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-K6-LATE/")).distinct().toList(),
                 "同一个外部退款号");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND amount_minor=-1000"
@@ -500,6 +540,367 @@ class StoreOrderMysqlTest {
                 + " AND store_order_no='" + view.storeOrderNo() + "'"));
     }
 
+    /** G32 第 1 步：上一笔明确失败才换退款号；处理中、支付服务报错都还用原来的号，也不算失败 */
+    @Test
+    void aFailedAutomaticReturnIsRetriedWithANewRefundNumber() {
+        var view = lateSale("POS-G32-RETRY", "PYO-G32-RETRY");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "PROCESSING";
+        job.run(null);
+        collectionRefunds.fails = new IllegalStateException("pay service down");
+        job.run(null);
+        collectionRefunds.fails = null;
+        collectionRefunds.status = "FAILED";
+        collectionRefunds.failCode = "CHANNEL_REJECTED";
+        job.run(null);
+        assertEquals(1, failedReturns("PYO-G32-RETRY"), "只有明确失败的那次算数");
+        collectionRefunds.status = "PROCESSING";
+        job.run(null);
+        collectionRefunds.status = "SUCCEEDED";
+        job.run(null);
+        job.run(null);
+
+        var numbers = lateRefundNumbers("PYO-G32-RETRY");
+        String first = numbers.getFirst(), second = numbers.getLast();
+        assertNotEquals(first, second, "明确失败后换号");
+        assertEquals(List.of(first, first, first, first, second, first, second), numbers,
+                "明确失败之前同一个号；之后每轮先问旧号，仍是失败才用新号；退成之后不再找支付服务");
+        assertEquals("RETURN_FAILED|CHANNEL_REJECTED", jdbc.queryForObject("SELECT CONCAT(JSON_UNQUOTE(JSON_EXTRACT("
+                + "offline_history,'$[0].action')),'|',JSON_UNQUOTE(JSON_EXTRACT(offline_history,'$[0].failCode')))"
+                + " FROM ord_payment WHERE pay_order_no='PYO-G32-RETRY'", String.class));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND store_order_no='"
+                + view.storeOrderNo() + "'"));
+        assertEquals(List.of(), abnormal("S1", false, view), "自动退着的不进待办");
+        assertEquals(List.of(), abnormal("S1", true, view), "自动退成的也不进");
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
+    /** 换版时在途的退款要接得上：第一次的退款号不能变 */
+    @Test
+    void theFirstAutomaticReturnKeepsTheRefundNumberItAlwaysHad() {
+        lateSale("POS-G32-FIRST", "PYO-G32-FIRST");
+        lateReturnJob(null).run(null);
+        assertEquals(List.of("LTR" + ai.neargo.shop.idem.IdempotencyScope.requestHash("LATE_RETURN_V1", "PYO-G32-FIRST")
+                .substring(0, 29).toUpperCase(java.util.Locale.ROOT)), lateRefundNumbers("PYO-G32-FIRST"));
+    }
+
+    /** G32 第 1 步：失败满 3 次就停，进店里和运营的待办；人确认后再换一个号退 */
+    @Test
+    void anAutomaticReturnStopsAfterThreeFailuresAndWaitsForAPerson() {
+        var view = lateSale("POS-G32-STOP", "PYO-G32-STOP");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "FAILED";
+        for (int i = 0; i < 2; i++) job.run(null);
+        assertEquals(List.of(), abnormal("S1", false, view), "没满 3 次还在自动退");
+        assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm("E1", "S1", "PYO-G32-STOP", "U1"));
+        for (int i = 0; i < 3; i++) job.run(null);
+        assertEquals(1 + 2 + 3, lateRefundNumbers("PYO-G32-STOP").size(), "满 3 次不再自动退；每次换号前先问旧号");
+        assertEquals(3, java.util.Set.copyOf(lateRefundNumbers("PYO-G32-STOP")).size(), "三次三个号");
+        assertEquals(List.of("PYO-G32-STOP|LATE|1000"), abnormal("S1", false, view));
+        assertEquals(List.of(), abnormal("S2", false, view), "别的门店看不到");
+        assertTrue(abnormalPayments.list(null, null, false, 200).stream().anyMatch(i -> "PYO-G32-STOP".equals(i.payOrderNo())),
+                "运营端也看得到");
+
+        assertEquals("FAILED", abnormalPayments.confirm("E1", "S1", "PYO-G32-STOP", "U1").status());
+        collectionRefunds.status = "SUCCEEDED";
+        assertEquals("SUCCEEDED", abnormalPayments.confirm(null, null, "PYO-G32-STOP", "OPS1").status());
+        assertEquals(5, java.util.Set.copyOf(lateRefundNumbers("PYO-G32-STOP")).size(), "人工每次失败后也换号");
+        int sent = lateRefundNumbers("PYO-G32-STOP").size();
+        job.run(null);
+        assertEquals(sent, lateRefundNumbers("PYO-G32-STOP").size());
+        assertEquals(List.of(), abnormal("S1", false, view));
+        assertEquals(List.of("PYO-G32-STOP|LATE|1000"), abnormal("S1", true, view));
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
+    /** 线上关单后到账的同一套：失败换号、满 3 次停、进待办、人工按原业务类型退 */
+    @Test
+    void aStoppedOnlineReturnIsFinishedFromTheTodoList() {
+        var view = sale("POS-G32-ONLINE");
+        orders.cancel(CLERK, view.storeOrderNo(), "逾期");
+        assertTrue(settlements.recordLateOnline(view.storeOrderNo(), "PYO-G32-ONLINE", "MALL_ORDER", 1000, "TWD", "LINEPAY"));
+        var calls = new java.util.ArrayList<String>();
+        // 支付服务没装时什么都没发出去，不能算失败
+        lateReturnJob(onlineReturns(null, calls)).run(null);
+        assertEquals(0, failedReturns("PYO-G32-ONLINE"));
+        var job = lateReturnJob(onlineReturns("REJECTED", calls));
+        for (int i = 0; i < 4; i++) job.run(null);
+        assertEquals(1 + 2 + 3, calls.size(), "满 3 次不再自动退；每次换号前先问旧号");
+        assertEquals(3, java.util.Set.copyOf(calls).size(), "三次三个号");
+        calls.forEach(c -> collectionRefunds.byOut.put(c.substring(c.lastIndexOf('/') + 1), "FAILED"));
+        assertEquals(List.of("PYO-G32-ONLINE|LATE|1000"), abnormal("S1", false, view));
+
+        collectionRefunds.status = "SUCCEEDED";
+        var done = abnormalPayments.confirm("E1", "S1", "PYO-G32-ONLINE", "U1");
+        assertEquals("SUCCEEDED", done.status());
+        assertTrue(collectionRefunds.calls.getLast().startsWith("MALL_ORDER/PYO-G32-ONLINE/1000/"), "按原业务类型退");
+        assertEquals("U1", jdbc.queryForObject("SELECT recorded_by FROM ord_payment WHERE purpose='REFUND' AND note='RETURN'"
+                + " AND source='ONLINE' AND store_order_no=?", String.class, view.storeOrderNo()), "谁退的要留下");
+        assertEquals(List.of(), abnormal("S1", false, view));
+        assertEquals(List.of("PYO-G32-ONLINE|LATE|1000"), abnormal("S1", true, view));
+    }
+
+    /** 合并付款记的是几家店合计的钱：单店看不到也退不了；运营要能看到全部门店才给 */
+    @Test
+    void aStoppedOnlineReturnOfSeveralStoresIsLeftToOperatorsWhoSeeThemAll() {
+        var mine = sale("POS-G32-PG1");
+        var other = sale("POS-G32-PG2");
+        for (var v : List.of(mine, other)) orders.cancel(CLERK, v.storeOrderNo(), "逾期");
+        jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-G32' WHERE store_order_no IN (?,?)", mine.storeOrderNo(),
+                other.storeOrderNo());
+        assertTrue(settlements.recordLateOnline("PG-G32", "PYO-G32-PG", "PAY_GROUP", 2000, "TWD", "LINEPAY"));
+        var row = jdbc.queryForMap("SELECT store_order_no FROM ord_payment WHERE pay_order_no='PYO-G32-PG'");
+        var second = mine.storeOrderNo().equals(row.get("store_order_no")) ? other : mine;
+        jdbc.update("UPDATE ord_store_order SET entity_no='E-OTHER',store_no='S-OTHER' WHERE store_order_no=?",
+                second.storeOrderNo());
+        var job = lateReturnJob(onlineReturns("FAILED", new java.util.ArrayList<>()));
+        for (int i = 0; i < 3; i++) job.run(null);
+
+        assertTrue(abnormalPayments.list("E1", "S1", false, 200).stream().noneMatch(i -> "PYO-G32-PG".equals(i.payOrderNo())),
+                "单店看不到别家的钱");
+        assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm("E1", "S1", "PYO-G32-PG", "U1"));
+        try {
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, java.util.Set.of("E1")));
+            assertTrue(abnormalPayments.list(null, null, false, 200).stream()
+                    .noneMatch(i -> "PYO-G32-PG".equals(i.payOrderNo())), "只管其中一家的运营也看不到");
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, java.util.Set.of("E1", "E-OTHER")));
+            assertTrue(abnormalPayments.list(null, null, false, 200).stream().anyMatch(i -> "PYO-G32-PG".equals(i.payOrderNo())));
+            collectionRefunds.status = "SUCCEEDED";
+            assertEquals("SUCCEEDED", abnormalPayments.confirm(null, null, "PYO-G32-PG", "OPS1").status());
+        } finally {
+            DataScopeContext.clear();
+        }
+    }
+
+    /** 换号重试碰上旧号后来退成：自动任务认旧号那一笔，不发新号，也不多记失败 */
+    @Test
+    void theAutomaticRetryTakesAnEarlierReturnThatSucceededLater() {
+        var view = lateSale("POS-LR-AUTO", "PYO-LR-AUTO");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "FAILED";
+        for (int i = 0; i < 2; i++) job.run(null);
+        String second = LTR("PYO-LR-AUTO", 1);
+        collectionRefunds.byOut.put(second, "SUCCEEDED");
+        collectionRefunds.calls.clear();
+        for (int i = 0; i < 2; i++) job.run(null);
+        assertEquals(List.of(LTR("PYO-LR-AUTO", 0), second), lateRefundNumbers("PYO-LR-AUTO"), "问到第二个号已退就停，不发第三个号");
+        assertEquals(List.of(refundNoOf(second) + "|RETURN"), refundRows(view));
+        assertEquals(2, failedReturns("PYO-LR-AUTO"));
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
+    /** 旧号有一笔不再是失败、但也还没成功，或者问不到：都不能换号 */
+    @Test
+    void noNewRefundNumberWhileAnEarlierOneIsNotKnownToHaveFailed() {
+        var view = lateSale("POS-LR-WAIT", "PYO-LR-WAIT");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "FAILED";
+        job.run(null);
+        collectionRefunds.calls.clear();
+        String first = LTR("PYO-LR-WAIT", 0);
+        collectionRefunds.byOut.put(first, "PROCESSING");
+        job.run(null);
+        collectionRefunds.fails = BizException.of(ErrorCode.PAY_FORBIDDEN);
+        job.run(null);
+        assertEquals(List.of(first, first), lateRefundNumbers("PYO-LR-WAIT"));
+        assertEquals(1, failedReturns("PYO-LR-WAIT"));
+        assertEquals(List.of(), refundRows(view));
+    }
+
+    /** 自动退失败满 3 次转人工之后，自动退的一个旧号才退成：人工确认要按自动退的号去问，不能拿人工的号，否则等于又发一笔 */
+    @Test
+    void aPersonConfirmingTakesAnAutomaticReturnThatSucceededLater() {
+        var view = lateSale("POS-LR-MANUAL", "PYO-LR-MANUAL");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "FAILED";
+        for (int i = 0; i < 3; i++) job.run(null);
+        assertEquals("FAILED", abnormalPayments.confirm("E1", "S1", "PYO-LR-MANUAL", "U1").status());
+        collectionRefunds.calls.clear();
+        // 又失败一次：三个自动的号加一个人工的号都问过，再换新号
+        assertEquals("FAILED", abnormalPayments.confirm("E1", "S1", "PYO-LR-MANUAL", "U1").status());
+        assertEquals(List.of(LTR("PYO-LR-MANUAL", 0), LTR("PYO-LR-MANUAL", 1), LTR("PYO-LR-MANUAL", 2),
+                ABR("PYO-LR-MANUAL", 3), ABR("PYO-LR-MANUAL", 4)), lateRefundNumbers("PYO-LR-MANUAL"));
+
+        String third = LTR("PYO-LR-MANUAL", 2);
+        collectionRefunds.byOut.put(third, "SUCCEEDED");
+        collectionRefunds.status = "PROCESSING";
+        collectionRefunds.calls.clear();
+        var done = abnormalPayments.confirm("E1", "S1", "PYO-LR-MANUAL", "U2");
+        assertEquals(List.of("SUCCEEDED", refundNoOf(third)), List.of(done.status(), done.refundNo()));
+        assertEquals(List.of(LTR("PYO-LR-MANUAL", 0), LTR("PYO-LR-MANUAL", 1), third), lateRefundNumbers("PYO-LR-MANUAL"),
+                "只问了自动退用过的号，没有发新退款");
+        assertEquals(List.of(refundNoOf(third) + "|RETURN"), refundRows(view));
+        assertEquals(List.of(), abnormal("S1", false, view));
+    }
+
+    /** 旧号的成功由推送先到：记一行退回、离开待办，之后自动任务和人都不再退；换号后又退成的才留待人工 */
+    @Test
+    void aPushedLateSuccessEndsTheRetriesAndASecondOneIsLeftForReview() {
+        var view = lateSale("POS-LR-PUSH", "PYO-LR-PUSH");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "FAILED";
+        for (int i = 0; i < 3; i++) job.run(null);
+        String first = refundNoOf(LTR("PYO-LR-PUSH", 0)), second = refundNoOf(LTR("PYO-LR-PUSH", 1));
+        assertTrue(settlements.recordCollectionRefund("PYO-LR-PUSH", first, 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        collectionRefunds.calls.clear();
+        job.run(null);
+        assertEquals(first, abnormalPayments.confirm("E1", "S1", "PYO-LR-PUSH", "U1").refundNo());
+        assertEquals(List.of(), collectionRefunds.calls);
+        assertEquals(List.of(), abnormal("S1", false, view));
+
+        for (int i = 0; i < 2; i++) {
+            assertTrue(settlements.recordCollectionRefund("PYO-LR-PUSH", second, 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        }
+        assertEquals(List.of(first + "|RETURN"), refundRows(view));
+        assertEquals(1, lateReviews("PYO-LR-PUSH"));
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
+    /** 线上关单后到账的同一套：推送、换号前回查都认旧号；退过一次之后再到的只留痕 */
+    @Test
+    void lateSuccessOfAnOnlineReturnIsTakenOnceFromThePushOrTheRecheck() {
+        var pushed = sale("POS-LR-ON1");
+        var asked = sale("POS-LR-ON2");
+        for (var v : List.of(pushed, asked)) orders.cancel(CLERK, v.storeOrderNo(), "逾期");
+        assertTrue(settlements.recordLateOnline(pushed.storeOrderNo(), "PYO-LR-ON1", "PAY_GROUP", 1000, "TWD", "LINEPAY"));
+        assertTrue(settlements.recordLateOnline(asked.storeOrderNo(), "PYO-LR-ON2", "PAY_GROUP", 1000, "TWD", "LINEPAY"));
+        var calls = new java.util.ArrayList<String>();
+        var job = lateReturnJob(onlineReturns("FAILED", calls));
+        for (int i = 0; i < 3; i++) job.run(null);
+        calls.forEach(c -> collectionRefunds.byOut.put(c.substring(c.lastIndexOf('/') + 1), "FAILED"));
+
+        for (int i = 0; i < 2; i++) {
+            assertTrue(settlements.recordOnlineRefund("PYO-LR-ON1", "PRF-1", 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        }
+        assertEquals(List.of("PRF-1|RETURN"), refundRows(pushed));
+        assertEquals(0, lateReviews("PYO-LR-ON1"), "同一笔重推不算退两次");
+        for (int i = 0; i < 2; i++) {
+            assertTrue(settlements.recordOnlineRefund("PYO-LR-ON1", "PRF-2", 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        }
+        assertEquals(List.of("PRF-1|RETURN"), refundRows(pushed));
+        assertEquals(1, lateReviews("PYO-LR-ON1"));
+
+        String first = LTR("PYO-LR-ON2", 0);
+        collectionRefunds.byOut.put(first, "SUCCEEDED");
+        collectionRefunds.calls.clear();
+        assertEquals("SUCCEEDED", abnormalPayments.confirm("E1", "S1", "PYO-LR-ON2", "U1").status());
+        assertEquals(List.of("PAY_GROUP/PYO-LR-ON2/1000/" + first), collectionRefunds.calls);
+        assertEquals(List.of(refundNoOf(first) + "|RETURN"), refundRows(asked));
+    }
+
+    /** 多收的那笔上，订单退款判失败后又退成，金额正好等于多收的部分：记成订单退款，不能当成退回多收 */
+    @Test
+    void lateSuccessOfAnOrderRefundIsNotTakenAsTheOverpaymentReturn() {
+        var view = sale("POS-LR-MIX");
+        pay(view, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-LR-MIX", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "FAILED";
+        var plan = refund(view, 400L, "LR-MIX-0001");
+        assertEquals("COLLECT|FAILED", legState(plan.refundNo()));
+        String refundNo = refundNoOf(collectionRefunds.calls.getLast().split("/")[2]);
+        for (int i = 0; i < 2; i++) {
+            assertTrue(settlements.recordCollectionRefund("PYO-LR-MIX", refundNo, 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        }
+        assertEquals("COLLECT|SUCCEEDED", legState(plan.refundNo()));
+        assertEquals("COMPLETED|400", orderState(view));
+        assertEquals(List.of(refundNo + "|REFUND"), refundRows(view));
+        assertEquals(List.of("PYO-LR-MIX|AMOUNT_MISMATCH|400"), abnormal("S1", false, view), "多收的还没退，仍在待办里");
+    }
+
+    /** 线上付的订单退款判失败后又退成：从推送补记，那一笔改回已退，可退额跟着减少 */
+    @Test
+    void lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush() {
+        var view = sale("POS-LR-ONORD");
+        pay(view, 1000);
+        jdbc.update("UPDATE ord_payment SET source='ONLINE',method=NULL,pay_channel='LINEPAY',pay_order_no='PYO-LR-ONORD',"
+                + "offline_request_hash=NULL WHERE store_order_no=?", view.storeOrderNo());
+        collectionRefunds.status = "FAILED";
+        var plan = refund(view, 400L, "LR-ONORD-0001");
+        assertEquals("COLLECT|FAILED", legState(plan.refundNo()));
+        String refundNo = refundNoOf(collectionRefunds.calls.getLast().substring(
+                collectionRefunds.calls.getLast().lastIndexOf('/') + 1));
+        assertFalse(settlements.recordOnlineRefund("PYO-LR-ONORD", "PRF-OTHER", 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null),
+                "不是统一退款发起的不碰");
+        for (int i = 0; i < 2; i++) {
+            assertTrue(settlements.recordOnlineRefund("PYO-LR-ONORD", refundNo, 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        }
+        assertEquals("COLLECT|SUCCEEDED", legState(plan.refundNo()));
+        assertEquals("COMPLETED|400", orderState(view));
+        assertEquals(List.of(refundNo + "|REFUND"), refundRows(view));
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 700L, "LR-ONORD-0002"));
+    }
+
+    private static String LTR(String payOrderNo, int failed) {
+        return ai.neargo.shop.trade.payment.AbnormalReturns.auto(payOrderNo, failed).outRefundNo();
+    }
+
+    private static String ABR(String payOrderNo, int failed) {
+        return ai.neargo.shop.trade.payment.AbnormalReturns.manual(payOrderNo, failed, null).outRefundNo();
+    }
+
+    /** 替身给这个外部退款号的 near-pay 退款单号 */
+    private static String refundNoOf(String outRefundNo) {
+        return "RF-" + outRefundNo.substring(3, 13);
+    }
+
+    private List<String> refundRows(StoreSaleView view) {
+        return jdbc.queryForList("SELECT CONCAT_WS('|',request_key,note) FROM ord_payment WHERE purpose='REFUND'"
+                + " AND store_order_no=? ORDER BY id", String.class, view.storeOrderNo());
+    }
+
+    /** 留了几条「又退成一次，待人工」 */
+    private int lateReviews(String payOrderNo) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment p, JSON_TABLE(p.offline_history,'$[*]'"
+                + " COLUMNS(action VARCHAR(32) PATH '$.action')) j WHERE p.pay_order_no=? AND j.action='RETURN_LATE_SUCCEEDED'",
+                Integer.class, payOrderNo);
+    }
+
+    /** 一张已取消、之后才收到 1000 的门店订单 */
+    private StoreSaleView lateSale(String clientOrderNo, String payOrderNo) {
+        var view = sale(clientOrderNo);
+        orders.cancel(CLERK, view.storeOrderNo(), "不要了");
+        assertTrue(settlements.attachCollection(collection(payOrderNo, "S1", view.storeOrderNo(), "TWD", 1000)));
+        return view;
+    }
+
+    private ai.neargo.shop.paybridge.LateCollectionReturnJob lateReturnJob(
+            ai.neargo.shop.trade.payment.OnlinePaymentService online) {
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, collectionRefunds,
+                java.time.Clock.systemUTC());
+        if (online != null) job.setOnline(online);
+        return job;
+    }
+
+    private int failedReturns(String payOrderNo) {
+        return jdbc.queryForObject("SELECT COALESCE(JSON_LENGTH(offline_history),0) FROM ord_payment WHERE pay_order_no=?",
+                Integer.class, payOrderNo);
+    }
+
+    /** 这笔收款先后用过的退款号，按发出的顺序 */
+    private List<String> lateRefundNumbers(String payOrderNo) {
+        return collectionRefunds.calls.stream().filter(c -> c.startsWith(payOrderNo + "/"))
+                .map(c -> c.substring(c.lastIndexOf('/') + 1)).toList();
+    }
+
+    /** @param status 支付服务每次都这么答；空 = 没装支付服务 */
+    private static ai.neargo.shop.trade.payment.OnlinePaymentService onlineReturns(String status, List<String> calls) {
+        var ports = new java.util.HashMap<String, Object>();
+        if (status != null) {
+            ports.put("p", new ai.neargo.shop.spi.pay.PaymentPort() {
+                public PaymentHandle createPayment(InternalCreatePaymentCmd cmd) { return null; }
+                public PaymentHandle queryPayment(String bizType, String payOrderNo, ai.neargo.shop.spi.pay.CallSource source) { return null; }
+                public PaymentHandle closePayment(String bizType, String outOrderNo, String reason, ai.neargo.shop.spi.pay.CallSource source) { return null; }
+                public RefundHandle requestRefund(InternalRefundCmd cmd) {
+                    calls.add(cmd.bizType() + "/" + cmd.payOrderNo() + "/" + cmd.amountMinor() + "/" + cmd.outRefundNo());
+                    return new RefundHandle("PRF-" + cmd.outRefundNo(), status, null);
+                }
+            });
+        }
+        return new ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl(
+                new StaticListableBeanFactory(ports).getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
+                new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.user.MerchantQueryPort.class), true);
+    }
+
     /** 订单改造 C7 / G4：线上单关了才付成功的记 LATE（只记一次），任务按业务类型原路退全额、记一行退回；重跑不再退 */
     @Test
     void lateOnlinePaymentIsReturnedAutomaticallyOnce() {
@@ -521,7 +922,7 @@ class StoreOrderMysqlTest {
                 return new RefundHandle("PRF-C7-1", status[0], null);
             }
         };
-        var online = new ai.neargo.shop.trade.payment.OnlinePaymentService(
+        var online = new ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl(
                 new org.springframework.beans.factory.support.StaticListableBeanFactory(java.util.Map.of("p", port))
                         .getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
@@ -535,7 +936,7 @@ class StoreOrderMysqlTest {
         status[0] = "SUCCEEDED";
         job.run(null);
         job.run(null);
-        String out = ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-C7-LATE");
+        String out = ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-C7-LATE", 0);
         assertEquals(List.of("PAY_GROUP/PYO-C7-LATE/1000/" + out), calls.stream().distinct().toList());
         assertEquals(2, calls.size(), "退回记上之后不再找 near-pay");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND source='ONLINE'"
@@ -572,6 +973,175 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-CASH-0004"));
     }
 
+    // ------------------------------------------------------------------ 柜台按商品退（T2.3）
+
+    private long itemId(StoreSaleView view) {
+        return jdbc.queryForObject("SELECT id FROM ord_item WHERE store_order_no=? ORDER BY id LIMIT 1", Long.class,
+                view.storeOrderNo());
+    }
+
+    private ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult refundLines(StoreSaleView view,
+            Long amount, String key, long itemId, int qty) {
+        return refunds.refund(REFUND_SCOPE, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(
+                view.storeOrderNo(), amount, "客人退货", key, List.of(lineQty(itemId, qty))));
+    }
+
+    private static ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty lineQty(long itemId, int qty) {
+        return new ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty(itemId, qty);
+    }
+
+    /** 行上的已退件数|已退金额 */
+    private String itemRefunded(long itemId) {
+        return jdbc.queryForObject("SELECT CONCAT(refunded_qty,'|',refunded_minor) FROM ord_item WHERE id=?",
+                String.class, itemId);
+    }
+
+    private List<String> restores() {
+        synchronized (stock.calls) {
+            return stock.calls.stream().filter(c -> c.startsWith("restore:")).toList();
+        }
+    }
+
+    private List<Integer> refundableQty(StoreSaleView view) {
+        return refunds.preview(REFUND_SCOPE, view.storeOrderNo(), null).lines().stream()
+                .map(ai.neargo.shop.trade.service.StoreOrderRefundService.RefundableLine::refundableQty).toList();
+    }
+
+    /** T2.3 AC1–AC3：金额按行的实付分摊算，退成的那几件归还库存；分三次退与一次退完合计相同，库存合计只还一遍 */
+    @Test
+    void t23LineRefundTakesTheLinesShareRestoresThoseUnitsAndTheRestCanFollow() {
+        var view = create(MANAGER, "POS-T23-LINES", "K-T23-LINES", List.of(sku("SKU-A", 3, 2500)),
+                List.of(new AdjustmentCmd("DISCOUNT", "整單折扣", -500)), null);
+        pay(view, 7000);
+        long item = itemId(view);
+        assertEquals(List.of(3), refundableQty(view));
+        var asked = refunds.preview(REFUND_SCOPE, view.storeOrderNo(), null, List.of(lineQty(item, 1)));
+        assertEquals(List.of("CASH|2300"), asked.legs().stream().map(l -> l.route() + "|" + l.amountMinor()).toList());
+
+        var first = refundLines(view, null, "T23-LINES-0001", item, 1);
+        assertEquals(2300, first.amountMinor(), "7000 分 3 件，台币取到元");
+        assertEquals("COMPLETED|2300", orderState(view));
+        assertEquals("1|2300", itemRefunded(item));
+        assertEquals(List.of("restore:SRF" + first.refundNo() + ":SKU-A*1@S1"), restores(), "只还退成的这一件");
+        assertTrue(refundLines(view, null, "T23-LINES-0001", item, 1).replayed());
+        assertEquals("1|2300", itemRefunded(item), "重放不多退");
+        assertEquals(1, restores().size(), "重放不多还");
+
+        // 同时给金额：须与按行算的一致
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, 2500L, "T23-LINES-0002", item, 1));
+        var second = refundLines(view, 2300L, "T23-LINES-0002", item, 1);
+        assertEquals("COMPLETED|4600", orderState(view));
+        assertEquals("2|4600", itemRefunded(item));
+        assertEquals(List.of(1), refundableQty(view));
+
+        // 剩下的全退：退剩余可退全额，取整的零头一并退掉
+        var last = refundLines(view, null, "T23-LINES-0003", item, 1);
+        assertEquals(2400, last.amountMinor());
+        assertEquals("REFUNDED|7000", orderState(view));
+        assertEquals("3|7000", itemRefunded(item));
+        assertEquals(List.of("restore:SRF" + first.refundNo() + ":SKU-A*1@S1",
+                "restore:SRF" + second.refundNo() + ":SKU-A*1@S1", "restore:SRF" + last.refundNo() + ":SKU-A*1@S1"),
+                restores(), "三件各还一次，整单退完不再重复还");
+    }
+
+    /** T2.3 AC3：按行退过一件，剩下的按金额退完，整单归还只还剩下的那一件 */
+    @Test
+    void t23RefundingTheRestByAmountAfterALineRefundRestoresOnlyWhatIsLeft() {
+        var view = create(CLERK, "POS-T23-MIX", "K-T23-MIX", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        pay(view, 5000);
+        var first = refundLines(view, null, "T23-MIX-0001", itemId(view), 1);
+        assertEquals(2500, first.amountMinor());
+        var rest = refund(view, null, "T23-MIX-0002");
+        assertEquals(2500, rest.amountMinor());
+        assertEquals("REFUNDED|5000", orderState(view));
+        assertEquals(List.of("restore:SRF" + first.refundNo() + ":SKU-A*1@S1",
+                "restore:SRF" + view.storeOrderNo() + ":SKU-A*1@S1"), restores());
+    }
+
+    /** T2.3 AC4：行不属于这张单、同一行给两次、件数不对、金额对不上、没付清，都拒绝且不留痕 */
+    @Test
+    void t23LineRefundRefusesBadLinesAndQuantities() {
+        var view = create(CLERK, "POS-T23-BAD", "K-T23-BAD", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        pay(view, 5000);
+        var other = sale("POS-T23-OTHER");
+        pay(other, 1000);
+        long item = itemId(view);
+        assertCode(ErrorCode.BAD_REQUEST, () -> refundLines(view, null, "T23-BAD-0001", itemId(other), 1));
+        assertCode(ErrorCode.BAD_REQUEST, () -> refundLines(view, null, "T23-BAD-0002", item, 0));
+        assertCode(ErrorCode.BAD_REQUEST, () -> refunds.refund(REFUND_SCOPE,
+                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.storeOrderNo(), null, "客人退货",
+                        "T23-BAD-0003", List.of(lineQty(item, 1), lineQty(item, 1)))));
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, null, "T23-BAD-0004", item, 3));
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, 2000L, "T23-BAD-0005", item, 1));
+        var unpaid = create(CLERK, "POS-T23-UNPAID", "K-T23-UNPAID", List.of(sku("SKU-A", 1, 2500)), List.of(), null);
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID,
+                () -> refundLines(unpaid, null, "T23-BAD-0006", itemId(unpaid), 1));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_refund_obligation WHERE store_order_no='" + view.storeOrderNo() + "'"));
+        assertEquals("COMPLETED|0", orderState(view));
+        assertEquals("0|0", itemRefunded(item));
+        assertTrue(restores().isEmpty(), restores().toString());
+
+        // 退过一件之后，再要两件超过剩余
+        refundLines(view, null, "T23-BAD-0007", item, 1);
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, null, "T23-BAD-0008", item, 2));
+        assertEquals("1|2500", itemRefunded(item));
+    }
+
+    /** T2.3 AC6：刷卡的那一笔到终端退成之前，件数不记、库存不还；在途的件数占着 */
+    @Test
+    void t23LineRefundOnACardPaymentCountsAndRestoresOnlyWhenTheTerminalRefundSucceeds() {
+        var view = create(CLERK, "POS-T23-CARD", "K-T23-CARD", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        var a = charge(view, "TP-T23-CARD", null);
+        terminalPay.pay(a.attemptNo(), 5000);
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-T23-CARD"));
+        long item = itemId(view);
+
+        var r = refundLines(view, null, "T23-CARD-0001", item, 1);
+        assertEquals("TERMINAL_REQUIRED", r.legs().getFirst().outcome());
+        assertEquals("0|0", itemRefunded(item));
+        assertTrue(restores().isEmpty(), restores().toString());
+        assertEquals(List.of(1), refundableQty(view), "在途的一件占着");
+        assertCode(ErrorCode.AFTERSALE_AMOUNT_INVALID, () -> refundLines(view, null, "T23-CARD-0002", item, 2));
+
+        String no = jdbc.queryForObject("SELECT refund_no FROM ord_terminal_refund WHERE refund_attempt_no=?",
+                String.class, r.legs().getFirst().refundNo());
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 2500L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + no + "|1",
+                refundFacts(terminal.get(TILL, view.storeOrderNo(), a.attemptNo(), false), no, 2500, 2500)));
+        assertEquals("CARD|SUCCEEDED", legState(r.refundNo()));
+        assertEquals("1|2500", itemRefunded(item));
+        assertEquals(List.of("restore:SRF" + r.refundNo() + ":SKU-A*1@S1"), restores());
+        assertEquals(r.refundNo(), jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,'$.refundOrderNo'))"
+                + " FROM sys_outbox WHERE aggregate_id=? AND event_type='STORE_ORDER_REFUNDED'", String.class,
+                view.storeOrderNo()), "刷卡退成的事件带着退款单号");
+    }
+
+    /** §23.3 遗留、T2.3 AC7 / AC8：按报价建、用了券的单，部分退不退券；整单退完券退回，能再用 */
+    @Test
+    void t23QuotedOrderGivesTheCouponBackOnlyWhenTheWholeOrderIsRefunded() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        coupons.amounts.put("CP-RF", 200L);
+        var order = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 2))),
+                "K-CP-RF");
+        assertEquals(4800, order.totalMinor());
+        pay(order, 4800);
+        assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"));
+
+        assertEquals(2400, refundLines(order, null, "CP-RF-0001", itemId(order), 1).amountMinor(), "每件退的是摊掉券之后的实付");
+        deliverRefunds(order);
+        assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"), "部分退不退券");
+        verify(activities, never()).release(order.storeOrderNo());
+
+        refund(order, null, "CP-RF-0002");
+        assertEquals("REFUNDED|4800", orderState(order));
+        deliverRefunds(order);
+        assertFalse(coupons.usedBy.containsKey("CP-RF"), "整单退完券退回");
+        verify(activities, atLeastOnce()).release(order.storeOrderNo());
+        var again = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF2", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 1))),
+                "K-CP-RF2");
+        assertEquals(again.storeOrderNo(), coupons.usedBy.get("CP-RF"), "退回的券能再用");
+    }
+
     /** 订单改造 C8：现金 + 扫码混合，倒序先退扫码（原路退，结果走事件 / 回查）再退现金；未付的单不能退 */
     @Test
     void mixedRefundGoesNewestFirstAndCollectionRefundSettlesByEventOrRefresh() {
@@ -587,7 +1157,7 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 300L, "C8-MIX-0002"));
         // near-pay 退款成功事件到了
         String nearPayNo = r.legs().getFirst().refundNo();
-        assertTrue(settlements.recordCollectionRefund("PYO-C8-MIX", nearPayNo, 600, java.time.LocalDateTime.now(), "U1"));
+        assertTrue(settlements.recordCollectionRefund("PYO-C8-MIX", nearPayNo, 600, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1"));
         assertEquals("COMPLETED|800", orderState(view));
         // 回查：near-pay 回已退，同一个退款号不再记第二次
         collectionRefunds.status = "SUCCEEDED";
@@ -634,7 +1204,7 @@ class StoreOrderMysqlTest {
         assertEquals(2, collectionRefunds.calls.size());
         assertEquals(1, java.util.Set.copyOf(collectionRefunds.calls).size(), "同一个退款号、同样的金额：near-pay 只退一次");
         // 事件晚到、再点一次：都不再记、不再退
-        assertTrue(settlements.recordCollectionRefund("PYO-OD6-D", done.refundNo(), 1000, java.time.LocalDateTime.now(), null));
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-D", done.refundNo(), 1000, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         assertEquals(done.refundNo(), abnormalPayments.confirm("E1", "S1", "PYO-OD6-D", "U1").refundNo());
         assertEquals(2, collectionRefunds.calls.size());
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND store_order_no='"
@@ -665,8 +1235,76 @@ class StoreOrderMysqlTest {
         assertEquals("SUCCEEDED", done.status());
         assertNotEquals(failed.refundNo(), done.refundNo());
         assertEquals(collectionRefunds.calls.get(0), collectionRefunds.calls.get(1), "处理中再点是同一个号");
-        assertNotEquals(collectionRefunds.calls.get(1), collectionRefunds.calls.get(2), "失败后换号");
+        assertEquals(collectionRefunds.calls.get(1), collectionRefunds.calls.get(2), "换号前先拿失败过的号回查一次");
+        assertNotEquals(collectionRefunds.calls.get(2), collectionRefunds.calls.get(3), "仍是失败：换号重退");
         assertEquals(List.of(), abnormal("S1", false, view));
+    }
+
+    /** 配套 near-pay 改判（a4b5fc52）：退回判失败后渠道又确认已退。再点确认先拿失败过的号回查，已退就认那一笔，不再发新的 */
+    @Test
+    void od6AFailedReturnThatLaterSucceededIsTakenOnTheNextConfirmWithoutANewRefund() {
+        var view = sale("POS-OD6-LATE");
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-L1", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-L2", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.calls.clear();
+        collectionRefunds.status = "FAILED";
+        var failed = abnormalPayments.confirm("E1", "S1", "PYO-OD6-L2", "U1");
+        assertEquals("FAILED", failed.status());
+        String oldOut = collectionRefunds.calls.getFirst().split("/")[2];
+        // near-pay 改判：旧号已退；新号要是发出去会是处理中
+        collectionRefunds.byOut.put(oldOut, "SUCCEEDED");
+        collectionRefunds.status = "PROCESSING";
+        collectionRefunds.calls.clear();
+        var done = abnormalPayments.confirm("E1", "S1", "PYO-OD6-L2", "U2");
+        assertEquals(List.of("SUCCEEDED", failed.refundNo()), List.of(done.status(), done.refundNo()));
+        assertEquals(List.of("PYO-OD6-L2/1000/" + oldOut), collectionRefunds.calls, "只回查了旧号，没发新号");
+        assertEquals(List.of(failed.refundNo()), jdbc.queryForList("SELECT request_key FROM ord_payment WHERE purpose='REFUND'"
+                + " AND note='RETURN' AND store_order_no=?", String.class, view.storeOrderNo()));
+        assertEquals(List.of(), abnormal("S1", false, view));
+        assertEquals("COMPLETED|0", orderState(view));
+    }
+
+    /**
+     * 旧号判失败、新号已退回之后，旧号的成功才到（钱实际退了两次）：不记第二行退回、不当成订单退款、不自动冲正；
+     * 在原付款行的 offline_history 记一条 RETURN_LATE_SUCCEEDED 待人工，重到不重复记。
+     */
+    @Test
+    void od6LateSuccessOfAnOldReturnAfterTheNewOneIsLeftForReviewNotRecordedTwice() {
+        var view = sale("POS-OD6-TWICE");
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-T1", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-T2", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "FAILED";
+        var failed = abnormalPayments.confirm("E1", "S1", "PYO-OD6-T2", "U1");
+        collectionRefunds.status = "SUCCEEDED";
+        var done = abnormalPayments.confirm("E1", "S1", "PYO-OD6-T2", "U1");
+        assertNotEquals(failed.refundNo(), done.refundNo());
+        for (int i = 0; i < 2; i++) {
+            assertTrue(settlements.recordCollectionRefund("PYO-OD6-T2", failed.refundNo(), 1000,
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        }
+        assertEquals(List.of(done.refundNo() + "|RETURN"), jdbc.queryForList("SELECT CONCAT_WS('|',request_key,IFNULL(note,''))"
+                + " FROM ord_payment WHERE purpose='REFUND' AND store_order_no=?", String.class, view.storeOrderNo()));
+        assertEquals("COMPLETED|0", orderState(view));
+        assertEquals(List.of("RETURN_FAILED|" + failed.refundNo(), "RETURN_LATE_SUCCEEDED|" + failed.refundNo()),
+                jdbc.queryForList("SELECT CONCAT(j.action,'|',j.refund_no) FROM ord_payment p, JSON_TABLE(p.offline_history,"
+                        + " '$[*]' COLUMNS(action VARCHAR(32) PATH '$.action', refund_no VARCHAR(64) PATH '$.refundNo')) j"
+                        + " WHERE p.pay_order_no='PYO-OD6-T2' AND p.purpose='PAY'", String.class));
+    }
+
+    /** 多收那笔同理：旧号的成功晚于新号到，金额对得上超出额也不能当订单退款记 */
+    @Test
+    void od6LateSuccessOfAnOldOverpaymentReturnIsNotTakenAsAnOrderRefund() {
+        var view = sale("POS-OD6-OVLATE");
+        pay(view, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-OL", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "FAILED";
+        var failed = abnormalPayments.confirm("E1", "S1", "PYO-OD6-OL", "U1");
+        collectionRefunds.status = "SUCCEEDED";
+        abnormalPayments.confirm("E1", "S1", "PYO-OD6-OL", "U1");
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-OL", failed.refundNo(), 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
+        assertEquals("COMPLETED|0", orderState(view), "订单的已退不动");
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND store_order_no=?",
+                Long.class, view.storeOrderNo()));
     }
 
     /** 运营端的重复款待办按登录人的数据域给：只管别家商户的看不到，也退不了 */
@@ -714,13 +1352,13 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("COLLECT|600"), r.legs().stream().map(l -> l.kind() + "|" + l.amountMinor()).toList());
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> abnormalPayments.confirm("E1", "S1", "PYO-OD6-E", "U1"));
         assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", r.legs().getFirst().refundNo(), 600,
-                java.time.LocalDateTime.now(), "U1"));
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1"));
         assertEquals("COMPLETED|600", orderState(view));
         collectionRefunds.status = "SUCCEEDED";
         refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), r.refundNo());
         // near-pay 的退款事件先到：金额正好是超出额，认成退回
-        assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", "RF-OPS-1", 400, java.time.LocalDateTime.now(), null));
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", "RF-OPS-1", 400, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), null));
         assertEquals("COMPLETED|600", orderState(view));
         assertEquals(List.of(), abnormal("S1", false, view));
         refund(view, null, "OD6-OVER-0002");
@@ -768,7 +1406,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.status = "PROCESSING";
         var r = refund(view, 400L, "D1-EVENT-0001");
         assertTrue(settlements.recordCollectionRefund("PYO-D1-E", r.legs().getFirst().refundNo(), 400,
-                java.time.LocalDateTime.now(), "U1"));
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1"));
         assertEquals("COLLECT|SUCCEEDED", legState(r.refundNo()));
         assertEquals(600, refund(view, null, "D1-EVENT-0002").amountMinor(), "剩下 600 都能退");
     }
@@ -908,7 +1546,7 @@ class StoreOrderMysqlTest {
         markPaid(view);
         assertEquals("READY", orders.get(CLERK, view.storeOrderNo()).invoiceReadiness().state());
         var source = invoiceSource.load(new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", view.storeOrderNo());
-        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-238|TAXABLE", "折扣|-95|ZERO"),
+        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-233|TAXABLE", "折扣|-100|ZERO"),
                 source.lines().stream().map(l -> l.name() + "|" + l.amountMinor() + "|" + l.taxType()).toList());
         assertEquals(3167, source.totalMinor());
         assertEquals(source.totalMinor(), source.lines().stream().mapToLong(Line::amountMinor).sum());
@@ -981,11 +1619,207 @@ class StoreOrderMysqlTest {
         assertEquals(3, events(view).size());
     }
 
+    /** 行业批量读（TDD-美业当日概览与服务历史 AC1、AC3）：每张与单张读相同，别店的读不到，查询次数不随张数增长。 */
     @Test
-    void overpaymentIsAcceptedAndRecordedAsPaidMinor() {
+    void industryReadsManyOrdersInAFixedNumberOfQueries() {
+        var port = new IndustryStoreOrderPortImpl(orders, null, collectionRows, null);
+        var split = create(CLERK, "POS-LIST-1", "K-LIST-1", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+        pay(split, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-LIST-1", "S1", split.storeOrderNo(), "TWD", 600)));
+        var discounted = create(CLERK, "POS-LIST-2", "K-LIST-2", List.of(sku("SKU-A", 1, 2500), custom(1, 1000, null, null)),
+                List.of(new AdjustmentCmd("DISCOUNT", "整單 9 折", -350)), null);
+        var cancelled = create(CLERK, "POS-LIST-3", "K-LIST-3", List.of(custom(1, 700, "清潔用品", "TAXABLE")), List.of(), null);
+        orders.cancel(CLERK, cancelled.storeOrderNo(), null);
+        var over = create(CLERK, "POS-LIST-4", "K-LIST-4", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+        assertTrue(settlements.attachCollection(collection("PYO-LIST-4", "S1", over.storeOrderNo(), "TWD", 1200)));
+        var refs = java.util.stream.Stream.of(split, discounted, cancelled, over)
+                .map(v -> new IndustryStoreOrderPort.Ref("E1", "S1", v.storeOrderNo())).toList();
+
+        var one = new java.util.concurrent.atomic.AtomicInteger();
+        var single = counting(one, () -> port.list(refs.subList(0, 1)));
+        var many = new java.util.concurrent.atomic.AtomicInteger();
+        var all = counting(many, () -> port.list(refs));
+
+        // 收款方式只有单张读才给（TDD-美业核心流程补齐 AC14）
+        assertEquals(java.util.Set.copyOf(refs.stream().map(r -> port.get("E1", "S1", r.storeOrderNo()))
+                .map(v -> new IndustryStoreOrderPort.View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(),
+                        v.totalMinor(), v.paidMinor(), v.refundedMinor(), v.discountMinor())).toList()),
+                java.util.Set.copyOf(all));
+        var methods = port.get("E1", "S1", split.storeOrderNo()).paymentMethods();
+        assertEquals("CASH", methods.getFirst());
+        assertEquals(2, methods.size());
+        assertEquals(List.of(), port.get("E1", "S1", discounted.storeOrderNo()).paymentMethods());
+        assertEquals(1, single.size());
+        assertEquals(3, one.get());
+        assertEquals(one.get(), many.get());
+        assertEquals(List.of(), port.list(List.of(new IndustryStoreOrderPort.Ref("E1", "S2", split.storeOrderNo()),
+                new IndustryStoreOrderPort.Ref("E1", "S1", "OS-NONE"))));
+        assertEquals(List.of(), port.list(List.of()));
+    }
+
+    /** 谁收清的（零售-门店订单收款与取消记录只读接口 §6）：每一笔各记各的人，付清的人是最后一笔的 */
+    @Test
+    void closingsNameWhoCollectedEachPayment() {
+        var cashed = sale("POS-CL-CASH");
+        pay(cashed, 1000);
+        var split = sale("POS-CL-SPLIT");
+        pay(split, 400);
+        var card = terminal.create(new StoreTerminalPaymentService.Scope("E1", "S1", "U2"), split.storeOrderNo(),
+                new StoreTerminalPaymentService.CreateCmd("CL-CARD", "P3-01", 600L, "TWD"));
+        terminalPay.pay(card.attemptNo(), 600);
+        assertEquals(Outcome.APPLIED, terminal.apply(card.attemptNo(), "EV-CL-CARD"));
+        var code = collectedSale("POS-CL-QR", "SOCCLQR0000000000000000000000001", "QR");
+        var standee = collectedSale("POS-CL-STD", "SOCCLSTD000000000000000000000001", "STANDEE");
+        var online = sale("POS-CL-ONLINE");
+        pay(online, 1000);
+        jdbc.update("UPDATE ord_payment SET source='ONLINE',method='LINEPAY',recorded_by=NULL,offline_request_hash=NULL"
+                + " WHERE store_order_no=?", online.storeOrderNo());
+
+        var found = closings(cashed, split, code, standee, online);
+        // 立牌的用例按入口数收款，这一笔不留给它
+        jdbc.update("DELETE FROM ord_terminal_payment WHERE attempt_no='SOCCLSTD000000000000000000000001'");
+
+        var clerk = new Actor("STAFF", "U1");
+        var second = new Actor("STAFF", "U2");
+        var customer = new Actor("CUSTOMER", null);
+        assertEquals(List.of("PAID", clerk, List.of("CASH:1000:U1")), summary(found, cashed));
+        assertEquals(List.of("PAID", second, List.of("CASH:400:U1", "CARD:600:U2")), summary(found, split));
+        assertEquals(List.of("PAID", clerk, List.of("WX_NATIVE:1000:U1")), summary(found, code));
+        assertEquals(List.of("PAID", customer, List.of("WX_NATIVE:1000:CUSTOMER")), summary(found, standee));
+        assertEquals(List.of("PAID", customer, List.of("LINEPAY:1000:CUSTOMER")), summary(found, online));
+        var paid = found.get(cashed.storeOrderNo());
+        assertNull(paid.reason());
+        assertTrue(Math.abs(System.currentTimeMillis() - paid.occurredAt()) < 60_000);
+        assertTrue(Math.abs(System.currentTimeMillis() - paid.receipts().getFirst().receivedAt()) < 60_000,
+                "实收时间不受时区影响");
+    }
+
+    /** 谁取消的；之后才到的钱、付清后重复到的钱都不列；付清后整笔退掉仍是付清 */
+    @Test
+    void closingsTellCancelledOrdersApartAndLeaveAbnormalMoneyOut() {
+        var byClerk = lateSale("POS-CL-LATE", "PYO-CL-LATE");
+        var bySystem = sale("POS-CL-SYS");
+        orders.cancelForIndustry(new Scope("E1", "S1", "SYSTEM", false, false), bySystem.storeOrderNo(), "NO_SHOW");
+        var twice = sale("POS-CL-TWICE");
+        pay(twice, 1000);
+        assertTrue(settlements.attachCollection(collection("PYO-CL-TWICE", "S1", twice.storeOrderNo(), "TWD", 1000)));
+        var refunded = sale("POS-CL-REFUND");
+        var received = pay(refunded, 1000);
+        cash.refundCash(cashScope(), received.recordNo(),
+                new OfflineRecordService.RefundCmd(1000, "退", received.version()));
+        assertEquals("REFUNDED", orders.get(CLERK, refunded.storeOrderNo()).status());
+
+        var found = closings(byClerk, bySystem, twice, refunded);
+
+        assertEquals(List.of("CANCELLED", new Actor("STAFF", "U1"), List.of()), summary(found, byClerk));
+        assertEquals("不要了", found.get(byClerk.storeOrderNo()).reason());
+        assertEquals(List.of("CANCELLED", new Actor("SYSTEM", null), List.of()), summary(found, bySystem));
+        assertEquals(List.of("PAID", new Actor("STAFF", "U1"), List.of("CASH:1000:U1")), summary(found, twice));
+        assertEquals(List.of("PAID", new Actor("STAFF", "U1"), List.of("CASH:1000:U1")), summary(found, refunded));
+    }
+
+    /** 线上单由店员确认当面收款：整笔只记一行，盖住的每张单都列得出，各列自己的应付，加起来就是那一笔 */
+    @Test
+    void closingsShareOneCounterPaymentAmongTheOrdersItCovers() {
+        var first = sale("POS-CL-GROUP-1");
+        pay(first, 1000);
+        var second = sale("POS-CL-GROUP-2");
+        pay(second, 1000);
+        for (var view : List.of(first, second)) {
+            jdbc.update("DELETE FROM ord_payment WHERE store_order_no=?", view.storeOrderNo());
+            jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-CL-GROUP' WHERE store_order_no=?",
+                    view.storeOrderNo());
+        }
+        assertEquals(1, collectionRows.insertGroupOffline("E1", "S1", "R-CL-GROUP", 2000, "TWD", "CASH", "PG-CL-GROUP",
+                first.storeOrderNo(), "U2",
+                ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now())));
+
+        var found = closings(first, second);
+
+        var expected = List.of("PAID", new Actor("STAFF", "U2"), List.of("CASH:1000:U2"));
+        assertEquals(expected, summary(found, first));
+        assertEquals(expected, summary(found, second));
+    }
+
+    @Test
+    void closingsCoverOnlyFinishedOrdersOfThisStoreInThreeQueries() {
+        var paid = sale("POS-CL-MINE");
+        pay(paid, 1000);
+        var other = sale("POS-CL-MINE-2");
+        pay(other, 1000);
+        var open = sale("POS-CL-OPEN");
+        pay(open, 400);
+        var one = new java.util.concurrent.atomic.AtomicInteger();
+        counting(one, () -> closingReader().closings("E1", "S1", List.of(paid.storeOrderNo())));
+        var many = new java.util.concurrent.atomic.AtomicInteger();
+        var found = counting(many, () -> closingReader().closings("E1", "S1",
+                List.of(paid.storeOrderNo(), other.storeOrderNo(), open.storeOrderNo(), "OS-NONE")));
+
+        assertEquals(java.util.Set.of(paid.storeOrderNo(), other.storeOrderNo()),
+                found.stream().map(Closing::storeOrderNo).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(List.of(3, 3), List.of(one.get(), many.get()));
+        assertEquals(List.of(), closingReader().closings("E1", "S2", List.of(paid.storeOrderNo())));
+        assertEquals(List.of(), closingReader().closings("E2", "S1", List.of(paid.storeOrderNo())));
+        assertEquals(List.of(), closingReader().closings("E1", "S1", List.of()));
+        assertEquals(List.of(), closingReader().closings("E1", "S1", null));
+        assertCode(ErrorCode.BAD_REQUEST, () -> closingReader().closings("E1", "S1",
+                java.util.Collections.nCopies(101, paid.storeOrderNo())));
+    }
+
+    private StoreOrderClosingServiceImpl closingReader() {
+        return new StoreOrderClosingServiceImpl(statusLogs, receiptRows);
+    }
+
+    private Map<String, Closing> closings(StoreSaleView... views) {
+        return closingReader().closings("E1", "S1", java.util.Arrays.stream(views).map(StoreSaleView::storeOrderNo)
+                .toList()).stream().collect(java.util.stream.Collectors.toMap(Closing::storeOrderNo, c -> c));
+    }
+
+    private static List<Object> summary(Map<String, Closing> found, StoreSaleView view) {
+        var closing = found.get(view.storeOrderNo());
+        return List.of(closing.action(), closing.actor(), closing.receipts().stream().map(r -> r.method() + ":"
+                + r.amountMinor() + ":" + (r.actor().no() == null ? r.actor().kind() : r.actor().no())).toList());
+    }
+
+    private StoreSaleView collectedSale(String clientNo, String attemptNo, String presentAs) {
+        var view = sale(clientNo);
+        collect(view, attemptNo, presentAs);
+        collected(attemptNo);
+        assertTrue(settlements.attachCollection(collection("PYO-" + attemptNo, "S1", view.storeOrderNo(), "TWD", 1000)));
+        return view;
+    }
+
+    private <T> T counting(java.util.concurrent.atomic.AtomicInteger queries, java.util.function.Supplier<T> body) {
+        SqlCounter.queries = queries;
+        try {
+            return body.get();
+        } finally {
+            SqlCounter.queries = null;
+        }
+    }
+
+    /** 数一段代码发了几条查询。 */
+    @org.apache.ibatis.plugin.Intercepts(@org.apache.ibatis.plugin.Signature(
+            type = org.apache.ibatis.executor.statement.StatementHandler.class, method = "query",
+            args = {java.sql.Statement.class, org.apache.ibatis.session.ResultHandler.class}))
+    static class SqlCounter implements org.apache.ibatis.plugin.Interceptor {
+        static volatile java.util.concurrent.atomic.AtomicInteger queries;
+
+        @Override
+        public Object intercept(org.apache.ibatis.plugin.Invocation call) throws Throwable {
+            var counter = queries;
+            if (counter != null) counter.incrementAndGet();
+            return call.proceed();
+        }
+    }
+
+    @Test
+    void cashOverTheDueIsRefusedButAnOverpaidCollectionIsRecorded() {
         var view = create(CLERK, "POS-P2-OVER", "K-P2-OVER", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(),
                 null);
-        pay(view, 1200);
+        assertCode(ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE, () -> pay(view, 1200));
+        assertEquals(0, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+        assertTrue(settlements.attachCollection(collection("PYO-OVER", "S1", view.storeOrderNo(), "TWD", 1200)));
         var paid = orders.get(CLERK, view.storeOrderNo());
         assertEquals(List.of("PAID", 1000L, 1200L), List.of(paid.status(), paid.totalMinor(), paid.paidMinor()));
         // 付清后再来的现金不挂（挂上就作废不掉）；后到的收款码照记（钱已经收了），不再转状态、不再发事件
@@ -1015,12 +1849,305 @@ class StoreOrderMysqlTest {
                 + "FROM ord_payment WHERE record_no=?", String.class, small.recordNo()));
     }
 
+    // ------------------------------------------------------------------ 柜台服务端算价（T2.1）
+
+    private static ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd quoteCmd(String clientNo, String memberNo,
+            String mode, String couponNo, ai.neargo.shop.trade.service.CounterQuoteService.LineCmd... lines) {
+        return new ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd(clientNo, "TWD", List.of(lines), memberNo,
+                mode, null, couponNo, null);
+    }
+
+    private static ai.neargo.shop.trade.service.CounterQuoteService.LineCmd quoteSku(String skuNo, int qty) {
+        return new ai.neargo.shop.trade.service.CounterQuoteService.LineCmd("SKU", skuNo, qty, null, null, null, null);
+    }
+
+    private StoreSaleView quotedOrder(ai.neargo.shop.trade.service.CounterQuoteService.QuoteView quote, String key) {
+        return counter.createOrder(CLERK, new ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd(key,
+                quote.quoteNo(), quote.confirmationDigest(), quote.clientOrderNo(),
+                quote.lines().stream().map(l -> new ai.neargo.shop.trade.service.CounterQuoteService.OrderLine(
+                        l.kind(), l.skuNo(), l.quantity(), l.unitPriceMinor())).toList(), null, null, null, null));
+    }
+
+    private String quoteState(String quoteNo) {
+        return jdbc.queryForObject("SELECT CONCAT_WS('|',status,COALESCE(retained_ref,'-')) FROM ord_price_quote "
+                + "WHERE quote_no=?", String.class, quoteNo);
+    }
+
+    @Test
+    void quotedOrderLandsTheQuotedAmountsCommitsTheActivityAndConsumesTheQuote() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-Q1"));
+        when(activities.evaluate(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
+                org.mockito.ArgumentMatchers.eq("S1"), org.mockito.ArgumentMatchers.eq("U-M1"),
+                org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"), anyList()))
+                .thenReturn(new OrderActivityService.Offer("ACT-Q1", "滿額折", 300, new long[] {5000, 0}, true));
+        // 建单时活动的主人按报价金额重算扣量：期望金额必须是报价上的 300
+        when(activities.apply(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
+                org.mockito.ArgumentMatchers.eq("S1"), any(), any(), org.mockito.ArgumentMatchers.eq("U-M1"),
+                org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"),
+                org.mockito.ArgumentMatchers.eq(300L), anyList()))
+                .thenReturn(new OrderActivityService.Use("USE-Q1", "AV-Q1", new long[] {5000, 0}, true));
+
+        var quote = counter.create(CLERK, quoteCmd("POS-QUOTED", "M1", null, null, quoteSku("SKU-A", 2),
+                new ai.neargo.shop.trade.service.CounterQuoteService.LineCmd("CUSTOM", null, 1, 500L, "包裝", "TAXABLE", null)));
+        assertEquals(new ai.neargo.shop.trade.service.CounterQuoteService.Totals(5500, 300, 5200), quote.totals());
+        assertEquals("ACTIVE|-", quoteState(quote.quoteNo()));
+
+        var order = quotedOrder(quote, "K-QUOTED");
+
+        assertEquals(quote.totals().receivableMinor(), order.totalMinor());
+        assertEquals("5500|300|5200", jdbc.queryForObject("SELECT CONCAT_WS('|',goods_amount,discount_amount,pay_amount) "
+                + "FROM ord_store_order WHERE store_order_no=?", String.class, order.storeOrderNo()));
+        // 订单行上的实付分摊 = 报价上每行的应付
+        assertEquals(quote.lines().stream().map(l -> l.payableMinor()).toList(), jdbc.queryForList(
+                "SELECT paid_share_minor FROM ord_item WHERE store_order_no=? ORDER BY id", Long.class, order.storeOrderNo()));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE allocation_kind='ACTIVITY' "
+                + "AND application_ref='USE-Q1' AND rule_version='AV-Q1' AND amount_minor=300"));
+        assertEquals("CONSUMED|" + order.storeOrderNo(), quoteState(quote.quoteNo()));
+        // 一张单一套报价：订单指向收银员确认的那张，行写在它下面，会员号也记上了（付清、活动效果要读）
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref='" + order.storeOrderNo() + "'"));
+        assertEquals(quote.quoteNo(), jdbc.queryForObject("SELECT quote_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, order.storeOrderNo()));
+        assertEquals(2, count("SELECT COUNT(*) FROM ord_price_quote_line WHERE quote_no='" + quote.quoteNo() + "'"));
+        assertEquals(new PosActivitySaleMapper.Facts(1, "M1"),
+                saleFacts.canonicalFacts("MAIN", order.storeOrderNo(), order.storeOrderNo()));
+        assertEquals(1, saleFacts.recordCanonicalMembership("MAIN", order.storeOrderNo(), order.storeOrderNo(), true));
+        assertEquals("1", jdbc.queryForObject("SELECT JSON_VALUE(facts_snapshot,'$.memberAtPayment') FROM ord_price_quote "
+                + "WHERE quote_no=?", String.class, quote.quoteNo()));
+        assertEquals(order.storeOrderNo(), counter.get(CLERK, quote.quoteNo()).storeOrderNo());
+        // 重送同一张报价：回原单，不再建
+        assertEquals(order.storeOrderNo(), quotedOrder(quote, "K-QUOTED").storeOrderNo());
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-QUOTED'"));
+    }
+
+    @Test
+    void supersededOrExpiredQuoteMakesNoOrder() {
+        var first = counter.create(CLERK, quoteCmd("POS-REQUOTE", null, "NONE", null, quoteSku("SKU-A", 1)));
+        var second = counter.create(CLERK, quoteCmd("POS-REQUOTE", null, "NONE", null, quoteSku("SKU-A", 2)));
+        assertEquals("SUPERSEDED|-", quoteState(first.quoteNo()));
+        assertEquals("SUPERSEDED", counter.get(CLERK, first.quoteNo()).status());
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> quotedOrder(first, "K-REQUOTE-1"));
+
+        jdbc.update("UPDATE ord_price_quote SET expires_at=UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE quote_no=?",
+                second.quoteNo());
+        var expired = counter.get(CLERK, second.quoteNo());
+        assertEquals("EXPIRED", expired.status());
+        assertCode(ErrorCode.CHECKOUT_QUOTE_STALE, () -> quotedOrder(expired, "K-REQUOTE-2"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-REQUOTE'"));
+        assertTrue(stock.locked.isEmpty());
+
+        // 别的门店拿不到这张报价
+        assertCode(ErrorCode.NOT_FOUND, () -> counter.get(new Scope("E1", "S9", "U9", false, false), second.quoteNo()));
+    }
+
+    @Test
+    void couponHeldByAnOpenOrderRefusesTheSecondOrderUntilTheFirstIsCancelled() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        coupons.amounts.put("CP-1", 200L);
+        // 试算不占券：两张报价都带得上同一张券
+        var one = counter.create(CLERK, quoteCmd("POS-CP-1", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
+        var two = counter.create(CLERK, quoteCmd("POS-CP-2", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
+        assertEquals(2300, one.totals().receivableMinor());
+        assertEquals(2300, two.totals().receivableMinor());
+
+        var first = quotedOrder(one, "K-CP-1");
+        assertEquals(2300, first.totalMinor());
+        assertEquals(first.storeOrderNo(), coupons.usedBy.get("CP-1"));
+        assertEquals(one.quoteNo() + "|200", jdbc.queryForObject("SELECT CONCAT_WS('|',q.quote_no,q.coupon_discount_minor) "
+                + "FROM ord_price_quote q JOIN ord_store_order s ON s.quote_no=q.quote_no WHERE s.store_order_no=?",
+                String.class, first.storeOrderNo()));
+
+        // 第二张单建单时券已被占：整单回滚，报价仍可用（换掉券重新试算即可）
+        stock.locked.clear();
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> quotedOrder(two, "K-CP-2"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-CP-2'"));
+        assertEquals("ACTIVE|-", quoteState(two.quoteNo()));
+        assertTrue(stock.locked.isEmpty());
+        // 再试算也带不上这张券：整笔报错，由收银员去掉券再试算
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE,
+                () -> counter.create(CLERK, quoteCmd("POS-CP-2", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1))));
+
+        // 第一张单取消后券退回，第二张单才用得上
+        orders.cancel(CLERK, first.storeOrderNo(), "不買了");
+        assertFalse(coupons.usedBy.containsKey("CP-1"));
+        var again = counter.create(CLERK, quoteCmd("POS-CP-2", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
+        var second = quotedOrder(again, "K-CP-2B");
+        assertEquals(2300, second.totalMinor());
+        assertEquals(second.storeOrderNo(), coupons.usedBy.get("CP-1"));
+    }
+
+    // ------------------------------------------------------------------ 挂单认领后按报价建单（TDD-挂单认领按报价建单）
+
+    static final Counter FLOOR = new Counter("E1", "S1", "U-FLOOR"), DESK = new Counter("E1", "S1", CLERK.operatorNo());
+
+    /** 店员挂一张 SKU-A × 2，收银员认领 */
+    private String parkAndClaim(String key) {
+        String no = holds.park(FLOOR, key, "TWD", List.of(new PosHoldService.Item("SKU-A", 2, 2500))).holdNo();
+        assertEquals(PosHoldStatus.CLAIMED, holds.claim(DESK, no, "TOKEN-" + key).status());
+        return no;
+    }
+
+    private QuoteView quoteHold(Scope scope, String clientNo, String holdNo, String token, String memberNo, String mode,
+            String couponNo) {
+        return counter.create(scope, new CounterQuoteService.QuoteCmd(clientNo, "TWD", null, memberNo, mode, null,
+                couponNo, null, new HoldCmd(holdNo, token)));
+    }
+
+    private QuoteView quoteHold(String clientNo, String holdNo, String token) {
+        return quoteHold(CLERK, clientNo, holdNo, token, null, "NONE", null);
+    }
+
+    private String holdState(String holdNo) {
+        return jdbc.queryForObject("SELECT CONCAT_WS('|',status,COALESCE(store_order_no,'-'),COALESCE(record_no,'-'))"
+                + " FROM ord_pos_hold WHERE hold_no=?", String.class, holdNo);
+    }
+
+    private long ordersOf(String clientNoPrefix) {
+        return count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE '" + clientNoPrefix + "%'");
+    }
+
+    @Test
+    void claimedHoldIsQuotedWithMemberActivityAndCouponThenPaidByCard() {
+        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-H1"));
+        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("U-M1"), eq("TWD"), eq("ACT-H1"), anyList()))
+                .thenReturn(new OrderActivityService.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
+        when(activities.apply(eq("MAIN"), eq("E1"), eq("S1"), any(), any(), eq("U-M1"), eq("TWD"), eq("ACT-H1"),
+                eq(300L), anyList())).thenReturn(new OrderActivityService.Use("USE-H1", "AV-H1", new long[] {5000}, true));
+        coupons.amounts.put("CP-H1", 200L);
+        String no = parkAndClaim("HOLD-FLOW-0000001");
+
+        var quote = quoteHold(CLERK, "POS-HOLD-FLOW", no, "TOKEN-HOLD-FLOW-0000001", "M1", null, "CP-H1");
+        assertEquals(new CounterQuoteService.Totals(5000, 500, 4500), quote.totals());
+        assertEquals(no, quote.holdNo());
+        assertEquals(no, counter.get(CLERK, quote.quoteNo()).holdNo(), "读报价也认得出挂单");
+        assertEquals("CLAIMED|-|-", holdState(no), "试算不动挂单");
+
+        var order = quotedOrder(quote, "K-HOLD-FLOW");
+        assertEquals("AWAITING_PAYMENT", order.status());
+        assertEquals(4500, order.totalMinor());
+        assertEquals("ORDERED|" + order.storeOrderNo() + "|-", holdState(no));
+        assertEquals("CONSUMED|" + order.storeOrderNo(), quoteState(quote.quoteNo()));
+        assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-H1"));
+        assertEquals("U-M1", jdbc.queryForObject("SELECT user_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, order.storeOrderNo()));
+        assertTrue(holds.list(DESK).stream().noneMatch(t -> t.holdNo().equals(no)));
+
+        var card = charge(order, "TP-HOLD-FLOW", null);
+        terminalPay.pay(card.attemptNo(), 4500);
+        assertEquals(Outcome.APPLIED, terminal.apply(card.attemptNo(), "EV-HOLD-FLOW"));
+        assertEquals("PAID", orders.get(CLERK, order.storeOrderNo()).status());
+        // 响应丢了重送：回原单
+        assertEquals(order.storeOrderNo(), quotedOrder(quote, "K-HOLD-FLOW").storeOrderNo());
+        assertEquals(1, ordersOf("POS-HOLD-FLOW"));
+    }
+
+    @Test
+    void aHoldIsRepricedAndTheQuoteShowsWhatItWasParkedAt() {
+        String no = parkAndClaim("HOLD-PRICE-000001");
+        // 挂单之后门店改过价：挂的时候是 2400，现在是 2500
+        jdbc.update("UPDATE ord_pos_hold SET amount_minor=4800, items=JSON_SET(items,'$[0].unitPriceMinor',2400)"
+                + " WHERE hold_no=?", no);
+
+        var line = quoteHold("POS-HOLD-PRICE", no, "TOKEN-HOLD-PRICE-000001").lines().getFirst();
+        assertEquals(List.of(2400L, 2500L, 2500L, 5000L), List.of(line.heldUnitPriceMinor(), line.listPriceMinor(),
+                line.unitPriceMinor(), line.amountMinor()));
+        var plain = counter.create(CLERK, quoteCmd("POS-HOLD-PLAIN", null, "NONE", null, quoteSku("SKU-A", 1)));
+        assertNull(plain.holdNo());
+        assertNull(plain.lines().getFirst().heldUnitPriceMinor());
+    }
+
+    @Test
+    void aHoldWhoseOrderFailsStaysClaimedAndCanGoBack() {
+        String no = parkAndClaim("HOLD-FAIL-0000001"), token = "TOKEN-HOLD-FAIL-0000001";
+        var quote = quoteHold("POS-HOLD-FAIL", no, token);
+        stock.shortSkus.add("SKU-A");
+        assertCode(ErrorCode.STOCK_SHORT_ITEMS, () -> quotedOrder(quote, "K-HOLD-FAIL"));
+        assertEquals("CLAIMED|-|-", holdState(no));
+        assertEquals("ACTIVE|-", quoteState(quote.quoteNo()));
+        assertEquals(0, ordersOf("POS-HOLD-FAIL"));
+
+        holds.release(DESK, no, token);
+        stock.shortSkus.clear();
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(quote, "K-HOLD-FAIL"));
+        assertEquals(0, ordersOf("POS-HOLD-FAIL"));
+        // 同一个令牌再领回来，还没过期的报价照样能确认
+        holds.claim(DESK, no, token);
+        assertEquals("ORDERED|" + quotedOrder(quote, "K-HOLD-FAIL").storeOrderNo() + "|-", holdState(no));
+        assertCode(ErrorCode.CONFLICT, () -> holds.release(DESK, no, token));
+        assertCode(ErrorCode.CONFLICT, () -> holds.claim(DESK, no, token));
+    }
+
+    @Test
+    void concurrentConfirmsOfOneHoldMakeOneOrder() throws Exception {
+        for (int round = 0; round < 4; round++) {
+            String key = "HOLD-RACE-000000" + round, no = parkAndClaim(key), client = "POS-HOLD-RACE-" + round;
+            var one = quoteHold(client + "-A", no, "TOKEN-" + key);
+            var two = quoteHold(client + "-B", no, "TOKEN-" + key);
+            var outcomes = race(() -> quotedOrder(one, "K-" + client + "-A"), () -> quotedOrder(two, "K-" + client + "-B"));
+            assertEquals(1, outcomes.stream().filter(StoreSaleView.class::isInstance).count(), outcomes.toString());
+            assertEquals(1, outcomes.stream().filter(o -> o instanceof BizException e
+                    && e.errorCode() == ErrorCode.CONFLICT).count(), outcomes.toString());
+            assertEquals(1, ordersOf(client));
+
+            // 同一张报价同时送两次：两次都拿到同一张单
+            String again = "HOLD-TWIN-000000" + round, twin = parkAndClaim(again);
+            var quote = quoteHold("POS-HOLD-TWIN-" + round, twin, "TOKEN-" + again);
+            var same = race(() -> quotedOrder(quote, "K-TWIN"), () -> quotedOrder(quote, "K-TWIN"));
+            assertTrue(same.stream().allMatch(StoreSaleView.class::isInstance), same.toString());
+            assertEquals(1, same.stream().map(o -> ((StoreSaleView) o).storeOrderNo()).distinct().count());
+            assertEquals(1, ordersOf("POS-HOLD-TWIN-" + round));
+        }
+    }
+
+    @Test
+    void oldCashEntryAndTheQuoteCannotBothSellTheHold() throws Exception {
+        String no = parkAndClaim("HOLD-OLD-00000001"), token = "TOKEN-HOLD-OLD-00000001";
+        var quote = quoteHold("POS-HOLD-OLD", no, token);
+        var outcomes = race(() -> quotedOrder(quote, "K-HOLD-OLD"), () -> holds.pay(DESK, no, token, 5000, "TWD"));
+        assertEquals(1, outcomes.stream().filter(o -> o instanceof BizException e
+                && e.errorCode() == ErrorCode.CONFLICT).count(), outcomes.toString());
+        assertEquals(1, ordersOf("POS-HOLD-OLD") + ordersOf("POS-" + no));
+
+        // 旧入口自己照旧：建单、记现金、付清一次做完，重送回原收据
+        String cash = parkAndClaim("HOLD-CASH-0000001");
+        var receipt = holds.pay(DESK, cash, "TOKEN-HOLD-CASH-0000001", 5000, "TWD");
+        assertEquals("PAID|" + receipt.storeOrderNo() + "|" + receipt.recordNo(), holdState(cash));
+        assertEquals("PAID", orders.get(CLERK, receipt.storeOrderNo()).status());
+        assertEquals(receipt, holds.pay(DESK, cash, "TOKEN-HOLD-CASH-0000001", 5000, "TWD"));
+    }
+
+    @Test
+    void onlyTheCurrentClaimCanQuoteOrOrderAHold() {
+        String no = parkAndClaim("HOLD-LEASE-000001"), token = "TOKEN-HOLD-LEASE-000001";
+        assertCode(ErrorCode.CONFLICT, () -> quoteHold("POS-HOLD-LEASE", no, "TOKEN-SOMEONE-ELSE-1"));
+        assertCode(ErrorCode.CONFLICT, () -> quoteHold(MANAGER, "POS-HOLD-LEASE", no, token, null, "NONE", null));
+        assertCode(ErrorCode.NOT_FOUND, () -> quoteHold(new Scope("E1", "S9", "U1", false, false), "POS-HOLD-LEASE",
+                no, token, null, "NONE", null));
+        var quote = quoteHold("POS-HOLD-LEASE", no, token);
+
+        // 单号已经是另一张单：挂单没卖掉，不把那张单当成它的
+        create(CLERK, "POS-HOLD-TAKEN", "K-HOLD-TAKEN", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null);
+        var taken = quoteHold("POS-HOLD-TAKEN", no, token);
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(taken, "K-HOLD-TAKEN-2"));
+        assertEquals("CLAIMED|-|-", holdState(no));
+
+        // 租约到了、被别人领走：手上的报价用不了
+        jdbc.update("UPDATE ord_pos_hold SET lease_end=NOW(3) - INTERVAL 1 SECOND WHERE hold_no=?", no);
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(quote, "K-HOLD-LEASE"));
+        assertCode(ErrorCode.CONFLICT, () -> quoteHold("POS-HOLD-LEASE", no, token));
+        holds.claim(new Counter("E1", "S1", MANAGER.operatorNo()), no, "TOKEN-MANAGER-000001");
+        assertCode(ErrorCode.CONFLICT, () -> quotedOrder(quote, "K-HOLD-LEASE"));
+        assertEquals(0, ordersOf("POS-HOLD-LEASE"));
+        assertEquals("CLAIMED|-|-", holdState(no));
+    }
+
     @Test
     void posQuoteLinesPaymentMembershipAndRepeatedCashRefundUseOriginalOrder() {
         when(members.requireUser("MAIN","E1","S1","M1")).thenReturn("U-M1");
         when(members.active("MAIN","E1","S1","M1")).thenReturn(true);
         when(activities.apply(any(),any(),any(),any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyLong(),any()))
-                .thenReturn(new PosActivityPort.Use("USE-POS","AV1",new long[]{2500,0},true));
+                .thenReturn(new OrderActivityService.Use("USE-POS","AV1",new long[]{2500,0},true));
         var cmd=new CreateCmd("K-EFFECT","POS-EFFECT","POS","TWD",
                 List.of(sku("SKU-A",1,2500),custom(1,500,"包裝","TAXABLE")),
                 List.of(new AdjustmentCmd("ACTIVITY",null,-200,"ACT-POS")),null,null,1,"M1");
@@ -1137,17 +2264,51 @@ class StoreOrderMysqlTest {
         assertEquals(3, events(view).size());
     }
 
+    /** 店员记的两笔同时到，合起来超过应收：只收得进一笔，另一笔回 20044 且不落库；补上差额才付清 */
+    @Test
+    void twoCashPaymentsAtOnceNeverAddUpToMoreThanTheDue() throws Exception {
+        for (int round = 0; round < 4; round++) {
+            var view = create(CLERK, "POS-P2-OVER-RACE-" + round, "K-P2-OVER-RACE-" + round,
+                    List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+            var outcomes = race(() -> pay(view, 600), () -> pay(view, 600));
+            assertEquals(1, outcomes.stream().filter(StoreOrderMysqlTest::isOverDue).count(), outcomes.toString());
+            assertEquals(1, outcomes.stream().filter(o -> !(o instanceof Throwable)).count(), outcomes.toString());
+            assertEquals(600, orders.get(CLERK, view.storeOrderNo()).paidMinor(), "被拒的那笔没有算进已收");
+            assertEquals(1, cashRows(view), "被拒的那笔没有落库");
+            assertEquals(0, events(view).size(), "没付清不发事件");
+            pay(view, 400);
+            var paid = orders.get(CLERK, view.storeOrderNo());
+            assertEquals(List.of("PAID", 1000L), List.of(paid.status(), paid.paidMinor()));
+            assertEquals(3, events(view).size(), "一次付清、一组事件");
+        }
+    }
+
+    /**
+     * 现金与收款码同时到，合起来超过应收，谁先谁后都不会多收：收款码先到，现金被拒；现金先到，顾客的钱已经到帐拒不了，
+     * 超出的 200 进多收待办等着退，订单留下的仍是应收
+     */
     @Test
     void concurrentPaymentsSettleExactlyOnceAndPublishOneEvent() throws Exception {
         for (int round = 0; round < 4; round++) {
             var view = create(CLERK, "POS-P2-RACE-" + round, "K-P2-RACE-" + round,
                     List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
-            int r = round;
+            String collected = "PYO-RACE-" + round;
             var outcomes = race(() -> pay(view, 600), () -> settlements.attachCollection(
-                    collection("PYO-RACE-" + r, "S1", view.storeOrderNo(), "TWD", 600)));
-            assertTrue(outcomes.stream().noneMatch(o -> o instanceof Throwable), outcomes.toString());
-            var paid = orders.get(CLERK, view.storeOrderNo());
-            assertEquals(List.of("PAID", 1200L), List.of(paid.status(), paid.paidMinor()));
+                    collection(collected, "S1", view.storeOrderNo(), "TWD", 600)));
+            assertEquals(true, outcomes.get(1), "顾客付的一定挂上");
+            if (isOverDue(outcomes.get(0))) {
+                assertEquals(600, orders.get(CLERK, view.storeOrderNo()).paidMinor(), "被拒的现金没有算进已收");
+                assertEquals(0, cashRows(view), "被拒的现金没有落库");
+                assertEquals(0, events(view).size(), "没付清不发事件");
+                pay(view, 400);
+                assertEquals(1000, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+                assertEquals(List.of(), abnormal("S1", false, view));
+            } else {
+                assertFalse(outcomes.get(0) instanceof Throwable, outcomes.toString());
+                assertEquals(1200, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+                assertEquals(List.of(collected + "|AMOUNT_MISMATCH|200"), abnormal("S1", false, view), "超出的等着退");
+            }
+            assertEquals("PAID", orders.get(CLERK, view.storeOrderNo()).status());
             assertEquals(3, events(view).size(), "一次付清、一组事件");
         }
         // 两笔各自足额的现金同时到：一笔付清，另一笔回 20024 且不落库
@@ -1295,7 +2456,7 @@ class StoreOrderMysqlTest {
                 null, null)));
         assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R2", "FSET-V2-R2", null,
                 "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null,
-                new Source("FOOD", "STORE_PICKUP", null), null)));
+                new Source("FOOD", "MERCHANT_DELIVERY", null), null)));
         assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R3", "FSET-V2-R3", null,
                 "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null,
                 new Source("BEAUTY", "DINE_IN", null), null)));
@@ -1423,12 +2584,62 @@ class StoreOrderMysqlTest {
                 "退一件", "OFFREF-0001"));
         assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
                 Long.class, order.subOrderNo()), "部分退，重送不多退");
-        // 外部刷卡等非现金的线下收款，钱不在系统里也不在钱箱里：退款先拒绝（岗位权限规则）
+        // 外部刷卡等非现金的线下收款，要单独的权限码 mch:pay:external:refund 才退得了
         var external = orders.importOffline(CLERK, offline("OFF-H1X", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
         cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1X", 1000, "TWD", "EXTERNAL_POS",
                 external.subOrderNo(), null, null, null));
-        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refunds.refund(scope,
-                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件", "OFFREF-0002")));
+        var cmd = new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件",
+                "OFFREF-0002");
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> refunds.refund(scope, cmd));
+        var allowed = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true, false, true);
+        assertEquals("EXTERNAL", refunds.refund(allowed, cmd).legs().getFirst().kind());
+        assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
+                Long.class, external.subOrderNo()));
+    }
+
+    /** G31 第 3 步：列表条件落在 ord_payment 原列与原值上；表里与对外两套取值都要对得上 */
+    @Test
+    void offlineReceiptFiltersMatchShownValuesOnRealColumns() {
+        String tag = "G31-" + UUID.randomUUID().toString().substring(0, 8);
+        var transfer = g31Record(tag, 200, "BANK_TRANSFER");
+        var external = g31Record(tag, 300, "EXTERNAL_POS");
+        var other = g31Record(tag, 400, "OTHER");
+        var sale = orders.importOffline(CLERK, offline(tag, Instant.now(), 100, offlineLine(null, "手輸", 1, 100, 0)));
+        var cashed = cash.record(cashScope(), new OfflineRecordService.RecordCmd(tag + "-CASH", 100, "TWD", "CASH",
+                sale.subOrderNo(), null, tag, null));
+        cash.refundCash(cashScope(), cashed.recordNo(), new OfflineRecordService.RefundCmd(100, "不要了", 1));
+        cash.voidRecord(cashScope(), external.recordNo(), new OfflineRecordService.VoidCmd("记错了", 1));
+        cash.correct(cashScope(), other.recordNo(), new OfflineRecordService.CorrectCmd(400, "TWD", "BANK_TRANSFER",
+                null, "改方式", 1));
+
+        assertEquals(List.of("CARD/CANCELLED", "CASH/REVERSED", "TRANSFER/CONFIRMED", "TRANSFER/CONFIRMED"),
+                jdbc.queryForList("SELECT CONCAT(method,'/',status) FROM ord_payment WHERE note=? ORDER BY 1",
+                        String.class, tag), "表里存自己的取值");
+        assertEquals(java.util.Set.of(transfer.recordNo(), other.recordNo()), g31Found(tag, List.of("BANK_TRANSFER"), null));
+        assertEquals(java.util.Set.of(external.recordNo(), cashed.recordNo()),
+                g31Found(tag, List.of("CASH", "EXTERNAL_POS"), null));
+        assertEquals(java.util.Set.of(external.recordNo()), g31Found(tag, null, List.of("VOIDED")));
+        assertEquals(java.util.Set.of(cashed.recordNo()), g31Found(tag, List.of("CASH"), List.of("REFUNDED")));
+        assertEquals(java.util.Set.of(), g31Found(tag, List.of("OTHER"), null));
+        var byOrder = cash.list(cashScope(), new OfflineRecordService.ListQuery(null, null, null, null, null,
+                sale.subOrderNo(), null, 50)).items();
+        assertEquals(List.of("CASH/REFUNDED"), byOrder.stream().map(r -> r.method() + "/" + r.status()).toList());
+        var corrected = cash.list(cashScope(), new OfflineRecordService.ListQuery(null, null, List.of("BANK_TRANSFER"),
+                List.of("RECORDED"), tag, null, null, 50)).items().stream()
+                .filter(r -> other.recordNo().equals(r.recordNo())).findFirst().orElseThrow();
+        assertEquals(List.of("OTHER", "BANK_TRANSFER"), List.of(corrected.history().getLast().fromMethod(),
+                corrected.history().getLast().toMethod()), "留痕记对外的取值，旧记录照样读得出");
+    }
+
+    private OfflineRecordService.OfflineRecordView g31Record(String tag, long amount, String method) {
+        return cash.record(cashScope(), new OfflineRecordService.RecordCmd(tag + "-" + method, amount, "TWD", method, null,
+                null, tag, null));
+    }
+
+    private java.util.Set<String> g31Found(String tag, List<String> methods, List<String> statuses) {
+        return cash.list(cashScope(), new OfflineRecordService.ListQuery(null, null, methods, statuses, tag, null, null, 50))
+                .items().stream().map(OfflineRecordService.OfflineRecordView::recordNo)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     // ------------------------------------------------------------------ 订单领域第 2 期：订单类型（TDD-统一订单-订单类型与快捷支付）
@@ -1449,6 +2660,33 @@ class StoreOrderMysqlTest {
                 quick.storeOrderNo());
         assertEquals(Map.of("order_kind", "QUICK_PAY", "remark", "二號桌", "operator_no", "U1", "user_no", "USER-OD1"), row,
                 "没选活动也记会员");
+
+        // 会员模块按这条事件记单数和消费：顾客号、币种、付款时间都要带
+        pay(quick, 500);
+        var paid = storeEvent(quick, "STORE_ORDER_PAID");
+        assertEquals(List.of("USER-OD1", "TWD"), List.of(paid.path("userNo").asString(), paid.path("currency").asString()));
+        assertEquals(jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?", Long.class,
+                quick.storeOrderNo()), paid.path("paidAt").asLong());
+        assertTrue(json(orderPaid(quick)).path("userNo").isNull(), "柜台单不给买家发「凭取货码自提」");
+        pay(normal, 2500);
+        assertTrue(storeEvent(normal, "STORE_ORDER_PAID").path("userNo").isNull(), "散客");
+    }
+
+    /** 把这张单的门店退款事件逐条交给退券、退名额的消费者：线上由发件箱投递，这里没起发件箱 */
+    private void deliverRefunds(StoreSaleView view) {
+        var consumer = new StoreOrderBenefitReturnConsumer(subOrders, benefits, (key, def) -> def, objectMapper);
+        jdbc.queryForList("SELECT event_no, payload FROM sys_outbox WHERE event_type='STORE_ORDER_REFUNDED' AND aggregate_id=?"
+                + " ORDER BY id", view.storeOrderNo()).forEach(row -> consumer.consumePayload(String.valueOf(row.get("event_no")),
+                view.storeOrderNo(), String.valueOf(row.get("payload"))));
+    }
+
+    private static tools.jackson.databind.JsonNode json(SysOutbox event) {
+        return new tools.jackson.databind.ObjectMapper().readTree(event.getPayload());
+    }
+
+    private tools.jackson.databind.JsonNode storeEvent(StoreSaleView view, String type) {
+        return json(outbox.selectList(null).stream().filter(e -> type.equals(e.getEventType())
+                && view.storeOrderNo().equals(e.getAggregateId())).findFirst().orElseThrow());
     }
 
     @Test
@@ -1552,6 +2790,10 @@ class StoreOrderMysqlTest {
         assertEquals("PROCESSING", row.refundState());
     }
 
+    /**
+     * 前后各放宽一天，不取默认的「今天」：现金的 {@code received_at} 按 UTC 存，汇总的日界按进程时区算，两者只在进程时区是 UTC
+     * （生产如此）时一致。测试进程用开发机的时区，按「今天」取每天有几个小时取不到刚记的现金（2026-12-22 晚就这样红过）。
+     */
     private Map<String, long[]> money() {
         var out = new java.util.HashMap<String, long[]>();
         for (var m : moneySummary.summary("E1", List.of("S1"), null, null).money()) {
@@ -1643,7 +2885,7 @@ class StoreOrderMysqlTest {
         org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
         var service = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
-                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay, cashSteps);
         service.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
@@ -1689,7 +2931,7 @@ class StoreOrderMysqlTest {
         org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
         var collections = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
-                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay, cashSteps);
         collections.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
@@ -1772,6 +3014,228 @@ class StoreOrderMysqlTest {
         assertEquals(ErrorCode.STOCK_SHORT_ITEMS, e.errorCode());
         assertEquals(List.of("SKU-X"), List.of(e.args()));
         assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-STK-SHORT'"));
+    }
+
+    // ------------------------------------------------------------------ 旧柜台结帐建的人工收款单（ADR-072）
+
+    /** 把一张单改成旧柜台结帐留下的样子：挂合并支付单、人工收款、美业来源，另有一条冻结了原单占用的收款记录 */
+    private String historicalManual(StoreSaleView view, boolean paid) {
+        String no = view.storeOrderNo();
+        String group = "PG" + no;
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,pay_amount,goods_amount,currency,status,"
+                + "admission_kind,receipt_provenance,caller,entity_no,store_no,tenant_no,created_at,updated_at)"
+                + " VALUES (?,'U-OLD',1000,1000,'TWD',?,'MANUAL_OFFLINE',?,'BEAUTY','E1','S1','MAIN',NOW(),NOW())",
+                group, paid ? "PAID" : "WAIT_PAY", paid ? "MANUAL_DECLARATION" : null);
+        jdbc.update("UPDATE ord_store_order SET pay_group_no=?,user_no='U-OLD',customer_kind='USER',"
+                + "admission_kind='MANUAL_OFFLINE',caller='BEAUTY',pay_stage='NONE' WHERE store_order_no=?", group, no);
+        if (!paid) stock.locked.add(group); // 旧单建单时按合并支付单号锁过库存，还没结
+        if (paid) {
+            jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", no);
+            var needs = List.of(new StockDispositionPort.Need("SKU-OLD", "S1", no, 2));
+            var original = new StockDispositionPort.Original("MAIN", "E1", group, "PLATFORM", 1,
+                    StockDispositionContract.manifestHash(needs), needs);
+            String hash = "a".repeat(64);
+            jdbc.update("INSERT INTO ord_manual_service_admission(declaration_no,operation_no,caller,order_no,"
+                    + "sub_order_no,entity_no,store_no,buyer_no,actor_no,actor_realm,actor_kind,account_no,"
+                    + "request_key_hash,payload_hash,method,declared_minor,currency,received_at,recorded_at,phase,"
+                    + "order_revision,quote_hash,stock_authority,stock_lifecycle_version,stock_manifest_json,"
+                    + "stock_manifest_hash,stock_operation_no,stock_outcome,stock_state,stock_observation_hash,"
+                    + "created_at,updated_at) VALUES (?,?,'BEAUTY',?,?,'E1','S1','U-OLD','U1','MERCHANT','MCH','U1',"
+                    + "?,?,'STORE_ORDER',1000,'TWD',NOW(3),NOW(3),'ADMITTED',1,?,'PLATFORM',1,?,?,?,'APPLIED',"
+                    + "'CONSUMED',?,NOW(3),NOW(3))",
+                    "MD" + no, "OP" + no, group, no, StockDispositionContract.manifestHash(List.of(
+                            new StockDispositionPort.Need("K", "S1", no, 1))), hash, hash,
+                    tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(original),
+                    original.manifestHash(), "SO" + no, hash);
+        }
+        return no;
+    }
+
+    @Test
+    void historicalManualOrderStaysReadableAndRefundsWithItsOriginalStock() {
+        var view = sale("POS-OLD-REFUND");
+        pay(view, 1000);
+        String no = historicalManual(view, true);
+        assertTrue(queries.page("E1", List.of("S1"), new ai.neargo.shop.trade.service.OrderPageQueryService.Query(
+                List.of("STORE"), null, null, null, null, "BEAUTY", null, 50, null, null, null)).items().stream()
+                .anyMatch(row -> no.equals(row.storeOrderNo())), "旧单仍在订单列表里");
+        stock.calls.clear();
+
+        refund(view, 400L, "R-OLD-1");
+        assertEquals("FULFILLING|400", orderState(view));
+        assertEquals(List.of(), stock.callsOf(no), "没退完不动库存");
+
+        refund(view, null, "R-OLD-2");
+        assertEquals("REFUNDED|1000", orderState(view));
+        assertEquals(List.of("restore:SRF" + no + ":PG" + no + ":SKU-OLD*2@S1"), stock.callsOf(no), "按收款时冻结的原单占用归还，只还一次");
+        assertFalse(events(view).stream().anyMatch(e -> e.endsWith(":SUB_ORDER_REFUNDED")),
+                "旧单付清时没发 SUB_ORDER_PAID，退款也不发对应的");
+    }
+
+    @Test
+    void historicalUnpaidManualOrderIsCollectedAndRefundedToTheEnd() {
+        var view = sale("POS-OLD-UNPAID");
+        String no = historicalManual(view, false);
+        jdbc.update("UPDATE ord_store_order SET fulfillment='STORE_VERIFY',fulfillment_authority='SERVICE_EXECUTION'"
+                + " WHERE store_order_no=?", no);
+        stock.calls.clear();
+
+        assertTrue(settlements.attachCollection(collection("PYO-OLD-1", "S1", no, "TWD", 1000)));
+        assertEquals("FULFILLING|0", orderState(view), "付清与其他已付旧单同一状态");
+        assertEquals("PAID", jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class, "PG" + no));
+        assertTrue(stock.calls.contains("confirm:PG" + no), "库存按合并支付单号扣");
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_manual_service_admission WHERE sub_order_no='" + no + "'"));
+        assertFalse(events(view).stream().anyMatch(e -> e.endsWith(":SUB_ORDER_PAID")));
+
+        assertTrue(settlements.attachCollection(collection("PYO-OLD-2", "S1", no, "TWD", 1000)));
+        assertEquals(List.of("PYO-OLD-2|DUPLICATE|1000"), abnormal("S1", false, view), "付清后又到的由店员退回");
+    }
+
+    /** 两代旧单店员都能取消；更早的那一代不能再收款 */
+    @Test
+    void historicalUnpaidManualOrderCanBeCancelledByTheClerk() {
+        for (String stage : List.of("NONE", "OFFLINE")) {
+            var view = sale("POS-OLD-CANCEL-" + stage);
+            String no = historicalManual(view, false);
+            if ("OFFLINE".equals(stage)) {
+                jdbc.update("UPDATE ord_pay_group SET status='WAIT_OFFLINE_PAY' WHERE pay_group_no=?", "PG" + no);
+                jdbc.update("UPDATE ord_store_order SET pay_stage='OFFLINE' WHERE store_order_no=?", no);
+                assertThrows(BizException.class, () -> charge(view, "TP-OLD", null));
+            }
+            stock.calls.clear();
+            assertEquals("CANCELLED", orders.cancel(CLERK, no, "改走新单").status());
+            assertEquals("CANCELLED", jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?",
+                    String.class, "PG" + no));
+            assertTrue(stock.calls.contains("release:PG" + no));
+        }
+    }
+
+    // ------------------------------------------------------------------ 付清后按商品种类交接 步骤 2：待交付登记
+
+    /** 柜台单付清时逐行登记：货一行一条、当场拿走；服务一份一条、等人做；卡归营销不登记。订单状态与原来一样 */
+    @Test
+    void deliveryIsRegisteredLineByLineWhenACounterSaleIsPaid() {
+        var view = create(CLERK, "POS-DLV-1", "K-DLV-1", List.of(sku("SKU-A", 2, 2500), custom(1, 1000, "袋子", "TAXABLE"),
+                sku("SKU-S", 3, 300), sku("SKU-C", 2, 5000)), List.of(), null);
+        String no = view.storeOrderNo();
+        assertEquals(List.of(), units(no), "没付清不登记");
+        pay(view, 16900);
+
+        var expected = List.of("SKU-A|1|1|2|DONE|2|done", "|1|1|1|DONE|1|done", "SKU-S|1|3|1|PENDING|0|open",
+                "SKU-S|2|3|1|PENDING|0|open", "SKU-S|3|3|1|PENDING|0|open");
+        assertEquals(expected, units(no));
+        assertEquals("COMPLETED", state(no), "这一步只登记，卖了服务的单照旧付清即完成");
+        assertNull(jdbc.queryForObject("SELECT verify_code FROM ord_store_order WHERE store_order_no=?", String.class, no));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_fulfillment_unit u JOIN ord_item i ON i.id=u.order_item_id"
+                + " WHERE u.store_order_no='" + no + "' AND NOT (u.source_line_no=i.line_no AND u.tenant_no='MAIN'"
+                + " AND u.entity_no='E1' AND u.store_no='S1' AND u.caller='RETAIL')"));
+        assertEquals(List.of("SKU-C"), jdbc.queryForList("SELECT sku_no FROM ord_item WHERE store_order_no=? AND line_no IS NULL",
+                String.class, no), "只给登记了的行补行号");
+
+        assertTrue(delivery.sync(paidOrder(no)).servicePending());
+        assertEquals(expected, units(no), "重复调用不多出来");
+    }
+
+    /** AC9：只卖实物的单，除了多登记几条，状态、完成时间、事件、库存和改动前逐项相同 */
+    @Test
+    void goodsOnlyCounterSaleBehavesExactlyAsBefore() {
+        var view = create(CLERK, "POS-DLV-2", "K-DLV-2", List.of(sku("SKU-A", 2, 2500), custom(1, 1000, "袋子", "TAXABLE")),
+                List.of(), null);
+        String no = view.storeOrderNo();
+        pay(view, 6000);
+        assertEquals("COMPLETED|1|1|1", jdbc.queryForObject("SELECT CONCAT_WS('|',status,completed_at IS NOT NULL,"
+                + "completed_at=paid_at,verify_code IS NULL) FROM ord_store_order WHERE store_order_no=?", String.class, no));
+        assertEquals(List.of("ORDER_PAID", "SUB_ORDER_PAID", "STORE_ORDER_PAID"), jdbc.queryForList(
+                "SELECT event_type FROM sys_outbox WHERE aggregate_id=? ORDER BY id", String.class, no));
+        assertEquals(List.of("lock:" + no + ":SKU-A*2@S1", "confirm:" + no), stock.callsOf(no));
+        assertEquals(List.of("SKU-A|1|1|2|DONE|2|done", "|1|1|1|DONE|1|done"), units(no));
+        assertFalse(delivery.sync(paidOrder(no)).servicePending());
+    }
+
+    /**
+     * 登记失败 = 付清失败：整笔回滚，订单还是待付款、没有收款行、没有事件、没有行号；补好以后同一笔照样收得进来。
+     * 用「库里没有这张表」来造失败，这正是漏建表就上线会遇到的样子。
+     */
+    @Test
+    void failingToRegisterDeliveryRollsTheWholePaymentBack() {
+        var view = create(CLERK, "POS-DLV-3", "K-DLV-3", List.of(sku("SKU-S", 2, 300)), List.of(), null);
+        String no = view.storeOrderNo();
+        jdbc.execute("RENAME TABLE ord_fulfillment_unit TO ord_fulfillment_unit_away");
+        try {
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> pay(view, 600));
+        } finally {
+            jdbc.execute("RENAME TABLE ord_fulfillment_unit_away TO ord_fulfillment_unit");
+        }
+        assertEquals("WAIT_PAY", state(no));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE store_order_no='" + no + "'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id='" + no + "'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_item WHERE store_order_no='" + no + "' AND line_no IS NULL"));
+
+        pay(view, 600);
+        assertEquals("COMPLETED", state(no));
+        assertEquals(List.of("SKU-S|1|2|1|PENDING|0|open", "SKU-S|2|2|1|PENDING|0|open"), units(no));
+    }
+
+    /** 按订单现状多退少补：退了几份作废几份没做的，做过的不动；订单退完全部作废；先退后付也对 */
+    @Test
+    void deliveryFollowsWhatTheOrderSaysNow() {
+        var view = create(CLERK, "POS-DLV-4", "K-DLV-4", List.of(sku("SKU-S", 3, 300)), List.of(), null);
+        String no = view.storeOrderNo();
+        jdbc.update("UPDATE ord_item SET refunded_qty=1 WHERE store_order_no=?", no);
+        pay(view, 900);
+        assertEquals(List.of("SKU-S|1|3|1|PENDING|0|open", "SKU-S|2|3|1|PENDING|0|open"), units(no), "已退的不登记");
+
+        jdbc.update("UPDATE ord_item SET refunded_qty=0 WHERE store_order_no=?", no);
+        delivery.sync(paidOrder(no));
+        assertEquals(3, units(no).size(), "少了补建，编号接着排");
+
+        jdbc.update("UPDATE ord_fulfillment_unit SET state='DONE',done_qty=1 WHERE store_order_no=? AND unit_ordinal=1", no);
+        jdbc.update("UPDATE ord_item SET refunded_qty=1 WHERE store_order_no=?", no);
+        assertTrue(delivery.sync(paidOrder(no)).servicePending());
+        assertEquals(List.of("1|DONE|0", "2|PENDING|0", "3|VOIDED|1"), unitStates(no));
+
+        jdbc.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", no);
+        assertFalse(delivery.sync(paidOrder(no)).servicePending());
+        assertEquals(List.of("1|DONE|0", "2|VOIDED|1", "3|VOIDED|1"), unitStates(no), "做过的不改");
+    }
+
+    /** 行业的单由行业库记交付，退役前的服务执行单另有执行记录：都不登记 */
+    @Test
+    void industryAndRetiredServiceOrdersAreNotRegistered() {
+        var bill = orders.create(CLERK, new CreateCmd("K-DLV-5", "FSET-DLV-5", null, "TWD",
+                List.of(new LineCmd("SKU", "SKU-A", 2, 900, null, null, null, "B1", 1800L)), List.of(), null, null, null,
+                null, null, new Source("FOOD", "DINE_IN", null), null));
+        pay(bill, 1800);
+        assertEquals("COMPLETED", state(bill.storeOrderNo()));
+        assertEquals(List.of(), units(bill.storeOrderNo()));
+
+        var view = create(CLERK, "POS-DLV-6", "K-DLV-6", List.of(sku("SKU-S", 1, 300)), List.of(), null);
+        var retired = paidOrder(view.storeOrderNo());
+        retired.setFulfillmentAuthority(OrdSubOrder.SERVICE_EXECUTION);
+        assertFalse(delivery.sync(retired).servicePending());
+        assertEquals(List.of(), units(view.storeOrderNo()));
+    }
+
+    /** 每个单元：货号|第几份|共几份|数量|状态|已完成数量|有没有完成时间 */
+    private List<String> units(String orderNo) {
+        return jdbc.queryForList("SELECT CONCAT_WS('|',sku_no,unit_ordinal,ordered_units,quantity,state,"
+                + "CAST(done_qty AS SIGNED),IF(finished_at IS NULL,'open','done')) FROM ord_fulfillment_unit"
+                + " WHERE store_order_no=? ORDER BY order_item_id,unit_ordinal", String.class, orderNo);
+    }
+
+    private List<String> unitStates(String orderNo) {
+        return jdbc.queryForList("SELECT CONCAT_WS('|',unit_ordinal,state,CAST(voided_qty AS SIGNED))"
+                + " FROM ord_fulfillment_unit WHERE store_order_no=? ORDER BY unit_ordinal", String.class, orderNo);
+    }
+
+    private String state(String orderNo) {
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, orderNo);
+    }
+
+    private OrdSubOrder paidOrder(String orderNo) {
+        return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
+                Wrappers.<OrdSubOrder>lambdaQuery()
+                        .eq(OrdSubOrder::getStoreOrderNo, orderNo)));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -2379,6 +3843,8 @@ class StoreOrderMysqlTest {
     }
 
     @Autowired OfflinePaymentMapper collectionRows;
+    @Autowired ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper receiptRows;
+    @Autowired OrderStatusLogMapper statusLogs;
 
     @Test
     void terminalCardFactsComeFromTheQueryAndOnlyFallBackToThePushMarkedAsEvent() {
@@ -2638,16 +4104,16 @@ class StoreOrderMysqlTest {
         // 过期释放了 300：可以再申请
         assertEquals("PREPARED", refund(REFUNDER, a, "TRR-5", 300, null).status());
 
-        // near-pay 有状态时以回查为准；过期后再到的成功推送仍改成 SUCCEEDED，判过失败的不改
+        // near-pay 有状态时以回查为准；过期后再到的成功推送仍改成 SUCCEEDED
         refundPay.remote.put(fresh.refundNo(), new StoreTerminalRefundPort.Status(fresh.refundNo(), "PROCESSING"));
         assertEquals("PROCESSING", terminalRefunds.get(REFUNDER, a.storeOrderNo(), fresh.refundAttemptNo(), true).status());
         refundPay.remote.put(fresh.refundNo(), new StoreTerminalRefundPort.Status(fresh.refundNo(), "REJECTED"));
         assertEquals("FAILED", terminalRefunds.get(REFUNDER, a.storeOrderNo(), fresh.refundAttemptNo(), true).status());
         terminalRefunds.succeeded(resent.refundNo());
         assertEquals("SUCCEEDED|", refundStatus(resent.refundAttemptNo()));
-        // 已判 FAILED 的再收到成功推送：不自动改成功（两边对不上、可能多退），留 FAILED 交人工（2026-12-14 与 NearPay 约定）
+        // 已判 FAILED 的再收到成功推送（入账后才调到这里）：near-pay 改判过了（a4b5fc52，替代 2026-12-14 的约定），改成已退并留痕
         terminalRefunds.succeeded(fresh.refundNo());
-        assertEquals("FAILED|REJECTED", refundStatus(fresh.refundAttemptNo()));
+        assertEquals("SUCCEEDED|SUCCEEDED_AFTER_FAILURE", refundStatus(fresh.refundAttemptNo()));
 
         // 预建结果不明超过 30 分钟：按 outRefundNo 查一次定论，不再重发。查不到置 FAILED；查到就补上退款单号跟上
         refundPay.fails = new IllegalStateException("timeout");
@@ -3040,6 +4506,61 @@ class StoreOrderMysqlTest {
                 + "FROM ord_payment WHERE store_order_no=? AND purpose='REFUND'", String.class, view.storeOrderNo()));
     }
 
+    /**
+     * 配套 near-pay 改判（a4b5fc52）：终端退款被判失败、渠道后来确认已退，near-pay 推成功。改回已退（fail_code 记
+     * SUCCEEDED_AFTER_FAILURE 留痕），流水、已退额、退款计划里刷卡那一笔都补上；同一推送重到不重复记。
+     */
+    @Test
+    void terminalRefundJudgedFailedThenConfirmedByNearPayIsRecordedAsRefunded() {
+        var a = paidCharge("POS-LATE-OK");
+        var plan = refunds.refund(REFUND_SCOPE, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(
+                a.storeOrderNo(), 400L, "退货", "LATE-OK-00001"));
+        String attempt = plan.legs().getFirst().refundNo();
+        String no = jdbc.queryForObject("SELECT refund_no FROM ord_terminal_refund WHERE refund_attempt_no=?",
+                String.class, attempt);
+        refundPay.remote.put(no, new StoreTerminalRefundPort.Status(no, "FAILED"));
+        assertEquals("FAILED", terminalRefunds.get(REFUNDER, a.storeOrderNo(), attempt, true).status());
+        refunds.get(REFUND_SCOPE, a.storeOrderNo(), plan.refundNo());
+        assertEquals("CARD|FAILED", legState(plan.refundNo()));
+
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 400L);
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds);
+        for (var expected : List.of(Outcome.APPLIED, Outcome.DUPLICATE)) {
+            assertEquals(expected, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + no + "|1",
+                    refundFacts(a, no, 400, 400)));
+            assertEquals("SUCCEEDED|SUCCEEDED_AFTER_FAILURE", refundStatus(attempt));
+        }
+        assertEquals("CARD|SUCCEEDED", legState(plan.refundNo()));
+        assertEquals(400, terminal.get(TILL, a.storeOrderNo(), a.attemptNo(), false).refundedMinor());
+        assertEquals(List.of(no + "|-400"), jdbc.queryForList("SELECT CONCAT_WS('|',request_key,amount_minor) FROM ord_payment"
+                + " WHERE purpose='REFUND' AND store_order_no=?", String.class, a.storeOrderNo()));
+        assertEquals(400L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?", Long.class,
+                a.storeOrderNo()));
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(REFUNDER, a, "LATE-OK-2", 700, null));
+    }
+
+    /** 退回异常收款：第一笔判失败、第二笔已退回之后，第一笔才被确认已退：不改成功（会掩盖退了两次），记 fail_code 待人工 */
+    @Test
+    void lateSuccessOfAFailedReturnAfterAnotherReturnSucceededIsLeftForReview() {
+        var view = sale("POS-LATE-RET");
+        var a = charge(view, "TP-LATE-RET", null);
+        terminalPay.pay(a.attemptNo(), 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(a.attemptNo(), "EV-LATE-RET"));
+        var first = returnOf(REFUNDER, a, "LRT-1", null);
+        refundPay.remote.put(first.refundNo(), new StoreTerminalRefundPort.Status(first.refundNo(), "FAILED"));
+        assertEquals("FAILED", terminalRefunds.get(REFUNDER, view.storeOrderNo(), first.refundAttemptNo(), true).status());
+        var second = returnOf(REFUNDER, a, "LRT-2", null);
+        terminalPay.refund(a.attemptNo(), "REFUNDED", 900L);
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds);
+        assertEquals(Outcome.APPLIED, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + second.refundNo() + "|1",
+                refundFacts(a, second.refundNo(), 900, 900)));
+        assertEquals(Outcome.DUPLICATE, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + first.refundNo() + "|1",
+                refundFacts(a, first.refundNo(), 900, 900)));
+        assertEquals("FAILED|LATE_SUCCESS_NEEDS_REVIEW", refundStatus(first.refundAttemptNo()));
+        assertEquals("SUCCEEDED|", refundStatus(second.refundAttemptNo()));
+        assertEquals("RETURNED|AMOUNT_MISMATCH", attemptStatus(a.attemptNo()));
+    }
+
     private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
             String refundNo, long refund, long total) {
         return new StoreTerminalPaymentResultPort.RefundFacts(a.payOrderNo(), refundNo, refund, total, "TWD", "REFUND",
@@ -3322,6 +4843,16 @@ class StoreOrderMysqlTest {
                 "CASH", view.storeOrderNo(), null, null, null));
     }
 
+    /** 库里这张单由店员记下的收款笔数 */
+    private long cashRows(StoreSaleView view) {
+        return count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_order_no='"
+                + view.storeOrderNo() + "'");
+    }
+
+    private static boolean isOverDue(Object outcome) {
+        return outcome instanceof BizException e && e.errorCode() == ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE;
+    }
+
     private static PaidCollection collection(String payOrderNo, String storeNo, String bizNo, String currency,
             long amount) {
         return new PaidCollection(payOrderNo, storeNo, bizNo, currency, amount, "WX_NATIVE");
@@ -3383,8 +4914,9 @@ class StoreOrderMysqlTest {
         static final String PASS = System.getenv("COMMERCE_MYSQL_PASSWORD");
         static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
-                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
-                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log", "ord_create_intent");
+                "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "ord_after_sale",
+                "ord_after_sale_item", "ord_status_log", "ord_create_intent",
+                "ord_manual_service_admission");
         static DataSource ds;
         static DataSource platform;
         static boolean created;
@@ -3436,6 +4968,28 @@ class StoreOrderMysqlTest {
             var obligationDdl = Pattern.compile("CREATE TABLE `ord_refund_obligation` \\(.*?\\n\\) ENGINE[^;]*",
                     Pattern.DOTALL).matcher(design);
             if (obligationDdl.find()) jdbc.execute(obligationDdl.group());
+            // 云端挂单表：模板库没有，按模块迁移原样建
+            try (var hold = StoreOrderMysqlTest.class.getResourceAsStream("/db/n_trade/V7__pos_hold.sql")) {
+                jdbc.execute(new String(hold.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+            // 店内备注列：模板库还没有时按模块迁移补上
+            if (jdbc.queryForList("SHOW COLUMNS FROM ord_store_order LIKE 'store_remark'").isEmpty()) {
+                try (var remark = StoreOrderMysqlTest.class.getResourceAsStream(
+                        "/db/n_trade/V18__store_order_store_remark.sql")) {
+                    jdbc.execute(new String(remark.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            // 优惠名称列：同上
+            if (jdbc.queryForList("SHOW COLUMNS FROM ord_price_quote_allocation LIKE 'benefit_name'").isEmpty()) {
+                try (var name = StoreOrderMysqlTest.class.getResourceAsStream(
+                        "/db/n_trade/V21__quote_allocation_benefit_name.sql")) {
+                    jdbc.execute(new String(name.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            // 待交付单元（TDD-付清后按商品种类交接 步骤 2）：同上，按设计 DDL 原样建
+            var unitDdl = Pattern.compile("CREATE TABLE `ord_fulfillment_unit` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
+                    .matcher(design);
+            if (unitDdl.find()) jdbc.execute(unitDdl.group());
             // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
             jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
                     + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
@@ -3477,21 +5031,30 @@ class StoreOrderMysqlTest {
                     + "tax_class VARCHAR(24),promotion_eligible TINYINT,version BIGINT NOT NULL DEFAULT 0,"
                     + "deleted TINYINT DEFAULT 0)");
             jdbc.update("INSERT INTO prd_goods(goods_no,entity_no,store_no,tenant_no) VALUES"
-                    + " ('G-A','E1','S1','MAIN'),('G-X','E1','S1','MAIN')");
+                    + " ('G-A','E1','S1','MAIN'),('G-X','E1','S1','MAIN'),"
+                    + "('G-S','E1','S1','MAIN'),('G-C','E1','S1','MAIN')");
             jdbc.update("INSERT INTO prd_sku(sku_no,goods_no,entity_no,market,tenant_no,tax_class,promotion_eligible,"
                     + "version) VALUES ('SKU-A','G-A','E1','CN','MAIN','STANDARD',1,1),"
-                    + " ('SKU-X','G-X','E1','CN','MAIN','OUT_OF_SCOPE',1,1)");
+                    + " ('SKU-X','G-X','E1','CN','MAIN','OUT_OF_SCOPE',1,1),"
+                    + "('SKU-S','G-S','E1','CN','MAIN','STANDARD',1,1),('SKU-C','G-C','E1','CN','MAIN','STANDARD',1,1)");
             return ds;
+        }
+
+        /** 删掉随机库；同一个 JVM 里后面的测试类再要时重新建 */
+        static synchronized void drop() {
+            if (!created) return;
+            var jdbc = new JdbcTemplate(new DriverManagerDataSource(URL, USER, PASS));
+            jdbc.execute("DROP DATABASE " + SCHEMA);
+            jdbc.execute("DROP DATABASE IF EXISTS " + SCHEMA + "_platform");
+            created = false;
+            ds = null;
+            platform = null;
         }
     }
 
     @AfterAll
     static void dropSchema() {
-        if (Db.created) {
-            var jdbc = new JdbcTemplate(new DriverManagerDataSource(Db.URL, Db.USER, Db.PASS));
-            jdbc.execute("DROP DATABASE " + Db.SCHEMA);
-            jdbc.execute("DROP DATABASE IF EXISTS " + Db.SCHEMA + "_platform");
-        }
+        Db.drop();
     }
 
     /** 发票域替身：预存买受人与有效发票；载具号格式不对按发票域的口径回 26004（真实校验在 TwBuyerRules） */
@@ -3504,6 +5067,34 @@ class StoreOrderMysqlTest {
         public java.util.Optional<String> storeOrderOf(PaidTable paid) {
             asked.add(paid);
             return java.util.Optional.ofNullable(byTable.get(paid.tableCode()));
+        }
+    }
+
+    /**
+     * 券端口替身：只按券主人的约定行事 —— 一张券同一时刻只能被一张单占着，退回后才能再用。
+     * 真实的占用（锁券行、占用意图、提交后转用掉）由 {@code MerchantCouponTemplateFlowTest} 覆盖，这里只验交易侧何时调、被拒后怎么收场。
+     */
+    static final class FakeCoupons implements ai.neargo.shop.spi.marketing.CouponPort {
+        final Map<String, Long> amounts = new ConcurrentHashMap<>();
+        final Map<String, String> usedBy = new ConcurrentHashMap<>();
+
+        @Override
+        public Allocation allocate(String userNo, String couponNo, List<MerchantAmount> groups) {
+            Long off = amounts.get(couponNo);
+            if (off == null || usedBy.containsKey(couponNo)) throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
+            var group = groups.getFirst();
+            return new Allocation(off, true, List.of(new MerchantDiscount(group.merchantNo(), off, group.storeNo())),
+                    "券 " + couponNo);
+        }
+
+        @Override
+        public void markUsed(String userNo, String couponNo, String orderNo, Allocation allocation) {
+            if (usedBy.putIfAbsent(couponNo, orderNo) != null) throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
+        }
+
+        @Override
+        public void release(String orderNo) {
+            usedBy.values().removeIf(orderNo::equals);
         }
     }
 
@@ -3545,8 +5136,12 @@ class StoreOrderMysqlTest {
         }
         @Override public void release(String lockNo) { settle("release", lockNo); }
         @Override public void confirm(String lockNo) { settle("confirm", lockNo); }
-        @Override public void restore(String restoreNo, List<SkuQty> items) {
+        @Override public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
             calls.add("restore:" + restoreNo + ":" + lines(items));
+        }
+        @Override public RestoreResult restore(String restoreNo, String originalOrderNo, List<SkuQty> items) {
+            calls.add("restore:" + restoreNo + ":" + originalOrderNo + ":" + lines(items));
+            return RestoreResult.COMPLETED;
         }
         @Override public void setOnHand(String skuNo, String storeNo, int onHand, String reason) { }
         @Override public int sellable(String skuNo, String storeNo) { return sellable(skuNo); }
@@ -3661,17 +5256,45 @@ class StoreOrderMysqlTest {
     /** 支付服务替身：按尝试号（outOrderNo）幂等建单，可置拒绝 / 超时 / 关单结果不明，手动置已付或过期 */
     /** 订单改造 C8：near-pay 原路退；同一个外部退款号回同一笔 */
     static final class FakeCollectionRefunds implements ai.neargo.shop.spi.pay.CollectionRefundPort {
+        interface Event {
+            void at(String payOrderNo, String refundNo, long amountMinor);
+        }
+
+        /** 应答之前先到的退款事件 */
+        volatile Event arrives;
         final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile String status = "PROCESSING";
         volatile RuntimeException fails;
         volatile String failCode, pending;
+        /** 同一个外部退款号的终局（已退 / 失败）near-pay 会记住，重发回同一个结果；测试也可以直接改（模拟 near-pay 改判） */
+        final Map<String, String> byOut = new java.util.concurrent.ConcurrentHashMap<>();
 
         @Override
         public Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
                              String outRefundNo) {
             calls.add(payOrderNo + "/" + amountMinor + "/" + outRefundNo);
+            if (arrives != null) arrives.at(payOrderNo, "RF-" + outRefundNo.substring(3, 13), amountMinor);
             if (fails != null) throw fails;
-            return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L, failCode, pending);
+            return new Result("RF-" + outRefundNo.substring(3, 13), settled(outRefundNo), 1_765_400_000_000L, failCode, pending);
+        }
+
+        private String settled(String outRefundNo) {
+            String now = byOut.getOrDefault(outRefundNo, status);
+            if ("SUCCEEDED".equals(now) || "FAILED".equals(now)) byOut.putIfAbsent(outRefundNo, now);
+            return now;
+        }
+
+        @Override
+        public Result refundOnline(boolean industry, String payOrderNo, long amountMinor, String outRefundNo,
+                                   String operatorNo, String reason) {
+            return refundLateOnline("ONLINE", payOrderNo, amountMinor, outRefundNo, operatorNo, reason);
+        }
+
+        @Override
+        public Result refundLateOnline(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
+                                       String operatorNo, String reason) {
+            calls.add(bizType + "/" + payOrderNo + "/" + amountMinor + "/" + outRefundNo);
+            return new Result("RF-" + outRefundNo.substring(3, 13), settled(outRefundNo), null, failCode, pending);
         }
     }
 
@@ -3875,6 +5498,14 @@ class StoreOrderMysqlTest {
     static class Config {
         // 订单改造 K2：付清、退完、取消经状态机（TradeStatusWriter）
         @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<RefundLedgerMapper> refundLedgerMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(RefundLedgerMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
         org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.StatusCasMapper> statusCasMapper(
                 SqlSessionFactory f) {
             var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.StatusCasMapper.class);
@@ -3888,6 +5519,40 @@ class StoreOrderMysqlTest {
             var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class);
             b.setSqlSessionFactory(f);
             return b;
+        }
+
+        // 到店服务单按行退款：把退掉的份数记到订单行上
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.OrderItemMapper> refundItemMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        // 付清后按商品种类交接：付清时登记待交付
+        @Bean
+        OrderLineDelivery orderLineDelivery(ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                FulfillmentUnitMapper units) {
+            return new OrderLineDelivery(items, units);
+        }
+
+        @Bean
+        IndustryLineProgress industryLineProgress(ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                FulfillmentUnitMapper units) {
+            return new IndustryLineProgress(items, units);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLineRefunds(
+                ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
+                IndustryLineProgress progress,
+                ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
+                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events,
+                ai.neargo.shop.common.CashSteps cashSteps) {
+            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events,
+                    cashSteps);
         }
 
         @Bean
@@ -3920,7 +5585,65 @@ class StoreOrderMysqlTest {
             return tools.jackson.databind.json.JsonMapper.builder().build();
         }
 
-        @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
+        /** 停售与限量有自己的连库测试（SaleRestrictionMysqlTest），这里一律当没设 */
+        @Bean
+        ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions() {
+            return mock(ai.neargo.shop.spi.product.SaleRestrictionPort.class);
+        }
+        @Bean OrderActivityService posActivityPort() { return mock(OrderActivityService.class); }
+        @Bean FakeCoupons coupons() { return new FakeCoupons(); }
+        @Bean
+        ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(OrderActivityService activities, FakeCoupons coupons,
+                ai.neargo.shop.common.CashSteps cashSteps) {
+            return new ai.neargo.shop.promotion.port.OrderBenefitPortImpl(activities, coupons, cashSteps,
+                    mock(ai.neargo.shop.spi.member.MemberQueryPort.class));
+        }
+
+        @Bean
+        ai.neargo.shop.common.CashSteps cashSteps() {
+            var markets = mock(MarketPort.class);
+            when(markets.all()).thenReturn(List.of(
+                    new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true)));
+            return new ai.neargo.shop.common.CashSteps(markets);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
+                ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
+                ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions,
+                ai.neargo.shop.spi.marketing.OrderBenefitPort benefits, PosSaleMemberPort members, StoreOrderService orders,
+                PosHoldService holds, tools.jackson.databind.ObjectMapper json, ai.neargo.shop.common.CashSteps cashSteps,
+                PlatformTransactionManager tx) {
+            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, saleRestrictions, benefits,
+                    members, orders, holds, json, cashSteps, tx, 300);
+        }
+
+        @Bean
+        PosHoldService posHolds(PosHoldMapper holds, GoodsQueryPort goods, StoreOrderService orders,
+                OfflineRecordService records, tools.jackson.databind.ObjectMapper json) {
+            return new PosHoldServiceImpl(holds, goods, orders, records, json, mock(MerchantQueryPort.class));
+        }
+
+        /** 商品快照替身：建单主干与柜台试算读同一份门店现价 */
+        @Bean
+        GoodsQueryPort goods() {
+            var goods = mock(GoodsQueryPort.class);
+            when(goods.snapshot(anyList(), anyMap())).thenAnswer(inv -> {
+                var out = new java.util.HashMap<String, SkuSnapshot>();
+                for (String no : inv.<List<String>>getArgument(0)) {
+                    switch (no) {
+                        case "SKU-A" -> out.put(no, snapshot(no, "G-A", "S1", "Test Tissue", 2500));
+                        case "SKU-X" -> out.put(no, snapshot(no, "G-X", "S1", "Imported Tea", 600));
+                        case "SKU-S" -> out.put(no, snapshot(no, "G-S", "S1", "Wash", 300, GoodsTypes.SERVICE));
+                        case "SKU-C" -> out.put(no, snapshot(no, "G-C", "S1", "Ten Washes", 5000, GoodsTypes.CARD));
+                        case "SKU-OTHER-STORE" -> out.put(no, snapshot(no, "G-O", "S9", "Elsewhere", 100));
+                        default -> { }
+                    }
+                }
+                return out;
+            });
+            return goods;
+        }
         @Bean PosSaleMemberPort posSaleMemberPort() { return mock(PosSaleMemberPort.class); }
         @Bean
         DataSource dataSource() throws Exception {
@@ -3941,7 +5664,7 @@ class StoreOrderMysqlTest {
             scopes.register("ord_store_order", Map.of(ScopeDim.MERCHANT, "entity_no"));
             interceptor.addInnerInterceptor(new DataPermissionInterceptor(new DataScopeHandler(scopes)));
             interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
-            factory.setPlugins(interceptor);
+            factory.setPlugins(interceptor, new SqlCounter());
             return factory.getObject();
         }
 
@@ -3962,9 +5685,10 @@ class StoreOrderMysqlTest {
 
         @Bean
         SubOrderInvoiceSourcePortImpl invoiceSource(SubOrderMapper subs, OrderMapper orders, OrderItemMapper items,
-                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices) {
-            var source = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quoteLines,
-                    tools.jackson.databind.json.JsonMapper.builder().build());
+                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices,
+                ai.neargo.shop.common.CashSteps cashSteps) {
+            var source = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quoteLines, null,
+                    tools.jackson.databind.json.JsonMapper.builder().build(), cashSteps);
             invoices.source = source;
             return source;
         }
@@ -3988,14 +5712,27 @@ class StoreOrderMysqlTest {
         ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries(SubOrderMapper subs,
                 ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts,
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans,
-                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details) {
-            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans, details);
+                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details,
+                ai.neargo.shop.trade.support.StoreCalendars calendars, OrderLineDelivery lineDelivery) {
+            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans,
+                    details, calendars, lineDelivery, org.mockito.Mockito.mock(PaymentExceptionNotices.class));
         }
 
         @Bean
         ai.neargo.shop.trade.service.MoneySummaryService moneySummaries(
-                ai.neargo.shop.trade.mapper.MoneySummaryMapper mapper) {
-            return new ai.neargo.shop.trade.service.impl.MoneySummaryServiceImpl(mapper);
+                ai.neargo.shop.trade.mapper.MoneySummaryMapper mapper,
+                ai.neargo.shop.trade.support.StoreCalendars calendars) {
+            return new ai.neargo.shop.trade.service.impl.MoneySummaryServiceImpl(mapper, calendars);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.support.StoreCalendars storeCalendars() {
+            var merchants = mock(MerchantQueryPort.class);
+            when(merchants.marketOf("E1")).thenReturn("TW");
+            var markets = mock(MarketPort.class);
+            when(markets.find("TW")).thenReturn(Optional.of(
+                    new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true)));
+            return new ai.neargo.shop.trade.support.StoreCalendars(merchants, markets);
         }
 
         @Bean
@@ -4013,14 +5750,17 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.trade.service.StoreOrderRefundService storeOrderRefunds(SubOrderMapper subs,
                 OfflinePaymentMapper payments, ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
+                OrderItemMapper items, RefundLedgerMapper ledger,
                 StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
-                FakeCollectionRefunds collectionRefunds, PlatformTransactionManager tx) {
-            return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, settlements,
+                FakeCollectionRefunds collectionRefunds, ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLines,
+                ai.neargo.shop.common.CashSteps cashSteps, PlatformTransactionManager tx) {
+            return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, items,
+                    ledger, settlements,
                     new StaticListableBeanFactory(Map.of("t", terminalRefunds))
                             .getBeanProvider(StoreTerminalRefundService.class),
                     new StaticListableBeanFactory(Map.of("c", collectionRefunds))
                             .getBeanProvider(ai.neargo.shop.spi.pay.CollectionRefundPort.class),
-                    tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
+                    serviceLines, cashSteps, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
         }
 
         @Bean
@@ -4044,10 +5784,11 @@ class StoreOrderMysqlTest {
         @Bean
         StoreTerminalPaymentService terminal(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subs,
                 OfflinePaymentMapper payments, StoreOrderSettlementService settlements, FakeTerminal terminalPay,
-                ai.neargo.shop.trade.service.CollectionAttempts collections, PlatformTransactionManager tx) {
+                ai.neargo.shop.trade.service.CollectionAttempts collections, ai.neargo.shop.common.CashSteps cashSteps,
+                PlatformTransactionManager tx) {
             var service = new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
                     new StaticListableBeanFactory(Map.of("terminalPay", terminalPay))
-                            .getBeanProvider(StoreTerminalPaymentPort.class), tx, 10);
+                            .getBeanProvider(StoreTerminalPaymentPort.class), cashSteps, tx, 10);
             service.setSequenceNumbers(sequences(tx));
             service.setCollectionAttempts(collections);
             return service;
@@ -4072,15 +5813,21 @@ class StoreOrderMysqlTest {
         @Bean
         StoreTerminalRefundService terminalRefunds(TerminalRefundMapper refunds, TerminalPaymentMapper attempts,
                 OrderMapper orders, FakeRefunds refundPay, FakeGrants grants, StoreTerminalPaymentService terminal,
-                PlatformTransactionManager tx) {
+                ai.neargo.shop.common.CashSteps cashSteps, PlatformTransactionManager tx) {
             var service = new StoreTerminalRefundServiceImpl(refunds, attempts, orders,
                     new StaticListableBeanFactory(Map.of("refundPay", refundPay))
                             .getBeanProvider(StoreTerminalRefundPort.class),
                     new StaticListableBeanFactory(Map.of("grants", grants)).getBeanProvider(ManagerGrantPort.class),
                     new StaticListableBeanFactory(Map.of("terminal", terminal))
-                            .getBeanProvider(StoreTerminalPaymentService.class), tx);
+                            .getBeanProvider(StoreTerminalPaymentService.class), cashSteps, tx);
             service.setSequenceNumbers(sequences(tx));
             return service;
+        }
+
+        /** 储值付的那部分怎么退由会员营销库负责，另由 {@code StoredValueReturnMysqlTest} 测 */
+        @Bean
+        StoredValueReturnPort storedValueReturns() {
+            return mock(StoredValueReturnPort.class);
         }
 
         @Bean
@@ -4133,22 +5880,10 @@ class StoreOrderMysqlTest {
         StoreOrderService storeOrders(OrderMapper orders, SubOrderMapper subs, OrderItemMapper items,
                 InvoiceDataFillMapper fills, ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsRows,
                 ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper skuRows,
-                PlatformTransactionManager tx, FakeInvoices invoices, StoreOrderSettlementService settlements) {
+                PlatformTransactionManager tx, FakeInvoices invoices, StoreOrderSettlementService settlements,
+                GoodsQueryPort goods) {
             var policyPort = new GoodsPricingPolicyPortImpl(new GoodsPricingPolicyServiceImpl(goodsRows, skuRows,
                     mock(RequestIdempotencyPortImpl.class), tx));
-            var goods = mock(GoodsQueryPort.class);
-            when(goods.snapshot(anyList(), anyMap())).thenAnswer(inv -> {
-                var out = new java.util.HashMap<String, SkuSnapshot>();
-                for (String no : inv.<List<String>>getArgument(0)) {
-                    switch (no) {
-                        case "SKU-A" -> out.put(no, snapshot(no, "G-A", "S1", "Test Tissue", 2500));
-                        case "SKU-X" -> out.put(no, snapshot(no, "G-X", "S1", "Imported Tea", 600));
-                        case "SKU-OTHER-STORE" -> out.put(no, snapshot(no, "G-O", "S9", "Elsewhere", 100));
-                        default -> { }
-                    }
-                }
-                return out;
-            });
             var platformManager = new DataSourceTransactionManager(Db.platform);
             var ownership = new StoreOwnershipWritePortImpl(new JdbcTemplate(Db.ds), new JdbcTemplate(Db.platform),
                     platformManager);
@@ -4168,7 +5903,12 @@ class StoreOrderMysqlTest {
         }
 
         private static SkuSnapshot snapshot(String skuNo, String goodsNo, String storeNo, String title, long price) {
-            return new SkuSnapshot(skuNo, goodsNo, "E1", title, null, null, "RETAIL", null, price, 10, true,
+            return snapshot(skuNo, goodsNo, storeNo, title, price, GoodsTypes.NORMAL);
+        }
+
+        private static SkuSnapshot snapshot(String skuNo, String goodsNo, String storeNo, String title, long price,
+                String type) {
+            return new SkuSnapshot(skuNo, goodsNo, "E1", title, null, null, type, null, price, 10, true,
                     new ArrayList<>(), null, null, null, null, null, storeNo);
         }
     }

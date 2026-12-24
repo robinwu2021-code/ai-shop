@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -11,6 +12,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
@@ -19,9 +21,14 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.InvManagedPort;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
@@ -31,6 +38,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Mode;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
+import ai.neargo.shop.spi.trade.IndustrySourceDeclaration;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
@@ -48,7 +56,10 @@ import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.user.UserScopeFactsPort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
+import ai.neargo.shop.trade.dto.PricingQuoteCommands.Benefits;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -60,6 +71,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
@@ -67,6 +79,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.IndustryChannelOrderService;
 import ai.neargo.shop.trade.service.IndustryOrderAmendmentService;
@@ -77,6 +90,8 @@ import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
+import ai.neargo.shop.trade.support.DerivedNumbers;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -91,7 +106,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -106,8 +120,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 
 /**
@@ -135,6 +151,32 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites=ownershipWrites; }
+
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4）；手工构造的测试里没有 */
+    private SaleRestrictionPort saleRestrictions;
+
+    @Autowired
+    public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
+        this.saleRestrictions = saleRestrictions;
+    }
+
+    /** 报价带的活动与券在建单时占住 */
+    private PrepaidOrderBenefits benefits;
+
+    @Autowired
+    public void setBenefits(PrepaidOrderBenefits benefits) {
+        this.benefits = benefits;
+    }
+
+    /** 先付单的开票资料取商品课税别与门店默认（{@link LineInvoiceFacts}）；手工构造的测试里没有 */
+    private GoodsPricingPolicyPort goodsPolicies;
+    private ObjectProvider<InvoicePort> invoices;
+
+    @Autowired(required = false)
+    public void setInvoiceFacts(GoodsPricingPolicyPort goodsPolicies, ObjectProvider<InvoicePort> invoices) {
+        this.goodsPolicies = goodsPolicies;
+        this.invoices = invoices;
+    }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
     @Autowired(required=false)
@@ -205,6 +247,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private final PurchaseLimitGuard purchaseLimits;
     private final CloseRuleService closeRules;
     private final PlatformTransactionManager transactionManager;
+    private final IndustrySourceRegistry industries;
+    private final InvManagedPort managed;
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Value("${shop.inventory.stock-authority:PLATFORM}")
@@ -234,7 +278,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             AttributionPort attribution,
             PurchaseLimitGuard purchaseLimits,
             CloseRuleService closeRules,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager transactionManager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager transactionManager,
+            IndustrySourceRegistry industries,
+            InvManagedPort managed) {
         this.intents = intents;
         this.bindings = bindings;
         this.payments = payments;
@@ -259,6 +305,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         this.purchaseLimits = purchaseLimits;
         this.closeRules = closeRules;
         this.transactionManager = transactionManager;
+        this.industries = industries;
+        this.managed = managed;
     }
 
     @Override
@@ -272,7 +320,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Override
     public Result placeForStore(Command command, String key) {
         outside();
-        validateStaff(command, key);
+        validateStaff(command, key, true);
         return placeOriginal(command, key, true, Fulfillments.STORE_PICKUP);
     }
 
@@ -290,38 +338,47 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Override
     public Result placeForService(Command command, String key, String fulfillment, boolean staff) {
         outside();
-        if (staff) validateStaff(command, key, Fulfillments.DINE_IN.equals(fulfillment));
-        else validate(command, key);
-        // 餐饮点餐 M9 步骤 7a：先付堂食 —— 登录顾客（M11）、员工代下（含无买家的匿名方）都收；员工代下的由店员当面收（步骤 7c）
-        boolean prepaidDineIn = command.mode() == Mode.PREPAY && Fulfillments.DINE_IN.equals(fulfillment);
-        if (command.mode() != Mode.POSTPAY && !prepaidDineIn
-                || !Set.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
+        boolean onSite = ON_SITE.contains(Objects.toString(fulfillment, ""));
+        if (staff) validateStaff(command, key, onSite);
+        else validate(command, key, Fulfillments.DINE_IN.equals(fulfillment));
+        // 餐饮点餐 M9 步骤 7a：先付只收在店内完成的 —— 登录顾客（M11）、员工代下（含无买家的匿名方）都收；
+        // 员工代下的由店员当面收（步骤 7c；柜台收款认哪些单由 StoreOrderGate 定）
+        // 到店服务只收先付：不占库存，后付单靠库存回执确认接单，走不通
+        if (command.mode() == Mode.PREPAY
+                ? !onSite
+                : !Set.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
                         .contains(Objects.toString(fulfillment, ""))) throw unsupported();
         return placeOriginal(command, key, staff, fulfillment);
     }
 
-    /** 行业码（FOOD / BEAUTY / RETAIL）可以记进 {@code caller} 的来源系统 */
-    private static final Set<String> INDUSTRIES = Set.of("FOOD", "BEAUTY", "RETAIL");
+    /** 在店内完成、员工可以代下先付的履约方式 */
+    private static final Set<String> ON_SITE = Set.of(Fulfillments.DINE_IN, Fulfillments.STORE_VERIFY);
 
-    /**
-     * 订单属于哪个行业 = 来源系统（餐饮点餐车 {@code FOOD/CART}）。写进主单、子单的 {@code caller}，
-     * 与美业一致（TDD-行业订单来源并入商家订单 §2.2「source_system → ord_sub_order.caller」）。
-     * 此前餐饮单的 caller 为空，被「零售连同空值」的列表口径算成零售单（订单页完整方案 S03）。
-     */
-    static String industry(Command command) {
-        String system = command.source() == null ? null : command.source().sourceSystem();
-        return INDUSTRIES.contains(system) ? system : null;
+    /** 到店服务单不占库存：不预留、不确认、不查库存回执，库存归行业自己的生命周期 */
+    private static boolean stocked(String fulfillment) {
+        return !Fulfillments.STORE_VERIFY.equals(fulfillment);
     }
 
-    private static String placementHash(Command command, String fulfillment) {
+    /** 这个来源声明过的履约方式才收 */
+    private IndustrySourceDeclaration declaration(Command command, String fulfillment) {
+        return industries.find(command.source().sourceSystem())
+                .filter(d -> d.fulfillments().contains(fulfillment))
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
+    }
+
+    private static String placementHash(Command original, String fulfillment) {
+        var command = original.withManualApprovedBy(null);
         if (Fulfillments.DINE_IN.equals(fulfillment))
             return PricingSnapshotHash.of(List.of("INDUSTRY_DINE_IN_PLACEMENT_V1", command));
         if (Fulfillments.MERCHANT_DELIVERY.equals(fulfillment))
             return PricingSnapshotHash.of(List.of("INDUSTRY_DELIVERY_PLACEMENT_V1", command));
+        if (Fulfillments.STORE_VERIFY.equals(fulfillment))
+            return PricingSnapshotHash.of(List.of("INDUSTRY_STORE_VERIFY_PLACEMENT_V1", command));
         return PricingSnapshotHash.of(command);
     }
 
     private Result placeOriginal(Command command, String key, boolean staff, String fulfillment) {
+        var declaration = declaration(command, fulfillment);
         String hash = placementHash(command, fulfillment);
         var prior = intent(command.identity(), key);
         if (prior != null) {
@@ -334,14 +391,19 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : result(binding);
             if (!OrdCreateIntent.PREPARED.equals(prior.getStatus())) throw conflict();
         }
-        if (!"INVENTORY".equals(stockAuthority)) throw unsupported();
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
+        if (!inventoryOwnsStock() && stocked(fulfillment)) requireNothingToDeduct(command, prepared.source());
         var quote = revalidate(command, staff);
+        if (quote.manual() != null
+                && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
+            throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
+        if (quote.discounts() != null) sameMember(command, prepared);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
-        // 匿名方（无买家）只能后付，或员工代下的先付堂食（没有买家能在线付，只能当面收，步骤 7a/7c）
+        // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
         if (party != null && command.mode() != Mode.POSTPAY
-                && !(staff && Fulfillments.DINE_IN.equals(fulfillment))) throw unsupported();
+                && !(staff && (ON_SITE.contains(fulfillment) || Fulfillments.STORE_PICKUP.equals(fulfillment))))
+            throw unsupported();
         var delivery =
                 Fulfillments.MERCHANT_DELIVERY.equals(fulfillment)
                         ? sources.delivery(command)
@@ -352,12 +414,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         prepared,
                         quote,
                         command.mode(),
+                        staff,
                         fulfillment,
+                        declaration,
                         party,
                         delivery);
         var current = confirmSource(command, prepared.preparationHash(), staff);
         authorizedSource(command, current, staff);
-        if (prior == null) prior = prepare(command, key, hash, prepared.source(), false);
+        if (prior == null) prior = prepare(command, key, hash, prepared.source(), false, stocked(fulfillment));
         exact(prior, command.identity(), hash);
         final OrdCreateIntent claim = prior;
         // Claim against cancellation before an external reserve. Recovery owns RECOVERING and
@@ -373,18 +437,52 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 });
         var binding = binding(command.identity(), prior.getPayNo(), false);
         ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.same(prior.getInventoryOwner(),binding.getInventoryOwner(),AUTHORITY);
-        Plan exactPlan = frozenPlan(command, binding, prepared.source());
+        if (stocked(fulfillment)) reserve(command, prior, binding, prepared.source(), guard);
+        // Source is frozen by the industry placement intent; verify again after stock's independent
+        // transaction.
+        revalidate(command, staff);
+        confirmSource(command, prepared.preparationHash(), staff);
+        Result created =
+                transaction(
+                        () ->
+                                persist(
+                                        command,
+                                        hash,
+                                        claim.getPayNo(),
+                                        prepared,
+                                        quote,
+                                        guard,
+                                        staff,
+                                        fulfillment,
+                                        declaration.ownsSaleLimit()));
+        return command.mode() == Mode.POSTPAY
+                ? acceptUnpaidOriginal(command.identity(), created.orderNo())
+                : created;
+    }
+
+    /**
+     * 先付单的计划占用由付清、关单明确收尾（发件箱重投），不靠到期：到期后计划不能再占，
+     * 付款与到期前后脚到时会变成钱收了、料没留。取库存服务允许的上限。
+     */
+    private static final long PREPAY_PLAN_HOLD_SECONDS = 86_400;
+
+    /** 按来源的需求计划或整件数量占库存；占到的必须与要求的一模一样 */
+    private void reserve(
+            Command command, OrdCreateIntent intent, OrdIndustryOrderSource binding, Snapshot source, Guard guard) {
+        Plan exactPlan = frozenPlan(command, binding, source);
+        // 核对过之后菜才改成记库存的：也不能去占
+        if (!inventoryOwnsStock() && (exactPlan != null || !needs(intent).isEmpty())) throw unsupported();
         if (exactPlan != null) {
             var held =
                     demands(binding,exactPlan)
                             .reserve(
                                     exactPlan,
-                                    guard.minutes() * 60L,
+                                    command.mode() == Mode.POSTPAY ? guard.minutes() * 60L : PREPAY_PLAN_HOLD_SECONDS,
                                     command.mode() == Mode.POSTPAY ? 3 : 2);
             demandReceipt(exactPlan, held, Set.of("HELD"));
-        } else {
+        } else if (!needs(intent).isEmpty()) {
             var inventory = inventory();
-            List<StockPort.SkuQty> needs = needs(prior);
+            List<StockPort.SkuQty> needs = needs(intent);
             var stockLines =
                     needs.stream()
                             .map(
@@ -420,24 +518,6 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     .equals(reservation.originalLines().stream().sorted(lineOrder).toList()))
                 throw conflict();
         }
-        // Source is frozen by the industry placement intent; verify again after stock's independent
-        // transaction.
-        revalidate(command, staff);
-        confirmSource(command, prepared.preparationHash(), staff);
-        Result created =
-                transaction(
-                        () ->
-                                persist(
-                                        command,
-                                        hash,
-                                        claim.getPayNo(),
-                                        prepared,
-                                        quote,
-                                        guard,
-                                        fulfillment));
-        return command.mode() == Mode.POSTPAY
-                ? acceptUnpaidOriginal(command.identity(), created.orderNo())
-                : created;
     }
 
     @Override
@@ -473,7 +553,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             demandReceipt(
                     plan, accepted, Set.of("ACCEPTED_UNPAID", "PARTIAL_UNPAID", "ISSUED_UNPAID"));
             if (accepted.lifecycleVersion() != 3) throw conflict();
-        } else {
+        } else if (!needs(intent).isEmpty()) {
             var actual = inventory().acceptUnpaid(scope);
             if (actual == null
                     || !scope.equals(actual.scope())
@@ -514,7 +594,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                     InventoryReservationPort.ReservedLine
                                                             ::fulfillmentRef))
                             .toList();
-            if (expected.isEmpty() || !expected.equals(received)) throw conflict();
+            if (!expected.equals(received)) throw conflict();
         }
         return transaction(
                 () -> {
@@ -552,7 +632,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                     .contains(sub.getStatus())) throw conflict();
                     if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                         statusWriter.order(sub, OrderEvent.ACCEPT_UNPAID, Actor.BUYER, identity.actorNo(),
-                                "已接单，待履约（未收款）", OrderContext.authorizedOnly());
+                                "已接单，待处理（未收款）", OrderContext.authorizedOnly());
                         sub.setUpdatedBy(identity.actorNo());
                         if (sub.getVerifyCode() == null)
                             sub.setVerifyCode(
@@ -569,16 +649,23 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Override
     public Result cancel(Command command, String key) {
         outside();
-        validate(command, key);
-        return cancelOriginal(command, key, false, Fulfillments.STORE_PICKUP);
+        validate(command, key, true);
+        return cancelOriginal(command, key, false, placedFulfillment(command, key));
+    }
+
+    /** 取消入口不带履约方式：按当初留下的请求指纹认。还没有建单记录的按自取留底，同一个键之后怎么下都会被挡 */
+    private String placedFulfillment(Command command, String key) {
+        var placed = intent(command.identity(), key);
+        return Stream.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
+                .filter(f -> placed != null && placementHash(command, f).equals(placed.getRequestHash()))
+                .findFirst().orElse(Fulfillments.STORE_PICKUP);
     }
 
     @Override
     public Result cancelForStore(Command command, String key, String fulfillment) {
         outside();
-        validateStaff(command, key);
-        if (!Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
-                .contains(Objects.toString(fulfillment, ""))) throw unsupported();
+        validateStaff(command, key, true);
+        declaration(command, Objects.toString(fulfillment, ""));
         return cancelOriginal(command, key, true, fulfillment);
     }
 
@@ -602,7 +689,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || !identity.tenantNo().equals(snapshot.scope().tenantNo())
                     || !identity.entityNo().equals(snapshot.scope().entityNo())
                     || !identity.storeNo().equals(snapshot.scope().storeNo())) throw unsupported();
-            intent = prepare(command, key, hash, snapshot, true);
+            intent = prepare(command, key, hash, snapshot, true, false);
         }
         exact(intent, command.identity(), hash);
         var binding = binding(command.identity(), intent.getPayNo(), false);
@@ -647,7 +734,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq("tenant_no", scope.tenantNo())
                                                 .eq("entity_no", scope.entityNo())
                                                 .eq("store_no", scope.storeNo())
-                                                .eq("pay_group_no", orderNo)
+                                                .eq("order_no", orderNo)
                                                 .eq("deleted", 0)));
         if (binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return result(binding);
@@ -673,7 +760,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var intent = intent(identity, key);
         if (intent == null) throw BizException.of(ErrorCode.NOT_FOUND);
         var binding = binding(identity, intent.getPayNo(), false);
-        if (staff && !"POSTPAY".equals(binding.getOrderMode())) throw unsupported();
+        // 渠道单不走这里；员工代下的先付单结果不明时也靠这一段补查
+        if (staff && !Set.of("POSTPAY", "PREPAY").contains(binding.getOrderMode())) throw unsupported();
         if ("ACCEPTED".equals(binding.getStatus())) return result(binding);
         if ("BOUND".equals(binding.getStatus()))
             return "POSTPAY".equals(binding.getOrderMode())
@@ -698,19 +786,51 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     @Override
+    public Map<String, String> statuses(String tenantNo, String buyerNo, List<String> orderNos) {
+        PricingSourceFacts.key(tenantNo);
+        PricingSourceFacts.key(buyerNo);
+        if (orderNos == null || orderNos.size() > 100) throw bad();
+        if (orderNos.isEmpty()) return Map.of();
+        return DataScopeContext.executeWithoutScope(() -> payments.selectList(
+                        Wrappers.<OrdOrder>lambdaQuery()
+                                .select(OrdOrder::getPayGroupNo, OrdOrder::getStatus)
+                                .eq(OrdOrder::getTenantNo, tenantNo)
+                                .eq(OrdOrder::getUserNo, buyerNo)
+                                .in(OrdOrder::getPayGroupNo, orderNos)
+                                .eq(OrdOrder::getDeleted, 0)))
+                .stream().collect(Collectors.toMap(OrdOrder::getPayGroupNo, OrdOrder::getStatus));
+    }
+
+    @Override
     public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
-        var current = get(identity, orderNo);
+        return closeUnpaid(() -> get(identity, orderNo), reason, closer -> closer.closeUnpaid(orderNo, reason));
+    }
+
+    @Override
+    public Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
+        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), reason,
+                closer -> closer.cancelUnpaid(orderNo, reason, actorNo));
+    }
+
+    /** {@code read} 负责核对归属；关单前后各读一次 */
+    private Result closeUnpaid(Supplier<Result> read, String reason, Consumer<OrderService> close) {
+        var current = read.get();
         if (!"PREPAY".equals(current.orderMode())) throw unsupported();
         if (!"WAIT_PAY".equals(current.status())) return current;
         if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
         var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
         if (closer == null) throw unsupported();
-        closer.closeUnpaid(orderNo, reason);
-        return get(identity, orderNo);
+        // 归属已由上面的 read 核过；合并支付单没有登记商家范围，店员登录时不关掉过滤就查不到单、关不掉
+        DataScopeContext.executeWithoutScope(() -> {
+            close.accept(closer);
+            return null;
+        });
+        return read.get();
     }
 
     private OrdCreateIntent prepare(
-            Command command, String key, String hash, Snapshot snapshot, boolean tombstone) {
+            Command command, String key, String hash, Snapshot snapshot, boolean tombstone, boolean stocked) {
+        var pieces = stocked && !requiresDemandPlan(snapshot) ? pieces(snapshot) : Map.<String, Integer>of();
         try {
             return numbers.transaction(
                     Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1),
@@ -719,18 +839,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         var order = numbers.takeReserved(DocumentType.TRADE_ORDER);
                         var sub = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
                         var identity = command.identity();
-                        var quantities = new LinkedHashMap<String, Integer>();
-                        if (!tombstone && !requiresDemandPlan(snapshot))
-                            snapshot.prices()
-                                    .units()
-                                    .forEach(
-                                            u ->
-                                                    quantities.merge(
-                                                            u.skuNo(),
-                                                            quantity(u.quantity()),
-                                                            Math::addExact));
                         var needs =
-                                quantities.entrySet().stream()
+                                pieces.entrySet().stream()
                                         .map(
                                                 e ->
                                                         new StockPort.SkuQty(
@@ -746,6 +856,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         audit(intent, identity);
                         intent.setPayNo(order.value());
                         intent.setUserNo(identity.buyerNo());
+                        if (identity.partyNo() != null) {
+                            // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
+                            intent.setCaller(command.source().sourceSystem());
+                            intent.setEntityNo(identity.entityNo());
+                            intent.setStoreNo(identity.storeNo());
+                        }
                         intent.setIdentityRevision(1L);
                         intent.setEndpoint(endpoint(identity));
                         intent.setIdemKey(key);
@@ -798,6 +914,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         }
     }
 
+    /** 要占的整件数量：不记库存的不占，库存 0 也能卖。这里定下后不再改，后面付款、交货、放回都认它 */
+    private Map<String, Integer> pieces(Snapshot snapshot) {
+        var quantities = new LinkedHashMap<String, Integer>();
+        snapshot.prices().units()
+                .forEach(u -> quantities.merge(u.skuNo(), quantity(u.quantity()), Math::addExact));
+        quantities.keySet().retainAll(managed.managedSkus(List.copyOf(quantities.keySet())));
+        return quantities;
+    }
+
     private Result persist(
             Command command,
             String hash,
@@ -805,7 +930,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Guard guard,
-            String fulfillment) {
+            boolean staff,
+            String fulfillment,
+            boolean saleLimitTaken) {
         var intent = intents.lock(orderNo);
         exact(intent, command.identity(), hash);
         var binding = binding(command.identity(), orderNo, true);
@@ -827,7 +954,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         order.setPayAmount(quote.totals().receivableMinor());
         order.setCurrency(quote.currency());
         order.setStatus(OrdOrder.WAIT_PAY);
-        order.setCaller(industry(command));
+        // 订单属于哪个行业 = 来源系统（TDD-行业订单来源并入商家订单 §2.2）
+        order.setCaller(command.source().sourceSystem());
         order.setPayScene(PayScenes.normalize(command.payScene()));
         order.setPointsIntegrated(false);
         // A postpaid service debt has no prepayment timeout; accepting it does not acknowledge
@@ -874,7 +1002,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : StoreOrderService.KIND_NORMAL);
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
-        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff);
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         for (var component : prepared.source().composition()) {
@@ -898,6 +1026,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             audit(item, identity);
             item.setPayGroupNo(orderNo);
             item.setStoreOrderNo(sub.getStoreOrderNo());
+            item.setLineNo(DerivedNumbers.line(sub.getStoreOrderNo(), unit.sourceLineNo() + "|" + unit.componentRef()));
             item.setGoodsNo(unit.goodsNo());
             item.setSkuNo(unit.skuNo());
             item.setTitle(sku.title());
@@ -930,6 +1059,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             item.setWeighed(unit.quantity().stripTrailingZeros().scale() > 0);
             item.setRefundedQty(0);
             item.setRefundedMinor(0L);
+            if (guard.invoice() != null) guard.invoice().freeze(item, unit.sourceLineNo());
             items.insert(item);
             if (item.getId() == null) throw conflict();
             String digest =
@@ -960,6 +1090,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             "price",
                             priceEvidence));
         }
+        if (saleRestrictions != null && !saleLimitTaken)
+            saleRestrictions.sell(
+                    SaleRestrictionPort.Sale.enforced(
+                            identity.entityNo(), identity.storeNo(), sub.getStoreOrderNo(),
+                            prepared.source().composition().stream()
+                                    .map(c -> c.unit())
+                                    .map(u -> new SaleRestrictionPort.Line(u.skuNo(),
+                                            guard.skus().get(u.skuNo()).title(), billingQuantity(u.quantity())))
+                                    .toList()));
         // Existing quote service joins this transaction: quote retain + original rows + binding
         // commit atomically.
         var retained =
@@ -992,6 +1131,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             command.quoteNo(),
                             feePlan);
         } else if (order.getFeeMinor() != 0) throw conflict();
+        if (retainedResult.has("benefits"))
+            occupy(sub, command, json.treeToValue(retainedResult.get("benefits"), Benefits.class), prepared, guard);
         binding.setEconomicsHash(retained.economicsHash());
         if (guard.party() != null) binding.setPartySnapshot(json.writeValueAsString(guard.party()));
         binding.setAllocationsJson(
@@ -1032,7 +1173,26 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 allocations,
                 command.mode().name(),
                 sub.getStatus(),
-                false);
+                false,
+                binding.getDemandPlanSnapshot() == null
+                        ? null
+                        : json.readValue(binding.getDemandPlanSnapshot(), Plan.class));
+    }
+
+    /** 报价按哪位会员算的，就要由哪位下单；报价没带会员的不核对。占库存之前就拒 */
+    private void sameMember(Command command, Prepared prepared) {
+        var identity = command.identity();
+        var stored = quotes.get(new Context(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
+                prepared.source().subjectNo(), identity.actorNo()), command.quoteNo());
+        var member = json.treeToValue(json.readTree(stored.resultSnapshot()).get("benefits"), Benefits.class).userNo();
+        if (member != null && !member.equals(identity.buyerNo())) throw conflict();
+    }
+
+    private void occupy(OrdSubOrder order, Command command, Benefits chosen, Prepared prepared, Guard guard) {
+        var categories = new HashMap<String, String>();
+        guard.skus().forEach((no, sku) -> categories.put(no, sku.categoryNo()));
+        benefits.occupy(order, command.quoteNo(), chosen, prepared.source().prices().units(), categories,
+                command.manualApprovedBy());
     }
 
     private Guard guards(
@@ -1040,7 +1200,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Mode mode,
+            boolean staff,
             String fulfillment,
+            IndustrySourceDeclaration declaration,
             Party party,
             Delivery delivery) {
         if (!ownerScopes.entityActive(identity.tenantNo(), identity.entityNo())
@@ -1065,6 +1227,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 goods.snapshot(
                         units.stream().map(u -> u.skuNo()).distinct().toList(),
                         Map.of(identity.entityNo(), identity.storeNo()));
+        // 到店服务单只装服务，其余履约方式只装实物：服务不占库存，两类不混在一张单里
+        var route = stocked(fulfillment) ? Route.INDUSTRY_GOODS : Route.INDUSTRY_SERVICE;
         var quantities = new HashMap<String, Integer>();
         var limits = new HashMap<String, Integer>();
         for (var unit : units) {
@@ -1079,7 +1243,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || sku.fulfillments() == null
                     || !sku.fulfillments().contains(fulfillment)
                     || sku.activityOnly()
-                    || !Set.of("NORMAL", "FRESH").contains(Objects.toString(sku.categoryType(), ""))
+                    || !SellableKinds.sellable(route, sku.categoryType())
                     || sku.saleMode() != null && !"NORMAL".equals(sku.saleMode()))
                 throw unsupported();
             quantities.merge(unit.goodsNo(), qty, Math::addExact);
@@ -1113,10 +1277,16 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         }
         boolean buyerConfirm =
                 admission.requireFulfillmentAllowed(identity.entityNo(), fulfillment, null);
+        // 买家确认、自动收货都认库存回执；服务单没有回执，收下来就永远完成不了
+        if (buyerConfirm && !stocked(fulfillment)) throw unsupported();
         if (mode == Mode.PREPAY) {
             var pay = merchants.payCapabilityOf(identity.entityNo(), identity.storeNo());
-            if (pay == null || pay.payMethods() == null || pay.payMethods().isEmpty())
-                throw unsupported();
+            if (pay == null) throw unsupported();
+            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款。
+            // 店员代下的当面收，现金不需要通道；顾客自己下的付不了，不收
+            if (!staff && (pay.payMethods() == null || pay.payMethods().isEmpty())
+                    && merchants.activeChannelsOf(identity.entityNo(), identity.storeNo()).isEmpty())
+                throw BizException.of(ErrorCode.STORE_ONLINE_PAY_NOT_OPEN);
             if (pay.wouldExceed(quote.totals().receivableMinor()))
                 throw BizException.of(ErrorCode.MERCHANT_QUOTA_EXHAUSTED);
         }
@@ -1129,10 +1299,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : OrdSubOrder.TRAFFIC_MERCHANT_OWNED;
         if (!Set.of(OrdSubOrder.TRAFFIC_MERCHANT_OWNED, OrdSubOrder.TRAFFIC_PLATFORM)
                 .contains(traffic)) throw unsupported();
-        if (!"CNY".equals(quote.currency())
+        // 报价的币别既要与来源价格一致，也要是主体所在市场的币别
+        if (!prepared.source().prices().currency().equals(quote.currency())
+                || !entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
-                || mode == Mode.PREPAY && quote.totals().discountMinor() != 0
+                // 后付的优惠在结帐时一次算，点菜单带了就会折两次
+                || mode == Mode.POSTPAY && quote.discounts() != null
+                || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.discounts() == null
+                        && quote.totals().discountMinor() != 0
                 || quote.totals().receivableMinor() < 0
                 || quote.lines().size() != prepared.source().prices().units().size())
             throw unsupported();
@@ -1146,7 +1321,41 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 minutes,
                 party,
                 delivery,
-                deliveryOrigin);
+                deliveryOrigin,
+                mode == Mode.PREPAY ? invoiceFacts(identity, prepared.source()) : null);
+    }
+
+    /**
+     * 加料、套餐里的菜跟着它那道主菜的课税别，与后付结帐单一致：结帐单上一道菜就是一行。
+     * 后付的点菜单不开票（开的是结帐单），不照门店订单开票的行业也不取。
+     */
+    private InvoiceFacts invoiceFacts(Identity identity, Snapshot source) {
+        if (goodsPolicies == null || !StoreOrderIndustryPolicy.prepayInvoicedAsSale(source.source().sourceSystem()))
+            return null;
+        var dishes = source.composition().stream().filter(c -> c.kind() == Kind.MAIN).map(c -> c.unit())
+                .collect(Collectors.toMap(u -> u.sourceLineNo(), u -> u.skuNo()));
+        var bySku = goodsPolicies.taxClasses(new GoodsPricingPolicyPort.Scope(identity.tenantNo(),
+                identity.entityNo(), identity.storeNo()), Set.copyOf(dishes.values()));
+        var port = dishes.values().stream().map(bySku::get).allMatch(LineInvoiceFacts::usable) ? null
+                : invoices.getIfAvailable();
+        var byLine = new HashMap<String, TaxClass>();
+        dishes.forEach((line, sku) -> byLine.put(line, bySku.get(sku)));
+        return new InvoiceFacts(byLine, port == null ? null : port.storeSettings(new InvoicePort.Scope(
+                identity.tenantNo(), identity.entityNo(), identity.storeNo(), identity.actorNo())).defaultTaxType());
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    public void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 订单币别只能是主体所在市场的币别；没装市场主数据的部署只有人民币。 */
+    private String entityCurrency(String entityNo) {
+        if (markets == null) return "CNY";
+        return markets.find(merchants.marketOf(entityNo)).map(MarketPort.MarketBrief::currency)
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
     private long paidToday(Identity identity) {
@@ -1205,13 +1414,13 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var source = binding(identity, orderNo, false);
         if (source.getDemandPlanSnapshot() != null) {
             var plan = json.readValue(source.getDemandPlanSnapshot(), Plan.class);
-            var targets =
-                    plan.branches().stream()
-                            .flatMap(b -> b.leaves().stream())
-                            .map(l -> new InventoryDemandPlanPort.Target(l.leafRef(), l.quantity()))
-                            .toList();
-            demandReceipt(plan,demands(source,plan).releaseTo(plan.scope(),"CANCEL_"+source.getOrderNo(),plan.planHash(),targets),Set.of("RELEASED","EXPIRED"));
-        } else {
+            // 库存不够时服务那边没有这张单，放回会报「找不到」；撤回两种情况都认，还挡得住迟到的占用
+            var withdrawn = demands(source, plan).withdraw(
+                    plan, "INTENT_CANCEL:" + orderNo, "POSTPAY".equals(source.getOrderMode()) ? 3 : 2);
+            if (withdrawn == null
+                    || !plan.scope().equals(withdrawn.scope())
+                    || !plan.planHash().equals(withdrawn.planHash())) throw conflict();
+        } else if (!IndustryStockHolds.nothing(json, source, frozen(orderNo))) {
             var cancelled = inventory().cancelAll(inventoryScope(source));
             if (cancelled == null
                     || !inventoryScope(source).equals(cancelled.scope())
@@ -1230,6 +1439,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     update(locked);
                     return null;
                 });
+    }
+
+    private OrdCreateIntent frozen(String orderNo) {
+        return DataScopeContext.executeWithoutScope(() -> intents.selectOne(
+                Wrappers.<OrdCreateIntent>lambdaQuery().eq(OrdCreateIntent::getPayNo, orderNo)));
     }
 
     private Result result(OrdIndustryOrderSource binding) {
@@ -1362,7 +1576,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("store_no", identity.storeNo())
                         .eq("buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
-                        .eq("pay_group_no", orderNo)
+                        .eq("order_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
                         .isNull(identity.partyNo() == null, "party_no")
                         .eq("deleted", 0);
@@ -1373,7 +1587,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private List<StockPort.SkuQty> needs(OrdCreateIntent intent) {
-        return json.readValue(intent.getStockNeedsJson(), new TypeReference<>() {});
+        return IndustryStockHolds.pieces(json, intent);
     }
 
     private InventoryReservationPort inventory() {
@@ -1435,7 +1649,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         validateStaff(command, key, false);
     }
 
-    /** @param prepayAllowed 员工代下先付堂食（餐饮点餐 M9 步骤 7a）；其余员工入口只收后付 */
+    /** @param prepayAllowed 员工代下先付堂食、外带；其余员工入口只收后付 */
     private void validateStaff(Command command, String key, boolean prepayAllowed) {
         if (command == null) throw bad();
         staffIdentity(command.identity());
@@ -1443,8 +1657,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (command.mode() != Mode.POSTPAY && !(prepayAllowed && command.mode() == Mode.PREPAY)
                 || command.credentials() != null
                 || command.source() == null
-                || !"FOOD".equals(command.source().sourceSystem())
-                || !"CART".equals(command.source().sourceType())
+                || !industries.admits(IndustrySourceRegistry.Use.ORDER, command.source())
                 || command.source().scopeNo() != null
                 || command.source().scopeVersion() != null) throw unsupported();
         PricingSourceFacts.key(command.quoteNo());
@@ -1474,17 +1687,25 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (!"MAIN".equals(value.tenantNo())) throw unsupported();
     }
 
-    private static void validate(Command command, String key) {
+    private void validate(Command command, String key) {
+        validate(command, key, false);
+    }
+
+    /**
+     * @param tableSession 先付堂食：桌车凭扫码会话才读得到，登录顾客下单要连会话凭证一起带来；付款人仍是登录的顾客。
+     *     其余先付单不收会话
+     */
+    private void validate(Command command, String key, boolean tableSession) {
         if (command == null) throw bad();
         identity(command.identity());
         key(key);
         if (command.mode() == null
                 || command.credentials() == null
                 || command.source() == null
-                || !"FOOD".equals(command.source().sourceSystem())
-                || !"CART".equals(command.source().sourceType())
+                || !industries.admits(IndustrySourceRegistry.Use.ORDER, command.source())
                 || command.source().scopeNo() != null
                 || command.mode() == Mode.PREPAY
+                        && !tableSession
                         && (command.credentials().sessionNo() != null
                                 || command.credentials().accessToken() != null)
                 || command.identity().partyNo() == null
@@ -1554,12 +1775,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             return json.readValue(original.getDemandPlanSnapshot(), Plan.class);
         Plan plan = sources.demandPlan(command, original.getOrderNo(), original.getSubOrderNo());
         if (plan == null) {
-            if (requiresDemandPlan(source)) throw unsupported();
+            if (requiresDemandPlan(source)) requireUntracked(source, Set.of());
             return null;
         }
-        if (command.mode() != Mode.POSTPAY
-                || !InventoryDemandPlanFacts.hash(plan).equals(plan.planHash()))
-            throw unsupported();
+        if (!InventoryDemandPlanFacts.hash(plan).equals(plan.planHash())) throw unsupported();
         var parts =
                 source.composition().stream()
                         .collect(
@@ -1576,22 +1795,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || !seen.add(branch.sourceComponentRef())
                     || part.quantity().compareTo(branch.quantity()) != 0) throw unsupported();
         }
-        for (var part : source.composition()) {
-            boolean container =
-                    part.kind() == Kind.MAIN
-                            && source.composition().stream()
-                                    .anyMatch(
-                                            c ->
-                                                    c.unit()
-                                                                    .sourceLineNo()
-                                                                    .equals(
-                                                                            part.unit()
-                                                                                    .sourceLineNo())
-                                                            && c.kind()
-                                                                    .name()
-                                                                    .startsWith("BUNDLE_"));
-            if (!container && !seen.contains(part.unit().componentRef())) throw unsupported();
-        }
+        requireUntracked(source, seen);
         return transaction(
                 () -> {
                     var intent = intents.lock(original.getOrderNo());
@@ -1607,6 +1811,49 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     update(locked);
                     return plan;
                 });
+    }
+
+    private boolean inventoryOwnsStock() {
+        return "INVENTORY".equals(stockAuthority);
+    }
+
+    /** 只用来问「有没有要扣的」，不会建单，清单也不留 */
+    private static final String STOCK_CHECK = "STOCK_CHECK";
+
+    /**
+     * 库存不归库存服务管时，只收整单都不扣库存的：没有记库存的菜，也没有扣料清单（首店-库存归谁管 §3 C1）。
+     * 在写建单意图之前判，被拒就没有意图、占用要收。
+     */
+    private void requireNothingToDeduct(Command command, Snapshot source) {
+        var deducted = tracked(source, Set.of());
+        if (deducted.isEmpty()) {
+            var plan = sources.demandPlan(command, STOCK_CHECK, STOCK_CHECK);
+            if (plan == null) return;
+            var planned = plan.branches().stream().map(b -> b.sourceComponentRef()).collect(Collectors.toSet());
+            deducted = source.composition().stream().map(part -> part.unit())
+                    .filter(unit -> planned.contains(unit.componentRef()))
+                    .map(unit -> unit.skuNo()).collect(Collectors.toSet());
+        }
+        var scope = command.identity();
+        var titles = goods.snapshot(deducted.stream().sorted().toList(), Map.of(scope.entityNo(), scope.storeNo()))
+                .values().stream().map(SkuSnapshot::title).distinct().sorted().collect(Collectors.joining(", "));
+        throw BizException.of(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED, titles);
+    }
+
+    /** 清单里没有的，只能是套餐外壳或不记库存的菜；记库存的少一道都不收 */
+    private void requireUntracked(Snapshot source, Set<String> planned) {
+        if (!tracked(source, planned).isEmpty()) throw unsupported();
+    }
+
+    /** 不在清单里、也不是套餐外壳的，哪几个规格记库存 */
+    private Set<String> tracked(Snapshot source, Set<String> planned) {
+        var left = source.composition().stream()
+                .filter(part -> !planned.contains(part.unit().componentRef()))
+                .filter(part -> part.kind() != Kind.MAIN || source.composition().stream().noneMatch(
+                        c -> c.unit().sourceLineNo().equals(part.unit().sourceLineNo())
+                                && c.kind().name().startsWith("BUNDLE_")))
+                .map(part -> part.unit().skuNo()).distinct().toList();
+        return left.isEmpty() ? Set.of() : managed.managedSkus(left);
     }
 
     private InventoryDemandPlanPort demands(OrdIndustryOrderSource source,Plan plan) {
@@ -1697,7 +1944,17 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             int minutes,
             Party party,
             Delivery delivery,
-            MerchantQueryPort.DeliveryOrigin deliveryOrigin) {}
+            MerchantQueryPort.DeliveryOrigin deliveryOrigin,
+            InvoiceFacts invoice) {}
+
+    /** @param taxClasses 来源行 → 那道主菜的商品课税别 */
+    private record InvoiceFacts(Map<String, TaxClass> taxClasses, String defaultTaxType) {
+        void freeze(OrdItem item, String sourceLineNo) {
+            item.setLineKind(OrdItem.LINE_SKU);
+            if (LineInvoiceFacts.goods(item, item.getTitle(), taxClasses.get(sourceLineNo)))
+                LineInvoiceFacts.storeDefault(item, defaultTaxType);
+        }
+    }
 
     private record DeliveryEvidence(Delivery source, MerchantQueryPort.DeliveryOrigin origin) {}
 

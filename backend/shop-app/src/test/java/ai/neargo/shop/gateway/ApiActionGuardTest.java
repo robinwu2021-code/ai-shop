@@ -56,7 +56,7 @@ class ApiActionGuardTest {
         request.addHeader("X-Store-No", "S1");
         request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/biz/payment/offline-records");
         request.setAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, new HandlerMethod(
-                new BizOfflineRecordController(null), "record", String.class, RecordBody.class));
+                new BizOfflineRecordController(null, null), "record", String.class, RecordBody.class));
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
@@ -73,7 +73,7 @@ class ApiActionGuardTest {
 
     private boolean allowed(String method) {
         try {
-            return guard.check(new RecordBody(100, "TWD", method, null, null, null, null));
+            return guard.check(new RecordBody(100, "TWD", method, null, null, null, null, null));
         } catch (BizException denied) {
             assertThat(denied.getMessage()).isEqualTo("BIZ_ROLE_FORBIDDEN");
             return false;
@@ -90,16 +90,16 @@ class ApiActionGuardTest {
     private boolean legacyAllows(String method, Set<String> grants) {
         var context = new StandardEvaluationContext();
         context.setBeanResolver((ignored, name) -> new LegacyPermissions(grants));
-        context.setVariable("body", new RecordBody(100, "TWD", method, null, null, null, null));
+        context.setVariable("body", new RecordBody(100, "TWD", method, null, null, null, null, null));
         return Boolean.TRUE.equals(new SpelExpressionParser().parseExpression(
                 "(#body.method() == 'CASH' and @perm.canBiz('pay:cash:receive')) or "
                         + "(#body.method() != 'CASH' and @perm.canBiz('mch:pay:offline:record'))").getValue(context));
     }
 
     @Test
-    void sixteenDecisionsMatchLegacy() {
+    void everyDecisionMatchesLegacy() {
         assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(4);
-        for (Set<String> grants : List.of(Set.<String>of(), Set.of(BizPerms.CASH_RECEIVE),
+        for (Set<String> grants : List.of(Set.<String>of(), Set.of(BizPerms.PAY_COLLECT), Set.of(BizPerms.CASH_RECEIVE),
                 Set.of(BizPerms.PAY_OFFLINE_RECORD), Set.of(BizPerms.CASH_RECEIVE, BizPerms.PAY_OFFLINE_RECORD))) {
             login(grants);
             for (String method : List.of("CASH", "OTHER", "EXTERNAL_POS", "BANK_TRANSFER")) {

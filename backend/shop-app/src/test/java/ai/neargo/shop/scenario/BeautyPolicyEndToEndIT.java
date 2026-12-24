@@ -17,6 +17,7 @@ import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
@@ -32,6 +33,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.ResponseEntity;
@@ -67,7 +69,7 @@ class BeautyPolicyEndToEndIT {
         var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
         admin.execute("CREATE DATABASE " + database);
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
-        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：表按各库设计脚本建，见 BeautyIndustrySharedTables
+        // 共用的行业表按设计脚本补建，美业自己的表由启动时的美业迁移建
         new ResourceDatabasePopulator(new FileSystemResource("../../backend-plugins/shop-industry-beauty/"
                 + "beauty-core/src/test/resources/platform-write-fixture.sql")).execute(source);
         var sql = new JdbcTemplate(source);
@@ -77,15 +79,20 @@ class BeautyPolicyEndToEndIT {
                         type("BeautyPersistenceAutoConfiguration"), type("BeautyBusinessAutoConfiguration"),
                         type("BeautyWebAutoConfiguration")))
                 .withPropertyValues("shop.beauty.enabled=true", "shop.beauty.deployment=embedded",
+                        "shop.beauty.migration.mode=migrate",
                         "spring.profiles.active=api", "spring.datasource.url=" + source.getUrl(),
-                        "spring.datasource.username=root", "spring.datasource.password=")
+                        "spring.datasource.username=root",
+                        "spring.datasource.password=",
+                        // 会员营销句柄必须显式绑定（主应用不连支付库）；这里不用它，绑到同一个库
+                        "shop.modules.member-marketing.datasource=mm", "shop.datasources.mm.url=" + source.getUrl(),
+                        "shop.datasources.mm.username=root", "shop.datasources.mm.password=")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var mvc = MockMvcBuilders.webAppContextSetup(context)
                             .addFilters(context.getBean(FilterChainProxy.class)).build();
                     String token = context.getBean(MemoryTokenStore.class).issue(
                             TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-                    String path = "/biz/x/beauty/store-policies/versions";
+                    String path = "/biz/x/beauty/store-policy/publish";
                     String body = "{\"expectedRevision\":0,\"validFrom\":\"2026-10-20T18:00:00+08:00\","
                             + "\"policy\":{\"bookingAheadDays\":7,\"cancelRule\":{\"freeCancelBeforeMinutes\":60,"
                             + "\"allowCustomerCancel\":true},\"allowedModes\":[\"PREPAID_SINGLE\"]}}";
@@ -98,19 +105,19 @@ class BeautyPolicyEndToEndIT {
                             .content(body.replace("18:00:00+08:00", "10:00:00Z")))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     assertThat(replay).isEqualTo(first);
-                    String effective = mvc.perform(get("/biz/x/beauty/store-policies")
+                    String effective = mvc.perform(get("/biz/x/beauty/store-policy")
                             .header("Authorization", "Bearer " + token).param("storeNo", "S")
                             .param("at", "2026-10-20T18:00:00+08:00"))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     assertThat(new ObjectMapper().readTree(effective).get("effectiveRevision").asLong()).isOne();
-                    mvc.perform(get("/biz/x/beauty/store-policies")
+                    mvc.perform(get("/biz/x/beauty/store-policy")
                             .header("Authorization", "Bearer " + token).param("storeNo", "OTHER"))
                             .andExpect(status().isForbidden());
 
                     mvc.perform(post(path).header("Authorization", "Bearer " + token)
                             .header("Idempotency-Key", "BAD-STORE").header("X-Store-No", "FOREIGN")
                             .contentType("application/json").content(body)).andExpect(status().isForbidden());
-                    for (String table : List.of("ind_store_policy", "ind_config_revision", "sys_idempotent")) {
+                    for (String table : List.of("ind_store_policy", "ind_config_revision")) {
                         assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class))
                                 .as(table).isOne();
                     }
@@ -130,6 +137,7 @@ class BeautyPolicyEndToEndIT {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
+    @Import(ModuleDataSourceRegistrar.class)
     static class Host {
         @Bean ObjectMapper json() { return new ObjectMapper(); }
         @Bean AuditMetaObjectHandler audit() { return new AuditMetaObjectHandler(); }

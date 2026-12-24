@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -9,10 +10,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.DiningReturnVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.FoodStuckContracts.StuckVO;
+import ai.neargo.shop.food.service.OrderExceptionService;
+import ai.neargo.shop.food.service.impl.FoodStuckOrderServiceImpl;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
@@ -415,6 +423,68 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
     }
 
     @Test
+    void oneFailedDispatchDoesNotBlockTheOthers() {
+        run(s -> {
+            var kitchen = mock(KitchenTaskService.class);
+            var exceptions = mock(OrderExceptionService.class);
+            s.service.withKitchenDispatch(kitchen).withOrderExceptions(exceptions);
+            var accepted = LocalDateTime.ofInstant(CLOCK.instant(), ZoneOffset.UTC).minusMinutes(10);
+            for (String batch : List.of("B1", "B2"))
+                s.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,deleted,accepted_at)"
+                        + " VALUES('E','A',?,'ACCEPTED',0,?)", batch, accepted);
+            when(kitchen.withoutMakeTicket("E", List.of("B1", "B2"))).thenReturn(List.of("B1", "B2"));
+            when(kitchen.accepted("E", "A", "B1", "RECOVER:B1")).thenThrow(new IllegalStateException("bad routes"));
+            s.service.recoverDue(1);
+            verify(kitchen).accepted("E", "A", "B2", "RECOVER:B2");
+            verify(exceptions).recordOverdue(50);
+        });
+    }
+
+    @Test
+    void orderRetailNeverHadIsFinishedNotRetried() {
+        run(s -> {
+            order(s, "GONE");
+            when(s.orders.recoverOriginal("E", "A", "GONE")).thenThrow(BizException.of(ErrorCode.NOT_FOUND));
+            assertThat(s.service.recoverDue(1).failed()).as("还不能确定时照旧重试").isOne();
+            s.f.sql().update("UPDATE fnb_order_batch SET next_recovery_at=NULL");
+            when(s.orders.settleRejected("E", "A", "GONE")).thenReturn(true);
+            assertThat(s.service.recoverDue(1).complete()).isOne();
+            assertThat(s.service.recoverDue(1).claimed()).isZero();
+        });
+    }
+
+    @Test
+    void platformRetriesStuckOrdersButNeverEndsUndecidedMoney() {
+        run(s -> {
+            var exceptions = mock(OrderExceptionService.class);
+            when(exceptions.list(anyString(), anyString(), any())).thenReturn(PageData.empty(1, 100));
+            var support = new FoodStuckOrderServiceImpl(s.sql.getMapper(OrderBatchMapper.class),
+                    s.sql.getMapper(SettlementMapper.class), s.sql.getMapper(ReturnMapper.class), s.orders,
+                    s.checkout, s.returns, exceptions, CLOCK);
+            order(s, "OLD");
+            order(s, "NEW");
+            s.f.sql().update("UPDATE fnb_order_batch SET created_at='2026-10-23 11:55:00' WHERE batch_no='NEW'");
+            s.f.sql().update("INSERT INTO fnb_return(entity_no,store_no,return_no,status,request_snapshot,created_at)"
+                    + " VALUES('E','A','R1','UNKNOWN','original','2026-10-23 10:00:00')");
+            assertThat(support.pending("E", "A")).extracting(StuckVO::sourceNo).containsExactly("OLD", "R1");
+            assertThat(support.pending("E", "OTHER")).isEmpty();
+            when(exceptions.undecidedRefunds("E", "A")).thenReturn(List.of(
+                    new OrderExceptionService.CheckingRefund("X1", "SO1", 1200, "CNY", CLOCK.instant())));
+            assertThat(support.pending("E", "A").getLast()).isEqualTo(new StuckVO("ORDER_EXCEPTION", "X1", "CHECKING",
+                    CLOCK.instant(), List.of(), "SO1", 1200L, "CNY"));
+
+            when(s.orders.recoverOriginal("E", "A", "OLD")).thenReturn(bound("OLD"));
+            assertThat(support.retry("E", "A", "OP", "ORDER_BATCH", "OLD").status()).isEqualTo("BOUND");
+            for (var row : List.of(List.of("ORDER_BATCH", "OLD"), List.of("CHECKOUT", "S1"), List.of("RETURN", "R1")))
+                assertThatThrownBy(() -> support.close("E", "A", "OP", row.get(0), row.get(1), "查过了"))
+                        .isInstanceOfSatisfying(BizException.class,
+                                refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+            when(s.orders.settleRejected("E", "A", "OLD")).thenReturn(true);
+            assertThat(support.close("E", "A", "OP", "ORDER_BATCH", "OLD", "零售没有").status()).isEqualTo("FAILED");
+        });
+    }
+
+    @Test
     void boundsAndCallerTransactionRejectBeforeOwnerAccess() {
         run(
                 s -> {
@@ -513,7 +583,9 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
     private static void prepaid(State s, String number, String check, String updatedAt) {
         s.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status,pay_mode,fulfillment,"
                 + "frozen_request,created_at,updated_at) VALUES('E','A',?,?,'BOUND','PREPAY','DINE_IN','original',"
-                + "'2026-10-23 09:00:00',?)", number, check, updatedAt);
+                + "'2026-10-23 09:00:00',?)", number, check,
+                // 绑定零售订单走 updateById，改动时间由公共填充按本机时区写
+                RowTimes.local(LocalDateTime.parse(updatedAt.replace(' ', 'T')).toInstant(ZoneOffset.UTC)));
     }
 
     private static UnpaidPrepay retail(String status) {
@@ -527,6 +599,8 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
             prepaid(s, "OPEN_RETAIL", null, "2026-10-23 11:40:00");
             prepaid(s, "FRESH", null, "2026-10-23 11:58:00");
             prepaid(s, "ON_CHECK", "CHECK1", "2026-10-23 11:00:00");
+            prepaid(s, "PICKUP", null, "2026-10-23 11:45:00");
+            s.f.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='PICKUP'");
             when(s.orders.unpaidPrepay("E", "A", "STALE")).thenAnswer(call -> {
                 outside();
                 return retail("CANCELLED");
@@ -540,6 +614,7 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
             order.verify(s.orders).unpaidPrepay("E", "A", "STALE");
             order.verify(s.checkout).cancelClosedUnpaid("E", "A", "ROOT");
             order.verify(s.orders).expirePrepaid("E", "A", "STALE", "EXPIRED");
+            verify(s.orders).unpaidPrepay("E", "A", "PICKUP");
             // 零售还没关的只问不动；没过宽限期、挂在预点单上的不问
             verify(s.orders).unpaidPrepay("E", "A", "OPEN_RETAIL");
             verify(s.orders, never()).expirePrepaid(eq("E"), eq("A"), eq("OPEN_RETAIL"), anyString());

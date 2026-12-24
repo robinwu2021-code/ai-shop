@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.foodclient;
 
+import ai.neargo.shop.food.spi.BusinessCloseInternalApi.ClosingsQuery;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
@@ -39,6 +42,9 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
     @Override public ReportVO report(String entity,String store,String actor,PreviewReq request) {
         return call(() -> api.report(new ReportQuery(entity,store,actor,request)));
     }
+    @Override public List<DayClosing> closings(String entity,String store,String actor,DaysReq request) {
+        return call(() -> api.closings(new ClosingsQuery(entity,store,actor,request)));
+    }
     @Override public CloseVO preview(String entity,String store,String actor,PreviewReq request,String key) {
         return call(() -> api.preview(new PreviewCommand(entity,store,actor,request,key)));
     }
@@ -70,6 +76,11 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
                 case 403 -> ErrorCode.FORBIDDEN;
                 case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT;
+                // 明细不跨服务带回，页面照预览里的显示
+                case 412 -> ErrorCode.FOOD_DAY_CHANGED;
+                case 423 -> ErrorCode.FOOD_DAY_UNRESOLVED;
+                case 425 -> ErrorCode.FOOD_DAY_NOT_ENDED;
+                case 428 -> ErrorCode.FOOD_DAY_UNCOLLECTED;
                 default -> null;
             };
             if(code!=null) throw BizException.of(code);

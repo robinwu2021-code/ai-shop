@@ -5,15 +5,22 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
+import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper.ReceivedMethod;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
-import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -49,8 +56,11 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             "DELIVERING", "DONE", "CANCELLED");
 
     static final Set<String> KINDS = Set.of(KIND_NORMAL, KIND_QUICK_PAY, KIND_DINE_BATCH);
+    /** 门店订单里，店员下的后付外带也由结帐单代表，点菜单不再列一次 */
+    private static final String WITHOUT_BATCHES = "(order_kind <> 'DINE_BATCH' OR paid_at IS NOT NULL)";
     static final String CASH = "CASH";
-    static final Set<String> ENTRIES = Stream.of(CollectionEntry.TERMINAL, CollectionEntry.COLLECT, Set.of(CASH))
+    static final Set<String> ENTRIES = Stream.of(CollectionEntry.TERMINAL, CollectionEntry.COLLECT,
+            Set.of(CollectionEntry.STORED_VALUE, CASH))
             .flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
 
     private final SubOrderMapper subOrders;
@@ -58,14 +68,21 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     private final TerminalPaymentMapper attempts;
     private final StoreOrderRefundMapper refunds;
     private final OpsStoreOrderMapper details;
+    private final StoreCalendars calendars;
+    private final OrderLineDelivery lineDelivery;
+    private final PaymentExceptionNotices paymentExceptions;
 
     public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
-            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details) {
+            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details, StoreCalendars calendars,
+            OrderLineDelivery lineDelivery, PaymentExceptionNotices paymentExceptions) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
         this.refunds = refunds;
         this.details = details;
+        this.calendars = calendars;
+        this.lineDelivery = lineDelivery;
+        this.paymentExceptions = paymentExceptions;
     }
 
     @Override
@@ -139,6 +156,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", no).eq("order_channel", "STORE").eq("deleted", 0));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var exceptions = paymentExceptions.ofScope(order);
         return unscoped(() -> new OpsDetail(opsRows(List.of(order)).getFirst(),
                 details.items(no).stream().map(m -> new OpsItem(str(m, "line_no"), str(m, "title"), str(m, "sku_no"),
                         nz(lng(m, "qty")), nz(lng(m, "price")), nz(lng(m, "amount")), nz(lng(m, "refunded_qty")),
@@ -152,13 +170,14 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                 details.payments(no).stream().map(m -> new OpsPayment(str(m, "record_no"), str(m, "purpose"), str(m, "source"),
                         str(m, "method"), str(m, "pay_entry"), nz(lng(m, "amount_minor")), str(m, "currency"), str(m, "status"),
                         str(m, "pay_order_no"), str(m, "pay_channel"), str(m, "exception_reason"), str(m, "corrects_record_no"),
-                        str(m, "refund_no"), str(m, "note"), str(m, "recorded_by"), at(m, "received_at"))).toList(),
+                        str(m, "refund_no"), str(m, "note"), str(m, "recorded_by"), receivedAt(m))).toList(),
                 details.refunds(no).stream().map(m -> new OpsRefund(str(m, "no"), str(m, "kind"), str(m, "status"),
                         nz(lng(m, "amount_minor")), str(m, "currency"), str(m, "reason"), str(m, "pay_order_no"),
                         str(m, "refund_no"), str(m, "operator_no"), str(m, "approver_no"), str(m, "fail_code"),
                         at(m, "created_at"), at(m, "settled_at"))).toList(),
                 details.timeline(no).stream().map(m -> new OpsEvent(str(m, "event"), str(m, "from_status"), str(m, "status"),
-                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList()));
+                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList(),
+                lineDelivery.progressOf(order), exceptions));
     }
 
     private List<OpsRow> opsRows(List<OrdSubOrder> subs) {
@@ -176,10 +195,20 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     }
 
     private static Long at(Map<String, Object> m, String key) {
+        return millis(time(m, key));
+    }
+
+    /** 收款记录的实收时间存 UTC，与本页其他时间不同，见 {@link OrderPaymentTimes} */
+    private static Long receivedAt(Map<String, Object> m) {
+        LocalDateTime t = time(m, "received_at");
+        return t == null ? null : OrderPaymentTimes.instant(t).toEpochMilli();
+    }
+
+    private static LocalDateTime time(Map<String, Object> m, String key) {
         return switch (m.get(key)) {
             case null -> null;
-            case LocalDateTime t -> millis(t);
-            case Timestamp t -> t.getTime();
+            case LocalDateTime t -> t;
+            case Timestamp t -> t.toLocalDateTime();
             case Object o -> throw new IllegalStateException(key + " 不是时间：" + o.getClass());
         };
     }
@@ -219,15 +248,18 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             w.eq("caller", q.caller());
         }
         if (q.orderKinds() == null || q.orderKinds().isEmpty()) {
-            w.ne("order_kind", KIND_QUICK_PAY).apply(WITHOUT_DINE_BATCHES);
+            w.ne("order_kind", KIND_QUICK_PAY).apply(store ? WITHOUT_BATCHES : WITHOUT_DINE_BATCHES);
         } else {
             if (!KINDS.containsAll(q.orderKinds())) throw BizException.of(ErrorCode.BAD_REQUEST);
             w.in("order_kind", q.orderKinds());
         }
         if (q.entries() != null && !q.entries().isEmpty()) entries(w, q.entries());
         if (q.q() != null && !q.q().isBlank()) search(w, q.q().trim());
-        if (q.from() != null) w.ge(time, BusinessCalendar.current().dayStartLocal(q.from()));
-        if (q.to() != null) w.lt(time, BusinessCalendar.current().dayStartLocal(q.to().plusDays(1)));
+        if (q.from() != null || q.to() != null) {
+            var calendar = calendars.of(merchantNo);
+            if (q.from() != null) w.ge(time, calendar.dayStartLocal(q.from()));
+            if (q.to() != null) w.lt(time, calendar.dayStartLocal(q.to().plusDays(1)));
+        }
         return w;
     }
 
@@ -244,8 +276,10 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             }
             if (entries.contains(CASH)) {
                 x.or().exists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN'"
-                        + " AND p.store_order_no=ord_store_order.store_order_no AND p.source='OFFLINE' AND p.method='CASH'"
-                        + " AND p.purpose='PAY' AND p.status IN ('CONFIRMED','REVERSED') AND p.deleted=0");
+                        + " AND p.store_order_no=ord_store_order.store_order_no AND p.source=" + Sql.OFFLINE
+                        + " AND p.method='CASH'"
+                        + " AND p.purpose=" + Sql.PAY + " AND p.status IN (" + Sql.CONFIRMED + "," + Sql.REVERSED
+                        + ") AND p.deleted=0");
             }
         });
     }
@@ -276,10 +310,12 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         List<String> nos = subs.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, String> firstTitle = new HashMap<>();
         Map<String, Integer> count = new HashMap<>();
+        Map<String, Integer> refunded = new HashMap<>();
         for (OrdItem item : unscoped(() -> items.selectList(new QueryWrapper<OrdItem>().eq("tenant_no", "MAIN")
                 .in("store_order_no", nos).orderByAsc("store_order_no").orderByAsc("line_no")))) {
             firstTitle.putIfAbsent(item.getStoreOrderNo(), item.getTitle());
             count.merge(item.getStoreOrderNo(), item.getQty() == null ? 0 : item.getQty(), Integer::sum);
+            refunded.merge(item.getStoreOrderNo(), item.getRefundedQty() == null ? 0 : item.getRefundedQty(), Integer::sum);
         }
         Map<String, String> last4 = new HashMap<>();
         Map<String, OrdTerminalPayment> shown = new HashMap<>();
@@ -294,18 +330,13 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         }
         Map<String, String> refundStates = new HashMap<>();
         for (var r : unscoped(() -> refunds.states(nos))) refundStates.put(r.storeOrderNo(), r.state());
-        var missing = subs.stream().filter(s -> s.getPaySummary() == null || s.getPaySummary().isBlank())
-                .map(OrdSubOrder::getStoreOrderNo).toList();
-        Map<String, String> summaries = new HashMap<>();
-        if (!missing.isEmpty()) {
-            for (var row : unscoped(() -> details.paymentSummaries(missing))) {
-                summaries.put(row.storeOrderNo(), row.methods());
-            }
-        }
+        Map<String, List<ReceivedMethod>> received = unscoped(() -> details.receivedMethods(nos)).stream()
+                .collect(Collectors.groupingBy(ReceivedMethod::storeOrderNo));
         var out = new ArrayList<Row>(subs.size());
         for (OrdSubOrder s : subs) {
             OrdTerminalPayment a = shown.get(s.getStoreOrderNo());
-            String summary = summaries.getOrDefault(s.getStoreOrderNo(), s.getPaySummary());
+            var methods = received.getOrDefault(s.getStoreOrderNo(), List.of());
+            String summary = paySummary(s.getPaySummary(), methods);
             boolean cash = (a == null || !"SUCCEEDED".equals(a.getStatus())) && summary != null
                     && summary.contains(CASH);
             out.add(new Row(s.getStoreOrderNo(), s.getStoreOrderNo(), s.getPayGroupNo(), s.getStoreNo(),
@@ -315,9 +346,23 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                     last4.get(s.getStoreOrderNo()), millis(s.getCheckoutAt()), nz(millis(s.getCreatedAt())),
                     s.getPaidAt(), s.getOrderKind(), s.getRemark(), s.getOperatorNo(),
                     cash ? CASH : a == null ? null : a.getEntry(), a == null ? null : a.getPayOrderNo(),
-                    a == null ? null : collectState(a.getStatus()), refundStates.get(s.getStoreOrderNo())));
+                    a == null ? null : collectState(a.getStatus()), refundStates.get(s.getStoreOrderNo()),
+                    methods.stream().map(OrderPageQueryServiceImpl::shownMethod).distinct().toList(),
+                    refunded.getOrDefault(s.getStoreOrderNo(), 0)));
         }
         return out;
+    }
+
+    /** 旧字段：订单行上没存摘要的按流水拼，用库里的词，已装机的 App 认的是它 */
+    private static String paySummary(String stored, List<ReceivedMethod> methods) {
+        if (methods.isEmpty() || (stored != null && !stored.isBlank())) return stored;
+        return methods.stream().map(ReceivedMethod::method).distinct().collect(Collectors.joining("+"));
+    }
+
+    /** 店里自己收的换成对外的词：外接刷卡机与终端刷卡在库里都是 CARD，只有来源不同 */
+    private static String shownMethod(ReceivedMethod received) {
+        return Source.OFFLINE.equals(received.source()) ? OfflineReceiptCodes.shownMethod(received.method())
+                : received.method();
     }
 
     private static String collectState(String attemptStatus) {

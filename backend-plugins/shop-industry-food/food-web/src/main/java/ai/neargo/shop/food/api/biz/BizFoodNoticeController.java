@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 门店通知（TDD-餐饮点餐事件与旁路 P4）。规则读写是门店设定，用「门店管理」；设备领取、确认和工位语音指令一样用「接单」。
- * 门店都取自登录上下文。通知只在嵌入部署有实现，独立部署回依赖不可用。
+ * 门店都取自登录上下文。独立部署时经内部接口调餐饮服务；没有实现时回依赖不可用。
  */
 @RestController
 @Profile("api")
@@ -49,14 +49,14 @@ public class BizFoodNoticeController {
     @PostMapping("/biz/x/food/notice-rule/get")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public List<RuleVO> rules(HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service().rules(c.merchantNo(), c.currentStoreNo());
     }
 
     @PostMapping("/biz/x/food/notice-rule/save")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public RuleVO save(@Valid @RequestBody RuleReq req, HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service().saveRule(c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), req);
     }
 

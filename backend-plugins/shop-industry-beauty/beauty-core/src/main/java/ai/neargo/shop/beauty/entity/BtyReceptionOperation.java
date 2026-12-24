@@ -11,10 +11,17 @@ import lombok.Setter;
 @Setter
 @TableName("bty_reception_operation")
 public class BtyReceptionOperation extends BaseEntity {
-    /** 状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。 */
+    /** 阶段取值（{@code phase}）：收下 → 待签到、待开单、待占用 → 成功或拒绝（两个终态）。只在这里写字面量。 */
+    public static final String RECEIVED = "RECEIVED";
     public static final String ARRIVAL_PENDING = "TO_ARRIVE";
     public static final String OPEN_PENDING = "TO_OPEN";
     public static final String RESOURCE_PENDING = "TO_BOOK";
+    public static final String SUCCEEDED = "SUCCEEDED";
+    public static final String REJECTED = "REJECTED";
+    /** 散客登记（{@code action}）；登记与它在同一个事务里落成，没有中间阶段。 */
+    public static final String REGISTER_GUEST = "REGISTER_GUEST";
+    /** 接待异常（{@code action}）；了没了结看 {@code result} 里的状态。 */
+    public static final String RECEPTION_EXCEPTION = "RECEPTION_EXCEPTION";
     /** entity_no; scoped internal persistence only. */
     private String entityNo;
     /** store_no; scoped internal persistence only. */

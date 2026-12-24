@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.CatalogSkuVO;
@@ -195,6 +196,57 @@ class DiningOrderAuthorityTest {
         assertThat(service.demandPlan(command, "ORDER", "SUB")).isEqualTo(plan);
     }
 
+    /** 不记库存的菜：餐饮自己占的清单里没有它，全都不记就没有清单；给零售的那份照旧列全。 */
+    @Test
+    void untrackedDishIsLeftOutOfEveryPlan() {
+        source(List.of(unit("SKU", "a", "MAIN", "1"), unit("SKU2", "b", "BUNDLE_INCLUDED", "1"),
+                        unit("SKU3", "c", "BUNDLE_INCLUDED", "1")),
+                new MeasurementPolicy("EA", "COUNT", 0, null), null);
+        material("SKU2", "EA");
+        material("SKU3", "EA");
+        var tracked = new java.util.HashSet<>(List.of("SKU2"));
+        service.withManaged(skus -> skus.stream().filter(tracked::contains)
+                .collect(java.util.stream.Collectors.toSet()));
+
+        assertThat(service.ownPlan(command, "B").branches()).singleElement()
+                .satisfies(branch -> assertThat(branch.leaves().getFirst().itemRef()).isEqualTo("SKU2"));
+        assertThat(service.demandPlan(command, "O", "S").branches()).singleElement()
+                .satisfies(branch -> assertThat(branch.leaves().getFirst().itemRef()).isEqualTo("SKU2"));
+        tracked.clear();
+        assertThat(service.ownPlan(command, "B")).isNull();
+        assertThat(service.demandPlan(command, "O", "S")).isNull();
+    }
+
+    @Test
+    void untrackedDishWithARecipeStillTakesItsMaterials() {
+        publishedRecipe("3", "1", "0.1");
+        service.withManaged(skus -> java.util.Set.of());
+        assertThat(service.ownPlan(command, "B").branches()).singleElement()
+                .satisfies(branch -> assertThat(branch.kind()).isEqualTo("RECIPE_MATERIAL"));
+        assertThat(service.dishesUsing(command, List.of("MAT"))).isEqualTo("Dish");
+        assertThat(service.dishesUsing(prepay(), List.of("MAT"))).isEqualTo("Dish");
+    }
+
+    /** 缺库存资料、门店没开库存，都说得出原因；缺货的内部物料号能换回菜名。 */
+    @Test
+    void stockProblemsNameTheDish() {
+        source(List.of(unit("SKU", "a", "MAIN", "1")), new MeasurementPolicy("EA", "COUNT", 0, null), null);
+        when(materials.getSkuMaterials("E", "S", List.of("SKU"))).thenReturn(List.of());
+        assertThatThrownBy(() -> service.demandPlan(command, "O", "S")).isInstanceOfSatisfying(BizException.class,
+                refused -> {
+                    assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_DISH_STOCK_UNREADY);
+                    assertThat(refused.args()).containsExactly("Dish");
+                });
+        org.mockito.Mockito.doThrow(BizException.of(ErrorCode.FORBIDDEN)).when(materials)
+                .getSkuMaterials("E", "S", List.of("SKU"));
+        assertThatThrownBy(() -> service.demandPlan(command, "O", "S")).isInstanceOfSatisfying(BizException.class,
+                refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_STORE_STOCK_UNREADY));
+        org.mockito.Mockito.reset(materials);
+        material("SKU", "EA");
+        assertThat(service.dishesUsing(prepay(), List.of("ITEM_SKU"))).isEqualTo("Dish");
+        assertThat(service.dishesUsing(command, List.of("ELSE"))).isEmpty();
+    }
+
     /** Published recipe whose demand fraction does not terminate: 1 / (3 * (1 - 0.1)). */
     private void publishedRecipe(String yield, String net, String loss) {
         String materialHash =
@@ -264,6 +316,39 @@ class DiningOrderAuthorityTest {
         // 1 / 2.7 = 0.370370...: never under-consume, at the inventory DECIMAL(24,6) scale.
         assertThat(leaf.quantity()).isEqualByComparingTo("0.370371");
         assertThat(service.demandPlan(command, "ORDER", "SUB")).isEqualTo(plan);
+    }
+
+    private Command prepay() {
+        return new Command(command.identity(), source, null, "Q", "a".repeat(64), Mode.PREPAY, null);
+    }
+
+    @Test
+    void prepaidRecipeDishReservesMaterialsWithTheSamePlanAsPostpay() {
+        publishedRecipe("3", "1", "0.1");
+        var plan = service.demandPlan(prepay(), "ORDER", "SUB");
+        assertThat(plan).isEqualTo(service.demandPlan(command, "ORDER", "SUB"));
+        assertThat(plan.branches()).singleElement()
+                .satisfies(branch -> assertThat(branch.kind()).isEqualTo("RECIPE_MATERIAL"));
+    }
+
+    @Test
+    void prepaidOrderWithoutAnyRecipeKeepsTheFinishedGoodsReservation() {
+        source(List.of(unit("SKU", "a", "MAIN", "2")), new MeasurementPolicy("EA", "COUNT", 0, null), null);
+        assertThat(service.demandPlan(prepay(), "ORDER", "SUB")).isNull();
+    }
+
+    /** 套餐的可选菜各占各的货，与后付同一份清单；清单少了它，零售不收这张单。 */
+    @Test
+    void prepaidBundleWithoutAnyRecipeStillCarriesOneBranchPerChosenDish() {
+        source(List.of(unit("SKU", "a", "MAIN", "1"), unit("CHILD", "b", "BUNDLE_INCLUDED", "2")),
+                new MeasurementPolicy("EA", "COUNT", 0, null), null);
+        material("CHILD", "EA");
+        var plan = service.demandPlan(prepay(), "ORDER", "SUB");
+        assertThat(plan).isEqualTo(service.demandPlan(command, "ORDER", "SUB"));
+        assertThat(plan.branches()).singleElement().satisfies(branch -> {
+            assertThat(branch.sourceComponentRef()).isEqualTo("b".repeat(64));
+            assertThat(branch.quantity()).isEqualByComparingTo("2");
+        });
     }
 
     @Test
@@ -365,5 +450,64 @@ class DiningOrderAuthorityTest {
         assertThat(party.partyNo()).isEqualTo("GUEST");
         assertThat(guest.identity().buyerNo()).isEmpty();
         assertThatThrownBy(() -> service.party(command)).isInstanceOf(BizException.class);
+    }
+
+    /** 散客桌：购物车没有会话，代客方必须属于同一张桌单，而且只能由店员下单（不带顾客凭证）。 */
+    @Test
+    void sessionlessTableCartAcceptsOnlyAPartyOfTheSameCheckPlacedByStaff() {
+        var picked = source(
+                List.of(unit("SKU", "a", "MAIN", "1")), new MeasurementPolicy("EA", "COUNT", 0, null), null).payload();
+        var cart = new CartVO("C", "S", "CHECK", null, null, "OPEN", "POS", "DINE_IN", null, 3L, picked.cart().lines());
+        var payload = new DiningPriceFacts.Payload("E", null, cart, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        when(facts.staff("E", "S", "C", 3))
+                .thenReturn(new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload)));
+        when(parties.party("E", "S", "TABLE")).thenReturn(tableParty("TABLE", "CHECK"));
+        when(parties.party("E", "S", "OTHER")).thenReturn(tableParty("OTHER", "ELSEWHERE"));
+
+        assertThat(service.party(placedFor("TABLE")).partyNo()).isEqualTo("TABLE");
+        assertThatThrownBy(() -> service.party(placedFor("OTHER"))).isInstanceOf(BizException.class);
+    }
+
+    /** 先付散客：没有桌单也没有会话，只收店员下的先付单，代客方也不能挂着别的桌单。 */
+    @Test
+    void cartWithoutCheckOrSessionAcceptsAPartyOnlyForStaffPrepay() {
+        var picked = source(
+                List.of(unit("SKU", "a", "MAIN", "1")), new MeasurementPolicy("EA", "COUNT", 0, null), null).payload();
+        var cart = new CartVO("C", "S", null, null, null, "OPEN", "POS", "DINE_IN", null, 3L, picked.cart().lines());
+        var payload = new DiningPriceFacts.Payload("E", null, cart, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        when(facts.staff("E", "S", "C", 3))
+                .thenReturn(new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload)));
+        when(parties.party("E", "S", "WALK-IN")).thenReturn(tableParty("WALK-IN", null));
+        when(parties.party("E", "S", "OTHER")).thenReturn(tableParty("OTHER", "ELSEWHERE"));
+
+        assertThat(service.party(placedFor("WALK-IN", Mode.PREPAY)).partyNo()).isEqualTo("WALK-IN");
+        assertThatThrownBy(() -> service.party(placedFor("OTHER", Mode.PREPAY))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.party(placedFor("WALK-IN", Mode.POSTPAY)))
+                .isInstanceOf(BizException.class);
+
+        // 外带没有桌，后付也收散客；不能挂着桌单的代客方
+        var takeaway = new CartVO("C", "S", null, null, null, "OPEN", "POS", "PICKUP", null, 3L, picked.cart().lines());
+        var pickup = new DiningPriceFacts.Payload("E", null, takeaway, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        when(facts.staff("E", "S", "C", 3))
+                .thenReturn(new DiningPriceFacts(1, pickup, PricingSnapshotHash.of(pickup)));
+        assertThat(service.party(placedFor("WALK-IN", Mode.POSTPAY)).partyNo()).isEqualTo("WALK-IN");
+        assertThatThrownBy(() -> service.party(placedFor("OTHER", Mode.POSTPAY))).isInstanceOf(BizException.class);
+    }
+
+    private Command placedFor(String party) {
+        return placedFor(party, Mode.POSTPAY);
+    }
+
+    private Command placedFor(String party, Mode mode) {
+        return new Command(new Identity("MAIN", "E", "S", null, "STAFF", party), source, null, "Q",
+                "a".repeat(64), mode, null);
+    }
+
+    private static PartyVO tableParty(String number, String check) {
+        return new PartyVO("GUEST", "E", "S", number, null, check, Instant.now().plusSeconds(100),
+                List.of("STAFF_PARTY"), check, null, 0, 0);
     }
 }

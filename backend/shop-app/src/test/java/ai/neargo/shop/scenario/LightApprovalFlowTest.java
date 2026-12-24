@@ -40,6 +40,7 @@ class LightApprovalFlowTest {
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.CONFLICT);
         var approved = approvals.decide(first.approvalNo(), new Decision("OWNER", true, "ok", "APP"));
         assertThat(approved.status()).isEqualTo(LightApprovalPort.APPROVED);
+        assertThat(approved.comment()).isEqualTo("ok");
         assertThat(approvals.decide(first.approvalNo(), new Decision("OWNER", true, "ok", "APP")).version())
                 .as("同一人同一结果重放").isEqualTo(approved.version());
         assertThatThrownBy(() -> approvals.decide(first.approvalNo(), new Decision("OWNER2", false, "晚了", "APP")))

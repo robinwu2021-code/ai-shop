@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /** Source-authorized formal order creation; no client price or debit authorization is accepted. */
 public interface IndustryOrderPort {
@@ -37,6 +38,10 @@ public interface IndustryOrderPort {
         }
     }
 
+    /**
+     * @param manualApprovedBy 报价里店员给的整单折扣（{@code QuoteVO.manual}）是谁授权的，员工号：有改价权限的是店员自己，
+     *     没有的是批授权单的店长。行业核过权限才填；报价带折扣而这里为空，零售不建单。不算进请求指纹：重放、撤回认的是同一笔单，不看它
+     */
     record Command(
             Identity identity,
             PricingSourceRef source,
@@ -44,7 +49,23 @@ public interface IndustryOrderPort {
             String quoteNo,
             String confirmationDigest,
             Mode mode,
-            String payScene) {}
+            String payScene,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String manualApprovedBy) {
+        public Command(
+                Identity identity,
+                PricingSourceRef source,
+                Credentials credentials,
+                String quoteNo,
+                String confirmationDigest,
+                Mode mode,
+                String payScene) {
+            this(identity, source, credentials, quoteNo, confirmationDigest, mode, payScene, null);
+        }
+
+        public Command withManualApprovedBy(String staffNo) {
+            return new Command(identity, source, credentials, quoteNo, confirmationDigest, mode, payScene, staffNo);
+        }
+    }
 
     /**
      * qty counts billing units; saleQuantity is the exact physical quantity and never inferred from
@@ -241,6 +262,14 @@ public interface IndustryOrderPort {
     }
 
     /**
+     * 一位买家的多张订单现在的状态（订单号 → 状态，与 {@link Result#status()} 同一取值），给列表用；
+     * 不是他的、查不到的不在结果里。一次最多 100 张。
+     */
+    default Map<String, String> statuses(String tenantNo, String buyerNo, List<String> orderNos) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /**
      * Advances original lifecycle-3 fulfillment only after the independent inventory owner confirms
      * unpaid acceptance.
      */
@@ -294,6 +323,13 @@ public interface IndustryOrderPort {
      * 只收先付、待付款的单，已付、已关的原样回覆。走零售关单同一段（释放库存、券、积分，发 {@code STORE_ORDER_CANCELLED}）。
      */
     default Result cancelUnpaid(Identity identity, String orderNo, String reason) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /**
+     * 店员撤一张代客开的、还没付的先付订单：按门店归属核对（同 {@link #getForStore}），不要求操作人是顾客。其余同 {@link #cancelUnpaid}。
+     */
+    default Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 

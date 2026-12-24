@@ -52,8 +52,8 @@ public class ManagerGrantService {
 
     public record Issued(String grantNo, String approverNo, String approverName, String perm, Instant expiresAt) {}
 
-    public record Offline(String tenantNo, String merchantNo, String storeNo, String grantLocalId, String perm,
-                          String requesterNo, String approverNo, Instant at, String orderNo) {}
+    public record Offline(String tenantNo, String merchantNo, String storeNo, LoginUser caller, String grantLocalId,
+                          String perm, String requesterNo, String approverNo, Instant at, String orderNo) {}
 
     /** @param approverHadPerm 店长此刻是否仍有该权限；false 只记稽核，不回错（离线那一刻的事已经发生） */
     public record Recorded(String grantNo, boolean approverHadPerm) {}
@@ -80,8 +80,7 @@ public class ManagerGrantService {
 
     public Issued issue(Issue r) {
         requireGrantable(r.perm());
-        String self = staff.operatorOf(r.merchantNo(), r.caller()).staffNo();
-        if (self == null || !self.equals(r.requesterNo())) throw denied("REQUESTER_MISMATCH");
+        requireSelf(r.merchantNo(), r.caller(), r.requesterNo());
         if (r.method() == Method.PIN && !pins.enabled(new PosStaffPinService.Scope(r.tenantNo(), r.merchantNo(), null, null, null))) {
             throw denied("PIN_DISABLED");
         }
@@ -96,9 +95,7 @@ public class ManagerGrantService {
                 ? passwordApprover(r.merchantNo(), principal, r.credential())
                 : pinApprover(r, principal);
         limiter.reset(tries);
-        if (approver.equals(r.requesterNo())) {
-            throw new BizDetailedException(ErrorCode.PAY_APPROVAL_SAME_PERSON, Map.of("reason", "SAME_PERSON"));
-        }
+        requireOther(approver, r.requesterNo());
         if (!can(approver, r.merchantNo(), r.storeNo(), r.perm())) throw denied("NO_PERM");
         long now = clock.millis();
         long expires = now + TTL.toMillis();
@@ -112,11 +109,22 @@ public class ManagerGrantService {
         return new Issued(grantNo, approver, staff.displayNameOf(approver), r.perm(), Instant.ofEpochMilli(expires));
     }
 
-    /** 离线授权补报：按「主体 + 申请人 + 设备授权号」防重，重复补报回同一张单 */
+    /**
+     * 离线授权补报：按「主体 + 申请人 + 设备授权号」防重，重复补报回同一张单。
+     *
+     * <p>申请人只能是补报这一刻登录的本人。批准人是设备自报的 —— 店长的 PIN 在设备上对名册里的哈希核验，服务端拿不到那次输入；
+     * 能核对的是：不是申请人本人、是本店成员、在本店有名册会下发的离线核验资料（没有它的人在设备上过不了离线 PIN）。
+     * 店长此刻没有该权限照旧只记不拒（离线到补报之间权限可能被收回）。
+     */
     public Recorded recordOffline(Offline r) {
         requireGrantable(r.perm());
+        requireSelf(r.merchantNo(), r.caller(), r.requesterNo());
+        requireOther(r.approverNo(), r.requesterNo());
         boolean hadPerm = can(r.approverNo(), r.merchantNo(), r.storeNo(), r.perm());
         if (!hadPerm && !memberOfStore(r.approverNo(), r.merchantNo(), r.storeNo())) throw denied("APPROVER_UNKNOWN");
+        if (!pins.offlinePins(r.tenantNo(), r.merchantNo(), r.storeNo()).containsKey(r.approverNo())) {
+            throw denied("APPROVER_NO_OFFLINE_PIN");
+        }
         long at = r.at().toEpochMilli();
         String grantNo = newGrantNo();
         try {
@@ -235,6 +243,18 @@ public class ManagerGrantService {
 
     private static LoginUser asAccount(String accountNo) {
         return new LoginUser(Realm.MERCHANT, SubjectKind.MCH, accountNo, null, List.of(), List.of(), null, null);
+    }
+
+    /** 申请人必须是调用者本人（S-4 细则）；在线签发与离线补报同一条 */
+    private void requireSelf(String merchantNo, LoginUser caller, String requesterNo) {
+        String self = staff.operatorOf(merchantNo, caller).staffNo();
+        if (self == null || !self.equals(requesterNo)) throw denied("REQUESTER_MISMATCH");
+    }
+
+    private static void requireOther(String approverNo, String requesterNo) {
+        if (approverNo.equals(requesterNo)) {
+            throw new BizDetailedException(ErrorCode.PAY_APPROVAL_SAME_PERSON, Map.of("reason", "SAME_PERSON"));
+        }
     }
 
     private static void requireGrantable(String perm) {

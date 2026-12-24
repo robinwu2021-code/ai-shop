@@ -1,0 +1,126 @@
+域	表名	实体类	所在模块	实体所在包	列数	列数来源	现行设计 DDL	模块迁移（V2 起新建）	目标形态	触达端点数	表注释（截短）	存疑
+商品域	prd_bundle_choice	PrdBundleChoice	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	0	套餐可选项	
+商品域	prd_bundle_group	PrdBundleGroup	shop-store-mybatis	store.entity	16	现行设计 DDL	05-n_trade.sql	无	有	0	套餐分组	
+商品域	prd_catalog_item	PrdCatalogItem	shop-store-mybatis	store.entity	21	现行设计 DDL	05-n_trade.sql	无	有	101	目录条目	
+商品域	prd_catalog_item_sku	PrdCatalogItemSku	shop-store-mybatis	store.entity	14	现行设计 DDL	05-n_trade.sql	无	有	82	目录条目的 SKU	
+商品域	prd_catalog_schedule	PrdCatalogSchedule	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	16	目录的生效时段	
+商品域	prd_category	PrdCategory	shop-store-mybatis	store.entity	21	现行设计 DDL	05-n_trade.sql	无	有	79	平台类目	
+商品域	prd_fulfillment_requirement	PrdFulfillmentRequirement	shop-store-mybatis	store.entity	26	现行设计 DDL	05-n_trade.sql	无	有	16	交付要求	
+商品域	prd_goods	PrdGoods	shop-store-mybatis	store.entity	58	现行设计 DDL	05-n_trade.sql	无	有	250	商品	
+商品域	prd_goods_revision	PrdGoodsRevision	shop-store-mybatis	store.entity	22	现行设计 DDL	05-n_trade.sql	无	有	29	商品修订	
+商品域	prd_sales_quota	PrdSalesQuota	shop-store-mybatis	store.entity	24	现行设计 DDL	05-n_trade.sql	无	有	27	限量与估清	
+商品域	prd_sellable_rule	PrdSellableRule	shop-store-mybatis	store.entity	13	现行设计 DDL	05-n_trade.sql	无	有	9	可售量规则	
+商品域	prd_service_definition	PrdServiceDefinition	shop-store-mybatis	store.entity	24	现行设计 DDL	05-n_trade.sql	无	有	25	服务定义	
+商品域	prd_sku	PrdSku	shop-store-mybatis	store.entity	34	现行设计 DDL	05-n_trade.sql	无	有	208	SKU	
+商品域	prd_sku_barcode	PrdSkuBarcode	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	25	SKU 条码	
+商品域	prd_spec_dim	PrdSpecDim	shop-store-mybatis	store.entity	23	现行设计 DDL	05-n_trade.sql	无	有	68	规格维度	
+商品域	prd_spec_usage	PrdSpecUsage	shop-store-mybatis	store.entity	20	现行设计 DDL	05-n_trade.sql	无	有	42	规格维度的使用范围	
+商品域	prd_spec_value	PrdSpecValue	shop-store-mybatis	store.entity	25	现行设计 DDL	05-n_trade.sql	无	有	52	规格值	
+商品域	prd_standard_goods	PrdStandardGoods	shop-store-mybatis	store.entity	21	现行设计 DDL	05-n_trade.sql	无	有	10	标准品	
+商品域	prd_stock_lock	PrdStockLock	shop-store-mybatis	store.entity	27	现行设计 DDL	05-n_trade.sql	无	有	50	下单锁量	表名是库存；方案 §2 库存只画边界
+商品域	prd_stock_restore	PrdStockRestore	shop-core	product.legacy	11	实体字段（含基类）	无	无	无	0		表名是库存；方案 §2 库存只画边界；实体在 legacy 包
+商品域	prd_stock_sync_log	PrdStockSyncLog	shop-core	product.legacy	15	实体字段（含基类）	无	无	无	5		表名是库存；方案 §2 库存只画边界；实体在 legacy 包
+商品域	prd_store_catalog	PrdStoreCatalog	shop-store-mybatis	store.entity	28	现行设计 DDL	05-n_trade.sql	无	有	127	门店目录	
+商品域	prd_store_category	PrdStoreCategory	shop-store-mybatis	store.entity	17	现行设计 DDL	05-n_trade.sql	无	有	43	门店展示分类	
+商品域	prd_store_sku	PrdStoreSku	shop-store-mybatis	store.entity	17	现行设计 DDL	05-n_trade.sql	无	有	161	门店 SKU	
+商品域	prd_store_stock_sync	PrdStoreStockSync	shop-core	product.legacy	14	实体字段（含基类）	无	无	无	9		表名是库存；方案 §2 库存只画边界；实体在 legacy 包
+商品域	prd_topic	PrdTopic	shop-store-mybatis	store.entity	22	现行设计 DDL	05-n_trade.sql	有	有	12	专题与运营位	专题表；方案 §2 的商品域起点清单没有列它
+商品域	prd_topic_goods	PrdTopicGoods	shop-store-mybatis	store.entity	13	现行设计 DDL	05-n_trade.sql	有	有	9	专题下的商品	专题表；方案 §2 的商品域起点清单没有列它
+订单域	ord_after_sale	OrdAfterSale；OrdAfterSale	shop-core；shop-store-mybatis	trade.entity；store.entity	57	现行设计 DDL	05-n_trade.sql	无	有	77	售后单	
+订单域	ord_after_sale_item	OrdAfterSaleItem；OrdAfterSaleItem	shop-core；shop-store-mybatis	trade.order.entity；store.entity	25	现行设计 DDL	05-n_trade.sql	无	有	26	售后行	
+订单域	ord_business_day	OrdBusinessDay	shop-store-mybatis	store.entity	17	现行设计 DDL	05-n_trade.sql	无	有	1	营业日	营业日；零售日结与餐饮切日共用（CashShiftCodes 的注释）
+订单域	ord_cart	OrdCart	shop-store-mybatis	store.entity	25	现行设计 DDL	05-n_trade.sql	无	有	0	购物车	
+订单域	ord_cart_item	OrdCartItem；OrdCartItem	shop-core；shop-store-mybatis	trade.entity；store.entity	20	现行设计 DDL	05-n_trade.sql	无	有	11	购物车行	
+订单域	ord_cash_count	—	—	—	18	模块迁移	无	有	有	8	现金清点	
+订单域	ord_cash_entry	—	—	—	18	模块迁移	无	有	有	3	钱箱流水	
+订单域	ord_cash_shift	—	—	—	25	模块迁移	无	有	有	4	收银班次	
+订单域	ord_channel_admission_guard	OrdChannelAdmissionGuard	shop-core	trade.entity	18	实体字段（含基类）	无	无	无	12		
+订单域	ord_channel_after_sale	OrdChannelAfterSale	shop-core	trade.entity	26	实体字段（含基类）	无	无	无	0		
+订单域	ord_channel_after_sale_line	OrdChannelAfterSaleLine	shop-core	trade.entity	16	实体字段（含基类）	无	无	无	0		
+订单域	ord_channel_fulfillment_evidence	OrdChannelFulfillmentEvidence	shop-core	trade.entity	24	实体字段（含基类）	无	无	无	0		
+订单域	ord_channel_funding_history	OrdChannelFundingHistory	shop-core	trade.entity	17	实体字段（含基类）	无	无	无	11		
+订单域	ord_channel_import	OrdChannelImport	shop-core	trade.entity	35	实体字段（含基类）	无	无	无	14		
+订单域	ord_channel_policy	OrdChannelPolicy	shop-core	trade.entity	20	实体字段（含基类）	无	无	无	15		
+订单域	ord_channel_preparation	OrdChannelPreparation	shop-core	trade.entity	22	实体字段（含基类）	无	无	无	12		
+订单域	ord_channel_quote	OrdChannelQuote	shop-core	trade.entity	19	实体字段（含基类）	无	无	无	11		
+订单域	ord_create_intent	OrdCreateIntent	shop-core	trade.order.entity	37	实体字段（含基类）	无	无	无	21		
+订单域	ord_day_close	—	—	—	24	模块迁移	无	有	有	1	日结单	
+订单域	ord_ent_authorization	OrdEntAuthorization	shop-core	trade.entitlement.entity	28	实体字段（含基类）	无	无	无	1		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_ent_order_use	OrdEntOrderUse	shop-core	trade.entitlement.entity	19	实体字段（含基类）	无	无	无	6		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_ent_payment_seal	OrdEntPaymentSeal	shop-core	trade.entitlement.entity	11	实体字段（含基类）	无	无	无	1		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_ent_service_order	OrdEntServiceOrder	shop-core	trade.entitlement.entity	29	实体字段（含基类）	无	无	无	0		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_ent_source_decision	OrdEntSourceDecision	shop-core	trade.entitlement.entity	25	实体字段（含基类）	无	无	无	7		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_execution	OrdExecution	shop-store-mybatis	store.entity	34	现行设计 DDL	05-n_trade.sql	无	有	0	执行	到店单与执行；方案 §2 行业执行环节经端口接入，是否在内待定
+订单域	ord_express_pickup	OrdExpressPickup	shop-core	trade.entity	29	实体字段（含基类）	无	无	无	6		
+订单域	ord_external_certificate_use	OrdExternalCertificateUse	shop-core	trade.entitlement.entity	27	实体字段（含基类）	无	无	无	5		实体在 trade.entitlement 包（权益、券、卡的使用）；方案 §2 会员与营销只画边界
+订单域	ord_fulfillment	OrdFulfillment	shop-store-mybatis	store.entity	38	现行设计 DDL	05-n_trade.sql	无	有	8	履约单	
+订单域	ord_fulfillment_unit	OrdFulfillmentUnit	shop-store-mybatis	store.entity	39	现行设计 DDL	05-n_trade.sql	无	有	23	履约单元	
+订单域	ord_industry_order_source	OrdIndustryOrderSource	shop-core	trade.entity	42	实体字段（含基类）	无	无	无	37		
+订单域	ord_invoice_data_fill	OrdInvoiceDataFill	shop-core	trade.entity	20	实体字段（含基类）	无	无	无	1		表名是开票；方案 §2 发票只到「提出申请、记下事实」
+订单域	ord_invoice_request	OrdInvoiceRequest	shop-core	trade.entity	21	实体字段（含基类）	无	无	无	7		表名是开票；方案 §2 发票只到「提出申请、记下事实」
+订单域	ord_item	OrdItem；OrdItem	shop-core；shop-store-mybatis	trade.entity；store.entity	47	现行设计 DDL	05-n_trade.sql	无	有	137	订单行	
+订单域	ord_item_component	OrdItemComponent	shop-store-mybatis	store.entity	19	现行设计 DDL	05-n_trade.sql	无	有	0	订单行组成	
+订单域	ord_manual_price_adjustment	OrdManualPriceAdjustment	shop-core	trade.entity	30	实体字段（含基类）	无	无	无	0		
+订单域	ord_manual_price_policy	OrdManualPricePolicy	shop-core	trade.entity	18	实体字段（含基类）	无	无	无	0		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_manual_service_admission	OrdManualServiceAdmission	shop-core	trade.entity	47	实体字段（含基类）	无	无	无	15		到店单与执行；方案 §2 行业执行环节经端口接入，是否在内待定
+订单域	ord_offline_draft	OrdOfflineDraft	shop-store-mybatis	store.entity	24	现行设计 DDL	05-n_trade.sql	无	有	12	离线草稿单	
+订单域	ord_pay_group	OrdOrder；OrdPayGroup	shop-core；shop-store-mybatis	trade.entity；store.entity	42	现行设计 DDL	05-n_trade.sql	无	有	96	支付单	
+订单域	ord_payment	OrdPayment	shop-store-mybatis	store.entity	46	现行设计 DDL	05-n_trade.sql	无	有	48	订单收款记录	
+订单域	ord_payment_exception_notice	OrdPaymentExceptionNotice	shop-core	trade.entity	21	模块迁移	无	有	无	4	多收付款通知	
+订单域	ord_payment_redemption_item	OrdPaymentRedemptionItem	shop-store-mybatis	store.entity	16	现行设计 DDL	05-n_trade.sql	无	有	0	外部凭证核销明细	卡与权益的售卖、核销；方案 §7 第 2 问：卖出之后的核销留给权益
+订单域	ord_payment_resolution	OrdPaymentResolution	shop-core	trade.order.entity	22	实体字段（含基类）	无	无	无	24		
+订单域	ord_points_refund_binding	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	32		
+订单域	ord_points_refund_execution	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	19		
+订单域	ord_pos_hold	—	—	—	19	模块迁移	无	有	有	3	云端挂单	
+订单域	ord_price_quote	OrdPriceQuote；OrdPriceQuote	shop-core；shop-store-mybatis	trade.entity；store.entity	63	现行设计 DDL	05-n_trade.sql	无	有	21	报价	
+订单域	ord_price_quote_allocation	OrdPriceQuoteAllocation；OrdPriceQuoteAllocation	shop-core；shop-store-mybatis	trade.entity；store.entity	45	现行设计 DDL	05-n_trade.sql	无	有	31	报价分摊	
+订单域	ord_price_quote_line	OrdPriceQuoteLine；OrdPriceQuoteLine	shop-core；shop-store-mybatis	trade.entity；store.entity	39	现行设计 DDL	05-n_trade.sql	无	有	2	报价行	
+订单域	ord_pricing_definition	OrdPricingDefinition	shop-store-mybatis	store.entity	36	现行设计 DDL	05-n_trade.sql	无	有	0	计价定义	计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_pricing_funding_source	OrdPricingFundingSource	shop-core	trade.entity	22	实体字段（含基类）	无	无	无	0		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_pricing_template	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	16		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_pricing_template_revision	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	12		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_refund_coupon_scope	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	15		
+订单域	ord_refund_execution	OrdRefundExecution	shop-core	trade.order.entity	34	实体字段（含基类）	无	无	无	11		
+订单域	ord_refund_obligation	OrdRefundObligation	shop-store-mybatis	store.entity	26	现行设计 DDL	05-n_trade.sql	无	有	38	退款义务	
+订单域	ord_split_plan	OrdSplitPlan	shop-store-mybatis	store.entity	28	现行设计 DDL	05-n_trade.sql	无	有	5	分帐方案	
+订单域	ord_split_share	OrdSplitShare	shop-store-mybatis	store.entity	24	现行设计 DDL	05-n_trade.sql	无	有	5	分摊份额	
+订单域	ord_status_log	OrdStatusLog	shop-core	trade.entity	13	实体字段（含基类）	无	无	无	49		
+订单域	ord_store_order	OrdSubOrder；OrdStoreOrder	shop-core；shop-store-mybatis	trade.entity；store.entity	106	现行设计 DDL	05-n_trade.sql	无	有	194	商家订单	
+订单域	ord_store_order_appointment	—	—	—	11	目标形态	无	无	有	0	门店订单的预约信息	
+订单域	ord_store_order_delivery	—	—	—	15	目标形态	无	无	有	0	门店订单的收货与快递信息	
+订单域	ord_store_order_fee	—	—	—	12	目标形态	无	无	有	0	门店订单的分润与手续费快照	
+订单域	ord_store_order_pickup	—	—	—	16	目标形态	无	无	有	0	门店订单的团购与自提信息	
+订单域	ord_store_order_points	—	—	—	13	目标形态	无	无	有	0	门店订单的积分信息	
+订单域	ord_store_pricing_config	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	15		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_store_pricing_revision	—	—	—		只在接口触达表里出现，没有结构来源	无	无	无	8		计价与改价的配置；方案 §3.1 把定价列在商品域能力组，表前缀是 ord_
+订单域	ord_terminal_payment	OrdTerminalPayment	shop-store-mybatis	store.entity	40	现行设计 DDL	05-n_trade.sql	无	有	47	门店销售单的指定终端收款尝试（一次尝试对应一张 near-pay 支付单）	
+订单域	ord_terminal_refund	OrdTerminalRefund	shop-store-mybatis	store.entity	31	现行设计 DDL	05-n_trade.sql	无	有	13	门店销售单的终端退款尝试（一次尝试对应一张 near-pay 预建退款单）	
+订单域	ord_visit	OrdVisit	shop-store-mybatis	store.entity	43	现行设计 DDL	05-n_trade.sql	无	有	0	到店单	到店单与执行；方案 §2 行业执行环节经端口接入，是否在内待定
+订单域	ord_visit_attendee	OrdVisitAttendee	shop-store-mybatis	store.entity	22	现行设计 DDL	05-n_trade.sql	无	有	0	同行人	到店单与执行；方案 §2 行业执行环节经端口接入，是否在内待定
+订单域	ord_visit_line	OrdVisitLine	shop-store-mybatis	store.entity	20	现行设计 DDL	05-n_trade.sql	无	有	0	到店单行归属	到店单与执行；方案 §2 行业执行环节经端口接入，是否在内待定
+（未归）	biz_print_fact	BizPrintFact	shop-store-mybatis	store.entity	27	现行设计 DDL	05-n_trade.sql	无	有	50	打印事实	表前缀是 biz_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	chn_account	ChnAccount	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	0	渠道账号	表前缀是 chn_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	chn_catalog_scope	ChnCatalogScope	shop-store-mybatis	store.entity	29	现行设计 DDL	05-n_trade.sql	无	有	0	同步范围	表前缀是 chn_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	chn_connection	ChnConnection	shop-store-mybatis	store.entity	27	现行设计 DDL	05-n_trade.sql	无	有	0	渠道连接	表前缀是 chn_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	chn_order	ChnOrder	shop-store-mybatis	store.entity	45	现行设计 DDL	05-n_trade.sql	无	有	0	渠道订单	表前缀是 chn_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	chn_resource_mapping	ChnResourceMapping	shop-store-mybatis	store.entity	20	现行设计 DDL	05-n_trade.sql	无	有	0	资源映射	表前缀是 chn_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	cmt_arrival_batch	CmtArrivalBatch	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	0	到货批次	表前缀是 cmt_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity 包
+（未归）	cmt_period	PmtPeriod；CmtPeriod	shop-core；shop-store-mybatis	promotion.entity；store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	33	团购周期	表前缀是 cmt_，不是 prd_ / ord_；在门店交易库的设计里，实体在 promotion.entity、store.entity 包
+（未归）	cmt_pickup_point	CmtPickupPoint；CmtPickupPoint	shop-core；shop-store-mybatis	community.entity；store.entity	29	现行设计 DDL	05-n_trade.sql	无	有	116	自提点	表前缀是 cmt_，不是 prd_ / ord_；在门店交易库的设计里，实体在 community.entity、store.entity 包
+（未归）	ful_batch	FulBatch	shop-core	fulfillment.entity	18	实体字段（含基类）	无	无	无	3		表前缀是 ful_，不是 prd_ / ord_；实体在 fulfillment.entity 包
+（未归）	ful_freight_template	FulFreightTemplate	shop-core	fulfillment.entity	18	实体字段（含基类）	无	无	无	13		表前缀是 ful_，不是 prd_ / ord_；实体在 fulfillment.entity 包
+（未归）	ful_group_pickup	FulGroupPickup	shop-core	fulfillment.entity	16	实体字段（含基类）	无	无	无	16		表前缀是 ful_，不是 prd_ / ord_；实体在 fulfillment.entity 包
+（未归）	ful_shortage_report	FulShortageReport	shop-core	fulfillment.entity	16	实体字段（含基类）	无	无	无	2		表前缀是 ful_，不是 prd_ / ord_；实体在 fulfillment.entity 包
+（未归）	ful_verify_log	FulVerifyLog	shop-core	fulfillment.entity	10	实体字段（含基类）	无	无	无	2		表前缀是 ful_，不是 prd_ / ord_；实体在 fulfillment.entity 包
+（未归）	lgs_carrier	FulCarrier	shop-core	fulfillment.entity	20	现行设计 DDL	12-n_service.sql	无	无	4	承运商	表前缀是 lgs_，不是 prd_ / ord_；实体在 fulfillment.entity 包
+（未归）	lgs_waybill	LgsWaybill；FulShipment	logistics；shop-core	logistics.entity；fulfillment.entity	74	现行设计 DDL	12-n_service.sql	无	无	31	运单	表前缀是 lgs_，不是 prd_ / ord_；实体在 fulfillment.entity、logistics.entity 包
+（未归）	lgs_waybill_node	LgsWaybillNode；FulShipmentTrace	logistics；shop-core	logistics.entity；fulfillment.entity	15	现行设计 DDL	12-n_service.sql	无	无	25	运单轨迹	表前缀是 lgs_，不是 prd_ / ord_；实体在 fulfillment.entity、logistics.entity 包
+（未归）	mbr_favorite	PrdGoodsFavorite；UsrStoreFavorite	shop-core	product.favorite.entity；user.entity	13	现行设计 DDL	07-n_member.sql	无	有	11	收藏	表前缀是 mbr_，不是 prd_ / ord_；实体在 product.favorite.entity、user.entity 包
+（未归）	rfq_quote	MktQuote；RfqQuote	shop-core；shop-store-mybatis	trade.rfq.entity；store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	17	报价回复	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity、trade.rfq.entity 包
+（未归）	rfq_quote_revision	MktQuoteRevision；RfqQuoteRevision	shop-core；shop-store-mybatis	trade.rfq.entity；store.entity	15	现行设计 DDL	05-n_trade.sql	有	有	14	报价修订	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity、trade.rfq.entity 包
+（未归）	rfq_request	MktRequest；RfqRequest	shop-core；shop-store-mybatis	trade.rfq.entity；store.entity	22	现行设计 DDL	05-n_trade.sql	无	有	13	求购	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity、trade.rfq.entity 包
+（未归）	rfq_request_interest	MktRequestInterest；RfqRequestInterest	shop-core；shop-store-mybatis	trade.rfq.entity；store.entity	11	现行设计 DDL	05-n_trade.sql	无	有	8	求购的关注	表前缀是 rfq_，不是 prd_ / ord_；在门店交易库的设计里，实体在 store.entity、trade.rfq.entity 包
+（未归）	rvw_appeal	RvwAppeal	shop-core	product.review.entity	19	现行设计 DDL	07-n_member-待迁出.sql	无	无	11	评价申诉	表前缀是 rvw_，不是 prd_ / ord_；实体在 product.review.entity 包；实体在 product.review 包（评价）
+（未归）	rvw_review	RvwReview	shop-core	product.review.entity	33	现行设计 DDL	07-n_member-待迁出.sql	无	无	141	评价	表前缀是 rvw_，不是 prd_ / ord_；实体在 product.review.entity 包；实体在 product.review 包（评价）
+（未归）	rvw_review_like	RvwReviewLike	shop-core	product.review.entity	10	现行设计 DDL	07-n_member-待迁出.sql	无	无	4	评价点赞	表前缀是 rvw_，不是 prd_ / ord_；实体在 product.review.entity 包；实体在 product.review 包（评价）
+（未归）	trd_shipping_upload	TrdShippingUpload	shop-core	trade.entity	18	实体字段（含基类）	无	无	无	5		表前缀是 trd_，不是 prd_ / ord_；实体在 trade.entity 包

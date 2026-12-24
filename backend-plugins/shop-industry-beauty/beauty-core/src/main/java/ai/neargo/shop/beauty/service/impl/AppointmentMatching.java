@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
@@ -8,6 +9,7 @@ import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
+import ai.neargo.shop.beauty.dto.PublicStoreVO;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.ServiceDetailQuery;
@@ -22,7 +24,9 @@ import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.beauty.booking.BeautyBooking.Scope;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -75,20 +79,77 @@ public final class AppointmentMatching {
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement) {
         try { return matchComplete(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement); }
-        catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
+    /** 同一批服务连着试多个开始时间（可约查询）：门店规则与服务资料只读一次，占用逐个时段算。 */
+    public Search search(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
+            List<AppointmentAssignmentReq> specified, String requestedPerson, BeautyBooking.Target replacement) {
+        return new Search(scope, publicOnly, loadInputs(scope, requested), explicit(specified), requestedPerson,
+                replacement,
+                catalog.getPublicStore(scope.storeNo()));
+    }
+
+    /** 见 {@link #search}。 */
+    public final class Search {
+        private final Scope scope;
+        private final boolean publicOnly;
+        private final List<MatchItem> inputs;
+        private final List<AppointmentAssignmentReq> specified;
+        private final String requestedPerson;
+        private final BeautyBooking.Target replacement;
+        private final PublicStoreVO store;
+
+        private Search(Scope scope, boolean publicOnly, List<MatchItem> inputs,
+                List<AppointmentAssignmentReq> specified, String requestedPerson, BeautyBooking.Target replacement,
+                PublicStoreVO store) {
+            this.scope = scope;
+            this.publicOnly = publicOnly;
+            this.inputs = inputs;
+            this.specified = specified;
+            this.requestedPerson = requestedPerson;
+            this.replacement = replacement;
+            this.store = store;
+        }
+
+        /** 还没过、没超出门店可预约天数；没对齐五分钟格的拒绝。 */
+        public boolean open(OffsetDateTime startAt) {
+            if (!onGrid(startAt)) { bad(); }
+            return startAt.toInstant().isAfter(Instant.now()) && !tooFar(startAt, store);
+        }
+
+        /** 排不出来抛 {@code CONFLICT}，没能查全抛 {@code BEAUTY_SEARCH_INCOMPLETE}，与 {@link #match} 相同。 */
+        public Matched match(OffsetDateTime startAt) {
+            try {
+                return allocatePlan(scope, publicOnly, inputs, specified, requestedPerson, startAt, replacement,
+                        store.policyVersionNo(), store.policy().cancelRule(), false, false);
+            } catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        }
+    }
+
+    /** 按项指派：没给是空表，最多 30 条、不能重复。 */
+    private List<AppointmentAssignmentReq> explicit(List<AppointmentAssignmentReq> specified) {
+        if (specified == null) { return List.of(); }
+        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
+        return List.copyOf(specified);
+    }
+
+    private static boolean onGrid(OffsetDateTime startAt) {
+        return startAt.getNano() == 0 && Math.floorMod(startAt.toEpochSecond(), 300) == 0;
+    }
+
+    private static boolean tooFar(OffsetDateTime startAt, PublicStoreVO store) {
+        return startAt.toInstant().isAfter(Instant.now().plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS));
+    }
+
     private Matched matchComplete(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement) {
         if (requested == null || requested.isEmpty() || requested.size() > 10 || startAt == null
-                || !startAt.toInstant().isAfter(Instant.now()) || startAt.getNano() != 0
-                || Math.floorMod(startAt.toEpochSecond(), 300) != 0) { bad(); }
-        specified = specified == null ? List.of() : List.copyOf(specified);
-        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
+                || !onGrid(startAt)) { bad(); }
+        if (!startAt.toInstant().isAfter(Instant.now())) { past(); }
+        specified = explicit(specified);
         var store = catalog.getPublicStore(scope.storeNo());
-        if (startAt.toInstant().isAfter(Instant.now().plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS))) {
-            bad();
-        }
+        if (tooFar(startAt, store)) { bad(); }
         var inputs = loadInputs(scope, requested);
         return allocatePlan(scope, publicOnly, inputs, specified, requestedPerson, startAt, replacement,
                 store.policyVersionNo(), store.policy().cancelRule(), false, false);
@@ -106,7 +167,9 @@ public final class AppointmentMatching {
                     && scope.storeNo().equals(observed.store().storeNo()) && item.skuNo().equals(observed.skuNo())
                     && product.goodsNo().equals(observed.goodsNo()) && product.priceMinor() == observed.priceMinor()
                     && product.duration().minutes() == observed.durationMin());
-            if (!product.sales().saleableNow()) { throw BizException.of(ErrorCode.CONFLICT); }
+            if (!product.sales().saleableNow()) {
+                throw BeautyReasons.conflict(ErrorCode.GOODS_SALE_PAUSED.name());
+            }
             var definition = definitions.byVersion(scope.entityNo(), scope.storeNo(), item.skuNo(),
                     product.definitionVersionNo());
             AppointmentPersistence.require(definition != null);
@@ -121,9 +184,48 @@ public final class AppointmentMatching {
     }
     /** Uses every raw resource offset before choosing a service grid; allocation stays in the existing engine. */
     public Matched matchWalkIn(Scope scope, List<AppointmentItemReq> requested,
-            List<AppointmentAssignmentReq> specified, OffsetDateTime requestedStart, Instant at) {
+            List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime requestedStart, Instant at) {
         var store = catalog.getPublicStore(scope.storeNo());
         var inputs = loadInputs(scope, requested);
+        var selected = requestedStart == null ? firstStart(inputs, at)
+                : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
+        requireStart(selected, at, store);
+        specified = explicit(specified);
+        return allocateFuture(scope, inputs, specified, requestedPerson, selected, store);
+    }
+
+    /**
+     * 到店后加一项（TDD-美业加项撤单与排班维护）：{@code personnelNo} 为空时谁有空谁做；没给开始时间就从 {@code notBefore}
+     * 起找第一个五分钟格，资源的准备时间也算在它之后。排不出冲突，不换别的时间。
+     */
+    public Matched matchAddition(Scope scope, String skuNo, String personnelNo, OffsetDateTime requestedStart,
+            Instant notBefore, Instant at) {
+        var store = catalog.getPublicStore(scope.storeNo());
+        var inputs = loadInputs(scope, List.of(new AppointmentItemReq(skuNo, 1)));
+        // firstStart 要求严格晚于给定时刻；这里正好接上前一项也可以
+        var selected = requestedStart == null ? firstStart(inputs, notBefore.minusSeconds(1))
+                : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
+        requireStart(selected, at, store);
+        return allocateFuture(scope, inputs, List.of(), personnelNo, selected, store);
+    }
+
+    /** 晚于此刻、在五分钟格上、不超过门店的提前预约天数。 */
+    private void requireStart(OffsetDateTime selected, Instant at, PublicStoreVO store) {
+        if (!selected.toInstant().isAfter(at) || selected.getNano() != 0
+                || Math.floorMod(selected.toEpochSecond(), 300) != 0
+                || selected.toInstant().isAfter(at.plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS))) { bad(); }
+    }
+
+    private Matched allocateFuture(Scope scope, List<MatchItem> inputs, List<AppointmentAssignmentReq> specified,
+            String personnelNo, OffsetDateTime startAt, PublicStoreVO store) {
+        try {
+            return allocatePlan(scope, false, inputs, specified, personnelNo, startAt, null,
+                    store.policyVersionNo(), store.policy().cancelRule(), false, true);
+        } catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+    }
+
+    /** 逐项排下去，最早用到资源的时刻严格晚于 {@code at} 的第一个五分钟格。 */
+    private static OffsetDateTime firstStart(List<MatchItem> inputs, Instant at) {
         long cursor = 0;
         long earliest = 0;
         boolean first = true;
@@ -138,18 +240,8 @@ public final class AppointmentMatching {
                         + input.duration().bufferAfterMin() + 4, 5) * 5;
             }
         }
-        var selected = requestedStart == null ? Instant.ofEpochSecond(Math.floorDiv(
-                at.minus(earliest, ChronoUnit.MINUTES).getEpochSecond(), 300) * 300 + 300).atOffset(ZoneOffset.UTC)
-                : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
-        if (!selected.toInstant().isAfter(at) || selected.getNano() != 0
-                || Math.floorMod(selected.toEpochSecond(), 300) != 0
-                || selected.toInstant().isAfter(at.plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS))) { bad(); }
-        specified = specified == null ? List.of() : List.copyOf(specified);
-        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
-        try {
-            return allocatePlan(scope, false, inputs, specified, null, selected, null,
-                    store.policyVersionNo(), store.policy().cancelRule(), false, true);
-        } catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        return Instant.ofEpochSecond(Math.floorDiv(at.minus(earliest, ChronoUnit.MINUTES).getEpochSecond(), 300) * 300
+                + 300).atOffset(ZoneOffset.UTC);
     }
     /** Frozen service rules and price references share the same Slot search as ordinary appointment matching. */
     public Matched matchFrozen(Scope scope, FrozenAppointmentScope frozen, List<AppointmentAssignmentReq> specified,
@@ -179,7 +271,7 @@ public final class AppointmentMatching {
         }
         try { return allocatePlan(scope, false, inputs, List.copyOf(specified), null, startAt, replacement,
                 frozen.policyVersionNo(), frozen.cancelRule(), true, true); }
-        catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
     private Matched allocatePlan(Scope scope, boolean publicOnly, List<MatchItem> inputs,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
@@ -191,7 +283,7 @@ public final class AppointmentMatching {
         var pool = booking.candidates(local, publicOnly, startAt.toInstant(), 50).stream()
                 .sorted(Comparator.comparing(BeautyBooking.Fact::resourceNo))
                 .filter(fact -> seen.add(fact.resourceNo())).toList();
-        if (pool.isEmpty()) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (pool.isEmpty()) { throw BeautyReasons.conflict(BeautyReasons.RESOURCE_UNAVAILABLE); }
         Set<String> ids = pool.stream().map(BeautyBooking.Fact::resourceNo).collect(Collectors.toSet());
         Set<String> people = pool.stream().map(BeautyBooking.Fact::personnelNo)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -227,6 +319,8 @@ public final class AppointmentMatching {
             var product = inputs.get(itemIndex);
             var item = product.request();
             var rules = product.rules();
+            // 这一项顾客指定了人就按他，没有才看整单的
+            String asked = item.requestedPersonnelNo() == null ? requestedPerson : item.requestedPersonnelNo();
             for (int repetition = 0; repetition < item.qty(); repetition++) {
                 String line = BizKey.next("BTAI");
                 Instant serviceStart = items.isEmpty() ? cursor
@@ -235,7 +329,7 @@ public final class AppointmentMatching {
                 items.add(new AppointmentPlanItemVO(line, item.skuNo(), product.goodsNo(),
                         product.definitionVersionNo(), 1, product.priceMinor(), product.duration().minutes(),
                         serviceStart.atOffset(ZoneOffset.UTC), lastServiceEnd.atOffset(ZoneOffset.UTC),
-                        product.goodsRevision(), product.skuRevision()));
+                        product.goodsRevision(), product.skuRevision(), item.requestedPersonnelNo()));
                 price = Math.addExact(price, product.priceMinor());
                 for (var rule : rules) {
                     Instant a = serviceStart.plus(rule.offsetMin(), ChronoUnit.MINUTES)
@@ -255,7 +349,7 @@ public final class AppointmentMatching {
                         if (slots.size() >= SEARCH_BUDGET) { throw new IncompleteSearch(); }
                         var explicit = n < wanted.size() ? specified.get(wanted.get(n)) : null;
                         if (explicit != null) { consumed.add(wanted.get(n)); }
-                        String person = explicit == null ? requestedPerson : explicit.personnelNo();
+                        String person = explicit == null ? asked : explicit.personnelNo();
                         List<Choice> choices = new ArrayList<>();
                         for (var resource : pool) {
                             boolean isStaff = resource.type() == BeautyBooking.Type.STAFF;
@@ -312,7 +406,8 @@ public final class AppointmentMatching {
         String plan = ResourcePlanContract.encode(demands, qualifications);
         return new Matched(scope, policyVersion, startAt.withOffsetSameInstant(ZoneOffset.UTC),
                 lastServiceEnd.atOffset(ZoneOffset.UTC), plan,
-                new Snapshot(items, assignments, price, cancelRule), pool.size() < 50);
+                new Snapshot(items, assignments, price, cancelRule, requestedPerson),
+                pool.size() < 50);
     }
     /** No IO here: undo every allocation on backtrack and distinguish exhausted work from proven infeasibility. */
     private Choice[] allocate(List<Slot> slots, boolean truncated) {
@@ -342,7 +437,7 @@ public final class AppointmentMatching {
         }
         if (depth < 0) {
             if (truncated) { throw new IncompleteSearch(); }
-            throw BizException.of(ErrorCode.CONFLICT);
+            throw BeautyReasons.conflict(BeautyReasons.RESOURCE_UNAVAILABLE);
         }
         return selected;
     }
@@ -414,11 +509,37 @@ public final class AppointmentMatching {
     private static Instant ceil(Instant value) {
         return Instant.ofEpochSecond(Math.floorDiv(value.getEpochSecond() + 299, 300) * 300);
     }
+    private void past() { throw BeautyReasons.of(ErrorCode.BAD_REQUEST, BeautyReasons.PLAN_START_IN_PAST); }
     private void bad() { throw BizException.of(ErrorCode.BAD_REQUEST); }
     /** A bounded search cannot claim that unexamined candidates do not exist. */
     public static final class IncompleteSearch extends RuntimeException { }
+    /**
+     * 一版安排。{@code requestedPersonnelNo} 是顾客指定的技师——自己在顾客端选的，或店里代他标明的；没指定为空。店里只说
+     * 「由谁做」的是安排，在 assignments 里。按项说的在各个 items 上，优先于这里的整单那一个。
+     *
+     * @param designationStated 店里改约时说了顾客指定全按这次的；其余情况为空
+     */
     public record Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments,
-            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule) { }
+            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean designationStated) {
+        public Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments, long priceMinor,
+                PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) {
+            this(items, assignments, priceMinor, cancelRule, requestedPersonnelNo, null);
+        }
+
+        /** 门店让不让顾客自己取消，现在过没过免费取消的时间。 */
+        boolean customerMayCancel(LocalDateTime startAt, LocalDateTime now) {
+            return cancelRule.allowCustomerCancel()
+                    && now.isBefore(startAt.minusMinutes(cancelRule.freeCancelBeforeMinutes()));
+        }
+    }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,
-            String plan, Snapshot snapshot, boolean complete) { }
+            String plan, Snapshot snapshot, boolean complete) {
+        /** 顾客指定全按这次说的，不沿用原来的。 */
+        Matched designationStated() {
+            return new Matched(scope, policyVersionNo, startAt, endAt, plan, new Snapshot(snapshot.items(),
+                    snapshot.assignments(), snapshot.priceMinor(), snapshot.cancelRule(),
+                    snapshot.requestedPersonnelNo(), true), complete);
+        }
+    }
 }

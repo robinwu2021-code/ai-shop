@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import org.springframework.dao.DuplicateKeyException;
 import ai.neargo.shop.member.entity.MbrReachTask;
@@ -22,10 +23,13 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -73,11 +77,11 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         long at = r.localTime().toInstant(offsets.getFirst()).toEpochMilli();
         if (at <= System.currentTimeMillis()) throw BizException.of(ErrorCode.BAD_REQUEST);
         var estimate = resolver.resolve(entityNo, r.audiences(), r.scene());
-        MbrReachTask t = new MbrReachTask();
+        MbrReachTask t = newTask();
         t.setTaskNo(BizKey.next(BizKey.REACH));
         t.setEntityNo(entityNo);
         t.setDeliveryStatus("SCHEDULED");
-        t.setScheduledAt(at);
+        t.setScheduledAt(UtcTime.of(at));
         t.setScheduleZone(zone.getId());
         // 人群项冻结到预约那一刻的版本：到期重新选人时仍按当时的规则，之后改人群不影响这次任务
         t.setAudienceJson(json.writeValueAsString(r.audiences().stream()
@@ -91,8 +95,8 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         t.setBody(r.body());
         t.setOperatorNo(operatorNo);
         t.setMatchedCount(estimate.matched());
-        t.setSentAt(0L);
-        t.setStatsUntil(0L);
+        t.setSentAt(UtcTime.of(0L));
+        t.setStatsUntil(UtcTime.of(0L));
         t.setRequestKey(requestKey);
         t.setRequestHash(hash);
         try {
@@ -103,6 +107,49 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
             return winner;
         }
         return t.getTaskNo();
+    }
+
+    @Override
+    public String sendNow(String entityNo, Message r, String operatorNo, String requestKey, Duration budget) {
+        String hash = IdempotencyScope.requestHash(json.writeValueAsString(r), operatorNo);
+        String replay = requestKey == null ? null : previous(entityNo, requestKey, hash);
+        if (replay != null) return replay;
+        String no = BizKey.next(BizKey.REACH);
+        MbrReachTask t = newTask();
+        t.setTaskNo(no);
+        t.setEntityNo(entityNo);
+        t.setAudienceJson(json.writeValueAsString(r.audiences()));
+        t.setAudienceDesc(MemberReachServiceImpl.clip(r.audienceDesc() == null || r.audienceDesc().isBlank()
+                ? MemberReachServiceImpl.fallbackDesc(r.audiences()) : r.audienceDesc()));
+        t.setScene(r.scene());
+        t.setTitle(r.title() == null ? "" : r.title());
+        t.setBody(r.body());
+        t.setOperatorNo(operatorNo);
+        t.setRequestKey(requestKey);
+        t.setRequestHash(requestKey == null ? null : hash);
+        try {
+            // 任务与名单同一个事务：受众有错时整体不留痕
+            tx.executeWithoutResult(status -> {
+                enlist(t, resolver.candidates(entityNo, r.audiences()));
+                tasks.insert(t);
+            });
+        } catch (DuplicateKeyException collision) {
+            String winner = requestKey == null ? null : previous(entityNo, requestKey, hash);
+            if (winner == null) throw collision;
+            return winner;
+        }
+        long deadline = System.nanoTime() + budget.toNanos();
+        deliver(no, sent -> System.nanoTime() < deadline);
+        return no;
+    }
+
+    /** 三个计数在正式库必填且没有默认值，建任务时从 0 起 */
+    private static MbrReachTask newTask() {
+        MbrReachTask t = new MbrReachTask();
+        t.setSentCount(0);
+        t.setPushedCount(0);
+        t.setSkippedCount(0);
+        return t;
     }
 
     private String previous(String entityNo, String key, String hash) {
@@ -117,7 +164,8 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
     public void cancel(String entityNo, String taskNo) {
         int changed = tasks.update(null, Wrappers.<MbrReachTask>lambdaUpdate()
                 .eq(MbrReachTask::getEntityNo, entityNo).eq(MbrReachTask::getTaskNo, taskNo)
-                .eq(MbrReachTask::getDeliveryStatus, "SCHEDULED").gt(MbrReachTask::getScheduledAt, System.currentTimeMillis())
+                .eq(MbrReachTask::getDeliveryStatus, "SCHEDULED")
+                .gt(MbrReachTask::getScheduledAt, UtcTime.of(System.currentTimeMillis()))
                 .set(MbrReachTask::getDeliveryStatus, "CANCELLED"));
         if (changed == 0) throw BizException.of(ErrorCode.BAD_REQUEST);
     }
@@ -127,21 +175,30 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         long now = System.currentTimeMillis();
         var due = tasks.selectList(Wrappers.<MbrReachTask>lambdaQuery().select(MbrReachTask::getTaskNo)
                 .in(MbrReachTask::getDeliveryStatus, "SCHEDULED", "SENDING")
-                .le(MbrReachTask::getScheduledAt, now).orderByAsc(MbrReachTask::getScheduledAt));
+                // 没有预约时刻的是立即发送里没发完的
+                .and(w -> w.le(MbrReachTask::getScheduledAt, UtcTime.of(now)).or().isNull(MbrReachTask::getScheduledAt))
+                .orderByAsc(MbrReachTask::getScheduledAt));
         int processed = 0;
         for (var task : due) {
             String no = task.getTaskNo();
             tx.executeWithoutResult(status -> start(no));
-            for (int i = 0; i < maxRecipientsPerTask; i++) {
-                Delivery delivery = tx.execute(status -> deliverNext(no));
-                if (delivery == null) break;
-                processed++;
-                // 站内信已提交。外部推送尽力且最多尝试一次，恢复不会重推已完成会员。
-                if (delivery.userNo() != null && push.pushToUser(delivery.userNo(), delivery.title(),
-                        delivery.body(), delivery.link())) {
-                    tasks.update(null, Wrappers.<MbrReachTask>lambdaUpdate().eq(MbrReachTask::getTaskNo, no)
-                            .setSql("pushed_count = pushed_count + 1"));
-                }
+            processed += deliver(no, sent -> sent < maxRecipientsPerTask);
+        }
+        return processed;
+    }
+
+    /** 逐人投递，一人一个事务，断在哪里都能接着发。{@code more} 按已处理人数决定还发不发 */
+    private int deliver(String no, IntPredicate more) {
+        int processed = 0;
+        while (more.test(processed)) {
+            Delivery delivery = tx.execute(status -> deliverNext(no));
+            if (delivery == null) break;
+            processed++;
+            // 站内信已提交。外部推送尽力且最多尝试一次，恢复不会重推已完成会员。
+            if (delivery.userNo() != null && push.pushToUser(delivery.userNo(), delivery.title(),
+                    delivery.body(), delivery.link())) {
+                tasks.update(null, Wrappers.<MbrReachTask>lambdaUpdate().eq(MbrReachTask::getTaskNo, no)
+                        .setSql("pushed_count = pushed_count + 1"));
             }
         }
         return processed;
@@ -155,16 +212,22 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         MbrReachTask t = lock(no);
         if (!"SCHEDULED".equals(t.getDeliveryStatus())) return;
         var items = Arrays.asList(json.readValue(t.getAudienceJson(), AudienceItem[].class));
-        var members = List.copyOf(resolver.scheduledCandidates(t.getEntityNo(), items));
+        enlist(t, resolver.scheduledCandidates(t.getEntityNo(), items));
+        tasks.updateById(t);
+    }
+
+    /** 逐人落名单，任务转为发送中 */
+    private void enlist(MbrReachTask t, Set<String> matched) {
+        var members = List.copyOf(matched);
         for (int i = 0; i < members.size(); i += 500) {
-            recipients.insertCandidates(t.getEntityNo(), no, t.getScene(), members.subList(i, Math.min(i + 500, members.size())));
+            recipients.insertCandidates(t.getEntityNo(), t.getTaskNo(), t.getScene(),
+                    members.subList(i, Math.min(i + 500, members.size())));
         }
         long now = System.currentTimeMillis();
-        t.setSentAt(now);
-        t.setStatsUntil(now + attribution.windowMillis());
+        t.setSentAt(UtcTime.of(now));
+        t.setStatsUntil(UtcTime.of(now + attribution.windowMillis()));
         t.setMatchedCount(members.size());
         t.setDeliveryStatus(members.isEmpty() ? "SENT" : "SENDING");
-        tasks.updateById(t);
     }
 
     private record Delivery(String userNo, String title, String body, String link) {}
@@ -183,7 +246,8 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
             link = MemberReachServiceImpl.STORE_LINK.formatted(t.getEntityNo(), reachNo);
             if (inbox.deliverMarketing(candidate.userNo(), t.getTitle(), t.getBody(), link, reachNo)) {
                 hasDevice = push.withDevice(List.of(candidate.userNo())).contains(candidate.userNo());
-                recipients.sent(no, member, reachNo, hasDevice ? "PUSH" : "INBOX", System.currentTimeMillis());
+                recipients.sent(no, member, reachNo, hasDevice ? "PUSH" : "INBOX",
+                        UtcTime.of(System.currentTimeMillis()));
             } else {
                 skip = "INBOX_REJECTED";
             }

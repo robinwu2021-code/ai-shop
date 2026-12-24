@@ -5,13 +5,19 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
-import type { Order } from "@/lib/types";
+import type { CancellationBlockedCode, Order } from "@/lib/types";
 import { OrderStatusBadge } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
 import { Textarea } from "@/components/ui/textarea";
 import { IdCell } from "@/components/ui/misc";
 import type { OrdersCopy } from "./copy";
+
+const BLOCKED_COPY: Record<CancellationBlockedCode, keyof OrdersCopy> = {
+  FORBIDDEN: "cancelImpactForbidden",
+  ORDER_STATE_ILLEGAL: "cancelImpactState",
+  STORE_ORDER_COLLECTION_PENDING: "cancelImpactCollecting",
+};
 
 export function ProxyCancelDrawer({ order, session, c, onClose, onCancelled }: {
   order: Order; session: string; c: OrdersCopy; onClose: () => void; onCancelled: (session: string) => void;
@@ -30,8 +36,11 @@ export function ProxyCancelDrawer({ order, session, c, onClose, onCancelled }: {
       return api.proxyCancelOrder({ orderNo: order.orderNo, reason: reason.trim() });
     },
     onSuccess: () => onCancelled(session),
+    // 预览之后状态变了（刚付款、门店开始收款）才会走到这里：重查一次，抽屉改成显示不能取消的原因
+    onError: () => void impact.refetch(),
   });
   const allowed = !impact.isError && impact.data?.canCancel ? impact.data : null;
+  const blocked = impact.data && !impact.data.canCancel ? impact.data.blockedCode : null;
   return (
     <Drawer open={!!order} onOpenChange={(open) => !open && onClose()}
       title={order ? fill(c.cancelTitle, { no: order.orderNo }) : ""}
@@ -67,14 +76,17 @@ export function ProxyCancelDrawer({ order, session, c, onClose, onCancelled }: {
                   <span className="tabular-nums">{money(affected.payableMinor, allowed.currency)}</span>
                 </div>)}
               </div>
-            </> : <p className="text-destructive">{impact.data && !impact.data.canCancel && impact.data.blockedCode === "FORBIDDEN"
-              ? c.cancelImpactForbidden : c.cancelImpactState}</p>}
+            </> : <>
+              <p className="text-destructive">{c[blocked ? BLOCKED_COPY[blocked] : "cancelImpactState"]}</p>
+              {blocked === "STORE_ORDER_COLLECTION_PENDING"
+                && <Button variant="outline" onClick={() => void impact.refetch()}>{c.cancelImpactRetry}</Button>}
+            </>}
         </DrawerSection>
         <DrawerSection title={c.secCancel}>
           <Field label={c.fieldCancelReason}>
-            <Textarea value={reason} onChange={setReason} placeholder={c.cancelReasonPlaceholder} rows={3} />
+            <Textarea value={reason} onChange={setReason} placeholder={c.cancelReasonPlaceholder} rows={3} maxLength={50} />
           </Field>
-          <p className="txt-caption text-muted-foreground">{c.cancelUnpaidHint}</p>
+          {allowed && <p className="txt-caption text-muted-foreground">{c.cancelUnpaidHint}</p>}
         </DrawerSection>
       </>}
     </Drawer>

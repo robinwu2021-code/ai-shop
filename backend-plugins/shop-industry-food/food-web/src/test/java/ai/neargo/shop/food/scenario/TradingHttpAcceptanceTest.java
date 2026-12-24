@@ -122,10 +122,12 @@ class TradingHttpAcceptanceTest {
             var approve=new BusinessReturnApprovalContracts.ApproveReq(3L,"replace","RC1");
             var link=new BusinessReturnApprovalContracts.ReplacementReq(4L,"NEW-B1","original replacement");
             when(owner.approve("E","A","staff","R1",approve,"approve-key"))
-                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",4,"WAIT_KITCHEN",true,false,null,null,null));
+                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",4,"WAIT_KITCHEN",
+                            true,false,null,null,null,null));
             when(owner.linkReplacement("E","A","staff","R1",link,"link-key"))
-                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",5,"CONFIRMED",false,true,amendmentReceipt(),"NEW-B1","NEW-O1"));
-            mvc(c).perform(command(c,"/biz/x/food/business-returns/R1:approve","{\"version\":3,\"reason\":\"replace\",\"replacementCartNo\":\"RC1\"}","approve-key"))
+                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",5,"CONFIRMED",
+                            false,true,amendmentReceipt(),"NEW-B1","NEW-O1",null));
+            mvc(c).perform(command(c,"/biz/x/food/return/approve","{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"replace\",\"replacementCartNo\":\"RC1\"}","approve-key"))
                     .andExpect(jsonPath("$.data.status").value("WAIT_KITCHEN")).andExpect(jsonPath("$.data.originalPayableChanged").value(false));
             mvc(c).perform(command(c,"/biz/x/food/business-returns/R1:link-replacement","{\"version\":4,\"replacementBatchNo\":\"NEW-B1\",\"reason\":\"original replacement\"}","link-key"))
                     .andExpect(jsonPath("$.data.replacementBatchNo").value("NEW-B1")).andExpect(jsonPath("$.data.replacementOrderNo").value("NEW-O1"));
@@ -135,11 +137,69 @@ class TradingHttpAcceptanceTest {
 
     @Test void businessReturnApprovalRejectsMissingKeyWrongRoleAndForeignStoreBeforeOwner() {
         runner.run(c -> {
-            String path="/biz/x/food/business-returns/R1:approve", body="{\"version\":3,\"reason\":\"replace\"}";
+            String path="/biz/x/food/return/approve", body="{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"replace\"}";
             mvc(c).perform(post(path).header("Authorization",token(c,"staff")).contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(10400));
             mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10403));
             mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(70006));
+            mvc(c).perform(command(c,path,"{\"version\":3,\"reason\":\"replace\"}","key")).andExpect(jsonPath("$.code").value(10400));
             verifyNoInteractions(c.getBean(BusinessReturnApprovalService.class));
+        });
+    }
+
+    @Test void returnCancelUsesAFixedPathAndKeepsRoleStoreScopeAndIdempotencyKey() {
+        runner.run(c -> {
+            var owner=c.getBean(BusinessReturnService.class);
+            String path="/biz/x/food/return/cancel", body="{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"mistake\"}";
+            mvc(c).perform(command(c,path,body,"cancel-key")).andExpect(jsonPath("$.code").value(0));
+            verify(owner).cancel("E","A","staff","R1",new BusinessReturnContracts.CancelReq(3L,"mistake"),"cancel-key");
+            for (String bad : List.of("{\"version\":3,\"reason\":\"mistake\"}","{\"returnNo\":\"R1\",\"version\":3}",
+                    "{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"mistake\",\"extra\":1}"))
+                mvc(c).perform(command(c,path,bad,"key")).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(post(path).header("Authorization",token(c,"staff")).contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10403));
+            mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            verify(owner,times(1)).cancel(any(),any(),any(),any(),any(),any());
+        });
+    }
+
+    @Test void returnListAndRejectUseFixedPathsAndKeepRoleAndStoreScope() {
+        runner.run(c -> {
+            var owner=c.getBean(BusinessReturnService.class);
+            when(owner.list("E","A",new BusinessReturnContracts.ListReq("C1",null,null,null)))
+                    .thenReturn(PageData.of(List.of(),0,1,20));
+            mvc(c).perform(command(c,"/biz/x/food/return/list","{\"checkNo\":\"C1\"}","unused"))
+                    .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.total").value(0));
+            String path="/biz/x/food/return/reject", body="{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"served\"}";
+            mvc(c).perform(command(c,path,body,"reject-key")).andExpect(jsonPath("$.code").value(0));
+            verify(owner).reject("E","A","staff",new BusinessReturnContracts.RejectReq("R1",3L,"served"),"reject-key");
+            mvc(c).perform(command(c,path,"{\"returnNo\":\"R1\",\"version\":3}","key")).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10403));
+            mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            verify(owner,times(1)).reject(any(),any(),any(),any(),any());
+        });
+    }
+
+    @Test void refundRetryUsesAFixedPathAndTheAfterSalePermission() {
+        runner.run(c -> {
+            var owner=c.getBean(BusinessReturnApprovalService.class);
+            when(owner.retryRefund("E","A","staff","R1","retry-key"))
+                    .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",6,"CONFIRMED",
+                            false,false,null,null,null,
+                            new BusinessReturnContracts.RefundVO("SO1","SUCCEEDED",1200L,0L,"CNY",null,List.of())));
+            String path="/biz/x/food/return/refund/retry", body="{\"returnNo\":\"R1\"}";
+            mvc(c).perform(command(c,path,body,"retry-key"))
+                    .andExpect(jsonPath("$.data.refund.status").value("SUCCEEDED"))
+                    .andExpect(jsonPath("$.data.refund.amountMinor").value(1200))
+                    .andExpect(jsonPath("$.data.pending").value(false));
+            mvc(c).perform(command(c,path,"{}","key")).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B"))
+                    .andExpect(jsonPath("$.code").value(10403));
+            mvc(c).perform(post(path).header("Authorization",token(c,"cashier"))
+                            .header("Idempotency-Key","key").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            verify(owner,times(1)).retryRefund(any(),any(),any(),any(),any());
         });
     }
 
@@ -197,6 +257,25 @@ class TradingHttpAcceptanceTest {
         });
     }
 
+    /** 顾客目录里查不到的店（待补证照）：整店的服务费绑定能先看、先设；挂到某一桌仍算营业动作 */
+    @Test void storeFeeBindingCanBeSetUpBeforeTheLicence() {
+        runner.run(c -> {
+            when(c.getBean(StoreDirectoryPort.class).cards(anyCollection())).thenReturn(Map.of());
+            var fees=c.getBean(FoodFeeSourceService.class); String base="/biz/x/food/business-operations/foodFeeSource/";
+            when(fees.bindings("E","A","*")).thenReturn(List.of());
+            mvc(c).perform(command(c,base+"bindings","{\"check\":\"*\"}","unused"))
+                    .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data").isEmpty());
+            mvc(c).perform(command(c,base+"bind",binding(""),"bind-key")).andExpect(jsonPath("$.code").value(0));
+            verify(fees).bind(eq("E"),eq("A"),eq("staff"),any(),eq("bind-key"));
+            mvc(c).perform(command(c,base+"bind",binding("\"checkNo\":\"C1\","),"check-key")).andExpect(jsonPath("$.code").value(10404));
+            verifyNoMoreInteractions(ignoreStubs(fees));
+        });
+    }
+    private static String binding(String check) {
+        return "{\"request\":{\"expectedVersion\":0,"+check+"\"ruleNo\":\"R1\",\"revisionNo\":\"V1\",\"kind\":\""
+                +ai.neargo.shop.spi.trade.PricingFeeFacts.Kind.values()[0]+"\",\"unit\":\"ORDER\",\"reason\":\"设服务费\",\"enabled\":true}}";
+    }
+
     static String staffOrderBody() { return "{\"buyerNo\":\"BUYER\",\"cartNo\":\"CART1\",\"version\":7,\"quoteNo\":\"Q1\",\"confirmationDigest\":\""+HASH+"\",\"payMode\":\"POSTPAY\"}"; }
     static String moveBody(String field,String no) { return "{\"request\":{\"source\":{\"checkNo\":\"C1\",\"version\":7},\"target\":{\"checkNo\":\"C2\",\"version\":8},\""+field+"\":[\""+no+"\"],\"reason\":\"move responsibility\"}}"; }
     static DiningOrderBatchVO batch(String status,long version) { return new DiningOrderBatchVO("B1","A","C1","CART1",7,"Q1",status,"POSTPAY",LocalDate.of(2026,10,25),null,null,"UNKNOWN","CNY",101L,version); }
@@ -214,6 +293,8 @@ class TradingHttpAcceptanceTest {
         @Bean BusinessShareService shares() { return mock(BusinessShareService.class); }
         @Bean DiningOrderService orders() { return mock(DiningOrderService.class); }
         @Bean DiningPricingService pricing() { return mock(DiningPricingService.class); }
+        @Bean BusinessReturnService returns() { return mock(BusinessReturnService.class); }
+        @Bean BizBusinessReturnController returnController(BusinessReturnService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessReturnController(s,d,v); }
         @Bean BusinessReturnApprovalService approvals() { return mock(BusinessReturnApprovalService.class); }
         @Bean ProductionConsumptionService production() { return mock(ProductionConsumptionService.class); }
         @Bean CheckCollaborationService collaboration() { return mock(CheckCollaborationService.class); }
@@ -222,9 +303,10 @@ class TradingHttpAcceptanceTest {
         @Bean BizDiningPricingController pricingController(DiningPricingService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizDiningPricingController(s,d,v); }
         @Bean BizBusinessReturnApprovalController approvalController(BusinessReturnApprovalService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessReturnApprovalController(s,d,v); }
         @Bean BizProductionConsumptionController productionController(ProductionConsumptionService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizProductionConsumptionController(s,d,v); }
-        @Bean BizBusinessOperationsController operationsController(CheckCollaborationService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessOperationsController(mock(ServiceFormService.class),mock(FoodFeeSourceService.class),mock(QueueNotificationService.class),s,mock(ReservationPreorderService.class),mock(ServiceSlotService.class),mock(BusinessOperationsService.class),d,v); }
+        @Bean FoodFeeSourceService feeSource() { return mock(FoodFeeSourceService.class); }
+        @Bean BizBusinessOperationsController operationsController(CheckCollaborationService s,FoodFeeSourceService fees,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessOperationsController(mock(ServiceFormService.class),fees,mock(QueueNotificationService.class),s,mock(ReservationPreorderService.class),mock(ServiceSlotService.class),mock(BusinessOperationsService.class),d,v); }
         @Override @Bean SecurityFilterChain chain(HttpSecurity http,MemoryTokenStore tokens,ObjectProvider<LiveIdentityResolver> identities) throws Exception {
-            var context=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",false,Map.of(),Map.of("A",actor.equals("cashier") ? Set.of() : Set.of(BizPerms.VERIFY,BizPerms.ORDER_VIEW,BizPerms.AFTERSALE,BizPerms.STOCK))));
+            var context=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",false,Map.of(),Map.of("A",actor.equals("cashier") ? Set.of() : Set.of(BizPerms.VERIFY,BizPerms.ORDER_VIEW,BizPerms.AFTERSALE,BizPerms.STOCK,BizPerms.PRICING_CONFIG_READ,BizPerms.PRICING_CONFIG_PUBLISH))));
             // 与基类一致只管 /biz/**；/ops/** 由基类的 opsChain 负责
             return http.securityMatcher("/biz/**").csrf(x -> x.disable()).authorizeHttpRequests(a -> a.anyRequest().authenticated())
                     .exceptionHandling(e -> e.authenticationEntryPoint((q,r,x) -> r.sendError(401)))

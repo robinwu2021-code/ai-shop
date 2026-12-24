@@ -15,15 +15,16 @@ import { fmtTime, money } from "@/lib/utils";
 import type { Payout, SettleBatch } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { FilterSelect } from "@/components/ui/filter-select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { HelpNote } from "@/components/ui/help-note";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Toolbar } from "@/components/ui/toolbar";
 import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
 import { SectionHeader } from "@/components/ui/section-header";
+import { SingleFieldDialog } from "./single-field-dialog";
 import type { FinanceCopy } from "./copy";
 
 /**
@@ -47,15 +48,14 @@ function statusMap(c: FinanceCopy): StatusMap<SettleBatch["status"]> {
 export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; canExecute: boolean; canPayout: boolean }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState("");
-  const [remark, setRemark] = useState<Record<string, string>>({});
+  const { confirm, dialog } = useConfirm();
   /*
    * 放款（V391）。**「放行」与「放款」是两件事**：放行是处置挂起（批次回到待放款），
    * 放款才让钱出去 —— 按收款号生成放款记录，再导清单去网银。
    * 两个动作两个权限码：放行 finance:settle:execute，放款 finance:payout:execute。
    */
   const [payoutStatus, setPayoutStatus] = useState("");
-  const [ref, setRef] = useState<Record<string, string>>({});
-  const [failReason, setFailReason] = useState<Record<string, string>>({});
+  const [paying, setPaying] = useState<Payout | null>(null);
   const payouts = useQuery({
     queryKey: ["payouts", payoutStatus],
     queryFn: () => api.listPayouts(payoutStatus ? { status: payoutStatus } : undefined),
@@ -70,17 +70,16 @@ export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; c
   });
   const pay = useMutation({
     mutationFn: (v: { payoutNo: string; paymentRef: string }) => api.payPayout(v.payoutNo, v.paymentRef),
-    onSuccess: (_r, v) => {
+    onSuccess: () => {
       refreshBoth();
-      setRef((m) => ({ ...m, [v.payoutNo]: "" }));
+      setPaying(null);
       notify.success(c.poPaidToast);
     },
   });
   const failPo = useMutation({
     mutationFn: (v: { payoutNo: string; reason: string }) => api.failPayout(v.payoutNo, v.reason),
-    onSuccess: (_r, v) => {
+    onSuccess: () => {
       refreshBoth();
-      setFailReason((m) => ({ ...m, [v.payoutNo]: "" }));
       notify.success(c.poFailToast);
     },
   });
@@ -91,15 +90,32 @@ export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; c
   });
 
   const decide = useMutation({
-    mutationFn: ({ batchNo, pass }: { batchNo: string; pass: boolean }) =>
-      pass
-        ? api.approveSettleBatch(batchNo, remark[batchNo] ?? "")
-        : api.holdSettleBatch(batchNo, remark[batchNo] ?? ""),
-    onSuccess: (_r, v) => {
+    mutationFn: ({ batchNo, pass, remark }: { batchNo: string; pass: boolean; remark: string }) =>
+      pass ? api.approveSettleBatch(batchNo, remark) : api.holdSettleBatch(batchNo, remark),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["settle-batches"] });
-      setRemark((m) => ({ ...m, [v.batchNo]: "" }));
       notify.success(c.sbToastDecided);
     },
+  });
+
+  const batchLine = (b: SettleBatch) => `${b.documentNo ?? "—"} · ${b.entityNo} · ${money(b.netMinor)}`;
+  /*
+   * 放行与继续挂起都**要求先写原因**。
+   * 事后要能回答「当时凭什么放的」—— 而那句话只有此刻的人写得出来。
+   */
+  const askDecide = (b: SettleBatch, pass: boolean) => confirm({
+    title: pass ? c.sbRelease : c.sbHold, desc: batchLine(b), confirmText: pass ? c.sbRelease : c.sbHold,
+    requireReason: true, reasonHint: c.sbRemarkPh,
+    action: (remark) => decide.mutateAsync({ batchNo: b.batchNo, pass, remark }),
+  });
+  const askPayout = (b: SettleBatch) => confirm({
+    title: c.sbPayoutBtn, desc: batchLine(b), confirmText: c.sbPayoutBtn, action: () => release.mutateAsync(b.batchNo),
+  });
+  // 退回也要原因：退回之后批次回到待放款，下一个人要知道上次为什么没打成
+  const askFail = (p: Payout) => confirm({
+    title: c.poFailBtn, desc: `${p.payoutNo} · ${p.entityNo} · ${money(p.amountMinor)}`, danger: true, confirmText: c.poFailBtn,
+    requireReason: true, reasonHint: c.poFailReasonPh,
+    action: (reason) => failPo.mutateAsync({ payoutNo: p.payoutNo, reason }),
   });
 
   const STATUS = statusMap(c);
@@ -158,9 +174,17 @@ export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; c
     { header: c.poColStatus, cell: (p) => <StatusBadge map={PO_STATUS} value={p.status} /> },
     { header: c.poColRef, cell: (p) => p.paymentRef ?? "—" },
     { header: c.poColPaidAt, cell: (p) => (p.paidAt ? fmtTime(new Date(p.paidAt).toISOString()) : "—") },
+    {
+      header: c.colActions,
+      // 待导出 / 已导出可登记凭证；已登记的只能退回；已勾对与已退回的到头了
+      cell: (p) => canPayout && p.status !== "MATCHED" && p.status !== "FAILED" && (
+        <div className="flex items-center gap-2">
+          {p.status !== "PAID" && <Button size="sm" variant="ghost" onClick={() => setPaying(p)}>{c.poPaidBtn}</Button>}
+          <RowActions actions={[{ label: c.poFailBtn, danger: true, onSelect: () => void askFail(p) }]} />
+        </div>
+      ),
+    },
   ];
-  /** 还能动手的那几笔：待导出 / 已导出可登记凭证；已登记可退回 */
-  const actionable = (payouts.data ?? []).filter((p) => p.status !== "MATCHED" && p.status !== "FAILED");
 
   return (
     <div className="space-y-4">
@@ -211,33 +235,9 @@ export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; c
                 </p>
               )}
               {canExecute && (
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor={`remark-${b.batchNo}`}>{c.sbRemarkLabel}</Label>
-                  <Input
-                    id={`remark-${b.batchNo}`}
-                    value={remark[b.batchNo] ?? ""}
-                    onChange={(e) => setRemark((m) => ({ ...m, [b.batchNo]: e.target.value }))}
-                    placeholder={c.sbRemarkPh}
-                  />
-                  <div className="flex gap-2">
-                    {/*
-                      两个按钮都**要求先写原因**（disabled 到写了为止）。
-                      事后要能回答「当时凭什么放的」—— 而那句话只有此刻的人写得出来。
-                    */}
-                    <Button
-                      disabled={!(remark[b.batchNo] ?? "").trim() || decide.isPending}
-                      onClick={() => decide.mutate({ batchNo: b.batchNo, pass: true })}
-                    >
-                      {c.sbRelease}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={!(remark[b.batchNo] ?? "").trim() || decide.isPending}
-                      onClick={() => decide.mutate({ batchNo: b.batchNo, pass: false })}
-                    >
-                      {c.sbHold}
-                    </Button>
-                  </div>
+                <div className="mt-3 flex gap-2">
+                  <Button size="sm" onClick={() => void askDecide(b, true)}>{c.sbRelease}</Button>
+                  <Button size="sm" variant="outline" onClick={() => void askDecide(b, false)}>{c.sbHold}</Button>
                 </div>
               )}
             </div>
@@ -259,9 +259,7 @@ export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; c
               <span className="txt-strong">{b.documentNo ?? "—"} · {b.entityNo}</span>
               <span className="txt-body tabular-nums">{money(b.netMinor)} · {b.billCount} {c.sbUnitBill}</span>
               {canPayout && (
-                <Button disabled={release.isPending} onClick={() => release.mutate(b.batchNo)}>
-                  {c.sbPayoutBtn}
-                </Button>
+                <Button size="sm" onClick={() => void askPayout(b)}>{c.sbPayoutBtn}</Button>
               )}
             </div>
           ))}
@@ -286,58 +284,16 @@ export function SettleBatchTab({ c, canExecute, canPayout }: { c: FinanceCopy; c
           loading={payouts.isLoading} error={payouts.error}
           onRetry={() => payouts.refetch()} empty={c.poEmpty}
         />
-        {canPayout && actionable.length > 0 && (
-          <div className="space-y-3">
-            {actionable.map((p) => (
-              <div key={p.payoutNo} className="rounded-card bg-muted p-4 space-y-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="txt-strong">{p.payoutNo} · {p.entityNo}</span>
-                  <span className="txt-body tabular-nums">{money(p.amountMinor)} · {p.billCount} {c.sbUnitBill}</span>
-                </div>
-                {p.status !== "PAID" && (
-                  <div className="flex flex-wrap gap-2 items-end">
-                    <div className="space-y-1">
-                      <Label htmlFor={`ref-${p.payoutNo}`}>{c.poColRef}</Label>
-                      <Input
-                        id={`ref-${p.payoutNo}`}
-                        value={ref[p.payoutNo] ?? ""}
-                        onChange={(e) => setRef((m) => ({ ...m, [p.payoutNo]: e.target.value }))}
-                        placeholder={c.poRefPh}
-                      />
-                    </div>
-                    {/* 凭证号必填：没有号的「已付」事后对不上银行流水，也说不清是谁付的 */}
-                    <Button
-                      disabled={!(ref[p.payoutNo] ?? "").trim() || pay.isPending}
-                      onClick={() => pay.mutate({ payoutNo: p.payoutNo, paymentRef: (ref[p.payoutNo] ?? "").trim() })}
-                    >
-                      {c.poPaidBtn}
-                    </Button>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2 items-end">
-                  <div className="space-y-1">
-                    <Label htmlFor={`fail-${p.payoutNo}`}>{c.poFailBtn}</Label>
-                    <Input
-                      id={`fail-${p.payoutNo}`}
-                      value={failReason[p.payoutNo] ?? ""}
-                      onChange={(e) => setFailReason((m) => ({ ...m, [p.payoutNo]: e.target.value }))}
-                      placeholder={c.poFailReasonPh}
-                    />
-                  </div>
-                  {/* 退回也要原因：退回之后批次回到待放款，下一个人要知道上次为什么没打成 */}
-                  <Button
-                    variant="outline"
-                    disabled={!(failReason[p.payoutNo] ?? "").trim() || failPo.isPending}
-                    onClick={() => failPo.mutate({ payoutNo: p.payoutNo, reason: (failReason[p.payoutNo] ?? "").trim() })}
-                  >
-                    {c.poFailBtn}
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
+
+      {/* 凭证号必填：没有号的「已付」事后对不上银行流水，也说不清是谁付的 */}
+      {paying && (
+        <SingleFieldDialog title={c.poPaidBtn} desc={`${paying.payoutNo} · ${paying.entityNo} · ${money(paying.amountMinor)}`}
+          label={c.poColRef} placeholder={c.poRefPh} submitText={c.poPaidBtn} submitting={pay.isPending}
+          onClose={() => setPaying(null)}
+          onSubmit={(paymentRef) => pay.mutate({ payoutNo: paying.payoutNo, paymentRef })} />
+      )}
+      {dialog}
     </div>
   );
 }

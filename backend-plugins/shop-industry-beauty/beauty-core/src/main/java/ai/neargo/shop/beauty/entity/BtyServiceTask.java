@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -18,16 +19,12 @@ public class BtyServiceTask extends BaseEntity {
     public static final String PAUSED = "PAUSED";
     public static final String DONE = "DONE";
     public static final String VOIDED = "VOIDED";
-    /**
-     * 以下是执行围栏的意向状态与开工原件（提交行）的状态，不是任务状态（清单 M4）；零售域状态短值换值表的短值，
-     * 只在这里写字面量，别处引用本常量。
-     */
-    public static final String EXECUTION_PENDING = "TO_EXEC";
-    public static final String EXECUTION_PREPARED = "EXEC_READY";
-    public static final String EXECUTION_SUSPENDED = "SUSPENDED";
-    public static final String PREPARED_OBSERVED = "PREP_SEEN";
+    /** 还没了结：没开工、服务中、暂停。 */
+    public static final Set<String> UNFINISHED = Set.of(PENDING, IN_SERVICE, PAUSED);
+    /** 还没做完的任务状态，供注解 SQL 用：{@code status IN (${@...BtyServiceTask@UNFINISHED_SQL})}。 */
+    public static final String UNFINISHED_SQL = "'" + PENDING + "','" + IN_SERVICE + "','" + PAUSED + "'";
+    /** 不是任务状态：送审投影里「还在向零售建单」的状态短值。 */
     public static final String SOURCE_PENDING = "TO_SOURCE";
-    public static final String SUSPEND_REQUESTED = "TO_SUSPEND";
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 任务号。 */

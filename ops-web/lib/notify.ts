@@ -32,4 +32,7 @@ export const notify = {
   success: (message: string) => useToasts.getState().push("success", message),
   error: (message: string) => useToasts.getState().push("error", message),
   info: (message: string) => useToasts.getState().push("info", message),
+  /** 收回内容相同的错误提示：同一句已改在更贴近操作的地方（确认弹窗）显示 */
+  retractError: (message: string) =>
+    useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.type !== "error" || t.message !== message) })),
 };

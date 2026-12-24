@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.order.projection;
 
+import ai.neargo.shop.trade.entity.OrdOrder;
+
 /**
  * 门店订单的投影列与从合并支付单抄来的列（订单改造 D2，TDD-订单改造D2-门店订单加列与双写 §4）。
  *
@@ -11,11 +13,12 @@ public final class StoreOrderProjectionSql {
     private StoreOrderProjectionSql() {}
 
     /**
-     * 堂食点菜单（后付）接单时还没收钱，钱由结帐单收：没单独收过款就是未付，结帐单付清时由
-     * {@code StoreOrderProjectionMapper#markPaid} 改成 PAID，之后保持。
+     * 先吃后付的点菜单接单时还没收钱，钱由结帐单收：没单独收过款就是未付。这批收清了由 {@link DineBatchPayStates}
+     * 改成 PAID，一分没收（作废、全退光）改成 CANCELLED，之后刷新都保持。
      */
-    static final String DINE_BATCH = " WHEN s.order_kind = 'DINE_BATCH' AND s.pay_state <> 'PAID'"
-            + " AND (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IS NULL THEN 'UNPAID'";
+    static final String DINE_BATCH = " WHEN s.order_kind = 'DINE_BATCH'"
+            + " AND (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IS NULL"
+            + " THEN CASE WHEN s.pay_state IN ('PAID','CANCELLED') THEN s.pay_state ELSE 'UNPAID' END";
 
     /**
      * 编译期常量（注解里要用），所以整段写死。抄的 11 列：有合并支付单就取它的值，没有就保持；
@@ -47,8 +50,9 @@ public final class StoreOrderProjectionSql {
             + " WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,"
             + " pay_stage = CASE"
             + " WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE"
-            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'"
-            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'"
+            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('" + OrdOrder.WAIT_OFFLINE_PAY + "','TO_OFF_PAY') THEN 'OFFLINE'"
+            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('" + OrdOrder.POINTS_PENDING
+            + "','TO_POINTS') THEN '" + OrdOrder.POINTS_PENDING + "'"
             + " ELSE 'NONE' END ELSE 'NONE' END,"
             + " pay_state = CASE"
             + " WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'"

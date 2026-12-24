@@ -320,8 +320,6 @@ export interface ActivityChoice {
 }
 /** 订单关闭后券与积分去了哪（后端 `OrderVO.Returned`） */
 export interface OrderReturned {
-  /** 原核销的返券决定，包括来源、冲回券额和决定时刻。 */
-  couponReturn?: { sourceType: "ORDER_CANCEL" | "AFTER_SALE"; discountMinor: number; decidedAt: number } | null;
   /** 这一单用过、现在已回到券包的券名 */
   couponTitle?: string | null;
   /** 退回的抵扣积分（该单 REFUND 流水之和） */
@@ -367,7 +365,10 @@ export interface OrderAmount {
   freightMinor: number;
   /** 优惠合计（券 + 活动），正数表示减掉多少 */
   discountMinor: number;
-  /** 应付：`goodsMinor + freightMinor - discountMinor - pointsDeductMinor` */
+  /**
+   * 应付。下单前是 `goodsMinor + freightMinor - discountMinor - pointsDeductMinor`；
+   * 已建好的单直接是这张单的应收，含服务费与税外加，可能不等于左边几项相加
+   */
   payableMinor: number;
   /** 实付。未支付时为 0；称重差价补退后与 payableMinor 可能不等 */
   paidMinor: number;

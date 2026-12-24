@@ -234,9 +234,13 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `FOOD_KITCHEN` | 餐饮 | REFRESH | 出品单、制作任务、账单变化 | 工位 | 无 | kitchen-stream `KITCHEN` |
 | `FOOD_STATION` | 餐饮 | REFRESH | 工位开停、语音指令变化 | 工位 | 无 | kitchen-stream `STATION` |
 | `FOOD_QUEUE` | 餐饮 | REFRESH | 排号变化 | 门店 | 无 | kitchen-stream `QUEUE` |
-| `FOOD_TABLE` | 餐饮 | REFRESH | 预点单、批次、结帐、入桌、购物车变化 | `CHECK:` / `TABLE:` refs | 无 | table/check 两条流 |
+| `FOOD_TABLE` | 餐饮 | REFRESH | 预点单、批次、结帐、入桌、购物车变化；自取、外送批次的变化 | `CHECK:` / `TABLE:` refs；自取、外送没有单和桌，发 `STORE` 并只给三个店员端 | 无 | table/check 两条流 |
+| `FOOD_MENU` | 餐饮 | REFRESH | 沽清、限量设了或解除了，重新拉菜单 | 全店 | 无 | 新增（2026-12-23） |
 | `FOOD_NOTICE` | 餐饮 | TASK | 门店通知待播可领（P4） | 设备号 / 设备类型 / 工位 | 无（领取走 P4） | P4 轮询 |
 | `FOOD_VOICE` | 餐饮 | TASK | 工位语音指令可领 | 设备号 | 无 | 工位语音轮询 |
+| `FOOD_REMINDER` | 餐饮 | MESSAGE | 门店提醒，带文字与语音（替 `FOOD_NOTICE` + `notice/claim`） | 设备号 / 工位任一台 / 端代码任一台 | 见 §2.3.5 | 新增（2026-12-23） |
+| `FOOD_STATION_CALL` | 餐饮 | MESSAGE | 工位语音，带要念的话（替 `FOOD_VOICE` + `voice:claim`） | 设备号 | 同上 | 新增（2026-12-23） |
+| `FOOD_PICKUP_CALL` | 餐饮 | MESSAGE | 外带做好叫顾客来取 | 端代码每一台 / 设备号 | 同上 | 新增（2026-12-23） |
 | `PRINT_JOB` | 打印 | TASK | 有可领的打印 attempt | 代理名下打印机 | 无 | 代理 15 秒轮询（保留兜底） |
 | `STORE_MESSAGE` | 通用（任一域发） | MESSAGE | 给门店端的通知消息（文本 + 可选语音），如「外卖新单」「顾客呼叫服务员」 | 设备号 / 端代码（任一台或每一台）/ 用户 | `{title, text, voice, link, level}` ≤ 4 KB | 新能力 |
 | `PAY_COLLECTION` | 支付 | FEED | 收款播报（**保留代码，本期不迁**） | 门店 | 收款事实 | `/biz/payment/events` |
@@ -251,8 +255,12 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `FOOD_KITCHEN` / `FOOD_STATION` | | | ✅ 订的工位 | | | | | `biz:receive` + 设备订阅 |
 | `FOOD_QUEUE` | | | | ✅ | | | | `biz:receive` |
 | `FOOD_TABLE` | ✅ 全店 | ✅ 全店 | | | ✅ 全店 | ✅ 本会话的单 / 桌 | | 店员 `biz:order:view`；顾客会话有效 |
+| `FOOD_MENU` | ✅ 全店 | ✅ 全店 | | | ✅ 全店 | ✅ 全店 | | 同 `FOOD_TABLE` |
 | `FOOD_NOTICE` | ✅ | ✅ | ✅ 工位 | | | | | `biz:receive` + 设备在册 |
 | `FOOD_VOICE` | | | ✅ | | | | | `biz:receive` + 设备在册 |
+| `FOOD_REMINDER` | ✅ | ✅ | ✅ 工位 | ✅ | | | | `biz:receive` + 设备在册 |
+| `FOOD_STATION_CALL` | | | ✅ | | | | | `biz:receive` + 设备在册 |
+| `FOOD_PICKUP_CALL` | ✅ | ✅ | | ✅ | | | | `biz:receive` + 设备在册 |
 | `PRINT_JOB` | | | | | | | ✅ | 代理凭证 |
 | `STORE_MESSAGE` | ✅ | ✅ | ✅ | ✅ | ✅ | | | 登录本店 |
 | `MSG_UNREAD` | | | | | ✅ | | | 登录 |
@@ -270,7 +278,7 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `STORE` | 门店**所有设备** | 空 | 本店所有连着、且端代码在该业务那一行的连接（可再用 `clientCodes` 收窄成「本店所有收银机」） | 全店刷新、全店广播消息 |
 | `STORE_ANY` | 门店**任一台设备** | 空 | 同 `STORE` 的候选里**只一台**：MESSAGE 抢收件箱租约，抢到的那台收；TASK 不用它（TASK 本来就靠业务租约互斥） | 「外卖新单，任一台收银机播报一次」 |
 | `DEVICE` | **特定设备** | 设备号 1–20 个 | 建连时核实过 `deviceNo` 的连接 | 指定那台收银机 / 厨显 / 打印代理 |
-| `STATION` | 订了**特定工位**的设备 | 工位号 1–50 个 | 厨显连接里订阅工位与之相交的 | 后厨刷新、工位语音 |
+| `STATION` | 订了**特定工位**的设备 | 工位号 1–50 个 | 厨显连接里订阅工位与之相交的。MESSAGE 只给其中**一台**（抢收件箱租约），没订任何工位的厨显收不到；刷新类没报工位的仍按全店收 | 后厨刷新、工位提醒 |
 | `USER` | **特定员工 / 用户** | 用户号 1–20 个 | 该用户登录的所有连接（不论设备） | 站内信未读、给某店员的消息 |
 | `SESSION` | **特定顾客会话** | 会话号 1–20 个 | 顾客端连接 | 叫号到了、某人的车 |
 | `REF` | **特定业务对象** | `CHECK:<no>`、`TABLE:<no>` 等 1–50 个 | 店员端：全店（再由端自己挑）；顾客端：授权范围（本会话的单 / 桌）与之相交的 | 桌面同步 |
@@ -283,8 +291,12 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `FOOD_KITCHEN`、`FOOD_STATION` | REFRESH | `STATION`、`STORE` | `STORE` |
 | `FOOD_QUEUE` | REFRESH | `STORE` | `STORE` |
 | `FOOD_TABLE` | REFRESH | `REF`、`STORE` | — （必填，`REF`） |
+| `FOOD_MENU` | REFRESH | `STORE` | `STORE` |
 | `FOOD_NOTICE` | TASK | `DEVICE`、`STATION`、`STORE` | `STORE` |
 | `FOOD_VOICE` | TASK | `DEVICE` | — （必填） |
+| `FOOD_REMINDER` | MESSAGE | `DEVICE`、`STATION`、`STORE_ANY` | — （必填） |
+| `FOOD_STATION_CALL` | MESSAGE | `DEVICE` | — （必填） |
+| `FOOD_PICKUP_CALL` | MESSAGE | `DEVICE`、`STORE` | — （必填） |
 | `PRINT_JOB` | TASK | `DEVICE`（代理号） | — （必填） |
 | `STORE_MESSAGE` | MESSAGE | `STORE`、`STORE_ANY`、`DEVICE`、`USER` | — （必填） |
 | `MSG_UNREAD` | REFRESH | `USER` | — （必填） |
@@ -344,6 +356,7 @@ MESSAGE 类载荷结构（登记表里每个 MESSAGE 业务一份，接收时校
 | 业务代码 | 载荷 |
 |---|---|
 | `STORE_MESSAGE` | `{ "title": ≤40, "text": ≤200, "voiceText": ≤200 可选（有则端上播报）, "link": 应用内路径 可选, "refs": [] 可选 }` |
+| `FOOD_REMINDER`、`FOOD_STATION_CALL`、`FOOD_PICKUP_CALL` | `{ "text": ≤255, "voiceText": ≤255 可选（有则念）, "eventType", "action", "audience", "targetRef", "callName": ≤64, "callNo": ≤16, "refs": [] }`，除 `text` 外都可选 |
 
 **接收结果**：`ACCEPTED`；`DUPLICATE`（同 `noticeId` 已收过）；`REJECTED(reason)`，`reason` ∈
 `UNKNOWN_BIZ`、`SOURCE_MISMATCH`、`TARGET_NOT_ALLOWED`、`TARGET_VALUES`、`CLIENT_NOT_ALLOWED`、`PAYLOAD_SHAPE`、`PAYLOAD_TOO_LARGE`、`EXPIRED`、`VERSION`、`FIELDS`（必填缺、`noticeId` 格式、编号超长、`level` 不认识）。
@@ -399,7 +412,7 @@ MESSAGE（收件箱）：Ingest 落 rt_inbox（noticeId + 目标唯一）→ 推
 3. **重放不播**：FEED 重放（`resume=replay`）只刷新列表、不播报（照 Pocket 现行规则）。
 4. **执行完才 ack**：崩在中间就等租约过期再送——宁可多播一次，不漏。打印的「已提交未回执」沿用代理本地库 `LocalDispatchStore` 的恢复，不改。
 
-P4 门店通知本期保持 TASK（已上线代码、行业库已有表）；它与 `STORE_MESSAGE` 的形状几乎一样，以后可评估把 P4 待播迁到收件箱（§8 Q4）。
+P4 门店通知、工位语音 2026-12-23 起改投收件箱（`FOOD_REMINDER`、`FOOD_STATION_CALL`），旧的 TASK 与领取接口留到 Pocket 换完再删，新旧两边抢同一行租约。业务不碰 `realtime.core`，经 `realtime-api` 的 `RealtimeMailbox` 投递、领取、撤回。详见 [TDD-餐饮外带叫号与播报改用收件箱](TDD-餐饮外带叫号与播报改用收件箱.md)。
 
 ### 2.6 断线补齐
 
@@ -509,6 +522,7 @@ data: {"v":1,"retryAfterMs":3200}
 |---|---|---|---|
 | `POST /biz/realtime/stream` | `CASHIER_POS`、`WAITER_POS`、`KDS`、`CALL_SCREEN`、`MERCHANT_APP` | `{clientCode, deviceNo?, bizCodes?[]}`；门店由 `X-Store-No` 定；`@perm.canBiz(biz:receive)` | 第一步已实现 |
 | `POST /biz/realtime/ack` | 同上 | `{acks:[{inboxNo, result}]}`（≤ 50，`result` ∈ PLAYED/SHOWN/SKIPPED_STALE/FAILED）；回 `{acked}` | 第一步已实现 |
+| `POST /biz/realtime/inbox/claim`（回 JSON，不是流） | 同上 | `{clientCode, deviceNo?, bizCodes[]}`（1～20 个，必填）；回 `{messages:[…]}`，每条与 `message` 帧相同，一次最多 10 条、租约 30 秒。推送连不上时用 | 2026-12-23 已实现 |
 | `POST /mp/realtime/stream`、`/mp/realtime/ack` | `CUSTOMER_H5`、`CUSTOMER_MP` | `{clientCode, sessionNo, bizCodes?[]}` | 第二步（顾客会话核对由餐饮授权给） |
 | `POST /device/realtime/v1/stream` | `PRINT_AGENT` | `{sessionEpoch}` | 打印接入时 |
 
@@ -771,7 +785,7 @@ shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerP
 | Q1 | 「收银 POS」「服务员 POS」各由哪个端承载？仓内 b-app、c-app 都没有餐饮页面；Pocket（安卓）已有餐饮管理与收款流 | 两者都是 Pocket；b-app 只作 `MERCHANT_APP`，需要时再兼服务员 POS |
 | Q2 | 模块名与位置：`backend/notify-realtime/`（`realtime-api` + `realtime-core`），触达中台的兄弟模块 | 照建议；不并进 `shop-notify` jar |
 | Q3 | 只走 MQ（12-21 已定）。166 / 正式何时切 `shop.events.transport=rabbitmq` | 与 M10 E-1 一并定；切之前那些环境没有实时推送，靠兜底 |
-| Q4 | P4 门店通知是否迁到 MESSAGE 收件箱 | 本期不迁（保持 TASK） |
+| Q4 | P4 门店通知是否迁到 MESSAGE 收件箱 | 本期不迁（保持 TASK）；2026-12-23 已迁，见 §2.5 末 |
 | Q5 | 收件箱 `rt_inbox` 放哪个库 | 服务库 `n_service`（与 `notify_push_token` 等触达表同库；不碰交易库） |
 | Q6 | P3 两条桌面流（无调用方）：前端接新端点后直接删，还是保留适配器 | 直接删；厨显流保留适配器到厨显落地 |
 | Q7 | 设备身份：沿用「店员账号登录 + deviceNo」还是给设备发独立令牌 | 本期沿用；设备令牌另立题 |

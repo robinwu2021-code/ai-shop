@@ -11,13 +11,10 @@ import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
-import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
-import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
 import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
@@ -242,34 +239,6 @@ public interface BeautyReceptionInternalApi {
     }
 
     /** Uses the existing WorkOrderService owner; binding never grants business permission. */
-    @PostExchange("/internal/beauty/reception/openWorkOrder")
-    InternalReply<WorkOrderVO> openWorkOrder(@RequestBody InternalCall<OpenWorkOrder> request);
-
-    /** Private request fields stay on the transient wire and are redacted from diagnostics. */
-    record OpenWorkOrder(
-            @JsonProperty(required = true) OpenWorkOrderReq req,
-            @JsonProperty(required = true) String idempotencyKey) {
-        /** Reject malformed keys and references before any owner operation can run. */
-        public OpenWorkOrder {
-            if (req == null) {
-                throw invalid();
-            }
-            bounded(idempotencyKey, 128);
-        }
-
-        /** Unknown identity or payment assertions must never be silently discarded. */
-        @JsonAnySetter
-        public void unknown(String field, Object value) {
-            throw invalid();
-        }
-
-        @Override
-        public String toString() {
-            return "OpenWorkOrder[REDACTED]";
-        }
-    }
-
-    /** Uses the existing WorkOrderService owner; binding never grants business permission. */
     @PostExchange("/internal/beauty/reception/getWorkOrder")
     InternalReply<WorkOrderDetailVO> getWorkOrder(@RequestBody InternalCall<WorkOrderRef> request);
 
@@ -384,46 +353,6 @@ public interface BeautyReceptionInternalApi {
             return "SubmissionRef[REDACTED]";
         }
     }
-
-    /**
-     * Uses the existing ServiceSubmissionService owner; binding never grants business permission.
-     */
-    @PostExchange("/internal/beauty/reception/requestSubmissionRecovery")
-    InternalReply<RecoveryRequestVO> requestSubmissionRecovery(
-            @RequestBody InternalCall<RequestSubmissionRecovery> request);
-
-    /** Private request fields stay on the transient wire and are redacted from diagnostics. */
-    record RequestSubmissionRecovery(
-            @JsonProperty(required = true) String submissionNo,
-            @JsonProperty(required = true) RecoverSubmissionReq req,
-            @JsonProperty(required = true) String idempotencyKey) {
-        /** Reject malformed keys and references before any owner operation can run. */
-        public RequestSubmissionRecovery {
-            bounded(submissionNo, 64);
-            if (req == null) {
-                throw invalid();
-            }
-            bounded(idempotencyKey, 128);
-        }
-
-        /** Unknown identity or payment assertions must never be silently discarded. */
-        @JsonAnySetter
-        public void unknown(String field, Object value) {
-            throw invalid();
-        }
-
-        @Override
-        public String toString() {
-            return "RequestSubmissionRecovery[REDACTED]";
-        }
-    }
-
-    /**
-     * Uses the existing ServiceSubmissionService owner; binding never grants business permission.
-     */
-    @PostExchange("/internal/beauty/reception/recoverPending")
-    InternalReply<ServiceSubmissionVO> recoverPending(
-            @RequestBody InternalCall<SubmissionRef> request);
 
     /** Uses the existing WorkOrderBillService owner; binding never grants business permission. */
     @PostExchange("/internal/beauty/reception/getTrace")

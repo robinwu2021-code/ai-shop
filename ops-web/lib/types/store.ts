@@ -345,6 +345,30 @@ export interface StoreGovern {
   deliveryFreeThresholdMinor: number;
 }
 
+/** 餐饮门店收款方案：PREPAY 先付后吃，POSTPAY 先吃后付 */
+export type FoodPayPolicy = "PREPAY" | "POSTPAY";
+
+/** 一家店的餐饮点餐能力（`POST /ops/x/food/store-capability/get`）。平台逐店打开，存在餐饮的营业设定里。 */
+export interface FoodStoreCapability {
+  /** 所属商家主体 */
+  entityNo: string;
+  /** 门店号 */
+  storeNo: string;
+  /** 商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付 */
+  payPolicy: FoodPayPolicy;
+  /** 先付堂食是否打开；收款方案是 PREPAY 才用得上 */
+  prepayDineIn: boolean;
+  /** 先付桌受理后多少分钟内算用餐中，1–1440 */
+  prepayDiningMinutes: number;
+  /** 先吃后付送厨时不建零售订单；目前不开放，保存时原样带回 */
+  postpayDeferRetailOrder: boolean;
+  /** 营业设定的版本，保存时带回；商家或别人先改过就 10409 */
+  version: number;
+}
+
+/** 保存餐饮点餐能力的入参：不含只读的收款方案 */
+export type FoodStoreCapabilitySave = Omit<FoodStoreCapability, "payPolicy">;
+
 /**
  * 门店经营状况（`GET /ops/store/stats?storeNo=`）。
  *

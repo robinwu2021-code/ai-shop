@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "后端先上、客户端后上：这些是旧写法（PUT、DELETE、PATCH、POST 查询、?model=unified 分流）的合规新地址，旧写法仍可用。Pocket 与 ops-web 改调后移除此登记。",
+  "plan": "docs/technical/TDD-零售接口方法合规.md",
+  "contract": "docs/api/biz-retail-method-compliance.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/payment/store-method/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/payment/store-method-preference/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/payment/qr-code/disabled/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/pay-setting/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/brand/legal-entity/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/franchise/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/chain/store-groups/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/pricing-tax-settings/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/invoice-setup/profile/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/invoice-setup/store-settings/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/invoices/buyer-preferences/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/member-settings/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/inventory/safety-stock/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/devices/current/delete"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/notify/email/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/notify/setting/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/notify/sms-phones/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/notify/wecom/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/space/grant/delete"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/fulfillment/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/ship-setting/update"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store-orders/refund"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store-orders/split-plan"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/unified-activity/list"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/unified-activity/update"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/unified-activity/get"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/unified-activity/status/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/unified-activity/publish"
+    }
+  ]
+}

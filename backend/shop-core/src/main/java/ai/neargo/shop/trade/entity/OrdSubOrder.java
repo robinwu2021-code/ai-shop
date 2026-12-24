@@ -269,7 +269,15 @@ public class OrdSubOrder extends BaseEntity {
     /** 核销码：自提码/核销码/兑换码三态共用，支付成功后生成，**全局唯一**（C4）。 */
     private String verifyCode;
 
+    /** 顾客下单时的留言；柜台建单的备注也在这里 */
     private String remark;
+
+    /**
+     * 店内备注，顾客看不到（n_trade V18）。整行保存时不写：别的流程先读出订单、后保存，会把旧备注盖回去；
+     * 只由 {@code MerchantOrderService#updateRemark} 单独改这一列。
+     */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String storeRemark;
 
     /** 称重差价（分）：**正=补款 负=退款**。 生鲜按标称重量收钱，实际称重后才知道差多少 —— 不留这一列，差价既算不出来也无处记账。 */
     private Long weighAdjustMinor;
@@ -295,7 +303,7 @@ public class OrdSubOrder extends BaseEntity {
     /** 参团下单时的团号。 此前契约里有、库里没有，接上去是**静默丢数据**：参团单变普通单，不报错。 邻里自提的核销作用域也靠它裁剪（E16）。 */
     private String groupNo;
 
-    /** 集单下单时的期号（{@code pmt_period}）。非集单单为空 */
+    /** 集单下单时的期号（{@code cmt_period}）。非集单单为空 */
     private String periodNo;
 
     /** 提货日 YYYY-MM-DD。<b>空 = 沿用下单日</b> —— 非集单单的口径一个字节都不变。 集单是「今天下单、明天提」，不存这一列的话履约批次会整批算早一天。 */

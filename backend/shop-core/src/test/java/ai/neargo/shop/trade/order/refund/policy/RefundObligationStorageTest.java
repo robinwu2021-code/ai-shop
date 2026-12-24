@@ -1,9 +1,13 @@
 package ai.neargo.shop.trade.order.refund.policy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
@@ -51,7 +55,24 @@ class RefundObligationStorageTest {
                 .containsEntry("authority_proof", "POLICY:RF-AS1");
     }
 
+    /** 退券任务：按原支付单号退；没退成的留着，到时间再来一次；退成了就不再退 */
+    @Test
+    void eligibleCouponIsReturnedUntilItSucceedsAndThenNeverAgain() throws Exception {
+        var fixture = new Fixture();
+        fixture.insertCoupon("RF-AS1", "ORDER1", "CP1");
+        doThrow(new IllegalStateException("券服务不可用")).doNothing().when(fixture.coupons).release("ORDER1");
+
+        fixture.service.recover("RF-AS1");
+        assertThat(fixture.state("RF-AS1")).isEqualTo("UNKNOWN|COUPON_RELEASE_UNCONFIRMED|-");
+
+        fixture.service.recover("RF-AS1");
+        fixture.service.recover("RF-AS1");
+        assertThat(fixture.state("RF-AS1")).isEqualTo("SUCCEEDED|-|COUPON_RELEASE:ORDER1");
+        verify(fixture.coupons, times(2)).release("ORDER1");
+    }
+
     private static class Fixture {
+        final CouponPort coupons = mock(CouponPort.class);
         final JdbcTemplate jdbc;
         final RefundObligationMapper mapper;
         final RefundObligationServiceImpl service;
@@ -97,7 +118,8 @@ class RefundObligationStorageTest {
             mapper = new SqlSessionTemplate(factory.getObject()).getMapper(RefundObligationMapper.class);
             var manager = new DataSourceTransactionManager(dataSource);
             tx = new TransactionTemplate(manager);
-            service = new RefundObligationServiceImpl(mapper, executions, mock(CouponPort.class),
+            service = new RefundObligationServiceImpl(mapper, executions,
+                    new OrderBenefitPortImpl(null, coupons, null, null),
                     json, manager);
         }
 
@@ -122,6 +144,20 @@ class RefundObligationStorageTest {
                         (execution_no, kind, source_no, input_hash, payload_json, state)
                     VALUES (?, ?, 'SOURCE', ?, '{}', ?)
                     """, no, kind, HASH, state);
+        }
+
+        void insertCoupon(String no, String orderNo, String couponNo) {
+            String payload = json.writeValueAsString(new Scope(orderNo, couponNo, List.of("SUB1")));
+            jdbc.update("""
+                    INSERT INTO ord_refund_obligation
+                        (execution_no, kind, source_no, input_hash, payload_json, state)
+                    VALUES (?, 'COUPON', ?, ?, ?, 'PENDING')
+                    """, no, couponNo, RefundCouponScopeServiceImpl.hash(payload), payload);
+        }
+
+        String state(String no) {
+            return jdbc.queryForObject("SELECT CONCAT(state,'|',COALESCE(error_code,'-'),'|',"
+                    + "COALESCE(authority_proof,'-')) FROM ord_refund_obligation WHERE execution_no=?", String.class, no);
         }
 
         int claim(String no) {

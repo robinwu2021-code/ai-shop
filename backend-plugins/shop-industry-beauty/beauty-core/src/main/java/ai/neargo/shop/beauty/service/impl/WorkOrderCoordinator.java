@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -7,8 +8,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
@@ -35,6 +36,7 @@ import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.math.BigDecimal;
@@ -45,10 +47,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import tools.jackson.databind.ObjectMapper;
 
 /** All owner observations precede the one short atomic scope transaction. */
 public final class WorkOrderCoordinator {
@@ -82,7 +84,8 @@ public final class WorkOrderCoordinator {
             ReceptionReassignment reassignment, AppointmentCoordinator appointments,
             BeautyMappers.ReceptionOperationMapper receptionRows, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.WorkOrderMapper contexts, BeautyMappers.ServiceTaskMapper tasks,
-            BeautyMappers.ServiceSubmissionMapper submissions, Clock clock) {
+            BeautyMappers.ServiceSubmissionMapper submissions, BeautyNotices notices, Clock clock) {
+        this.notices = notices;
         this.db = db; this.access = access; this.receptionAccess = receptionAccess; this.identities = identities;
         this.ownership = ownership; this.operations = operations; this.preparation = preparation;
         this.reassignment = reassignment;
@@ -91,6 +94,7 @@ public final class WorkOrderCoordinator {
         this.contexts = contexts; this.tasks = tasks; this.submissions = submissions;
         this.clock = clock;
     }
+    private final BeautyNotices notices;
     /** 到店绑定预约线上付的门店订单（TDD-美业结账改走零售门店订单 规则 11、R12）；零售门店订单不可用时没有。 */
     private StoreSaleCheckout storeSales;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -101,7 +105,7 @@ public final class WorkOrderCoordinator {
         authorize(entity, store, actor);
         if (req == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         return bindPrepaid(entity, store, openAppointment(entity, store, actor, number, req, key, endpoint,
-                fingerprint(endpoint, entity, store, number, req), null));
+                fingerprint(endpoint, entity, store, number, req)));
     }
     /**
      * 开单事务已提交：预约挂着线上付的门店订单就把新任务绑到它（规则 11），事务外。绑定失败不影响开单：同键重放开单、
@@ -117,64 +121,8 @@ public final class WorkOrderCoordinator {
         }
         return opened;
     }
-    public WorkOrderVO open(String entity, String store, String actor, OpenWorkOrderReq req, String key) {
-        authorize(entity, store, actor);
-        if (req == null || !store.equals(req.storeNo())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        if (req.appointmentNo() == null) { return openUnassignedAuthorized(entity, store, actor, req, key); }
-        return bindPrepaid(entity, store, openAppointment(entity, store, actor, req.appointmentNo(),
-                new OpenAppointmentWorkOrderReq(req.expectedRevision(), req.assignments(), req.startAt()), key,
-                "BAPI-054", fingerprint("BAPI-054", entity, store, req.appointmentNo(), req), req));
-    }
-    private WorkOrderVO openUnassignedAuthorized(String entity, String store, String actor, OpenWorkOrderReq req,
-            String key) {
-        var originalMemberScope =
-                req.memberNo() == null ? null : receptionAccess.customer(entity, store, actor);
-        String hash = fingerprint("BAPI-054", entity, store, null, req);
-        var prior = operations.find(entity, store, actor, "BAPI-054", key, hash);
-        if (succeeded(prior)) { return result(prior); }
-        // Current identity owner failures remain outside the stale-scope recovery boundary.
-        var identity = prior == null ? identity(entity, store, req) : canonical(prior);
-        var op = prior;
-        try {
-            var prepared = preparation.unassigned(entity, store, identity, req.items());
-            if (originalMemberScope != null) {
-                authorize(entity, store, actor);
-                // Preparation performs later owner IO; do not persist a new namespace under the
-                // original hash.
-                if (!originalMemberScope.equals(receptionAccess.customer(entity, store, actor))) {
-                    throw BizException.of(ErrorCode.FORBIDDEN);
-                }
-            }
-            String scopeHash = scopeHash(prepared);
-            op =
-                    prior == null
-                            ? operations.begin(
-                                    entity,
-                                    store,
-                                    actor,
-                                    "BAPI-054",
-                                    key,
-                                    hash,
-                                    identity,
-                                    new OpenPayload(
-                                            1,
-                                            null,
-                                            0,
-                                            req.items(),
-                                            List.of(),
-                                            null,
-                                            scopeHash,
-                                            0L))
-                            : prior;
-            if (succeeded(op)) { return result(op); }
-            AppointmentPersistence.require(payload(op).scopeHash().equals(scopeHash));
-            return openPrepared(null, actor, op, prepared, 0);
-        } catch (BizException stale) {
-            return completedOrThrow(entity, store, actor, "BAPI-054", key, hash, op, stale);
-        }
-    }
     private WorkOrderVO openAppointment(String entity, String store, String actor, String number,
-            OpenAppointmentWorkOrderReq req, String key, String endpoint, String hash, OpenWorkOrderReq full) {
+            OpenAppointmentWorkOrderReq req, String key, String endpoint, String hash) {
         String canonicalHash = canonicalOpenHash(entity, store, number, req, key);
         var op =
                 openAlias(
@@ -186,17 +134,16 @@ public final class WorkOrderCoordinator {
                         key,
                         endpoint,
                         hash,
-                        full,
                         canonicalHash);
         if (succeeded(op)) { return result(op); }
-        if (op != null && "REJECTED".equals(op.getPhase())) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (op != null && BtyReceptionOperation.REJECTED.equals(op.getPhase())) { throw BizException.of(ErrorCode.CONFLICT); }
         if (op == null) {
             PreparedWorkOrderScope prepared;
             BtyAppointment observed;
             try {
                 observed = scoped(entity, store, number);
                 AppointmentPersistence.require(observed.getVersion().equals(req.expectedRevision())
-                        && "ARRIVED".equals(observed.getStatus()) && observed.getCheckedInAt() != null);
+                        && BtyAppointment.ARRIVED.equals(observed.getStatus()) && observed.getCheckedInAt() != null);
                 prepared = preparation.fromAppointment(observed);
             } catch (BizException stale) {
                 return completedOpenOrThrow(
@@ -208,7 +155,6 @@ public final class WorkOrderCoordinator {
                         key,
                         endpoint,
                         hash,
-                        full,
                         canonicalHash,
                         null,
                         stale);
@@ -217,8 +163,6 @@ public final class WorkOrderCoordinator {
                 var verified = identities.guest(entity, store, observed.getGuestRef());
                 prepared = preparedForIdentity(observed, prepared, verified);
             }
-            // Explicit identity owner validation must not be swallowed by concurrency recovery.
-            if (full != null) { verifyFull(entity, store, full, prepared); }
             operations.begin(
                     entity,
                     store,
@@ -231,7 +175,7 @@ public final class WorkOrderCoordinator {
                             2,
                             number,
                             req.expectedRevision(),
-                            full == null ? List.of() : full.items(),
+                            List.of(),
                             req.assignments(),
                             req.startAt(),
                             scopeHash(prepared),
@@ -247,7 +191,6 @@ public final class WorkOrderCoordinator {
                             key,
                             endpoint,
                             hash,
-                            full,
                             canonicalHash);
             AppointmentPersistence.require(op != null);
             if (succeeded(op)) { return result(op); }
@@ -263,7 +206,6 @@ public final class WorkOrderCoordinator {
                     key,
                     endpoint,
                     hash,
-                    full,
                     canonicalHash,
                     op,
                     stale);
@@ -278,8 +220,7 @@ public final class WorkOrderCoordinator {
             OpenAppointmentWorkOrderReq req,
             String key,
             String endpoint,
-            String fullHash,
-            OpenWorkOrderReq full,
+            String requestHash,
             String canonicalHash) {
         var aliases = operations.findOpenAliases(entity, store, actor, key);
         AppointmentPersistence.require(aliases.size() <= 1);
@@ -311,14 +252,9 @@ public final class WorkOrderCoordinator {
                             && canonicalHash.equals(evidence.canonicalRequestHash())
                             && canonicalHash.equals(op.getRequestHash()));
         }
+        // 已下线的 BAPI-054 留下的行，原请求摘要口径不同，只核对上面的规范摘要
         if (origin.equals(endpoint)) {
-            AppointmentPersistence.require(fullHash.equals(originalHash));
-        } else if ("BAPI-054".equals(endpoint)) {
-            AppointmentPersistence.require(
-                    full != null
-                            && full.items().isEmpty()
-                            && full.customerRef() == null
-                            && full.guestNo() == null);
+            AppointmentPersistence.require(requestHash.equals(originalHash));
         }
         return op;
     }
@@ -331,8 +267,7 @@ public final class WorkOrderCoordinator {
             OpenAppointmentWorkOrderReq req,
             String key,
             String endpoint,
-            String fullHash,
-            OpenWorkOrderReq full,
+            String requestHash,
             String canonicalHash,
             BtyReceptionOperation original,
             BizException stale) {
@@ -346,8 +281,7 @@ public final class WorkOrderCoordinator {
                             req,
                             key,
                             endpoint,
-                            fullHash,
-                            full,
+                            requestHash,
                             canonicalHash);
             if (succeeded(completed) && (original == null || sameOperation(original, completed))) {
                 return result(completed);
@@ -378,16 +312,6 @@ public final class WorkOrderCoordinator {
                 req.startAt() == null ? "null" : req.startAt().toInstant().toString());
     }
 
-    private WorkOrderVO completedOrThrow(String entity, String store, String actor, String endpoint, String key,
-            String hash, BtyReceptionOperation original, BizException stale) {
-        if (stale.errorCode() == ErrorCode.CONFLICT) {
-            var completed = operations.find(entity, store, actor, endpoint, key, hash);
-            if (succeeded(completed) && (original == null || sameOperation(original, completed))) {
-                return result(completed);
-            }
-        }
-        throw stale;
-    }
     private boolean sameOperation(BtyReceptionOperation expected, BtyReceptionOperation actual) {
         return actual != null && Objects.equals(expected.getTenantNo(), actual.getTenantNo())
                 && Objects.equals(expected.getEntityNo(), actual.getEntityNo())
@@ -483,14 +407,11 @@ public final class WorkOrderCoordinator {
         AppointmentPersistence.require("OPEN_WORK_ORDER".equals(op.getAction())
                 && List.of("BAPI-052", "BAPI-054").contains(op.getEndpoint()));
         if (succeeded(op)) { return result(op); }
-        AppointmentPersistence.require(!"REJECTED".equals(op.getPhase()));
+        AppointmentPersistence.require(!BtyReceptionOperation.REJECTED.equals(op.getPhase()));
         try {
-            if (op.getAppointmentNo() != null) {
-                return resumeAppointment(entity, store, actor, op.getAppointmentNo(), op);
-            }
-            var prepared = preparation.unassigned(entity, store, canonical(op), payload(op).items());
-            AppointmentPersistence.require(payload(op).scopeHash().equals(scopeHash(prepared)));
-            return openPrepared(null, actor, op, prepared, 0);
+            // 不经预约的开单已下线：没做完的旧操作没有排人，不再往下做
+            AppointmentPersistence.require(op.getAppointmentNo() != null);
+            return resumeAppointment(entity, store, actor, op.getAppointmentNo(), op);
         } catch (BizException stale) {
             var winner = db.read(() -> receptionRows.selectScoped(entity, store, number));
             if (stale.errorCode() == ErrorCode.CONFLICT && succeeded(winner) && sameOperation(op, winner)) {
@@ -513,12 +434,12 @@ public final class WorkOrderCoordinator {
         return openPrepared(observed, actor, op, prepared, original.openingRevision());
     }
     /**
-     * 开工单分三步（ADR-068：预约在门店交易库；工单、服务执行与接待操作在行业库）。
+     * 开工单分三步，三个事务先后提交（预约、工单、接待操作都在行业库）。
      * <ol>
-     *   <li>行业事务：在接待操作上预留工单号（只做一次），并预检这些预约明细上没有孤儿任务；</li>
-     *   <li>交易事务：锁预约、校验，把预留的号记到预约上；已经记过就跳过校验。走入单在这一步之后越过
+     *   <li>在接待操作上预留工单号（只做一次），并预检这些预约明细上没有孤儿任务；</li>
+     *   <li>锁预约、校验，把预留的号记到预约上；已经记过就跳过校验。走入单在这一步之后越过
      *       服务开始时间的，撤销预约上的标记，接待操作记成「需要重新排期」；</li>
-     *   <li>行业事务：按这个号建工单、任务、上下文、开单提交，并把接待操作记成成功——同一个事务。</li>
+     *   <li>按这个号建工单、任务、上下文、开单提交，并把接待操作记成成功——同一个事务。</li>
      * </ol>
      * 任何一步失败都可以重跑本方法：接待操作带着预留的号，预约上的标记与它一致就直接补第三步；
      * 工单表一预约一张的唯一约束兜住重复。
@@ -530,7 +451,7 @@ public final class WorkOrderCoordinator {
         var reserved = steps.update(op, locked -> {
             AppointmentPersistence.require(sameOperation(op, locked));
             if (succeeded(locked)) { return new Claim(result(locked), null); }
-            AppointmentPersistence.require(!"REJECTED".equals(locked.getPhase()));
+            AppointmentPersistence.require(!BtyReceptionOperation.REJECTED.equals(locked.getPhase()));
             if (locked.getWorkOrderNo() == null) {
                 var items = prepared.frozen().items().stream().map(item -> item.appointmentItemNo())
                         .filter(Objects::nonNull).distinct().toList();
@@ -555,23 +476,21 @@ public final class WorkOrderCoordinator {
     /** 第一步的结果：要么已经有最终结果，要么拿到了预留的工单号。 */
     private record Claim(WorkOrderVO done, String workOrderNo) { }
     private enum Mark { MARKED, RESCHEDULE }
-    /** 第二步：交易事务里只碰预约；接待操作在行业库，这里只读不写。 */
+    /** 第二步：只写预约；接待操作这里只读不写。 */
     private Mark markAppointment(BtyAppointment observed, String actor, BtyReceptionOperation op,
             PreparedWorkOrderScope prepared, long revision, String workOrderNo) {
         boolean walkIn = "RECEIVE_WALK_IN".equals(op.getAction());
         return db.tx(() -> {
             if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, prepared.scope().entityNo(), prepared.scope().storeNo());
-            if (observed != null) {
-                var root = db.lock(observed);
-                if (root != null && workOrderNo.equals(root.getWorkOrderNo())) {
-                    // 第二步已经提交过：走入单此时已越过开始时间就撤销标记，否则直接去补第三步
-                    if (walkIn && !stillFuture(op)) {
-                        AppointmentPersistence.require(db.roots.releaseWorkOrderClaim(observed.getEntityNo(),
-                                observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, actor, now()) == 1);
-                        return Mark.RESCHEDULE;
-                    }
-                    return Mark.MARKED;
+            var root = db.lock(observed);
+            if (root != null && workOrderNo.equals(root.getWorkOrderNo())) {
+                // 第二步已经提交过：走入单此时已越过开始时间就撤销标记，否则直接去补第三步
+                if (walkIn && !stillFuture(op)) {
+                    AppointmentPersistence.require(db.roots.releaseWorkOrderClaim(observed.getEntityNo(),
+                            observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, actor, now()) == 1);
+                    return Mark.RESCHEDULE;
                 }
+                return Mark.MARKED;
             }
             if (walkIn) {
                 var original = db.json.readValue(op.getFrozenPayload(), WalkInPayload.class);
@@ -580,14 +499,12 @@ public final class WorkOrderCoordinator {
                         && original.appointmentNo().equals(op.getAppointmentNo())
                         && original.appointmentOperationNo().equals(op.getAppointmentOperationNo()));
             }
-            if (observed != null) { verifyAppointmentLocked(observed, prepared, revision, walkIn); }
+            verifyAppointmentLocked(observed, prepared, revision, walkIn);
             preparation.verifyLocked(prepared);
             // This check follows all lock acquisition: owner reads or lock waits may cross the frozen start.
             if (walkIn && !stillFuture(op)) { return Mark.RESCHEDULE; }
-            if (observed != null) {
-                AppointmentPersistence.require(db.roots.markWorkOrderOpened(observed.getEntityNo(),
-                        observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, revision, actor, now()) == 1);
-            }
+            AppointmentPersistence.require(db.roots.markWorkOrderOpened(observed.getEntityNo(),
+                    observed.getStoreNo(), observed.getAppointmentNo(), workOrderNo, revision, actor, now()) == 1);
             return Mark.MARKED;
         });
     }
@@ -602,7 +519,7 @@ public final class WorkOrderCoordinator {
         return steps.update(op, locked -> {
             AppointmentPersistence.require(sameOperation(op, locked));
             if (succeeded(locked)) { return result(locked); }
-            locked.setFailureCode("ARRIVAL_REQUIRES_RESCHEDULE");
+            locked.setFailureCode(BeautyReasons.ARRIVAL_REQUIRES_RESCHEDULE);
             steps.save(locked); steps.clearRetry(locked);
             return pending(locked);
         });
@@ -616,7 +533,7 @@ public final class WorkOrderCoordinator {
         var root = db.lock(observed);
         var evidence = prepared.frozen().holdEvidence();
         AppointmentPersistence.require(root != null
-                && root.getVersion() == revision && "ARRIVED".equals(root.getStatus())
+                && root.getVersion() == revision && BtyAppointment.ARRIVED.equals(root.getStatus())
                 && root.getCheckedInAt() != null && (walkIn || now().isBefore(root.getEndAt()))
                 && Objects.equals(root.getHoldNo(), observed.getHoldNo())
                 && Objects.equals(root.getStartAt(), observed.getStartAt())
@@ -635,37 +552,47 @@ public final class WorkOrderCoordinator {
                 && evidence.arrangementHash().equals(IdempotencyScope.requestHash(row.getPreviewNo(),
                         row.getHoldNo(), row.getSnapshot())));
     }
+    /** 工单里待开工的一项（未落库）；{@code assignments} 是这一项排好的技师、资源与时段。 */
+    static BtyServiceTask pendingTask(ObjectMapper json, String entity, String workOrderNo, long scopeRevision,
+            AppointmentPlanItemVO item, String assignmentState, WorkOrderTaskSnapshotVO definition,
+            List<AppointmentAssignmentVO> assignments) {
+        var task = new BtyServiceTask();
+        task.setEntityNo(entity);
+        task.setTaskNo(BizKey.next("BTST"));
+        task.setWorkOrderNo(workOrderNo);
+        task.setScopeRevision(scopeRevision);
+        task.setSkuNo(item.skuNo());
+        task.setDefinitionVersionNo(item.definitionVersionNo());
+        task.setAppointmentItemNo(item.appointmentItemNo());
+        task.setQty(BigDecimal.valueOf(item.qty()));
+        task.setDoneQty(BigDecimal.ZERO);
+        task.setVoidedQty(BigDecimal.ZERO);
+        task.setUom("COUNT");
+        task.setStatus(BtyServiceTask.PENDING);
+        task.setBindingRevision(0L);
+        task.setExecutionSnapshot(json.writeValueAsString(new TaskExecutionSnapshot(1, assignmentState, definition,
+                assignments, item.serviceStartAt(), item.serviceEndAt(), null)));
+        return task;
+    }
+
     private WorkOrderVO persist(BtyReceptionOperation op, PreparedWorkOrderScope prepared) {
         var scope = prepared.scope();
         if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, scope.entityNo(), scope.storeNo());
         var root = new BtyWorkOrder(); root.setEntityNo(scope.entityNo()); root.setStoreNo(scope.storeNo());
         root.setWorkOrderNo(op.getWorkOrderNo()); root.setAppointmentNo(op.getAppointmentNo());
         root.setCustomerRef(prepared.identity().kind() + ":" + prepared.identity().reference());
-        root.setStatus("OPEN");
-        root.setScopeRevision(1L); root.setScopeFrozen(false); orders.insert(root);
+        root.setStatus(BtyWorkOrder.OPEN);
+        root.setScopeRevision(BtyWorkOrder.OPENING_SCOPE); root.setScopeFrozen(false); orders.insert(root);
         List<TaskReference> refs = new ArrayList<>();
+        List<BtyServiceTask> opened = new ArrayList<>();
         for (int i = 0; i < prepared.frozen().items().size(); i++) {
             var item = prepared.frozen().items().get(i);
             var assignments = prepared.assignments().stream().filter(a ->
                     Objects.equals(item.appointmentItemNo(), a.appointmentItemNo())).toList();
-            var task = new BtyServiceTask(); task.setEntityNo(scope.entityNo());
-            task.setTaskNo(BizKey.next("BTST"));
-            task.setWorkOrderNo(root.getWorkOrderNo()); task.setScopeRevision(1L); task.setSkuNo(item.skuNo());
-            task.setDefinitionVersionNo(item.definitionVersionNo()); task
-                    .setAppointmentItemNo(item.appointmentItemNo());
-            task.setQty(BigDecimal.valueOf(item.qty())); task.setDoneQty(BigDecimal.ZERO);
-            task.setVoidedQty(BigDecimal.ZERO); task.setUom("COUNT"); task.setStatus("PENDING");
-            task.setBindingRevision(0L);
-            task.setExecutionSnapshot(
-                    db.json.writeValueAsString(
-                            new TaskExecutionSnapshot(
-                                    1,
-                                    op.getAppointmentNo() == null ? "UNASSIGNED" : "ASSIGNED",
-                                    prepared.frozen().definitions().get(i),
-                                    assignments,
-                                    item.serviceStartAt(),
-                                    item.serviceEndAt())));
-            tasks.insert(task); refs.add(new TaskReference(task.getTaskNo(), task.getSkuNo(),
+            var task = pendingTask(db.json, scope.entityNo(), root.getWorkOrderNo(), 1L, item,
+                    "ASSIGNED", prepared.frozen().definitions().get(i),
+                    assignments);
+            tasks.insert(task); opened.add(task); refs.add(new TaskReference(task.getTaskNo(), task.getSkuNo(),
                     task.getDefinitionVersionNo(), task.getQty(), task.getUom()));
         }
         String hash = scopeHash(prepared);
@@ -674,8 +601,8 @@ public final class WorkOrderCoordinator {
         context.setWorkOrderNo(root.getWorkOrderNo()); context.setIdentityKind(prepared.identity().kind());
         context.setIdentityRef(prepared.identity().reference()); context.setSourceReceptionOperationNo(op
                 .getOperationNo());
-        context.setAppointmentArrangementRevision(prepared.frozen().holdEvidence() == null ? null
-                : prepared.frozen().holdEvidence().arrangementRevision());
+        context.setAppointmentArrangementRevision(prepared.frozen().holdEvidence()
+                .arrangementRevision());
         context.setFrozenScope(db.json.writeValueAsString(new WorkOrderScopeSnapshot(1, 1, hash,
                 prepared.frozen().policyVersionNo(), prepared.frozen().cancelRule(), prepared.frozen(),
                 prepared.assignments(), refs)));
@@ -685,21 +612,22 @@ public final class WorkOrderCoordinator {
         submission.setStoreNo(scope.storeNo()); submission.setWorkOrderNo(root.getWorkOrderNo());
         submission.setSubmissionNo(BizKey.next("BTSU"));
         submission.setAction("OPEN");
-        submission.setStatus("RECEIVED");
+        submission.setStatus(BtyServiceSubmission.STATUS_RECEIVED);
         submission.setRequestKeyHash(op.getDerivedKeyHash());
         String draft = db.json.writeValueAsString(new OpenSubmissionDraft(1, 1, hash, prepared.identity(), refs));
         submission.setFrozenCommand(draft); submission.setPayloadHash(IdempotencyScope.requestHash(draft));
         submissions.insert(submission);
-        var result = new WorkOrderVO(root.getWorkOrderNo(), root.getAppointmentNo(), 1, "OPEN",
-                submission.getSubmissionNo(), "UNBOUND", op.getOperationNo(), "SUCCEEDED",
+        var result = new WorkOrderVO(root.getWorkOrderNo(), root.getAppointmentNo(), 1, BtyWorkOrder.OPEN,
+                submission.getSubmissionNo(), "UNBOUND", op.getOperationNo(), BtyReceptionOperation.SUCCEEDED,
                 refs.stream().map(TaskReference::taskNo).toList(), prepared.frozen().items()
                         .getFirst().serviceStartAt());
-        op.setPhase("SUCCEEDED"); op.setWorkOrderNo(root.getWorkOrderNo());
+        op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setWorkOrderNo(root.getWorkOrderNo());
         op.setResult(db.json.writeValueAsString("RECEIVE_WALK_IN".equals(op.getAction())
-                ? new WalkInVO(op.getOperationNo(), "SUCCEEDED", op.getAppointmentNo(), result,
+                ? new WalkInVO(op.getOperationNo(), BtyReceptionOperation.SUCCEEDED, op.getAppointmentNo(), result,
                         db.json.readValue(op.getFrozenPayload(), WalkInPayload.class).selectedStartAt(), null)
                 : result));
         steps.save(op);
+        notices.tasksOpened(scope.storeNo(), op.getAppointmentNo(), opened);
         String requestId = MDC.get("requestId");
         AfterCommit.run("beauty.work_order.opened", () -> LOG.info(
                 "beauty.work_order.opened requestId={} operationNo={} appointmentNo={} workOrderNo={}",
@@ -712,27 +640,6 @@ public final class WorkOrderCoordinator {
         AppointmentPersistence.require(same || root.getGuestRef() != null && "USER".equals(canonical.kind())
                 && ownership.owns(root, canonical.reference()));
         return new PreparedWorkOrderScope(canonical, prepared.frozen(), prepared.assignments(), prepared.scope());
-    }
-    private void verifyFull(String entity, String store, OpenWorkOrderReq req, PreparedWorkOrderScope prepared) {
-        if (req.customerRef() != null || req.guestNo() != null) {
-            AppointmentPersistence.require(identity(entity, store, req).equals(prepared.identity()));
-        }
-        if (!req.items().isEmpty()) {
-            var requested = req.items().stream().flatMap(item -> IntStream.range(0, item.qty())
-                    .mapToObj(i -> item.skuNo())).toList();
-            AppointmentPersistence.require(requested.equals(prepared.frozen().items().stream()
-                    .map(item -> item.skuNo()).toList()));
-        }
-    }
-    private VerifiedIdentity identity(String entity, String store, OpenWorkOrderReq req) {
-        if (req.memberNo() != null) {
-            return new VerifiedIdentity(
-                    "USER", identities.customerMember(entity, store, req.memberNo()));
-        }
-        return req.customerRef() != null
-                ? new VerifiedIdentity(
-                        "USER", identities.customer(entity, store, req.customerRef()))
-                : identities.guest(entity, store, req.guestNo());
     }
     private void authorize(String entity, String store, String actor) {
         access.merchant(entity, store, actor, true); receptionAccess.customer(entity, store, actor);
@@ -755,7 +662,7 @@ public final class WorkOrderCoordinator {
                 user.realm().name(),
                 user.subjectKind().name(),
                 user.userNo(),
-                number == null ? "UNASSIGNED" : number,
+                number,
                 db.json.writeValueAsString(req));
     }
     private String scopeHash(PreparedWorkOrderScope prepared) {
@@ -833,7 +740,7 @@ public final class WorkOrderCoordinator {
         }
     }
 
-    private boolean succeeded(BtyReceptionOperation op) { return op != null && "SUCCEEDED".equals(op.getPhase()); }
+    private boolean succeeded(BtyReceptionOperation op) { return op != null && BtyReceptionOperation.SUCCEEDED.equals(op.getPhase()); }
     private WorkOrderVO result(BtyReceptionOperation op) {
         if ("RECEIVE_WALK_IN".equals(op.getAction())) {
             return db.json.readValue(op.getResult(), WalkInVO.class).workOrder();
@@ -856,8 +763,8 @@ public final class WorkOrderCoordinator {
     }
     private void reject(BtyReceptionOperation op) {
         steps.update(op, row -> {
-            row.setPhase("REJECTED");
-            row.setFailureCode("CONFLICT");
+            row.setPhase(BtyReceptionOperation.REJECTED);
+            row.setFailureCode(BeautyReasons.CONFLICT);
             steps.save(row);
             return null;
         });
@@ -920,7 +827,10 @@ public final class WorkOrderCoordinator {
             String canonicalRequestHash) {}
 
     public record TaskExecutionSnapshot(int schemaVersion, String assignmentState, WorkOrderTaskSnapshotVO taskSnapshot,
-            List<AppointmentAssignmentVO> assignments, OffsetDateTime plannedStartAt, OffsetDateTime plannedEndAt) { }
+            List<AppointmentAssignmentVO> assignments, OffsetDateTime plannedStartAt, OffsetDateTime plannedEndAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Handover handover) { }
+    /** 最近一次换技师：谁转给谁、原因、什么时候；没换过为空。 */
+    public record Handover(String fromPersonnelNo, String toPersonnelNo, String reason, OffsetDateTime at) { }
     public record TaskReference(String taskNo, String skuNo, String definitionVersionNo, BigDecimal qty, String uom) { }
     public record WorkOrderScopeSnapshot(int schemaVersion, long originalScopeRevision, String scopeHash,
             String policyVersionNo, PublishStorePolicyVersionReq.CancellationRule cancelRule,

@@ -59,7 +59,10 @@ class BeautyPolicyPublicationIT {
     }
 
     @AfterEach
-    void clear() { SecurityContextHolder.clearContext(); }
+    void clear() {
+        SecurityContextHolder.clearContext();
+        fixture.dropDatabases();
+    }
 
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner().withUserConfiguration(PrimaryPersistenceConfiguration.class, BeautyModuleHandles.class,
@@ -147,6 +150,34 @@ class BeautyPolicyPublicationIT {
                     + "WHERE revision_index=1", Integer.class)).isEqualTo(7);
             assertThat(sql.queryForObject("SELECT version FROM ind_store_policy", Long.class)).isEqualTo(2L);
         });
+    }
+
+    /** 能力跟着发布一起改；不带 = 不改，明确给空 = 关掉。 */
+    @Test
+    void capabilitiesChangeOnlyWhenSent() {
+        runner().run(context -> {
+            var service = context.getBean(ai.neargo.shop.beauty.service.StorePolicyService.class);
+            var on = java.util.Set.of("CHECKOUT_BENEFIT");
+            publishWith(service, "A", 0, on);
+            assertThat(service.getPolicy("E", "S", "ACTOR",
+                    new ai.neargo.shop.beauty.dto.StorePolicyQuery(null, null)).policy().capabilities()).isEqualTo(on);
+            publishWith(service, "B", 1, null);
+            assertThat(service.getPolicy("E", "S", "ACTOR",
+                    new ai.neargo.shop.beauty.dto.StorePolicyQuery(null, null)).policy().capabilities()).isEqualTo(on);
+            publishWith(service, "C", 2, java.util.Set.of());
+            assertThat(service.getPolicy("E", "S", "ACTOR",
+                    new ai.neargo.shop.beauty.dto.StorePolicyQuery(null, null)).policy().capabilities()).isEmpty();
+        });
+    }
+
+    private static void publishWith(ai.neargo.shop.beauty.service.StorePolicyService service, String key, long revision,
+            java.util.Set<String> capabilities) {
+        service.publishPolicyVersion("E", "S", "ACTOR",
+                new ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq(revision,
+                        java.time.OffsetDateTime.parse("2026-10-20T10:00:00Z"),
+                        new ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq.Policy(7,
+                                new ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq.CancellationRule(60, true),
+                                java.util.Set.of("PREPAID_SINGLE"), capabilities)), key);
     }
 
     /** 门店策略在行业共用表：同店的餐饮行不干扰美业的头与修订（TDD-美业域迁移新库 B-2、§4 风险一）。 */

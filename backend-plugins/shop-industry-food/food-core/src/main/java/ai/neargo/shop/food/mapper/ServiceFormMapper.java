@@ -12,9 +12,16 @@ import javax.sql.DataSource;
 
 public class ServiceFormMapper {
     private final JdbcTemplate db;
+    /** 预点单、座位、批次、菜品行、购物车在行业库。 */
+    private final JdbcTemplate orders;
 
     public ServiceFormMapper(DataSource source) {
+        this(source, source);
+    }
+
+    public ServiceFormMapper(DataSource source, DataSource orderSource) {
         db = new JdbcTemplate(source);
+        orders = new JdbcTemplate(orderSource);
     }
 
     private List<FoodBusinessOperationRow> rows(List<Map<String, Object>> values) {
@@ -56,7 +63,7 @@ public class ServiceFormMapper {
     /** 只读预点单，不锁它那一行（开发方案 §3.1）；改它的版本用带旧版本条件的更新（{@link #advanceCheck}）。 */
     public List<FoodBusinessOperationRow> check(String e, String store, String no) {
         return rows(
-                db.queryForList(
+                orders.queryForList(
                         "SELECT * FROM fnb_check WHERE entity_no=? AND store_no=? AND check_no=?"
                                 + " AND deleted=0",
                         e,
@@ -190,7 +197,7 @@ public class ServiceFormMapper {
     }
 
     public Long seatCount(String e, String check, String seat) {
-        return db.queryForObject(
+        return orders.queryForObject(
                 "SELECT COUNT(*) FROM fnb_seat WHERE entity_no=? AND check_no=? AND seat_no=? AND"
                         + " deleted=0",
                 Long.class,
@@ -310,7 +317,7 @@ public class ServiceFormMapper {
 
     public List<FoodBusinessOperationRow> batch(String e, String store, String batch) {
         return rows(
-                db.queryForList(
+                orders.queryForList(
                         "SELECT b.* FROM fnb_order_batch b WHERE b.entity_no=? AND b.store_no=? AND"
                             + " b.batch_no=? AND b.deleted=0 AND b.status='ACCEPTED' FOR UPDATE",
                         e,
@@ -320,14 +327,14 @@ public class ServiceFormMapper {
 
     public List<FoodBusinessOperationRow> batchLineOwners(String e, String store, String batch) {
         return rows(
-                db.queryForList(
-                        "SELECT l.food_line_no,COALESCE(lm.check_no,bm.check_no,b.check_no) AS"
+                orders.queryForList(
+                        "SELECT DISTINCT l.food_line_no," + DishOwnership.OWNER + " AS"
                             + " current_check_no FROM fnb_order_line l JOIN fnb_order_batch b ON"
                             + " b.entity_no=l.entity_no AND b.batch_no=l.batch_no LEFT JOIN"
                             + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
                             + " lm.active_line_no=l.food_line_no LEFT JOIN"
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
                             + " WHERE b.entity_no=? AND b.store_no=? AND b.batch_no=? AND"
                             + " l.deleted=0",
                         e,
@@ -374,7 +381,7 @@ public class ServiceFormMapper {
     }
 
     public int advanceCheck(String e, String store, String check, long version) {
-        return db.update(
+        return orders.update(
                 "UPDATE fnb_check SET version=version+1 WHERE entity_no=? AND store_no=? AND"
                         + " check_no=? AND version=? AND deleted=0",
                 e,
@@ -386,7 +393,7 @@ public class ServiceFormMapper {
     // 以下三条原在 ServiceEntitlementMapper：点菜行、购物车、到店单都在门店交易库。
     public List<FoodBusinessOperationRow> line(String e, String s, String batch, String line) {
         return rows(
-                db.queryForList(
+                orders.queryForList(
                         "SELECT l.*,b.status AS batch_status,b.store_no FROM fnb_order_line l JOIN"
                             + " fnb_order_batch b ON b.entity_no=l.entity_no AND b.batch_no=l.batch_no"
                             + " AND b.deleted=0 WHERE l.entity_no=? AND b.store_no=? AND b.batch_no=?"
@@ -399,7 +406,7 @@ public class ServiceFormMapper {
 
     public List<FoodBusinessOperationRow> cart(String e, String s, String cart, boolean lock) {
         return rows(
-                db.queryForList(
+                orders.queryForList(
                         "SELECT * FROM fnb_check_cart WHERE entity_no=? AND store_no=? AND cart_no=?"
                                 + " AND deleted=0"
                                 + (lock ? " FOR UPDATE" : ""),

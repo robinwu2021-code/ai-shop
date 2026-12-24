@@ -54,53 +54,6 @@ public class InternalBeautySubmissionController {
                 });
     }
 
-    /**
-     * The fixed route chooses REQUEST_SUBMISSION_RECOVERY; the caller cannot dispatch another
-     * action.
-     */
-    @PostMapping("/internal/beauty/reception/requestSubmissionRecovery")
-    public ResponseEntity<?> requestSubmissionRecovery(
-            @RequestBody InternalCall<BeautyReceptionInternalApi.RequestSubmissionRecovery> request,
-            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String token) {
-        return calls.invoke(
-                token,
-                request,
-                "BAPI-073",
-                "REQUEST_SUBMISSION_RECOVERY",
-                BoundDelegatedCalls.Mode.MERCHANT,
-                request.request().submissionNo(),
-                () -> {
-                    return serviceSubmissionService.requestSubmissionRecovery(
-                            request.binding().entityNo(),
-                            request.binding().storeNo(),
-                            request.binding().identity().actorNo(),
-                            request.request().submissionNo(),
-                            request.request().req(),
-                            request.request().idempotencyKey());
-                });
-    }
-
-    /** The fixed route chooses RECOVER_PENDING; the caller cannot dispatch another action. */
-    @PostMapping("/internal/beauty/reception/recoverPending")
-    public ResponseEntity<?> recoverPending(
-            @RequestBody InternalCall<BeautyReceptionInternalApi.SubmissionRef> request,
-            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String token) {
-        return calls.invoke(
-                token,
-                request,
-                "BAPI-073",
-                "RECOVER_PENDING",
-                BoundDelegatedCalls.Mode.MERCHANT,
-                request.request().submissionNo(),
-                () -> {
-                    return serviceSubmissionService.recoverPending(
-                            request.binding().entityNo(),
-                            request.binding().storeNo(),
-                            request.binding().identity().actorNo(),
-                            request.request().submissionNo());
-                });
-    }
-
     /** Pure JSON decoding can precede authentication; malformed data never reaches an owner. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Void> malformed() {

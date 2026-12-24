@@ -134,6 +134,8 @@ ADD_COLUMNS = {
         "`ready_at` datetime(3) DEFAULT NULL COMMENT '已备好时间（线上订单）；算 progress 的 READY_* 用'",
         # 订单改造 K3（2026-12-15）：单店不再建合并支付单，零售建单去重的操作号搬到门店订单
         "`operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '建单操作号：零售为建单幂等键的摘要，同一操作只建一张单（订单改造 K3，从 ord_pay_group 搬来）'",
+        # 店内备注（TDD-线上单当面收款与备注取消 §2.3，n_trade V18）；接在 remark 之后
+        "`store_remark` varchar(255) DEFAULT NULL COMMENT '店内备注，商家填写，顾客看不到'",
     ],
     # 连锁第三期 D5、D6：门店商品记来自哪件总部商品、哪次下发；总部商品上记门店能否改价（连锁-交接 §3.2）
     'prd_goods': [
@@ -145,6 +147,8 @@ ADD_COLUMNS = {
     # 连锁第四期 D8：优惠由哪个主体承担（连锁-交接 §3.3）
     'ord_price_quote_allocation': [
         "`bearer_entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '承担这笔优惠的主体；跨主体时清分直接取'",
+        # TDD-试算与报价统一 §6.11
+        "`benefit_name` varchar(128) DEFAULT NULL COMMENT '下单时的优惠名称快照：活动名、券名、等级名，活动改名不跟着变；人工优惠为空，原因在 reason'",
     ],
     # 服务的要求挂服务定义版本，非服务留空；revision_no 仍只表示商品修订号（用户 2026-11-28 定，TDD-美业域迁移新库 §2.8）
     'prd_fulfillment_requirement': [
@@ -195,11 +199,17 @@ ADD_COLUMNS = {
     'rsv_booking': [
         "`current_key` varchar(64) COLLATE utf8mb4_bin GENERATED ALWAYS AS ((case when (`is_current` = 1) then `source_no` end)) STORED COMMENT '当前占用的仲裁键：当前行等于来源编号，否则为空（取代 mch_booking_owner）'",
     ],
+    # 限量与临时停售（TDD-限量与临时停售 §2.1，V16）：同一范围至多一条在生效
+    'prd_sales_quota': [
+        "`active_key` varchar(160) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` = 'ACTIVE' AND `deleted` = 0 THEN CONCAT_WS('|', `mode`, `store_no`, `sku_no`, COALESCE(CONCAT(`business_date`, ''), ''), COALESCE(`order_source`, ''), COALESCE(`fulfillment`, '')) END) STORED COMMENT '生效中 = 方式|门店|SKU|营业日|来源|履约，解除后为空；配合唯一键保证同一范围的规则至多一条在生效'",
+    ],
     'prd_stock_lock': [
         "`source_manifest_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源清单摘要'",
         "`lifecycle_version` int NOT NULL DEFAULT 0 COMMENT '生命周期版本'",
         "`confirmation_operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '确认操作号'",
         "`claim_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '餐饮限量领用编号（并入）'",
+        # 用户 2026-12-23 批准（deploy/ume/food-tables/06）
+        "`claim_qty` decimal(18,6) DEFAULT NULL COMMENT '限量占用的小数数量（称重菜）；空表示数量就是 qty'",
     ],
     'prd_spec_usage': [
         "`value_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '规格值编号；为空表示整个维度（并入原规格值使用范围）'",
@@ -271,13 +281,15 @@ ADD_UNIQUE = {
     'ord_sub_order': [('sub_order_no',), ('pickup_no', 'verify_code')],
     'ord_order': [('order_no',)],
     'prd_stock_lock': [('restriction_no', 'batch_no'), ('claim_no',)],
+    'prd_sales_quota': [('active_key',)],
     'prd_spec_usage': [('scope_type', 'scope_ref', 'dim_no', 'value_no')],
     'ind_assignment': [('assignment_no',)],
     'chn_order': [('channel_store_key', 'external_order_key')],
     'chn_connection': [('connection_no',)],
     'ord_appointment': [('tenant_no', 'entity_no', 'work_order_no')],
     'ord_split_share': [('share_no',)],
-    'prd_sku_barcode': [('entity_no', 'barcode')],
+    # 商品归属门店（ADR-031）：同一主体两家店的同码商品是两个 SKU，所以唯一到 SKU；一店一码由应用查重
+    'prd_sku_barcode': [('sku_no', 'barcode')],
     'ord_cart_item': [('cart_item_no',)],
     'ord_item': [('sub_order_no', 'line_no')],
     'prd_catalog_item_sku': [('catalog_item_no', 'sku_no')],
@@ -308,6 +320,9 @@ NAMED_INDEX = {
     'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
 }
 ADD_INDEX = {
+    'prd_sales_quota': [('store_no', 'sku_no', 'status')],
+    'prd_stock_lock': [('batch_no',)],
+    'prd_sku_barcode': [('entity_no', 'barcode')],
     'prd_fulfillment_requirement': [('goods_no', 'definition_version')],
     'ind_assignment': [('target_type', 'target_no'), ('entity_no', 'store_no', 'planned_start_at')],
     'ord_visit_attendee': [('check_no',)],

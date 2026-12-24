@@ -5,12 +5,11 @@ import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
+import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -23,15 +22,15 @@ public class MybatisShipmentReadStore implements ShipmentReadStore {
     private final StatusCasMapper locks;
     private final PaymentMapper payments;
     private final OrderItemMapper items;
-    private final ShipmentMapper shipments;
+    private final StoreOrderMapper orders;
     private final AfterSaleMapper afterSales;
 
     public MybatisShipmentReadStore(StatusCasMapper locks, PaymentMapper payments, OrderItemMapper items,
-                                    ShipmentMapper shipments, AfterSaleMapper afterSales) {
+                                    StoreOrderMapper orders, AfterSaleMapper afterSales) {
         this.locks = locks;
         this.payments = payments;
         this.items = items;
-        this.shipments = shipments;
+        this.orders = orders;
         this.afterSales = afterSales;
     }
 
@@ -54,7 +53,8 @@ public class MybatisShipmentReadStore implements ShipmentReadStore {
         }
         Long count = DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())
-                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)));
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)));
         return count != null && count > 0;
     }
 
@@ -65,15 +65,10 @@ public class MybatisShipmentReadStore implements ShipmentReadStore {
     }
 
     @Override
-    public List<OrdShipment> activeOf(String subOrderNo) {
-        return DataScopeContext.executeWithoutScope(() -> shipments.selectList(Wrappers.<OrdShipment>lambdaQuery()
-                .eq(OrdShipment::getSubOrderNo, subOrderNo).ne(OrdShipment::getStatus, OrdShipment.VOIDED)));
-    }
-
-    @Override
-    public OrdShipment findActiveWaybill(String carrier, String waybillNo) {
-        return DataScopeContext.executeWithoutScope(() -> shipments.selectOne(Wrappers.<OrdShipment>lambdaQuery()
-                .eq(OrdShipment::getCarrier, carrier).eq(OrdShipment::getWaybillNo, waybillNo)
-                .ne(OrdShipment::getStatus, OrdShipment.VOIDED).last("LIMIT 1")));
+    public boolean waybillTaken(String carrier, String waybillNo, String subOrderNo) {
+        return DataScopeContext.executeWithoutScope(() -> orders.exists(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getExpressNo, waybillNo).eq(OrdSubOrder::getExpressCompany, carrier)
+                .eq(OrdSubOrder::getFulfillment, OrdSubOrder.EXPRESS)
+                .ne(OrdSubOrder::getStoreOrderNo, subOrderNo)));
     }
 }

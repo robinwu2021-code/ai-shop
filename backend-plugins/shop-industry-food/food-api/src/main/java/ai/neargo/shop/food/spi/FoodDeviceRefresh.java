@@ -24,10 +24,13 @@ public interface FoodDeviceRefresh {
      * 由顾客与 POS 的推送连接按 {@link Signal#refs()} 认领。
      */
     String TABLE = "TABLE";
+    /** 菜单：沽清、限量设了或解除了，整店各端重新拉菜单；厨显不收。 */
+    String MENU = "MENU";
 
     /**
      * @param stationNos 变化涉及的工位；空表示整店
-     * @param refs 桌面信号涉及的预点单与桌（{@code CHECK:<checkNo>}、{@code TABLE:<tableNo>}）；别的种类为空。
+     * @param refs 桌面信号涉及的预点单、桌与入桌会话（{@code CHECK:<checkNo>}、{@code TABLE:<tableNo>}、
+     *     {@code SESSION:<sessionNo>}）；为空是自取、外送的变化，只有店员端收。别的种类为空。
      *     后加的一栏：旧实例发来的信号没有它，读进来就是空
      */
     record Signal(String entityNo, String storeNo, String kind, List<String> stationNos, List<String> refs) {

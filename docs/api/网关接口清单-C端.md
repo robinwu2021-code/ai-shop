@@ -3,33 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **220** 个入口：支付 22、零售 150、餐饮 33、服务业 13、平台与通用 2。
+共 **213** 个入口：支付 10、零售 147、餐饮 39、服务业 15、平台与通用 2。
 
-## 支付（22）
+## 支付（10）
 
-网关判权：网关放行，登录由业务层判 22。构建：默认构建 22。生产：已入网关 22。
-
-### checkout（6）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/checkout/{operationNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/confirmations` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/orders` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| POST | `/mp/checkout/{operationNo}/payments/lookup` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-| GET | `/mp/checkout/{operationNo}/payments/{paymentOperationNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCheckoutController |
-
-### entitlements（6）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/entitlements` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| GET | `/mp/entitlements/{instanceNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| POST | `/mp/entitlements/{instanceNo}/activation-quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| GET | `/mp/entitlements/{instanceNo}/allowances` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| POST | `/mp/entitlements/{instanceNo}/redeem-codes` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| GET | `/mp/entitlements/{instanceNo}/usage` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
+网关判权：网关放行，登录由业务层判 10。构建：默认构建 10。生产：未部署 7、已入网关 3。
 
 ### invoice（3）
 
@@ -43,17 +21,17 @@
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/stored-value/consumptions` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/issuer-records` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/issuers` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/notification-capability` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueNotificationController |
-| GET | `/mp/stored-value/records/locate` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/store/{storeNo}/records` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/stores` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
+| POST | `/mp/stored-value/payment/confirm` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/payment/get` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/payment/list` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| POST | `/mp/stored-value/payment/reject` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/record/get` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/record/list` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/store/list` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
 
-## 零售（150）
+## 零售（147）
 
-网关判权：网关放行，登录由业务层判 150。构建：默认构建 150。生产：已入网关 143、未部署 7。
+网关判权：网关放行，登录由业务层判 147。构建：默认构建 147。生产：已入网关 138、未部署 9。
 
 ### after-sale（6）
 
@@ -111,32 +89,12 @@
 | GET | `/mp/coupon/mine` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCouponCenterController |
 | POST | `/mp/coupon/{couponNo}/receive` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCouponCenterController |
 
-### entitlement-claims（2）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| POST | `/mp/entitlement-claims` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| GET | `/mp/entitlement-claims/{intentNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-
-### entitlement-quotes（1）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| POST | `/mp/entitlement-quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementQuoteController |
-
 ### entitlement-service-orders（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/entitlement-service-orders` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementServiceOrderController |
 | GET | `/mp/entitlement-service-orders/{serviceOrderNo}` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementServiceOrderController |
-
-### entitlement-usage（2）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/entitlement-usage` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
-| GET | `/mp/entitlement-usage/{usageNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpEntitlementController |
 
 ### favorite（4）
 
@@ -183,14 +141,14 @@
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/group-request` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| POST | `/mp/group-request` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| GET | `/mp/group-request/{requestNo}` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| POST | `/mp/group-request/{requestNo}/choose` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| POST | `/mp/group-request/{requestNo}/confirm` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| POST | `/mp/group-request/{requestNo}/interest` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| GET | `/mp/group-request/{requestNo}/price-history` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
-| GET | `/mp/group-request/{requestNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupController |
+| GET | `/mp/group-request` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| POST | `/mp/group-request` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| GET | `/mp/group-request/{requestNo}` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| POST | `/mp/group-request/{requestNo}/choose` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| POST | `/mp/group-request/{requestNo}/confirm` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| POST | `/mp/group-request/{requestNo}/interest` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| GET | `/mp/group-request/{requestNo}/price-history` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
+| GET | `/mp/group-request/{requestNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpGroupRequestController |
 
 ### help（1）
 
@@ -250,6 +208,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/my-coupons` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpMyCouponController |
+
+### my-membership（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/mp/my-membership/birthday/update` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpMyMemberController |
 
 ### my-memberships（2）
 
@@ -387,7 +351,7 @@
 | GET | `/mp/track/mine` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTrackController |
 | GET | `/mp/track/mini-link` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTrackController |
 
-### user（21）
+### user（22）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -401,6 +365,7 @@
 | POST | `/mp/user/community` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/deregister` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/login` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
+| POST | `/mp/user/login-otp/send` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpUserController |
 | POST | `/mp/user/login/phone` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/logout` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/otp/send` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
@@ -420,16 +385,17 @@
 | GET | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 | POST | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 
-## 餐饮（33）
+## 餐饮（39）
 
-网关判权：网关放行，登录由业务层判 33。构建：插件 shop-industry-food 33。生产：未部署 33。
+网关判权：网关放行，登录由业务层判 39。构建：插件 shop-industry-food 39。生产：未部署 39。
 
-### x/food/batch（3）
+### x/food/batch（4）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/mp/x/food/batch/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 | POST | `/mp/x/food/batch/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
+| POST | `/mp/x/food/batch/mine/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 | POST | `/mp/x/food/batch/place` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 
 ### x/food/batches（1）
@@ -473,12 +439,26 @@
 | GET | `/mp/x/food/quotes/{quoteNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
 | POST | `/mp/x/food/quotes/{quoteNo}:confirm` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
 
+### x/food/return（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/mp/x/food/return/apply` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpBusinessReturnController |
+| POST | `/mp/x/food/return/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpBusinessReturnController |
+| POST | `/mp/x/food/return/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpBusinessReturnController |
+
 ### x/food/returns（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/x/food/returns/{returnNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
 | POST | `/mp/x/food/returns/{returnNo}:cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
+
+### x/food/service-call（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/mp/x/food/service-call/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpServiceCallController |
 
 ### x/food/session（3）
 
@@ -510,64 +490,72 @@
 | POST | `/mp/x/food/stores/{storeNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
 | POST | `/mp/x/food/stores/{storeNo}/returns` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
 
-### x/food/table（2）
+### x/food/table（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
+| POST | `/mp/x/food/table/bill/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/stream` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/view` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 
-## 服务业（13）
+## 服务业（15）
 
-网关判权：网关放行，登录由业务层判 13。构建：插件 shop-industry-beauty 13。生产：未部署 13。
+网关判权：网关放行，登录由业务层判 15。构建：插件 shop-industry-beauty 15。生产：未部署 15。
 
-### x/beauty/appointment（5）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/appointment` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-
-### x/beauty/appointments（3）
+### x/beauty/appointment（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/change/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/change/preview` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| GET | `/mp/x/beauty/appointment/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| GET | `/mp/x/beauty/appointment/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/pay` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/preview` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 
-### x/beauty/arrivals（1）
+### x/beauty/arrival（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/beauty/arrivals` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpReceptionController |
+| POST | `/mp/x/beauty/arrival/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpReceptionController |
 
 ### x/beauty/availability（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/beauty/availability/queries` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAvailabilityController |
+| POST | `/mp/x/beauty/availability/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAvailabilityController |
 
-### x/beauty/services（1）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/services/{skuNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceController |
-
-### x/beauty/stores（1）
+### x/beauty/service（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/stores/{storeNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStoreController |
+| GET | `/mp/x/beauty/service/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceController |
 
-### x/beauty/work-orders（1）
+### x/beauty/service-history（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/work-orders/{workOrderNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpWorkOrderController |
+| GET | `/mp/x/beauty/service-history/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceHistoryController |
+
+### x/beauty/staff（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/staff/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStaffController |
+
+### x/beauty/store（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/store/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStoreController |
+
+### x/beauty/work-order（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/work-order/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpWorkOrderController |
 
 ## 平台与通用（2）
 

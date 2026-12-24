@@ -1,0 +1,22 @@
+# 新模型门店（STORE_V1）访问不了的 /biz/ 端点：方法<TAB>路径<TAB>原因。
+#
+# 门店准入对没登记的端点默认拒绝（403，70006，deniedBy=STORE_ACCESS）。新加的端点二选一：
+#   · 门店要用的，登记进 ShopStoreMemberRoutes；
+#   · 确实不对门店开放的，写在这里并说明原因。
+# 两处都没有，BizRouteAdmissionCoverageTest 会红；已经登记或已经删掉的端点，也要从这里拿掉。
+# 「待定」的要先问用户，不要自己放开。
+GET	/biz/auth/session	不经过门店准入：走支付进件自己的认证链（PayBizOnboardingConfiguration）
+GET	/biz/card-product-presets	待定：卡券商品预设（只读），没有端在调用
+POST	/biz/geo/geocode	待定：地址转坐标，会用掉地图配额；同组的 tips、reverse 已开放
+PUT	/biz/invoices/buyer-preferences	旧写法，不再开放；新写法是 POST /biz/invoices/buyer-preferences/update
+GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	旧写法，只对 GRANT_ISSUE、GRANT_REVOKE 两个动作开放
+POST	/biz/pricing-manual-adjustments	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
+GET	/biz/pricing-manual-adjustments/{no}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
+POST	/biz/pricing-manual-adjustments/{no}:approve	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
+POST	/biz/pricing-manual-adjustments/{no}:quote	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
+GET	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
+PUT	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	待定：定价、税务与人工折扣的旧设置入口；新店没有这份设置时怎么办归 X22（自动建默认值，还是开权限加页面）
+POST	/biz/store-sales-catalog/versions	待定：发布门店销售目录版本，没有端在调用
+POST	/biz/stores/{storeNo}/channel-after-sale-decisions	待定：外卖平台售后的授权；路径带门店号，按规范要先改成固定路径
+POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	待定：外卖平台售后的授权；路径带门店号，按规范要先改成固定路径
+GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	待定：平台商城线下订单的退现金记录；准入在商城模块 CommerceRoutePolicy 里逐条写死，归平台

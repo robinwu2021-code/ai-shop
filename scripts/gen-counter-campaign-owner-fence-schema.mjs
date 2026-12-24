@@ -10,6 +10,9 @@ const expectedTables = ['mkt_campaign', 'pmt_activity', 'pmt_activity_version', 
   'pmt_activity_rule', 'pmt_enrollment', 'pmt_enrollment_goods'];
 const expectedBindings = [...expectedTables.map(table => ({ table, column: 'tenant_no' })),
   ...['mkt_campaign', 'pmt_activity', 'pmt_enrollment'].map(table => ({ table, column: 'entity_no' }))];
+// 已退役、等人工删的表（backend/scripts/retire-legacy-coupon-tables.sql）：V603 是冻结的历史迁移，仍按七张表渲染；
+// 描述文件把它们的触发器单列在 retiredTriggers，运行期不核对（删表前后都能通过），只供测试建表脚本对 V603 逐字比对。
+const expectedRetired = ['pmt_enrollment_goods'];
 const resolutions = ['ENTITY', 'OWNER', 'ACTIVITY', 'ENROLLMENT', 'ENROLLMENT_GOODS'];
 const signal = message => `        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '${message}';`;
 const failIf = (predicate, message) => [`    IF ${predicate} THEN`, signal(message), '    END IF;'];
@@ -80,6 +83,7 @@ export function render(source) {
   if (source.schemaVersion !== 1 || source.platformVersion !== 603 ||
       JSON.stringify(source.inputs.map(i => i.table)) !== JSON.stringify(expectedTables) ||
       source.inputs.some(i => !resolutions.includes(i.resolution)) ||
+      JSON.stringify(source.retired) !== JSON.stringify(expectedRetired) ||
       source.ownerIdentity?.charset !== 'utf8mb4' ||
       JSON.stringify(source.ownerIdentity?.bindings) !== JSON.stringify(expectedBindings) ||
       source.table.charset !== 'DATABASE_DEFAULT' || source.table.collation !== 'OWNER_IDENTITY' ||
@@ -104,8 +108,11 @@ export function render(source) {
     `VALUES ('${source.seed.tenant}', '${source.seed.kind}', '${source.seed.no}', 0);\n\nDELIMITER $$\n` +
     triggers.map(t => `CREATE TRIGGER ${t.name} ${t.timing} ${t.event} ON ${t.table}\n` +
       `FOR EACH ROW\n${t.body}$$\n`).join('\n') + 'DELIMITER ;\n';
+  const active = item => !source.retired.includes(item.table);
+  const ownerIdentity = { ...source.ownerIdentity, bindings: source.ownerIdentity.bindings.filter(active) };
   return { sql, descriptor: JSON.stringify({ schemaVersion: 1, owner: source.owner, table,
-    seed: source.seed, ownerIdentity: source.ownerIdentity, triggers }, null, 2) + '\n' };
+    seed: source.seed, ownerIdentity, triggers: triggers.filter(active),
+    retiredTriggers: triggers.filter(t => !active(t)) }, null, 2) + '\n' };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

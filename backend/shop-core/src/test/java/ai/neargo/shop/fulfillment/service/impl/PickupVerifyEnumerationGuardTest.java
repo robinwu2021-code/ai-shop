@@ -70,7 +70,7 @@ class PickupVerifyEnumerationGuardTest {
 
     private static PickupOrder order(String subOrderNo, String code, String pickupNo, String status) {
         return new PickupOrder(subOrderNo, code, status, pickupNo, "M9", "别家", "买家", "1234",
-                null, List.of());
+                null, null, List.of());
     }
 
     @Test

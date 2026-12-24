@@ -71,7 +71,7 @@ class BasicOrderCancellationFlowTest {
                     .isEqualTo("CANCELLED");
             assertThat(quota(activity)).as("cancellation returns reserved activity quota").isZero();
             assertThat(budget(activity)).isZero();
-            assertThat(jdbc.queryForObject("select count(*) from pmt_apply where order_no=? and deleted=0",
+            assertThat(jdbc.queryForObject("select count(*) from ent_usage where source_order_no=? and usage_type='USE' and status='COMMITTED'",
                     Long.class, payNo)).isZero();
             assertThat(jdbc.queryForObject("select count(*) from stl_payment where order_no=?",
                     Long.class, payNo)).isZero();
@@ -87,6 +87,6 @@ class BasicOrderCancellationFlowTest {
     }
 
     private long budget(String activity) {
-        return jdbc.queryForObject("select budget_used_minor from pmt_activity where activity_no=?", Long.class, activity);
+        return jdbc.queryForObject("select budget_used_amount from pmt_activity where activity_no=?", Long.class, activity);
     }
 }

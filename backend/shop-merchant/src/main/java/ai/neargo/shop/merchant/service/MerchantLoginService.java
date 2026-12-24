@@ -15,6 +15,8 @@ import java.util.Optional;
 public interface MerchantLoginService {
 
     int PASSWORD_MIN = 6;
+    /** 系统发放的临时密码（带过期时间、首次登录必须改）的位数下限；员工自己设的仍按 {@link #PASSWORD_MIN} */
+    int TEMP_PASSWORD_MIN = 4;
     int PASSWORD_MAX = 32;
 
     /**

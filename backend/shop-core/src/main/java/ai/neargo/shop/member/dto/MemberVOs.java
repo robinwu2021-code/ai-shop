@@ -1,5 +1,14 @@
 package ai.neargo.shop.member.dto;
 
+import ai.neargo.shop.member.entity.MbrLevelRule.Basis;
+import ai.neargo.shop.spi.trade.MemberPurchasePort;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
@@ -9,6 +18,11 @@ import java.util.List;
  * 不从这里走。
  */
 public final class MemberVOs {
+
+    /** 生日的月日，各月天数对得上（2 月给到 29）；空串 = 清空 */
+    public static final String BIRTHDAY = "|(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])"
+            + "|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|[12]\\d)";
+
 
     private MemberVOs() {
     }
@@ -41,6 +55,12 @@ public final class MemberVOs {
                            long page, long size, String reachTaskNo, String reachOutcome) {
             this(storeNo, level, source, status, phone, tagNos, lastOrderBefore, lastOrderAfter,
                     spentMin, spentMax, page, size, reachTaskNo, reachOutcome, null);
+        }
+
+        /** 整个主体里满 {@code days} 天没来的会员 */
+        public static MemberQuery idle(String status, int days) {
+            return new MemberQuery(null, null, null, status, null, List.of(), null, null, null, null, 1, 0,
+                    null, null, days);
         }
 
         /** 某次触达里：下了单的 */
@@ -101,30 +121,52 @@ public final class MemberVOs {
      * @param phoneMasked 展示用的脱敏号 138****8000（与 C 端同一口径）；解不开时是 ****8000
      * @param level     按主体或按门店的分层，取哪一个由主体的经营口径决定
      * @param tagNames  他身上的商家标签名（名单卡片第二行，原型 m01）。只在名单接口里填，其余为空列表
+     * @param gradeCode     权益等级（金卡、银卡，商家自己定的），与 {@code level} 是两回事；没定级不给
+     * @param gradeName     等级名字，取当前生效的规则
+     * @param payableRateBp 会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给
      */
     public record MemberVO(String memberNo, String personNo, String phoneTail, String phoneMasked, String status,
                            String source, String level, String firstStoreNo,
                            Integer orderCount, Long totalSpentMinor,
                            Integer d90OrderCount, Long lastOrderAt, Integer daysSinceLast,
                            boolean reachOptOut, String remark, long joinedAt,
-                           List<String> tagNames) {
+                           List<String> tagNames,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String gradeCode,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String gradeName,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer payableRateBp) {
 
         /** 换上标签名（名单页按页批量取，不逐行查） */
         public MemberVO withTags(List<String> names) {
             return new MemberVO(memberNo, personNo, phoneTail, phoneMasked, status, source, level, firstStoreNo,
                     orderCount, totalSpentMinor, d90OrderCount, lastOrderAt, daysSinceLast,
-                    reachOptOut, remark, joinedAt, names);
+                    reachOptOut, remark, joinedAt, names, gradeCode, gradeName, payableRateBp);
         }
     }
 
     /**
-     * @param unlinkedBuyers 未绑手机号、因此没计进会员的买家数。
+     * @param unlinkedBuyers 在本店（或本主体）成交过、但没绑手机号因此没计进会员的买家数，不分月份，散客不算。
      *                       <b>要显示在页面顶部</b> —— 商家一定会拿订单数与会员数对，
      *                       对不上时他的第一反应是数据丢了
      */
     public record MemberStatsVO(int newCount, int regularCount, int loyalCount, int sleepingCount,
                                 int reachable, int newThisMonth, int unlinkedBuyers,
                                 Long levelComputedAt) {
+    }
+
+    /**
+     * 会员消费记录的一条：在哪家店、买了什么、多少钱。
+     *
+     * @param status         订单状态，已退款的也在内；部分退款看 {@code refundedAmount}
+     * @param refundedAmount 已退的金额，0 = 没退过
+     * @param paidAt         付款时间（毫秒）；早期的单没有记，为空
+     */
+    public record MemberOrderVO(String orderNo, String storeNo, String storeName, String orderChannel, String status,
+                                String currency, long payAmount, long refundedAmount, long createdAt, Long paidAt,
+                                List<MemberPurchasePort.Line> lines) {
+        public static MemberOrderVO of(MemberPurchasePort.Purchase p, String storeName) {
+            return new MemberOrderVO(p.orderNo(), p.storeNo(), storeName, p.orderChannel(), p.status(), p.currency(),
+                    p.payAmount(), p.refundedAmount(), p.createdAt(), p.paidAt(), p.lines());
+        }
     }
 
     public record MemberStoreVO(String storeNo, Integer orderCount, Long totalSpentMinor,
@@ -142,7 +184,7 @@ public final class MemberVOs {
      */
     public record MemberDetailVO(MemberVO member, List<MemberStoreVO> stores,
                                  List<MemberSourceVO> sources, List<TagVO> tags, LastReach lastReach,
-                                 String gradeCode, String levelRuleVersionNo) {
+                                 String gradeCode, String levelRuleVersionNo, String birthday) {
     }
 
     /** 一个人身上最近的一次触达：场景、时刻、之后来没来、下没下单 */
@@ -185,7 +227,7 @@ public final class MemberVOs {
      */
     public record MyMembershipVO(String entityNo, String entityName, String level,
                                  int orderCount, long totalSpentMinor,
-                                 boolean reachOptOut, long joinedAt) {
+                                 boolean reachOptOut, long joinedAt, String birthday) {
     }
 
     /**
@@ -229,7 +271,28 @@ public final class MemberVOs {
                               int tagCount, int segmentCount, int tasks, int skipped, double skipRate) {
     }
 
-    public record GradeThreshold(String code, int minOrders) {
+    /**
+     * 一级的门槛。按单数定级填 {@code minOrders}，按消费定级填 {@code minSpentMinor}，另一个为空。
+     *
+     * @param minSpentMinor 累计消费下限（分）
+     * @param payableRateBp 这一级的会员价：付标价的几成（万分比），95 折 = 9500；空或 10000 = 不打折
+     */
+    public record GradeThreshold(
+            @NotBlank @Pattern(regexp = "[A-Z][A-Z0-9_]{0,31}") String code,
+            @NotBlank @Size(max = 20) String name,
+            @PositiveOrZero Integer minOrders,
+            @PositiveOrZero Long minSpentMinor,
+            @Min(1) @Max(GradeThreshold.FULL_PRICE_BP) Integer payableRateBp) {
+
+        public static final int FULL_PRICE_BP = 10_000;
+
+        public GradeThreshold(String code, String name, Integer minOrders, Long minSpentMinor) {
+            this(code, name, minOrders, minSpentMinor, null);
+        }
+    }
+
+    /** 当前生效的等级规则。{@code tiers} 从低到高 */
+    public record GradeRuleVO(String versionNo, Basis basis, List<GradeThreshold> tiers, long effectiveAt) {
     }
 
     public record MemberSettingVO(String memberScope, boolean autoJoinOnOrder,
@@ -240,8 +303,19 @@ public final class MemberVOs {
     /**
      * @param tagType SYS 系统算的（只读）/ MCH 商家的
      * @param count   打了多少人。COUNT 出来的 —— 不存冗余列，标签总量只有几十个
+     * @param autoIdleDays 自动打标签：满多少天没来就打上；空 = 不自动
      */
-    public record TagVO(String tagNo, String name, String tagType, String status, int count) {
+    public record TagVO(String tagNo, String name, String tagType, String status, int count, Integer autoIdleDays) {
+    }
+
+    /**
+     * 自动打标签的规则，以及保存时当场执行的结果。
+     *
+     * @param tagged      新打上多少人
+     * @param untagged    去掉多少人（原来系统打上、现在不满足天数的）
+     * @param skippedFull 标签已满（每人上限）而跳过的
+     */
+    public record IdleTagVO(String tagNo, Integer idleDays, int tagged, int untagged, int skippedFull) {
     }
 
     /**

@@ -138,6 +138,11 @@ class PrintDatabaseAcceptanceTest {
             plugins.addInnerInterceptor(new com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor());
             c.addInterceptor(plugins);
             f.setConfiguration(c);
+            // 与正式环境同一个审计填充：更新时会把 updated_at 换成进程时区的时间
+            f.setGlobalConfig(
+                    com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils.defaults()
+                            .setBanner(false)
+                            .setMetaObjectHandler(new ai.neargo.shop.common.AuditMetaObjectHandler()));
             return f.getObject();
         }
 
@@ -1452,6 +1457,48 @@ class PrintDatabaseAcceptanceTest {
         context.getBean(PrintReceiptService.class)
                 .applyPending(new PrintWorkerBudget(10, Duration.ofSeconds(5), "acceptance"));
         assertEquals("CANCELLED", job.get().getDeliveryStage());
+        // 连续打印：系统队列收下第一张就放开打印机，不等定时任务，第二张当场领得到
+        for (String key : List.of("queue-1", "queue-2"))
+            device.testPrint(
+                    printer,
+                    new TestPrintReq(
+                            device.getPrinter(printer, flowActor("read")).printer().revision(), "STANDARD"),
+                    flowActor(key));
+        var again = new DeviceClaimReq(next.sessionEpoch(), List.of(printer), 1, 0);
+        var first = protocol.claim(again, identity).attempts().getFirst();
+        java.util.function.BiFunction<ObservedPrintStatus, Integer, String> report =
+                (status, sequence) ->
+                        protocol.reportResult(
+                                        first.attemptNo(),
+                                        new DeviceResultReq(
+                                                next.sessionEpoch(),
+                                                "Q" + sequence,
+                                                sequence,
+                                                status,
+                                                PrintEvidenceLevel.NONE,
+                                                null,
+                                                Instant.now(),
+                                                codec.freeze(
+                                                        Map.of("queueTerminated", false, "partialOutput", false))),
+                                        resultIdentity)
+                                .status();
+        java.util.function.Supplier<PrnJob> firstJob =
+                () ->
+                        jobs.selectOne(
+                                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrnJob>()
+                                        .eq("job_no", first.jobNo()));
+        assertEquals("ACK", report.apply(ObservedPrintStatus.SUBMITTING, 1));
+        assertEquals("ACCEPTED", firstJob.get().getDeliveryStage());
+        assertEquals(first.attemptNo(), protocol.claim(again, identity).attempts().getFirst().attemptNo());
+        assertEquals("ACK", report.apply(ObservedPrintStatus.ACCEPTED, 2));
+        assertEquals("COMPLETED", firstJob.get().getDeliveryStage());
+        assertEquals("QUEUE_ACCEPTED", firstJob.get().getResultEvidence());
+        var second = protocol.claim(again, identity).attempts().getFirst();
+        assertNotEquals(first.jobNo(), second.jobNo());
+        // 旧代理随后还会报一次「结果不明」：不改第一张，也不动第二张占着的打印机
+        assertEquals("ACK", report.apply(ObservedPrintStatus.UNKNOWN, 3));
+        assertEquals("COMPLETED", firstJob.get().getDeliveryStage());
+        assertEquals(second.attemptNo(), protocol.claim(again, identity).attempts().getFirst().attemptNo());
         var agentDetail = management.getAgent(agent, flowActor("read"));
         management.revokeAgent(
                 agent,
@@ -1463,6 +1510,390 @@ class PrintDatabaseAcceptanceTest {
                         auth.authenticate(
                                 new OpaqueAgentCredential(token),
                                 AgentRequestPurpose.REPORT_RESULT));
+    }
+
+    /** 走完建代理、配对、开会话、登记打印机的一台代理；每个用例自带前缀，互不相干。 */
+    final class LocalAgent {
+        final PrintAgentProtocolService protocol = context.getBean(PrintAgentProtocolService.class);
+        final PrintDeviceService device = context.getBean(PrintDeviceService.class);
+        final PrintJsonCodec codec = context.getBean(PrintJsonCodec.class);
+        final String key;
+        final String agentNo;
+        final PrintAgentIdentity identity;
+        final long epoch;
+        final String printerNo;
+        private int sequence;
+
+        LocalAgent(String key, String platform) throws Exception {
+            this.key = key;
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var pair = generator.generateKeyPair();
+            String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+            agentNo = createAgent(key, platform);
+            String code = enrollmentCode(key, agentNo, pair);
+            var enrolled =
+                    protocol.enroll(new DeviceEnrollReq(agentNo, code, publicKey, platform, "acceptance"));
+            var credential = new OpaqueAgentCredential(unseal(enrolled.sealedCredential(), pair.getPrivate()));
+            var auth = context.getBean(PrintAgentAuthenticationService.class);
+            identity = auth.authenticate(credential, AgentRequestPurpose.OPEN_SESSION);
+            epoch = protocol.openSession(new DeviceOpenSessionReq("acceptance", null), identity).sessionEpoch();
+            String queue = "192.168.1.50:9100";
+            beat(queue);
+            printerNo =
+                    device.createPrinter(
+                                    new CreatePrinterReq("S2", key, 80, new Connection(
+                                            "LOCAL", "LOCAL_SYSTEM_QUEUE", null, null, agentNo,
+                                            Map.of("queueName", queue), key + "-SERIAL", Map.of())),
+                                    flowActor(key + "-printer"))
+                            .targetNo();
+            device.changeStatus(printerNo, new ChangeStatusReq(revision(), "ACTIVE", "acceptance"), flowActor(key + "-active"));
+        }
+
+        private long revision() {
+            return device.getPrinter(printerNo, flowActor("read")).printer().revision();
+        }
+
+        void testPrint(String job) {
+            device.testPrint(printerNo, new TestPrintReq(revision(), "STANDARD"), flowActor(key + "-" + job));
+        }
+
+        List<ClaimedAttempt> claim() {
+            return protocol.claim(new DeviceClaimReq(epoch, List.of(printerNo), 1, 0), identity).attempts();
+        }
+
+        void beat(String address) {
+            protocol.heartbeat(
+                    new DeviceHeartbeatReq(epoch, List.of(), 0, List.of(new DiscoveredPrinter(key + "-SERIAL", address))),
+                    identity);
+        }
+
+        void changeAddress(String step, String address) {
+            device.changeConnection(printerNo, new ChangeConnectionReq(revision(), new Connection(
+                    "LOCAL", "LOCAL_SYSTEM_QUEUE", null, null, agentNo,
+                    Map.of("queueName", address), key + "-SERIAL", Map.of()), "acceptance"), flowActor(key + "-" + step));
+        }
+
+        String report(ClaimedAttempt attempt, ObservedPrintStatus status, PrintEvidenceLevel evidence) {
+            return report(attempt, status, evidence, false);
+        }
+
+        String report(ClaimedAttempt attempt, ObservedPrintStatus status, PrintEvidenceLevel evidence, boolean terminated) {
+            sequence++;
+            return protocol.reportResult(
+                            attempt.attemptNo(),
+                            new DeviceResultReq(epoch, key + "-EV" + sequence, sequence, status, evidence, null, Instant.now(),
+                                    codec.freeze(Map.of("queueTerminated", terminated, "partialOutput", false))),
+                            identity)
+                    .status();
+        }
+    }
+
+    private String createAgent(String key, String platform) {
+        return context.getBean(PrintAgentService.class)
+                .createAgent(new CreateAgentReq("S2", key, platform), flowActor(key + "-create"))
+                .targetNo();
+    }
+
+    private String enrollmentCode(String key, String agentNo, java.security.KeyPair pair) throws Exception {
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        var issued =
+                context.getBean(PrintAgentService.class)
+                        .issueEnrollment(agentNo, new IssueEnrollmentReq(0L, publicKey), flowActor(key + "-pair"));
+        return unseal(
+                context.getBean(PrintJsonCodec.class).tree(issued.result()).path("sealedEnrollment").asText(),
+                pair.getPrivate());
+    }
+
+    private PrnJob jobRow(String jobNo) {
+        return context.getBean(JobMapper.class).selectOne(new QueryWrapper<PrnJob>().eq("job_no", jobNo));
+    }
+
+    @Test
+    void androidAgentPairsClaimsAndReportsLikeTheDesktopOne() throws Exception {
+        var phone = new LocalAgent("android-flow", "ANDROID");
+        phone.testPrint("t1");
+        phone.testPrint("t2");
+        var first = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(first, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.NONE));
+        assertEquals("COMPLETED", jobRow(first.jobNo()).getDeliveryStage());
+        assertEquals("QUEUE_ACCEPTED", jobRow(first.jobNo()).getResultEvidence());
+        assertNotEquals(first.jobNo(), phone.claim().getFirst().jobNo());
+    }
+
+    /** 登记成哪种平台就只能用哪种平台配对；配错不消耗配对码。 */
+    @Test
+    void enrollmentPlatformMustMatchTheRegisteredOne() throws Exception {
+        var protocol = context.getBean(PrintAgentProtocolService.class);
+        for (var platforms : List.of(List.of("ANDROID", "WINDOWS"), List.of("WINDOWS", "ANDROID"))) {
+            String key = "mismatch-" + platforms.getFirst();
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var pair = generator.generateKeyPair();
+            String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+            String agent = createAgent(key, platforms.getFirst());
+            String code = enrollmentCode(key, agent, pair);
+            assertEquals("print.agentUnauthorized", assertThrows(PrintFailure.class,
+                    () -> protocol.enroll(new DeviceEnrollReq(agent, code, publicKey, platforms.getLast(), "acceptance"))).key());
+            assertEquals(agent, protocol.enroll(
+                    new DeviceEnrollReq(agent, code, publicKey, platforms.getFirst(), "acceptance")).agentNo());
+        }
+        assertEquals("print.invalidAgent", assertThrows(PrintFailure.class, () -> createAgent("ios", "IOS")).key());
+        assertEquals("print.invalidAgent", assertThrows(PrintFailure.class, () -> createAgent("none", null)).key());
+    }
+
+    private List<PrnJob> jobsOf(String printerNo) {
+        return context.getBean(JobMapper.class).selectList(
+                new QueryWrapper<PrnJob>().eq("printer_no", printerNo).orderByAsc("printer_sequence"));
+    }
+
+    private void passDeadline(PrnJob job) {
+        context.getBean(JobMapper.class).update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnJob>()
+                        .eq("job_no", job.getJobNo())
+                        .set("deadline_at", LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1)));
+    }
+
+    /** 代理停了一阵再回来：过时的票一次清掉，当场领到没过时的那张。 */
+    @Test
+    void claimSkipsStaleJobsAndReturnsTheFreshOne() throws Exception {
+        var phone = new LocalAgent("stale-skip", "ANDROID");
+        for (String job : List.of("old-1", "old-2", "new")) phone.testPrint(job);
+        var queued = jobsOf(phone.printerNo);
+        assertEquals(3, queued.size());
+        queued.subList(0, 2).forEach(this::passDeadline);
+        assertEquals(List.of(queued.get(2).getJobNo()), phone.claim().stream().map(ClaimedAttempt::jobNo).toList());
+        assertEquals(List.of("STALE", "STALE", "ACCEPTED"),
+                jobsOf(phone.printerNo).stream().map(PrnJob::getDeliveryStage).toList());
+    }
+
+    /** 全都过时：一次清完，领不到票，打印机不被占住。 */
+    @Test
+    void claimWithOnlyStaleJobsLeavesThePrinterFree() throws Exception {
+        var phone = new LocalAgent("stale-only", "ANDROID");
+        phone.testPrint("old-1");
+        phone.testPrint("old-2");
+        jobsOf(phone.printerNo).forEach(this::passDeadline);
+        assertTrue(phone.claim().isEmpty());
+        assertEquals(List.of("STALE", "STALE"),
+                jobsOf(phone.printerNo).stream().map(PrnJob::getDeliveryStage).toList());
+        phone.testPrint("new");
+        assertEquals(1, phone.claim().size());
+    }
+
+    /** 把测试票改挂到订单来源上，好走来源那一道检查。 */
+    private PrnJob asOrderJob(PrnJob job) {
+        var codec = context.getBean(PrintJsonCodec.class);
+        var requests = context.getBean(RequestMapper.class);
+        var request = requests.selectOne(new QueryWrapper<PrnRequest>().eq("request_no", job.getRequestNo()));
+        var ref = codec.read(request.getSourceRef(), PrintFactRef.class);
+        request.setSourceRef(codec.write(new PrintFactRef(ref.tenantNo(), ref.entityNo(), ref.storeNo(),
+                "SUB_ORDER", ref.factNo(), "7", "ORDER_PAID", ref.snapshotHash())));
+        requests.updateById(request);
+        job.setScene("ORDER_PAID");
+        context.getBean(JobMapper.class).updateById(job);
+        return jobRow(job.getJobNo());
+    }
+
+    private PrintJobVO jobView(String jobNo, Set<String> permissions) {
+        return context.getBean(PrintQueryService.class)
+                .getJob(new PrintJobRef("T2", "E2", "S2", jobNo, null), new PrintActor("T2", "E2", "S2", "MERCHANT", "U".repeat(32), "read", permissions)).job();
+    }
+
+    private void release(PrnJob job, String sourceRevision, String key) {
+        context.getBean(PrintJobCommandService.class).releaseStale(
+                job.getJobNo(), new ReleaseStaleReq(job.getVersion(), "kitchen still needs it", sourceRevision), flowActor(key));
+    }
+
+    /** 过时的票可以重打：页面拿不到来源版本，不填就按现在的来源放行；填了仍要对得上。 */
+    @Test
+    void staleJobIsReleasedWithoutSourceRevisionAndPrintsAgain() throws Exception {
+        var phone = new LocalAgent("stale-release", "ANDROID");
+        phone.testPrint("old");
+        String jobNo = asOrderJob(jobsOf(phone.printerNo).getFirst()).getJobNo();
+        assertFalse(jobView(jobNo, Set.of("biz:print:read", "biz:print:resolve")).allowedActions().contains("RELEASE"));
+        passDeadline(jobRow(jobNo));
+        assertTrue(phone.claim().isEmpty());
+        assertTrue(jobView(jobNo, Set.of("biz:print:read", "biz:print:resolve")).allowedActions().contains("RELEASE"));
+        assertFalse(jobView(jobNo, Set.of("biz:print:read", "biz:print:submit")).allowedActions().contains("RELEASE"));
+
+        assertEquals("print.sourceRevisionConflict",
+                assertThrows(PrintFailure.class, () -> release(jobRow(jobNo), "6", "release-wrong")).key());
+        var source = context.getBean(FakeSource.class);
+        source.blocked = true;
+        try {
+            assertEquals("print.sourceExecutionHeld",
+                    assertThrows(PrintFailure.class, () -> release(jobRow(jobNo), null, "release-blocked")).key());
+        } finally {
+            source.blocked = false;
+        }
+        assertEquals("STALE", jobRow(jobNo).getDeliveryStage());
+
+        release(jobRow(jobNo), null, "release-ok");
+        assertEquals("PENDING", jobRow(jobNo).getDeliveryStage());
+        assertEquals(List.of(jobNo), phone.claim().stream().map(ClaimedAttempt::jobNo).toList());
+        assertEquals("print.jobNotStale",
+                assertThrows(PrintFailure.class, () -> release(jobRow(jobNo), null, "release-again")).key());
+    }
+
+    /** 测试票没有来源可查，过时了再按一次试印就行，不给重打。 */
+    @Test
+    void staleTestPrintOffersNoRelease() throws Exception {
+        var phone = new LocalAgent("stale-test", "ANDROID");
+        phone.testPrint("old");
+        var job = jobsOf(phone.printerNo).getFirst();
+        passDeadline(job);
+        phone.claim();
+        assertEquals("STALE", jobRow(job.getJobNo()).getDeliveryStage());
+        assertFalse(jobView(job.getJobNo(), Set.of("biz:print:read", "biz:print:resolve")).allowedActions().contains("RELEASE"));
+    }
+
+    /** 来源已作废的票，领票时就地取消，不挡后面那张。 */
+    @Test
+    void claimSkipsJobsWhoseSourceIsNoLongerPrintable() throws Exception {
+        var phone = new LocalAgent("held-skip", "ANDROID");
+        phone.testPrint("voided");
+        phone.testPrint("next");
+        var queued = jobsOf(phone.printerNo);
+        asOrderJob(queued.getFirst());
+        var source = context.getBean(FakeSource.class);
+        source.blocked = true;
+        try {
+            assertEquals(List.of(queued.getLast().getJobNo()), phone.claim().stream().map(ClaimedAttempt::jobNo).toList());
+        } finally {
+            source.blocked = false;
+        }
+        assertEquals("CANCELLED", jobRow(queued.getFirst().getJobNo()).getDeliveryStage());
+    }
+
+    /** 安卓代理：打印机回话确认过的记「设备已确认」，当场放开；没回话的仍是「已交出」，两种分得开。 */
+    @Test
+    void androidAgentMayConfirmWhatThePrinterAnswered() throws Exception {
+        var phone = new LocalAgent("confirm", "ANDROID");
+        phone.testPrint("answered");
+        phone.testPrint("silent");
+        var answered = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(answered, ObservedPrintStatus.CONFIRMED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("COMPLETED", jobRow(answered.jobNo()).getDeliveryStage());
+        assertEquals("DEVICE_CONFIRMED", jobRow(answered.jobNo()).getResultEvidence());
+        var silent = phone.claim().getFirst();
+        assertNotEquals(answered.jobNo(), silent.jobNo());
+        assertEquals("ACK", phone.report(silent, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.NONE));
+        assertEquals("QUEUE_ACCEPTED", jobRow(silent.jobNo()).getResultEvidence());
+    }
+
+    /** 等装纸等太久，先记成结果不明；之后打印机回话了，照样改成完成。 */
+    @Test
+    void lateDeviceConfirmationSettlesAnUncertainJob() throws Exception {
+        var phone = new LocalAgent("confirm-late", "ANDROID");
+        phone.testPrint("paper-out");
+        var attempt = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(attempt, ObservedPrintStatus.UNKNOWN, PrintEvidenceLevel.NONE));
+        assertEquals("UNKNOWN", jobRow(attempt.jobNo()).getDeliveryStage());
+        assertEquals("ACK", phone.report(attempt, ObservedPrintStatus.CONFIRMED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("COMPLETED", jobRow(attempt.jobNo()).getDeliveryStage());
+        phone.testPrint("next");
+        assertEquals(1, phone.claim().size());
+    }
+
+    /** 能报的只有这一种组合；电脑代理看不到出纸，仍然什么凭证都不能报。 */
+    @Test
+    void deviceConfirmationIsRefusedFromDesktopAndForOtherStatuses() throws Exception {
+        var desktop = new LocalAgent("confirm-desktop", "WINDOWS");
+        desktop.testPrint("job");
+        var onDesktop = desktop.claim().getFirst();
+        assertEquals("REJECTED", desktop.report(onDesktop, ObservedPrintStatus.CONFIRMED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("ACCEPTED", jobRow(onDesktop.jobNo()).getDeliveryStage());
+
+        var phone = new LocalAgent("confirm-other", "ANDROID");
+        phone.testPrint("job");
+        var onPhone = phone.claim().getFirst();
+        assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.UNKNOWN, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        for (var level : List.of(PrintEvidenceLevel.PROVIDER_CONFIRMED, PrintEvidenceLevel.MANUAL_CONFIRMED, PrintEvidenceLevel.QUEUE_ACCEPTED))
+            assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.CONFIRMED, level));
+        assertEquals("ACCEPTED", jobRow(onPhone.jobNo()).getDeliveryStage());
+    }
+
+    /** 试印不重试：没送出去就直接失败，再按一次才有下一张。 */
+    @Test
+    void testPrintThatNeverReachedThePrinterFailsAtOnce() throws Exception {
+        var phone = new LocalAgent("test-no-retry", "ANDROID");
+        phone.testPrint("first");
+        var attempt = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(attempt, ObservedPrintStatus.NOT_ACCEPTED, PrintEvidenceLevel.NONE, true));
+        assertEquals("FAILED", jobRow(attempt.jobNo()).getDeliveryStage());
+        assertTrue(phone.claim().isEmpty());
+        phone.testPrint("again");
+        assertNotEquals(attempt.jobNo(), phone.claim().getFirst().jobNo());
+    }
+
+    /** 改地址：手机先在心跳里报过新地址、打印机手上没有没了结的票，才改得了；还没领的票跟着去新地址。 */
+    @Test
+    void addressChangeWaitsForTheHeartbeatAndAFreePrinter() throws Exception {
+        var phone = new LocalAgent("readdress", "ANDROID");
+        String next = "192.168.1.60:9100";
+        phone.testPrint("held");
+        var held = phone.claim().getFirst();
+        phone.testPrint("waiting");
+        assertEquals("print.printerUncertain",
+                assertThrows(PrintFailure.class, () -> phone.changeAddress("busy", next)).key());
+        assertEquals("ACK", phone.report(held, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.NONE));
+        assertEquals("print.physicalRegistrationRequired",
+                assertThrows(PrintFailure.class, () -> phone.changeAddress("unseen", next)).key());
+        phone.beat(next);
+        phone.changeAddress("seen", next);
+        var moved = phone.claim().getFirst();
+        assertEquals(held.connectionRevision() + 1, moved.connectionRevision());
+        assertEquals(next, phone.codec.tree(moved.connection()).path("config").path("queueName").asText());
+    }
+
+    /** 进程不是 UTC 时，开关存过第二次，之后的单照样自动出；存之前的单仍然不补。 */
+    @Test
+    void savingThePolicyAgainDoesNotSilenceTicketsOutsideUtc() {
+        var zone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
+        try {
+            var actor = new PrintActor("MAIN", "EZONE", "SZONE", "MERCHANT", "ADMIN", "zone", Set.of("biz:print:device",
+                    "biz:print:config", "biz:print:read", "SOURCE_ORDER_READ"));
+            var devices = context.getBean(PrintDeviceService.class);
+            var printer = devices.createPrinter(new CreatePrinterReq("SZONE", "Zone", 58,
+                    new Connection("CLOUD", context.getBean(FakeCloud.class).adapterCode(), "testuser", "ZONESN01", null,
+                            Map.of(), null, Map.of("user", "testuser", "ukey", "testkey"))), proofAction(actor, "zone-printer"))
+                    .targetNo();
+            devices.changeStatus(printer, new ChangeStatusReq(devices.getPrinter(printer, actor).printer().revision(),
+                    "ACTIVE", "acceptance"), proofAction(actor, "zone-active"));
+            var routes = context.getBean(PrintRouteService.class);
+            var route = routes.createRoute(new CreateRouteReq("SZONE", "ORDER_PAID"), proofAction(actor, "zone-route")).targetNo();
+            routes.createRouteVersion(route, new CreateRouteVersionReq(0L, List.of(new RouteRule("default", 0,
+                    new RoutePredicate(List.of()), List.of(new RouteTarget("main", printer, 1, true,
+                            new TemplateSelection(TemplateSelectionMode.SCENE_DEFAULT, "STANDARD_58", null, null)))))),
+                    proofAction(actor, "zone-version"));
+            routes.publishRoute(route, 1, new PublishRouteReq(1L, 0L), proofAction(actor, "zone-publish"));
+            var trigger = context.getBean(PrintSceneRegistry.class).require("ORDER_PAID").definition()
+                    .path("triggers").get(0).asText();
+            // 新建后的版本号也是 0，两次都带 0：第一次新建，第二次更新
+            for (int save = 1; save <= 2; save++)
+                context.getBean(PrintScenePolicyService.class).saveScenePolicy("ORDER_PAID",
+                        new SaveScenePolicyReq("SZONE", 0L, new Policy(true, false, Set.of(trigger), null, 15, 120, 3,
+                                60, 600, Map.of(), new PrintOutputOptions(false, PdfOutputProfile.ORIGINAL_ROLL))),
+                        proofAction(actor, "zone-policy-" + save));
+
+            var facade = context.getBean(PrintFacade.class);
+            assertEquals(1, facade.onFact(zoneFact("AFTER", trigger, Instant.now().plusSeconds(2))).jobNos().size());
+            assertTrue(facade.onFact(zoneFact("BEFORE", trigger, Instant.now().minusSeconds(60))).jobNos().isEmpty());
+        } finally {
+            TimeZone.setDefault(zone);
+        }
+    }
+
+    private PrintFactRef zoneFact(String no, String trigger, Instant at) {
+        var payload = context.getBean(PrintJsonCodec.class)
+                .freeze(context.getBean(PrintSceneRegistry.class).require("ORDER_PAID").example());
+        var ref = new PrintFactRef("MAIN", "EZONE", "SZONE", "SUB_ORDER", no, "1", "ORDER_PAID", payload.sha256());
+        context.getBean(FakeSource.class).fact = new PrintFact(ref, "ORDER-" + no, "SUB-" + no, trigger, "PAY-" + no, at, 1,
+                payload, Printability.READY, null, List.of());
+        return ref;
     }
 
     @Test

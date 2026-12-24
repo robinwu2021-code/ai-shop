@@ -44,11 +44,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -57,12 +54,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import javax.sql.DataSource;
 
@@ -70,38 +65,17 @@ import javax.sql.DataSource;
 class FoodServerPrimaryDatabaseTest {
     @Test
     void actualStandaloneServerReusesPrimaryAssemblyAndPlatformAudit() {
-        String adminUrl = System.getenv("FOOD_TEST_JDBC_URL");
-        assertThat(adminUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/mysql");
-        var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
-        String database = "food_server_it_" + UUID.randomUUID().toString().replace("-", "");
-        admin.execute("CREATE DATABASE " + database);
+        var database = new FoodServerDatabase("food_server_it_");
         try {
-            String url = adminUrl.replace("/mysql", "/" + database);
-            var source = new DriverManagerDataSource(url, "root", "");
-            var fixture =
-                    Path.of(
-                            System.getProperty("food.reactor.root"),
-                            "food-core/src/test/resources/food-primary-fixture.sql");
-            new ResourceDatabasePopulator(new FileSystemResource(fixture)).execute(source);
-            Flyway.configure()
-                    .dataSource(source)
-                    .locations("classpath:db/industry/food")
-                    .table("fnb_flyway_history")
-                    .baselineOnMigrate(true)
-                    .baselineVersion("0")
-                    .load()
-                    .migrate();
             new WebApplicationContextRunner()
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withUserConfiguration(FoodApplication.class)
+                    .withPropertyValues(database.properties())
                     .withPropertyValues(
                             "shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy",
                             "shop.outbox.enabled=false",
                             "shop.food.commerce.events.enabled=true",
-                            "spring.datasource.url=" + url,
-                            "spring.datasource.username=root",
-                            "spring.datasource.password=",
                             "shop.services.internal-token=food-disposable-server-test",
                             ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
                             "spring.autoconfigure.exclude=org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration")
@@ -127,12 +101,10 @@ class FoodServerPrimaryDatabaseTest {
                                         .isFalse();
                                 var sql = new JdbcTemplate(context.getBean(DataSource.class));
                                 sql.update(
-                                        "INSERT INTO"
-                                            + " fnb_store_policy(tenant_no,entity_no,policy_no,store_no,timezone,cutover_minute,effective_from,pay_policy,capabilities,settings,created_at,created_by,updated_at,updated_by)"
-                                            + " VALUES"
-                                            + " ('MAIN','E','P1','A','Asia/Shanghai',240,'2026-10-01"
-                                            + " 00:00:00',"
-                                            + "'POSTPAY','[\"TABLE_CONFIG\"]','{}',NOW(3),'SYSTEM',NOW(3),'SYSTEM')");
+                                        "INSERT INTO ind_store_policy(tenant_no,entity_no,policy_no,store_no,industry_code,"
+                                            + "timezone,cutover_minute,pay_policy,capabilities,status,created_by,updated_by)"
+                                            + " VALUES('MAIN','E','P1','A','FNB','Asia/Shanghai',240,'POSTPAY',"
+                                            + "'[\"TABLE_CONFIG\"]','ACTIVE','SYSTEM','SYSTEM')");
                                 var mvc =
                                         MockMvcBuilders.webAppContextSetup(context)
                                                 .addFilters(context.getBean(FilterChainProxy.class))
@@ -187,7 +159,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .andExpect(status().isBadRequest());
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_store_policy",
+                                                        "SELECT COUNT(*) FROM ind_store_policy",
                                                         Integer.class))
                                         .isEqualTo(1);
                                 assertThat(
@@ -200,11 +172,10 @@ class FoodServerPrimaryDatabaseTest {
                                                         "SELECT COUNT(*) FROM sys_outbox",
                                                         Integer.class))
                                         .isZero();
-                                // Keep this publication in the future; fixed calendar dates
-                                // eventually become current.
-                                String futurePolicy =
+                                // 门店策略每店一行、立即生效，不收将来的时间
+                                String effectivePolicy =
                                         Instant.now()
-                                                .plus(2, ChronoUnit.DAYS)
+                                                .minus(2, ChronoUnit.DAYS)
                                                 .truncatedTo(ChronoUnit.MILLIS)
                                                 .toString();
                                 String command =
@@ -212,7 +183,7 @@ class FoodServerPrimaryDatabaseTest {
                                             + "\"idempotencyKey\":\"original-publication\","
                                             + "\"policy\":{\"timezone\":\"Asia/Shanghai\","
                                             + "\"cutoverMinute\":240,\"effectiveFrom\":\""
-                                                + futurePolicy
+                                                + effectivePolicy
                                                 + "\",\"payPolicy\":\"POSTPAY\",\"capabilities\":[],\"version\":0}}";
                                 String receipt =
                                         mvc.perform(
@@ -266,8 +237,8 @@ class FoodServerPrimaryDatabaseTest {
                                                         .contentType(MediaType.APPLICATION_JSON)
                                                         .content(
                                                                 command.replace(
-                                                                        futurePolicy,
-                                                                        Instant.parse(futurePolicy)
+                                                                        effectivePolicy,
+                                                                        Instant.parse(effectivePolicy)
                                                                                 .plus(
                                                                                         1,
                                                                                         ChronoUnit
@@ -276,17 +247,17 @@ class FoodServerPrimaryDatabaseTest {
                                         .andExpect(status().isConflict());
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_store_policy",
-                                                        Integer.class))
-                                        .isEqualTo(2);
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM ind_store_policy",
                                                         Integer.class))
                                         .isOne();
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT operator_no FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM fnb_operation_receipt",
+                                                        Integer.class))
+                                        .isOne();
+                                assertThat(
+                                                sql.queryForObject(
+                                                        "SELECT operator_no FROM fnb_operation_receipt",
                                                         String.class))
                                         .isEqualTo("trusted-actor");
                                 assertThat(
@@ -369,7 +340,7 @@ class FoodServerPrimaryDatabaseTest {
                                                         String.class))
                                         .isEqualTo("P1");
                                 for (String table :
-                                        List.of("fnb_action_log", "sys_idempotent", "sys_outbox")) {
+                                        List.of("fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
                                     assertThat(
                                                     sql.queryForObject(
                                                             "SELECT COUNT(*) FROM " + table,
@@ -532,7 +503,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .isOne();
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                         Integer.class))
                                         .isEqualTo(6);
                                 assertThat(
@@ -547,7 +518,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .isEqualTo(7);
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT reason FROM fnb_action_log WHERE"
+                                                        "SELECT reason FROM fnb_operation_receipt WHERE"
                                                             + " action='SET_STATUS_AREA'",
                                                         String.class))
                                         .isEqualTo("停用");
@@ -699,7 +670,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .isEqualTo(3);
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                         Integer.class))
                                         .isEqualTo(11);
                                 assertThat(
@@ -814,7 +785,7 @@ class FoodServerPrimaryDatabaseTest {
                                                 DiningSessionInternalApi.RESOLVE_PATH,
                                                 new DiningSessionInternalApi.ResolveCommand(raw),
                                                 json)
-                                        .andExpect(status().isNotFound());
+                                        .andExpect(status().isGone());
                                 assertThat(
                                                 sql.queryForObject(
                                                         "SELECT COUNT(*) FROM fnb_guest_session"
@@ -822,7 +793,7 @@ class FoodServerPrimaryDatabaseTest {
                                                         Integer.class))
                                         .isZero();
                                 assertThat(context.getBean(FoodSchemaReady.class).version())
-                                        .isEqualTo("37");
+                                        .isEqualTo("48");
                                 var extraTables = new ArrayList<String>();
                                 for (String code : List.of("T03", "T04"))
                                     extraTables.add(
@@ -854,7 +825,7 @@ class FoodServerPrimaryDatabaseTest {
                                                     .asString());
                                 // The following legacy empty-check seat/clear flow requires PREPAY.
                                 sql.update(
-                                        "UPDATE fnb_store_policy SET pay_policy='PREPAY' WHERE"
+                                        "UPDATE ind_store_policy SET pay_policy='PREPAY' WHERE"
                                             + " policy_no='P1' AND entity_no='E' AND store_no='A'");
                                 var checkOpen =
                                         new CheckInternalApi.OpenCommand(
@@ -1056,7 +1027,7 @@ class FoodServerPrimaryDatabaseTest {
                                                                 + " WHERE table_no=?",
                                                             String.class,
                                                             target))
-                                            .isEqualTo("IDLE");
+                                            .isEqualTo("TO_CLEAN");
                                 sql.update(
                                         "INSERT INTO"
                                             + " fnb_reservation(entity_no,created_at,created_by,updated_at,updated_by,reservation_no,store_no,contact_ref,party_size,start_at,end_at,status)"
@@ -1098,7 +1069,7 @@ class FoodServerPrimaryDatabaseTest {
                                             .doesNotContain(started.get("accessToken").asString());
                             });
         } finally {
-            admin.execute("DROP DATABASE " + database);
+            database.close();
         }
     }
 

@@ -365,7 +365,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | 项 | 落点 |
 |---|---|
 | 信号 | `FoodDeviceRefresh` 加种类 `TABLE`；`Signal` 加第五栏 `refs`，原四栏构造照留，空值读成空表；`Signal.table(...)` 建桌面信号。厨显只认 `KITCHEN`/`STATION`/`QUEUE`，不受影响 |
-| 消费者 | `food-web/.../event/FoodTableSyncConsumer`（`food-table-sync-v1`）：七种事件（预点单变更、改单、受理、出品进度、结帐、购物车、入桌）→ `CHECK:`/`TABLE:` → 发信号。出品进度经 `FoodTableViewService.checkOfBatch` 查批次拿预点单；查不到（自取、外送）或查失败都不发、不重试 |
+| 消费者 | `food-web/.../event/FoodTableSyncConsumer`（`food-table-sync-v1`）：七种事件（预点单变更、改单、受理、出品进度、结帐、购物车、入桌）→ `CHECK:`/`TABLE:` → 发信号。出品进度经 `FoodTableViewService.checkOfBatch` 查批次拿预点单；查不到或查失败都不发、不重试。12-24 起自取、外送的批次（受理、下单与撤单、退菜、出品进度）发一次本店的 `TABLE` 信号，`refs` 为空，只有店员端收；受理与下单看事件自带的取餐方式，另两种经 `fulfillmentOfBatch` 查批次；堂食查不到桌仍不发 |
 | 路由 | `FoodOutboxRouting.DELIVERY_TARGETS` 七种事件加 `food-table-sync-v1`；结帐、入桌、购物车三种从 `ARCHIVE_ONLY` 移到 `DELIVERY_TARGETS`（只归档 9 → 6，有投递的 5 → 8） |
 | 会话核验 | `CheckCartServiceImpl.authenticatedSession`：和看车、改车同一套核验（凭证、没撤没过期、挂了预点单就要求单还在桌上），只读 |
 | 服务 | `food-api` 新 `FoodTableViewService`（`customerAccess`、`customerView`、`checkOfBatch`）与 `TableContracts`；实现 `FoodTableViewServiceImpl`；独立部署走 `FoodTableViewInternalApi` → `food-server` 的 `InternalFoodTableViewController`，网关侧 `RemoteFoodTableViewService` |
@@ -425,7 +425,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | 契约 | `food-api` 的 `NoticeContracts`（规则、领取、确认的请求与返回，可挂的事件与目标）、`FoodNoticeService` |
 | 服务 | `FoodNoticeServiceImpl`：规则读写、`ingest`（事件 → 待播，每条各自一个行业库事务，撞唯一键即重投、跳过）、领取、确认 |
 | 消费者 | `FoodNoticeConsumer`（`food-notice-v1`），生成失败抛出去由发件箱重试 |
-| 装配 | `FoodNoticeAutoConfiguration`：只在嵌入部署、开了持久化时装配 |
+| 装配 | `FoodNoticeAutoConfiguration`：开了持久化时装配；独立部署的网关侧由 `FoodNoticeWebAutoConfiguration` 经内部接口调（2026-12-23，见 TDD-餐饮打印推送与出品字段补齐） |
 | 端点 | `BizFoodNoticeController`：`POST /biz/x/food/notice-rule/get`、`/notice-rule/save`（`biz:store:admin`），`/notice/claim`、`/notice/acknowledge`（`biz:receive`）；门店取自登录上下文；没有实现时回 `RESOURCE_DEPENDENCY_UNAVAILABLE` |
 
 **和方案不一样的地方**
@@ -492,6 +492,27 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 
 **测试**（H2）：api 51、渠道 42、web 279 全过；core 870 只剩原有 2 个 `FoodSchemaValidatorTest`；server 73 仍是原有 9F+2E。
 **没测到**：真打印机出纸、独立部署两进程端到端、MySQL 上的查询。
+
+## 厨房票版式（12-24，用户定「照建議改」）
+
+只改制作、加菜、退菜、催菜四种票。版面规则见[打印中心场景与模板设计 §4.0](design/打印中心-场景与小票模板设计.md)；餐饮在这四种票的 `fields` 里多冻结：
+
+| 字段 | 内容 | 哪些票有 |
+|---|---|---|
+| `placeTitle` | 票面最大的一行：`5 號桌`、`5+6 號桌`、`A08 桌`、中文桌名照写、`外帶 7K3M`；没有桌也不是外带的写用餐方式 | 都有 |
+| `callName` | 外带称呼（像电话的不写） | 有称呼的外带 |
+| `diningMode` | 內用、外帶、外送（简体店仍是堂食、自取、外送） | 都有（原来只有制作单） |
+| `batchNo`、`batchSeq` | 完整批次号；这桌这一餐第几批，按受理时间排 | 都有；退菜、催菜写原来那批 |
+| `locale` | `zh-Hant`，门店市场是台湾、香港、澳门时写，判断沿用 `NoticeTexts.traditional` | 繁体店 |
+
+- `tableLabel` 与其他票（等叫、叫起、换台、结帐单、预结单）的内容不变。
+- 没有新表、新脚本；换包前已冻结的票没有这些字段，照样印得出来。
+- **末四码会不会撞**：批次号末四位有 32⁴（约 105 万）种。一家店一天 100 单，当天出现同号的机会约 0.5%，300 单约 4%。
+  撞了用同一张票上的桌号（或称呼）、时分、第几批分开；完整批次号在快照的 `fields.batchNo`。
+  商城的批次列表能按营业日筛，还不能直接搜末四码。
+
+测试：`KitchenTicketLayoutTest`（版面）、`UnchangedReceiptLayoutTest`（其余 23 种票的首印与补打逐坐标不变）、
+`FoodPrintServiceTest#taiwanKitchenTicketsAreWrittenInTraditionalChinese`、`#placeTitleReadsNaturally`。
 
 ## 汇总合并、推送与验收环境部署（12-21，用户定「全程自动，不再确认」）
 

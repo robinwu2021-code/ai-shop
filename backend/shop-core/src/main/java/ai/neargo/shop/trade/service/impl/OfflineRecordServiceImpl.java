@@ -4,27 +4,33 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort.UserBrief;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
-import ai.neargo.shop.trade.entity.OrdOfflineRecordEvent;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
-import ai.neargo.shop.trade.policy.CashStepPolicy;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.payment.OfflineReceiptEvent;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.support.StoreCalendars;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -93,7 +99,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     private static final int WINDOW_DAYS = 31;
 
     /** 与 /biz/payment/orders 同一条：to − from ≤ 93。 */
-    private static final int MAX_RANGE_DAYS = 93;
+    static final int MAX_RANGE_DAYS = 93;
     /** 业务单号：插件单据号的字符集，与路径变量同一规则 */
     public static final String BIZ_NO = "[A-Za-z0-9_.:-]{1,64}";
 
@@ -136,9 +142,10 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         requireStep(cmd.amountMinor(), market.currency(), market);
+        if (cmd.splitShareNo() != null && cmd.orderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
         String requestHash = requestHash(scope, cmd);
-        OrdOfflineRecord prior = findKey(scope, keyHash);
+        OfflineReceipt prior = findKey(scope, keyHash);
         if (prior != null) {
             return replay(prior, requestHash, market);
         }
@@ -147,20 +154,19 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
-        if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo());
-        OrdOfflineRecord row;
+        if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo(), cmd.splitShareNo());
+        OfflineReceipt row;
         try {
             row = writes.execute(tx -> {
-                OrdOfflineRecord inserted = insert(scope, cmd, keyHash, requestHash, receivedAt, now, parentOrder);
+                OfflineReceipt inserted = insert(scope, cmd, keyHash, requestHash, receivedAt, now, parentOrder);
                 if (cmd.orderNo() != null) {
-                    storeSettlements.afterOfflineRecorded(scope.entityNo(), scope.storeNo(), cmd.orderNo(),
-                            cmd.currency(), receivedAt);
+                    storeSettlements.afterOfflineRecorded(inserted, cmd.splitShareNo(), receivedAt);
                 }
                 return inserted;
             });
         } catch (DuplicateKeyException race) {
             // 同一键并发双写：唯一键兜住，输的那一路读回赢家那条再按摘要判同体 / 异体
-            OrdOfflineRecord winner = findKey(scope, keyHash);
+            OfflineReceipt winner = findKey(scope, keyHash);
             if (winner == null) {
                 throw race;
             }
@@ -172,26 +178,20 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Override
     public RecordPage list(Scope scope, ListQuery query) {
         MarketBrief market = market(scope);
-        ZoneId zone = ZoneId.of(market.timeZone());
-        LocalDate[] range = range(query.from(), query.to(), zone);
-        QueryWrapper<OrdOfflineRecord> where = inRange(scope, range, zone);
-        // 订单改造 Q3：现金标签只看现金，条件放原表、走 I6；其余组合照旧
-        boolean cashOnly = List.of("CASH").equals(query.methods()) && (query.statuses() == null || query.statuses().isEmpty())
-                && query.orderNo() == null && query.q() == null;
-        if (cashOnly) where.eq("method", "CASH");
-        else if (query.methods() != null && !query.methods().isEmpty()) {
-            where.in("method", query.methods());
+        QueryWrapper<OfflineReceipt> where = inRange(scope, range(query.from(), query.to(), market));
+        if (query.methods() != null && !query.methods().isEmpty()) {
+            where.in("method", query.methods().stream().map(OfflineReceiptCodes::storedMethod).toList());
         }
         if (query.statuses() != null && !query.statuses().isEmpty()) {
-            where.in("status", query.statuses());
+            where.in("status", query.statuses().stream().map(OfflineReceiptCodes::storedStatus).toList());
         }
         if (query.orderNo() != null) {
-            where.eq("order_no", query.orderNo());
+            where.eq("store_order_no", query.orderNo());
         }
         if (query.q() != null) {
             String pattern = escapeLike(query.q());
             where.and(w -> w.eq("record_no", query.q())
-                    .or().like("order_no", pattern).or().like("note", pattern));
+                    .or().like("store_order_no", pattern).or().like("note", pattern));
         }
         if (query.cursor() != null) {
             long[] after = decodeCursor(query.cursor());
@@ -201,11 +201,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         }
         where.orderByDesc("received_at").orderByDesc("id")
                 .last("LIMIT " + (query.size() + 1));
-        List<OrdOfflineRecord> rows = cashOnly ? unscopedRaw(where) : listRows(where);
+        List<OfflineReceipt> rows = offlinePayments.list(where);
         String next = null;
         if (rows.size() > query.size()) {
             rows = rows.subList(0, query.size());
-            OrdOfflineRecord last = rows.getLast();
+            OfflineReceipt last = rows.getLast();
             next = encodeCursor(last.getReceivedAt().toInstant(ZoneOffset.UTC).toEpochMilli(), last.getId());
         }
         return new RecordPage(views(rows, market), next);
@@ -217,7 +217,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         MarketBrief market = market(scope);
-        List<OrdOfflineRecord> rows = listRows(Wrappers.<OrdOfflineRecord>query()
+        List<OfflineReceipt> rows = offlinePayments.list(Wrappers.<OfflineReceipt>query()
                 .eq("tenant_no", "MAIN")
                 .eq("entity_no", scope.entityNo())
                 .eq("store_no", scope.storeNo())
@@ -241,14 +241,14 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Override
     public Summary summary(Scope scope, LocalDate from, LocalDate to) {
         MarketBrief market = market(scope);
-        ZoneId zone = ZoneId.of(market.timeZone());
-        LocalDate[] range = range(from, to, zone);
-        var where = inRange(scope, range, zone).eq("status", OrdOfflineRecord.RECORDED);
+        DayRange days = range(from, to, market);
+        var where = inRange(scope, days).eq("status", OrderPaymentCodes.Status.CONFIRMED);
         long count = offlinePayments.count(where);
-        LocalDateTime start = utc(range[0], zone);
-        LocalDateTime end = utc(range[1].plusDays(1), zone);
-        long amount = offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), start, end);
-        return new Summary(range[0].toString(), range[1].toString(), market.currency(), count, amount);
+        long amount = offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), days.startUtc(),
+                days.endUtc());
+        long recharged = offlinePayments.sumRecharged("MAIN", scope.entityNo(), scope.storeNo(), days.startUtc(),
+                days.endUtc());
+        return new Summary(days.first().toString(), days.last().toString(), market.currency(), count, amount, recharged);
     }
 
     @Override
@@ -259,8 +259,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         if (newReceivedAt != null) {
             requireReceivedAt(newReceivedAt, now, market);
         }
-        OrdOfflineRecord row = writes.execute(tx -> {
-            OrdOfflineRecord current = lockForChange(scope, recordNo, cmd.expectedVersion(), now, market);
+        OfflineReceipt row = writes.execute(tx -> {
+            OfflineReceipt current = lockForChange(scope, recordNo, cmd.expectedVersion(), now, market);
             requireMutableOrder(scope, current);
             // 不许借更正换币种；步长按原记录币种判
             if (!current.getCurrency().equals(cmd.currency())) {
@@ -273,7 +273,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                     && current.getReceivedAt().equals(toAt)) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
-            OrdOfflineRecordEvent event = event(recordNo, OrdOfflineRecordEvent.CORRECT, scope.actorNo(), now);
+            OfflineReceiptEvent event = event(recordNo, OfflineReceiptEvent.CORRECT, scope.actorNo(), now);
             event.setFromAmountMinor(current.getAmountMinor());
             event.setToAmountMinor(cmd.amountMinor());
             event.setFromMethod(current.getMethod());
@@ -287,7 +287,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             current.setMethod(cmd.method());
             current.setReceivedAt(toAt);
             current.setCorrected(true);
-            return afterChange(scope, update(current, event));
+            return afterChange(update(current, event));
         });
         return views(List.of(row), market).getFirst();
     }
@@ -296,13 +296,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     public OfflineRecordView voidRecord(Scope scope, String recordNo, VoidCmd cmd) {
         MarketBrief market = market(scope);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        OrdOfflineRecord row = writes.execute(tx -> {
-            OrdOfflineRecord current = lockForChange(scope, recordNo, cmd.expectedVersion(), now, market);
+        OfflineReceipt row = writes.execute(tx -> {
+            OfflineReceipt current = lockForChange(scope, recordNo, cmd.expectedVersion(), now, market);
             requireMutableOrder(scope, current);
-            OrdOfflineRecordEvent event = event(recordNo, OrdOfflineRecordEvent.VOID, scope.actorNo(), now);
+            OfflineReceiptEvent event = event(recordNo, OfflineReceiptEvent.VOID, scope.actorNo(), now);
             event.setReason(cmd.reason());
-            current.setStatus(OrdOfflineRecord.VOIDED);
-            return afterChange(scope, update(current, event));
+            current.setStatus(OfflineReceipt.VOIDED);
+            return afterChange(update(current, event));
         });
         return views(List.of(row), market).getFirst();
     }
@@ -311,23 +311,23 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     public OfflineRecordView refundCash(Scope scope, String recordNo, RefundCmd cmd) {
         MarketBrief market = market(scope);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        OrdOfflineRecord row = writes.execute(tx -> {
-            OrdOfflineRecord current = lock(scope, recordNo);
+        OfflineReceipt row = writes.execute(tx -> {
+            OfflineReceipt current = lock(scope, recordNo);
             if (current == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (!"CASH".equals(current.getMethod()) || current.getAmountMinor() != cmd.amountMinor()) {
                 throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             }
-            if (OrdOfflineRecord.REFUNDED.equals(current.getStatus())) return current;
-            if (!OrdOfflineRecord.RECORDED.equals(current.getStatus())
+            if (OfflineReceipt.REFUNDED.equals(current.getStatus())) return current;
+            if (!OfflineReceipt.RECORDED.equals(current.getStatus())
                     || current.getVersion() != cmd.expectedVersion()) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             storeSettlements.refundCash(current, scope.actorNo());
-            OrdOfflineRecordEvent event = event(recordNo, OrdOfflineRecordEvent.REFUND, scope.actorNo(), now);
+            OfflineReceiptEvent event = event(recordNo, OfflineReceiptEvent.REFUND, scope.actorNo(), now);
             event.setReason(cmd.reason());
             event.setFromAmountMinor(current.getAmountMinor());
             event.setFromMethod(current.getMethod());
-            current.setStatus(OrdOfflineRecord.REFUNDED);
+            current.setStatus(OfflineReceipt.REFUNDED);
             return update(current, event);
         });
         return views(List.of(row), market).getFirst();
@@ -335,11 +335,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     // ------------------------------------------------------------------ 写
 
-    private OrdOfflineRecord insert(
+    private OfflineReceipt insert(
             Scope scope, RecordCmd cmd, String keyHash, String requestHash, Instant receivedAt, Instant now,
             String parentOrder) {
         ownershipWrites.lockAndCheck("MAIN", scope.entityNo(), scope.storeNo());
-        OrdOfflineRecord row = new OrdOfflineRecord();
+        OfflineReceipt row = new OfflineReceipt();
         row.setTenantNo("MAIN");
         row.setRecordNo(BizKey.next(BizKey.OFFLINE_RECORD));
         row.setEntityNo(scope.entityNo());
@@ -351,15 +351,14 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         row.setBizNo(cmd.bizNo());
         row.setNote(cmd.note());
         row.setReceivedAt(LocalDateTime.ofInstant(receivedAt, ZoneOffset.UTC));
-        row.setStatus(OrdOfflineRecord.RECORDED);
+        row.setStatus(OfflineReceipt.RECORDED);
         row.setCorrected(false);
         row.setRecordedBy(scope.actorNo());
-        row.setIdemKeyHash(keyHash);
         row.setRequestHash(requestHash);
         row.setVersion(1L);
         // 审计列沿仓库口径（JVM 本地时间）；显式给值，让 recordedAt 与 CREATE 事件是同一刻
         row.setCreatedAt(LocalDateTime.ofInstant(now, ZoneId.systemDefault()));
-        OrdOfflineRecordEvent event = event(row.getRecordNo(), OrdOfflineRecordEvent.CREATE, scope.actorNo(), now);
+        OfflineReceiptEvent event = event(row.getRecordNo(), OfflineReceiptEvent.CREATE, scope.actorNo(), now);
         event.setToAmountMinor(cmd.amountMinor());
         event.setToMethod(cmd.method());
         appendHistory(row, event);
@@ -368,11 +367,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /** 乐观锁加一与事件同一事务；行已锁住，0 行只可能是并发改过，按版本不符回 10409。 */
-    private OrdOfflineRecord update(OrdOfflineRecord current, OrdOfflineRecordEvent event) {
+    private OfflineReceipt update(OfflineReceipt current, OfflineReceiptEvent event) {
         appendHistory(current, event);
         if (offlinePayments.update(current) != 1) throw BizException.of(ErrorCode.CONFLICT);
         current.setVersion(current.getVersion() + 1);
-        if (OrdOfflineRecordEvent.REFUND.equals(event.getAction())
+        if (OfflineReceiptEvent.REFUND.equals(event.getAction())
                 && offlinePayments.insertReversal(current, BizKey.next(BizKey.OFFLINE_RECORD),
                         event.getOccurredAt(), event.getActorNo()) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -381,39 +380,38 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /** 挂在已付清的门店零售单上的记录不许作废 / 更正（退款是另一条路，P3）；其他订单号不判。 */
-    private void requireMutableOrder(Scope scope, OrdOfflineRecord current) {
+    private void requireMutableOrder(Scope scope, OfflineReceipt current) {
         if (current.getOrderNo() != null) {
             storeSettlements.requireMutable(scope.entityNo(), scope.storeNo(), current.getOrderNo());
         }
     }
 
     /** 作废 / 更正后，挂的若是门店零售单就重算付清（更正成更大的金额可能就此付清）。 */
-    private OrdOfflineRecord afterChange(Scope scope, OrdOfflineRecord changed) {
+    private OfflineReceipt afterChange(OfflineReceipt changed) {
         if (changed.getOrderNo() != null) {
-            storeSettlements.afterOfflineChanged(scope.entityNo(), scope.storeNo(), changed.getOrderNo());
+            storeSettlements.afterOfflineChanged(changed);
         }
         return changed;
     }
 
     /** 本店、未作废、版本对得上、记账未超窗口（已拍板 D7-C，越界是状态不允许，回 10409）。 */
-    private OrdOfflineRecord lockForChange(
+    private OfflineReceipt lockForChange(
             Scope scope, String recordNo, long expectedVersion, Instant now, MarketBrief market) {
-        OrdOfflineRecord row = lock(scope, recordNo);
+        OfflineReceipt row = lock(scope, recordNo);
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        if (!OrdOfflineRecord.RECORDED.equals(row.getStatus()) || row.getVersion() != expectedVersion) {
+        if (!OfflineReceipt.RECORDED.equals(row.getStatus()) || row.getVersion() != expectedVersion) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        Instant recordedAt = row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant();
-        if (recordedAt.isBefore(windowStart(now, market))) {
+        if (!changeable(row.getCreatedAt(), now, StoreCalendars.of(market))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return row;
     }
 
-    private static OrdOfflineRecordEvent event(String recordNo, String action, String actorNo, Instant now) {
-        OrdOfflineRecordEvent event = new OrdOfflineRecordEvent();
+    private static OfflineReceiptEvent event(String recordNo, String action, String actorNo, Instant now) {
+        OfflineReceiptEvent event = new OfflineReceiptEvent();
         event.setTenantNo("MAIN");
         event.setRecordNo(recordNo);
         event.setAction(action);
@@ -438,14 +436,18 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     private static void requireReceivedAt(Instant receivedAt, Instant now, MarketBrief market) {
-        if (receivedAt.isAfter(now.plus(FUTURE_SKEW)) || receivedAt.isBefore(windowStart(now, market))) {
+        if (receivedAt.isAfter(now.plus(FUTURE_SKEW)) || receivedAt.isBefore(windowStart(now, StoreCalendars.of(market)))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
 
-    private static Instant windowStart(Instant now, MarketBrief market) {
-        ZoneId zone = ZoneId.of(market.timeZone());
-        return LocalDate.ofInstant(now, zone).minusDays(WINDOW_DAYS).atStartOfDay(zone).toInstant();
+    /** 记下的时间还在可更正、可作废的期限里。订单详情的「能不能作废」也用它 */
+    static boolean changeable(LocalDateTime createdAt, Instant now, BusinessCalendar calendar) {
+        return !createdAt.atZone(ZoneId.systemDefault()).toInstant().isBefore(windowStart(now, calendar));
+    }
+
+    private static Instant windowStart(Instant now, BusinessCalendar calendar) {
+        return calendar.startOf(calendar.dateOf(now).minusDays(WINDOW_DAYS));
     }
 
     /**
@@ -456,9 +458,9 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
      * 收现金前先撤回本单待付的收款码 / 付款链接（与刷卡发起前同一规则，ADR-071 Q2），否则现金和扫码会各收一次。
      * 要调支付服务，放在事务外；撤不掉说明顾客可能正在付款，不收。撤回之后又出的码由订单锁内的占用检查拦住。
      */
-    private void revokeOpenCollection(Scope scope, String storeOrderNo) {
+    private void revokeOpenCollection(Scope scope, String storeOrderNo, String shareNo) {
         var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
-        if (attempts != null && !attempts.revokeActive(scope.storeNo(), storeOrderNo, scope.actorNo())) {
+        if (attempts != null && !attempts.revokeFor(scope.storeNo(), storeOrderNo, shareNo, scope.actorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }
     }
@@ -477,7 +479,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         return row.getPayGroupNo();
     }
 
-    private OfflineRecordView replay(OrdOfflineRecord row, String requestHash, MarketBrief market) {
+    private OfflineRecordView replay(OfflineReceipt row, String requestHash, MarketBrief market) {
         if (!Objects.equals(row.getRequestHash(), requestHash)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -495,30 +497,25 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                 Objects.toString(cmd.note(), ""),
                 cmd.receivedAt() == null ? "" : Long.toString(cmd.receivedAt().toEpochMilli()))
                 // 只在带了业务单号时追加：不带的请求与加字段前算出的摘要一致，旧幂等键照常重放
-                + (cmd.bizNo() == null ? "" : "\u0001biz:" + cmd.bizNo()));
+                + (cmd.bizNo() == null ? "" : "\u0001biz:" + cmd.bizNo())
+                + (cmd.splitShareNo() == null ? "" : "\u0001share:" + cmd.splitShareNo()));
     }
 
-    private static LocalDate[] range(LocalDate from, LocalDate to, ZoneId zone) {
-        LocalDate today = LocalDate.now(zone);
-        LocalDate start = from == null ? today : from;
-        LocalDate end = to == null ? today : to;
-        if (end.isBefore(start) || start.plusDays(MAX_RANGE_DAYS).isBefore(end)) {
+    private static DayRange range(LocalDate from, LocalDate to, MarketBrief market) {
+        DayRange days = StoreCalendars.of(market).range(from, to);
+        if (days.last().isBefore(days.first()) || days.first().plusDays(MAX_RANGE_DAYS).isBefore(days.last())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        return new LocalDate[] {start, end};
+        return days;
     }
 
-    private static QueryWrapper<OrdOfflineRecord> inRange(Scope scope, LocalDate[] range, ZoneId zone) {
-        return Wrappers.<OrdOfflineRecord>query()
+    private static QueryWrapper<OfflineReceipt> inRange(Scope scope, DayRange days) {
+        return Wrappers.<OfflineReceipt>query()
                 .eq("tenant_no", "MAIN")
                 .eq("entity_no", scope.entityNo())
                 .eq("store_no", scope.storeNo())
-                .ge("received_at", utc(range[0], zone))
-                .lt("received_at", utc(range[1].plusDays(1), zone));
-    }
-
-    private static LocalDateTime utc(LocalDate day, ZoneId zone) {
-        return LocalDateTime.ofInstant(day.atStartOfDay(zone).toInstant(), ZoneOffset.UTC);
+                .ge("received_at", days.startUtc())
+                .lt("received_at", days.endUtc());
     }
 
     /** 关键字按字面匹配：% 与 _ 不当通配。 */
@@ -546,44 +543,41 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     // ------------------------------------------------------------------ 读
 
-    private List<OrdOfflineRecord> listRows(QueryWrapper<OrdOfflineRecord> where) {
-        return offlinePayments.list(where);
-    }
-
-    private List<OrdOfflineRecord> unscopedRaw(QueryWrapper<OrdOfflineRecord> where) {
-        return offlinePayments.listRaw(where);
-    }
-
     private static String canonicalKey(Scope scope, String hash) {
         return CheckoutDigests.hash("MAIN|" + scope.entityNo() + "|" + scope.storeNo() + "|" + hash);
     }
 
-    private OrdOfflineRecord findKey(Scope scope, String keyHash) {
+    private OfflineReceipt findKey(Scope scope, String keyHash) {
         return offlinePayments.findKey("MAIN", scope.entityNo(), scope.storeNo(), canonicalKey(scope, keyHash));
     }
 
-    private OrdOfflineRecord lock(Scope scope, String no) {
-        return offlinePayments.lock("MAIN", scope.entityNo(), scope.storeNo(), no);
+    private OfflineReceipt lock(Scope scope, String no) {
+        OfflineReceipt row = offlinePayments.lock("MAIN", scope.entityNo(), scope.storeNo(), no);
+        // 储值充值收的钱：在这里改了，余额不会跟着变
+        if (row != null && StoredValueTenderPort.RECHARGE_BIZ_TYPE.equals(row.getBizType())) {
+            throw BizException.of(ErrorCode.SV_RECORD_LOCKED);
+        }
+        return row;
     }
 
-    private List<OrdOfflineRecordEvent> history(OrdOfflineRecord row) {
+    private List<OfflineReceiptEvent> history(OfflineReceipt row) {
         if (row.getOfflineHistory() == null) return List.of();
-        return json.readValue(row.getOfflineHistory(), new TypeReference<List<OrdOfflineRecordEvent>>() {});
+        return json.readValue(row.getOfflineHistory(), new TypeReference<List<OfflineReceiptEvent>>() {});
     }
 
-    private void appendHistory(OrdOfflineRecord row, OrdOfflineRecordEvent event) {
+    private void appendHistory(OfflineReceipt row, OfflineReceiptEvent event) {
         var entries = new ArrayList<>(history(row));
         entries.add(event);
         row.setOfflineHistory(json.writeValueAsString(entries));
     }
 
-    private List<OfflineRecordView> views(List<OrdOfflineRecord> rows, MarketBrief market) {
+    private List<OfflineRecordView> views(List<OfflineReceipt> rows, MarketBrief market) {
         if (rows.isEmpty()) {
             return List.of();
         }
         ZoneId zone = ZoneId.of(market.timeZone());
-        Map<String, List<OrdOfflineRecordEvent>> trail =
-                rows.stream().collect(Collectors.toMap(OrdOfflineRecord::getRecordNo, this::history));
+        Map<String, List<OfflineReceiptEvent>> trail =
+                rows.stream().collect(Collectors.toMap(OfflineReceipt::getRecordNo, this::history));
         /*
          * 记录人名称：店员在本店主体下的显示名优先；没填过就退回账号昵称，
          * 但注册默认的「微信用户」不算名字（认不出是谁）→ null，App 自己退回显示。
@@ -598,7 +592,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                 k -> staffNames.containsKey(k) ? staffNames.get(k) : users.find(k).map(UserBrief::nickname)
                         .filter(n -> !n.isBlank() && !DEFAULT_NICKNAME.equals(n)).orElse(null));
         List<OfflineRecordView> out = new ArrayList<>(rows.size());
-        for (OrdOfflineRecord row : rows) {
+        for (OfflineReceipt row : rows) {
             List<HistoryView> history = trail.getOrDefault(row.getRecordNo(), List.of()).stream()
                     .map(e -> new HistoryView(
                             iso(e.getOccurredAt(), zone),
@@ -620,6 +614,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                     row.getMethod(),
                     row.getOrderNo(),
                     row.getBizNo(),
+                    row.getBizType(),
                     row.getNote(),
                     iso(row.getReceivedAt(), zone),
                     row.getRecordedBy(),

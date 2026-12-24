@@ -24,10 +24,6 @@ import javax.sql.DataSource;
  * <p>列名按实体字段推出（{@code @TableField} 的列名或驼峰转下划线），不经 MyBatis-Plus 的全局表信息缓存。
  */
 public final class BeautyIndustrySchemaCheck {
-    /** 可选扩展（迁移 V10）：装没装、坏没坏由 {@code ServiceExecutionSchemaVerifier} 自己判，启动不要求它在。 */
-    static final java.util.Set<String> OPTIONAL =
-            java.util.Set.of("bty_service_execution_fence", "bty_service_execution_stock_intent");
-
     private BeautyIndustrySchemaCheck() {}
 
     /** 放行业句柄 Mapper 的类：美业业务表与资源预约引擎的 {@code rsv_*}。 */
@@ -70,7 +66,6 @@ public final class BeautyIndustrySchemaCheck {
         List<String> failures = new ArrayList<>();
         try (Connection connection = industry.getConnection(); var statement = connection.createStatement()) {
             for (var entry : entities.entrySet()) {
-                if (OPTIONAL.contains(entry.getKey())) continue;
                 try {
                     statement.executeQuery("SELECT " + String.join(",", columns(entry.getValue())) + " FROM "
                             + entry.getKey() + " WHERE 1=0").close();

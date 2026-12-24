@@ -30,14 +30,14 @@
 - AC3（I3）：编号不存在、密码错、不属于这家店、没设密码、门店代码不存在：一律 10456，`mch_login_log.reason` 各不相同；关店在密码通过后回 70006 `STORE_CLOSED`。
 - AC4（I4）：手机号密码与门店代码登录是同一个密码；重设后两种都只认新密码。
 - AC5（I5）：人 10 次 / 门店 50 次 / IP 30 次 / 设备 20 次（15 分钟），只计失败；两种登录共用人的额度；门店满时通知老板。
-- AC6（I6）：设备没绑、绑到别家店、密钥错、改绑后的旧密钥 → 70006 `DEVICE_NOT_BOUND`；没有 `pos:device` 的人绑定不发密钥。
+- AC6（I6）：设备没绑、绑到别家店、密钥错、改绑后的旧密钥 → 70006 `DEVICE_NOT_BOUND`；没有 `pos:device` 的人绑定不发密钥；对还绑着的同一家店重绑时保留原密钥（换店、已解绑照旧清空）。
 - AC7（I7）：店长授权可用员工编号 + 密码，只在当前主体内找人。
 - AC8（I8）：旧版 `EMPLOYEE_PASSWORD` 不受影响。
 - AC9（U1–U5）：门店代码格式、撞码跳号、并发唯一、游标不回退、当月用尽返回空不抛错。
 - AC10（U6/U9）：两个补偿任务可重复执行、重跑不变。
 - AC11（U7）：所有 `MchStoreMapper.insert` 调用方都调了 `ensure`（`DevSeeder` 白名单）。
 - AC12（U8）：员工编号分配与 1001 规则；A8 改号回 `notice`。
-- AC13（I9）：A7 `accountKind=STORE_ONLY` 返回临时密码（10 位，去掉 0/o/1/l）与过期时间；建出的 `usr_account.account_origin=STAFF`，`usr_identity` 只有一条 PASSWORD；带手机或 Email、缺门店或角色 → 10400。
+- AC13（I9）：A7 `accountKind=STORE_ONLY` 返回临时密码（4 位数字，2026-12-23 用户定；原为 10 位）与过期时间；建出的 `usr_account.account_origin=STAFF`，`usr_identity` 只有一条 PASSWORD；带手机或 Email、缺门店或角色 → 10400。
 - AC14（I10）：临时密码登录的票据带 `mustChangePassword`；`enter` 不带新密码 → 10476；新密码太短或与临时密码相同 → 10400；改密后进入，临时密码随即失效。
 - AC15（I11）：临时密码过 24 小时 → 10456（`mch_login_log.reason=TEMP_PASSWORD_EXPIRED`）；A12 重发后旧的失效、旧会话被登出；同键重放返回同一个；临时密码不进审计。
 - AC16（I12）：店长（`biz:staff:pwd-reset`）只能给本店、角色都不是店长的门店型员工重发；另一位店长、别家门店员工 → 70006 `TARGET_NOT_MANAGEABLE`；联络型员工 → 10409 `NOT_STORE_ONLY`；店员（没有这个权限码）→ 70006。

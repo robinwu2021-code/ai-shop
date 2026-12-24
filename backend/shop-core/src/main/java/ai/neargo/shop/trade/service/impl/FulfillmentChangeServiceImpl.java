@@ -18,13 +18,11 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.ExpressPickupMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.MerchantOrderService;
@@ -46,7 +44,6 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
     private final StoreOrderMapper storeOrders;
     private final OrderItemMapper items;
     private final AfterSaleMapper afterSales;
-    private final ShipmentMapper shipments;
     private final ExpressPickupMapper pickups;
     private final OrderStatusLogMapper logs;
     private final MerchantOrderService orders;
@@ -58,7 +55,7 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
 
     public FulfillmentChangeServiceImpl(StatusCasMapper locks, StoreOrderMapper storeOrders,
                                     OrderItemMapper items, AfterSaleMapper afterSales,
-                                    ShipmentMapper shipments, ExpressPickupMapper pickups,
+                                    ExpressPickupMapper pickups,
                                     OrderStatusLogMapper logs, MerchantOrderService orders,
                                     MerchantQueryPort merchants, UserQueryPort users, GoodsQueryPort goods,
                                     FreightPort freight, OutboxEventBus events) {
@@ -66,7 +63,6 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
         this.storeOrders = storeOrders;
         this.items = items;
         this.afterSales = afterSales;
-        this.shipments = shipments;
         this.pickups = pickups;
         this.logs = logs;
         this.orders = orders;
@@ -159,9 +155,6 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
         if (DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(sub.getStoreOrderNo())) != null
                 || openAfterSale(sub.getStoreOrderNo()))
             return "订单有进行中的售后";
-        if (DataScopeContext.executeWithoutScope(() -> shipments.selectCount(
-                Wrappers.<OrdShipment>lambdaQuery().eq(OrdShipment::getSubOrderNo, sub.getStoreOrderNo())
-                        .ne(OrdShipment::getStatus, OrdShipment.VOIDED))) > 0) return "订单已有有效发货单";
         if (DataScopeContext.executeWithoutScope(() -> pickups.selectCount(
                 Wrappers.<OrdExpressPickup>lambdaQuery().eq(OrdExpressPickup::getSubOrderNo, sub.getStoreOrderNo())
                         .notIn(OrdExpressPickup::getStatus, OrdExpressPickup.CANCELLED,
@@ -210,7 +203,8 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
     private boolean openAfterSale(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
-                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED))) > 0;
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY))) > 0;
     }
 
     private Long targetFee(OrdSubOrder sub, String target, List<OrdItem> lines,

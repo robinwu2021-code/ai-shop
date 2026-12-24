@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -40,6 +41,11 @@ final class FoodChannelVerticalMenuFixture {
 
     final FoodNonPaymentNativeHttpIT original;
     final String token;
+    /** 不接渠道时菜单对哪些下单场景开放、商品支持哪些履约；先付整链换成堂食 */
+    List<Map<String, String>> contexts = List.of(Map.of("orderSource", "KIOSK", "fulfillment", "PICKUP"));
+    /** 餐牌里给这道菜单设的价（分）；空 = 沿用商品价 */
+    Long menuPriceMinor;
+    String fulfillments = "[\"CHANNEL_DELIVERY\",\"STORE_PICKUP\"]";
 
     FoodChannelVerticalMenuFixture(
             ApplicationContext context, JdbcTemplate sql, ObjectMapper json, int port) {
@@ -50,6 +56,13 @@ final class FoodChannelVerticalMenuFixture {
         original.port = port;
         original.tokens = context.getBean(TokenStore.class);
         token = original.token();
+    }
+
+    private Map<String, Object> priced(String skuNo, Map<String, Object> item) {
+        if (menuPriceMinor == null) return item;
+        var priced = new HashMap<>(item);
+        priced.put("skuPrices", List.of(Map.of("skuNo", skuNo, "priceMinor", menuPriceMinor, "currency", "TWD")));
+        return priced;
     }
 
     Menu publish(FoodChannelVerticalProvisioning.ExternalStore external) throws Exception {
@@ -106,7 +119,7 @@ final class FoodChannelVerticalMenuFixture {
                                 sm.selectOne(
                                         new QueryWrapper<PrdSku>()
                                                 .eq("sku_no", "SK0001")
-                                                .eq("market", "CN"))),
+                                                .eq("market", "TW"))),
                         PrdSku.class);
         String tag = f.key().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         goods.setId(null);
@@ -116,7 +129,7 @@ final class FoodChannelVerticalMenuFixture {
         goods.setTitle("native channel " + tag);
         goods.setSales(0);
         goods.setVersion(0L);
-        goods.setFulfillments("[\"CHANNEL_DELIVERY\",\"STORE_PICKUP\"]");
+        goods.setFulfillments(fulfillments);
         gm.insert(goods);
         sku.setId(null);
         sku.setSkuNo("VCS" + tag);
@@ -154,7 +167,7 @@ final class FoodChannelVerticalMenuFixture {
         String recipe =
                 "RECIPE_MATERIAL".equals(branchKind) ? f.recipe(token, sku.getSkuNo()) : null;
         var extras =
-                recipe == null
+                recipe == null && !"FINISHED_SKU".equals(branchKind)
                         ? extras(sku.getSkuNo(), "BUNDLE_MODIFIERS".equals(branchKind))
                         : null;
         var station =
@@ -285,7 +298,9 @@ final class FoodChannelVerticalMenuFixture {
                                 "section",
                                 "COMPOSITION",
                                 "version",
-                                f.sql.queryForObject("SELECT version FROM fnb_menu WHERE menu_no=?", Long.class, menu),
+                                f.sql.queryForObject("SELECT version FROM prd_store_catalog "
+                                                + "WHERE catalog_no=? AND stage='DRAFT'",
+                                        Long.class, menu),
                                 "categories",
                                 List.of(
                                         Map.of(
@@ -295,7 +310,7 @@ final class FoodChannelVerticalMenuFixture {
                                                 0,
                                                 "items",
                                                 List.of(
-                                                        Map.of(
+                                                        priced(sku.getSkuNo(), Map.of(
                                                                 "goodsNo",
                                                                 goods.getGoodsNo(),
                                                                 "sortNo",
@@ -323,7 +338,7 @@ final class FoodChannelVerticalMenuFixture {
                                                                                         sku
                                                                                                 .getSkuNo(),
                                                                                         "recipeNo",
-                                                                                        recipe))))))),
+                                                                                        recipe)))))))),
                         token);
         var contexts =
                 f.ok(
@@ -335,14 +350,10 @@ final class FoodChannelVerticalMenuFixture {
                                 "version",
                                 composed.path("menu").path("version").asLong(),
                                 "contexts",
-                                List.of(
-                                        external == null
-                                                ? Map.of(
-                                                        "orderSource",
-                                                        "KIOSK",
-                                                        "fulfillment",
-                                                        "PICKUP")
-                                                : Map.of(
+                                external == null
+                                        ? this.contexts
+                                        : List.of(
+                                                Map.of(
                                                         "orderSource",
                                                         "CHANNEL",
                                                         "fulfillment",
@@ -466,7 +477,9 @@ final class FoodChannelVerticalMenuFixture {
                                                 "sortNo",
                                                 0)),
                                 "goodsNos",
-                                List.of(f.sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='CN'", String.class, root)),
+                                List.of(f.sql.queryForObject(
+                                        "SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
+                                        String.class, root)),
                                 "selectionRules",
                                 Map.of("mutexSets", List.of(), "requires", List.of())),
                         token);
@@ -594,7 +607,7 @@ final class FoodChannelVerticalMenuFixture {
                                 sm.selectOne(
                                         new QueryWrapper<PrdSku>()
                                                 .eq("sku_no", "SK0001")
-                                                .eq("market", "CN"))),
+                                                .eq("market", "TW"))),
                         PrdSku.class);
         String tag = f.key().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         g.setId(null);

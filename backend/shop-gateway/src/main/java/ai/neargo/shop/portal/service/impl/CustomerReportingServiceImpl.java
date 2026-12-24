@@ -3,14 +3,19 @@ package ai.neargo.shop.portal.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.portal.service.CustomerReportingService;
 import ai.neargo.shop.spi.user.OpsCustomerDirectoryPort;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -27,16 +32,23 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Profile("ops")
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER, readOnly = true,
+    isolation = Isolation.REPEATABLE_READ)
 public class CustomerReportingServiceImpl implements CustomerReportingService {
   private final NamedParameterJdbcTemplate jdbc;
   private final OpsCustomerDirectoryPort platform;
   private final Clock clock;
-  public CustomerReportingServiceImpl(DataSource dataSource, OpsCustomerDirectoryPort platform) {
-    this.jdbc = new NamedParameterJdbcTemplate(dataSource); this.platform = platform; this.clock = Clock.systemUTC();
+  public CustomerReportingServiceImpl(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource members,
+      OpsCustomerDirectoryPort platform) {
+    this.jdbc = new NamedParameterJdbcTemplate(members); this.platform = platform; this.clock = Clock.systemUTC();
   }
   private static OpsCustomerDirectoryPort.Scope platformScope(Scope s) {
     return new OpsCustomerDirectoryPort.Scope(s.tenantNo(), s.all(), s.entities());
+  }
+  /** 库里存 UTC 时间，接口出毫秒；没有值出 0 */
+  private static long millis(ResultSet r, String column) throws SQLException {
+    Long at = UtcTime.millis(r.getObject(column, LocalDateTime.class));
+    return at == null ? 0L : at;
   }
   private static StoreLink link(OpsCustomerDirectoryPort.StoreLink l) {
     return new StoreLink(l.storeNo(), l.name(), l.entityNo(), l.brandNo(), l.brandName());
@@ -65,7 +77,8 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
   private String scope(Scope s, String entity) {
     return s.all() ? "1=1" : s.entities().isEmpty() ? "1=0" : entity + " IN (:entities)";
   }
-  private String memberWhere(Scope s,String alias) {return alias+".tenant_no=:tenant AND "+alias+".deleted=0 AND "+scope(s,alias+".entity_no");}
+  /** 可见的主体会员：会员表一行是一个范围里的身份，这里只看主体范围的行。 */
+  private String memberWhere(Scope s,String alias) {return alias+".tenant_no=:tenant AND "+alias+".deleted=0 AND "+alias+"."+MemberRows.ENTITY_SQL+" AND "+scope(s,alias+".entity_no");}
   /** 会员 m 与 :stores 里任一门店有关系：首店、店内档案（主体要对得上）、来源。 */
   private String memberRelations(String m) {
     return "("+m+".first_store_no IN (:stores) OR EXISTS (SELECT 1 FROM mbr_store_profile rel WHERE rel.tenant_no="+m+".tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.member_no="+m+".member_no COLLATE utf8mb4_unicode_520_ci AND rel.entity_no="+m+".entity_no COLLATE utf8mb4_unicode_520_ci AND rel.store_no IN (:stores) AND rel.deleted=0) OR EXISTS (SELECT 1 FROM mbr_member_source src WHERE src.tenant_no="+m+".tenant_no AND src.member_no="+m+".member_no AND src.entity_no="+m+".entity_no AND src.store_no IN (:stores) AND src.deleted=0))";
@@ -77,7 +90,7 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
   private record FirstMembership(String personNo, long joinedAt, String source, String firstStoreNo, long membershipCount) {}
   private List<FirstMembership> firstMemberships(Scope s, String where, MapSqlParameterSource p, String tail) {
     return jdbc.query("SELECT first.person_no,first.joined_at,first.source,first.first_store_no,(SELECT COUNT(*) FROM mbr_member mc WHERE mc.person_no=first.person_no AND "+memberWhere(s,"mc")+") membership_count"+firstMembership(s)+where+tail,p,
-        (r,n)->new FirstMembership(r.getString("person_no"),r.getLong("joined_at"),r.getString("source"),r.getString("first_store_no"),r.getLong("membership_count")));
+        (r,n)->new FirstMembership(r.getString("person_no"),millis(r,"joined_at"),r.getString("source"),r.getString("first_store_no"),r.getLong("membership_count")));
   }
   private List<Person> persons(Scope s, List<FirstMembership> firsts) {
     var people=platform.persons(s.tenantNo(),firsts.stream().map(FirstMembership::personNo).toList());
@@ -115,10 +128,10 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
     var ps=platformScope(s);
     record Row(String memberNo,String entityNo,String status,long joinedAt,String source,String firstStoreNo){}
     var rows=jdbc.query("SELECT m.member_no,m.entity_no,m.status,m.joined_at,m.source,m.first_store_no FROM mbr_member m WHERE m.person_no=:person AND "+memberWhere(s,"m")+" ORDER BY m.joined_at,m.id",p,
-      (r,n)->new Row(r.getString("member_no"),r.getString("entity_no"),r.getString("status"),r.getLong("joined_at"),r.getString("source"),r.getString("first_store_no")));
+      (r,n)->new Row(r.getString("member_no"),r.getString("entity_no"),r.getString("status"),millis(r,"joined_at"),r.getString("source"),r.getString("first_store_no")));
     var entityNames=platform.entityNames(s.tenantNo(),rows.stream().map(Row::entityNo).filter(Objects::nonNull).distinct().toList());
-    var srcRows=jdbc.query("SELECT src.source_no,src.member_no,src.source_type,src.store_no,src.occurred_at,src.is_first FROM mbr_member_source src JOIN mbr_member m ON m.tenant_no=src.tenant_no AND m.member_no=src.member_no AND m.entity_no=src.entity_no WHERE m.person_no=:person AND "+memberWhere(s,"m")+" AND src.deleted=0 ORDER BY src.occurred_at,src.id",p,
-      (r,n)->new Source(r.getString("source_no"),r.getString("member_no"),r.getString("source_type"),r.getString("store_no"),null,r.getLong("occurred_at"),r.getBoolean("is_first")));
+    var srcRows=jdbc.query("SELECT src.source_no,src.member_no,src.source_type,src.store_no,src.occurred_at,src.is_first FROM mbr_member_source src JOIN mbr_member m ON m.tenant_no=src.tenant_no AND m.member_no=src.member_no AND m.entity_no=src.entity_no WHERE m.person_no=:person AND "+memberWhere(s,"m")+" AND src.deleted=0 AND src."+MemberRows.REAL_SOURCE_SQL+" ORDER BY src.occurred_at,src.id",p,
+      (r,n)->new Source(r.getString("source_no"),r.getString("member_no"),r.getString("source_type"),r.getString("store_no"),null,millis(r,"occurred_at"),r.getBoolean("is_first")));
     var named=new HashSet<String>();rows.forEach(m->{if(m.firstStoreNo()!=null)named.add(m.firstStoreNo());});srcRows.forEach(x->{if(x.storeNo()!=null)named.add(x.storeNo());});
     var storeNames=platform.storeNames(ps,named);
     var memberships=rows.stream().map(m->new Membership(m.memberNo(),m.entityNo(),entityNames.get(m.entityNo()),m.status(),m.joinedAt(),m.source(),m.firstStoreNo(),m.firstStoreNo()==null?null:storeNames.get(m.firstStoreNo()))).toList();
@@ -128,10 +141,9 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
   /** 这个人可见的会员身份关联到的门店号：首店、店内档案（主体对得上）、来源。 */
   private Set<String> relatedStores(Scope s, MapSqlParameterSource p) {
     var stores=new HashSet<String>();
-    String visible="m.person_no=:person AND "+memberWhere(s,"m");
-    stores.addAll(jdbc.queryForList("SELECT m.first_store_no FROM mbr_member m WHERE "+visible+" AND m.first_store_no IS NOT NULL",p,String.class));
-    stores.addAll(jdbc.queryForList("SELECT rel.store_no FROM mbr_member m JOIN mbr_store_profile rel ON rel.tenant_no=m.tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.member_no=m.member_no COLLATE utf8mb4_unicode_520_ci AND rel.entity_no=m.entity_no COLLATE utf8mb4_unicode_520_ci AND rel.deleted=0 WHERE "+visible,p,String.class));
-    stores.addAll(jdbc.queryForList("SELECT src.store_no FROM mbr_member m JOIN mbr_member_source src ON src.tenant_no=m.tenant_no AND src.member_no=m.member_no AND src.entity_no=m.entity_no AND src.deleted=0 WHERE "+visible,p,String.class));
+    stores.addAll(jdbc.queryForList("SELECT m.first_store_no FROM mbr_member m WHERE m.person_no=:person AND "+memberWhere(s,"m")+" AND m.first_store_no IS NOT NULL",p,String.class));
+    stores.addAll(jdbc.queryForList("SELECT rel.store_no FROM mbr_member m JOIN mbr_store_profile rel ON rel.tenant_no=m.tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.member_no=m.member_no COLLATE utf8mb4_unicode_520_ci AND rel.entity_no=m.entity_no COLLATE utf8mb4_unicode_520_ci AND rel.deleted=0 WHERE m.person_no=:person AND "+memberWhere(s,"m"),p,String.class));
+    stores.addAll(jdbc.queryForList("SELECT src.store_no FROM mbr_member m JOIN mbr_member_source src ON src.tenant_no=m.tenant_no AND src.member_no=m.member_no AND src.entity_no=m.entity_no AND src.deleted=0 WHERE m.person_no=:person AND "+memberWhere(s,"m"),p,String.class));
     stores.remove(null);
     return stores;
   }

@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.CustomerBatchVO;
 import ai.neargo.shop.food.dto.DiningBatchSummaryVO;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
@@ -11,7 +12,7 @@ import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 
-/** One FOOD call returns the local page; no per-batch remote order/payment enrichment is performed. */
+/** One FOOD call returns the page; nothing is enriched per batch on this side. */
 public class RemoteDiningBatchQueryService implements DiningBatchQueryService {
     private final DiningBatchQueryInternalApi api;
     public RemoteDiningBatchQueryService(DiningBatchQueryInternalApi api) { this.api=api; }
@@ -29,15 +30,22 @@ public class RemoteDiningBatchQueryService implements DiningBatchQueryService {
                 throw new IllegalStateException("Malformed FOOD batch source listing");
             }
             return result;
-        } catch(ServiceCallException failure) {
-            ErrorCode code=switch(failure.statusCode()) {
-                case 400 -> ErrorCode.BAD_REQUEST;
-                case 403 -> ErrorCode.FORBIDDEN;
-                case 404 -> ErrorCode.NOT_FOUND;
-                case 409 -> ErrorCode.CONFLICT;
-                default -> null;
-            };
-            if(code!=null) throw BizException.of(code); throw failure;
-        }
+        } catch(ServiceCallException failure) { throw business(failure); }
+    }
+    @Override public PageData<CustomerBatchVO> listMine(String buyer,int page,int size) {
+        try {
+            return ServiceCalls.call(ServiceName.FOOD,
+                    () -> api.mine(new DiningBatchQueryInternalApi.Mine(buyer,page,size)));
+        } catch(ServiceCallException failure) { throw business(failure); }
+    }
+    private static RuntimeException business(ServiceCallException failure) {
+        ErrorCode code=switch(failure.statusCode()) {
+            case 400 -> ErrorCode.BAD_REQUEST;
+            case 403 -> ErrorCode.FORBIDDEN;
+            case 404 -> ErrorCode.NOT_FOUND;
+            case 409 -> ErrorCode.CONFLICT;
+            default -> null;
+        };
+        return code==null?failure:BizException.of(code);
     }
 }

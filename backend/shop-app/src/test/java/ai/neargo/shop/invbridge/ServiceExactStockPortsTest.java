@@ -9,6 +9,7 @@ import ai.neargo.shop.invbridge.port.ServiceDemandPlanPort;
 import ai.neargo.shop.invbridge.port.ServiceExactCalls;
 import ai.neargo.shop.invbridge.port.ServiceMaterialCatalogPort;
 import ai.neargo.shop.invbridge.port.ServiceProductionPort;
+import ai.neargo.shop.invbridge.port.StoreLocations;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanInternalApi;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
@@ -43,7 +44,8 @@ class ServiceExactStockPortsTest {
 
     private final InventoryClient client = mock(InventoryClient.class);
     private final InventoryClient.Session session = mock(InventoryClient.Session.class);
-    private final ServiceExactCalls calls = new ServiceExactCalls(StockFactsTest.provider(client), JSON);
+    private final ServiceExactCalls calls = new ServiceExactCalls(StockFactsTest.provider(client), JSON,
+            mock(StoreLocations.class));
     private final ServiceMaterialCatalogPort catalog = new ServiceMaterialCatalogPort(calls);
     private final ServiceDemandPlanPort plans = new ServiceDemandPlanPort(calls);
     private final ServiceProductionPort production = new ServiceProductionPort(calls);

@@ -23,7 +23,7 @@ public class FnbSettlement extends BaseEntity {
     private String status;
     private String scopeHash;
     private String quoteRef;
-    private Long dueMinor;
+    private Long dueAmount;
     private String coreCashierRef;
     private LocalDateTime expiresAt;
     private String requestKey;

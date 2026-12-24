@@ -396,6 +396,17 @@ public enum ErrorCode {
     CHECKOUT_RECEIPT_EVIDENCE_INVALID(20022, "err.trade.checkout_receipt_evidence_invalid"),
     CHECKOUT_PAYMENT_PARAMS_UNAVAILABLE(20023, "err.trade.checkout_payment_params_unavailable"),
     MANAGED_SERVICE_COMPLETION_BLOCKED(20018, "err.trade.managed_service_completion_blocked"),
+    /**
+     * 这种商品没人能交付，不许卖（TDD-付清后按商品种类交接 §2.5）。回显商品名。
+     * 不复用「已下架」：商品确实在架，说它下架了，商家会反复去上架。
+     */
+    GOODS_KIND_NOT_SELLABLE(20037, "err.trade.goods_kind_not_sellable"),
+    /** 本店把这件商品临时停售了（TDD-限量与临时停售）。回显商品名；商品仍在架，不要混成「已下架」。 */
+    GOODS_SALE_PAUSED(20038, "err.trade.goods_sale_paused"),
+    /** 本店给这件商品设的限量不够这一单。回显商品名与剩余数。 */
+    GOODS_SALE_LIMIT_SHORT(20039, "err.trade.goods_sale_limit_short"),
+    /** 订单里有预售的货还没入库：先入库，再发货或交给顾客 */
+    PRESALE_NOT_ARRIVED(20041, "err.trade.presale_not_arrived"),
     /** 门店零售单（TDD-统一订单与开票资料）：当前状态不允许这个动作（已付款 / 已取消的单不能取消）。 */
     STORE_ORDER_STATE_INVALID(20024, "err.trade.store_order_state_invalid"),
     /** 门店零售单的明细加整单调整后合计小于 0。 */
@@ -412,16 +423,40 @@ public enum ErrorCode {
     STORE_ORDER_CURRENCY_MISMATCH(20030, "err.trade.store_order_currency_mismatch"),
     /** 指定终端收款（TDD-门店销售单指定终端收款）：请求金额不等于剩余应收（一期只收剩余全额）。 */
     STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031, "err.trade.store_order_amount_exceeds_due"),
+    /** 记现金或其他付款：加上已收的超过这张单的应收。回显还差多少（带币种）；找零由收银端算，只报实际收下的那部分。 */
+    STORE_ORDER_PAYMENT_OVER_DUE(20044, "err.trade.store_order_payment_over_due"),
     /** 指定终端收款：这张单已有一笔未结束或待人工处置的终端收款，先查看或撤回那一笔。 */
     STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032, "err.trade.store_order_terminal_payment_in_progress"),
     /** 子单有收款码 / 付款链接顾客正在付、或作废结果还不明：终端收款要等它收尾（扫码篇 M6a，ADR-071 Q2） */
     STORE_ORDER_COLLECTION_IN_PROGRESS(20035, "err.trade.store_order_collection_in_progress"),
     /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
-    /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */
+    /**
+     * 不能取消：门店正在为这张单收款，或已经收到了款。店员取消时是收款码 / 付款链接作废不了（付款结果未定，或收了钱还没入帐，
+     * 订单改造 C6）；买家、平台取消时是行业先付单有收款没了结，或已收了部分款（TDD-取消未付单关支付单 §7）。
+     */
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
+    /** 商家取消未付款的线上单，而这笔付款还包含别的门店的订单：取消是整笔的，不能替别家店取消 */
+    PAYMENT_COVERS_OTHER_STORES(20040, "err.trade.payment_covers_other_stores"),
+    /**
+     * 顾客自己下先付单，而门店没开通线上收款：请到柜台点餐。
+     * 不复用 PAY_CHANNEL_UNAVAILABLE：那句是说给商家的「请联系平台开通」，顾客看了没法做。
+     */
+    STORE_ONLINE_PAY_NOT_OPEN(20042, "err.trade.store_online_pay_not_open"),
     /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
+    /** 售后要退的有一部分是当面收的现金，而这次没有店员在场：等店员在售后单上确认退款。与「可退的不够」分开 */
+    AFTERSALE_CASH_RETURN_REQUIRED(20045, "err.trade.aftersale_cash_return_required"),
+    /** 线上单只退其中几件：这张单不开放（没开统一退款，或不是零售的线上单），只能整单退。与「金额不正确」分开 */
+    AFTERSALE_LINES_NOT_OPEN(20046, "err.trade.aftersale_lines_not_open"),
+    /** 同上：单里有没花钱的商品（赠品），只退付了钱的会把赠品留下 */
+    AFTERSALE_LINES_FREE_ITEM(20047, "err.trade.aftersale_lines_free_item"),
+    /** 同上：用了积分的单 */
+    AFTERSALE_LINES_POINTS_USED(20048, "err.trade.aftersale_lines_points_used"),
+    /** 同上：货还占着没出库，而占用只能整单放掉 */
+    AFTERSALE_LINES_STOCK_RESERVED(20049, "err.trade.aftersale_lines_stock_reserved"),
+    /** 可以只退几件，但要选「仅退款」：货还没发出，没有东西可寄回 */
+    AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),
@@ -627,6 +662,29 @@ public enum ErrorCode {
      * 两个运营同时点通过，后到的那个在这里被拒，而不是事后发现预算超了
      */
     ENROLLMENT_OVER_BUDGET(40032, "err.marketing.enrollment_over_budget"),
+    /** 平台活动报名还没开放：平台出的那份优惠接进结算单之前，商家报了名就要白垫钱 */
+    ENROLLMENT_NOT_OPEN(40036, "err.marketing.enrollment_not_open"),
+
+    /** 要退的次卡已经用过。不能自动折算，由商家按金额退 */
+    TIMES_CARD_USED(40037, "err.marketing.times_card_used"),
+    /** 这张次卡不能用在这个项目上，或限了不止一个项目而没说用在哪个上 */
+    TIMES_CARD_GOODS_MISMATCH(40038, "err.marketing.times_card_goods_mismatch"),
+    /** 次卡已停售或已过售卖期 */
+    TIMES_CARD_NOT_ON_SALE(40039, "err.marketing.times_card_not_on_sale"),
+    /** 次卡要发给具体的人：柜台卖次卡必须先选会员 */
+    TIMES_CARD_BUYER_REQUIRED(40043, "err.marketing.times_card_buyer_required"),
+    /** 券或次卡限定了门店，不含这一家 */
+    COUPON_STORE_MISMATCH(40044, "err.marketing.coupon_store_mismatch"),
+    /** 这个规格已经在卖另一种次卡 */
+    TIMES_CARD_SKU_TAKEN(40045, "err.marketing.times_card_sku_taken"),
+    /** 要卖的规格不存在、不是自己的，或所属商品不是次卡类型 */
+    TIMES_CARD_SKU_INVALID(40046, "err.marketing.times_card_sku_invalid"),
+    /** 次卡到了总量上限。没付款的单也占名额，取消后放开 */
+    TIMES_CARD_SOLD_OUT(40047, "err.marketing.times_card_sold_out"),
+    /** 这个人买的张数会超过每人限购 */
+    TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
+    /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
+    TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
@@ -1095,6 +1153,8 @@ public enum ErrorCode {
     PAY_REFUND_COUNT_EXHAUSTED(70206, "err.pay.refund_count_exhausted"),
     /** 离上次退款太近，渠道要求间隔一段时间再退 */
     PAY_REFUND_TOO_SOON(70207, "err.pay.refund_too_soon"),
+    /** 资金页看整个主体时门店超过 50 家，要改看单店 */
+    FUNDS_ENTITY_TOO_MANY_STORES(70208, "err.pay.funds_entity_too_many_stores"),
     /** 刷卡收款建单找不到发起人的在职员工号（mch_account_no）：near-pay 支付单必须有操作人，不建无人单（AS-A3） */
     PAY_OPERATOR_REQUIRED(70136, "err.pay.operator_required"),
     /** 两人复核：申请人、第一复核人、第二复核人不能是同一个人 */
@@ -1498,6 +1558,9 @@ public enum ErrorCode {
      */
     GOODS_TITLE_BANNED_WORD_REASON(80023, "err.goods.title_banned_word_reason"),
 
+    /** 保存商品时填的条码，本店另一件商品正在用（参数：条码）。不复用 CONFLICT：那句「请刷新后重试」刷新多少次都没用 */
+    GOODS_BARCODE_TAKEN(80025, "err.goods.barcode_taken"),
+
     /** 草稿基于的线上版本已被别人改过（多端编辑/运营强改）。拒并引导先看差异，不静默覆盖 */
     GOODS_DRAFT_STALE(80018, "err.goods.draft_stale"),
 
@@ -1569,7 +1632,109 @@ public enum ErrorCode {
      * 先登记临客再用 guestNo 预约，签到时带 guestNo + claimToken；已有的这种预约改走直客接待。
      * <b>不复用 BAD_REQUEST</b>：前台换什么参数都过不去，要换的是流程。
      */
-    BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required");
+    BEAUTY_IDENTITY_REQUIRED(80108, "err.beauty.identity_required"),
+
+    /** 这桌还有退菜没审完，先批准或驳回才能结帐。不复用 CONFLICT：收银员要知道去哪里处理。 */
+    FOOD_RETURN_PENDING(80109, "err.food.return_pending"),
+    /** 付过钱的菜，这个数量在订单上对不出整件（例如 2 份里退 0.5 份）：退光或按整份退 */
+    FOOD_RETURN_QTY_NOT_REFUNDABLE(80110, "err.food.return_qty_not_refundable"),
+    /** 已结帐的桌，订单上一道菜只有一行，加料、套餐里的一项没有单独的钱可退 */
+    FOOD_RETURN_COMPONENT_SETTLED(80111, "err.food.return_component_settled"),
+    /** 订单剩下能退的钱不够退这几道菜（在订单上直接退过一部分），或订单现在退不了 */
+    FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds"),
+    /** 桌上贴的是旧桌码，或这张桌已停用：重扫同一张也没用，要请店员换码。不复用 NOT_FOUND：那是「不是我们的码」 */
+    FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid"),
+    /** 一张退菜单里的几道菜不在同一张结帐单上（同批菜拆到两桌，各自结帐或一桌还没结）：要按桌分开退 */
+    FOOD_RETURN_DIFFERENT_BILLS(80114, "err.food.return_different_bills"),
+    /** 先付换桌：原桌没有先付的客人（空桌、已到时，或占着的是预点单）。不复用 CONFLICT：预点单要走另一个换台 */
+    FOOD_TABLE_NOT_PREPAID(80115, "err.food.table_not_prepaid"),
+    /** 先付换桌：目标桌有人、待清或停用，要换一张；有预约的是 FOOD_TABLE_RESERVED */
+    FOOD_TABLE_TARGET_BUSY(80116, "err.food.table_target_busy"),
+    /** 先付换桌：原桌还有没付款或正在下的单，先收款或取消 */
+    FOOD_TABLE_PAYING(80117, "err.food.table_paying"),
+    /** 先付换桌：目标桌有人扫了码、车里已经有菜 */
+    FOOD_TABLE_TARGET_ORDERING(80118, "err.food.table_target_ordering"),
+    /** 两张桌里有一张上一次换桌还没做完，过一会儿再试 */
+    FOOD_TABLE_MOVING(80119, "err.food.table_moving"),
+    /** 餐饮日结：还没过切日时间，不能签。不复用 CONFLICT：等到点再来，不是重试 */
+    FOOD_DAY_NOT_ENDED(80120, "err.food.day_not_ended"),
+    /** 餐饮日结：还有没处理完的事，data.issues 逐条说明哪一单、为什么、去哪处理 */
+    FOOD_DAY_UNRESOLVED(80121, "err.food.day_unresolved"),
+    /** 餐饮日结：这天有没收的单，签的人还没确认，data.uncollected 逐条列出 */
+    FOOD_DAY_UNCOLLECTED(80122, "err.food.day_uncollected"),
+    /** 餐饮日结：预览之后数据变了，重新预览再签 */
+    FOOD_DAY_CHANGED(80123, "err.food.day_changed"),
+    /** 送厨被拒：这几道菜（或它们用的原料）库存不够。不复用 STOCK_SHORT_ITEMS：那个带的是内部物料号 */
+    FOOD_DISH_STOCK_SHORT(80130, "err.food.dish_stock_short"),
+    /** 送厨被拒：这几道菜（或加料）没分配出品站。不复用 CONFLICT：下一步是去分站，不是重试 */
+    FOOD_DISH_STATION_MISSING(80131, "err.food.dish_station_missing"),
+    /** 送厨被拒：这道菜在库存里还没有资料。不复用 FORBIDDEN：换谁来送都一样 */
+    FOOD_DISH_STOCK_UNREADY(80132, "err.food.dish_stock_unready"),
+    /** 送厨被拒：门店还没有启用库存。不复用 FORBIDDEN，同上 */
+    FOOD_STORE_STOCK_UNREADY(80133, "err.food.store_stock_unready"),
+    /** 送厨没成，批次已作废、购物车已退回；拒绝方没有说出更具体的原因 */
+    FOOD_ORDER_NOT_PLACED(80134, "err.food.order_not_placed"),
+    /** 送厨没成：报价过期，没有下单。重新报价就能再送 */
+    FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
+    /** 后付外带没收清不能交餐。不复用 CONFLICT：下一步是去收款，或由有售后权限的人放行 */
+    FOOD_PICKUP_UNPAID(80136, "err.food.pickup_unpaid"),
+    /** 这道菜（这一份）已经赠送了，不能再赠；下一步是刷新，或先撤销 */
+    FOOD_LINE_GIFTED(80140, "err.food.line_gifted"),
+    /** 这道菜分到了几桌，整道的操作做不了；下一步是按份来，或到收过钱的那张帐单上退 */
+    FOOD_LINE_SPLIT(80141, "err.food.line_split"),
+    /** 份数不对：超过还剩的，或按重量卖的不能只拿一部分 */
+    FOOD_PORTION_QTY_INVALID(80142, "err.food.portion_qty_invalid"),
+    /** 有一桌正在结帐或收过钱，不能合并；下一步是先结完或取消结帐 */
+    FOOD_CHECK_NOT_MERGEABLE(80143, "err.food.check_not_mergeable"),
+    /** 点菜被拒：这道菜沽清、停售或下架了，参数是菜名。不复用 BAD_REQUEST：下一步是换一道菜 */
+    FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
+    /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
+    FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
+    /** 下单被拒：这道菜要扣库存，这个环境还没有启用库存服务，参数是菜名。不复用 FOOD_DISH_STOCK_SHORT：补库存没有用 */
+    FOOD_DISH_STOCK_UNSUPPORTED(80145, "err.food.dish_stock_unsupported"),
+    /** 取消开台被拒：厨房还有没上完、没退完的菜（赠送的也算）。不复用 CONFLICT：下一步是上菜或退菜，不是重试 */
+    FOOD_DISHES_UNFINISHED(80146, "err.food.dishes_unfinished"),
+    /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
+    FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
+
+    // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
+    /**
+     * 开班被拒：这位收银员在这家店还有没交的班，或这台收银机上有别人没交的班。
+     * <b>不复用 CONFLICT</b>：收银员的下一步是去交班（或找店长代交），不是重试。
+     */
+    SHIFT_ALREADY_OPEN(80201, "err.shift.already_open"),
+    /** 开班被拒：这个营业日已经日结。<b>不复用 CONFLICT</b>：下一步是等下一个营业日，不是去交班。 */
+    SHIFT_DAY_CLOSED(80202, "err.shift.day_closed"),
+    /** 日结被拒：这个营业日还有没交的班。<b>不复用 CONFLICT</b>：下一步是先把班交了。 */
+    DAY_CLOSE_SHIFT_OPEN(80203, "err.day_close.shift_open"),
+
+    // ---- 803xx 会员储值（TDD-会员储值账本迁入会员营销库） ----
+    /** 储值办理或储值付款还没有开放。<b>不复用 BAD_REQUEST</b>：请求没错，是商家还不能用，端上要隐藏入口。 */
+    SV_DISABLED(80301, "err.stored_value.disabled"),
+    /** 方案已停用。<b>不复用 CONFLICT</b>：下一步是换一个方案，不是重试。 */
+    SV_PLAN_UNAVAILABLE(80302, "err.stored_value.plan_unavailable"),
+    /** 顾客没有绑手机号，余额没有人可记。<b>不复用 NOT_FOUND</b>：顾客找到了，下一步是请他绑手机号。 */
+    SV_CUSTOMER_UNBOUND(80303, "err.stored_value.customer_unbound"),
+    /** 余额不够付。<b>不复用 CONFLICT</b>：要改金额或换别的方式付。 */
+    SV_BALANCE_INSUFFICIENT(80304, "err.stored_value.balance_insufficient"),
+    /** 充值单现在的状态不能这样操作。<b>不复用 CONFLICT</b>：重试没有用，要先刷新看单子到了哪一步。 */
+    SV_RECHARGE_STATE(80305, "err.stored_value.recharge_state"),
+    /** 这笔充值已经用过或正在付款，不能撤销。<b>不复用 SV_RECHARGE_STATE</b>：刷新也撤不了，这一步没有出路。 */
+    SV_LOT_USED(80306, "err.stored_value.lot_used"),
+    /** 这笔储值付款已经失效（过期、撤回或订单变了）。<b>不复用 CONFLICT</b>：要由收银员重新发起。 */
+    SV_PAYMENT_EXPIRED(80307, "err.stored_value.payment_expired"),
+    /** 顾客看到的金额与要扣的不一致。<b>不复用 BAD_REQUEST</b>：端上要重新取一次再让顾客确认。 */
+    SV_PAYMENT_AMOUNT_CHANGED(80308, "err.stored_value.payment_amount_changed"),
+    /** 台币只能收付整元。<b>不复用 BAD_REQUEST</b>：收银员要知道改金额，不是请求坏了。 */
+    SV_WHOLE_UNIT_REQUIRED(80309, "err.stored_value.whole_unit_required"),
+    /** 储值付的那部分只能整笔退。<b>不复用 PAY_REFUND_EXCEEDS</b>：不是退多了，是不能只退一部分。 */
+    SV_PARTIAL_REFUND(80310, "err.stored_value.partial_refund"),
+    /** 储值账户已停用。<b>不复用 SV_BALANCE_INSUFFICIENT</b>：钱还在，要找店长处理。 */
+    SV_ACCOUNT_DISABLED(80311, "err.stored_value.account_disabled"),
+    /** 这是储值充值的收款，不能在收款记录里改、作废、退款或开票。<b>不复用 CONFLICT</b>：要到充值单上撤销。 */
+    SV_RECORD_LOCKED(80312, "err.stored_value.record_locked"),
+    /** 这张订单现在不能用储值付（已付清、已取消、正在分账，或不是门店订单）。<b>不复用 CONFLICT</b>：要换别的方式付。 */
+    SV_ORDER_UNAVAILABLE(80313, "err.stored_value.order_unavailable");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

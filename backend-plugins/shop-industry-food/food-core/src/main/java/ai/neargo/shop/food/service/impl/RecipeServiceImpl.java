@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -14,15 +17,11 @@ import ai.neargo.shop.food.dto.RecipeLineVO;
 import ai.neargo.shop.food.dto.RecipeResultVO;
 import ai.neargo.shop.food.dto.RecipeVO;
 import ai.neargo.shop.food.dto.ReplaceRecipeDefinitionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -61,31 +60,30 @@ public class RecipeServiceImpl implements RecipeService {
     private final CatalogCurrencyService currencies;
     private final RecipeMapper heads;
     private final RecipeLineMapper lines;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RecipeAdjustmentMapper adjustments;
-    private final OptionGroupItemMapper optionItems;
-    private final OptionGroupMapper optionGroups;
+    private final OptionSpecPort options;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort catalog;
     private final MaterialCatalogQueryPort materials;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private TransactionTemplate product;
 
     public RecipeServiceImpl(
             RecipeMapper heads,
             RecipeLineMapper lines,
-            ActionLogMapper actions,
+            ConfigReceipts actions,
             RequestIdempotencyPort idem,
             ObjectMapper json,
             PlatformTransactionManager manager,
             GoodsCatalogQueryPort catalog,
             MaterialCatalogQueryPort materials,
             RecipeAdjustmentMapper adjustments,
-            OptionGroupItemMapper optionItems,
-            OptionGroupMapper optionGroups) {
+            OptionSpecPort options) {
         this(heads, lines, actions, idem, json, manager, catalog, materials, adjustments,
-                optionItems, optionGroups, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity,
+                options, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity,
                 store));
     }
 
@@ -93,15 +91,14 @@ public class RecipeServiceImpl implements RecipeService {
     public RecipeServiceImpl(
             RecipeMapper heads,
             RecipeLineMapper lines,
-            ActionLogMapper actions,
+            ConfigReceipts actions,
             RequestIdempotencyPort idem,
             ObjectMapper json,
             PlatformTransactionManager manager,
             GoodsCatalogQueryPort catalog,
             MaterialCatalogQueryPort materials,
             RecipeAdjustmentMapper adjustments,
-            OptionGroupItemMapper optionItems,
-            OptionGroupMapper optionGroups,
+            OptionSpecPort options,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
         this.heads = heads;
@@ -109,8 +106,7 @@ public class RecipeServiceImpl implements RecipeService {
         this.actions = actions;
         this.idem = idem;
         this.adjustments = adjustments;
-        this.optionItems = optionItems;
-        this.optionGroups = optionGroups;
+        this.options = options;
         this.json = json;
         this.catalog = catalog;
         this.materials = materials;
@@ -119,6 +115,14 @@ public class RecipeServiceImpl implements RecipeService {
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        product = write;
+    }
+
+    /** 选项在商品库：改配方时在行业事务里再开一笔商品事务，才锁得住引用的选项。 */
+    public RecipeServiceImpl withProductTransactions(PlatformTransactionManager manager) {
+        product = new TransactionTemplate(manager);
+        product.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return this;
     }
 
     @Override
@@ -205,7 +209,7 @@ public class RecipeServiceImpl implements RecipeService {
                                     actor,
                                     hash,
                                     RecipeResultVO.class,
-                                    () -> {
+                                    () -> product.execute(inner -> {
                                         currency.guardTransaction();
                                         var row = head(entity, store, number, true);
                                         if (!req.version().equals(row.getVersion())
@@ -309,7 +313,7 @@ public class RecipeServiceImpl implements RecipeService {
                                                 before,
                                                 result.recipe());
                                         return result;
-                                    }));
+                                    })));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -343,32 +347,22 @@ public class RecipeServiceImpl implements RecipeService {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
-            var item =
-                    optionItems.selectOne(
-                            Wrappers.<FnbOptionGroupItem>lambdaQuery()
-                                    .eq(FnbOptionGroupItem::getEntityNo, entity)
-                                    .eq(FnbOptionGroupItem::getOptionItemNo, input.optionItemNo())
-                                    .last("FOR UPDATE"));
+            var item = options.item(entity, input.optionItemNo(), true);
             if (item == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-            var group =
-                    optionGroups.selectOne(
-                            Wrappers.<FnbOptionGroup>lambdaQuery()
-                                    .eq(FnbOptionGroup::getEntityNo, entity)
-                                    .eq(FnbOptionGroup::getGroupNo, item.getGroupNo())
-                                    .last("FOR UPDATE"));
+            var group = options.group(entity, item.groupNo(), true);
             if (group == null
                     || !List.of("DRAFT", "ACTIVE")
-                            .contains(group.getStatus() == null ? "" : group.getStatus())) {
+                            .contains(group.status() == null ? "" : group.status())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             String identity =
                     RecipeAdjustmentPolicy.optionIdentity(
                             entity,
-                            item.getGroupNo(),
-                            item.getOptionItemNo(),
-                            item.getSourceKind(),
-                            item.getSpecValueNo(),
-                            item.getModifierNo());
+                            item.groupNo(),
+                            item.itemNo(),
+                            item.sourceKind(),
+                            item.specValueNo(),
+                            item.modifierNo());
             if (input.adjustmentNo() != null
                     && !identity.equals(old.get(input.adjustmentNo()).optionIdentityHash())) {
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -410,6 +404,34 @@ public class RecipeServiceImpl implements RecipeService {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         return facts;
+    }
+
+    @Override
+    public RecipeResultVO setStatusRecipe(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, ConfigStatusPolicy.DISABLED);
+        String scope = FoodCommandFingerprint.scope("DISABLE_RECIPE", entity, store);
+        String hash = FoodCommandFingerprint.hash("disable-recipe:v1", json.writeValueAsString(req));
+        try {
+            return write.execute(tx -> idem.execute(key, scope, actor, hash, RecipeResultVO.class, () -> {
+                var row = head(entity, store, req.configNo(), true);
+                if (!req.version().equals(row.getVersion()) || row.getConfigVersion() == null
+                        || row.getConfigVersion() == Long.MAX_VALUE
+                        || !List.of("DRAFT", "ACTIVE").contains(String.valueOf(row.getStatus()))) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                var before = view(entity, row);
+                row.setStatus(ConfigStatusPolicy.DISABLED);
+                row.setConfigVersion(row.getConfigVersion() + 1);
+                if (heads.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
+                var result = new RecipeResultVO(view(entity, row));
+                record(entity, store, actor, key, "DISABLE_RECIPE", before, result.recipe(), req.reason());
+                return result;
+            }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     @Override
@@ -543,21 +565,27 @@ public class RecipeServiceImpl implements RecipeService {
             String action,
             RecipeVO before,
             RecipeVO after) {
-        var audit = new FnbActionLog();
+        record(entity, store, actor, key, action, before, after, null);
+    }
+
+    private void record(String entity, String store, String actor, String key, String action,
+            RecipeVO before, RecipeVO after, String reason) {
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("RECIPE");
         audit.setObjectNo(after.recipeNo());
         audit.setAction(action);
         audit.setOperatorNo(actor);
+        audit.setReason(reason);
         audit.setRequestNo(
                 FoodCommandFingerprint.hash(
                         FoodCommandFingerprint.scope(action, entity, store), key));
         if (before != null)
-            audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
-        actions.insert(audit);
+            audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
+        actions.record(audit);
     }
 
     private static void context(String entity, String store, String actor, String key) {

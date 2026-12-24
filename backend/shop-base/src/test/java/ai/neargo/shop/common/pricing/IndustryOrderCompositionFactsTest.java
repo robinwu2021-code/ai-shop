@@ -20,6 +20,8 @@ import java.util.List;
 
 class IndustryOrderCompositionFactsTest {
     private static Component part(Kind kind, String ref, BigDecimal quantity) {
+        // 含在套餐价里的那道是 0 元
+        var price = kind == Kind.BUNDLE_INCLUDED ? BigDecimal.ZERO : new BigDecimal("100");
         return new Component(
                 kind,
                 new PricingUnit(
@@ -31,9 +33,9 @@ class IndustryOrderCompositionFactsTest {
                         "ROOT",
                         BigDecimal.ZERO,
                         quantity,
-                        new MoneyMinor("CNY", 100),
+                        new MoneyMinor("CNY", price.longValueExact()),
                         new MoneyMinor(
-                                "CNY", quantity.multiply(new BigDecimal("100")).longValueExact())));
+                                "CNY", quantity.multiply(price).longValueExact())));
     }
 
     private static Snapshot facts(Component... parts) {
@@ -57,21 +59,23 @@ class IndustryOrderCompositionFactsTest {
         assertThat(source.prices().baseTotal().minor()).isEqualTo(300);
     }
 
+    /** 先付单也收套餐与加料，数量仍要整数 */
     @Test
-    void orphanAddonAndPrepayExpansionAreRejected() {
-        assertThatThrownBy(
-                        () ->
-                                IndustryOrderCompositionFacts.require(
-                                        facts(part(Kind.ADDON, "c", BigDecimal.ONE)), Mode.POSTPAY))
-                .isInstanceOf(BizException.class);
-        assertThatThrownBy(
-                        () ->
-                                IndustryOrderCompositionFacts.require(
-                                        facts(
-                                                part(Kind.MAIN, "b", BigDecimal.ONE),
-                                                part(Kind.ADDON, "c", BigDecimal.ONE)),
-                                        Mode.PREPAY))
-                .isInstanceOf(BizException.class);
+    void prepayTakesBundleChildrenAndAddonsUnderTheirMain() {
+        for (var kind : new Kind[] {Kind.ADDON, Kind.BUNDLE_INCLUDED, Kind.BUNDLE_ADD, Kind.BUNDLE_DIFFERENCE}) {
+            IndustryOrderCompositionFacts.require(
+                    facts(part(Kind.MAIN, "b", BigDecimal.ONE), part(kind, "c", new BigDecimal("2"))), Mode.PREPAY);
+            assertThatThrownBy(() -> IndustryOrderCompositionFacts.require(
+                    facts(part(Kind.MAIN, "b", BigDecimal.ONE), part(kind, "c", new BigDecimal("0.5"))),
+                    Mode.PREPAY)).isInstanceOf(BizException.class);
+        }
+    }
+
+    @Test
+    void orphanAddonIsRejected() {
+        for (var mode : new Mode[] {Mode.PREPAY, Mode.POSTPAY})
+            assertThatThrownBy(() -> IndustryOrderCompositionFacts.require(
+                    facts(part(Kind.ADDON, "c", BigDecimal.ONE)), mode)).isInstanceOf(BizException.class);
     }
 
     @Test

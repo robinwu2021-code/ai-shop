@@ -116,6 +116,7 @@ export const marketingMock: MarketingApi = {
     // 此前 mock 没有这条，于是「运营点暂停必然失败」在演示里完全看不出来
     if (!reason?.trim()) fail("请说明原因", "A reason is required");
     const c = findCoupon(couponNo);
+    if (c.archivedAt && status === "ACTIVE") fail("券已归档，请先恢复", "This coupon is archived — restore it first");
     db.assertTransition(COUPON_TRANSITIONS, c.status, status, "券模板", "Coupon template");
     c.status = status;
     return wait(c, 400);
@@ -123,6 +124,7 @@ export const marketingMock: MarketingApi = {
 
   setCouponBudget: async (couponNo, budget) => {
     const c = findCoupon(couponNo);
+    if (c.archivedAt) fail("券已归档，请先恢复", "This coupon is archived — restore it first");
     // 改到小于已发放金额，账面立刻"已超支"，财务对不上（P-7.1.3）
     if (budget < c.issuedAmount) {
       fail(`预算不能低于已发放金额（已发 ${(c.issuedAmount / 100).toFixed(2)} 元）`, `The budget cannot fall below what has already been issued (¥${(c.issuedAmount / 100).toFixed(2)})`);
@@ -133,7 +135,7 @@ export const marketingMock: MarketingApi = {
 
   issueCoupon: async ({ couponNo, target, targetDesc, count }) => {
     const c = findCoupon(couponNo);
-    if (c.status !== "ACTIVE") fail("只有启用中的券可以发放", "Only live coupons can be issued");
+    if (c.archivedAt || c.status !== "ACTIVE") fail("只有启用中的券可以发放", "Only live coupons can be issued");
     if (count < 1) fail("发放数量至少为 1", "Issue at least 1");
     const amount = unitAmount(c) * count;
     // 超预算直接拒绝。"先发了再说"意味着这笔钱已经花出去了，事后只能认。
@@ -152,31 +154,8 @@ export const marketingMock: MarketingApi = {
     return wait(rec, 400);
   },
 
-  listCouponIssues: (q = {}) =>
-    wait(db.paginate(db.couponIssues, q.page, q.size, (r) => db.kwHit(q.keyword, r.issueNo, r.couponName, r.targetDesc, r.operator))),
-
   archiveCoupon: async (no) => wait(db.archiveRow(db.coupons, "couponNo", no), 400),
   unarchiveCoupon: async (no) => wait(db.unarchiveRow(db.coupons, "couponNo", no), 400),
-
-  listCampaigns: (q = {}) =>
-    wait(
-      db.paginate(db.merchantCampaigns, q.page, q.size, (c) =>
-        db.liveHit(c, q.showArchived) &&
-        db.eqHit(q.type, c.type) &&
-        db.eqHit(q.status, c.status) &&
-        // 按商家号也能搜到 —— 平台治理时最常见的问法是「这家店在跑什么活动」
-        db.kwHit(q.keyword, c.campaignNo, c.name, c.merchantNo),
-      ),
-    ),
-
-  toggleCampaign: async (no, running, reason) => {
-    if (!reason?.trim()) fail("请说明原因", "A reason is required");
-    const row = db.merchantCampaigns.find((c) => c.campaignNo === no);
-    if (!row) fail("活动不存在", "Campaign not found");
-    // 平台只改「还跑不跑」，不动活动内容 —— 那是商家自己的经营决定
-    row!.status = running ? "RUNNING" : "PAUSED";
-    return wait(row!, 400);
-  },
 
   /*
    * 这里曾有 saveCampaign（平台投放场次）。**2026-08-12 随契约一起删**：
@@ -189,8 +168,6 @@ export const marketingMock: MarketingApi = {
    *      跨位置重叠是合法的（首页与频道页可以同时跑）。
    * 完整设计见 docs/technical/design/TDD-ops-平台场次.md。
    */
-  archiveCampaign: async (no) => wait(db.archiveRow(db.merchantCampaigns, "campaignNo", no), 400),
-  unarchiveCampaign: async (no) => wait(db.unarchiveRow(db.merchantCampaigns, "campaignNo", no), 400),
 
   listContentSlots: (q = {}) =>
     wait(

@@ -7,6 +7,7 @@ import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.spi.food.CheckChanged;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -27,6 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class CheckSettlementState {
     public static final String OPEN = "OPEN";
     public static final String SETTLING = "SETTLING";
+    /** 已并进别桌 */
+    public static final String MERGED = "MERGED";
     private static final List<String> LIVE = List.of(OPEN, SETTLING);
 
     private final CheckMapper checks;
@@ -71,7 +74,7 @@ public final class CheckSettlementState {
         return moved(entity, store, checkNo, actor, SETTLING, OPEN, "REOPEN");
     }
 
-    /** 付清 → 已关。上线前发起、还停在开着的结帐也照样关。清台由预点单关闭的补做扫描去做。 */
+    /** 付清 → 已关。上线前发起、还停在开着的结帐也照样关。桌子等菜上完再转待清，见 {@link PaidCheckTables}。 */
     public boolean close(String entity, String store, String checkNo, String actor) {
         return checks.update(null, Wrappers.<FnbCheck>lambdaUpdate()
                 .eq(FnbCheck::getEntityNo, entity)
@@ -83,6 +86,30 @@ public final class CheckSettlementState {
                 .set(FnbCheck::getUpdatedBy, actor)
                 .set(FnbCheck::getUpdatedAt, LocalDateTime.now())
                 .setSql("version=version+1")) == 1;
+    }
+
+    /** 并进别桌：开着 → 已并桌、放台。版本对不上回假。 */
+    public boolean merged(FnbCheck source, String actor) {
+        return updated(source, actor)
+                .set(FnbCheck::getStatus, MERGED)
+                .set(FnbCheck::getServiceState, "RELEASED")
+                .set(FnbCheck::getClosedAt, LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC))
+                .update();
+    }
+
+    /** 别桌并进来：人数加上去。版本对不上回假。 */
+    public boolean joined(FnbCheck target, int partySize, String actor) {
+        return updated(target, actor).set(FnbCheck::getPartySize, partySize).update();
+    }
+
+    private LambdaUpdateChainWrapper<FnbCheck> updated(FnbCheck row, String actor) {
+        return new LambdaUpdateChainWrapper<>(checks)
+                .eq(FnbCheck::getId, row.getId())
+                .eq(FnbCheck::getStatus, OPEN)
+                .eq(FnbCheck::getVersion, row.getVersion())
+                .set(FnbCheck::getUpdatedBy, actor)
+                .set(FnbCheck::getUpdatedAt, LocalDateTime.now())
+                .setSql("version=version+1");
     }
 
     /**
@@ -123,7 +150,7 @@ public final class CheckSettlementState {
         long version = Objects.requireNonNullElse(row.getVersion(), 0L);
         events.publish(new CheckChanged(entity, store, checkNo, action, version, operation, null,
                 new CheckVO(checkNo, store, row.getBusinessDate(), row.getStatus(), row.getPayMode(),
-                        Objects.requireNonNullElse(row.getPartySize(), 0), null, version),
+                        Objects.requireNonNullElse(row.getPartySize(), 0), null, version, row.getServiceState()),
                 reason, List.of(), List.of()), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
     }
 

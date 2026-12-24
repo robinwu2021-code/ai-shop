@@ -35,6 +35,7 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
     private final GoodsRevisionService revisions;
     private final ListingGate gate;
     private final SpecBaker baker;
+    private final StoreShelfRows shelf;
     private final OnSaleEffects effects;
     private final ProductPolicyPort policies;
     private final BannedWordPort bannedWords;
@@ -42,8 +43,8 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
 
     public MerchantGoodsEditServiceImpl(GoodsSaveEngine engine, GoodsWriteSupport writes, GoodsSaveSupport support,
                                         GoodsDraftSwap swap, PublishPreviewBuilder previews, GoodsRevisionService revisions,
-                                        ListingGate gate, SpecBaker baker, OnSaleEffects effects,
-                                        ProductPolicyPort policies, BannedWordPort bannedWords,
+                                        ListingGate gate, SpecBaker baker, StoreShelfRows shelf,
+                                        OnSaleEffects effects, ProductPolicyPort policies, BannedWordPort bannedWords,
                                         MerchantGoodsQueryService query) {
         this.engine = engine;
         this.writes = writes;
@@ -53,6 +54,7 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
         this.revisions = revisions;
         this.gate = gate;
         this.baker = baker;
+        this.shelf = shelf;
         this.effects = effects;
         this.policies = policies;
         this.bannedWords = bannedWords;
@@ -70,7 +72,7 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
     public GoodsVO submitForAudit(String merchantNo, String goodsNo) {
         String current = BizContext.current().currentStoreNo();
         writes.lockOwnership(merchantNo, current);
-        PrdGoods g = writes.mine(merchantNo, goodsNo, false);
+        PrdGoods g = writes.mine(merchantNo, goodsNo, true);
         // 已在审 / 已过审 / 已驳回调它什么都不做：端上重复点击是常态，报错只会让商家以为失败又点一次
         if (!DRAFT.equals(g.getAuditStatus())) {
             return query.detail(merchantNo, goodsNo, current);
@@ -79,10 +81,10 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
         if (!support.auditRequired()) {
             // 免审：提交即固化上架；固化失败、准入不过直接抛给就在屏幕前的商家
             String store = current != null && !current.isBlank() ? current : g.getStoreNo();
-            gate.requireListable(merchantNo, store, g.getCategoryNo());
+            gate.requireListable(merchantNo, store, g);
             baker.bakeForPublish(g);
             g.setAuditStatus(APPROVED);
-            g.setOnSale(1);
+            shelf.openForSale(g, store);
             g.setPendingOnSale(0);
             log.info("[免审] goods.audit=off，提交即过审上架：goods={} merchant={}", g.getGoodsNo(), merchantNo);
             writes.update(g);

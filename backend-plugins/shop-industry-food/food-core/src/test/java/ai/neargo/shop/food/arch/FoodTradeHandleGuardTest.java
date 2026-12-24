@@ -5,36 +5,45 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * F-0（交易库 n_trade_full 代码对齐方案 §4）：餐饮的交易旧表挂主库，交易句柄留给宿主设计表。
- * 餐饮主代码再引用交易句柄的数据源、会话工厂或事务管理器，切库后就会写到没有 {@code fnb_*} 的库，
- * 或在 MANDATORY 服务上找不到外层事务。某一簇改到设计表、要搬回交易句柄时，再在这里放行那一簇。
+ * 餐饮只有结帐与退菜的 8 张表在交易库（TDD-餐饮点餐表换行业库）。套餐、加料与渠道餐牌绑定要和商品同一个事务，
+ * 商品库与交易库绑同一个名字，也用这个句柄。别的表挂上来，分库后就写到没有那张表的库。
  */
 class FoodTradeHandleGuardTest {
     private static final Pattern TRADE_HANDLE =
             Pattern.compile("ModuleDataSources\\.TRADE_|tradeTxManager|tradeDataSource|tradeSqlSessionFactory");
-
-    /** 启动自检要在交易句柄上确认宿主商品、订单事实，这一处只读表结构，不碰 {@code fnb_*}。 */
-    private static final String SCHEMA_CHECK = "@Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource trade,";
+    private static final Pattern TRADE_MAPPER =
+            Pattern.compile("interface\\s+\\w+\\s+extends\\s+TradeTableMapper\\s*<\\s*(\\w+)");
 
     @Test
-    void foodMainCodeDoesNotUseTheTradeHandle() throws IOException {
-        Path main = Path.of("src/main/java");
-        List<String> offenders;
-        try (Stream<Path> files = Files.walk(main)) {
-            offenders = files.filter(p -> p.toString().endsWith(".java")).filter(p -> {
-                try {
-                    return TRADE_HANDLE.matcher(Files.readString(p).replace(SCHEMA_CHECK, "")).find();
-                } catch (IOException e) {
-                    throw new IllegalStateException(e);
-                }
-            }).map(p -> main.relativize(p).toString()).sorted().toList();
+    void onlyConfigurationClassesReachTheTradeHandle() throws IOException {
+        var offenders = new TreeSet<String>();
+        for (Path file : FoodSources.mainJavaFiles()) {
+            if (!file.toString().replace('\\', '/').contains("/food/config/")
+                    && TRADE_HANDLE.matcher(Files.readString(file)).find()) {
+                offenders.add(file.getFileName().toString());
+            }
         }
         assertThat(offenders).isEmpty();
+    }
+
+    @Test
+    void tradeHandleCarriesOnlyCheckoutReturnAndProductTables() throws IOException {
+        var entities = new TreeSet<String>();
+        for (Path file : FoodSources.mainJavaFiles()) {
+            Matcher matcher = TRADE_MAPPER.matcher(Files.readString(file));
+            while (matcher.find()) {
+                entities.add(matcher.group(1));
+            }
+        }
+        assertThat(entities).containsExactlyInAnyOrder(
+                "FnbSettlement", "FnbSettlementItem", "FnbChargeIntent", "FnbBusinessSharePlan",
+                "FnbReturn", "FnbReturnItem", "FnbReturnAmendment", "FnbReturnAction",
+                "FnbMenuChannelBinding");
     }
 }

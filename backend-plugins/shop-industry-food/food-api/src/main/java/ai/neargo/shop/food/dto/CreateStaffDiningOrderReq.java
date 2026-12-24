@@ -49,7 +49,34 @@ public record CreateStaffDiningOrderReq(
         @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
                 @JsonInclude(JsonInclude.Include.NON_NULL)
                 @Size(max = 32)
-                String tableNo) {
+                String tableNo,
+        /** 整单备注（可空）。 */
+        @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
+                @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Size(max = 200)
+                @Pattern(regexp = "[^\\p{Cntrl}]*")
+                String note,
+        /** 散客外带的称呼（可空），取餐时喊人用；给了会员或挂在桌上就不收（TDD-餐饮店员代下外带先付后付）。 */
+        @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
+                @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Size(max = 64)
+                @Pattern(regexp = "[^\\p{Cntrl}]*")
+                String partyName) {
+    public CreateStaffDiningOrderReq {
+        note = note == null || note.isBlank() ? null : note.strip();
+        partyName = partyName == null || partyName.isBlank() ? null : partyName.strip();
+    }
+
+    public CreateStaffDiningOrderReq(String buyer, String cart, long version, String quote, String digest,
+            String mode, String party, String table, String note) {
+        this(buyer, cart, version, quote, digest, mode, party, table, note, null);
+    }
+
+    public CreateStaffDiningOrderReq(String buyer, String cart, long version, String quote, String digest,
+            String mode, String party, String table) {
+        this(buyer, cart, version, quote, digest, mode, party, table, null);
+    }
+
     public CreateStaffDiningOrderReq(
             String buyer, String cart, long version, String quote, String digest, String mode) {
         this(buyer, cart, version, quote, digest, mode, null, null);
@@ -65,7 +92,7 @@ public record CreateStaffDiningOrderReq(
      * consent.
      */
     public CreateDiningOrderReq order() {
-        return new CreateDiningOrderReq(cartNo, version, quoteNo, confirmationDigest, payMode);
+        return new CreateDiningOrderReq(cartNo, version, quoteNo, confirmationDigest, payMode, note);
     }
 
     @JsonAnySetter

@@ -16,12 +16,15 @@ import { money } from "@/lib/utils";
 import type { Settlement } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { IdCell } from "@/components/ui/misc";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { SectionHeader } from "@/components/ui/section-header";
 import { exportCsv } from "@/lib/export-csv";
 import type { BankFlowImportResult, PayoutBlockedRow, PayoutRow } from "@/lib/types";
+import { SingleFieldDialog } from "./single-field-dialog";
 import type { FinanceCopy } from "./copy";
 
 /** 能不能登记付款。**与后端同一套判据** —— 两处不同就会出现「按钮亮着、点了报错」 */
@@ -37,8 +40,8 @@ export function PayablesTab({ c, canEdit, canPay }: {
 }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState<string>("");
-  const [paying, setPaying] = useState<string | null>(null);
-  const [ref, setRef] = useState("");
+  const { confirm, dialog } = useConfirm();
+  const [paying, setPaying] = useState<Settlement | null>(null);
 
   const list = useQuery({
     queryKey: ["payables", status],
@@ -46,14 +49,23 @@ export function PayablesTab({ c, canEdit, canPay }: {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["payables"] });
 
-  const confirm = useMutation({ mutationFn: api.confirmPayable, onSuccess: refresh });
+  const reconcile = useMutation({ mutationFn: api.confirmPayable, onSuccess: refresh });
   const noInvoice = useMutation({
     mutationFn: (no: string) => api.markNoInvoice(no, c.pyNoInvoiceReason),
     onSuccess: refresh,
   });
   const pay = useMutation({
     mutationFn: (v: { no: string; ref: string }) => api.payPayable(v.no, v.ref),
-    onSuccess: () => { setPaying(null); setRef(""); refresh(); },
+    onSuccess: () => { setPaying(null); refresh(); },
+  });
+
+  const subject = (r: Settlement) => `${r.documentNo ?? "—"} · ${r.merchantNo} · ${money(r.netMinor)}`;
+  const askReconcile = (r: Settlement) => confirm({
+    title: c.pyConfirm, desc: subject(r), confirmText: c.pyConfirm, action: () => reconcile.mutateAsync(r.settleNo),
+  });
+  // 标了无票就跳过「票到付款」那道闸，而无票的支出要平台自己承担税务代价
+  const askNoInvoice = (r: Settlement) => confirm({
+    title: c.pyNoInvoice, desc: subject(r), danger: true, confirmText: c.pyNoInvoice, action: () => noInvoice.mutateAsync(r.settleNo),
   });
 
   /*
@@ -174,52 +186,25 @@ export function PayablesTab({ c, canEdit, canPay }: {
       width: "9rem",
     },
     {
-      header: "",
+      header: c.colActions,
       cell: (r) => {
         const blocked = payBlockedReason(r, c);
-        if (paying === r.settleNo) {
-          return (
-            <div className="flex items-center gap-1.5">
-              {/*
-                网银流水号是必填。缺了它，之后对账差额永远说不清是
-                「银行慢了」还是「有人点早了」—— 与提现表不给人工 PAID 入口同一条规矩。
-              */}
-              <input
-                className="focus-ring h-[calc(var(--ctl-h)-4px)] w-40 rounded-input border border-border bg-background px-1.5 txt-caption font-mono"
-                placeholder={c.pyRefPlaceholder}
-                value={ref}
-                onChange={(e) => setRef(e.target.value)}
-              />
-              <Button size="sm" disabled={!ref.trim() || pay.isPending}
-                onClick={() => pay.mutate({ no: r.settleNo, ref: ref.trim() })}>
-                {c.pyConfirmPay}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setPaying(null); setRef(""); }}>
-                {c.cancel}
-              </Button>
-            </div>
-          );
-        }
         return (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {canEdit && r.status === "PENDING_RECON" && (
-              <Button size="sm" variant="secondary" disabled={confirm.isPending}
-                onClick={() => confirm.mutate(r.settleNo)}>{c.pyConfirm}</Button>
-            )}
-            {canEdit && r.invoiceStatus === "PENDING_INVOICE" && (
-              <Button size="sm" variant="ghost" disabled={noInvoice.isPending}
-                onClick={() => noInvoice.mutate(r.settleNo)}>{c.pyNoInvoice}</Button>
+              <Button size="sm" variant="ghost" onClick={() => void askReconcile(r)}>{c.pyConfirm}</Button>
             )}
             {canPay && r.status !== "PAID" && (
               blocked
                 // **把原因说在前面**，而不是给一个点了会报错的按钮
                 ? <span className="txt-caption text-muted-foreground">{blocked}</span>
-                : <Button size="sm" onClick={() => setPaying(r.settleNo)}>{c.pyPay}</Button>
+                : <Button size="sm" variant="ghost" onClick={() => setPaying(r)}>{c.pyPay}</Button>
             )}
+            <RowActions actions={[canEdit && r.invoiceStatus === "PENDING_INVOICE"
+              && { label: c.pyNoInvoice, danger: true, onSelect: () => void askNoInvoice(r) }]} />
           </div>
         );
       },
-      width: "22rem",
     },
   ];
 
@@ -331,6 +316,16 @@ export function PayablesTab({ c, canEdit, canPay }: {
         rowKey={(r) => r.settleNo}
         empty={c.pyEmpty}
       />
+      {/*
+        网银流水号是必填。缺了它，之后对账差额永远说不清是
+        「银行慢了」还是「有人点早了」—— 与提现表不给人工 PAID 入口同一条规矩。
+      */}
+      {paying && (
+        <SingleFieldDialog title={c.pyPay} desc={subject(paying)} label={c.pyRefPlaceholder}
+          submitText={c.pyPay} submitting={pay.isPending} onClose={() => setPaying(null)}
+          onSubmit={(ref) => pay.mutate({ no: paying.settleNo, ref })} />
+      )}
+      {dialog}
     </>
   );
 }

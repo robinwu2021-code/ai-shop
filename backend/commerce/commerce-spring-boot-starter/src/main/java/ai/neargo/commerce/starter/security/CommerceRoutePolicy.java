@@ -118,61 +118,23 @@ public final class CommerceRoutePolicy {
                     "GET /biz/feedback/mine",
                     // 本机切店 / 解绑（09-API设计 §4）：目标门店由宿主按登录人严格解析，不看当前选的店
                     "POST /biz/devices/current/store",
-                    "DELETE /biz/devices/current");
+                    "DELETE /biz/devices/current",
+                    // 写操作一律 POST（TDD-零售接口方法合规）：与上一行同一个动作，旧写法切换后删
+                    "POST /biz/devices/current/delete");
     private static final String ID = "[A-Za-z0-9_-]{1,64}";
     // P1 management resources have their own actor/scope authorization, independent of store selection.
     private static final List<HostRoute> MANAGEMENT_ACCOUNT = List.of(
             // 储值治理（2026-11-19 对新模型门店开放）：品牌储值活动与发行方、主体的资金权限、资金品牌变更、
             // 发行方配置、储值结算单。与本表其余管理资源一样按 actor + 管理范围授权，不要求选门店。
             // 逐条登记：迁移清单等没有列在这里的储值管理入口仍然关闭。
-            HostRoute.of("GET,POST", "/biz/management/brands/" + ID + "/stored-value/activities"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/activities/" + ID),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/stored-value/activities/" + ID + "/checks"),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/stored-value/activities/" + ID + "/copies"),
-            HostRoute.of("PUT", "/biz/management/brands/" + ID + "/stored-value/activities/" + ID + "/draft"),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/stored-value/activities/" + ID + "/stop-issuance"),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/stored-value/activities/" + ID + "/submissions"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/activity-context"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/activity-presets"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/activity-schedules"),
-            HostRoute.of("GET,POST", "/biz/management/brands/" + ID + "/stored-value/issuer"),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/stored-value/issuer/activation"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/store-breakdown"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/stored-value/summary"),
-            HostRoute.of("POST", "/biz/entity/stored-value/financial-permissions"),
-            HostRoute.of("GET", "/biz/management/stored-value/activities/" + ID + "/summary"),
-            HostRoute.of("GET", "/biz/management/stored-value/financial-brand-changes/" + ID),
-            HostRoute.of("POST", "/biz/management/stored-value/financial-brand-changes/" + ID + "/resumptions"),
-            HostRoute.of("GET", "/biz/management/stored-value/financial-capability"),
-            HostRoute.of("GET", "/biz/management/stored-value/financial-resources"),
-            HostRoute.of("GET", "/biz/management/stored-value/issuers/" + ID + "/collection-routes"),
-            HostRoute.of("POST", "/biz/management/stored-value/issuers/" + ID + "/configuration-checks"),
-            HostRoute.of("POST", "/biz/stored-value/issuer/configuration-versions"),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-bills"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-bills/generations"),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-bills/" + ID),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-bills/" + ID + "/actions"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-bills/" + ID + "/adjustments"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-bills/" + ID + "/dispute-resolutions"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-bills/" + ID + "/disputes"),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-bills/" + ID + "/events"),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-bills/" + ID + "/items"),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-bills/" + ID + "/payment-resolutions"),
-            HostRoute.of("GET,POST", "/biz/management/stored-value/settlement-bills/" + ID + "/payments"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-bills/" + ID + "/reconciliation-confirmations"),
-            HostRoute.of("GET", "/biz/management/stored-value/settlement-entity-candidates"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-payments/" + ID + "/receipt-confirmations"),
-            HostRoute.of("POST", "/biz/management/stored-value/settlement-payments/" + ID + "/voids"),
-            HostRoute.of("GET", "/biz/management/stored-value/store-issuer-summary"),
-            HostRoute.of("GET", "/biz/management/stores/" + ID + "/stored-value/financial-brand-change-original"),
-            HostRoute.of("POST", "/biz/management/stores/" + ID + "/stored-value/financial-brand-changes"),
-            HostRoute.of("GET,POST", "/biz/management/stores/" + ID + "/stored-value/issuer"),
-            HostRoute.of("POST", "/biz/management/stores/" + ID + "/stored-value/issuer/access-refresh"),
-            HostRoute.of("POST", "/biz/management/stores/" + ID + "/stored-value/issuer/prepare"),
-            HostRoute.of("GET", "/biz/management/brands/" + ID + "/marketing/(?:context|activities|coupons|coupon-issues|cost-rules|cost-statements|commands)"),
-            HostRoute.of("POST", "/biz/management/brands/" + ID + "/marketing/commands"),
+            HostRoute.of("GET", "/biz/brand-marketing/(?:context|command/get|(?:activity|coupon|coupon-issue|cost-rule|cost-statement)/list)"),
+            HostRoute.of("POST", "/biz/brand-marketing/(?:activity/(?:update|publish|pause)|coupon/(?:create|publish|pause)"
+                    + "|coupon-issue/(?:preview|create)|cost-rule/(?:create|publish)|cost-statement/(?:generate|confirm|cancel))"),
             // 品牌与连锁（n_base 四域 WP2，用户 2026-12-02 定）：作用域与对象编号不进路径。列表复数、单个对象单数；
             // 品牌号走查询串 / 请求体，当前连锁走 X-Chain-No / X-Store-No，入退连锁的门店走 X-Store-No。
+            // 写操作一律 POST（TDD-零售接口方法合规）：PUT、PATCH、DELETE 的 POST 写法，与旧写法同一判法，旧写法切换后删
+            HostRoute.of("POST", "/biz/(?:brand|brand/legal-entity|chain|chain/store-groups|chain/franchise)/update"),
+            HostRoute.of("POST", "/biz/space/grant/delete"),
             HostRoute.of("GET,POST", "/biz/brands"),
             HostRoute.of("GET,PUT", "/biz/brand"),
             HostRoute.of("GET", "/biz/brand/(?:commands|audit-events|legal-entity-candidates|legal-entity/commands)"),
@@ -222,6 +184,7 @@ public final class CommerceRoutePolicy {
     // 这几条管理路由上的 X-Store-No / X-Chain-No 是「操作对象」（入退连锁的门店、当前连锁），不是会话选店：
     // 授权在业务层按管理授权判（store.brand.change、chain.manage…），不要求操作人能进这家店（受托管理员不是门店成员）。
     private static final List<HostRoute> MANAGEMENT_SCOPE_HEADER = List.of(
+            HostRoute.of("POST", "/biz/(?:chain|chain/store-groups|chain/franchise)/update"),
             HostRoute.of("POST", "/biz/store/chain-changes(?:/check)?"),
             HostRoute.of("GET,PUT", "/biz/chain"),
             HostRoute.of("POST", "/biz/chain/status-changes"),
@@ -352,6 +315,9 @@ public final class CommerceRoutePolicy {
         // 门店号不进路径（09-API设计 §0.6）：门店取所选门店（X-Store-No），与原来 /{门店}/pay-setting、/{门店}/context 同一判法
         if (Set.of("GET", "PUT").contains(method) && path.equals("/biz/store/pay-setting"))
             return new Route(Lane.END_PROTECTED, null, BIZ, method.equals("PUT") ? "biz:store:admin" : "biz:store");
+        // 上面那个 PUT 的 POST 写法（TDD-零售接口方法合规），同一判法
+        if (method.equals("POST") && path.equals("/biz/store/pay-setting/update"))
+            return new Route(Lane.END_PROTECTED, null, BIZ, "biz:store:admin");
         if (method.equals("GET") && path.equals("/biz/store/context"))
             return new Route(Lane.BOOTSTRAP, null, null, null, false, true);
         for (HostRoute h : hostRoutes) {

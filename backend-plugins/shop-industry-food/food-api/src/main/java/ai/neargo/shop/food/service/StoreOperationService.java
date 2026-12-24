@@ -4,6 +4,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import java.time.LocalDate;
 
@@ -13,6 +14,9 @@ public interface StoreOperationService {
     StoreOperationPolicyResultVO getPolicy(String entityNo, String storeNo, GetPolicyQuery query);
     /** Appends a policy atomically after comparing the latest published version, with actor-bound replay. */
     OperationVO createPolicy(String entityNo, String storeNo, String actorNo, CreatePolicyReq req,
+            String idempotencyKey);
+    /** 平台改这家店的交易开关；门店还没有营业设定时回 NOT_FOUND，商家自己的设定原样保留。 */
+    OperationVO saveTradingOptions(String entityNo, String storeNo, String actorNo, SaveTradingOptionsReq req,
             String idempotencyKey);
     /** Saves one business-day exception without modifying shared store hours. */
     OperationVO saveCalendar(String entityNo, String storeNo, LocalDate localDate, String actorNo,

@@ -11,6 +11,12 @@ import lombok.Setter;
 @Setter
 @TableName("pmt_reservation")
 public class PmtActivityReservation extends BaseEntity {
+    /** 次卡售卖：建单占名额，付清后转为发放，没付款就取消的释放 */
+    public static final String ENT_SALE = "ENT_SALE";
+    public static final String RESERVED = "RESERVED";
+    public static final String MOVED = "MOVED";
+    public static final String RELEASED = "RELEASED";
+
     private String reservationNo;
     private String reservationType;
     private String sourceType;
@@ -20,16 +26,19 @@ public class PmtActivityReservation extends BaseEntity {
     private String sourceKey;
     private String activityNo;
     private String versionNo;
+    private String templateNo;
+    private String templateVersionNo;
     private String tierNo;
     private String userNo;
     private String entityNo;
     private String storeNo;
     private String currency;
     private Integer quotaUnits;
-    private Long budgetMinor;
+    private Long budgetAmount;
     private String status;
     private String permitSnapshot;
     private String payloadHash;
     private LocalDateTime deadline;
+    private String grantNo;
     private String payFactNo;
 }

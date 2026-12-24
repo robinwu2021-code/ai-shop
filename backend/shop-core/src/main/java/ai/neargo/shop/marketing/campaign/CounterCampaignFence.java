@@ -208,7 +208,7 @@ public class CounterCampaignFence implements SmartInitializingSingleton {
             require(expected.add(binding.path("table").asText() + "." + binding.path("column").asText()));
         }
         var bindings = mapper.ownerIdentityBindings();
-        require(expected.size() == 10 && bindings.size() == 10);
+        require(expected.size() == 9 && bindings.size() == 9);
         Set<String> seen = new HashSet<>();
         String collation = null;
         for (var binding : bindings) {

@@ -1,0 +1,411 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "按码找商品与 SKU 多条码",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-按码找商品.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/sku-identity/lookup": {
+      "get": {
+        "summary": "扫到或录入的一个码是本店哪件商品；查不到也是正常响应",
+        "x-permission": "biz:order:create | biz:goods | biz:stock（有其一），且是本店成员",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "条码、商家货号或 SKU 编号"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查码结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "result",
+                    "items"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "去掉前后空格后的码"
+                    },
+                    "result": {
+                      "type": "string",
+                      "description": "FOUND 恰好一个在售；MULTIPLE 两个以上在售，要人挑；NOT_SOLD_HERE 主体里有但本店没有在售的；NOT_FOUND 没有",
+                      "enum": [
+                        "FOUND",
+                        "MULTIPLE",
+                        "NOT_SOLD_HERE",
+                        "NOT_FOUND"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "codeKind",
+                          "packQty",
+                          "skuNo",
+                          "goodsNo",
+                          "title",
+                          "price",
+                          "stock",
+                          "onSale",
+                          "status",
+                          "salePaused"
+                        ],
+                        "properties": {
+                          "codeKind": {
+                            "type": "string",
+                            "description": "码是按哪种认出来的：BARCODE 条码、ITEM_CODE 商家货号、SKU_NO SKU 编号。秤码定了以后会多一种",
+                            "enum": [
+                              "BARCODE",
+                              "ITEM_CODE",
+                              "SKU_NO"
+                            ]
+                          },
+                          "barcodeType": {
+                            "type": "string",
+                            "description": "码制；没填过或不是条码命中时为空",
+                            "enum": [
+                              "EAN13",
+                              "UPC",
+                              "ITF14",
+                              "STORE",
+                              "PLU"
+                            ],
+                            "nullable": true
+                          },
+                          "packLevel": {
+                            "type": "string",
+                            "description": "包装层级：UNIT 单品、INNER 中包、CASE 箱；不是条码命中时为空",
+                            "enum": [
+                              "UNIT",
+                              "INNER",
+                              "CASE"
+                            ],
+                            "nullable": true
+                          },
+                          "packQty": {
+                            "type": "number",
+                            "description": "一个此码代表几个 SKU 计量单位；单品码、货号、SKU 编号都是 1"
+                          },
+                          "primary": {
+                            "type": "boolean",
+                            "nullable": true,
+                            "description": "命中的是不是主码；不是条码命中时为空"
+                          },
+                          "skuNo": {
+                            "type": "string",
+                            "description": "SKU 编号"
+                          },
+                          "goodsNo": {
+                            "type": "string",
+                            "description": "商品编号"
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "商品名"
+                          },
+                          "cover": {
+                            "type": "string",
+                            "description": "封面",
+                            "nullable": true
+                          },
+                          "type": {
+                            "type": "string",
+                            "description": "商品类型，同收银商品列表"
+                          },
+                          "optionValues": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "规格取值"
+                          },
+                          "saleUnit": {
+                            "type": "string",
+                            "description": "计量单位",
+                            "nullable": true
+                          },
+                          "weighed": {
+                            "type": "boolean",
+                            "nullable": true,
+                            "description": "是否称重商品"
+                          },
+                          "price": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "一个计量单位在本店的目录价（最小货币单位），门店价优先；会员价与活动由算价接口算"
+                          },
+                          "stock": {
+                            "type": "integer",
+                            "format": "int32",
+                            "description": "本店可售数"
+                          },
+                          "onSale": {
+                            "type": "boolean",
+                            "description": "在本店是否在售"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "商品在本店的状态，同商家商品列表",
+                            "enum": [
+                              "ON_SALE",
+                              "OFF_SALE",
+                              "PENDING",
+                              "REJECTED",
+                              "DRAFT"
+                            ]
+                          },
+                          "salePaused": {
+                            "type": "boolean",
+                            "description": "本店临时停售中；商品仍在架，下单回 20038"
+                          },
+                          "saleLimitLeft": {
+                            "type": "integer",
+                            "format": "int32",
+                            "nullable": true,
+                            "description": "本店今天的限量还剩几件，卖超了也是 0；没设限量为空。不够时下单回 20039"
+                          }
+                        }
+                      },
+                      "description": "FOUND 一个；MULTIPLE 全部候选，条码命中的在前；NOT_SOLD_HERE 本店未在售的那几件，只有别家店有时为空"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/sku-identity/barcode/list": {
+      "get": {
+        "summary": "一个 SKU 在用的条码，主码在前",
+        "x-permission": "biz:goods",
+        "parameters": [
+          {
+            "name": "skuNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "条码列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "barcode",
+                      "packLevel",
+                      "packQty",
+                      "primary"
+                    ],
+                    "properties": {
+                      "barcode": {
+                        "type": "string",
+                        "description": "条码"
+                      },
+                      "barcodeType": {
+                        "type": "string",
+                        "description": "码制，没填过为空",
+                        "enum": [
+                          "EAN13",
+                          "UPC",
+                          "ITF14",
+                          "STORE",
+                          "PLU"
+                        ],
+                        "nullable": true
+                      },
+                      "packLevel": {
+                        "type": "string",
+                        "description": "包装层级",
+                        "enum": [
+                          "UNIT",
+                          "INNER",
+                          "CASE"
+                        ]
+                      },
+                      "packQty": {
+                        "type": "number",
+                        "description": "一个此码代表几个 SKU 计量单位；单品码、货号、SKU 编号都是 1"
+                      },
+                      "primary": {
+                        "type": "boolean",
+                        "description": "是否主码"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/sku-identity/barcode": {
+      "post": {
+        "summary": "给 SKU 加一个条码；重复提交算成功。本店另一件商品在用回 10409",
+        "x-permission": "biz:goods",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号"
+                  },
+                  "barcode": {
+                    "type": "string",
+                    "description": "条码，前后空格不计",
+                    "maxLength": 32
+                  },
+                  "barcodeType": {
+                    "type": "string",
+                    "description": "码制，可不填",
+                    "enum": [
+                      "EAN13",
+                      "UPC",
+                      "ITF14",
+                      "STORE",
+                      "PLU"
+                    ]
+                  },
+                  "packLevel": {
+                    "type": "string",
+                    "description": "包装层级，不填是 UNIT",
+                    "enum": [
+                      "UNIT",
+                      "INNER",
+                      "CASE"
+                    ]
+                  },
+                  "packQty": {
+                    "type": "number",
+                    "description": "换算数量；INNER、CASE 必填，UNIT 只能是 1"
+                  },
+                  "primary": {
+                    "type": "boolean",
+                    "description": "设不设为主码；不填时单品码设、其余不设。INNER、CASE 不能设"
+                  }
+                },
+                "required": [
+                  "skuNo",
+                  "barcode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    },
+    "/biz/sku-identity/barcode/delete": {
+      "post": {
+        "summary": "解绑一个条码；已经不在用也是成功。解掉主码后没有主码，不自动挑下一个",
+        "x-permission": "biz:goods",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号"
+                  },
+                  "barcode": {
+                    "type": "string",
+                    "description": "条码，前后空格不计"
+                  }
+                },
+                "required": [
+                  "skuNo",
+                  "barcode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    },
+    "/biz/sku-identity/barcode/primary/update": {
+      "post": {
+        "summary": "把一个已绑定的单品码设为主码；没绑过回 10404，箱码回 10400",
+        "x-permission": "biz:goods",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号"
+                  },
+                  "barcode": {
+                    "type": "string",
+                    "description": "条码，前后空格不计"
+                  }
+                },
+                "required": [
+                  "skuNo",
+                  "barcode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    }
+  }
+}

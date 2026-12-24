@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.impl;
 import ai.neargo.shop.promotion.BrandOrderMarketingService;
 import static ai.neargo.shop.promotion.BrandOrderMarketingService.success;
 
+import ai.neargo.shop.promotion.BrandMarketingAction;
 import ai.neargo.shop.promotion.BrandOrderActivityInput;
 import ai.neargo.shop.promotion.BrandMarketingCommandInputs;
 
@@ -14,6 +15,7 @@ import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition.*;
 import ai.neargo.shop.promotion.dto.UnifiedActivityViews.*;
 import ai.neargo.shop.promotion.service.ActivityVersionService;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import java.time.Instant;
 import java.util.*;
@@ -26,9 +28,10 @@ public class BrandOrderMarketingServiceImpl implements BrandOrderMarketingServic
     private final ActivityVersionService activities;
     private final BrandPromotionCostService costs;
     private final JdbcTemplate db;
+    private final MarketingCurrency currencies;
     public BrandOrderMarketingServiceImpl(ActivityVersionService activities, BrandPromotionCostService costs,
-            JdbcTemplate db) {
-        this.activities = activities; this.costs = costs; this.db = db;
+            JdbcTemplate db, MarketingCurrency currencies) {
+        this.activities = activities; this.costs = costs; this.db = db; this.currencies = currencies;
     }
 
     @Override public List<Map<String,Object>> list(ActivityActor actor) {
@@ -43,8 +46,9 @@ public class BrandOrderMarketingServiceImpl implements BrandOrderMarketingServic
 
     @Override public ActivityView get(ActivityActor actor, String id) { return activities.get(actor, id); }
 
-    @Override public Map<String,Object> execute(ActivityActor actor, String action, Object payload, String key) {
-        if ("saveActivity".equals(action)) {
+    @Override public Map<String,Object> execute(ActivityActor actor, BrandMarketingAction action,
+            Object payload, String key) {
+        if (action == BrandMarketingAction.SAVE_ACTIVITY) {
             var command = (BrandOrderActivityInput) payload;
             var stores = command.storeIds();
             long threshold = command.thresholdMinor();
@@ -54,7 +58,8 @@ public class BrandOrderMarketingServiceImpl implements BrandOrderMarketingServic
                     new Rule(1, new Trigger(threshold == 0 ? "NONE" : "AMOUNT", threshold == 0 ? null : threshold, null),
                             List.of(new Benefit("CUT", command.amountMinor(), null, null, null)), List.of()),
                     command.quotaLimit(), command.budgetMinor(),
-                    command.perPerson() == null ? Integer.MAX_VALUE : command.perPerson(), "CNY");
+                    command.perPerson() == null ? Integer.MAX_VALUE : command.perPerson(),
+                    currencies.of(actor.entityNo()));
             String id = command.activityId();
             Long revision = command.activityRevision();
             return success(view(actor, activities.saveDraft(selected(actor, stores),
@@ -71,11 +76,11 @@ public class BrandOrderMarketingServiceImpl implements BrandOrderMarketingServic
         }
         var current = activities.get(actor, id);
         var stores = current.definition().storeParticipationScope().refs();
-        if ("publishActivity".equals(action)) {
+        if (action == BrandMarketingAction.PUBLISH_ACTIVITY) {
             costs.validate(actor, rule, stores);
             var published = activities.publish(selected(actor, stores), id, revision, key);
             costs.freeze(actor, rule, "ACTIVITY", id, published.versionNo(), stores);
-        } else if ("pauseActivity".equals(action)) {
+        } else if (action == BrandMarketingAction.PAUSE_ACTIVITY) {
             activities.changeStatus(actor, id, revision, "PAUSED", "MERCHANT_REQUEST", key);
         } else throw BizException.of(ErrorCode.BAD_REQUEST);
         return success(view(actor, activities.get(actor, id)));

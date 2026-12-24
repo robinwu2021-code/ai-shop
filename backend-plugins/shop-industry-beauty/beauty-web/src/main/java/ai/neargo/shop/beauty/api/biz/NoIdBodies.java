@@ -48,14 +48,6 @@ public final class NoIdBodies {
         public B getBody() { return body; }
     }
 
-    /** 服务提交写操作：{@code submissionNo} + 原请求。 */
-    public static final class SubmissionTarget<B> {
-        @NotBlank @Size(max = 32) private String submissionNo;
-        @Valid @JsonUnwrapped private B body;
-        public String getSubmissionNo() { return submissionNo; }
-        public B getBody() { return body; }
-    }
-
     /** 操作恢复：原端点没有请求体，只带编号。 */
     public record OperationRef(@NotBlank @Size(max = 32) String operationNo) { }
 }

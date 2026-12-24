@@ -5,6 +5,8 @@ import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.CustomerOwnership;
+import ai.neargo.shop.beauty.policy.GuestCredentialCrypto;
+import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -13,27 +15,33 @@ import ai.neargo.shop.beauty.service.impl.AppointmentCoordinator;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.ReceptionPreparation;
 import ai.neargo.shop.beauty.service.impl.ReceptionReassignment;
 import ai.neargo.shop.beauty.service.impl.ReceptionRecovery;
 import ai.neargo.shop.beauty.service.impl.ReceptionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.RedoAppointments;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
-import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Clock;
 
@@ -75,21 +83,25 @@ public class BeautyReceptionConfiguration {
     @Bean ReceptionAccess receptionAccess(AppointmentAccess access, ObjectProvider<MerchantOperatorAccessPort> owner) {
         return new ReceptionAccess(access, owner);
     }
-    @Bean ReceptionIdentity receptionIdentity(ReceptionAccess access, ObjectProvider<GuestRegistrationPort> guests,
+    @Bean GuestRegistrationStore guestRegistrationStore(BeautyMappers.GuestRegistrationMapper rows,
+            @Value("${shop.member.guest.credential-key:}") String credentialKey) {
+        return new GuestRegistrationStore(rows, new GuestCredentialCrypto(credentialKey));
+    }
+    @Bean ReceptionIdentity receptionIdentity(ReceptionAccess access, GuestRegistrationStore guests,
             ObjectProvider<CustomerIdentityPort> customers) { return new ReceptionIdentity(access, guests, customers); }
     @Bean ReceptionPreparation receptionPreparation(AppointmentPersistence db,
             BeautyMappers.ReceptionOperationMapper operations) { return new ReceptionPreparation(db, operations); }
     @Bean GuestRegistrationServiceImpl guestRegistrationServiceImpl(AppointmentPersistence db, ReceptionAccess access,
-            ReceptionIdentity identity, ReceptionPreparation preparations, ObjectProvider<GuestRegistrationPort> owner,
+            ReceptionIdentity identity, ReceptionPreparation preparations, GuestRegistrationStore guests,
             BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts) {
-        return new GuestRegistrationServiceImpl(db, access, identity, preparations, owner, operations,
+        return new GuestRegistrationServiceImpl(db, access, identity, preparations, guests, operations,
                 receipts);
     }
     @Bean Clock beautyReceptionClock() { return Clock.systemUTC(); }
     @Bean WorkOrderPreparation workOrderPreparation(AppointmentPersistence db, AppointmentCoordinator appointments,
             ai.neargo.shop.beauty.service.impl.ServiceDefinitions definitions, BeautyMappers.StorePolicyMapper policies,
-            BeautyMappers.StorePolicyVersionMapper policyVersions, ObjectProvider<ServiceCatalogFactsPort> products) {
-        return new WorkOrderPreparation(db, appointments, definitions, policies, policyVersions, products);
+            BeautyMappers.StorePolicyVersionMapper policyVersions) {
+        return new WorkOrderPreparation(db, appointments, definitions, policies, policyVersions);
     }
     @Bean ReceptionReassignment receptionReassignment(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, AppointmentCoordinator appointments, AppointmentMatching matching,
@@ -102,10 +114,18 @@ public class BeautyReceptionConfiguration {
             WorkOrderPreparation preparation, ReceptionReassignment reassignment, AppointmentCoordinator appointments,
             BeautyMappers.ReceptionOperationMapper receptionRows, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.WorkOrderMapper contexts, BeautyMappers.ServiceTaskMapper tasks,
-            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.ServiceSubmissionMapper submissions, BeautyNotices notices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new WorkOrderCoordinator(db, access, receptionAccess, identities, ownership, operations, preparation,
-                reassignment, appointments, receptionRows, orders, contexts, tasks, submissions, clock);
+                reassignment, appointments, receptionRows, orders, contexts, tasks, submissions, notices, clock);
+    }
+
+    /** 美业所有通知的唯一出口（TDD-美业通知提醒与单据打印）；没有平台事件总线时不发。 */
+    @Bean
+    BeautyNotices beautyNotices(ObjectProvider<EventPublisher> events, ObjectProvider<GoodsCatalogQueryPort> goods,
+            AppointmentPersistence db, StorePrices market,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
+        return new BeautyNotices(events, goods, db, market, industry);
     }
 
     @Bean
@@ -118,8 +138,7 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.ReceptionOperationMapper operations,
             BeautyMappers.TradeBindingMapper bindings,
-            BeautyMappers.SourceObservationMapper observations,
-            BeautyMappers.SourceAllocationGuardMapper guards) {
+            RedoAppointments redos) {
         return new WorkOrderQuery(
                 db,
                 contexts,
@@ -129,13 +148,11 @@ public class BeautyReceptionConfiguration {
                 submissions,
                 operations,
                 bindings,
-                observations,
-                guards);
+                redos);
     }
 
     @Bean
     WorkOrderServiceImpl workOrderServiceImpl(
-            WorkOrderCoordinator coordinator,
             WorkOrderQuery query,
             AppointmentPersistence db,
             AppointmentAccess access,
@@ -143,9 +160,9 @@ public class BeautyReceptionConfiguration {
             ServiceSubmissionService submissions,
             WorkOrderBillService bills,
             BeautyMappers.WorkOrderMapper contexts,
-            ObjectProvider<GuestRegistrationPort> guests) {
+            GuestRegistrationStore guests) {
         return new WorkOrderServiceImpl(
-                coordinator, query, db, access, orders, submissions, bills, contexts, guests);
+                query, db, access, orders, submissions, bills, contexts, guests);
     }
     @Bean ReceptionCoordinator receptionCoordinator(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, ReceptionIdentity identities, CustomerOwnership ownership,

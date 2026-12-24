@@ -34,7 +34,6 @@ import ai.neargo.shop.spi.trade.VisitPort;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.LineKind;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Phase;
@@ -84,17 +83,14 @@ class QuoteToPlacementTest {
 
     @BeforeEach
     void pricingConfig() {
-        main.update("INSERT INTO ord_store_pricing_config(tenant_no,created_at,created_by,updated_at,updated_by,"
-                + "config_no,entity_no,store_no,industry_code,template_no,status,active_revision_no,"
-                + "draft_template_revision_no,draft_override,draft_schema_version,draft_version) "
-                + "VALUES('MAIN',NOW(),'U1',NOW(),'U1',?,?,?,'FOOD','PT1','ACTIVE',?,'TR1','{}',3,0)",
-                "PC" + store, entity, store, "PR" + store);
-        main.update("INSERT INTO ord_store_pricing_revision(tenant_no,created_at,created_by,updated_at,updated_by,"
-                + "revision_no,config_no,revision,entity_no,store_no,industry_code,template_revision_no,"
-                + "override_snapshot,effective_snapshot,schema_version,effective_hash,engine_spec_version,"
-                + "rule_catalog_version,published_at,published_by,publish_reason) "
-                + "VALUES('MAIN',NOW(),'U1',NOW(),'U1',?,?,1,?,?,'FOOD','TR1','{}','{\"schemaVersion\":3}',3,?,"
-                + "'ENGINE_V1','V5',NOW(),'U1','fixture')", "PR" + store, "PC" + store, entity, store, "a".repeat(64));
+        String insert = "INSERT INTO " + trade + ".ord_pricing_definition(template_no,version_no,revision_no,status,"
+                + "definition_kind,scope_type,industry_code,entity_no,store_no,template_code,base_definition_no,"
+                + "base_version_no,schema_version,engine_spec_version,rule_catalog_version,content)"
+                + " VALUES(?,1,?,'ACTIVE',?,?,'FOOD',?,?,?,?,?,3,'ENGINE_V1','V5',?)";
+        main.update(insert.replaceFirst("INSERT", "INSERT IGNORE"), "PT1", "TR1", "TEMPLATE", "INDUSTRY", "", "", "PT1",
+                null, null, "{\"definition\":{\"schemaVersion\":3},\"hash\":\"T\"}");
+        main.update(insert, "PC" + store, "PR" + store, "STORE_CONFIG", "STORE", entity, store, "", "PT1", 1,
+                "{\"override\":{},\"effective\":{\"schemaVersion\":3},\"hash\":\"E\"}");
     }
 
     @Test
@@ -161,7 +157,7 @@ class QuoteToPlacementTest {
                 new TaxSettingDefinition(true, 500, mode).snapshotHash("MERCHANT_CUSTOM:" + entity, 1));
         var policy = new UnitPolicy(PricingPortion.from(unit), true, PricingRuleFacts.ScopeStatus.OPEN, null,
                 PricingRuleFacts.PricingRole.NONE);
-        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART" + uid(6), 1, null, null), Industry.FOOD, "POS",
+        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART" + uid(6), 1, null, null), "FOOD", "POS",
                 Phase.LIVE, "PR" + store, "TR1", "ENGINE_V1", new PricingFacts("TWD", "b".repeat(64), 1, List.of(unit)),
                 snapshot, new Intent(new BenefitSelection(BenefitSelection.Mode.EXPLICIT, List.of(), List.of()),
                         new Funding(0, 0, 0, null)),

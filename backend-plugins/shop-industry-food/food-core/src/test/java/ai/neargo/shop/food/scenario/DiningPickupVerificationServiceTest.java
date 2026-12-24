@@ -124,7 +124,8 @@ class DiningPickupVerificationServiceTest {
     }
     private TaskVO task(String number,String line,String part,String qty,String voidQty,String kind) {
         return new TaskVO(number,"TICKET","B",line,part,"STATION","MAKE",1,new BigDecimal(qty),
-                BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,new BigDecimal(voidQty),"SERVED",null,null,0,kind,null);
+                BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,new BigDecimal(voidQty),"SERVED",null,null,0,kind,null,
+                null,null,null,null);
     }
     private EventVO event(String action,String qty) { return new EventVO("EVENT","T",action,new BigDecimal(qty),null,null); }
     private void fixture() {

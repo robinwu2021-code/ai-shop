@@ -1,0 +1,471 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "零售柜台服务端算价",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-零售柜台服务端算价.md；挂单认领后试算见 docs/technical/TDD-挂单认领按报价建单.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/store-order/quote/create": {
+      "post": {
+        "summary": "试算：只读，不占券、不扣活动额度、不占限量、不锁库存",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "[A-Za-z0-9_.:-]{1,64}"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "[A-Z]{3}"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "CUSTOM"
+                          ]
+                        },
+                        "skuNo": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "format": "int32",
+                          "minimum": 1,
+                          "maximum": 9999
+                        },
+                        "unitPriceMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 99999999999
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 256
+                        },
+                        "taxType": {
+                          "type": "string",
+                          "enum": [
+                            "TAXABLE",
+                            "ZERO_RATED",
+                            "EXEMPT"
+                          ]
+                        },
+                        "storeItemNo": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "quantity"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "description": "与 hold 二选一"
+                  },
+                  "member": {
+                    "type": "object",
+                    "properties": {
+                      "memberNo": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "activity": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "AUTO",
+                          "EXPLICIT",
+                          "NONE"
+                        ]
+                      },
+                      "activityNos": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "maxItems": 20
+                      }
+                    }
+                  },
+                  "couponNos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 1
+                  },
+                  "manual": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "AMOUNT",
+                          "PERCENT"
+                        ]
+                      },
+                      "amountMinor": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 1,
+                        "maximum": 99999999999
+                      },
+                      "payableRateBp": {
+                        "type": "integer",
+                        "format": "int32",
+                        "minimum": 0,
+                        "maximum": 9999
+                      },
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "hold": {
+                    "type": "object",
+                    "description": "认领到的挂单，与 lines 二选一",
+                    "properties": {
+                      "holdNo": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "token": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 100,
+                        "description": "POST /biz/register/hold-claims 时用的令牌"
+                      }
+                    },
+                    "required": [
+                      "holdNo",
+                      "token"
+                    ]
+                  }
+                },
+                "required": [
+                  "clientOrderNo",
+                  "currency"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "lines"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "hold"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo,holdNo}；来自挂单时 lines[].heldUnitPriceMinor 是挂单时的单价"
+          }
+        },
+        "description": "行从哪来二选一：lines（端上送），或 hold（认领到的挂单，行由服务端取，按门店现价算）。认领对不上回 10409，data.reason 说明原因（取值见 register.openapi.json 的 HoldRefusal）；LEASE_EXPIRED 时用同一个 token 重新认领后再试。有商品停售或限量不够时不出报价，回 20038 或 20039，data 列出全部卖不了的商品（结构见 sale-restriction.openapi.json 的 SaleRefusal）；这个 clientOrderNo 已经按报价建过单的不判。点名的活动用不上回 40035，data 说明每一个为什么（结构见本文件的 ActivityRefusal）。"
+      }
+    },
+    "/biz/store-order/quote/get": {
+      "get": {
+        "summary": "读本店的一张报价",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "quoteNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "[A-Za-z0-9]{1,32}"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo,holdNo}；来自挂单时 lines[].heldUnitPriceMinor 是挂单时的单价"
+          }
+        }
+      }
+    },
+    "/biz/store-order/quote/confirm": {
+      "post": {
+        "summary": "确认报价并建单；同一报价重送返回原单",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quoteNo": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "[A-Za-z0-9]{1,32}"
+                  },
+                  "confirmationDigest": {
+                    "type": "string",
+                    "pattern": "[0-9a-f]{64}"
+                  },
+                  "clientOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "[A-Za-z0-9_.:-]{1,64}"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "CUSTOM"
+                          ]
+                        },
+                        "skuNo": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "format": "int32",
+                          "minimum": 1,
+                          "maximum": 9999
+                        },
+                        "unitPriceMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 99999999999
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "quantity",
+                        "unitPriceMinor"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "minItems": 1
+                  },
+                  "invoice": {
+                    "type": "object",
+                    "description": "与 POST /biz/store-orders 的 invoice 同形"
+                  },
+                  "replacesStoreOrderNo": {
+                    "type": "string",
+                    "pattern": "[A-Z0-9]{2,32}"
+                  },
+                  "remark": {
+                    "type": "string",
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "quoteNo",
+                  "confirmationDigest",
+                  "clientOrderNo",
+                  "lines"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,discountMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark,deliveries[]}"
+          }
+        },
+        "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，data.reason 说明原因，不收 replacesStoreOrderNo。试算之后商品停售、限量被卖完，回 20038 或 20039，data 与试算被拒时相同；现货不够回 20005。活动在试算之后用不上了回 40035，data 与试算被拒时相同。"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActivityRefusal": {
+        "type": "object",
+        "description": "40035 的 data。activityNo、reason、shortMinor、shortQty 说的是 unusable 的第一个",
+        "required": [
+          "activityNo",
+          "reason",
+          "unusable"
+        ],
+        "properties": {
+          "activityNo": {
+            "type": "string",
+            "description": "活动号"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ENDED",
+              "NOT_RUNNING",
+              "NOT_IN_PERIOD",
+              "QUOTA_USED_UP",
+              "BUDGET_SHORT",
+              "MEMBER_REQUIRED",
+              "CUSTOMER_NOT_ELIGIBLE",
+              "CUSTOMER_LIMIT_REACHED",
+              "STORE_NOT_INCLUDED",
+              "GOODS_NOT_ELIGIBLE",
+              "THRESHOLD_NOT_MET",
+              "NO_REDUCTION",
+              "LINES_REPRICED",
+              "LINES_HAVE_ITEM_OFFER",
+              "EXCLUSIVE",
+              "AMOUNT_CHANGED",
+              "UNKNOWN"
+            ],
+            "description": "ENDED 已结束或下架；NOT_RUNNING 暂停或没发布；NOT_IN_PERIOD 没开始或不在时段；QUOTA_USED_UP 名额用完；BUDGET_SHORT 预算不够；MEMBER_REQUIRED 要带会员；CUSTOMER_NOT_ELIGIBLE 顾客不符合；CUSTOMER_LIMIT_REACHED 顾客用满次数；STORE_NOT_INCLUDED 本店不参加；GOODS_NOT_ELIGIBLE 没有参加的货；THRESHOLD_NOT_MET 没到门槛；NO_REDUCTION 减不到；LINES_REPRICED 参加的行都改过价；LINES_HAVE_ITEM_OFFER 参加的行已享单品优惠；EXCLUSIVE 与已选的另一个整单活动不同用；AMOUNT_CHANGED 金额与报价时不同；UNKNOWN 分不清。不认识的取值按 UNKNOWN 处理"
+          },
+          "shortMinor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "差多少金额到门槛，最小货币单位；没有就不给这个字段"
+          },
+          "shortQty": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "差几件到门槛；没有就不给这个字段"
+          },
+          "unusable": {
+            "type": "array",
+            "minItems": 1,
+            "description": "这一单里点了名却用不上的全部活动；建单时只有第一个占不到的",
+            "items": {
+              "$ref": "#/components/schemas/UnusableActivity"
+            }
+          }
+        }
+      },
+      "UnusableActivity": {
+        "type": "object",
+        "required": [
+          "activityNo",
+          "reason"
+        ],
+        "properties": {
+          "activityNo": {
+            "type": "string",
+            "description": "活动号"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ENDED",
+              "NOT_RUNNING",
+              "NOT_IN_PERIOD",
+              "QUOTA_USED_UP",
+              "BUDGET_SHORT",
+              "MEMBER_REQUIRED",
+              "CUSTOMER_NOT_ELIGIBLE",
+              "CUSTOMER_LIMIT_REACHED",
+              "STORE_NOT_INCLUDED",
+              "GOODS_NOT_ELIGIBLE",
+              "THRESHOLD_NOT_MET",
+              "NO_REDUCTION",
+              "LINES_REPRICED",
+              "LINES_HAVE_ITEM_OFFER",
+              "EXCLUSIVE",
+              "AMOUNT_CHANGED",
+              "UNKNOWN"
+            ],
+            "description": "ENDED 已结束或下架；NOT_RUNNING 暂停或没发布；NOT_IN_PERIOD 没开始或不在时段；QUOTA_USED_UP 名额用完；BUDGET_SHORT 预算不够；MEMBER_REQUIRED 要带会员；CUSTOMER_NOT_ELIGIBLE 顾客不符合；CUSTOMER_LIMIT_REACHED 顾客用满次数；STORE_NOT_INCLUDED 本店不参加；GOODS_NOT_ELIGIBLE 没有参加的货；THRESHOLD_NOT_MET 没到门槛；NO_REDUCTION 减不到；LINES_REPRICED 参加的行都改过价；LINES_HAVE_ITEM_OFFER 参加的行已享单品优惠；EXCLUSIVE 与已选的另一个整单活动不同用；AMOUNT_CHANGED 金额与报价时不同；UNKNOWN 分不清。不认识的取值按 UNKNOWN 处理"
+          },
+          "shortMinor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "差多少金额到门槛，最小货币单位；没有就不给这个字段"
+          },
+          "shortQty": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "差几件到门槛；没有就不给这个字段"
+          }
+        }
+      }
+    }
+  }
+}

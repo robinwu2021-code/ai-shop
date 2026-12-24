@@ -13,12 +13,12 @@ import ai.neargo.shop.invbridge.StockSyncSweepJob;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
 import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
 import ai.neargo.shop.invbridge.InventoryHealthService;
+import ai.neargo.shop.invbridge.InventoryLedgerRepairJob;
+import ai.neargo.shop.invbridge.InventoryLedgers;
 import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import ai.neargo.shop.invbridge.impl.RemoteInventoryHealthService;
 import ai.neargo.shop.invbridge.impl.RemoteMerchantStockDigestService;
 import ai.neargo.shop.invbridge.port.RemoteInventoryReportFactsPort;
-import ai.neargo.shop.invbridge.port.RemoteInventoryExecutionStockRetentionPort;
-import ai.neargo.shop.spi.product.InventoryExecutionStockRetentionPort;
 import ai.neargo.shop.portal.ops.OpsInventoryHealthController;
 import ai.neargo.shop.portal.ops.OpsInventoryRemoteUnavailableController;
 import ai.neargo.shop.portal.biz.BizStockSyncController;
@@ -58,6 +58,7 @@ import ai.neargo.shop.inventory.service.ReservationDispositionService;
 import ai.neargo.shop.product.port.StockPortImpl;
 import ai.neargo.shop.spi.inventory.InventoryAvailabilityPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.StockPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -122,9 +123,12 @@ class InventoryRemoteAssemblyTest {
     void stockSyncWritebackAssembles() {
         for (Class<?> c : List.of(BizStockSyncController.class, StockSyncAppService.class, StockAlignmentService.class,
                 InventoryOverviewQuery.class, StockReconcileService.class, InventoryWritebackService.class,
-                StockFacts.class, OnlineQuotaPort.class, StockSyncSweepJob.class)) {
+                StockFacts.class, OnlineQuotaPort.class, StockSyncSweepJob.class,
+                InventoryLedgers.class, InventoryLedgerRepairJob.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
+        assertThat(ctx.getBean(InventoryProductPort.class).entitiesWithGoods()).doesNotContainNull()
+                .doesNotHaveDuplicates();
         assertThat(ctx.getBeanNamesForType(InventoryFeedPullJob.class)).isEmpty();
         assertThat(ctx.getBean(StockFacts.class).writebackAllowed("MUME-ANY")).isFalse();
     }
@@ -141,16 +145,14 @@ class InventoryRemoteAssemblyTest {
     }
 
     @Test
-    @DisplayName("★★★ 美业执行留存、运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403（§2.33 AC-33.5～AC-33.8）")
+    @DisplayName("★★★ 运营健康 / 概况 / 报表源在远程形态装配；搬运、对差、链路健康明确 403（§2.33 AC-33.5～AC-33.8）")
     void opsFactsAssemble() {
         for (Class<?> c : List.of(OpsInventoryHealthController.class, OpsInventoryRemoteUnavailableController.class,
                 RemoteInventoryHealthService.class, RemoteMerchantStockDigestService.class,
-                RemoteInventoryReportFactsPort.class, RemoteInventoryExecutionStockRetentionPort.class)) {
+                RemoteInventoryReportFactsPort.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
         assertThat(ctx.getBeanNamesForType(InventoryHealthService.class)).hasSize(1);
-        // 美业执行留存：库存组件只有经服务这一份
-        assertThat(ctx.getBeanNamesForType(InventoryExecutionStockRetentionPort.class)).hasSize(1);
         assertThat(ctx.getBeanNamesForType(MerchantStockDigestService.class)).hasSize(1);
     }
 

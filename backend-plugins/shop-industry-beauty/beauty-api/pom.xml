@@ -15,5 +15,11 @@
             <artifactId>shop-base</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 技师印自己的任务单，返回打印中心同一种小票（TDD-美业核心流程补齐-第三批） -->
+        <dependency>
+            <groupId>ai.neargo.shop</groupId>
+            <artifactId>print-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

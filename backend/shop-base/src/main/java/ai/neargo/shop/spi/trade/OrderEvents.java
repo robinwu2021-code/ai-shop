@@ -18,9 +18,12 @@ public final class OrderEvents {
     /**
      * 门店订单付清（订单状态机 P1；订单改造 K2）。带 {@code caller}，行业（餐饮、美业）按它认领自己的单（K5）。
      * 与 {@link SubOrderPaid} 并存，旧消费方不动。
+     *
+     * @param userNo 买家的顾客号，散客为空。柜台单的 {@link OrderPaid} 仍为空：那条会给买家发「凭取货码自提」
      */
     public record StoreOrderPaid(String storeOrderNo, String payGroupNo, String caller, String entityNo,
-                                 String storeNo, long payAmount, String payChannel) implements DomainEvent {
+                                 String storeNo, long payAmount, String payChannel, String userNo,
+                                 String currency, Long paidAt) implements DomainEvent {
         @Override public String aggregateType() { return AGG_STORE_ORDER; }
         @Override public String aggregateId() { return storeOrderNo; }
         @Override public String eventType() { return "STORE_ORDER_PAID"; }
@@ -34,13 +37,43 @@ public final class OrderEvents {
         @Override public String eventType() { return "STORE_ORDER_CANCELLED"; }
     }
 
-    /** 门店订单退款落帐（每个退款单号一次）。{@code full}：累计已退完，门店订单已转 REFUNDED（O10） */
+    /**
+     * 门店订单退款落帐（每个退款单号一次）。{@code full}：累计已退完，门店订单已转 REFUNDED（O10）。
+     * 带着付清时的金额与时间：退款先于付清事件被处理时，消费方不必等另一条。后加的字段都用包装类型：升级前排队的事件没有它们。
+     *
+     * @param refundNo      这一笔钱的退款号。一次退款可能拆成几笔（现金一笔、刷卡一笔），每笔一条事件
+     * @param refundOrderNo 这笔钱属于哪一次退款，与 {@code IndustryOrderRefundPort.View#refundNo} 同一个号：行业侧据此认出
+     *                      是不是自己发起的。直接在终端或收款记录上退的、终端结果比退款单先到的为空
+     * @param lines         整单退完时，没按行退过的那些份；没退完的为 null —— 只按金额退，说不清是哪几份
+     */
     public record StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
                                      String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
-                                     boolean full) implements DomainEvent {
+                                     boolean full, String userNo, String currency, Long payAmount,
+                                     Long paidAt, String refundOrderNo, List<RefundedLine> lines)
+            implements DomainEvent {
+
+        public StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                  String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
+                                  boolean full, String userNo, String currency, Long payAmount, Long paidAt) {
+            this(storeOrderNo, payGroupNo, caller, entityNo, storeNo, refundNo, refundMinor, refundedMinorTotal, full,
+                    userNo, currency, payAmount, paidAt, null, null);
+        }
+
         @Override public String aggregateType() { return AGG_STORE_ORDER; }
         @Override public String aggregateId() { return storeOrderNo; }
         @Override public String eventType() { return "STORE_ORDER_REFUNDED"; }
+    }
+
+    /**
+     * 随整单退款一起退掉的一行。
+     *
+     * @param sourceBatchNo      行业结帐单这一行来自哪一批，其余为空
+     * @param sourceComponentRef 行业建单时给这一行的编号
+     * @param quantity           退掉的份数：买的减去之前按行退过的
+     * @param amountMinor        这几份的实付；按店里最小退款单位取整、部分金额先退过时，各行合计不一定等于这次退的钱
+     */
+    public record RefundedLine(long orderItemId, String sourceBatchNo, String sourceComponentRef, String skuNo,
+                               int quantity, long amountMinor) {
     }
 
     /** 下单成功。消费方：marketing(核销券) · message(发提醒) · risk(行为画像)。 */
@@ -367,8 +400,10 @@ public final class OrderEvents {
         }
     }
 
+    /** 售后退款到账。{@code full}：这张门店订单已全部退完；付清金额与时间的用处同 {@link StoreOrderRefunded} */
     public record AfterSaleRefunded(
-            String afterSaleNo, String subOrderNo, String userNo, long refundMinor)
+            String afterSaleNo, String subOrderNo, String userNo, long refundMinor, String entityNo,
+            String storeNo, Boolean full, String currency, Long payAmount, Long paidAt)
             implements DomainEvent {
 
         @Override

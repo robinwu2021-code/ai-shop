@@ -3,8 +3,10 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.CreateOptionGroupResultVO;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
@@ -32,6 +34,29 @@ public class RemoteOptionGroupService implements OptionGroupService {
         if (result == null || !group.equals(result.configNo()) || result.version() < 1
                 || req == null || req.version() == null || result.version() != req.version() + 1) {
             throw new IllegalStateException("Invalid option-group replacement receipt");
+        }
+        return result;
+    }
+
+    @Override
+    public OptionGroupMutationVO updateOptionGroup(String entity, String store, String actor,
+            UpdateOptionGroupReq req, String key) {
+        var result = invoke(() -> api.updateOptionGroup(
+                new OptionGroupInternalApi.UpdateCommand(entity, store, actor, key, req)));
+        return mutation(result, req.configNo(), req.version());
+    }
+
+    @Override
+    public OptionGroupMutationVO setStatusOptionGroup(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        var result = invoke(() -> api.setStatusOptionGroup(
+                new OptionGroupInternalApi.StatusCommand(entity, store, actor, key, req)));
+        return mutation(result, req.configNo(), req.version());
+    }
+
+    private static OptionGroupMutationVO mutation(OptionGroupMutationVO result, String number, long version) {
+        if (result == null || !number.equals(result.configNo()) || result.version() != version + 1) {
+            throw new IllegalStateException("Invalid option-group mutation receipt");
         }
         return result;
     }

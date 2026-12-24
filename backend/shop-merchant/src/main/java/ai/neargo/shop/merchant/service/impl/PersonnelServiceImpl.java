@@ -3,6 +3,7 @@ package ai.neargo.shop.merchant.service.impl;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -32,9 +33,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -54,6 +57,14 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Service
 public class PersonnelServiceImpl implements PersonnelService {
+    /** 拒绝原因（错误响应的 {@code data.reason}），码本身不变（TDD-店主兼任技师绑定 §2）。 */
+    public static final String ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND";
+    public static final String ACCOUNT_DISABLED = "ACCOUNT_DISABLED";
+    public static final String ACCOUNT_LINKED_ELSEWHERE = "ACCOUNT_LINKED_ELSEWHERE";
+    public static final String PERSONNEL_SUSPENDED = "PERSONNEL_SUSPENDED";
+    public static final String PERSONNEL_LEFT = "PERSONNEL_LEFT";
+    public static final String REVISION_CHANGED = "REVISION_CHANGED";
+
     private final MerchantMappers.PersonnelMapper people;
     private final MerchantMappers.PersonnelStoreMapper assignments;
     private final MerchantMappers.PersonnelPositionMapper positions;
@@ -109,7 +120,9 @@ public class PersonnelServiceImpl implements PersonnelService {
                             + "AND a.deleted=0 AND a.store_no={0}", store)
                     .orderByDesc(MchPersonnel::getId);
             var page = people.selectPage(new Page<>(query.page(), query.size()), filter);
-            return PageData.of(page.getRecords().stream().map(person -> view(person, store)).toList(),
+            var linked = linkedAccounts(entity, page.getRecords());
+            return PageData.of(page.getRecords().stream()
+                            .map(person -> view(person, store, linked.get(person.getMchAccountNo()))).toList(),
                     page.getTotal(), query.page(), query.size());
         }));
     }
@@ -125,12 +138,12 @@ public class PersonnelServiceImpl implements PersonnelService {
             person.setPersonnelNo(BizKey.next("MPN"));
             person.setName(request.displayName());
             person.setAvatarRef(request.avatarRef());
-            person.setStatus("ACTIVE");
+            person.setStatus(MchPersonnel.ACTIVE);
             person.setVersion(1L);
             people.insert(person);
             employment(person, store, actor, request.assignment());
             evidence(person, store, actor, "PERSONNEL_CREATED", key);
-            return view(person, store);
+            return view(person, store, null);
         });
     }
 
@@ -156,20 +169,16 @@ public class PersonnelServiceImpl implements PersonnelService {
         return command(entity, store, actor, "ACCOUNT:" + personnelNo, request, key,
                 PersonnelAccountLinkVO.class, trusted -> {
                     var person = lock(trusted, personnelNo, request.expectedRevision());
-                    requireActive(person);
                     if (request.accountNo() != null) {
-                        var account = lockAccount(entity, request.accountNo());
-                        if (account == null || !request.accountNo().equals(account.getMchAccountNo())
-                                || !"ACTIVE".equals(account.getStatus()) || Boolean.TRUE.equals(account.getIsOwner())) {
-                            throw BizException.of(ErrorCode.BAD_REQUEST);
+                        // 解绑不要求在职：离职人员占着的账号要能腾出来，店主只有这一个账号
+                        requireActive(person);
+                        // 店主可以绑到本人那条记录；只写人员行，不动账号的权限与登录
+                        if (!MchAccount.ACTIVE.equals(lockAccount(entity, request.accountNo()).getStatus())) {
+                            throw refused(ErrorCode.BAD_REQUEST, ACCOUNT_DISABLED);
                         }
+                        requireUnlinked(entity, request.accountNo(), personnelNo);
                     }
                     String previousAccount = person.getMchAccountNo();
-                    if (request.accountNo() != null && people.countAccountLinkedElsewhere(entity, request.accountNo(),
-                            personnelNo) > 0) {
-                        // 一个账号只关联一个人员（原先靠 mch_personnel_account 的唯一键挡）
-                        throw BizException.of(ErrorCode.CONFLICT);
-                    }
                     java.time.LocalDateTime linkedAt = request.accountNo() == null ? null : now();
                     one(people.linkAccount(entity, personnelNo, person.getVersion(), request.accountNo(), linkedAt,
                             actor, now()));
@@ -191,23 +200,30 @@ public class PersonnelServiceImpl implements PersonnelService {
         return command(entity, store, actor, "STATUS:" + personnelNo, request, key,
                 PersonnelChangeVO.class, trusted -> {
             var person = lock(trusted, personnelNo, request.expectedRevision());
-            if ("LEFT".equals(person.getStatus()) || person.getStatus().equals(request.status())) {
+            if (MchPersonnel.LEFT.equals(person.getStatus()) || person.getStatus().equals(request.status())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             // 账号关联在人员行上（Q4）
-            boolean disable = !"ACTIVE".equals(request.status()) && person.getMchAccountNo() != null;
-            if (disable) {
+            String effect = PersonnelChangeVO.ACCOUNT_NONE;
+            if (!MchPersonnel.ACTIVE.equals(request.status()) && person.getMchAccountNo() != null) {
                 var account = lockAccount(entity, person.getMchAccountNo());
-                if (Boolean.TRUE.equals(account.getIsOwner())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-                staff.setStatus(entity, account.getMchAccountNo(), false);
-                if (!"DISABLED".equals(lockAccount(entity, account.getMchAccountNo()).getStatus())) {
-                    throw BizException.of(ErrorCode.CONFLICT);
+                if (Boolean.TRUE.equals(account.getIsOwner())) {
+                    // 店主只是不再当技师，店还是他的：账号不停
+                    effect = PersonnelChangeVO.OWNER_ACCOUNT_KEPT;
+                } else {
+                    staff.setStatus(entity, account.getMchAccountNo(), false);
+                    if (!MchAccount.DISABLED.equals(lockAccount(entity, account.getMchAccountNo()).getStatus())) {
+                        throw BizException.of(ErrorCode.CONFLICT);
+                    }
+                    effect = PersonnelChangeVO.ACCOUNT_DISABLED;
                 }
             }
             advance(person, actor, request.status());
             String reasonRef = statusReason(person, store, actor, request.reason());
-            evidence(person, store, actor, "PERSONNEL_STATUS_CHANGED", key, Map.of("reasonRef", reasonRef));
-            return new PersonnelChangeVO(personnelNo, person.getVersion(), person.getStatus(), disable);
+            evidence(person, store, actor, "PERSONNEL_STATUS_CHANGED", key,
+                    Map.of("reasonRef", reasonRef, "accountEffect", effect));
+            return new PersonnelChangeVO(personnelNo, person.getVersion(), person.getStatus(),
+                    PersonnelChangeVO.ACCOUNT_DISABLED.equals(effect), effect);
         });
     }
 
@@ -292,7 +308,7 @@ public class PersonnelServiceImpl implements PersonnelService {
         if (person == null || !personnelNo.equals(person.getPersonnelNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        if (person.getVersion() != expected) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (person.getVersion() != expected) { throw refused(ErrorCode.CONFLICT, REVISION_CHANGED); }
         return person;
     }
     private void advance(MchPersonnel person, String actor, String status) {
@@ -318,7 +334,18 @@ public class PersonnelServiceImpl implements PersonnelService {
         detail.putAll(extra);
         audit.evidence(person.getEntityNo(), store, actor, action, json.writeValueAsString(detail));
     }
-    private PersonnelVO view(MchPersonnel person, String store) {
+    /** 账号号 → 列表上显示的账号。 */
+    private Map<String, PersonnelVO.Account> linkedAccounts(String entity, List<MchPersonnel> page) {
+        var numbers = page.stream().map(MchPersonnel::getMchAccountNo).filter(Objects::nonNull).toList();
+        var linked = new HashMap<String, PersonnelVO.Account>();
+        if (numbers.isEmpty()) { return linked; }
+        accounts.selectList(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getEntityNo, entity)
+                .in(MchAccount::getMchAccountNo, numbers)).forEach(a -> linked.put(a.getMchAccountNo(),
+                        new PersonnelVO.Account(a.getMchAccountNo(), a.getDisplayName(), a.getEmployeeCode(),
+                                Boolean.TRUE.equals(a.getIsOwner()), a.getStatus())));
+        return linked;
+    }
+    private PersonnelVO view(MchPersonnel person, String store, PersonnelVO.Account account) {
         var rows = assignments.selectList(Wrappers.<MchPersonnelStore>lambdaQuery()
                 .eq(MchPersonnelStore::getTenantNo, "MAIN").eq(MchPersonnelStore::getEntityNo, person.getEntityNo())
                 .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo()).eq(MchPersonnelStore::getStoreNo, store)
@@ -338,14 +365,26 @@ public class PersonnelServiceImpl implements PersonnelService {
                             offset(assignment.getValidFrom()), offset(assignment.getValidTo()),
                             assignment.getPublicVisible(), assignment.getLevelCode(), assignment.getSortOrder(),
                             assignment.getStatus(), roles.stream().map(MchPersonnelPosition::getPositionCode).toList());
-                }).toList());
+                }).toList(), account);
     }
     private MchAccount lockAccount(String entity, String accountNo) {
         var account = accounts.lockPersonnelAccount(entity, accountNo);
         if (account == null || !accountNo.equals(account.getMchAccountNo())) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
+            throw refused(ErrorCode.NOT_FOUND, ACCOUNT_NOT_FOUND);
         }
         return account;
+    }
+    /** 一个账号只关联一个人员（库里没有唯一键）；账号行已锁住，同一账号的绑定在这里排队。 */
+    private void requireUnlinked(String entity, String accountNo, String personnelNo) {
+        var other = people.lockAccountLinkedElsewhere(entity, accountNo, personnelNo);
+        if (!other.isEmpty()) {
+            throw new BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", ACCOUNT_LINKED_ELSEWHERE,
+                    "linkedPersonnelNo", other.getFirst().getPersonnelNo(),
+                    "linkedPersonnelName", other.getFirst().getName()));
+        }
+    }
+    private static BizException refused(ErrorCode code, String reason) {
+        return new BizDetailedException(code, Map.of("reason", reason));
     }
     /** A successful write must never leave more live children than the directory can represent. */
     private void requireDirectoryBounds(MchPersonnel person, String store) {
@@ -371,7 +410,10 @@ public class PersonnelServiceImpl implements PersonnelService {
         }
     }
     private void requireActive(MchPersonnel person) {
-        if (!"ACTIVE".equals(person.getStatus())) { throw BizException.of(ErrorCode.CONFLICT); }
+        if (!MchPersonnel.ACTIVE.equals(person.getStatus())) {
+            throw refused(ErrorCode.CONFLICT,
+                    MchPersonnel.LEFT.equals(person.getStatus()) ? PERSONNEL_LEFT : PERSONNEL_SUSPENDED);
+        }
     }
     private void one(int rows) { if (rows != 1) { throw BizException.of(ErrorCode.CONFLICT); } }
     private LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }

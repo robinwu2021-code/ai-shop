@@ -1,5 +1,8 @@
 package ai.neargo.shop.trade.dto;
 
+import ai.neargo.shop.trade.order.aftersale.CashReturnStatus;
+import ai.neargo.shop.trade.order.aftersale.StaffRefundBlock;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /** 售后单（对齐契约 AfterSale）。 */
@@ -61,12 +64,31 @@ public record AfterSaleVO(String afterSaleNo,
                           RefundExecutionProgress refundExecution,
                           List<ReturnItem> returnItems,
                           /** 独立于退款资金状态的退货库存处理结果。 */
-                          String returnInventoryStatus, String documentNo) {
+                          String returnInventoryStatus, String documentNo,
+                          /** 店员现在能不能同意或确认退款；只在商家看单张、看待办时给 */
+                          @JsonInclude(JsonInclude.Include.NON_NULL) StaffRefund staffRefund,
+                          /** 这次一并退的运费；只与 {@code staffRefund} 一起给，算不出来（驳回之后订单又变了）时不给 */
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Long refundFreightMinor) {
     public AfterSaleVO(String afterSaleNo, String subOrderNo, String orderNo, String type, String status, String reason, List<String> images, long refundMinor, boolean instant, String merchantReply, String returnExpressNo, String liability, long createdAt, long updatedAt, List<TimelineNode> timeline, RefundImpact impact, String refundMode, Long refundPoints, Long approvedMinor, String fulfillStage, boolean waitReceipt, boolean canEscalate, RefundExecutionProgress refundExecution, List<ReturnItem> returnItems, String returnInventoryStatus) {
-        this(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, null);
+        this(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, null, null, null);
     }
     public AfterSaleVO withDocumentNo(String number) {
-        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, number);
+        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, number, staffRefund,
+                refundFreightMinor);
+    }
+
+    public AfterSaleVO withDesk(StaffRefund staff, Long freightMinor) {
+        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant,
+                merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode,
+                refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems,
+                returnInventoryStatus, documentNo, staff, freightMinor);
+    }
+
+    /** {@code reason} 只在不能退时有值。收款够不够退不在这里判，退了才知道，看 {@code refundExecution.errorCode} */
+    public record StaffRefund(boolean allowed, @JsonInclude(JsonInclude.Include.NON_NULL) StaffRefundBlock reason) {
+        public static StaffRefund of(StaffRefundBlock block) {
+            return new StaffRefund(block == null, block);
+        }
     }
 
 
@@ -85,16 +107,37 @@ public record AfterSaleVO(String afterSaleNo,
     public record RefundExecutionProgress(String executionNo, String paymentNo, String status, String phase,
                                           String errorCode, String resourceStatus, String resourceErrorCode,
                                           Long succeededAt, Long nextAttemptAt, Integer closureVersion,
-                                          String closureStatus, String cashStatus, String benefitsStatus) {
+                                          String closureStatus, String cashStatus, String benefitsStatus,
+                                          /** 当面收的现金退了没有；这次不用退现金的不给。与 {@code cashStatus}（旧执行的结清进度）无关 */
+                                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                                          CashReturnStatus cashReturnStatus) {
         public RefundExecutionProgress(String executionNo,String paymentNo,String status,String phase,String errorCode,
                 String resourceStatus,String resourceErrorCode,Long succeededAt,Long nextAttemptAt) {
             this(executionNo,paymentNo,status,phase,errorCode,resourceStatus,resourceErrorCode,succeededAt,nextAttemptAt,
-                    null,null,null,null);
+                    null,null,null,null,null);
+        }
+
+        public RefundExecutionProgress(String executionNo, String paymentNo, String status, String phase,
+                String errorCode, String resourceStatus, String resourceErrorCode, Long succeededAt,
+                Long nextAttemptAt, Integer closureVersion, String closureStatus, String cashStatus,
+                String benefitsStatus) {
+            this(executionNo, paymentNo, status, phase, errorCode, resourceStatus, resourceErrorCode, succeededAt,
+                    nextAttemptAt, closureVersion, closureStatus, cashStatus, benefitsStatus, null);
+        }
+
+        public RefundExecutionProgress withCashReturn(CashReturnStatus value) {
+            return new RefundExecutionProgress(executionNo, paymentNo, status, phase, errorCode, resourceStatus,
+                    resourceErrorCode, succeededAt, nextAttemptAt, closureVersion, closureStatus, cashStatus,
+                    benefitsStatus, value);
         }
     }
 
-    /** Original return lines and quantities to cap physical receipt; never inferred from cash amount. */
-    public record ReturnItem(Long itemId, String skuNo, String title, int requestedQty) { }
+    /**
+     * Original return lines and quantities to cap physical receipt; never inferred from cash amount.
+     *
+     * @param amountMinor 这一行这次退多少，申请时按行实付定下的；不含运费
+     */
+    public record ReturnItem(Long itemId, String skuNo, String title, int requestedQty, long amountMinor) { }
 
     /** 整单退款会一并退回的券与积分；开关关掉的那一项为空 / 0 */
     public record RefundImpact(String couponTitle, long pointsReturn, long pointsRevoke) {
@@ -108,7 +151,7 @@ public record AfterSaleVO(String afterSaleNo,
                 refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt,
                 updatedAt, timeline, i == null || i.isEmpty() ? null : i,
                 refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate,
-                refundExecution, returnItems, returnInventoryStatus, documentNo);
+                refundExecution, returnItems, returnInventoryStatus, documentNo, staffRefund, refundFreightMinor);
     }
 
     public record TimelineNode(String status, String label, long at) {

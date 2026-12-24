@@ -11,9 +11,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Notice } from "@/components/ui/notice";
 import type { OpsPromoActivity, OpsPromoCoupon } from "@/lib/types";
@@ -45,6 +47,19 @@ export function ExposureTab({ c, kind, canStop }: {
       void qc.invalidateQueries({ queryKey: ["ops-promo-activities"] });
     },
     onError: (e: Error) => notify.error(e.message),
+  });
+
+  /** 停一个商家的活动：原因必填且商家可见 —— 不给理由的话，商家看到的是「我的活动莫名其妙没了」 */
+  const { confirm, dialog } = useConfirm();
+  const askStop = (x: OpsPromoActivity) => void confirm({
+    title: fill(c.exposureStopTitle, { name: x.name }),
+    desc: x.entityName,
+    danger: true, confirmText: c.exposureStop,
+    requireReason: true, reasonHint: c.exposureStopReason,
+    action: (reason) => {
+      if (reason.length < 4) { notify.error(c.exposureStopReason); return Promise.reject(new Error(c.exposureStopReason)); }
+      return stop.mutateAsync({ no: x.activityNo, reason });
+    },
   });
 
   const flags = (list: string[]) => (
@@ -90,17 +105,11 @@ export function ExposureTab({ c, kind, canStop }: {
     // 「给所有人」与「没设置」在库里长得一样，含义差很远
     { header: c.exposureAudience, cell: (x) => (x.audienceCount === 0 ? c.exposureAudienceAll : String(x.audienceCount)) },
     { header: c.exposureFlags, cell: (x) => flags(x.flags) },
-    { header: "", cell: (x) => (canStop && x.status === "RUNNING" ? (
-      <Button
-        size="sm"
-        variant="destructive"
-        onClick={() => {
-          // 原因必填且商家可见 —— 不给理由的话，商家看到的是「我的活动莫名其妙没了」
-          const reason = window.prompt(c.exposureStopReason) ?? "";
-          if (reason.trim().length >= 4) stop.mutate({ no: x.activityNo, reason });
-        }}
-      >{c.exposureStop}</Button>
-    ) : null) },
+    { header: c.colActions, cell: (x) => (
+      <RowActions actions={[
+        canStop && x.status === "RUNNING" && { label: c.exposureStop, danger: true, onSelect: () => askStop(x) },
+      ]} />
+    ) },
   ];
 
   return (
@@ -109,6 +118,7 @@ export function ExposureTab({ c, kind, canStop }: {
       {kind === "coupons"
         ? <DataTable columns={couponCols} rows={coupons.data ?? []} rowKey={(x) => x.couponNo} loading={coupons.isLoading} error={coupons.error} onRetry={() => coupons.refetch()} empty={c.exposureCouponEmpty} />
         : <DataTable columns={activityCols} rows={activities.data ?? []} rowKey={(x) => x.activityNo} loading={activities.isLoading} error={activities.error} onRetry={() => activities.refetch()} empty={c.exposureActivityEmpty} />}
+      {dialog}
     </div>
   );
 }

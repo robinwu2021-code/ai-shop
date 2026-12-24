@@ -22,6 +22,7 @@ import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -127,7 +128,7 @@ class OrderPaymentResultServiceTest {
         var routed = new OrderPaymentResultServiceImpl(orders, settle, repair);
         routed.useStoreOrderCollections(null, settlements);
         String raw = RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"PAY_GROUP\"");
-        when(orders.selectOne(any())).thenReturn(order(OrdOrder.CLOSED));
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.CANCELLED), order(OrdOrder.CLOSED));
         when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000), receipt("PO1", 10000), receipt("PO9", 10000));
         when(settlements.recordLateOnline("O1", "PO1", "PAY_GROUP", 10000, "TWD", "NEWEBPAY_CARD_ONETIME"))
                 .thenReturn(true, false);
@@ -189,6 +190,9 @@ class OrderPaymentResultServiceTest {
             "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","amountMinor":10000,"currency":"TWD",\
             "closedAt":1765400000000,"reason":"CANCELLED"}""";
     /** 三端契约 §3.2 的退款事件载荷 */
+    /** 退款推送里的到账时刻，记进流水存 UTC */
+    private static final java.time.LocalDateTime REFUNDED_AT_UTC =
+            java.time.LocalDateTime.ofEpochSecond(1765400000L, 0, java.time.ZoneOffset.UTC);
     private static final String REFUND = """
             {"schemaVersion":1,"eventId":"REFUND_SUCCEEDED|RF1|1","eventType":"REFUND_SUCCEEDED","bizType":"STORE_ORDER",\
             "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","refundNo":"RF1","refundMinor":3000,\
@@ -249,6 +253,25 @@ class OrderPaymentResultServiceTest {
                     .hasMessageContaining("400");
         }
         verifyNoInteractions(terminal, orders, settle, repair);
+    }
+
+    /** 线上付款的退款成功也落到门店订单（含先判失败、后来才成功的）；对不上的仍是送达即可 */
+    @Test
+    void refundEventsOfOnlinePaymentsAreHandedToTheOrder() {
+        for (String type : List.of("PAY_GROUP", "MALL_ORDER", "FOOD_CHECK")) {
+            var settlements = mock(ai.neargo.shop.trade.service.StoreOrderSettlementService.class);
+            var service = new OrderPaymentResultServiceImpl(orders, settle, repair);
+            service.useStoreOrderCollections(null, settlements);
+            when(settlements.recordOnlineRefund(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any(), any()))
+                    .thenReturn(true, false);
+            String raw = REFUND.replace("STORE_ORDER", type).replace("TPA2612100000000001", "O1");
+            assertThat(service.receive(raw).status()).as(type).isEqualTo("APPLIED");
+            assertThat(service.receive(raw).status()).as(type).isEqualTo("IGNORED");
+            verify(settlements, times(2)).recordOnlineRefund(org.mockito.ArgumentMatchers.eq("PO1"),
+                    org.mockito.ArgumentMatchers.eq("RF1"), org.mockito.ArgumentMatchers.eq(3000L), eq(REFUNDED_AT_UTC),
+                    org.mockito.ArgumentMatchers.eq("U9"));
+            org.mockito.Mockito.verifyNoMoreInteractions(settlements);
+        }
     }
 
     // ------------------------------------------------------------ 订单改造 C2：STORE_ORDER 目的地
@@ -361,7 +384,8 @@ class OrderPaymentResultServiceTest {
 
         assertThat(routed.receive(refund).status()).isEqualTo("APPLIED");
         assertThat(routed.receive(refund).status()).as("没挂单").isEqualTo("IGNORED");
-        verify(settlements, times(2)).recordCollectionRefund(eq("PO1"), eq("RF1"), eq(3000L), any(), eq("U9"));
+        verify(settlements, times(2)).recordCollectionRefund(eq("PO1"), eq("RF1"), eq(3000L), eq(REFUNDED_AT_UTC),
+                eq("U9"));
         verifyNoInteractions(lookup, orders, settle, repair);
     }
 
@@ -409,5 +433,84 @@ class OrderPaymentResultServiceTest {
                 .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThatThrownBy(() -> service.receive(RAW.replace("PAYMENT_SUCCEEDED|PO1|2", "PAYMENT_SUCCEEDED|PO9|2")))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    // ------------------------------------------------------------ 多收的付款（TDD-多收付款通知接收）
+
+    private static final String EXCEPTION = """
+            {"eventId":"PAYMENT_EXCEPTION|EX1|1","eventType":"PAYMENT_EXCEPTION","sourceType":"INTERNAL","tenantNo":"T1",\
+            "storeNo":"ST1","merchantNo":"PM1","terminalNo":null,"payEntry":null,"bizType":"PAY_GROUP","bizNo":"O1",\
+            "outOrderNo":"O1","payOrderNo":"PO1","exceptionNo":"EX1","kind":"LATE","paymentNo":"PAY2",\
+            "amountMinor":10000,"currency":"TWD","detectedAt":1000}""";
+    private static final String EXCEPTION_RETURNED = EXCEPTION.replace("PAYMENT_EXCEPTION", "PAYMENT_EXCEPTION_CLOSED")
+            .replace("\"detectedAt\":1000", "\"detectedAt\":1000,\"result\":\"RETURNED\",\"refundNo\":\"RF1\",\"closedAt\":2000");
+    private static final String EXCEPTION_IGNORED = EXCEPTION_RETURNED.replace("RETURNED", "IGNORED").replace("\"RF1\"", "null");
+
+    private void rejected(String raw, HttpStatus status) {
+        assertThatThrownBy(() -> storeOrderRouted(null).receive(raw)).as(raw).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(status);
+    }
+
+    /** 登记成了 APPLIED、已经记过 DUPLICATE；字段逐个交给登记；订单、收款、退款一概不碰 */
+    @Test
+    void paymentExceptionNoticesAreRecordedAndAcknowledged() throws Exception {
+        var notices = mock(PaymentExceptionNotices.class);
+        var service = storeOrderRouted(null);
+        service.setPaymentExceptions(notices);
+        when(notices.record(any())).thenReturn(true, false, true, true);
+
+        var ack = service.receive(EXCEPTION);
+        assertThat(ack.status()).isEqualTo("APPLIED");
+        assertThat(ack.eventId()).isEqualTo("PAYMENT_EXCEPTION|EX1|1");
+        assertThat(ack.payloadSha256()).isEqualTo(sha(EXCEPTION));
+        assertThat(service.receive(EXCEPTION).status()).isEqualTo("DUPLICATE");
+        assertThat(service.receive(EXCEPTION_RETURNED).status()).isEqualTo("APPLIED");
+        assertThat(service.receive(EXCEPTION_IGNORED).status()).isEqualTo("APPLIED");
+
+        verify(notices, times(2)).record(notice(null, null, null));
+        verify(notices).record(notice("RETURNED", "RF1", 2000L));
+        verify(notices).record(notice("IGNORED", null, 2000L));
+        verifyNoInteractions(orders, settle, repair, lookup, settlements);
+    }
+
+    private static PaymentExceptionNotices.Notice notice(String result, String refundNo, Long closedAt) {
+        return new PaymentExceptionNotices.Notice("EX1", "LATE", "ST1", "PAY_GROUP", "O1", "PO1", "PAY2", 10000, "TWD",
+                1000, result, refundNo, closedAt);
+    }
+
+    /** 没登记成就不回执，对方保留重发：登记服务没装是 503，写库失败照抛 */
+    @Test
+    void paymentExceptionNoticesAreNotAcknowledgedWhenNotStored() {
+        rejected(EXCEPTION, HttpStatus.SERVICE_UNAVAILABLE);
+        rejected(EXCEPTION_RETURNED, HttpStatus.SERVICE_UNAVAILABLE);
+
+        var notices = mock(PaymentExceptionNotices.class);
+        var down = new org.springframework.dao.DataAccessResourceFailureException("db down");
+        when(notices.record(any())).thenThrow(down);
+        var service = storeOrderRouted(null);
+        service.setPaymentExceptions(notices);
+        assertThatThrownBy(() -> service.receive(EXCEPTION)).isSameAs(down);
+    }
+
+    @Test
+    void malformedPaymentExceptionNoticesAreBadRequests() {
+        for (String raw : List.of(EXCEPTION.replace("PAYMENT_EXCEPTION|EX1|1", "PAYMENT_EXCEPTION|EX2|1"),
+                EXCEPTION.replace("LATE", "AMOUNT_MISMATCH"), EXCEPTION.replace("PAY_GROUP", "TOPUP"),
+                EXCEPTION.replace("\"amountMinor\":10000", "\"amountMinor\":0"), EXCEPTION.replace("\"PAY2\"", "null"),
+                EXCEPTION_RETURNED.replace("\"RF1\"", "null"), EXCEPTION_RETURNED.replace("RETURNED", "FAILED"),
+                EXCEPTION_RETURNED.replace("\"closedAt\":2000", "\"closedAt\":null"))) {
+            rejected(raw, HttpStatus.BAD_REQUEST);
+        }
+        verifyNoInteractions(orders, settle, repair, lookup, settlements);
+    }
+
+    /** 只有付款成功才走入账；不认识的类型、不带类型的一律拒绝 */
+    @Test
+    void unknownOrMissingEventTypeIsRejected() {
+        for (String raw : List.of(RAW.replace("\"eventType\":\"PAYMENT_SUCCEEDED\"", "\"eventType\":\"PAYMENT_REVIEWED\""),
+                RAW.replace("\"eventType\":\"PAYMENT_SUCCEEDED\",", ""))) {
+            rejected(raw, HttpStatus.BAD_REQUEST);
+        }
+        verifyNoInteractions(orders, settle, repair, lookup, settlements);
     }
 }

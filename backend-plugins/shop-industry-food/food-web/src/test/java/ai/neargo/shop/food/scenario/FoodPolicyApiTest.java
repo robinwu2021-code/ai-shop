@@ -19,6 +19,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -106,12 +107,20 @@ class FoodPolicyApiTest {
             assertThat(context.getBean(Calls.class).count).hasValue(0);
         });
     }
-    @Test void missingDirectoryCardNeverQueriesPolicy() {
+    /** 待补证照的店在顾客目录里查不到，店主照样能先把店设好；别家的店仍进不来。 */
+    @Test void aStoreStillWaitingForItsLicenceCanBeSetUp() {
         runner.run(context -> {
             context.getBean(Calls.class).owner.set(null);
             mvc(context).perform(get("/biz/x/food/stores/A/policy").header("Authorization",token(context,"staff")))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10404));
-            assertThat(context.getBean(Calls.class).count).hasValue(0);
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+            mvc(context).perform(post("/biz/x/food/store-policy/create").header("Authorization",token(context,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content(PUBLICATION))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+            assertThat(context.getBean(Calls.class).count).hasValue(2);
+            mvc(context).perform(get("/biz/x/food/stores/B/policy").header("Authorization",token(context,"staff")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10403));
+            assertThat(context.getBean(Calls.class).count).hasValue(2);
         });
     }
     private static final String PUBLICATION = "{\"timezone\":\"Asia/Shanghai\",\"cutoverMinute\":240,"
@@ -206,6 +215,10 @@ class FoodPolicyApiTest {
                     assertThat(actor).isEqualTo("staff");
                     assertThat(key).isEqualTo("calendar-original");
                     return new OperationVO("CA1", "SUCCEEDED", req.version()+1, "CAL1");
+                }
+                public OperationVO saveTradingOptions(String entity, String store, String actor,
+                        SaveTradingOptionsReq req, String key) {
+                    return new OperationVO("OP2", "SUCCEEDED", req.version() + 1, "P2");
                 }
                 public OperationVO createPolicy(String entity, String store, String actor,
                         CreatePolicyReq req, String key) {

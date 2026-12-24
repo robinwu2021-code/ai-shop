@@ -164,7 +164,7 @@
 
 ### 2.8 第 1 步：实际做法（12-21，已实现）
 
-用户确认的四项（「全部照建议」）：P-1 桌台图按待付批次推算、不写占台；先付门店员工开台这期不拒；桌号换库前放冻结请求；
+用户确认的四项（「全部照建议」）：P-1 桌台图按待付批次推算、不写占台（**12-22 改定：要写占用历史**，见 `design/餐饮行业库-表清单-2026-12-22.md` §9.1）；先付门店员工开台这期不拒；桌号换库前放冻结请求；
 门店设定加 `PREPAY_DINE_IN` 入口开关。依赖 M9 的 3b、5、6 先不做。
 
 | 改了什么 | 落点 |
@@ -273,12 +273,29 @@
 - §2.5「顾客扫码付时谁付都行、结帐单改成持有付款码」：没做。员工代下的单让顾客扫零售出的码（M9 7c 的出码），不经餐饮的结帐单；顾客自己扫桌码下的单仍走结帐单。
 - 员工代下要选顾客（`buyerNo` 或 `partyNo` 二选一，原有规矩），无买家的先付走零售的匿名方（M9 7a）。
 - 员工端界面（b-app、Pocket）还没接，本步只到接口。
+- 12-22 补：员工代客先付的车建不出来（建车要求预点单或会话），接真零售跑流程时才发现。现在先付店的店员可以只传 `fulfillment` 建车：外带是先付店就行，堂食还要平台开了先付堂食。改车时，这种车没有买家，店员能改；顾客自己的外带车有买家，店员仍不能改。
 
 ### 2.15 第 6 步：本机跑通（12-21）
 
 - 开关：门店设定能力清单写 `PREPAY_DINE_IN`（可再写 `PREPAY_DINING_MINUTES:<分钟>`）。不经商家端接口，由后台写库。验收环境要不要开、哪家店开由用户定，本步不碰验收环境。
 - 本机整条链：`DiningOrderServiceTest#chainStaffPrepayDineIn…`、`#chainCustomerPrepayDineIn…`。真实的下单、结帐、恢复作业三个实现接在同一个本机 MySQL 上，零售用有状态的替身（建单、按门店口径读、当面收齐改已付、关单）：员工代下待付 → 零售事件先到没收钱不动 → 当面收齐 → 同一事件取消没付的结帐单、受理、转消耗限量、关车 → 轮询再扫不动；顾客撤单 → 零售关单 → 作废、放限量、解锁车 → 零售回的取消事件不动。
 - 宿主级原生测试（起整个应用、真零售）在 v2 上起不来，与本分支无关：`src/food-embedded-test` 还引用已迁到独立仓库的进销存内部类，编不过；跳过这组源码后，宿主启动时餐饮的 `FoodSchemaValidator` 报「food V1 immutable checksum mismatch」（与 food-core 原有的 2 个 `FoodSchemaValidatorTest` 失败同源）。零售那半段由 M9 自己的测试覆盖（`FoodPrepayCounterCollectionTest`、`IndustryOrderServiceTest`）。
+
+### 2.16 打开前的三处修正（12-22）
+
+来由见[先付后吃流程核对](design/餐饮先付后吃-流程核对-2026-12-22.md) G1–G3。不改库表、权限码、文案与对外接口，只加两个内部端点。
+
+| 编号 | 改了什么 | 落点 |
+|---|---|---|
+| G1 | 零售对「顾客、先付、堂食」放行会话凭证：桌车凭会话才读得到，所以不能去掉。付款人仍须是登录的本人；自提、员工代下、通用下单入口照旧不收会话 | `IndustryOrderServiceImpl#placeForService`、`#validate` |
+| G2 | 新增门店口径的撤单 `cancelUnpaidForStore(scope, actorNo, orderNo, reason)`：归属核对与 `getForStore` 相同，其余与 `cancelUnpaid` 共用一段。餐饮按批次是谁下的选口径 | `IndustryOrderPort`、`DiningOrderServiceImpl#cancelUnpaidPrepay` |
+| G2 | 独立部署的餐饮原来两种撤单都没有接，回「不支持」。补内部端点 `POST /internal/trade/industry-orders/cancel-unpaid` 与 `/store/cancel-unpaid`，与其他内部端点同一个令牌 | `IndustryOrderInternalApi`、`InternalIndustryOrderEndpoint`、`CoreIndustryOrderPortImpl` |
+| G2 | 店员先付下单结果不明时的补查原来只认后付，批次会停在「未知」；改为先付、后付都认，渠道单仍拒 | `IndustryOrderServiceImpl#queryOriginal`、`DiningOrderServiceImpl#recoverOriginal` |
+| G3 | 撤单与超时作废扩到自提：零售关单后批次作废、限量放回。自提的车绑定时已关，不重开；预约时段的名额由现有的时段补做按「车已关、没有有效批次」放回 | `OrderBatchMapper#unpaidPrepaid`、`#unpaidPrepay`、`#expirePrepaid`、`#cancelUnpaidPrepay` |
+
+自提**已付**的不走这条补做：它要等零售扣到库存才能进厨房，仍由结帐单收尾，所以 `unpaidPrepay` 对已付的自提回 null。
+
+没做：自提单由店员当面收款（不经结帐单）时，没有东西把批次改成受理。改之前就是这样，记在核对文档 G11。店员代下的外带后来由 [TDD-餐饮先付开放前补齐](TDD-餐饮先付开放前补齐.md) 补上，顾客自己下的仍没做。
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -293,6 +310,9 @@
 | AC6 | `DiningOrderServiceTest#customerCancelsOwnUnpaidPrepayDineInThroughRetailThenVoidsTheBatch`、`#customerCancelIsRefusedOnceRetailIsPaidAndTheBatchStaysBound`、`#staffCancelsAnUnpaidStaffPrepayThroughRetailAsTheStore`、`#chainCustomerPrepayDineIn…`；`MpOrderBatchCancelApiTest`；`DiningTransactionRecoveryServiceTest#retailStoreOrderEventsReconcileTheBoundPrepaidBatchImmediately`（原因分撤单与超时） | ✅ |
 | AC10 | `DiningOrderServiceTest#staffPrepayDineInBindsUnpaidWithTheChosenTableAndReadsRetailAsTheStore`、`#staffPrepayNeedsTheSwitchAndADineInCartWithoutACheckAndPostpayTakesNoTable`、`#chainStaffPrepayDineIn…`；`DiningCheckoutServiceTest#retailPaidAtTheCounterAcceptsTheBatchCancelsUntouchedSettlementsAndClosesTheCart`、`#retailPaidAtTheCounterCancelsTheCustomersFrozenSettlementFirst`；`DiningTransactionRecoveryServiceTest#retailPaidWithoutASettlementIsAcceptedByCheckoutNotExpired`；`DiningPaidEventConsumerTest#storeOrderPaidOnlyForFoodOrders`；`TradingHttpAcceptanceTest`（`PREPAY` 已是合法入参） | ✅ |
 | AC7 | `DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst`、`#settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers`、`#retailStoreOrderEventsReconcileTheBoundPrepaidBatchImmediately`；`DiningOrderServiceTest#prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart`；`DiningCheckoutServiceTest#retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney`；`DiningPaidEventConsumerTest#storeOrderCancelledOnlyForFoodOrders`（补：取消事件触发作废） | ✅ |
+| G1 | `IndustryOrderServiceTest#frozenMenuPriceWrites…`（顾客先付堂食带会话建单成功）、`#sessionPlacementRequiresItsRealContracts…`（自提、员工、别人的账号仍拒） | ✅ |
+| G2 | `FoodPrepayCounterCollectionTest#staffCancelsTheirUnpaidOrderAsTheStore`（真零售真库：顾客口径拒、别的门店拒、本店关单）；`IndustryOrderServiceTest#staffCancelsUnpaid…`、`#staffRecoveryReadsBothPayModes`；`DiningOrderServiceTest#staffCancelsAnUnpaidStaffPrepay…`；`InternalDiningRoomOrderEndpointTest#cancelUnpaidIsTokenGated…`；`CoreDiningRoomOrderPortTest#cancelUnpaidReachesRetail…` | ✅ |
+| G3 | `DiningOrderServiceTest#unpaidPrepayPickupIsVoided…`、`#paidPrepayPickupIsLeftToItsSettlement…`、`#customerCancelsOwnUnpaidPrepayPickup`；`DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGrace…`（补自提） | ✅ |
 | AC8（结帐） | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccess…`、`#retailClosedUnpaidCancelsOpenSettlements…`（补：`STARTED`/`SETTLED`/`CANCELLED` 与流键）；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable`（补：结帐事件） | ✅ |
 | AC9 | `CartServiceTest#prepayDiningTablesAreDerivedFromPendingRecentBatchesAndLiveTableCartSessions`（补：门店设定时长）；`TableConfigurationApiTest#prepayDiningIsMarkedOnlyOnTheNewListPath` | ✅ |
 | AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |

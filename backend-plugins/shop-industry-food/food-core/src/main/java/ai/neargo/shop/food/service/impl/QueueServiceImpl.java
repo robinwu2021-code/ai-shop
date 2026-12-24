@@ -15,13 +15,14 @@ import ai.neargo.shop.food.dto.QueueContracts.IssueReq;
 import ai.neargo.shop.food.dto.QueueContracts.Query;
 import ai.neargo.shop.food.dto.QueueContracts.QueueVO;
 import ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbQueueTicket;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.QueueTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.QueueNumberPolicy;
 import ai.neargo.shop.food.policy.QueueSeatingPolicy;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.CheckService;
@@ -41,7 +42,6 @@ import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -68,10 +68,11 @@ public class QueueServiceImpl implements QueueService {
 
     private static final Set<String> STATES =
             Set.of("WAITING", "CALLED", "SEATING", "SEATED", "CANCELLED", "NO_SHOW");
+    private static final Set<String> CALLS = Set.of("CALL", "CALL_AGAIN");
     private final QueueTicketMapper tickets;
     private final StorePolicyMapper policyRows;
     private static final Logger log = LoggerFactory.getLogger(QueueServiceImpl.class);
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final StoreOperationService policies;
     private final CheckService checks;
     private final StoreCardQueryPort stores;
@@ -90,7 +91,7 @@ public class QueueServiceImpl implements QueueService {
     public QueueServiceImpl(
             QueueTicketMapper tickets,
             StorePolicyMapper policyRows,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             StoreOperationService policies,
             CheckService checks,
             StoreCardQueryPort stores,
@@ -151,6 +152,8 @@ public class QueueServiceImpl implements QueueService {
                     row.setPartySize(request.partySize());
                     row.setContactRef(request.contactRef());
                     row.setStatus("WAITING");
+                    row.setCallCount(0);
+                    row.setDisplayNo(nextDisplayNo(entity, store, date, request.partySize()));
                     row.setRequestKey(requestKey);
                     row.setRequestHash(requestHash);
                     row.setCreatedAt(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
@@ -243,7 +246,7 @@ public class QueueServiceImpl implements QueueService {
                     if (next.isEmpty()) throw missing();
                     var row = next.getFirst();
                     row.setStatus("CALLED");
-                    row.setCalledAt(now());
+                    called(row);
                     update(row, actor);
                     changed(row, actor, "QUEUE_CALL_NEXT", null, key, originalHash);
                     return view(row);
@@ -267,8 +270,11 @@ public class QueueServiceImpl implements QueueService {
                 || request.version() == null
                 || request.version() < 0
                 || action == null
-                || !Set.of("CALL", "CANCEL", "NO_SHOW").contains(action)
-                || !"CALL".equals(action) && !valid(request.reason(), 255)) throw bad();
+                || !Set.of("CALL", "CALL_AGAIN", "CANCEL", "NO_SHOW").contains(action)
+                || !CALLS.contains(action) && !valid(request.reason(), 255)
+                || "CALL_AGAIN".equals(action)
+                        && request.reason() != null
+                        && !valid(request.reason(), 255)) throw bad();
         String hash = FoodCommandFingerprint.hash(number, action, json.writeValueAsString(request));
         return command(
                 entity,
@@ -286,15 +292,17 @@ public class QueueServiceImpl implements QueueService {
                     var row = find(entity, store, number, true);
                     String desired =
                             switch (action) {
-                                case "CALL" -> "CALLED";
+                                case "CALL", "CALL_AGAIN" -> "CALLED";
                                 case "CANCEL" -> "CANCELLED";
                                 default -> "NO_SHOW";
                             };
-                    if (desired.equals(row.getStatus())) return view(row);
+                    // 再叫的目标状态就是现状态，不能当成已经做过
+                    if (!"CALL_AGAIN".equals(action) && desired.equals(row.getStatus())) return view(row);
                     if (!Objects.equals(request.version(), row.getVersion())) throw conflict();
                     boolean allowed =
                             switch (action) {
                                 case "CALL" -> "WAITING".equals(row.getStatus());
+                                case "CALL_AGAIN" -> "CALLED".equals(row.getStatus());
                                 case "CANCEL" ->
                                         Set.of("WAITING", "CALLED").contains(row.getStatus());
                                 default ->
@@ -303,7 +311,7 @@ public class QueueServiceImpl implements QueueService {
                             };
                     if (!allowed) throw conflict();
                     row.setStatus(desired);
-                    if ("CALL".equals(action)) row.setCalledAt(now());
+                    if (CALLS.contains(action)) called(row);
                     update(row, actor);
                     changed(row, actor, "QUEUE_" + action, request.reason(), key, hash);
                     return view(row);
@@ -363,7 +371,7 @@ public class QueueServiceImpl implements QueueService {
      * 结果不明的保持入座中，下一轮再来。按排号游标逐页扫，返回处理的排号数。
      */
     public int recoverSeatings(java.time.Duration grace, int limit) {
-        var cutoff = now().minus(grace);
+        var cutoff = LocalDateTime.now().minus(grace);
         var page =
                 transaction(
                         () ->
@@ -413,12 +421,12 @@ public class QueueServiceImpl implements QueueService {
                 transaction(
                         () ->
                                 actions.selectList(
-                                        Wrappers.<FnbActionLog>lambdaQuery()
-                                                .eq(FnbActionLog::getEntityNo, entity)
-                                                .eq(FnbActionLog::getStoreNo, store)
-                                                .eq(FnbActionLog::getObjectType, "CHECK")
-                                                .eq(FnbActionLog::getAction, "OPEN_CHECK")
-                                                .eq(FnbActionLog::getRequestNo, ownerRequest)));
+                                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                                .eq(FnbOperationReceipt::getEntityNo, entity)
+                                                .eq(FnbOperationReceipt::getStoreNo, store)
+                                                .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                                                .eq(FnbOperationReceipt::getAction, "OPEN_CHECK")
+                                                .eq(FnbOperationReceipt::getRequestNo, ownerRequest)));
         if (original.size() > 1
                 || !original.isEmpty()
                         && !row.getSeatActorNo().equals(original.getFirst().getOperatorNo()))
@@ -486,6 +494,29 @@ public class QueueServiceImpl implements QueueService {
         if (policyRows.lockCurrent(entity, store) == null) throw missing();
     }
 
+    /** 同店同营业日同字母的下一个短号。只在 {@link #anchor} 锁内调用；唯一键兜底。 */
+    private String nextDisplayNo(String entity, String store, LocalDate date, int partySize) {
+        String prefix = QueueNumberPolicy.prefix(partySize);
+        var last =
+                tickets.selectList(
+                        Wrappers.<FnbQueueTicket>lambdaQuery()
+                                .eq(FnbQueueTicket::getEntityNo, entity)
+                                .eq(FnbQueueTicket::getStoreNo, store)
+                                .eq(FnbQueueTicket::getBusinessDate, date)
+                                .likeRight(FnbQueueTicket::getDisplayNo, prefix)
+                                .orderByDesc(FnbQueueTicket::getId)
+                                .last("LIMIT 1"));
+        return QueueNumberPolicy.next(prefix, last.isEmpty() ? null : last.getFirst().getDisplayNo());
+    }
+
+    /** 记一次叫号：第一次叫的时间不变，次数与最近时间更新。 */
+    private void called(FnbQueueTicket row) {
+        var at = now();
+        if (row.getCalledAt() == null) row.setCalledAt(at);
+        row.setCallCount((row.getCallCount() == null ? 0 : row.getCallCount()) + 1);
+        row.setLastCalledAt(at);
+    }
+
     private FnbQueueTicket find(String entity, String store, String no, boolean lock) {
         var rows =
                 tickets.selectList(
@@ -509,24 +540,24 @@ public class QueueServiceImpl implements QueueService {
         changed(row, actor, action, reason, key, null);
     }
 
-    private FnbActionLog actionReceipt(
+    private FnbOperationReceipt actionReceipt(
             String entity, String store, String actor, String action, String key, String hash) {
         var rows =
                 actions.selectList(
-                        Wrappers.<FnbActionLog>lambdaQuery()
-                                .eq(FnbActionLog::getEntityNo, entity)
-                                .eq(FnbActionLog::getStoreNo, store)
-                                .eq(FnbActionLog::getObjectType, "QUEUE")
-                                .eq(FnbActionLog::getAction, action)
+                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                .eq(FnbOperationReceipt::getEntityNo, entity)
+                                .eq(FnbOperationReceipt::getStoreNo, store)
+                                .eq(FnbOperationReceipt::getObjectType, "QUEUE")
+                                .eq(FnbOperationReceipt::getAction, action)
                                 .eq(
-                                        FnbActionLog::getRequestNo,
+                                        FnbOperationReceipt::getRequestNo,
                                         FoodCommandFingerprint.hash(
                                                 FoodCommandFingerprint.scope(action, entity, store),
                                                 key)));
         if (rows.size() > 1) throw conflict();
         if (rows.isEmpty()) return null;
         var row = rows.getFirst();
-        if (!actor.equals(row.getOperatorNo()) || !Objects.equals(hash, row.getBeforeRef()))
+        if (!actor.equals(row.getOperatorNo()) || !Objects.equals(hash, row.getRequestHash()))
             throw conflict();
         return row;
     }
@@ -538,10 +569,10 @@ public class QueueServiceImpl implements QueueService {
             String reason,
             String key,
             String requestHash) {
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(row.getEntityNo());
         audit.setStoreNo(row.getStoreNo());
-        audit.setActionNo(BizKey.next("FQAC"));
+        audit.setOperationNo(BizKey.next("FQAC"));
         audit.setObjectType("QUEUE");
         audit.setObjectNo(row.getTicketNo());
         audit.setAction(action);
@@ -551,18 +582,22 @@ public class QueueServiceImpl implements QueueService {
                 FoodCommandFingerprint.hash(
                         FoodCommandFingerprint.scope(action, row.getEntityNo(), row.getStoreNo()),
                         key));
-        audit.setBeforeRef(requestHash);
-        audit.setAfterRef(
+        audit.setRequestHash(requestHash);
+        audit.setResultHash(
                 FoodCommandFingerprint.hash(
                         row.getTicketNo(), row.getStatus(), row.getVersion().toString()));
         audit.setCreatedBy(actor);
         audit.setUpdatedBy(actor);
-        afterCommit(() -> actions.insert(audit));
+        // 这行兼作重放回执（actionReceipt），与排队同一个事务，一起成败
+        actions.insert(audit);
         // 叫号屏与 App 排队页收到刷新后拉当前排号（TDD §2.8 D-3）；提交后才发
         if (refresh != null)
             refresh.signal(new FoodDeviceRefresh.Signal(
                     row.getEntityNo(), row.getStoreNo(), FoodDeviceRefresh.QUEUE, List.of()));
-        if (notifications != null && "CALLED".equals(row.getStatus()))
+        // 再叫只刷新叫号屏，不另发顾客通知
+        if (notifications != null
+                && "CALLED".equals(row.getStatus())
+                && !"QUEUE_CALL_AGAIN".equals(action))
             notifications.called(
                     row.getEntityNo(),
                     row.getStoreNo(),
@@ -570,29 +605,6 @@ public class QueueServiceImpl implements QueueService {
                     row.getVersion(),
                     row.getContactRef(),
                     actor);
-    }
-
-    /**
-     * 审计行在主库、排队在行业库，且审计行兼作重放回执（{@link #actionReceipt}）：行业事务提交后才写，
-     * 否则行业回滚了回执却已在，重放会报「已叫号」（M4）。写失败只记日志：此时排队已提交，回执端口的结果仍会写上；
-     * 若抛出去，回执端口会释放占位、同键重试再叫一个号。
-     */
-    private void afterCommit(Runnable write) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            write.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        try {
-                            write.run();
-                        } catch (RuntimeException failed) {
-                            log.warn("queue audit after commit failed", failed);
-                        }
-                    }
-                });
     }
 
     private QueueVO view(FnbQueueTicket row) {
@@ -604,7 +616,10 @@ public class QueueServiceImpl implements QueueService {
                 row.getCalledAt(),
                 row.getCheckNo(),
                 row.getVersion(),
-                "OUTBOX_RECORDED");
+                "OUTBOX_RECORDED",
+                row.getDisplayNo(),
+                row.getCallCount() == null ? 0 : row.getCallCount(),
+                row.getLastCalledAt());
     }
 
     private QueueVO command(

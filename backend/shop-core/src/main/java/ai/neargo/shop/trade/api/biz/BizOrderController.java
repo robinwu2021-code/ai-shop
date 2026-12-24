@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.trade.support.CounterOperator;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -10,8 +11,15 @@ import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.dto.CourierOrderVO;
 import ai.neargo.shop.trade.dto.OrderVO;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.FulfillmentChangeService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,12 +41,14 @@ public class BizOrderController {
     private final MerchantOrderService merchantOrderService;
     private final LogisticsPort logisticsPort;
     private final FulfillmentChangeService fulfillmentChanges;
+    private final CounterOperator operator;
 
     public BizOrderController(MerchantOrderService merchantOrderService, LogisticsPort logisticsPort,
-                              FulfillmentChangeService fulfillmentChanges) {
+                              FulfillmentChangeService fulfillmentChanges, CounterOperator operator) {
         this.merchantOrderService = merchantOrderService;
         this.logisticsPort = logisticsPort;
         this.fulfillmentChanges = fulfillmentChanges;
+        this.operator = operator;
     }
 
     /**
@@ -332,7 +342,50 @@ public class BizOrderController {
     public OrderVO confirmOfflinePay(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();
         return merchantOrderService.confirmOfflinePay(
-                ctx.requireMerchantNo(), ctx.currentStoreNo(), subOrderNo, ctx.requireMerchantNo());
+                ctx.requireMerchantNo(), ctx.currentStoreNo(), subOrderNo, ctx.requireMerchantNo(), null);
+    }
+
+    /**
+     * 确认已收到线下货款，带收款方式（TDD-线上单当面收款与备注取消 §2.2）。权限与上面的旧入口相同；
+     * 旧入口不带方式、确认人记商家号，旧版 App 还在用。固定路径 {@code confirm-offline-pay} 是旧入口的网关别名，不能再用。
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.RECEIVE + "')")
+    @PostMapping("/biz/order/offline-pay/confirm")
+    public OrderVO confirmOfflinePayWithMethod(@Valid @RequestBody ConfirmOfflinePayReq req) {
+        var ctx = BizContext.current();
+        return merchantOrderService.confirmOfflinePay(ctx.requireMerchantNo(), ctx.currentStoreNo(),
+                req.subOrderNo(), operator.currentNo(), req.method());
+    }
+
+    /** 改店内备注；顾客看不到，也不动顾客自己的留言。空 = 清掉 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PostMapping("/biz/order/remark/update")
+    public OrderRemark updateRemark(@Valid @RequestBody OrderRemark req) {
+        var ctx = BizContext.current();
+        return new OrderRemark(req.subOrderNo(), merchantOrderService.updateRemark(ctx.requireMerchantNo(),
+                ctx.currentStoreNo(), req.subOrderNo(), req.remark()));
+    }
+
+    /** 取消还没付款的线上单；柜台单走 {@code /biz/store-order/cancel}，两处同一个权限 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PostMapping("/biz/order/cancel")
+    public OrderVO cancel(@Valid @RequestBody CancelReq req) {
+        var ctx = BizContext.current();
+        return merchantOrderService.cancel(ctx.requireMerchantNo(), ctx.currentStoreNo(), req.subOrderNo(),
+                req.reason(), operator.currentNo());
+    }
+
+    /** @param method 收款方式，取值见 {@link OfflineReceiptCodes#METHODS} */
+    public record ConfirmOfflinePayReq(@NotBlank @Size(max = 64) String subOrderNo,
+                                       @NotNull @Pattern(regexp = OfflineReceiptCodes.METHODS) String method) {
+    }
+
+    /** 店内备注，入参与返回同一个形状 */
+    public record OrderRemark(@NotBlank @Size(max = 64) String subOrderNo, @Size(max = 255) String remark) {
+    }
+
+    /** @param reason 顾客在订单时间线上看得到；流水文案一列 64 宽，留出前缀 */
+    public record CancelReq(@NotBlank @Size(max = 64) String subOrderNo, @NotBlank @Size(max = CancelReasons.MAX_WITH_PREFIX) String reason) {
     }
 
     /**

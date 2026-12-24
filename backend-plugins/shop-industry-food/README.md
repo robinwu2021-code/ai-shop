@@ -334,7 +334,7 @@ Service/Remote/内部入口初始失败后实现；移除范围校验会使非�
 | 规则 | 实现与边界 |
 |---|---|
 | 范围/权限 | B端沿原STORE、BizContext、原始门店头、path/currentStore、目录主体归属；actor取SecurityUtils |
-| 原子提交 | 策略、fnb_action_log、平台幂等回执及typed Outbox同一主事务；无远程RPC/自动写重试/REQUIRES_NEW拆写 |
+| 原子提交 | 策略、fnb_operation_receipt、平台幂等回执及typed Outbox同一主事务；无远程RPC/自动写重试/REQUIRES_NEW拆写 |
 | 并发发布 | 短SERIALIZABLE事务+最新策略FOR UPDATE及原唯一键，空范围由InnoDB间隙锁保护；冲突返回原CONFLICT；拒绝加入未知隔离级别的外层事务 |
 | 幂等 | 操作/主体/门店长度前缀SHA256形成72字符域；typed参数稳定摘要，actor绑定原userNo；同键异参/他人重放拒绝，跨店同key独立 |
 | 审计 | 真实operator_no记录平台传来的actor；请求键只作哈希关联，前后策略引用明确；独立服务BaseEntity审计可为SYSTEM，不伪造用户登录 |

@@ -7,6 +7,8 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -63,4 +65,19 @@ public final class StationContracts {
     public record StationRoutesVO(@JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String skuNo,
             @JsonProperty(required=true) @JsonDeserialize(using=CatalogRevisionDeserializer.class) long version,
             List<StationRouteInput> routes) { }
+    /** 按店列分单；unassignedOnly 为真时只列还没分工位的 SKU。 */
+    public record ListSkuRoutesReq(
+            @JsonDeserialize(using=MenuDefinitionPolicy.IntegerDeserializer.class) @Min(1) Integer page,
+            @JsonDeserialize(using=MenuDefinitionPolicy.IntegerDeserializer.class) @Min(1) @Max(100) Integer size,
+            @JsonDeserialize(using=MenuDefinitionPolicy.BooleanDeserializer.class) Boolean unassignedOnly) {
+        @JsonAnySetter public void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown SKU route list field");
+        }
+    }
+    /** version 直接用来提交这个 SKU 的分单；stationEnabled 为假的工位接不到新的制作任务。 */
+    public record SkuRouteVO(String skuNo, String goodsNo, String goodsTitle, String spec, String dishKind,
+            @JsonProperty(required=true) @JsonDeserialize(using=CatalogRevisionDeserializer.class) long version,
+            List<SkuRouteStationVO> routes) { }
+    public record SkuRouteStationVO(String stationNo, String stationName, String taskRole,
+            boolean stationEnabled) { }
 }

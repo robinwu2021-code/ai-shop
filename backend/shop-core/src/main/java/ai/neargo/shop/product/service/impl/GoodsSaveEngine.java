@@ -34,13 +34,15 @@ public class GoodsSaveEngine {
     private final ListingGate gate;
     private final SpecBaker baker;
     private final GoodsSkuWriter skuWriter;
+    private final StoreShelfRows shelf;
     private final OnSaleEffects effects;
     private final GoodsRevisionService revisions;
     private final MerchantGoodsQueryService query;
 
     public GoodsSaveEngine(GoodsWriteSupport writes, GoodsMapper goods, GoodsCommands commands, GoodsFieldApplier applier,
                            GoodsSaveSupport support, ListingGate gate, SpecBaker baker, GoodsSkuWriter skuWriter,
-                           OnSaleEffects effects, GoodsRevisionService revisions, MerchantGoodsQueryService query) {
+                           StoreShelfRows shelf, OnSaleEffects effects, GoodsRevisionService revisions,
+                           MerchantGoodsQueryService query) {
         this.writes = writes;
         this.goods = goods;
         this.commands = commands;
@@ -49,6 +51,7 @@ public class GoodsSaveEngine {
         this.gate = gate;
         this.baker = baker;
         this.skuWriter = skuWriter;
+        this.shelf = shelf;
         this.effects = effects;
         this.revisions = revisions;
         this.query = query;
@@ -75,7 +78,7 @@ public class GoodsSaveEngine {
         if (!publishing) {
             g.setAuditStatus(stayDraft ? DRAFT : AUDITING);
             g.setPendingOnSale(on(g.getOnSale()) ? 1 : 0);
-            g.setOnSale(0);
+            shelf.takeDown(g);
         }
         if (isNew) {
             DataScopeContext.executeWithoutScope(() -> goods.insert(g));
@@ -100,15 +103,21 @@ public class GoodsSaveEngine {
         if (publishing) {
             // 换版后仍在架 = 新版本此刻要对买家可见，草稿可能换了类目：照上架闸门判一次
             if (on(g.getOnSale())) {
-                gate.requireListable(g.getEntityNo(), listingStore(g), g.getCategoryNo());
+                gate.requireListable(g.getEntityNo(), listingStore(g), g);
             }
-            approve(g, on(g.getOnSale()));
+            approve(g);
+            if (on(g.getOnSale())) {
+                shelf.seedIfMissing(g); // 换版不改变哪家店在卖，只把还没有门店行的播齐
+            }
+            effects.apply(g, on(g.getOnSale()));
         } else if (!stayDraft && !support.auditRequired()) {
             if (on(g.getPendingOnSale())) {
-                gate.requireListable(merchantNo, listingStore(g), g.getCategoryNo());
+                gate.requireListable(merchantNo, listingStore(g), g);
+                shelf.openForSale(g, listingStore(g));
             }
             log.info("[免审] goods.audit=off，保存即过审：goods={} merchant={}", g.getGoodsNo(), merchantNo);
-            approve(g, on(g.getPendingOnSale()) || on(g.getOnSale()));
+            approve(g);
+            effects.apply(g, on(g.getOnSale()));
         } else {
             // 改动后强制下架，池要跟着撤：否则改成别的东西之后旧条目还挂在买家的社区列表里
             effects.apply(g, false);
@@ -116,19 +125,19 @@ public class GoodsSaveEngine {
         return query.detail(g.getEntityNo(), g.getGoodsNo(), BizContext.current().currentStoreNo());
     }
 
-    /** 过审：固化规格、置 APPROVED、意向上架的转在售 */
-    private void approve(PrdGoods g, boolean onSale) {
+    /** 过审：固化规格、置 APPROVED；在不在售由门店层先定好 */
+    private void approve(PrdGoods g) {
         baker.bakeForPublish(g);
         g.setAuditStatus(APPROVED);
-        g.setOnSale(onSale ? 1 : 0);
+        g.setPlatformSuspended(0);
         g.setPendingOnSale(0);
         writes.update(g);
-        effects.apply(g, onSale);
     }
 
     /** 在售商品的修改：存草稿、线上不动，回的是线上版 */
     private GoodsVO saveAsDraft(PrdGoods live, SaveCommand cmd, String current) {
         writes.lockOwnership(live.getEntityNo(), live.getStoreNo());
+        skuWriter.requireBarcodesFree(live, cmd.skus());
         revisions.saveDraft(live.getGoodsNo(), live.getEntityNo(), live.getVersion(), commands.write(cmd),
                 commands.summarize(live, cmd), cmd.entrySource());
         return query.detail(live.getEntityNo(), live.getGoodsNo(), current);

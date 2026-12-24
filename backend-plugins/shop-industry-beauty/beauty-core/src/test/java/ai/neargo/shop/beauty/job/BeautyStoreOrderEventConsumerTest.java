@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import ai.neargo.shop.beauty.booking.BeautyBooking;
@@ -10,7 +11,9 @@ import ai.neargo.shop.beauty.entity.BtyServiceSubmission.Action;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -43,16 +46,20 @@ class BeautyStoreOrderEventConsumerTest {
     final BeautyMappers.WorkOrderMapper orders = mock(BeautyMappers.WorkOrderMapper.class);
     @SuppressWarnings("unchecked")
     final ObjectProvider<IndustryStoreOrderPort> retail = mock(ObjectProvider.class);
-    final BeautyStoreOrderEventConsumer consumer = new BeautyStoreOrderEventConsumer(checkout(), new ObjectMapper());
+    final BeautyNotices notices = mock(BeautyNotices.class);
+    final BeautyStoreOrderEventConsumer consumer = new BeautyStoreOrderEventConsumer(checkout(), notices,
+            new ObjectMapper());
 
     @SuppressWarnings("unchecked")
     StoreSaleCheckout checkout() {
         var db = new AppointmentPersistence(mock(BeautyMappers.AppointmentMapper.class),
                 mock(BeautyMappers.AppointmentArrangementMapper.class), mock(BeautyMappers.AppointmentItemMapper.class),
-                mock(BeautyBooking.class), new ObjectMapper(), mock(PlatformTransactionManager.class));
+                mock(BeautyBooking.class), new ObjectMapper(), null, mock(PlatformTransactionManager.class));
         return new StoreSaleCheckout(db, mock(ServiceSubmissionQuery.class), orders, tasks, submissions(), bindings,
-                mock(BeautyMappers.SourceAllocationGuardMapper.class), retail, mock(ObjectProvider.class),
-                mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+                mock(BeautyMappers.SourceAllocationGuardMapper.class), retail,
+                new StorePrices(mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+                        mock(ObjectProvider.class)),
+                null, mock(ObjectProvider.class), mock(ObjectProvider.class),
                 Clock.fixed(Instant.parse("2026-12-21T02:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -70,7 +77,7 @@ class BeautyStoreOrderEventConsumerTest {
                         .orElse(null);
                 if (row == null || !row.getTradeState().equals(args[2])) yield 0;
                 row.setTradeState((String) args[3]);
-                if (args[5] != null) row.setTradePaidMinor((Long) args[5]);
+                if (args[5] != null) row.setTradePaidAmount((Long) args[5]);
                 writes.incrementAndGet();
                 yield 1;
             }
@@ -91,7 +98,7 @@ class BeautyStoreOrderEventConsumerTest {
         row.setAction(Action.STORE_SALE);
         row.setStoreOrderNo(storeOrderNo);
         row.setTradeState(state);
-        row.setTradePaidMinor(0L);
+        row.setTradePaidAmount(0L);
         rows.put(storeOrderNo, row);
         return row;
     }
@@ -128,6 +135,18 @@ class BeautyStoreOrderEventConsumerTest {
     }
 
     @Test
+    void customerIsToldAboutPaymentAndEachRefundOnlyForBeautySales() {
+        String who = ",\"userNo\":\"U1\",\"currency\":\"TWD\"";
+        consumer.consume(event("STORE_ORDER_PAID", "FOOD", "SO1", ",\"payAmount\":2000" + who));
+        verifyNoInteractions(notices);
+        consumer.consume(event("STORE_ORDER_PAID", "BEAUTY", "SO1", ",\"payAmount\":2000" + who));
+        verify(notices).paid("E", "S", "SO1", "U1", "TWD", 2000);
+        consumer.consume(event("STORE_ORDER_REFUNDED", "BEAUTY", "SO1",
+                ",\"refundNo\":\"R1\",\"refundMinor\":500,\"full\":true" + who));
+        verify(notices).refunded("E", "S", "SO1", "U1", "TWD", 500, "R1");
+    }
+
+    @Test
     void paidMarksAppointmentSubmissionPaid() {
         // H5 预约线上付的送审行（AC14）：还没到店，没有工单；按门店订单号找到的就是它
         var row = row("SO9", TradeState.AWAITING_PAYMENT);
@@ -135,7 +154,7 @@ class BeautyStoreOrderEventConsumerTest {
         row.setAppointmentNo("BTAP1");
         consumer.consume(paid("BEAUTY", "SO9"));
         assertThat(row.getTradeState()).isEqualTo(TradeState.PAID);
-        assertThat(row.getTradePaidMinor()).isEqualTo(2000);
+        assertThat(row.getTradePaidAmount()).isEqualTo(2000);
         verifyNoInteractions(tasks, bindings, orders, retail);
     }
 
@@ -144,7 +163,7 @@ class BeautyStoreOrderEventConsumerTest {
         var row = row("SO1", TradeState.AWAITING_PAYMENT);
         consumer.consume(paid("BEAUTY", "SO1"));
         assertThat(row.getTradeState()).isEqualTo(TradeState.PAID);
-        assertThat(row.getTradePaidMinor()).isEqualTo(2000);
+        assertThat(row.getTradePaidAmount()).isEqualTo(2000);
         // 已付只记进度：不碰任务、绑定，也不回查零售（载荷自带金额）
         verifyNoInteractions(tasks, bindings, orders, retail);
     }

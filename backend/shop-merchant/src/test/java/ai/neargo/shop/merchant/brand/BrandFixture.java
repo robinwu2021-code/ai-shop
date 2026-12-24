@@ -1,6 +1,8 @@
 package ai.neargo.shop.merchant.brand;
 
 import ai.neargo.shop.merchant.brand.impl.ManagementScopeServiceImpl;
+import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
+import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -15,6 +17,8 @@ class BrandFixture {
     final ManagementRepository repo;
     final InMemoryJournal journal = new InMemoryJournal();
     final ManagementScopeService scopes;
+    /** 顶替 near-pay：按夹具里的收款商户表回答 */
+    final CollectingMerchants collecting = org.mockito.Mockito.mock(CollectingMerchants.class, org.mockito.Mockito.CALLS_REAL_METHODS);
     final ManagementModels.Actor owner = new ManagementModels.Actor("MAIN", "MCH:MA1");
     final ManagementModels.Actor other = new ManagementModels.Actor("MAIN", "MCH:MA2");
     BrandFixture() throws Exception {
@@ -51,8 +55,16 @@ class BrandFixture {
         jdbc.update("INSERT INTO mch_account VALUES('MAIN','MA1','U1','E1','老板',true,'ACTIVE',0),('MAIN','MA2','U2','E2','另一老板',true,'ACTIVE',0),('MAIN','MA3',NULL,'E1','店员',false,'ACTIVE',0)");
         jdbc.update("INSERT INTO mch_entity(tenant_no,entity_no,name,status,deleted) VALUES('MAIN','E1','甲主体','ACTIVE',0),('MAIN','E2','乙主体','ACTIVE',0)");
         jdbc.update("INSERT INTO mch_store(tenant_no,store_no,entity_no,name,status) VALUES('MAIN','S1','E1','甲店','ACTIVE'),('MAIN','S2','E2','乙店','ACTIVE')");
+        org.mockito.Mockito.doAnswer(i->paymentRows(i.getArgument(0),false)).when(collecting).all(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.doAnswer(i->paymentRows(i.getArgument(0),true)).when(collecting).active(org.mockito.ArgumentMatchers.anyString());
         repo = new ManagementRepository(jdbc,new DataSourceTransactionManager(ds),new ObjectMapper(),journal,journal);
-        scopes = new ManagementScopeServiceImpl(repo);
+        scopes = new ManagementScopeServiceImpl(repo,collecting);
+    }
+    private List<MchPaymentMerchant> paymentRows(String entity,boolean activeOnly) {
+        return jdbc.query("SELECT * FROM mch_payment_merchant WHERE entity_no=? AND deleted=0"+(activeOnly?" AND apply_status='ACTIVE'":""),(rs,i)->{
+            var row=new MchPaymentMerchant();row.setEntityNo(rs.getString("entity_no"));row.setStoreNo(rs.getString("store_no"));row.setPayMerchantNo(rs.getString("pay_merchant_no"));
+            row.setPayChannel(rs.getString("pay_channel"));row.setApplyStatus(rs.getString("apply_status"));row.setPayMethods(rs.getString("pay_methods"));return row;
+        },entity);
     }
     ai.neargo.shop.numbering.store.DocumentNumberCoordinator numbers() {
         jdbc.execute("CREATE TABLE IF NOT EXISTS sys_sequence(seq_name varchar(64) primary key,next_value bigint default 0,updated_at timestamp default CURRENT_TIMESTAMP)");
@@ -70,8 +82,7 @@ class BrandFixture {
         return chains.create(owner,new ManagementModels.ChainCreate(m,name,no(brand,"brandNo"),"E1"),"chain-"+name);
     }
     ai.neargo.shop.merchant.chain.ChainService chains() {
-        return new ai.neargo.shop.merchant.chain.impl.ChainServiceImpl(repo,scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",repo.json),
-            (a,e,s)->new ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort.Impact(true,false,0,0,0,0),numbers());
+        return new ai.neargo.shop.merchant.chain.impl.ChainServiceImpl(repo,scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",repo.json),numbers());
     }
     /** 储值、营销仍按「品牌号」入参，值是连锁号（迁移后连锁号 == 原品牌号） */
     String chainNo(String m,String name) { return no(chain(chains(),m,name),"chainNo"); }

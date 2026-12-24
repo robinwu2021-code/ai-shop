@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.CashSteps;
+import ai.neargo.shop.payclient.port.TaiwanMarketPort;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -35,7 +37,8 @@ class StoreOrderCollectionServiceTest {
     private final CollectionAttempts attempts = mock(CollectionAttempts.class);
     private final BizPaymentAppService pay = mock(BizPaymentAppService.class);
     private final StoreOrderCollectionService service = new StoreOrderCollectionService(subOrders, settlements,
-            new StaticListableBeanFactory(Map.of("a", attempts)).getBeanProvider(CollectionAttempts.class), pay);
+            new StaticListableBeanFactory(Map.of("a", attempts)).getBeanProvider(CollectionAttempts.class), pay,
+            new CashSteps(new TaiwanMarketPort()));
     private OrdSubOrder sub;
 
     @BeforeEach
@@ -106,6 +109,24 @@ class StoreOrderCollectionServiceTest {
         assertThat(query.getValue().getParamNameValuePairs()).containsValue("OS1");
     }
 
+    /** 这一份已收成后同一请求重送：回原收款，不再出码，也不看订单现在还欠多少（TDD-餐饮分账收款 AC3） */
+    @Test
+    void replayOfACollectedShareReturnsTheOriginalPayment() {
+        String out = StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000001");
+        when(attempts.collected(out, "OS1", "SPS1")).thenReturn(java.util.Optional.of(new CollectionAttempts.Collected(
+                "PO1", 2000L, "TWD", "COLLECT_QR", java.time.Instant.ofEpochMilli(9L))));
+        sub.setStatus(OrdSubOrder.COMPLETED);
+
+        var again = service.collection("M1", "ST1", "U1",
+                new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000001", null, null, "SPS1"), null);
+
+        assertThat(again.payOrderNo()).isEqualTo("PO1");
+        assertThat(again.status()).isEqualTo("SUCCEEDED");
+        assertThat(again.token()).isNull();
+        assertThat(again.amountMinor()).isEqualTo(2000L);
+        verifyNoInteractions(pay);
+    }
+
     /** 餐饮点餐 M9 步骤 6：带份额编号按份收款 —— 应收是这一份还没收的；没装分帐服务就拒 */
     @Test
     void splitShareCollectsOnlyThatShare() {
@@ -114,6 +135,10 @@ class StoreOrderCollectionServiceTest {
         var split = mock(StoreOrderSplitService.class);
         when(split.shareDue("M1", "ST1", "OS1", "SPS1")).thenReturn(2000L);
         service.setSplits(new StaticListableBeanFactory(Map.of("s", split)).getBeanProvider(StoreOrderSplitService.class));
+        when(attempts.begin(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(),
+                any(), any(), org.mockito.ArgumentMatchers.eq("SPS1")))
+                .thenAnswer(a -> new CollectionAttempts.Begun(a.getArgument(4), false, null, null));
+        when(attempts.collected(anyString(), anyString(), anyString())).thenReturn(java.util.Optional.empty());
 
         service.create("M1", "ST1", new StoreOrderCollectionService.Create("OS1", "QR", "REQ-00000001", null, null, "SPS1"));
         verify(pay).collectStoreOrder("ST1", 2000L, "OS1", "QR", null,
@@ -164,11 +189,15 @@ class StoreOrderCollectionServiceTest {
     private final ai.neargo.shop.trade.service.StoreOrderService orders = mock(ai.neargo.shop.trade.service.StoreOrderService.class);
 
     private void quickPayWired() {
+        quickPayWired("TWD");
+    }
+
+    private void quickPayWired(String currency) {
         var stores = mock(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class);
         when(stores.storeByNo("ST1")).thenReturn(java.util.Optional.of(
                 new ai.neargo.shop.spi.user.PaymentCollectionFactsPort.StoreFact(1, "MAIN", "ST1", "M1", "TW")));
         var market = mock(ai.neargo.shop.spi.pay.MarketPort.MarketBrief.class);
-        when(market.currency()).thenReturn("TWD");
+        when(market.currency()).thenReturn(currency);
         var markets = mock(ai.neargo.shop.spi.pay.MarketPort.class);
         when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets));
@@ -228,6 +257,19 @@ class StoreOrderCollectionServiceTest {
         assertCode(() -> service.collect("M1", "ST1", "U1", quick(10050L, null, null)), ErrorCode.BAD_REQUEST);
         assertCode(() -> service.collect("M1", "ST1", "U1", quick(10000L, null, "FAX")), ErrorCode.BAD_REQUEST);
         verify(orders, org.mockito.Mockito.never()).create(any(), any());
+    }
+
+    /** 有角分的币种不受整元限制：出码与「＋收款」都照收 */
+    @Test
+    void otherCurrenciesKeepTheirCents() {
+        quickPayWired("CNY");
+        sub.setCurrency("CNY");
+        sub.setPayAmount(10050L);
+        service.create("M1", "ST1", req("REQ-00000001", null));
+        service.collect("M1", "ST1", "U1", quick(10050L, null, null));
+        verify(orders).create(any(), any());
+        verify(pay, org.mockito.Mockito.times(2)).collectStoreOrder(anyString(), org.mockito.ArgumentMatchers.eq(10050L),
+                anyString(), anyString(), any(), anyString(), any());
     }
 
     @Test

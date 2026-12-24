@@ -1,6 +1,6 @@
 // 覆盖范围：门店主页治理（P-10.1）—— 一期主获客路径的平台侧；
 // 以及门店档案与经营状况（P-11.2.1）—— 平台看一家店的全貌。
-import type { Page, StoreOperationalReview, StoreAcquisition, StoreGovern, StoreGovernDetail, StorePageAudit, StoreQrcode, StoreStats, StoreTemplate } from "@/lib/types";
+import type { FoodStoreCapability, FoodStoreCapabilitySave, Page, StoreOperationalReview, StoreAcquisition, StoreGovern, StoreGovernDetail, StorePageAudit, StoreQrcode, StoreStats, StoreTemplate } from "@/lib/types";
 import type { AcquisitionQ, QrcodeQ, StoreAuditQ, StoreQ } from "../query";
 
 export interface StoreApi {
@@ -10,6 +10,10 @@ export interface StoreApi {
   submitStoreOperationalReview(storeNo: string): Promise<StoreOperationalReview>;
   /** Decide explicit operating admission with the existing application audit authority. */
   decideStoreOperationalReview(storeNo: string, approved: boolean, reason: string): Promise<StoreOperationalReview>;
+  /** 读一家店的餐饮点餐能力；商家还没做营业设定时 10404。 */
+  getFoodStoreCapability(entityNo: string, storeNo: string): Promise<FoodStoreCapability>;
+  /** 保存餐饮点餐能力，返回保存后的值；version 对不上 10409。重试同一次保存要用同一个 idempotencyKey。 */
+  saveFoodStoreCapability(v: FoodStoreCapabilitySave, idempotencyKey: string): Promise<FoodStoreCapability>;
   // ── 门店档案（P-11.2.1）——**已接真后端** `/ops/stores`
 
   /** 跨主体门店检索。含停用与强制下线的店 —— 治理视角更不能看不见 */

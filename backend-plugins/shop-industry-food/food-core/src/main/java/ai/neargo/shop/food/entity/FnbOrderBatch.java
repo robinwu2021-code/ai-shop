@@ -20,10 +20,21 @@ public class FnbOrderBatch extends BaseEntity {
     /** Recovery lease; only the recovery scanner moves it, entity write-back never does (C2). */
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime nextRecoveryAt;
+    /** 餐饮自己占库存走到哪一步；由零售占库存的批次为空。这三列只由 BatchStock 按条件更新，整行写回不带。 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String stockStatus;
+    /** 出库、放回的变动次数 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long stockChangeNo;
+    /** 下次补做库存的时间 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private LocalDateTime stockNextAt;
     private String entityNo;
     private String batchNo;
     private String storeNo;
     private String checkNo;
+    /** 桌台编号；外带、外送为空 */
+    private String tableNo;
     private String requestKey;
     private String requestHash;
     private String source;

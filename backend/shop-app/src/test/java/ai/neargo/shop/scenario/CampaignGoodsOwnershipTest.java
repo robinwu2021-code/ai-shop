@@ -3,7 +3,7 @@ package ai.neargo.shop.scenario;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.marketing.campaign.CampaignService;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
 import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -40,30 +40,12 @@ class CampaignGoodsOwnershipTest {
     private static final long DAY = 86_400_000L;
     private static int seq = 7100;
 
-    @Autowired private CampaignService campaignService;
     @Autowired private ActivityService activityService;
     @Autowired private CampaignPort campaignPort;
     @Autowired private GoodsMapper goodsMapper;
     @Autowired private CampaignMapper campaignMapper;
     @Autowired private ActivityMapper activityMapper;
     @Autowired private MerchantActivityScopes merchantScopes;
-
-    @Test
-    @DisplayName("★★★ 老模型：A 店拿 B 店的货建限时特价 ¥0.01 —— 保存被拒；拿自己的货照常能建")
-    void legacyFlashOnForeignGoodsIsRejected() {
-        String a = "M-OWN-A" + (++seq);
-        String b = "M-OWN-B" + seq;
-        String mine = goods(a);
-        String theirs = goods(b);
-
-        assertThatThrownBy(() -> campaignService.save(a, flash(List.of(theirs))))
-                .isInstanceOf(BizException.class)
-                .hasMessage(ErrorCode.NOT_FOUND.name());
-        assertThatThrownBy(() -> campaignService.save(a, flash(List.of(mine, theirs))))
-                .as("夹带一件别家的货也不行")
-                .isInstanceOf(BizException.class);
-        assertThat(campaignService.save(a, flash(List.of(mine))).goodsNos()).containsExactly(mine);
-    }
 
     @Test
     @DisplayName("★★★ 新模型：A 店拿 B 店的货建改价活动 —— 保存被拒")
@@ -121,15 +103,15 @@ class CampaignGoodsOwnershipTest {
                 : PmtActivity.TRIGGER_GOODS);
         act.setTriggerQty(PmtActivity.BENEFIT_GIFT.equals(benefit) ? 1 : null);
         act.setBenefitType(benefit);
-        act.setBenefitAmountMinor(1L);
+        act.setBenefitAmount(1L);
         act.setBenefitQty(PmtActivity.BENEFIT_GIFT.equals(benefit) ? 5 : null);
         act.setBenefitRef(PmtActivity.BENEFIT_GIFT.equals(benefit) ? goodsNo : null);
         act.setScheduleType(PmtActivity.ONE_OFF);
-        act.setStartAt(now - DAY);
-        act.setEndAt(now + DAY);
+        act.setStartAt(UtcTime.of(now - DAY));
+        act.setEndAt(UtcTime.of(now + DAY));
         act.setQuota(100);
         act.setQuotaUsed(0);
-        act.setBudgetUsedMinor(0L);
+        act.setBudgetUsedAmount(0L);
         act.setStatus(PmtActivity.RUNNING);
         DataScopeContext.executeWithoutScope(() -> activityMapper.insert(act));
         PmtActivityGoods g = new PmtActivityGoods();
@@ -150,12 +132,6 @@ class CampaignGoodsOwnershipTest {
         g.setAuditStatus("APPROVED");
         DataScopeContext.executeWithoutScope(() -> goodsMapper.insert(g));
         return g.getGoodsNo();
-    }
-
-    private static CampaignService.SaveCommand flash(List<String> goodsNos) {
-        long now = System.currentTimeMillis();
-        return new CampaignService.SaveCommand(null, "FLASH", "一分钱特价 " + (++seq), now - 1000, now + DAY,
-                null, null, 1L, null, null, goodsNos, null, null);
     }
 
     private static ActivityDraft price(List<String> goodsNos) {

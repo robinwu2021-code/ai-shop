@@ -10,8 +10,8 @@
 | beauty-api | DTO / Service 接口 | 政策及项目定义的请求、响应、Service与内部HTTP合同 |
 | beauty-core | 领域实现、实体、Mapper | 正式V1–V4共23项私表、严格manifest与主库接线；政策/定义、预约准备/持久操作/不可变安排/来源冻结及终态协调 |
 | beauty-web | 用户端 HTTP 入口 | 独立条件配置、api/ops profile隔离；政策/定义及B/C预约、基础可约查询、操作查询/显式恢复 Controller |
-| beauty-channel | 内部协议适配 | standalone 的政策/定义/预约远程Service及反向来源许可；商品、人员、排班、资源、权限事实适配 |
-| beauty-server | 独立内部服务 | 内部政策/定义/预约/来源端点、服务令牌安全链、私有主库/outbox及共用Job目标接线 |
+| beauty-channel | 内部协议适配 | standalone 的政策/定义/预约远程Service；商品、人员、排班、资源、权限事实适配 |
+| beauty-server | 独立内部服务 | 内部政策/定义/预约/接待端点、服务令牌安全链、私有主库/outbox及共用Job目标接线 |
 
 只有 server 是可执行 JAR。web/channel 不依赖 core；商品、订单、资金、人员、排班、资源、库存及通知打印沿原所有者提供。
 整体 readiness 保持 OUT_OF_SERVICE，等待BM04–06履约等后续能力；BM03模块证据不等于整个业务可营业。
@@ -42,18 +42,18 @@ mvn -o -f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=Beaut
 独立 beauty-server 只接受 standalone。关闭不需要数据库；启用后通过平台 PrimaryPersistenceConfiguration 装配主库。
 
 独立服务参数：`BEAUTY_SERVER_PORT`（默认8087）、`BEAUTY_DB_URL`、`BEAUTY_DB_USER`、`BEAUTY_DB_PASSWORD`、`SHOP_INTERNAL_TOKEN`。
-数据库与令牌无内置凭据。服务令牌采用既有 InternalHttp 头协议；预约入口验证当前认证身份、店铺及权限；源许可的反向调用保持完整委托身份。
+数据库与令牌无内置凭据。服务令牌采用既有 InternalHttp 头协议；预约入口验证当前认证身份、店铺及权限。
 
 ## 数据所有权与结构
 
 美业私有 Flyway（`bty_flyway_history`、`db/industry/beauty`）已退役（TDD-美业域迁移新库第 15 项，2026-11-29）。
-**美业只连行业库 `n_industry`**（行业句柄）：预约三表、资源预约引擎 `rsv_*`、门店策略、工单、服务任务与步骤、接待、来源观察、执行围栏、库存意向
-（TDD-美业预约收口行业库 B2/B3）。交易事实（结账、订单、付款、履约）一律经宿主端口产生；服务定义写商品库，经 `ServiceDefinitionPort`，
+**美业只连行业库 `n_industry`**（行业句柄）：预约三表、资源预约引擎 `rsv_*`、门店策略、工单、服务任务与步骤、接待、来源分配仲裁
+（TDD-美业预约收口行业库 B2/B3）。交易事实（订单、付款、退款、履约、库存）都在零售，美业只经 `BeautyArchitectureTest` 白名单里的零售端口用（TDD-美业与零售隔离 §1.1）；服务定义写商品库，经 `ServiceDefinitionPort`，
 防重按操作号只在商品库一处。美业不装配交易句柄，`BeautyArchitectureTest.productionCodeNeverUsesTheTradeHandle` 守住。
 结构由部署脚本建（`deploy/ume/beauty-industry-cutover`、`deploy/ume/beauty-booking-industry`）。
 
 启动时 `BeautySchemaCheck` 在行业库上按实体全部列核对美业用到的表，缺表或缺列拒绝启动。
-执行围栏、库存意向是可选扩展，由各自的核对器按 `META-INF/shop/` 下的描述文件在行业库核对结构与触发器。
+`bty_source_observation`、`bty_service_execution_fence`、`bty_service_execution_stock_intent` 三张表随旧结账停用，由美业迁移 V9 删除（[TDD](../../docs/technical/TDD-美业库表第二批.md)）。
 
 ## 验证
 
@@ -71,7 +71,7 @@ JAR smoke明确关闭美业、清空数据源 URL并监听本机随机端口，�
 
 ## 首个业务切片与三行业共用边界
 
-`POST /biz/x/beauty/store-policies/versions`（BAPI-002）按既有 Controller/Service 方法设计实现；
+`POST /biz/x/beauty/store-policy/publish`（BAPI-002）按既有 Controller/Service 方法设计实现；
 新增可选原始 `X-Store-No` 参数用于拒绝过滤器默认店回落掩盖的非法请求，Service 参数保持原设计。
 登录员工、主体和当前门店来自可信上下文，权限沿用 `biz:store`，不接受请求体伪造 actor。
 请求包含 `expectedRevision`、`validFrom` 和 typed `policy`；P1 仅允许 `PREPAID_SINGLE`。
@@ -84,8 +84,8 @@ JAR smoke明确关闭美业、清空数据源 URL并监听本机随机端口，�
 收尾已追平餐饮最新已提交 c634de551（本分支74fdaf218），包括实际政策读取入口。
 元数据前置检查复用事务连接，单连接池也能发布；不执行公共表 DDL。
 
-本批新增 `GET /biz/x/beauty/store-policies`、`GET /biz/x/beauty/service-definitions`、
-`POST /biz/x/beauty/service-definitions/versions`。两种 Service 同时提供 embedded 与 standalone 实现。
+本批新增 `GET /biz/x/beauty/store-policy`、`GET /biz/x/beauty/service-definition/list`、
+`POST /biz/x/beauty/service-definition/publish`。两种 Service 同时提供 embedded 与 standalone 实现。
 政策按 `effective_at` 选有效版本，不把未来版本提前生效；响应分别给出根revision和有效版本revision。
 定义使用现有审计 `created_at` 作历史查询时点，沿平台JVM本地审计约定换算；部署各实例须使用同一稳定时区，
 返回publishedAt转换为UTC。定义查询page默认1、size默认20且最大100；子要求只能通过当前范围内父版本读取。
@@ -152,8 +152,8 @@ DST缺失/重复端点影响请求时拒绝，不猜测偏移；数据库规范�
 
 ## BM-01门店政策、项目定义与共用销售目录
 
-公共入口为GET `/mp/x/beauty/stores/{storeNo}`、GET `/mp/x/beauty/services/{skuNo}?storeNo=...`；
-受权商家详情为GET `/biz/x/beauty/service?skuNo=...&storeNo=...`。
+公共入口为GET `/mp/x/beauty/store/get?storeNo=...`、GET `/mp/x/beauty/service/get?skuNo=...&storeNo=...`；
+受权商家详情为GET `/biz/x/beauty/service/get?skuNo=...&storeNo=...`。
 目录维护由商品域拥有：GET `/biz/store-sales-catalog`及POST `/biz/store-sales-catalog/versions`，
 使用当前授权门店与`biz:goods`，发布要求`Idempotency-Key`和`expectedRevision`。
 新表来自平台V536；美业私有V1不变。共用目录只冻结分组/陈列/时段，不维护价格、货架、库存或人员容量。
@@ -245,15 +245,13 @@ standalone HOST只含web/channel，无core；SERVER独立私有schema只有23项
 
 ## BM04 Task54：共用临客与本人身份核验
 
-共享guest归shop-core/member，契约唯一位于shop-base/spi/member，平台追加V537；行业不建bty_guest或伪买家。独立SERVER在BeautyMerchantClientConfiguration装配RemoteGuestRegistrationPort，embedded/default复用本地唯一owner。完整委托身份、原请求和作用域回显核验；新增4个guest机器入口和1个consumer-proof入口另记，160项设计基线不变，当前机器合同30+5=35。
+散客登记归行业库 `ind_guest_registration`，由 beauty-core 的 `GuestRegistrationStore` 直接读写（2026-12-23，[TDD-散客登记迁行业库](../../docs/technical/TDD-散客登记迁行业库.md)）。宿主不再有登记的端口和内部接口；独立部署只经 `CustomerIdentityPort` 向宿主核验账号。
 
-显式配置`shop.member.guest.credential-key`（32字节base64，无默认密钥），未配置只禁用guest能力；零售默认启动及会员码原流程保持。AES-GCM独立随机IV和tenant/entity/store/guest/purpose AAD保护contact和原凭证；原键可在进程重启后解密重放。原登记actor命名空间仅限定登记幂等键，当前同店有biz:customer的员工可交接，认领必须其本人actor/store绑定cr1和原guest随机凭证。消费本人proof只接受当前CONSUMER-USR对应的真实活动账号和原mc1短票据；所有识别均不授予支付授权。
+登记要配置 `shop.member.guest.credential-key`（32 字节 base64，无默认值），没配时只有登记不可用。换了值，旧的联系方式解不开，换之前的登记请求也重发不了；已发出的认领令牌不受影响，它按摘要比对。联系方式和令牌密文用 AES-GCM，附加校验内容是租户、主体、门店、散客号和用途。
 
-复现：`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home node scripts/verify-member-guest-registration.mjs`。脚本只使用已缓存MySQL8.4、--pull never、tmpfs和localhost随机端口，finally清理自有容器；当前平台DDL fixture+正式V537/V538，明确不是全历史平台迁移重放。原生owner、JVM重启重放、真实TCP边界及H2原会员码回归证据见task-54-report.md；Task54不是BM04全模块准出。
+登记和认领都用接待操作 `bty_reception_operation` 防重：同一请求重发，返回同一散客号和令牌。同店任何有顾客权限的员工都能接着认领，但会员码要由经办认领的员工自己核验。核验账号不等于授权支付。
 
-
-Task54增量安全规则：独立V538扩展原member ticket的actor realm/kind，保留V537冻结字节；guest只接受当前完整namespace绑定的cr1，旧无namespace票据仅保持旧解析接口兼容。登记contact请求指纹改用显式owner key和独立用途域的HmacSHA256。已提交claim的精确原请求可在cr1过期后读回持久结果，仍须当前CUSTOMER权限、原claim完整身份、原secret及活动用户；不将重放当新授权或改绑入口。
-
+测试：`GuestClaimReceiptIT`、`GuestCredentialCryptoTest`；宿主装上插件、用真实会员码票据的是 `BeautyReceptionIdentityIT`，跑法写在类注释里。
 
 ## BM04 Task59：公开接待与双向协议（代码阶段验收，2026-10-24）
 

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import ai.neargo.shop.food.service.DiningReportService;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Conditional;
 import ai.neargo.shop.food.service.DiningReportFactsService;
 import ai.neargo.shop.food.spi.DiningReportInternalApi;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@ConditionalOnProperty(name = "shop.food.business-close.enabled", havingValue = "true")
 public class InternalDiningReportController {
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Void> reportFailure(RuntimeException failure) {

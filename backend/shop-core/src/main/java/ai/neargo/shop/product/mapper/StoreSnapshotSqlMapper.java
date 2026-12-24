@@ -13,20 +13,22 @@ import org.apache.ibatis.annotations.Select;
  *
  * <p>{@code byKey}：只按 SKU 号翻页（餐饮菜单用，见 {@code StoreGoodsSnapshotPort}），否则按 {@code (changed_at, sku_no)}。
  *
- * <p>一行 = 一个 SKU。门店价优先（同市场的 {@code prd_store_sku}），没有就用 SKU 价；
+ * <p>一行 = 一个 SKU。门店价（同市场的 {@code prd_store_sku}）与 SKU 价原样带出，用哪个由 {@code SkuListPrices} 定；
  * 变更时间取商品、SKU、门店价三者最大。下架 / 停用 / 删除一律算 {@code gone}，收银端不该再卖。
  */
 public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
 
-    record Row(String skuNo, String goodsNo, String title, Long priceMinor, String barcode, Integer stock,
+    record Row(String skuNo, String goodsNo, String title, Long storePrice, Long skuPrice, String barcode, Integer stock,
                Integer durationMin, String categoryNo, String categoryName, Integer gone, LocalDateTime changedAt) {}
 
     @Select("""
             <script>
             SELECT x.* FROM (
-              SELECT s.sku_no, g.goods_no, g.title, COALESCE(ss.price, s.price) AS price_minor, s.barcode,
+              SELECT s.sku_no, g.goods_no, g.title, ss.price AS store_price, s.price AS sku_price, s.barcode,
                      ss.sellable_qty AS stock, g.duration_min, g.category_no, c.name AS category_name,
-                     CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1 AND g.audit_status='APPROVED' AND s.status='ACTIVE'
+                     CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1
+                           AND g.audit_status='${@ai.neargo.shop.product.policy.GoodsKinds@APPROVED}'
+                           AND s.status='${@ai.neargo.shop.product.policy.GoodsKinds@SKU_ACTIVE}'
                            AND (ss.on_sale IS NULL OR ss.on_sale=1) THEN 0 ELSE 1 END AS gone,
                      GREATEST(g.updated_at, s.updated_at, COALESCE(ss.updated_at, s.updated_at)) AS changed_at
                 FROM prd_sku s

@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tNav } from "./i18n/nav-labels";
 import { BACKEND_ROLE_PERMS, backendPermsOf } from "./permissions";
+import { isBackendPending } from "./backend-pending";
 import { NAV, activeLeafIndex, breadcrumb, findActiveSection, groupedLeaves, isLeafDisabled, leafParts, matchesQuery, navSearchEntries, navTabs, normPath, overlayNav, visibleTabKeys, sectionDefaultHref, visibleLeaves, visibleSections } from "./nav";
 import { PAY_CENTER_TABS, PENDING_MENU } from "@/app/payment-center/module";
 import { permsOf, ROLE_LABEL } from "./permissions";
@@ -209,6 +210,8 @@ describe("菜单合并（2026-09-09，21 → 13）", () => {
       if (role === "PRODUCT_OPS") for (const href of ["/merchants?tab=plans", "/merchants?tab=plan-defs", "/merchants?tab=list", "/merchants?tab=stores", "/merchants?tab=credit"]) was.add(href);
       // V736 去掉内嵌进销存（TDD-进销存独立服务与多业态 §2.36）：链条画像读的是内嵌库，整页撤掉
       was.delete("/merchants?tab=chain");
+      // 后端还没有的菜单收起（会员营销 功能-23）。恢复时删 backend-pending.ts 的一行，这里自动跟着恢复
+      for (const href of [...was]) if (isBackendPending(href)) was.delete(href);
       const lost = [...was].filter((h) => !now.has(h));
       const gained = [...now].filter((h) => !was.has(h) && !ADDED_SINCE_MERGE.has(h));
       if (lost.length) diffs.push(`${role} 少了：${lost.join(", ")}`);
@@ -358,7 +361,7 @@ describe("导航 × 权限", () => {
     for (const s of NAV) {
       if (UNBUILT_SECTIONS.includes(s.key)) continue;
       for (const l of s.children ?? []) {
-        if (!l.perm || UNBUILT_LEAVES.includes(l.perm)) continue;
+        if (!l.perm || UNBUILT_LEAVES.includes(l.perm) || isBackendPending(l.href)) continue;
         const someone = ALL_ROLES.some((r) => visibleLeaves(s, backendPermsOf(r)).some((x) => x.href === l.href && x.label === l.label));
         if (!someone) orphans.push(`${s.key} › ${l.label}(${l.perm})`);
       }

@@ -1,66 +1,42 @@
 package ai.neargo.shop.beauty.scenario;
 
-import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
-import ai.neargo.shop.beauty.dto.SubmitServicesReq;
+import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.MyAppointmentVO;
+import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
-import ai.neargo.shop.beauty.service.WorkOrderService;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.member.CustomerIdentityPort;
-import ai.neargo.shop.spi.trade.CheckoutPort;
+import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.ReceptionService;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
-import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 
-/**
- * Real beauty scope/identity receipts/MySQL; checkout is a controlled external contract, not host
- * trade.
- */
+/** 真实的美业开单、身份与 MySQL；工单送审权限可控，送审过了权限可以停一下（并发用例用）。 */
 abstract class SourceFixture extends ReceptionFixture {
-    final Map<String, CheckoutPort.CheckoutQuote> quotes = new HashMap<>();
-    final AtomicInteger prepares = new AtomicInteger();
     final String customerReference = "cr1_" + "c".repeat(43);
     boolean sourceAllowed = true;
-    boolean checkoutAvailable = true;
-    Runnable customerResolution = () -> {};
-    boolean losePrepareResponse;
-    boolean failPrepareBeforeAccept;
-    String failSourceOperation;
-    String failQuoteOperation;
-    String missingFindOperation;
-    final Map<String, String> ownerPhases = new ConcurrentHashMap<>();
-    Consumer<CheckoutPort.SourceLookup> sourceRead = lookup -> {};
-    final Set<String> created = ConcurrentHashMap.newKeySet();
-    final Map<String, CheckoutPort.CheckoutSourceFacts> sourceFacts = new ConcurrentHashMap<>();
-    CheckoutPort.PrepareCheckoutReq prepared;
+    /** 送审通过权限判定之后、读写送审行之前。 */
+    Runnable submissionAuthorized = () -> {};
+    /** 有「处理售后」权限的人。 */
+    Set<String> aftersaleHandlers = Set.of();
+
+    /** 有没有改价权。 */
+    boolean repriceAllowed;
 
     @Override
     ApplicationContextRunner business() {
-        var base = super.business();
-        if (checkoutAvailable) {
-            base = base.withBean(CheckoutPort.class, this::checkout);
-        }
-        return base.withInitializer(
+        return super.business().withInitializer(
                 application ->
                         application
                                 .getBeanFactory()
@@ -69,28 +45,6 @@ abstract class SourceFixture extends ReceptionFixture {
                                             @Override
                                             public Object postProcessAfterInitialization(
                                                     Object bean, String name) {
-                                                if (bean instanceof CustomerIdentityPort) {
-                                                    return Proxy.newProxyInstance(
-                                                            bean.getClass().getClassLoader(),
-                                                            new Class<?>[] {
-                                                                CustomerIdentityPort.class
-                                                            },
-                                                            (proxy, method, arguments) -> {
-                                                                if (method.getName()
-                                                                        .equals(
-                                                                                "resolveClaimReference")) {
-                                                                    customerResolution.run();
-                                                                }
-                                                                try {
-                                                                    return method.invoke(
-                                                                            bean, arguments);
-                                                                } catch (
-                                                                        InvocationTargetException
-                                                                                failure) {
-                                                                    throw failure.getCause();
-                                                                }
-                                                            });
-                                                }
                                                 if (!(bean
                                                         instanceof
                                                         MerchantOperatorAccessPort delegate)) {
@@ -99,8 +53,13 @@ abstract class SourceFixture extends ReceptionFixture {
                                                 return (MerchantOperatorAccessPort)
                                                         q -> {
                                                             outside();
-                                                            if (BizPerms.CHECKOUT_PREPARE.equals(
-                                                                            q.permission())
+                                                            boolean submitting =
+                                                                    BizPerms.CHECKOUT_PREPARE.equals(
+                                                                            q.permission());
+                                                            if (submitting) {
+                                                                submissionAuthorized.run();
+                                                            }
+                                                            if (submitting
                                                                     || BizPerms.ORDER_VIEW.equals(
                                                                             q.permission())) {
                                                                 return allowed
@@ -111,278 +70,61 @@ abstract class SourceFixture extends ReceptionFixture {
                                                                         && "E".equals(q.entityNo())
                                                                         && "S".equals(q.storeNo());
                                                             }
+                                                            if (BizPerms.ORDER_REPRICE.equals(q.permission())) {
+                                                                return repriceAllowed;
+                                                            }
+                                                            if (BizPerms.AFTERSALE.equals(q.permission())) {
+                                                                return aftersaleHandlers.contains(q.operatorNo())
+                                                                        && "E".equals(q.entityNo())
+                                                                        && "S".equals(q.storeNo());
+                                                            }
                                                             return delegate.allowed(q);
                                                         };
                                             }
                                         }));
     }
 
-    CheckoutPort checkout() {
-        return (CheckoutPort)
-                Proxy.newProxyInstance(
-                        CheckoutPort.class.getClassLoader(),
-                        new Class<?>[] {CheckoutPort.class},
-                        (proxy, method, args) -> {
-                            outside();
-                            if ("prepare".equals(method.getName())) {
-                                prepares.incrementAndGet();
-                                if (failPrepareBeforeAccept) {
-                                    throw new UncheckedIOException(
-                                            new IOException("controlled transport before accept"));
-                                }
-                                prepared = (CheckoutPort.PrepareCheckoutReq) args[1];
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM"
-                                                                + " bty_service_submission WHERE"
-                                                                + " submission_no=?",
-                                                        Integer.class,
-                                                        prepared.operation().operationNo()))
-                                        .isOne();
-                                var lines =
-                                        prepared.lines().stream()
-                                                .map(
-                                                        line ->
-                                                                new CheckoutPort.QuoteLine(
-                                                                        line.clientLineRef(),
-                                                                        line.skuNo(),
-                                                                        "G",
-                                                                        line.quantity(),
-                                                                        "COUNT",
-                                                                        1000,
-                                                                        line.quantity() * 1000L,
-                                                                        0,
-                                                                        line.quantity() * 1000L,
-                                                                        "a".repeat(64)))
-                                                .toList();
-                                long due =
-                                        lines.stream()
-                                                .mapToLong(CheckoutPort.QuoteLine::dueMinor)
-                                                .sum();
-                                var quote =
-                                        new CheckoutPort.CheckoutQuote(
-                                                prepared.operation(),
-                                                "Q",
-                                                1,
-                                                "a".repeat(64),
-                                                Instant.now().plusSeconds(300),
-                                                "USR1",
-                                                "E",
-                                                "S",
-                                                "CNY",
-                                                lines,
-                                                due,
-                                                0,
-                                                due,
-                                                prepared.payMode(),
-                                                "STORE_VERIFY",
-                                                "SERVICE_EXECUTION",
-                                                List.of(),
-                                                List.of(),
-                                                "QUOTED",
-                                                1);
-                                quotes.put(prepared.operation().operationNo(), quote);
-                                if (losePrepareResponse) {
-                                    throw new UncheckedIOException(
-                                            new IOException("controlled lost prepare response"));
-                                }
-                                return quote;
-                            }
-                            if ("readQuote".equals(method.getName())
-                                    || "findOperation".equals(method.getName())) {
-                                var op = (CheckoutPort.OperationRef) args[1];
-                                if (op.operationNo().equals(failQuoteOperation)) {
-                                    throw new UncheckedIOException(
-                                            new IOException("original quote read unavailable"));
-                                }
-                                if ("findOperation".equals(method.getName())
-                                        && op.operationNo().equals(missingFindOperation)) {
-                                    throw BizException.of(ErrorCode.NOT_FOUND);
-                                }
-                                var quote = quotes.get(op.operationNo());
-                                if (quote == null) {
-                                    throw BizException.of(ErrorCode.NOT_FOUND);
-                                }
-                                return "readQuote".equals(method.getName())
-                                        ? quote
-                                        : new CheckoutPort.CheckoutResult(
-                                                op,
-                                                ownerPhases.getOrDefault(
-                                                        op.operationNo(),
-                                                        created.contains(op.operationNo())
-                                                                ? "CREATED"
-                                                                : "QUOTED"),
-                                                1,
-                                                created.contains(op.operationNo())
-                                                                && !ownerPhases.containsKey(
-                                                                        op.operationNo())
-                                                        ? "ORD-" + op.operationNo()
-                                                        : null,
-                                                created.contains(op.operationNo())
-                                                                && !ownerPhases.containsKey(
-                                                                        op.operationNo())
-                                                        ? "SUB-" + op.operationNo()
-                                                        : null,
-                                                null,
-                                                null,
-                                                Instant.now());
-                            }
-                            if ("source".equals(method.getName())) {
-                                var lookup = (CheckoutPort.SourceLookup) args[1];
-                                sourceRead.accept(lookup);
-                                if (lookup.operation().operationNo().equals(failSourceOperation)) {
-                                    throw new UncheckedIOException(
-                                            new IOException("controlled source unavailable"));
-                                }
-                                var facts = sourceFacts.get(lookup.operation().operationNo());
-                                if (facts == null) {
-                                    throw BizException.of(ErrorCode.NOT_FOUND);
-                                }
-                                return facts;
-                            }
-                            throw new AssertionError(
-                                    "No beauty consumer/payment writes: " + method.getName());
-                        });
+    /** 门店没启用定价配置：送审照旧按门店现价，别的试算接口都不该被调到。 */
+    static PricingCheckoutPort pricingDisabled() {
+        return (PricingCheckoutPort) Proxy.newProxyInstance(PricingCheckoutPort.class.getClassLoader(),
+                new Class<?>[] {PricingCheckoutPort.class}, (proxy, method, args) -> {
+                    if (!"configured".equals(method.getName())) throw new AssertionError(method.getName());
+                    return false;
+                });
     }
 
+    /** 已经开了几张：每张约在不同时段，不抢同一位技师。 */
+    private int opened;
+
+    /** 一张 {@code quantity} 项、排给 P1 的工单：顾客预约、到店、按预约开单。 */
     WorkOrderVO open(ApplicationContext context, int quantity, String key) {
+        var booked = book(context, quantity, CreateMyAppointmentReq.AT_STORE, "BOOK-" + key,
+                start.plusHours(2L * opened++), "P1");
+        return arrive(context, booked.appointmentNo());
+    }
+
+    /** 最近一次建约的请求（同键重放用）。 */
+    CreateMyAppointmentReq lastBooking;
+
+    /** {@code personnelNo} 是顾客指定的技师；空＝不指定，由系统排。 */
+    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
+            java.time.OffsetDateTime at, String personnelNo) {
+        login(LoginUser.consumer("USR1", "customer"));
+        var service = context.getBean(AppointmentService.class);
+        var preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
+                List.of(new AppointmentItemReq("SKU", qty)), at, personnelNo));
+        lastBooking = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null, payTiming);
+        return service.createMyAppointment("USR1", lastBooking, key);
+    }
+
+    /** 前台签到并按预约开单（开单提交后到店绑定）。 */
+    WorkOrderVO arrive(ApplicationContext context, String appointmentNo) {
         login(LoginUser.merchant("A", "operator"));
-        return context.getBean(WorkOrderService.class)
-                .openWorkOrder(
-                        "E",
-                        "S",
-                        "A",
-                        new OpenWorkOrderReq(
-                                customerReference,
-                                "S",
-                                List.of(new AppointmentItemReq("SKU", quantity)),
-                                null),
-                        key);
-    }
-
-    SubmitServicesReq selection(WorkOrderVO root, String taskNo) {
-        return new SubmitServicesReq(
-                0,
-                root.scopeRevision(),
-                List.of(new SubmitServicesReq.TaskSelection(taskNo, 0, 0)),
-                List.of(),
-                new SubmitServicesReq.SourceSelection(
-                        "PREPARE",
-                        customerReference,
-                        "ONLINE",
-                        null,
-                        Map.of(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        List.of()));
-    }
-
-    void settled(String operationNo, int quantity) {
-        created.add(operationNo);
-        var quote = quotes.get(operationNo);
-        sourceFacts.put(
-                operationNo,
-                new CheckoutPort.CheckoutSourceFacts(
-                        quote.operation(),
-                        "ORD-" + operationNo,
-                        "SUB-" + operationNo,
-                        quote.buyerNo(),
-                        "E",
-                        "S",
-                        1,
-                        "a".repeat(64),
-                        "PAID",
-                        "CNY",
-                        quote.dueMinor(),
-                        quote.dueMinor(),
-                        0L,
-                        "PAID",
-                        List.of(
-                                new CheckoutPort.SourceLine(
-                                        "LINE",
-                                        quote.lines().getFirst().clientLineRef(),
-                                        "G",
-                                        "SKU",
-                                        quantity,
-                                        quantity,
-                                        "COUNT",
-                                        quote.dueMinor())),
-                        List.of(
-                                new CheckoutPort.PaymentFact(
-                                        "PO-" + operationNo,
-                                        "PAY-" + operationNo,
-                                        "OUT-" + operationNo,
-                                        "CASH",
-                                        "TRADE-" + operationNo,
-                                        "SUCCESS",
-                                        quote.dueMinor(),
-                                        "CNY",
-                                        "RC-" + operationNo,
-                                        Instant.now())),
-                        "NOT_STARTED",
-                        Instant.now()));
-    }
-
-    void existingOwner(String operation, int quantity) {
-        var op = new CheckoutPort.OperationRef("BEAUTY", operation);
-        long due = quantity * 1000L;
-        quotes.put(
-                operation,
-                new CheckoutPort.CheckoutQuote(
-                        op,
-                        "Q-" + operation,
-                        1,
-                        "a".repeat(64),
-                        Instant.now().plusSeconds(300),
-                        "USR1",
-                        "E",
-                        "S",
-                        "CNY",
-                        List.of(
-                                new CheckoutPort.QuoteLine(
-                                        "ORIGINAL",
-                                        "SKU",
-                                        "G",
-                                        quantity,
-                                        "COUNT",
-                                        1000,
-                                        due,
-                                        0,
-                                        due,
-                                        "b".repeat(64))),
-                        due,
-                        0,
-                        due,
-                        "ONLINE",
-                        "STORE_VERIFY",
-                        "SERVICE_EXECUTION",
-                        List.of(),
-                        List.of(),
-                        "CREATED",
-                        3));
-        settled(operation, quantity);
-    }
-
-    SubmitServicesReq existing(WorkOrderVO root, String task, String operation) {
-        return new SubmitServicesReq(
-                0,
-                root.scopeRevision(),
-                List.of(new SubmitServicesReq.TaskSelection(task, 0, 0)),
-                List.of(),
-                new SubmitServicesReq.SourceSelection(
-                        "EXISTING",
-                        null,
-                        null,
-                        null,
-                        Map.of(),
-                        null,
-                        operation,
-                        "SUB-" + operation,
-                        1L,
-                        "a".repeat(64),
-                        List.of(new SubmitServicesReq.ExistingLineSelection(task, "LINE"))));
+        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
+                appointmentNo);
+        var arrival = context.getBean(ReceptionService.class).checkIn("E", "S", "A", request(appointmentNo, revision),
+                "ARRIVE-" + appointmentNo);
+        return context.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A", appointmentNo,
+                new OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN-" + appointmentNo);
     }
 }

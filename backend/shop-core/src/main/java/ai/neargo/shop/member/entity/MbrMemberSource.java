@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 会员来源明细：**每一次**都留一行。
@@ -16,6 +17,14 @@ import lombok.Setter;
 @Setter
 @TableName("mbr_member_source")
 public class MbrMemberSource extends BaseEntity {
+
+    /**
+     * 部分退款 / 整单退完。<b>不是来源</b>，借这张按单号判重的台账记一笔冲减：
+     * {@code refNo} 是退款号，{@code occurredAt} 是<b>原订单的付款时间</b> ——
+     * 近 90 天单数按时间窗数，加减两笔必须落在同一个窗口里。列来源的地方要滤掉。
+     */
+    public static final String REFUND = "REFUND";
+    public static final String ORDER_VOID = "ORDER_VOID";
 
     private String sourceNo;
     private String memberNo;
@@ -46,5 +55,5 @@ public class MbrMemberSource extends BaseEntity {
 
     private String activityNo;
     private Integer isFirst;
-    private Long occurredAt;
+    private LocalDateTime occurredAt;
 }

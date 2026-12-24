@@ -11,8 +11,8 @@ import ai.neargo.shop.beauty.dto.GuestClaimVO;
 import ai.neargo.shop.beauty.dto.GuestRegistrationVO;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OperationVO;
+import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SourceBillVO;
-import ai.neargo.shop.beauty.dto.SourceObservationVO;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
@@ -157,24 +157,32 @@ class BeautyReceptionResponsesTest {
                         BeautyReceptionResponses.require(
                                 call("ISSUE_ARRIVAL_CHALLENGE", null), challenge))
                 .isSameAs(challenge);
-        var source = new OperationVO("O", null, "PENDING", "SUBMIT_SOURCE", "RETRY", "W", null);
-        assertThat(BeautyReceptionResponses.require(call("GET_OPERATION", "O"), source))
-                .isSameAs(source);
+        // 旧送审、开工准备不再是操作：独立部署的另一端若送来就是协议不一致
+        var retired = new OperationVO("O", null, "PENDING", "SUBMIT_SOURCE", "RETRY", "W", null);
+        assertThatThrownBy(() -> BeautyReceptionResponses.require(call("GET_OPERATION", "O"), retired))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** 柜台与预约的门店订单送审都认；旧送审动作拒绝。 */
+    @Test
+    void submissionActionsAreStoreOrdersOnly() {
+        for (String action : List.of(ServiceSubmissionVO.STORE_SALE, ServiceSubmissionVO.APPOINTMENT_PREPAY)) {
+            var sale = submission(action);
+            assertThat(BeautyReceptionResponses.require(call("GET_SUBMISSION", "SUB"), sale)).isSameAs(sale);
+        }
+        for (String action : List.of("SUBMIT_SOURCE", "ADD_SOURCE", "RECOVERY")) {
+            assertThatThrownBy(() -> BeautyReceptionResponses.require(call("GET_SUBMISSION", "SUB"),
+                    submission(action))).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    private static ServiceSubmissionVO submission(String action) {
+        return new ServiceSubmissionVO("SUB", "W", action, 1, 1, 1, "BOUND", "AWAITING_PAYMENT", List.of(),
+                "GET_SUBMISSION", List.of(), "AWAITING_PAYMENT", null);
     }
 
     @Test
     void preservesActualNullableBillAndRejectsMissingSuccessIdentity() {
-        var observation =
-                new SourceObservationVO(
-                        "UNKNOWN",
-                        1,
-                        null,
-                        null,
-                        2L,
-                        "a".repeat(64),
-                        Instant.parse("2020-01-01T00:00:00Z"),
-                        "DEPENDENCY_UNAVAILABLE",
-                        false);
         var source =
                 new SourceBillVO(
                         "CO",
@@ -188,16 +196,22 @@ class BeautyReceptionResponsesTest {
                         null,
                         "WHOLE_SOURCE",
                         List.of(),
-                        List.of(),
-                        observation,
                         false,
-                        List.of("UNKNOWN"));
+                        List.of("SOURCE_UNAVAILABLE"),
+                        "STORE_SALE",
+                        "RETAIL_STORE_ORDER",
+                        SourceBillVO.KIND_STORE_SALE,
+                        "SO",
+                        null,
+                        null,
+                        "AWAITING_PAYMENT",
+                        List.of());
         var bill =
                 new WorkOrderBillVO(
                         "W",
                         1,
                         "mark",
-                        observation.observedAt(),
+                        Instant.parse("2020-01-01T00:00:00Z"),
                         List.of(source),
                         List.of(),
                         false,

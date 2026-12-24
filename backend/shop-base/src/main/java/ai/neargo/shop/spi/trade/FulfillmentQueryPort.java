@@ -39,11 +39,13 @@ public interface FulfillmentQueryPort {
     /**
      * @param groupNo 参团下单时的团号。<b>邻里自提的核销作用域靠它裁剪</b>（ADR-005 / E16）——
      *                没有它，任何开过团的人都能拿别人团的码来核销
+     * @param serviceStoreNo 零售到店核销单在哪家门店消费（就是卖它的门店）。<b>有值 = 由这家店核销，不看自提点</b>；
+     *                       自提单、快递单与行业自己履约的单为 null
      */
     record PickupOrder(String subOrderNo, String verifyCode, String status,
                        String pickupNo, String merchantNo, String merchantName,
                        String buyerNickname, String buyerPhoneTail,
-                       String groupNo, List<Item> items) {
+                       String groupNo, String serviceStoreNo, List<Item> items) {
 
         /**
          * @param skuNo 分拣按 <b>SKU</b> 汇总，不是按商品 —— 同一件商品的两个规格

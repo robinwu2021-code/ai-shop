@@ -6,6 +6,7 @@ import ai.neargo.shop.event.outbox.OutboxHandler;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
+import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.svc.client.ServiceCallException;
 import tools.jackson.databind.ObjectMapper;
@@ -13,10 +14,11 @@ import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 打印一侧收事件（TDD-餐饮点餐事件与旁路 P2a、P2b）：受理一批 → 按工位冻结出品单；后付结帐付清 → 冻结结帐单；
- * 后厨退菜、催菜一条任务 → 退菜单、催菜单；换台 → 各工位的换台单。
+ * 后厨退菜、催菜、等叫、叫起一条任务 → 对应的单；换台、先付换桌 → 各工位的换台单。
  *
  * <p>和厨显、桌面同步一样放在接请求的进程：嵌入部署直接调本进程的冻结服务；独立部署在网关侧，经内部接口让餐饮服务冻结。
  * 与出品同时收到受理事件时出品单可能还没建好，交回发件箱稍后重试；冻结按来源去重，重复投递不会多出一张。
@@ -26,6 +28,8 @@ public class FoodPrintConsumer implements OutboxHandler {
     private static final String ACCEPTED = "DINING_ORDER_ACCEPTED";
     private static final String SERVICE = "DINING_SERVICE_EVENT";
     private static final String CHECK = "FOOD_CHECK_CHANGED";
+    /** 要出纸的后厨动作：做给没有屏的档口看。 */
+    private static final Set<String> PRINTED = Set.of("VOID", "URGE", "HOLD", "FIRE");
 
     private final FoodPrintService prints;
     private final ObjectMapper json;
@@ -49,7 +53,7 @@ public class FoodPrintConsumer implements OutboxHandler {
     @Override
     public boolean supports(String type) {
         return ACCEPTED.equals(type) || DiningSettlementChanged.TYPE.equals(type) || SERVICE.equals(type)
-                || CHECK.equals(type);
+                || CHECK.equals(type) || FoodPrepayTableMoved.TYPE.equals(type);
     }
 
     @Override
@@ -65,7 +69,7 @@ public class FoodPrintConsumer implements OutboxHandler {
                     prints.freezeCheckout(changed.entityNo(), changed.storeNo(), changed.settlementNo());
             } else if (SERVICE.equals(event.eventType())) {
                 var service = json.readValue(event.payload(), DiningServiceEvent.class);
-                if ("VOID".equals(service.action()) || "URGE".equals(service.action()))
+                if (PRINTED.contains(service.action()))
                     prints.freezeTaskEvent(service.entityNo(), service.storeNo(), service.eventNo(), service.taskNo(),
                             service.action(), service.qty(), service.reason());
             } else if (CHECK.equals(event.eventType())) {
@@ -73,6 +77,10 @@ public class FoodPrintConsumer implements OutboxHandler {
                 if ("TRANSFER".equals(changed.action()))
                     prints.freezeTransfer(changed.entityNo(), changed.storeNo(), changed.checkNo(),
                             changed.operationNo(), tables(changed.before()), tables(changed.after()));
+            } else if (FoodPrepayTableMoved.TYPE.equals(event.eventType())) {
+                var moved = json.readValue(event.payload(), FoodPrepayTableMoved.class);
+                prints.freezeBatchTransfer(moved.entityNo(), moved.storeNo(), moved.batchNos(), moved.transferNo(),
+                        List.of(moved.fromTableNo()), List.of(moved.toTableNo()));
             }
         } catch (ServiceCallException failure) {
             // 独立部署时餐饮服务暂时不通：冻结按来源去重，重放安全

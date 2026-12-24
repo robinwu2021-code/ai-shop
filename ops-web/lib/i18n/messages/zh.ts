@@ -51,6 +51,7 @@ export const zh = {
     deniedTitle: "没有这个页面的权限",
     deniedDesc: "你的角色没有开放这一页。需要的话请联系管理员在「角色权限」里授予。",
     lockedDesc: "「{feature}」将于 {phase} 开放，系统当前处于 {current}。",
+    pendingDesc: "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
     backHome: "返回工作台",
   },
   login: {
@@ -238,8 +239,8 @@ export const zh = {
     POINTS_PROCESSING: "积分处理中",
     WAIT_PAY: "待支付",
     WAIT_OFFLINE_PAY: "待当面收款",
-    PAID: "待履约",
-    FULFILLING: "履约中",
+    PAID: "待处理",
+    FULFILLING: "进行中",
     COMPLETED: "已完成",
     CANCELLED: "已取消",
     REFUNDED: "已退款",
@@ -258,14 +259,15 @@ export const zh = {
   storeAuditStatus: { PENDING: "待审核", PASSED: "已通过", REJECTED: "已驳回" },
   couponType: { FULL_CUT: "满减", DISCOUNT: "折扣" },
   couponStatus: { DRAFT: "草稿", ACTIVE: "启用中", PAUSED: "已暂停", ENDED: "已结束" },
-  // 商家自建活动的四种（/ops/campaigns 真正返回的取值）。与 platformSlotType 是两套 ——
-  // 共用一套的表现是 FULL_CUT / COUPON / BUY_GIFT 译不出来，原始枚举码直接打给用户
-  merchantCampaignType: { COUPON: "发券", FULL_CUT: "满减", FLASH: "限时特价", BUY_GIFT: "买赠" },
-  merchantCampaignStatus: { RUNNING: "进行中", PAUSED: "已停用", ENDED: "已结束" },
+  // 商家活动（新模型）。类型由「触发 × 优惠」得出，见 lib/ops-activity-type 的 opsActivityTypeOf；与 platformSlotType 是两套
+  opsActivityType: { FULL_CUT: "满减", QTY_CUT: "满件减", DIRECT_CUT: "直减", FLASH: "限时特价", BUY_GIFT: "买赠", COUPON: "发券", GROUP: "团购", CUTOFF: "截单预售", COMBO: "组合优惠", FISSION: "裂变" },
+  opsActivityStatus: { DRAFT: "草稿", RUNNING: "进行中", PAUSED: "已暂停", ENDED: "已结束" },
+  opsActivitySchedule: { ONE_OFF: "短期", ALWAYS_ON: "长期", RECURRING: "周期" },
+  // 零售订单的一条优惠减在哪（后端 OrderVO.DiscountLine 的 kind），显示见 lib/order-discount；会员价是行上的单品优惠
+  orderDiscountKind: { ACTIVITY: "活动", MEMBER_PRICE: "会员价", COUPON: "优惠券", MANUAL: "人工优惠", OTHER: "其他优惠" },
   platformSlotType: { SECKILL: "秒杀", FLASH: "限时特价", FULL_REDUCE: "满减", GIFT: "买赠", NEWCOMER: "新人礼包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待开始", RUNNING: "进行中", ENDED: "已结束" },
   slotKind: { HOME_FLOOR: "首页楼层", BANNER: "Banner", CHANNEL: "频道位" },
-  issueTarget: { ALL: "全体用户", NEW_USER: "新客", COMMUNITY: "指定社区", SINGLE_USER: "指定用户" },
   reviewStatus: { PENDING: "待审核", PASSED: "已通过", REJECTED: "已下架" },
   appealStatus: { PENDING: "待裁决", UPHELD: "申诉成立", REJECTED: "维持原评价" },
   riskFlag: { SAME_DEVICE: "同设备", SAME_IP: "同 IP", TEXT_DUP: "文案雷同", BURST: "短时集中" },
@@ -316,6 +318,12 @@ export const zh = {
     reveal: "显示",
     hide: "隐藏",
     submitFailed: "提交失败：{msg}",
+    outcomeUnknown: "结果还没确认，表单已锁定。请先查询原记录。",
+    outcomeAbsent: "没有查到这笔已生效。可以用原来的内容原样重试。",
+    outcomeLookup: "查询原记录",
+    outcomeRetry: "原样重试",
+    outcomeDone: "原记录已生效",
+    lookupFailed: "查询失败：{msg}",
   },
   payKit: {
     approvalRequired: "这项修改需要审批，提交后由审核人在「审核待办」处理",

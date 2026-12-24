@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,7 +49,7 @@ class PricingManualAuthorityTest {
         var preparations=mock(PricingPreparationService.class); var quotes=mock(PriceQuoteService.class);
         var service=new PricingManualAdjustmentServiceImpl(policies,adjustments,BizIdentityResolver.NONE,
                 preparations,quotes,new PricingQuoteAssembler(),mock(RequestIdempotencyPortImpl.class),
-                mock(LightApprovalPort.class),new TestTransactions(),
+                mock(LightApprovalPort.class),CashStepsFixture.taiwan(),new TestTransactions(),
                 Clock.fixed(PricingManualPlanCompilerTest.NOW,ZoneOffset.UTC));
         var request=new Request(PricingManualPlanCompilerTest.SOURCE,ManualKind.AMOUNT,10L,null,
                 "PRICE_CORRECTION","Actual concession reason");
@@ -179,6 +180,19 @@ class PricingManualAuthorityTest {
         assertThat(quote.totals().discountMinor()).isEqualTo(101);
         assertThatThrownBy(() -> f.service.setTtlSeconds(3600)).isInstanceOf(IllegalArgumentException.class);
     }
+    /** 非餐饮来源：提出、店主批准、按台币出改价后的试算，与餐饮走同一条路 */
+    @Test void registeredIndustryGetsTheSameApprovalAndReducedQuote() throws Exception {
+        var demo=IndustrySourceFixture.DEMO_SOURCE;
+        var f=new Fixture(PricingManualPlanCompilerTest.prepared(demo,300,"DEMO_SERVICE","TWD"),"TWD");
+        var request=new Request(demo,ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION","Actual concession reason");
+        var proposed=f.service.propose(PricingManualPlanCompilerTest.SCOPE,"STAFF",request,"P");
+        f.service.approve(PricingManualPlanCompilerTest.SCOPE,"OWNER",proposed.adjustmentNo(),0,"A");
+        var quote=f.service.quote(PricingManualPlanCompilerTest.SCOPE,"STAFF",proposed.adjustmentNo(),"Q");
+        assertThat(quote.currency()).isEqualTo("TWD");
+        // 台币收不到零头：要减 1.01 元，减 1 元（TDD-试算与报价统一 §6.3）；人民币那条仍减 1.01
+        assertThat(quote.totals().discountMinor()).isEqualTo(100);
+        assertThat(quote.totals().receivableMinor()).isEqualTo(900);
+    }
     private static Request request(long amount) {
         return new Request(PricingManualPlanCompilerTest.SOURCE,ManualKind.AMOUNT,amount,null,
                 "PRICE_CORRECTION","Actual concession reason");
@@ -194,19 +208,21 @@ class PricingManualAuthorityTest {
                 new InMemoryLightApprovals(Clock.fixed(PricingManualPlanCompilerTest.NOW,ZoneOffset.UTC));
         final PricingManualAdjustmentServiceImpl service;
         Fixture() throws Exception {
+            this(PricingManualPlanCompilerTest.prepared(),"CNY");
+        }
+        Fixture(Prepared prepared,String currency) throws Exception {
+            var source=prepared.source().source();
             when(identities.resolve("STAFF","A")).thenReturn(new BizContext("E",Set.of(),Set.of(),Set.of("A"),
                     "A",false,Map.of("A",Set.of(BizPerms.MANAGER)),Map.of("A",Set.of(BizPerms.CAMPAIGN))));
             when(identities.resolve("OWNER","A")).thenReturn(
                     new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",true));
             policy.setPolicyNo("POLICY"); policy.setTenantNo("MAIN"); policy.setEntityNo("E"); policy.setStoreNo("A");
-            policy.setCurrency("CNY"); policy.setReasonCode("PRICE_CORRECTION"); policy.setManualKind("AMOUNT");
+            policy.setCurrency(currency); policy.setReasonCode("PRICE_CORRECTION"); policy.setManualKind("AMOUNT");
             policy.setEnabled(true); policy.setSelfLimitMinor(0L); policy.setMaxLimitMinor(500L);
             policy.setMinPayableRateBp(0); policy.setVersion(0L);
             when(policies.selectList(any())).thenReturn(List.of(policy));
-            var prepared=PricingManualPlanCompilerTest.prepared();
-            when(preparations.staff(PricingManualPlanCompilerTest.SCOPE,PricingManualPlanCompilerTest.SOURCE))
-                    .thenReturn(prepared);
-            when(preparations.confirmStaff(PricingManualPlanCompilerTest.SCOPE,PricingManualPlanCompilerTest.SOURCE,
+            when(preparations.staff(PricingManualPlanCompilerTest.SCOPE,source)).thenReturn(prepared);
+            when(preparations.confirmStaff(PricingManualPlanCompilerTest.SCOPE,source,
                     prepared.preparationHash())).thenReturn(prepared);
             when(adjustments.insert(any(OrdManualPriceAdjustment.class))).thenAnswer(call -> {
                 OrdManualPriceAdjustment row=call.getArgument(0);
@@ -231,7 +247,7 @@ class PricingManualAuthorityTest {
                 when(quotes.get(any(),anyString())).thenReturn(stored); return stored;
             });
             service=new PricingManualAdjustmentServiceImpl(policies,adjustments,identities,preparations,quotes,
-                    assembler,idem,approvals,new TestTransactions(),
+                    assembler,idem,approvals,CashStepsFixture.taiwan(),new TestTransactions(),
                     Clock.fixed(PricingManualPlanCompilerTest.NOW,ZoneOffset.UTC));
         }
     }

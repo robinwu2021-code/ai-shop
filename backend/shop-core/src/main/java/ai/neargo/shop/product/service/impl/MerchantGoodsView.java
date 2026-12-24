@@ -3,6 +3,11 @@ package ai.neargo.shop.product.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
+import ai.neargo.shop.product.policy.RevisionStates;
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeVO;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdGoodsRevision;
@@ -20,14 +25,12 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
- * 商家视角：在基础详情上叠门店价、本店库存、各市场价与成本条码、审核与本店上下架状态、草稿、服务时长归属
+ * 商家视角：在基础详情上叠门店价、本店库存、临时停售与限量、在用条码、各市场价与成本条码、审核与本店上下架状态、草稿、服务时长归属
  * （与旧 {@code MerchantGoodsServiceImpl#merchantView} 同一套口径，读门店交易库生成的 Mapper）。
  */
 @Component
 public class MerchantGoodsView {
 
-    /** 商品修订里仍算「草稿」的两个状态 */
-    static final List<String> DRAFT_STATES = List.of("EDITING", "SUBMITTED");
     /** 门店上下架行：catalog_version_no 为空串的那一层（餐饮菜单条目不在这一层） */
     private static final String STORE_LEVEL = "";
 
@@ -36,14 +39,19 @@ public class MerchantGoodsView {
     private final CatalogItemMapper catalogItems;
     private final GoodsRevisionMapper revisions;
     private final ServiceDefinitionMapper serviceDefinitions;
+    private final SaleRestrictionPort restrictions;
+    private final SkuBarcodeBook barcodes;
 
     public MerchantGoodsView(GoodsSkuStock stock, GoodsDetailAssembler assembler, CatalogItemMapper catalogItems,
-                             GoodsRevisionMapper revisions, ServiceDefinitionMapper serviceDefinitions) {
+                             GoodsRevisionMapper revisions, ServiceDefinitionMapper serviceDefinitions,
+                             SaleRestrictionPort restrictions, SkuBarcodeBook barcodes) {
         this.stock = stock;
         this.assembler = assembler;
         this.catalogItems = catalogItems;
         this.revisions = revisions;
         this.serviceDefinitions = serviceDefinitions;
+        this.restrictions = restrictions;
+        this.barcodes = barcodes;
     }
 
     /** 单件详情：一件商品的整页批量 */
@@ -80,11 +88,13 @@ public class MerchantGoodsView {
                 o.drafted().contains(g.getGoodsNo()), storeOnSale, null, base.saleMode(), null, null, null, null,
                 base.restrictedRegions())
                 .withFreightTemplateNo(g.getFreightTemplateNo())
+                .withPlatformSuspended(Integer.valueOf(1).equals(g.getPlatformSuspended()))
                 .withDurationByDefinition(o.definitionOwned().contains(g.getGoodsNo()) ? Boolean.TRUE : null);
     }
 
     /** 一页的叠加数据 */
     private record Overlay(Map<String, Long> storePrices, Map<String, PrdStoreSku> perStore,
+                           Map<String, SaleRestrictionPort.State> restricted, Map<String, List<BarcodeVO>> barcodes,
                            Map<String, List<PrdSku>> marketSkus, Map<String, List<PrdCatalogItem>> storeRows,
                            Set<String> drafted, Set<String> definitionOwned) {
     }
@@ -98,6 +108,8 @@ public class MerchantGoodsView {
         return new Overlay(
                 here ? stock.storePrices(storeNo, skuNos) : Map.of(),
                 here ? stock.perStoreRows(skuNos) : Map.of(),
+                here ? restrictions.states(storeNo, skuNos) : Map.of(),
+                here ? barcodes.active(skuNos) : Map.of(),
                 skuNos.isEmpty() ? Map.of() : (allMarkets != null ? allMarkets : stock.allMarketSkus(goodsNos)).stream()
                         .collect(Collectors.groupingBy(PrdSku::getGoodsNo)),
                 blank(storeNo) ? Map.of() : scoped(() -> catalogItems.selectList(Wrappers.<PrdCatalogItem>lambdaQuery()
@@ -105,7 +117,7 @@ public class MerchantGoodsView {
                         .stream().collect(Collectors.groupingBy(PrdCatalogItem::getGoodsNo)),
                 scoped(() -> revisions.selectList(Wrappers.<PrdGoodsRevision>lambdaQuery()
                         .in(PrdGoodsRevision::getGoodsNo, goodsNos)
-                        .in(PrdGoodsRevision::getStatus, DRAFT_STATES)))
+                        .in(PrdGoodsRevision::getStatus, RevisionStates.DRAFT_STATES)))
                         .stream().map(PrdGoodsRevision::getGoodsNo).collect(Collectors.toSet()),
                 services.isEmpty() ? Set.of() : scoped(() -> serviceDefinitions.selectList(
                         Wrappers.<PrdServiceDefinition>lambdaQuery()
@@ -116,18 +128,18 @@ public class MerchantGoodsView {
     /** 最新一版仍在编辑或已提交待审的修订；没有返回 null */
     public PrdGoodsRevision draft(String goodsNo) {
         return scoped(() -> revisions.selectOne(Wrappers.<PrdGoodsRevision>lambdaQuery()
-                .eq(PrdGoodsRevision::getGoodsNo, goodsNo).in(PrdGoodsRevision::getStatus, DRAFT_STATES)
+                .eq(PrdGoodsRevision::getGoodsNo, goodsNo).in(PrdGoodsRevision::getStatus, RevisionStates.DRAFT_STATES)
                 .orderByDesc(PrdGoodsRevision::getRevisionNo).last("limit 1")));
     }
 
     /** 审核态优先；过审后按本店上下架：有门店行且有当前门店时看本店那一行，否则跟随主体级 */
     private static String status(PrdGoods g, String storeNo, List<PrdCatalogItem> here) {
         return switch (g.getAuditStatus() == null ? "" : g.getAuditStatus()) {
-            case "DRAFT" -> "DRAFT";
-            case "AUDITING" -> "PENDING";
-            case "REJECTED" -> "REJECTED";
+            case GoodsKinds.DRAFT -> GoodsViewStatuses.DRAFT;
+            case GoodsKinds.AUDITING -> GoodsViewStatuses.PENDING;
+            case GoodsKinds.REJECTED -> GoodsViewStatuses.REJECTED;
             default -> Integer.valueOf(1).equals(g.getOnSale()) && (here.isEmpty() || blank(storeNo) || onHere(here, storeNo))
-                    ? "ON_SALE" : "OFF_SALE";
+                    ? GoodsViewStatuses.ON_SALE : GoodsViewStatuses.OFF_SALE;
         };
     }
 
@@ -135,16 +147,25 @@ public class MerchantGoodsView {
         return here.stream().anyMatch(r -> storeNo.equals(r.getStoreNo()) && Integer.valueOf(1).equals(r.getEnabled()));
     }
 
-    /** 门店价换成当前门店的；按店管理库存的 SKU，库存换成本店那一行（没有行记 0） */
+    /** 门店价换成当前门店的；按店管理库存的 SKU，库存换成本店那一行（没有行记 0）；带上本店的停售与限量、在用条码 */
     private static List<GoodsVO.SkuVO> storeSkus(List<GoodsVO.SkuVO> skus, String storeNo, Overlay o) {
         if (blank(storeNo) || skus == null || skus.isEmpty()) {
             return skus;
         }
         Set<String> perStore = o.perStore().values().stream().map(PrdStoreSku::getSkuNo).collect(Collectors.toSet());
-        return skus.stream().map(s -> new GoodsVO.SkuVO(s.skuNo(), s.optionValues(), s.spec(), s.price(), s.originPrice(),
+        return skus.stream().map(s -> withCounterFacts(o, new GoodsVO.SkuVO(s.skuNo(),
+                s.optionValues(), s.spec(), s.price(), s.originPrice(),
                 perStore.contains(s.skuNo()) ? GoodsSkuStock.available(o.perStore().get(s.skuNo() + "@" + storeNo)) : s.stock(),
                 s.nominalGram(), s.priceByMarket(), o.storePrices().getOrDefault(s.skuNo(), s.storePrice()),
-                s.costPrice(), s.barcode(), s.merchantSkuCode(), s.saleUnit())).toList();
+                s.costPrice(), s.barcode(), s.merchantSkuCode(), s.saleUnit()))).toList();
+    }
+
+    private static GoodsVO.SkuVO withCounterFacts(Overlay o, GoodsVO.SkuVO s) {
+        SaleRestrictionPort.State state = o.restricted().get(s.skuNo());
+        return new GoodsVO.SkuVO(s.skuNo(), s.optionValues(), s.spec(), s.price(), s.originPrice(), s.stock(),
+                s.nominalGram(), s.priceByMarket(), s.storePrice(), s.costPrice(), s.barcode(), s.merchantSkuCode(),
+                s.saleUnit(), state != null && state.paused(), state == null ? null : state.left(),
+                o.barcodes().getOrDefault(s.skuNo(), List.of()));
     }
 
     /** 商家侧回显：各市场价、成本价、条码、商家编码（取全部市场的 SKU 行） */
@@ -159,7 +180,7 @@ public class MerchantGoodsView {
         Map<String, String> code = first(rows, PrdSku::getMerchantSkuCode);
         return skus.stream().map(s -> new GoodsVO.SkuVO(s.skuNo(), s.optionValues(), s.spec(), s.price(), s.originPrice(),
                 s.stock(), s.nominalGram(), bySku.getOrDefault(s.skuNo(), Map.of()), s.storePrice(), cost.get(s.skuNo()),
-                barcode.get(s.skuNo()), code.get(s.skuNo()), s.saleUnit())).toList();
+                barcode.get(s.skuNo()), code.get(s.skuNo()), s.saleUnit(), s.salePaused(), s.saleLimitLeft(), s.barcodes())).toList();
     }
 
     private static <T> Map<String, T> first(List<PrdSku> rows, java.util.function.Function<PrdSku, T> f) {

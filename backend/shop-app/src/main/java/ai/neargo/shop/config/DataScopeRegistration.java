@@ -43,8 +43,8 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_ent_order_use", Map.of(
                 ScopeDim.SELF, "user_no", ScopeDim.MERCHANT, "entity_no"));
 
-        // 收藏仅由登录买家自己的收藏服务读写，无跨用户聚合读取。
-        // 第 3 批起商品收藏并进会员营销库的通用收藏 mbr_favorite（门店收藏同表，同样按 user_no 归属）。
+        // 收藏由登录买家自己的收藏服务读写。跨用户的只有两处门店收藏查询（收藏人数、上新通知名单），它们显式解域。
+        // 第 3 批起商品收藏并进会员营销库的通用收藏 mbr_favorite；门店收藏 2026-12-22 起同表，同样按 user_no 归属。
         registry.register("mbr_favorite", Map.of(ScopeDim.SELF, "user_no"));
 
         // —— 交易：子订单是商家视角的账本，也是 C 端「我的订单」的来源 ——
@@ -326,33 +326,22 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("mbr_segment", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
-         * ─────────── 券的新模型（pmt_*，P4） ───────────
+         * ─────────── 优惠使用记录 ───────────
          *
-         * 用户券与优惠发生记录**两个维度都要登记**：商家要看自己发出去多少（MERCHANT），
-         * 买家要看自己的券包（SELF）。只登记一个的话，另一边整页空白而不报错。
-         *
-         * `pmt_coupon` / `pmt_coupon_scope` 只有 MERCHANT：券模板是商家的资产。
-         * 平台券的 entity_no 为空 —— 平台侧读它走的是 ops 会话（ALL），不受影响；
-         * 而下单算价读模板时会话是 SELF，所以 `CouponAllocServiceImpl` 里
-         * 那几处读模板/用户券都是 executeWithoutScope 的。
-         *
-         * `pmt_coupon_scope` 没有 entity_no（它挂在 coupon_no 上），
-         * 因此**不登记**：它从不作为检索入口，总是随券模板一起查。
+         * **两个维度都要登记**：商家要看自己发出去多少（MERCHANT），
+         * 买家要看自己用掉的（SELF）。只登记一个的话，另一边整页空白而不报错。
          */
         // 小程序会话上下文只能被其消费者本人读取；token 哈希不能成为跨账号的查询捷径。
-        registry.register("pmt_coupon_version", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("pmt_coupon", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
          * ── 2026-08-31 第三批：活动跟上券 ──
          *
-         * `pmt_activity` 与 `pmt_coupon` **在同一个 Service 的相邻两个方法里**，
          * 券 2026-08-29 接上了数据域，活动没有 —— 于是「给这个运营配了只看某商家」
          * 在券那一页生效、在活动那一页不生效，而两页长得一样。
          * 这种不一致比整体都没接更难发现：人会从其中一页得出「已经接了」的结论。
          *
          * `pmt_activity_audience` / `pmt_activity_goods` 不登记：它们挂在 activity_no 上，
-         * 从不作为检索入口，总是随活动一起查 —— 与 pmt_coupon_scope 同一个理由。
+         * 从不作为检索入口，总是随活动一起查。
          */
         registry.register("pmt_activity", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
@@ -366,7 +355,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          * 期内订单行（PeriodOrderPortImpl，钉 period_no）。不绕的话任务里查出来恒为空 ——
          * 表现是「没有一期会被截单」，零报错。
          */
-        registry.register("pmt_period", Map.of(
+        registry.register("cmt_period", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
 
         /*
@@ -375,10 +364,15 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          *
          * 绕开的地方：商家读自己的报名（钉 entity_no = 自己）、下单算价取已通过的报名（钉 entity_no = 这一单的商家）。
          * 平台活动那一行本身（entity_no = 'PLATFORM'）不属于任何商家，读它、占它的预算时绕域，
-         * 边界靠 owner = PLATFORM。pmt_enrollment_goods 挂在报名号上，从不作为检索入口，不登记。
+         * 边界靠 owner = PLATFORM。
          */
         registry.register("pmt_enrollment", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
+
+        // 平台补贴明细：只看某些商家的运营只看到那些商家的；记账与商家端绕域，边界是单号或 entity_no = 自己
+        registry.register("pmt_platform_subsidy", Map.of(
+                ScopeDim.MERCHANT, "entity_no"));
+        registry.register("pmt_auto_coupon_rule", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
          * 触达流水。**登记它今天不改变任何可见行为，这一点要写清楚**。
@@ -527,7 +521,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
 
         /*
          * 拼团与报价。运营端的全量队列（`/ops/groups`、`/ops/quotes`）此前走的是
-         * `GroupServiceImpl` 里一个**自建的 `scoped()` 包装** —— 它的注释写着
+         * 拼团服务（现 `GroupQueryServiceImpl`）里一个**自建的 `scoped()` 包装** —— 它的注释写着
          * 「团购与求团是公共内容，分享出去的链接要能打开」，那句话对 C 端成立，
          * 但**运营治理页也走同一个包装**，于是 C 端的理由把运营端一起豁免了。
          * 两拨调用方在代码里长得一模一样，这是这一轮见过最难看出来的一种。
@@ -536,7 +530,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          * <p>`pmt_group` 连 PICKUP 一起登记 —— 它有 pickup_no（邻里自提团）。
          * 这是本轮第一张三个维度里能填上两个的表。
          */
-        registry.register("mkt_quote", Map.of(
+        registry.register("rfq_quote", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
 
         /*
@@ -552,8 +546,6 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          *
          * <p>C 端领券中心（`center()`）的绕过必须留着：那是给买家看的公共列表。
          */
-        registry.register("mkt_coupon", Map.of(
-                ScopeDim.MERCHANT, "entity_no"));
         registry.register("mkt_campaign", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
 
@@ -600,10 +592,6 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_after_sale", Map.of(
                 ScopeDim.MERCHANT, "entity_no",
                 ScopeDim.SELF, "user_no"));
-        registry.register("pmt_user_coupon", Map.of(
-                ScopeDim.SELF, "user_no",
-                ScopeDim.MERCHANT, "entity_no"));
-        registry.register("pmt_coupon_issue", Map.of(ScopeDim.MERCHANT, "entity_no"));
         // 运营端的券与发放记录按商家裁（OpsCouponServiceImpl）；其余读写都钉死主体或用户，显式绕开
         registry.register("ent_template", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ent_issue_batch", Map.of(ScopeDim.MERCHANT, "entity_no"));
@@ -612,11 +600,6 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_manual_price_policy", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ord_price_quote", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ord_pricing_funding_source", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("ord_store_pricing_config", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("ord_store_pricing_revision", Map.of(ScopeDim.MERCHANT, "entity_no"));
-
-        registry.register("pmt_apply", Map.of(
-                ScopeDim.SELF, "user_no",
-                ScopeDim.MERCHANT, "entity_no"));
+        registry.register("ord_pricing_definition", Map.of(ScopeDim.MERCHANT, "entity_no"));
     }
 }

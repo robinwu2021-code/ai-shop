@@ -27,17 +27,17 @@
   5. 事务内记单号：`status=COLLECTING`，`core_cashier_ref` 记门店订单号；每批一行 `fnb_settlement_item`（`store_order_no` = 门店订单号，`payment_root_no` = 批次的核心根，`scope_key = CHECK:<账单号>:<批次号>`）。
   - 第 4、5 步中断：轮询按结帐单接着做（同一结帐单号不会建第二张）。同一 `Idempotency-Key` 重放回同一张结帐单。
 - **付清 / 取消回写**：`recoverOriginal` 认出后付结帐单后走 `DiningPostpayCheckout.recover`：查门店订单——
-  - 付清：结帐单 `SETTLED`，账单 `CLOSED` + `closed_at`（清台由已有的账单关闭补偿 `recoverClosings` 做）。冻结后又受理了新批次的，账单不关，留给下一次结帐。
+  - 付清：结帐单 `SETTLED`，账单 `CLOSED` + `closed_at`（桌子等菜都上完或退完再转待清，见 [TDD-餐饮付清后等菜上完再清台](TDD-餐饮付清后等菜上完再清台.md)）。冻结后又受理了新批次的，账单不关，留给下一次结帐。
   - 已取消：结帐单 `CANCELLED`，账单保持 OPEN，可以继续加菜、再结帐。
   - 触发：`DiningPaidEventConsumer` 现在订阅 `STORE_ORDER_PAID` 和 `STORE_ORDER_CANCELLED`（都只认 `caller=FOOD`），按 `fnb_settlement_item.store_order_no`（I11）找结帐单；轮询照旧兜底（`DiningTransactionRecoveryServiceImpl` 对没有批次号的结帐单，`SETTLED` / `CANCELLED` 即收尾）。
 - **结帐中不加菜**：`DiningOrderServiceImpl.staffPlace` 新下单前查 `SettlementMapper.activeCheckoutCount`（这桌有 FROZEN / COLLECTING 的后付结帐单），有就 409。
-- **接口**：`POST /biz/x/food/checks/checkout`（`BizSettlementController`，请求体 `{checkNo}`、头 `Idempotency-Key`，权限 `ORDER_CREATE`），回 `DiningSettlementVO`；`DiningSettlementVO` 加 `storeOrderNo`（旧字段不改名，旧构造保留），后付结帐时 `batchNo` 为空，`orderNo` / `subOrderNo` 同门店订单号。之后按这个门店订单号走 `/biz/store-orders/...` 收款。独立部署：`/internal/food/settlements/staff/checkout`。
+- **接口**：`POST /biz/x/food/checks/checkout`（`BizSettlementController`，请求体 `{checkNo}`、头 `Idempotency-Key`，权限 `ORDER_CREATE`，或 `VERIFY` 加 `PAY_COLLECT`），回 `DiningSettlementVO`；`DiningSettlementVO` 加 `storeOrderNo`（旧字段不改名，旧构造保留），后付结帐时 `batchNo` 为空，`orderNo` / `subOrderNo` 同门店订单号。之后按这个门店订单号走 `/biz/store-orders/...` 收款。独立部署：`/internal/food/settlements/staff/checkout`。
 - **删掉的**：`DiningTenderGateway`、`DiningTenderService.staffCollect`、`CollectTenderReq`、`TenderReceiptVO`、`DiningTenderInternalApi.Collect/COLLECT_PATH`、`POST /biz/x/food/checks/{checkNo}/orders/{orderNo}:collect`（同时从 `known-id-paths.txt` 删掉）。代码里没有 `DiningTenderGateway` 的实现，删前确认过没人用。`GET .../tender`（一桌帐单只读）保留。
 - `BizEndpointPermTest` 把 `BizSettlementController`、`BizTenderController` 纳入扫描，三个端点都有权限决定；网关 `/biz/x/food/.+` 已覆盖新路径，不用加路由。
 
 ## V3 做了什么：餐饮先付入帐
 
-- 先付下单本来就立即建门店订单（`IndustryOrderServiceImpl.placeOriginal`，`fulfillment=STORE_PICKUP`，`order_channel` 按 S1 为 `ONLINE`），付款经 C7 的 `OnlinePaymentService`；付清后 `markPaid` 发 `StoreOrderPaid(caller=FOOD)`，餐饮 `DiningPaidEventConsumer` → `recoverPaid` → `customerFinalize`：批次 `ACCEPTED`、发 `DiningOrderAccepted` 进厨房。这条链在 K5 / C7 已接上，本次没改。
+- 先付下单本来就立即建门店订单（`IndustryOrderServiceImpl.placeOriginal`，`fulfillment=STORE_PICKUP`，`order_channel` 顾客自己下的为 `ONLINE`，店员代下的为 `STORE`），付款经 C7 的 `OnlinePaymentService`；付清后 `markPaid` 发 `StoreOrderPaid(caller=FOOD)`，餐饮 `DiningPaidEventConsumer` → `recoverPaid` → `customerFinalize`：批次 `ACCEPTED`、发 `DiningOrderAccepted` 进厨房。这条链在 K5 / C7 已接上，本次没改。
 - **补的是结果推送**：`OrderPaymentResultServiceImpl` 原来把 `FOOD_CHECK`（开关 `shop.order.online-pay.unified` 关着时餐饮支付单的业务类型）回 400；现在与 `MALL_ORDER` / `PAY_GROUP` 同一条路——按合并支付单号找订单、回查（订单号 + 下单人）、`markPaid`；单已关再到账同样记晚到。
 - **I11** `idx_fsi_store_order (store_order_no)`：已在发布脚本 `44-trade-order-page-indexes.sql` 第 7 步（D4 时放进去的，可重复执行），本次不再写新脚本。
 

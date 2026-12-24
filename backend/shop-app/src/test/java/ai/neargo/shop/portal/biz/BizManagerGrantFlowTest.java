@@ -156,9 +156,8 @@ class BizManagerGrantFlowTest {
     @DisplayName("离线授权补报：按设备授权号防重，重复补报回同一张单；记下店长此刻有没有该权限")
     void offlineReportIsIdempotent() throws Exception {
         Shop s = shop("18700310041", "18700310042", "18700310043");
-        String body = "{\"storeNo\":\"" + s.store() + "\",\"grantLocalId\":\"LG-1\",\"perm\":\"" + BizPerms.PAY_REFUND
-                + "\",\"requesterNo\":\"" + s.clerkNo() + "\",\"approverNo\":\"" + s.managerNo()
-                + "\",\"at\":\"2026-12-13T01:02:03Z\",\"orderNo\":\"OD-OFF-1\"}";
+        setPin(s, s.managerNo());
+        String body = offlineBody(s.store(), "LG-1", s.clerkNo(), s.managerNo());
         JsonNode first = send(s.clerk(), s.store(), "/biz/auth/manager-grants/offline", body);
         assertThat(first.path("code").asInt()).as(first.toString()).isZero();
         assertThat(first.get("data").get("approverHadPerm").asBoolean()).isTrue();
@@ -168,7 +167,47 @@ class BizManagerGrantFlowTest {
         assertReason(() -> grants.consume(s.entity(), s.store(), grantNo, BizPerms.PAY_REFUND, s.clerkNo(), "R"), "MISMATCH");
     }
 
+    @Test
+    @DisplayName("离线授权补报：申请人只能是登录的本人；店长不能是本人；店长在本店没有可离线核验的 PIN 不认")
+    void offlineReportChecksRequesterAndApprover() throws Exception {
+        Shop s = shop("18700310051", "18700310052", "18700310053");
+        setPin(s, s.managerNo());
+        String path = "/biz/auth/manager-grants/offline";
+
+        JsonNode foreign = send(s.clerk(), s.store(), path, offlineBody(s.store(), "LG-F", s.ownerNo(), s.managerNo()));
+        assertThat(foreign.path("code").asInt()).as("替别人补报：%s", foreign).isEqualTo(70006);
+        assertThat(foreign.path("data").path("reason").asString()).isEqualTo("REQUESTER_MISMATCH");
+
+        JsonNode same = send(s.clerk(), s.store(), path, offlineBody(s.store(), "LG-S", s.clerkNo(), s.clerkNo()));
+        assertThat(same.path("code").asInt()).as("自己批自己：%s", same).isEqualTo(70088);
+        assertThat(same.path("data").path("reason").asString()).isEqualTo("SAME_PERSON");
+
+        JsonNode noPin = send(s.clerk(), s.store(), path, offlineBody(s.store(), "LG-N", s.clerkNo(), s.ownerNo()));
+        assertThat(noPin.path("code").asInt()).as("老板有权限但没设 PIN，离线批不了：%s", noPin).isEqualTo(70006);
+        assertThat(noPin.path("data").path("reason").asString()).isEqualTo("APPROVER_NO_OFFLINE_PIN");
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_manager_grant WHERE entity_no=?", Integer.class, s.entity()))
+                .as("被拒的三下什么都没落").isZero();
+
+        JsonNode ok = send(s.clerk(), s.store(), path, offlineBody(s.store(), "LG-OK", s.clerkNo(), s.managerNo()));
+        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
+        assertThat(jdbc.queryForObject("SELECT requester_no FROM mch_manager_grant WHERE grant_no=?", String.class,
+                ok.get("data").get("grantNo").asString())).isEqualTo(s.clerkNo());
+    }
+
     // ---------------------------------------------------------------- 装配
+
+    /** 给这个帐号在本店设 PIN（同时写下名册下发的离线核验资料）；主体的 PIN 开关不用开，设定照常保存 */
+    private void setPin(Shop s, String accountNo) {
+        assertThat(pins.save(new PosStaffPinService.Scope("MAIN", s.entity(), s.store(), "MCH", accountNo), "2580", null)
+                .outcome()).isEqualTo(PosStaffPinService.Outcome.SAVED);
+    }
+
+    private static String offlineBody(String store, String localId, String requester, String approver) {
+        return "{\"storeNo\":\"" + store + "\",\"grantLocalId\":\"" + localId + "\",\"perm\":\"" + BizPerms.PAY_REFUND
+                + "\",\"requesterNo\":\"" + requester + "\",\"approverNo\":\"" + approver
+                + "\",\"at\":\"2026-12-13T01:02:03Z\",\"orderNo\":\"OD-OFF-1\"}";
+    }
 
     private static void assertReason(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String reason) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizDetailedException.class, e -> {

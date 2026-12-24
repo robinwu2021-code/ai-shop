@@ -17,6 +17,9 @@ pay:collection-policy:view
 pay:data-scope:approve
 pay:data-scope:manage
 pay:data-scope:view
+pay:dispute:manage
+pay:dispute:view
+pay:funds:view
 pay:member:manage
 pay:member:view
 pay:merchant:approve
@@ -43,6 +46,11 @@ pay:refund-review:approve
 pay:refund-review:view
 pay:refund-rule:manage
 pay:refund-rule:view
+pay:restriction:manage
+pay:restriction:view
+pay:settle-rule:view
+pay:settlement:manage
+pay:settlement:view
 pay:store-binding:approve
 pay:store-binding:manage
 pay:store-binding:view

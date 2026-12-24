@@ -48,7 +48,7 @@ public class OrderStockAllocator {
     }
 
     private void lock(String no, List<StockPort.SkuQty> needs) {
-        List<String> failed = stock.lock(no, needs);
+        List<String> failed = stock.lockOnline(no, needs);
         if (failed == null) {
             throw new IllegalStateException("stock reservation result unknown");
         }

@@ -450,7 +450,7 @@ CREATE TABLE `prn_request` (
   `expected_results` json NULL COMMENT '模拟的预期结果（应打到哪几台、几份）',
   `actual_results` json NULL COMMENT '模拟的实际结果',
   `status` varchar(10) DEFAULT NULL COMMENT '状态：PENDING 待处理 / BLOCKED 受阻（如没配打印机）/ GENERATED 已生成批次 / CANCELLED 已取消 / SKIPPED 按策略跳过；模拟另有 RUNNING 执行中 / PASSED 通过 / FAILED 不通过',
-  `block_code` varchar(32) DEFAULT NULL COMMENT '受阻原因码，如 NO_PRINTER 未配置打印机',
+  `block_code` varchar(64) DEFAULT NULL COMMENT '受阻原因码，如 NO_PRINTER 未配置打印机',
   `last_error_code` varchar(32) DEFAULT NULL COMMENT '模拟执行最近一次错误码',
   `next_check_at` datetime(3) DEFAULT NULL COMMENT '受阻时下次检查时刻',
   `deadline_at` datetime(3) DEFAULT NULL COMMENT '过此时刻仍未打成则不再自动打',

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.pricing.PriceTaxMode;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingConfigCompiler;
 import ai.neargo.shop.common.pricing.SystemConstraints;
@@ -16,29 +15,22 @@ import ai.neargo.shop.event.outbox.RetryPolicy;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.KitchenTaskService;
-import ai.neargo.shop.inventory.port.InventoryProductionPortImpl;
-import ai.neargo.inventory.domain.service.InventoryAclService;
-import ai.neargo.inventory.domain.service.StockPostingService;
 import ai.neargo.shop.product.dto.GoodsPricingPolicyCommands;
 import ai.neargo.shop.product.service.GoodsPricingPolicyService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
+import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.trade.dto.PricingConfigCommands;
-import ai.neargo.shop.trade.dto.PricingTaxSettingCommands;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
-import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
-import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
-import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.policy.DefaultPricingConfig;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PricingRuntimeConfigService;
-import ai.neargo.shop.trade.service.PricingTaxSettingService;
 import ai.neargo.shop.trade.service.PricingTemplateService;
 import ai.neargo.shop.trade.service.StorePricingConfigService;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.assertj.core.api.Assertions;
@@ -50,6 +42,9 @@ import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
@@ -64,7 +59,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -83,26 +77,29 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
-import javax.sql.DataSource;
-
 /**
  * Real loopback HTTP, original security/context, Service, MyBatis and disposable native databases.
  * Tokens are issued by the original store to seeded fixture members; no business owner is mocked.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true",
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW", "shop.food.business-close.enabled=true",
             "shop.food.menu-publication-enabled=true",
             "shop.food.bundle-publication-enabled=true",
             "shop.food.recipe-publication-enabled=true",
             "shop.food.station-publication-enabled=true",
             "shop.inventory.stock-authority=INVENTORY",
             "shop.services.internal-token=food-native-only",
-            "shop.outbox.sources.platform.mode=UNIFIED",
-            "shop.outbox.sources.inventory.mode=UNIFIED"
+            "shop.outbox.sources.platform.mode=UNIFIED"
         })
 class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
+    @DynamicPropertySource
+    static void inventoryService(DynamicPropertyRegistry registry) {
+        FoodInventoryService.bind(registry);
+    }
+
     @LocalServerPort int port;
     @Autowired TokenStore tokens;
     @Autowired ObjectMapper json;
@@ -147,13 +144,10 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     }
 
     void policy(String token) throws Exception {
-        if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM " + ind("ind_store_policy") + " WHERE industry_code='FOOD' AND store_no=?",
-                        Integer.class,
-                        STORE)
-                == 0)
+        // 没有生效方案时读取返回业务码（不是 0），才建
+        if (request("POST", "/biz/x/food/store-policy/get", Map.of(), token, null).path("code").asInt() != 0)
             post(
-                    "/biz/x/food/stores/" + STORE + "/policies",
+                    "/biz/x/food/store-policy/create",
                     Map.of(
                             "timezone",
                             "UTC",
@@ -179,7 +173,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String tag = key().substring(0, 8);
         String area =
                 post(
-                                "/biz/x/food/stores/" + STORE + "/table-areas",
+                                "/biz/x/food/table-area/create",
                                 Map.of("code", tag, "name", "native area", "sortNo", 0),
                                 token,
                                 key())
@@ -243,7 +237,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo("POSTPAY");
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_check WHERE check_no=?",
+                                "SELECT COUNT(*) FROM " + ind("fnb_check") + " WHERE check_no=?",
                                 Integer.class,
                                 check))
                 .isEqualTo(1);
@@ -282,7 +276,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isZero();
         assertThat(
                         sql.queryForObject(
-                                "SELECT status FROM fnb_check WHERE check_no=?",
+                                "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?",
                                 String.class,
                                 check))
                 .isEqualTo("VOIDED");
@@ -335,16 +329,16 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     @Test
     void crossMerchantRouteRejectsBeforeNativeDatabaseWrite() throws Exception {
         String token = token();
-        int before = sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area") + "", Integer.class);
+        int before = sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area"), Integer.class);
         var response =
                 request(
                         "POST",
-                        "/biz/x/food/stores/ST-M0002/table-areas",
-                        Map.of("code", key().substring(0, 8), "name", "forged", "sortNo", 0),
+                        "/biz/x/food/table-area/create",
+                        Map.of("storeNo", "ST-M0002", "code", key().substring(0, 8), "name", "forged", "sortNo", 0),
                         token,
                         key());
         assertThat(response.path("code").asInt()).isEqualTo(10403);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area") + "", Integer.class))
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_area"), Integer.class))
                 .isEqualTo(before);
     }
 
@@ -409,12 +403,14 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                         "allowedDeviation",
                                         0)));
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM fnb_dish WHERE goods_no=?", Integer.class, goods)
+                        "SELECT COUNT(*) FROM prd_goods WHERE goods_no=? AND industry_code='FNB'",
+                        Integer.class, goods)
                 > 0)
             dishBody.put(
                     "version",
                     sql.queryForObject(
-                            "SELECT version FROM fnb_dish WHERE goods_no=?", Long.class, goods));
+                            "SELECT CAST(JSON_EXTRACT(industry_ext,'$.profileVersion') AS SIGNED)"
+                                    + " FROM prd_goods WHERE goods_no=?", Long.class, goods));
         ok("PUT", "/biz/x/food/stores/" + STORE + "/dishes/" + goods, dishBody, token);
         String recipe = recipe(token, sku);
         String menu =
@@ -533,8 +529,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String revision = published.path("publication").path("revisionNo").asString();
         String item =
                 sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=? LIMIT 1",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=? LIMIT 1",
                         String.class,
                         menu);
         var draft = cart(token, check);
@@ -642,41 +638,59 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     context.getBean(DiningPricingFactsService.class)
                             .staff("M0001", STORE, cart, updated.path("version").asLong());
             assertThat(sourceFacts).isNotNull();
-            var configHead =
-                    context.getBean(TradeMappers.StorePricingConfigMapper.class)
-                            .selectOne(
-                                    new QueryWrapper<OrdStorePricingConfig>()
-                                            .eq("entity_no", "M0001")
-                                            .eq("store_no", STORE));
+            // 新店：税和计价配置一行都没写过，平台默认税也没设过，第一次报价就要能报（零售 X22）
+            sql.update(
+                    "DELETE FROM ord_pricing_definition WHERE definition_kind='STORE_CONFIG'"
+                            + " AND entity_no='M0001' AND store_no=?",
+                    STORE);
+            assertThat(
+                            sql.queryForObject(
+                                    "SELECT COUNT(*) FROM sys_setting WHERE setting_key LIKE"
+                                            + " 'pricing.tax.%'",
+                                    Integer.class))
+                    .isZero();
+            String quoteKey = key();
+            var quoteBody = Map.of("cartNo", cart, "version", updated.path("version").asLong());
+            var quoteResult =
+                    request(
+                            "POST",
+                            "/biz/x/food/stores/" + STORE + "/quotes",
+                            quoteBody,
+                            token,
+                            quoteKey);
+            assertThat(quoteResult.path("code").asInt()).as(quoteResult.toString()).isZero();
+            var quote = quoteResult.path("data");
+            assertThat(quote.path("status").asString()).isEqualTo("READY");
+            assertThat(quote.path("quoteNo").asString()).isNotBlank();
+            assertThat(
+                            sql.queryForList(
+                                    "SELECT CONCAT(published_by,'|',version_no,'|',status) FROM"
+                                            + " ord_pricing_definition WHERE entity_no='M0001' AND"
+                                            + " store_no=?",
+                                    String.class,
+                                    STORE))
+                    .containsExactly("SYSTEM|1|ACTIVE");
             var storedRevision =
-                    context.getBean(TradeMappers.StorePricingRevisionMapper.class)
-                            .selectOne(
-                                    new QueryWrapper<OrdStorePricingRevision>()
-                                            .eq("revision_no", configHead.getActiveRevisionNo()));
-            var templateRevision =
-                    context.getBean(TradeMappers.PricingTemplateRevisionMapper.class)
-                            .selectOne(
-                                    new QueryWrapper<OrdPricingTemplateRevision>()
-                                            .eq(
-                                                    "revision_no",
-                                                    storedRevision.getTemplateRevisionNo()));
+                    context.getBean(PricingDefinitions.class)
+                            .activeStore(
+                                    PricingDefinitions.Owner.store("MAIN", "M0001", STORE), "FOOD");
+            var templateRevision = storedRevision.template();
             var compiledDefinition =
                     new PricingConfigCompiler()
                             .compileDefinition(
-                                    templateRevision.getDefinitionSnapshot(),
+                                    templateRevision.definition(),
                                     SystemConstraints.standard());
             assertThat(compiledDefinition.valid())
                     .as(compiledDefinition.issues().toString())
                     .isTrue();
             assertThat(json.readTree(compiledDefinition.config().canonicalJson()))
-                    .isEqualTo(json.readTree(templateRevision.getDefinitionSnapshot()));
+                    .isEqualTo(json.readTree(templateRevision.definition()));
             assertThat(PricingRuntimeConfigPolicy.catalogHash(compiledDefinition.config()))
                     .as("Published rule catalog hash must survive a process restart")
-                    .isEqualTo(templateRevision.getRuleCatalogVersion());
+                    .isEqualTo(templateRevision.ruleCatalogVersion());
             assertThat(
                             PricingRuntimeConfigPolicy.verify(
                                     storedRevision,
-                                    templateRevision,
                                     new PricingCapabilities(0, 0, false, false, false)))
                     .isNotNull();
             var runtime =
@@ -697,19 +711,6 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                             null,
                                             null));
             assertThat(prepared).isNotNull();
-            String quoteKey = key();
-            var quoteBody = Map.of("cartNo", cart, "version", updated.path("version").asLong());
-            var quoteResult =
-                    request(
-                            "POST",
-                            "/biz/x/food/stores/" + STORE + "/quotes",
-                            quoteBody,
-                            token,
-                            quoteKey);
-            assertThat(quoteResult.path("code").asInt()).as(quoteResult.toString()).isZero();
-            var quote = quoteResult.path("data");
-            assertThat(quote.path("status").asString()).isEqualTo("READY");
-            assertThat(quote.path("quoteNo").asString()).isNotBlank();
             var loggedIn =
                     post(
                             "/mp/user/login",
@@ -757,7 +758,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             String batchNo = batch.path("batchNo").asString();
             assertThat(
                             sql.queryForObject(
-                                    "SELECT COUNT(*) FROM fnb_core_order_binding WHERE batch_no=?"
+                                    "SELECT COUNT(*) FROM " + ind("fnb_core_order_binding") + " WHERE batch_no=?"
                                             + " AND status='BOUND'",
                                     Integer.class,
                                     batchNo))
@@ -774,82 +775,34 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         }
     }
 
+    /** 只做平台那一步：发布一份餐饮模板。门店的税与计价配置不写，第一次报价时自己有（零售 X22） */
+    /** 照《零售-餐饮默认定价发布步骤》走运营端接口：导入三份行业草稿，只发布餐饮那一份 */
     void pricingConfiguration() throws Exception {
-        sql.update(
-                "INSERT IGNORE INTO"
-                    + " sys_market(market,name,currency,currency_scale,time_zone,display_rate,enabled,sort_no)"
-                    + " VALUES ('CN','Native China','CNY',2,'Asia/Shanghai',1,1,0)");
-        var capabilities = new PricingCapabilities(0, 0, false, false, false);
-        var platform =
-                new PricingConfigCommands.Context(
-                        "MAIN",
-                        "NATIVE-OPS",
-                        true,
-                        null,
-                        null,
-                        capabilities,
-                        "NATIVE-NO-ASSETS",
-                        Instant.now().plusSeconds(600),
-                        Set.of());
-        var store =
-                new PricingConfigCommands.Context(
-                        "MAIN",
-                        "SF-M0001",
-                        false,
-                        "M0001",
-                        STORE,
-                        capabilities,
-                        "NATIVE-NO-ASSETS",
-                        Instant.now().plusSeconds(600),
-                        Set.of());
-        var taxes = context.getBean(PricingTaxSettingService.class);
-        if (taxes.getMerchant(store).effective() == null)
-            taxes.saveMerchant(
-                    store,
-                    new PricingTaxSettingCommands.SaveReq(0, 0, PriceTaxMode.EXCLUSIVE),
-                    key());
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM ord_store_pricing_config WHERE entity_no='M0001' AND"
-                                + " store_no=?",
-                        Integer.class,
-                        STORE)
+                        "SELECT COUNT(*) FROM ord_pricing_definition WHERE definition_kind='TEMPLATE'"
+                                + " AND industry_code='FOOD' AND status='ACTIVE'",
+                        Integer.class)
                 > 0) return;
-        var templates = context.getBean(PricingTemplateService.class);
-        var stores = context.getBean(StorePricingConfigService.class);
-        var seed =
-                json.readTree(
-                        Files.readString(
-                                Path.of(
-                                        "../../docs/technical/design/schema/pricing-merchant-tax-initial-data.example.json")));
-        String definition = seed.path("industryTemplates").get(0).path("definition").toString();
-        var draft =
-                templates.create(
-                        platform,
-                        new PricingConfigCommands.CreateTemplateReq(
-                                "FOOD",
-                                "NATIVE-" + key().substring(0, 8),
-                                "native food",
-                                definition),
-                        key());
-        var preview = templates.preview(platform, draft.no(), draft.draftVersion(), null);
-        var revision =
-                templates.publish(
-                        platform,
-                        draft.no(),
-                        new PricingConfigCommands.PublishReq(
-                                draft.draftVersion(),
-                                draft.activeRevisionNo(),
-                                preview.previewHash(),
-                                "native fixture",
-                                null),
-                        key());
-        stores.initialize(
-                store,
-                new PricingConfigCommands.InitializeReq(
-                        revision.revisionNo(),
-                        "native fixture",
-                        "{\"couponLimits\":{\"total\":0,\"percent\":0,\"amountTotal\":0,\"cash\":0,\"deduction\":0},\"discountCouponPolicy\":{\"maxUsedPerOrder\":0},\"allowedCouponCombinations\":[],\"storedValueEnabled\":false,\"pointsEnabled\":false,\"manualOperations\":{\"enabled\":false}}"),
-                key());
+        String ops = tokens.issue(TokenStore.SessionData.of(
+                LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
+        String seed = Files.readString(Path.of(
+                "../../docs/technical/design/schema/pricing-merchant-tax-initial-data.example.json"));
+        String base = "/ops/pricing-templates";
+        var trial = post(base + "/seed-import", Map.of("seed", seed, "mode", "DRY_RUN"), ops, null);
+        assertThat(trial.path("templateCount").asInt()).isEqualTo(3);
+        assertThat(trial.path("templates").isEmpty()).isTrue();
+        var imported = post(base + "/seed-import", Map.of("seed", seed, "mode", "DRAFT"), ops, null);
+        String food = imported.path("templates").valueStream()
+                .filter(t -> "FOOD".equals(t.path("industryCode").asString()))
+                .findFirst().orElseThrow().path("templateNo").asString();
+        var draft = ok("GET", base + "/" + food + "/draft", null, ops);
+        long version = draft.path("draftVersion").asLong();
+        var preview = post(base + "/" + food + "/preview", Map.of("expectedDraftVersion", version), ops, null);
+        var published = post(base + "/" + food + "/publish", Map.of("expectedDraftVersion", version,
+                "previewHash", preview.path("previewHash").asString(), "reason", "餐饮默认计价模板首次发布"), ops, key());
+        assertThat(published.path("revision").asInt()).isEqualTo(1);
+        assertThat(sql.queryForList("SELECT industry_code FROM ord_pricing_definition"
+                + " WHERE definition_kind='TEMPLATE' AND status='ACTIVE'", String.class)).containsExactly("FOOD");
     }
 
     void deliverCheckEventTwice(String check) throws Exception {
@@ -991,44 +944,33 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             "NATIVE-NO-ASSETS",
                             Instant.now().plusSeconds(600),
                             Set.of());
-            var head =
-                    sql.queryForMap(
-                            "SELECT config_no,template_no,active_revision_no FROM"
-                                    + " ord_store_pricing_config WHERE entity_no='M0001' AND"
-                                    + " store_no=?",
-                            STORE);
-            String config = head.get("config_no").toString(),
-                    template = head.get("template_no").toString(),
-                    oldStore = head.get("active_revision_no").toString();
-            String oldTemplate =
-                    sql.queryForObject(
-                            "SELECT template_revision_no FROM ord_store_pricing_revision WHERE"
-                                    + " revision_no=?",
-                            String.class,
-                            oldStore);
+            var scope = new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE);
+            context.getBean(DefaultPricingConfig.class).ensure(scope, "FOOD");
+            var active =
+                    context.getBean(PricingDefinitions.class)
+                            .activeStore(
+                                    PricingDefinitions.Owner.store("MAIN", "M0001", STORE), "FOOD");
+            String config = active.configNo(),
+                    template = active.template().templateNo(),
+                    oldStore = active.revisionNo(),
+                    oldTemplate = active.template().revisionNo();
             // Fixture reproduces the digest observed before the EnumSet fix; no rule content or
             // authority changes.
             String legacy = "1f074b3c2ca948b3cd61989e3f00f66d3cb5e5ce1f6b725599c4701057b13999";
             sql.update(
-                    "UPDATE ord_pricing_template_revision SET rule_catalog_version=? WHERE"
-                            + " revision_no=?",
+                    "UPDATE ord_pricing_definition SET rule_catalog_version=? WHERE"
+                            + " revision_no IN (?,?)",
                     legacy,
-                    oldTemplate);
-            sql.update(
-                    "UPDATE ord_store_pricing_revision SET rule_catalog_version=? WHERE"
-                            + " revision_no=?",
-                    legacy,
+                    oldTemplate,
                     oldStore);
-            var oldTemplateRow =
-                    sql.queryForMap(
-                            "SELECT * FROM ord_pricing_template_revision WHERE revision_no=?",
-                            oldTemplate);
-            var oldStoreRow =
-                    sql.queryForMap(
-                            "SELECT * FROM ord_store_pricing_revision WHERE revision_no=?",
-                            oldStore);
+            // 发布新版只会让旧版停用，内容与发布信息一个字都不改
+            String publishedRow =
+                    "SELECT content,schema_version,engine_spec_version,rule_catalog_version,"
+                            + "version_no,published_at,published_by,publish_reason FROM"
+                            + " ord_pricing_definition WHERE revision_no=?";
+            var oldTemplateRow = sql.queryForMap(publishedRow, oldTemplate);
+            var oldStoreRow = sql.queryForMap(publishedRow, oldStore);
             var runtime = context.getBean(PricingRuntimeConfigService.class);
-            var scope = new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE);
             Assertions.assertThatThrownBy(() -> runtime.resolve(scope, "FOOD"))
                     .isInstanceOf(BizException.class);
             var templates = context.getBean(PricingTemplateService.class);
@@ -1069,17 +1011,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(published.revisionNo()).isNotEqualTo(oldStore);
             assertThat(runtime.resolve(scope, "FOOD").revisionNo())
                     .isEqualTo(published.revisionNo());
-            assertThat(
-                            sql.queryForMap(
-                                    "SELECT * FROM ord_pricing_template_revision WHERE"
-                                            + " revision_no=?",
-                                    oldTemplate))
-                    .isEqualTo(oldTemplateRow);
-            assertThat(
-                            sql.queryForMap(
-                                    "SELECT * FROM ord_store_pricing_revision WHERE revision_no=?",
-                                    oldStore))
-                    .isEqualTo(oldStoreRow);
+            assertThat(sql.queryForMap(publishedRow, oldTemplate)).isEqualTo(oldTemplateRow);
+            assertThat(sql.queryForMap(publishedRow, oldStore)).isEqualTo(oldStoreRow);
         }
     }
 
@@ -1088,33 +1021,15 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     }
 
     String prepareStock(String sku, String unit) {
-        var acl = context.getBean(InventoryAclService.class);
-        String owner = acl.ownerIdOf("M0001");
-        String item = acl.upsertItem("M0001", sku, "native food", "fixture", null, null, unit);
-        acl.locationIdOf("M0001", STORE);
-        String location = acl.stockLocationOfExistingStore("M0001", STORE);
-        assertThat(location).isNotBlank();
-        var posted =
-                context.getBean(StockPostingService.class)
-                        .post(
-                                new StockPostingService.PostingDoc(
-                                        owner,
-                                        "IN",
-                                        "NATIVE-" + key().substring(0, 20),
-                                        "PURCHASE",
-                                        LocalDateTime.now(ZoneOffset.UTC),
-                                        "NATIVE",
-                                        List.of(
-                                                new StockPostingService.Line(
-                                                        1, item, location, 10, 100L, null, null,
-                                                        "CNY", null))));
-        assertThat(posted).hasSize(1);
+        var inventory = FoodInventoryService.get();
+        String item = inventory.upsertItem("M0001", sku, "native food", unit);
+        inventory.receive("M0001", STORE, item, 30);
         return item;
     }
 
     long checkVersion(String check) {
         return sql.queryForObject(
-                "SELECT version FROM fnb_check WHERE check_no=?", Long.class, check);
+                "SELECT version FROM " + ind("fnb_check") + " WHERE check_no=?", Long.class, check);
     }
 
     List<JsonNode> race(Callable<JsonNode> first, Callable<JsonNode> second) throws Exception {
@@ -1205,27 +1120,27 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 () -> request("POST", move, body.apply(b, bv), token, key()));
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_check_batch_membership WHERE batch_no=?"
+                                "SELECT COUNT(*) FROM " + ind("fnb_check_batch_membership") + " WHERE batch_no=?"
                                         + " AND detached_at IS NULL",
                                 Integer.class,
                                 batch))
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 batch))
                 .isEqualTo(check);
         String current =
                 sql.queryForObject(
-                        "SELECT check_no FROM fnb_check_batch_membership WHERE batch_no=? AND"
+                        "SELECT check_no FROM " + ind("fnb_check_batch_membership") + " WHERE batch_no=? AND"
                                 + " detached_at IS NULL",
                         String.class,
                         batch);
         assertThat(current).isIn(a, b);
         String line =
                 sql.queryForObject(
-                        "SELECT food_line_no FROM fnb_order_line WHERE batch_no=? LIMIT 1",
+                        "SELECT food_line_no FROM " + ind("fnb_order_line") + " WHERE batch_no=? LIMIT 1",
                         String.class,
                         batch);
         String target = current.equals(a) ? b : a;
@@ -1247,22 +1162,23 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(post(linePath, lineBody, token, lineKey)).isEqualTo(moved);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_check_line_membership WHERE"
+                                "SELECT COUNT(*) FROM " + ind("fnb_check_line_membership") + " WHERE"
                                         + " food_line_no=? AND detached_at IS NULL",
                                 Integer.class,
                                 line))
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_check_line_membership WHERE"
+                                "SELECT check_no FROM " + ind("fnb_check_line_membership") + " WHERE"
                                         + " food_line_no=? AND detached_at IS NULL",
                                 String.class,
                                 line))
                 .isEqualTo(target);
     }
 
+    /** 空购物车不挡取消开台（TDD-餐饮关台放台作废与改人数 AC2）；车里有菜仍然挡，见 CheckClosingTest */
     @Test
-    void anOpenCartStillBlocksEmptyPostpayClearAndKeepsItsOccupancy() throws Exception {
+    void anEmptyCartDoesNotBlockClearingATableWithoutOrders() throws Exception {
         String token = token();
         var table = table(token);
         var opened =
@@ -1284,19 +1200,19 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 "version",
                                 checkVersion(check),
                                 "reason",
-                                "must not clear open draft",
+                                "guest left before ordering",
                                 "occupancyNos",
                                 List.of(occupancy)),
                         token,
                         key());
-        assertThat(r.path("code").asInt()).isEqualTo(10409);
+        assertThat(r.path("code").asInt()).as(r.toString()).isZero();
         assertThat(
                         sql.queryForObject(
                                 "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy") + " WHERE occupancy_no=? AND"
                                         + " ended_at IS NULL",
                                 Integer.class,
                                 occupancy))
-                .isEqualTo(1);
+                .isZero();
     }
 
     String recipe(String token, String sku) throws Exception {
@@ -1397,7 +1313,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 key());
         String line =
                 sql.queryForObject(
-                        "SELECT food_line_no FROM fnb_order_line WHERE batch_no=? LIMIT 1",
+                        "SELECT food_line_no FROM " + ind("fnb_order_line") + " WHERE batch_no=? LIMIT 1",
                         String.class,
                         batch);
         String handoverPath = "/biz/x/food/batches/" + batch + ":handover", handoverKey = key();
@@ -1420,7 +1336,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         Map.of(
                                 "batchVersion",
                                 sql.queryForObject(
-                                        "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                        "SELECT version FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                         Long.class,
                                         batch),
                                 "lines",
@@ -1432,15 +1348,17 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(returned.path("refundRequested").asBoolean()).isFalse();
         assertThat(returned.path("originalPayableChanged").asBoolean()).isFalse();
         String number = returned.path("returnNo").asString();
-        String approvalPath = "/biz/x/food/business-returns/" + number + ":approve";
+        String approvalPath = "/biz/x/food/return/approve";
         String originalCheck =
                 sql.queryForObject(
-                        "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                        "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                         String.class,
                         batch);
         var replacementCart = cart(token, originalCheck);
         var approvalBody =
                 Map.of(
+                        "returnNo",
+                        number,
                         "version",
                         returned.path("version").asLong(),
                         "reason",
@@ -1476,7 +1394,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         () -> request("POST", approvalPath, approvalBody, token, approvalKey));
         assertThat(results.stream().map(r -> r.path("code").asInt()).toList())
                 .contains(0)
-                .containsOnly(0, 10409);
+                .isSubsetOf(0, 10409);
         for (var r : results)
             if (r.path("code").asInt() == 0) {
                 assertThat(r.path("data").path("pending").asBoolean()).isFalse();
@@ -1496,16 +1414,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM ord_industry_amendment WHERE"
-                                        + " source_return_no=? AND status='CONFIRMED'",
-                                Long.class,
-                                number))
-                .isEqualTo(1);
-        assertThat(
-                        sql.queryForObject(
-                                "SELECT COUNT(*) FROM ord_industry_receivable_adjustment a JOIN"
-                                    + " ord_industry_amendment m ON a.amendment_no=m.amendment_no"
-                                    + " WHERE m.source_return_no=?",
+                                "SELECT COUNT(*) FROM ord_after_sale WHERE type='RETURN_DISH'"
+                                        + " AND review_no=? AND status='CLOSED'",
                                 Long.class,
                                 number))
                 .isEqualTo(1);
@@ -1534,7 +1444,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 Duration.ofMinutes(2))
                         .orElseThrow();
         var result = facade.handler("PLATFORM", handler).handle(claim.event());
-        assertThat(result.kind()).isEqualTo(DeliveryResult.Kind.SENT);
+        assertThat(result.kind()).as(result.toString()).isEqualTo(DeliveryResult.Kind.SENT);
         assertThat(store.complete(claim, result, Instant.now(), RetryPolicy.defaults())).isTrue();
     }
 
@@ -1565,7 +1475,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     void productionLostResponse(String token, String task) throws Exception {
         // A transport failure is injected AFTER the real inventory owner commits, never instead of
         // it.
-        var owner = (Advised) context.getBean(InventoryProductionPortImpl.class);
+        var owner = (Advised) context.getBean(InventoryProductionPort.class);
         var armed = new AtomicReference<String>("consume");
         MethodInterceptor drop =
                 invocation -> {
@@ -1576,7 +1486,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     return receipt;
                 };
         owner.addAdvice(0, drop);
-        var inv = new JdbcTemplate(context.getBean("invDataSource", DataSource.class));
+        var inv = FoodInventoryService.get().sql();
         long ledgerBefore = inv.queryForObject("SELECT COUNT(*) FROM inv_ledger", Long.class);
         try {
             String path = "/biz/x/food/production-tasks/" + task + ":adjust", key = key();
@@ -1596,15 +1506,17 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(ledgerBefore + 1);
             String originalEvent =
                     sql.queryForObject(
-                            "SELECT c.source_event_no FROM fnb_production_consumption c JOIN"
-                                    + " " + ind("fnb_kitchen_event") + " e ON c.source_event_no=e.event_no WHERE"
+                            "SELECT c.object_no FROM " + ind("fnb_operation_receipt") + " c JOIN"
+                                    + " " + ind("fnb_kitchen_event") + " e ON c.object_type='PRODUCTION'"
+                                    + " AND c.object_no=e.event_no WHERE"
                                     + " e.task_no=? AND e.event_type='MATERIAL_SUPPLEMENT'",
                             String.class,
                             task);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT status FROM fnb_production_consumption WHERE"
-                                            + " source_event_no=?",
+                                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(result_json,'$.status')) FROM "
+                                            + ind("fnb_operation_receipt")
+                                            + " WHERE object_type='PRODUCTION' AND object_no=?",
                                     String.class,
                                     originalEvent))
                     .isEqualTo("UNKNOWN");
@@ -1641,8 +1553,9 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(ledgerBefore + 2);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT status FROM fnb_production_consumption WHERE"
-                                            + " source_event_no=?",
+                                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(result_json,'$.status')) FROM "
+                                            + ind("fnb_operation_receipt")
+                                            + " WHERE object_type='PRODUCTION' AND object_no=?",
                                     String.class,
                                     event))
                     .isEqualTo("UNKNOWN");
@@ -1670,18 +1583,19 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String token = token();
         policy(token);
         String date = LocalDate.now(ZoneOffset.UTC).plusDays(1).toString();
-        String openKey = key(), path = "/biz/x/food/business-days/" + date + ":open";
-        var day = post(path, Map.of(), token, openKey);
-        assertThat(post(path, Map.of(), token, openKey)).isEqualTo(day);
+        String openKey = key(), path = "/biz/x/food/business-day/open";
+        var openBody = Map.of("businessDate", date);
+        var day = post(path, openBody, token, openKey);
+        assertThat(post(path, openBody, token, openKey)).isEqualTo(day);
         String previewKey = key();
-        var previewBody = Map.of("businessDate", date, "currency", "CNY");
-        var preview = post("/biz/x/food/closes:preview", previewBody, token, previewKey);
-        assertThat(post("/biz/x/food/closes:preview", previewBody, token, previewKey))
+        var previewBody = Map.of("businessDate", date, "currency", "TWD");
+        var preview = post("/biz/x/food/business-day/close/preview", previewBody, token, previewKey);
+        assertThat(post("/biz/x/food/business-day/close/preview", previewBody, token, previewKey))
                 .isEqualTo(preview);
         var denied =
                 request(
                         "POST",
-                        "/biz/x/food/closes:sign",
+                        "/biz/x/food/business-day/close/confirm",
                         Map.of(
                                 "closeNo",
                                 preview.path("closeNo").asString(),
@@ -1689,10 +1603,10 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 preview.path("snapshotHash").asString()),
                         token,
                         key());
-        assertThat(denied.path("code").asInt()).isEqualTo(10409);
+        assertThat(denied.path("code").asInt()).isEqualTo(80120);
         assertThat(
                         sql.queryForObject(
-                                "SELECT signed_at FROM fnb_close_run WHERE close_no=?",
+                                "SELECT signed_at FROM " + ind("fnb_close_run") + " WHERE close_no=?",
                                 Object.class,
                                 preview.path("closeNo").asString()))
                 .isNull();
@@ -1761,12 +1675,12 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(placed.path("status").asString()).isEqualTo("ACCEPTED");
         assertThat(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 placed.path("batchNo").asString()))
                 .isEqualTo(
                         sql.queryForObject(
-                                "SELECT check_no FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 original.path("batchNo").asString()));
         assertThat(placed.path("orderNo").asString()).isNotEqualTo(originalOrder);
@@ -1867,7 +1781,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                         "allowedDeviation",
                                         0)));
         var versions =
-                sql.queryForList("SELECT version FROM fnb_dish WHERE goods_no='G0001'", Long.class);
+                sql.queryForList("SELECT CAST(JSON_EXTRACT(industry_ext,'$.profileVersion') AS SIGNED)"
+                        + " FROM prd_goods WHERE goods_no='G0001' AND industry_code='FNB'", Long.class);
         if (!versions.isEmpty()) dish.put("version", versions.getFirst());
         ok("PUT", "/biz/x/food/stores/" + STORE + "/dishes/G0001", dish, token);
         var skus = List.of("SK0001", "SK0002");
@@ -2039,8 +1954,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         .asString();
         String menuItem =
                 sql.queryForObject(
-                        "SELECT i.menu_item_no FROM fnb_menu_item i JOIN fnb_menu_category c ON"
-                                + " i.category_no=c.category_no WHERE c.menu_no=?",
+                        "SELECT i.catalog_item_no FROM prd_catalog_item i JOIN prd_store_category c ON"
+                                + " i.category_no=c.category_no WHERE c.catalog_no=?",
                         String.class,
                         menu);
         var cart = cart(token, check);
@@ -2155,17 +2070,17 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     sql.queryForList(
                             "SELECT t.task_no,t.station_no,t.qty,l.sku_no,l.qty AS line_qty FROM"
                                 + " " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON"
-                                + " k.ticket_no=t.ticket_no JOIN fnb_order_line l ON"
+                                + " k.ticket_no=t.ticket_no JOIN " + ind("fnb_order_line") + " l ON"
                                 + " l.food_line_no=t.food_line_no AND l.batch_no=k.batch_no WHERE"
                                 + " k.batch_no=? AND k.kind='MAKE' ORDER BY t.qty",
                             batchNo);
             assertThat(tasks).hasSize(2);
             assertThat(tasks.stream().map(t -> t.get("station_no").toString()).toList())
                     .containsExactlyInAnyOrderElementsOf(stationNos);
-            var inv = new JdbcTemplate(context.getBean("invDataSource", DataSource.class));
-            var acl = context.getBean(InventoryAclService.class);
+            var inv = FoodInventoryService.get().sql();
+            var acl = FoodInventoryService.get();
             String inventoryOwner = acl.ownerIdOf("M0001");
-            String inventoryLocation = acl.stockLocationOfExistingStore("M0001", STORE);
+            String inventoryLocation = acl.stockLocationOf("M0001", STORE);
             String ingredient = acl.itemIdOf("M0001", "SK0003");
             assertThat(ingredient).isNotBlank();
             long ledgerBefore = inv.queryForObject("SELECT COUNT(*) FROM inv_ledger", Long.class);
@@ -2269,7 +2184,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             inventoryLocation);
             var lines =
                     sql.queryForList(
-                            "SELECT food_line_no,qty FROM fnb_order_line WHERE batch_no=? ORDER BY"
+                            "SELECT food_line_no,qty FROM " + ind("fnb_order_line") + " WHERE batch_no=? ORDER BY"
                                     + " sku_no",
                             batchNo);
             var quantities =
@@ -2302,7 +2217,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             Map.of(
                                     "batchVersion",
                                     sql.queryForObject(
-                                            "SELECT version FROM fnb_order_batch WHERE batch_no=?",
+                                            "SELECT version FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                             Long.class,
                                             batchNo),
                                     "lines",
@@ -2314,11 +2229,13 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             String returnNo = returned.path("returnNo").asString();
             var approval =
                     Map.of(
+                            "returnNo",
+                            returnNo,
                             "version",
                             returned.path("version").asLong(),
                             "reason",
                             "multi approval");
-            String approvalPath = "/biz/x/food/business-returns/" + returnNo + ":approve",
+            String approvalPath = "/biz/x/food/return/approve",
                     approvalKey = key();
             assertThat(post(approvalPath, approval, token, approvalKey).path("pending").asBoolean())
                     .isTrue();
@@ -2348,8 +2265,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(post(approvalPath, approval, token, approvalKey)).isEqualTo(approved);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT SUM(amount_minor) FROM"
-                                        + " ord_industry_receivable_adjustment WHERE order_no=?",
+                                    "SELECT SUM(receivable_delta_minor) FROM ord_after_sale"
+                                        + " WHERE status='CLOSED' AND pay_group_no=?",
                                     Long.class,
                                     order))
                     .isEqualTo(-24140L);

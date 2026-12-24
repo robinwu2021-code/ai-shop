@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.command.ShipCommand;
 import ai.neargo.shop.trade.order.service.OrderShippingService;
+import ai.neargo.shop.support.OrderReceiptFixture;
 import ai.neargo.shop.support.ShippingMerchantFixture;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -56,8 +57,8 @@ class OrderShipWiringFlowTest {
     void realShipRouteBindsDuplicateSkuAndGiftRows() throws Exception {
         String sub = seed("PAID", store);
         assertThat(ship(sub, "SF10000001")).isZero();
-        assertThat(count("ord_shipment", sub)).isEqualTo(1);
-        String shipment = jdbc.queryForObject("SELECT shipment_no FROM ord_shipment WHERE sub_order_no=?",
+        assertThat(dispatches(sub)).isEqualTo(1);
+        String shipment = jdbc.queryForObject("SELECT DISTINCT shipment_no FROM ord_item WHERE store_order_no=?",
                 String.class, sub);
         assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE store_order_no=?", String.class, sub))
                 .containsExactly(shipment, shipment, shipment);
@@ -71,7 +72,7 @@ class OrderShipWiringFlowTest {
         String sub = seed("PAID", store);
         assertThat(ship(sub, "SF10000002")).isZero();
         assertThat(ship(sub, "SF10000002")).isZero();
-        assertThat(count("ord_shipment", sub)).isEqualTo(1);
+        assertThat(dispatches(sub)).isEqualTo(1);
         assertThat(count("ord_status_log", sub)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id=? "
                 + "AND event_type='SUB_ORDER_SHIPPED'", Long.class, sub)).isEqualTo(1);
@@ -81,7 +82,7 @@ class OrderShipWiringFlowTest {
     void parentUnpaidCannotShipEvenWithPaidChildSnapshot() throws Exception {
         String sub = seed("WAIT_PAY", store);
         assertThat(ship(sub, "SF10000003")).isNotZero();
-        assertThat(count("ord_shipment", sub)).isZero();
+        assertThat(dispatches(sub)).isZero();
         assertThat(status(sub)).isEqualTo("WAIT_FULFILL");
     }
 
@@ -89,7 +90,7 @@ class OrderShipWiringFlowTest {
     void foreignStoreCannotShip() throws Exception {
         String sub = seed("PAID", "FOREIGN-STORE");
         assertThat(ship(sub, "SF10000004")).isNotZero();
-        assertThat(count("ord_shipment", sub)).isZero();
+        assertThat(dispatches(sub)).isZero();
     }
 
     @Test
@@ -99,7 +100,7 @@ class OrderShipWiringFlowTest {
                         + "reason,status,created_at,updated_at) VALUES (?,?,?,?,?,'REFUND','test','APPLIED',"
                         + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "AS-" + sub, sub, "O-" + sub, "SHIP-BUYER", merchant);
         assertThat(ship(sub, "SF10000005")).isNotZero();
-        assertThat(count("ord_shipment", sub)).isZero();
+        assertThat(dispatches(sub)).isZero();
         assertThat(status(sub)).isEqualTo("WAIT_FULFILL");
     }
 
@@ -107,15 +108,15 @@ class OrderShipWiringFlowTest {
     void replacementVoidsPriorPackageAndMovesAllRows() throws Exception {
         String sub = seed("PAID", store);
         assertThat(ship(sub, "SF10000006")).isZero();
-        assertThat(count("ord_shipment", sub)).isEqualTo(1);
-        String old = jdbc.queryForObject("SELECT shipment_no FROM ord_shipment WHERE sub_order_no=?",
+        assertThat(dispatches(sub)).isEqualTo(1);
+        String old = jdbc.queryForObject("SELECT DISTINCT shipment_no FROM ord_item WHERE store_order_no=?",
                 String.class, sub);
         assertThat(ship(sub, "SF10000007")).isZero();
-        assertThat(count("ord_shipment", sub)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, old))
-                .isEqualTo("VOIDED");
-        String replacement = jdbc.queryForObject("SELECT superseded_by FROM ord_shipment WHERE shipment_no=?",
-                String.class, old);
+        String replacement = OrderReceiptFixture.dispatchNo(jdbc, sub);
+        assertThat(replacement).isNotEqualTo(old);
+        assertThat(jdbc.queryForMap("SELECT event,status,label FROM ord_status_log WHERE aggregate_no=?", old))
+                .containsEntry("EVENT", "CORRECT_WAYBILL").containsEntry("STATUS", "VOIDED")
+                .extractingByKey("LABEL").asString().contains("SF10000006");
         assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE store_order_no=?", String.class, sub))
                 .containsExactly(replacement, replacement, replacement);
         assertThat(count("ord_status_log", sub)).isEqualTo(2);
@@ -128,7 +129,7 @@ class OrderShipWiringFlowTest {
                 + sub + "' OR qty <> 2 OR shipped_qty = 0)");
         try {
             assertThat(ship(sub, "SF10000008")).isNotZero();
-            assertThat(count("ord_shipment", sub)).isZero();
+            assertThat(dispatches(sub)).isZero();
             assertThat(count("ord_status_log", sub)).isZero();
             assertThat(status(sub)).isEqualTo("WAIT_FULFILL");
             assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE store_order_no=?", String.class, sub))
@@ -148,7 +149,7 @@ class OrderShipWiringFlowTest {
                 Long.class, sub)).isEqualTo(3);
         assertThatThrownBy(() -> shipping.ship(sub, new ShipCommand(List.of(ids.getFirst()), "SF", number),
                 new OrderActor(merchant, store))).isInstanceOf(BizException.class);
-        assertThat(count("ord_shipment", sub)).isEqualTo(1);
+        assertThat(dispatches(sub)).isEqualTo(1);
     }
 
     @Test
@@ -157,7 +158,7 @@ class OrderShipWiringFlowTest {
         jdbc.update("UPDATE ord_store_order SET fulfillment='MERCHANT_DELIVERY' WHERE store_order_no=?", sub);
         assertThat(ship(sub, "SF10000010")).isZero();
         assertThat(status(sub)).isEqualTo("FULFILLING");
-        assertThat(count("ord_shipment", sub)).isZero();
+        assertThat(dispatches(sub)).isZero();
         assertThat(jdbc.queryForObject("SELECT from_status FROM ord_status_log WHERE sub_order_no=?",
                 String.class, sub)).isEqualTo("WAIT_FULFILL");
     }
@@ -184,6 +185,12 @@ class OrderShipWiringFlowTest {
                 .content("{\"expressNo\":\"" + number + "\",\"expressCompany\":\"SF\"}"))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("code").asInt();
+    }
+
+    private long dispatches(String sub) {
+        assertThat(count("ord_shipment", sub)).as("发货单表已停用").isZero();
+        return jdbc.queryForObject("SELECT COUNT(DISTINCT shipment_no) FROM ord_item WHERE store_order_no=?",
+                Long.class, sub);
     }
 
     private long count(String table, String sub) {

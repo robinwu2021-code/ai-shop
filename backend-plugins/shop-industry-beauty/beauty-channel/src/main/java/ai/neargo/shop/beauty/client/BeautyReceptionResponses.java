@@ -9,9 +9,7 @@ import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
-import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
-import ai.neargo.shop.beauty.dto.SourceObservationVO;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
@@ -81,7 +79,8 @@ final class BeautyReceptionResponses {
                 same(target, value.appointmentNo());
                 text(value.requestNo());
                 text(value.operationNo());
-                check("PENDING_REVIEW".equals(value.state()) && value.affectedTaskNos() != null);
+                check(Set.of(ReceptionExceptionVO.PENDING_REVIEW, ReceptionExceptionVO.RESOLVED).contains(value.state())
+                        && value.affectedTaskNos() != null);
             }
             case WorkOrderVO value -> {
                 workOrder(value);
@@ -129,13 +128,6 @@ final class BeautyReceptionResponses {
                                     submission(item);
                                 });
             }
-            case RecoveryRequestVO value -> {
-                same(target, value.submissionNo());
-                text(value.recoveryNo());
-                text(value.operationNo());
-                text(value.state());
-                check(value.acceptedRevision() >= 0);
-            }
             case OperationVO value -> {
                 same(target, value.operationNo());
                 text(value.state());
@@ -150,23 +142,8 @@ final class BeautyReceptionResponses {
                                         "CHECK_IN",
                                         "RECEIVE_WALK_IN",
                                         "OPEN_WORK_ORDER",
-                                        "RECEPTION_EXCEPTION",
-                                        "SUBMIT_SOURCE",
-                                        "ADD_SOURCE",
-                                        "START")
+                                        "RECEPTION_EXCEPTION")
                                 .contains(value.action()));
-                if ("START".equals(value.action())) {
-                    var progress = value.taskPreparation();
-                    check(progress != null && !progress.canStart());
-                    same(value.operationNo(), progress.operationNo());
-                    same(value.workOrderNo(), progress.workOrderNo());
-                    same(value.state(), progress.preparationState());
-                    text(progress.taskNo());
-                    text(progress.executionNo());
-                } else check(value.taskPreparation() == null);
-                if (Set.of("SUBMIT_SOURCE", "ADD_SOURCE").contains(value.action())) {
-                    text(value.workOrderNo());
-                }
             }
             default -> throw invalid();
         }
@@ -230,21 +207,13 @@ final class BeautyReceptionResponses {
     private static void submission(ServiceSubmissionVO value) {
         text(value.submissionNo());
         text(value.workOrderNo());
-        check(Set.of("SUBMIT_SOURCE", "ADD_SOURCE").contains(value.action()));
+        check(Set.of(ServiceSubmissionVO.STORE_SALE, ServiceSubmissionVO.APPOINTMENT_PREPAY).contains(value.action()));
         check(
                 value.revision() >= 0
-                        && value.originalScopeRevision() > 0
-                        && value.targetScopeRevision() > 0);
+                        && value.originalScopeRevision() >= 0
+                        && value.targetScopeRevision() >= 0);
         text(value.status());
         text(value.phase());
-        if (value.source() != null) {
-            observation(value.source());
-        }
-        if (value.quote() != null) {
-            check(value.quote().operation() != null);
-            same(value.checkoutOperationNo(), value.quote().operation().operationNo());
-            check(value.quote().expiresAt() != null && value.quote().quoteRevision() > 0);
-        }
     }
 
     private static void bill(WorkOrderBillVO value) {
@@ -262,21 +231,8 @@ final class BeautyReceptionResponses {
                         source -> {
                             text(source.checkoutOperationNo());
                             text(source.amountScope());
-                            check(
-                                    source.receipts() != null
-                                            && source.tasks() != null
-                                            && source.blockingReasons() != null);
-                            if (source.observation() != null) {
-                                observation(source.observation());
-                            }
+                            check(source.tasks() != null && source.blockingReasons() != null);
                         });
-    }
-
-    private static void observation(SourceObservationVO value) {
-        text(value.state());
-        check(!value.canStart() && value.observationEpoch() >= 0);
-        check((value.sourceRevision() == null) == (value.sourceHash() == null));
-        check((value.lastVerifiedRevision() == null) == (value.lastVerifiedHash() == null));
     }
 
     private static void same(String expected, String actual) {

@@ -16,7 +16,7 @@ import java.util.function.Supplier;
  * 接待操作（{@code bty_reception_operation}，行业库）唯一的写入口（TDD-美业域迁移新库 §2.2.1）：只有这里开事务、锁接待操作。
  * 业务代码只描述每一步做什么；换库、调整先后顺序只改这里。约束测试 {@code ReceptionStepsBoundaryTest} 守住这一点。
  *
- * <p>推进一步（{@link #advance}）的顺序固定为：先在交易事务里做预约侧（锁预约、核对或写入），再在行业事务里锁住接待操作、
+ * <p>推进一步（{@link #advance}）的顺序固定为：先提交一个事务做预约侧（锁预约、核对或写入），再开一个事务锁住接待操作、
  * 阶段仍是出发阶段才落结果。预约侧的写入必须能安全重做（按接待操作里冻结的键判断做过没有）：第一步提交后进程断了，
  * 接待操作停在出发阶段，恢复时再调同一步即可。
  */
@@ -30,7 +30,7 @@ public final class ReceptionSteps {
     }
 
     /**
-     * 受理：插入接待操作。{@code tradeGuard}（门店归属锁等主库侧核对）先在交易事务里跑；重复键照常抛出，由调用方按幂等键找赢家。
+     * 受理：插入接待操作。{@code tradeGuard}（门店归属锁等主库侧核对）先单开一个事务跑；重复键照常抛出，由调用方按幂等键找赢家。
      */
     public BtyReceptionOperation insert(BtyReceptionOperation op, Runnable tradeGuard) {
         if (tradeGuard != null) db.tx(() -> { tradeGuard.run(); return null; });
@@ -38,7 +38,16 @@ public final class ReceptionSteps {
         return op;
     }
 
-    /** 只改接待操作：在行业事务里锁住这一行再交给 {@code change}；{@code change} 里用 {@link #save} 写回。 */
+    /**
+     * 一步做完的受理：{@code op} 已是终态，与 {@code work}（同在行业库）一个事务落库，没有中间状态。
+     * 先插接待操作：同一个请求并发时，输的一方在做业务之前就被唯一键拦下。
+     */
+    public void insertCompleted(BtyReceptionOperation op, Runnable tradeGuard, Runnable work) {
+        if (tradeGuard != null) db.tx(() -> { tradeGuard.run(); return null; });
+        db.industryTx(() -> { rows.insert(op); work.run(); return null; });
+    }
+
+    /** 只改接待操作：在一个事务里锁住这一行再交给 {@code change}；{@code change} 里用 {@link #save} 写回。 */
     public <R> R update(BtyReceptionOperation observed, Function<BtyReceptionOperation, R> change) {
         return db.industryTx(() -> change.apply(lock(observed)));
     }
@@ -46,8 +55,8 @@ public final class ReceptionSteps {
     /**
      * 推进一步：阶段在 {@code from} 里才做。
      *
-     * @param trade 交易事务里做预约侧，返回凭证；写入必须能安全重做
-     * @param apply 行业事务里、锁住接待操作且阶段仍在 {@code from} 时，把凭证落到接待操作上
+     * @param trade 先提交的那个事务里做预约侧，返回凭证；写入必须能安全重做
+     * @param apply 后一个事务里、锁住接待操作且阶段仍在 {@code from} 时，把凭证落到接待操作上
      * @param otherwise 阶段已不在 {@code from}（别人推进过了）时怎么回
      */
     public <E, R> R advance(BtyReceptionOperation observed, Set<String> from, Supplier<E> trade,
@@ -74,20 +83,20 @@ public final class ReceptionSteps {
     public <E, R> R once(BtyReceptionOperation received, Supplier<E> trade,
             BiFunction<BtyReceptionOperation, E, R> apply, Function<BtyReceptionOperation, R> otherwise) {
         var current = read(received);
-        if (!"RECEIVED".equals(current.getPhase())) return otherwise.apply(current);
+        if (!BtyReceptionOperation.RECEIVED.equals(current.getPhase())) return otherwise.apply(current);
         E evidence;
         try {
             evidence = db.tx(trade::get);
         } catch (RuntimeException failure) {
             var latest = read(received);
-            if (!"RECEIVED".equals(latest.getPhase())) return otherwise.apply(latest);
+            if (!BtyReceptionOperation.RECEIVED.equals(latest.getPhase())) return otherwise.apply(latest);
             // 只在预约侧没做成时撤回；预约侧已提交而落结果失败时保留这一行，重试按它补结果
             if (latest.getResult() == null)
                 db.industryTx(() -> rows.discardReceived(latest.getEntityNo(), latest.getStoreNo(),
                         latest.getOperationNo(), latest.getVersion()));
             throw failure;
         }
-        return update(received, row -> "RECEIVED".equals(row.getPhase()) ? apply.apply(row, evidence)
+        return update(received, row -> BtyReceptionOperation.RECEIVED.equals(row.getPhase()) ? apply.apply(row, evidence)
                 : otherwise.apply(row));
     }
 

@@ -5,7 +5,6 @@ import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
 import ai.neargo.shop.member.entity.MbrSetting;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -23,7 +22,8 @@ public final class MemberMappers {
     public interface MemberMapper extends MemberMarketingTableMapper<MbrMember> {
         @org.apache.ibatis.annotations.Select("""
                 SELECT m.person_no FROM mbr_member m
-                WHERE m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
+                WHERE m.""" + MemberRows.ENTITY_SQL + """
+                 AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
                 AND m.deleted=0 AND m.status='ACTIVE' AND (m.first_store_no=#{store} OR EXISTS (
                     SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
                     AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
@@ -41,7 +41,8 @@ public final class MemberMappers {
         @Select("""
                 <script>
                 SELECT m.member_no, m.person_no, m.remark, m.level, m.status, m.deleted, m.updated_at FROM mbr_member m
-                WHERE m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND (m.first_store_no=#{store} OR EXISTS (
+                WHERE m.""" + MemberRows.ENTITY_SQL + """
+                 AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND (m.first_store_no=#{store} OR EXISTS (
                     SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
                     AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
                 <if test="since == null"> AND m.deleted=0 AND m.status='ACTIVE'</if>
@@ -65,19 +66,7 @@ public final class MemberMappers {
     public interface MemberSourceMapper extends MemberMarketingTableMapper<MbrMemberSource> {
     }
 
-    public record GradeVersion(String versionNo, String levelsJson) {}
-
     public interface SettingMapper extends MemberMarketingTableMapper<MbrSetting> {
-        @Select("""
-                SELECT version_no, levels_json FROM mbr_level_rule
-                WHERE tenant_no = #{tenantNo} AND entity_no = #{entityNo}
-                  AND scope_type = 'ENTITY' AND scope_no = #{entityNo}
-                  AND status = 'ACTIVE' AND deleted = 0 AND basis = 'ORDER_COUNT'
-                  AND stat_period_days IS NULL AND downgrade_policy = 'PERIODIC'
-                  AND effective_from <= #{now}
-                  AND (effective_to IS NULL OR effective_to > #{now})
-                """)
-        GradeVersion activeGradeVersion(@Param("tenantNo") String tenantNo, @Param("entityNo") String entityNo, @Param("now") LocalDateTime now);
     }
 
     /** 标签字典。改名只动这里一行 */
@@ -123,7 +112,7 @@ public final class MemberMappers {
 
         /** 一批任务的效果：进店人数、下单人数、成交额（分）。只数真正发出去的行 */
         @org.apache.ibatis.annotations.Select("<script>SELECT task_no AS \"taskNo\", COUNT(opened_at) AS \"opened\", "
-                + "COUNT(ordered_at) AS \"ordered\", COALESCE(SUM(ordered_amount_minor),0) AS \"amount\" "
+                + "COUNT(ordered_at) AS \"ordered\", COALESCE(SUM(ordered_amount),0) AS \"amount\" "
                 + "FROM mbr_reach_log WHERE outcome='SENT' AND deleted=0 AND task_no IN "
                 + "<foreach collection='taskNos' item='n' open='(' separator=',' close=')'>#{n}</foreach> "
                 + "GROUP BY task_no</script>")

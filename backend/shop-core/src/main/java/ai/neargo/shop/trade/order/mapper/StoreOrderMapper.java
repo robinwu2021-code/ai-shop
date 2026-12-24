@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.mapper;
 
 import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.support.IndustryFulfillmentCodes;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 import org.apache.ibatis.annotations.Select;
@@ -41,13 +42,15 @@ public interface StoreOrderMapper extends TradeTableMapper<OrdSubOrder> {
     /** A buyer may confirm only after the source-aware owner persisted the original physical receipt. */
     @Select("""
             SELECT COUNT(*) FROM ord_industry_order_source s
-            JOIN ord_industry_fulfillment f ON f.tenant_no = s.tenant_no AND f.entity_no = s.entity_no
-              AND f.store_no = s.store_no AND f.order_no = s.order_no AND f.sub_order_no = s.sub_order_no
+            JOIN ord_fulfillment f ON f.tenant_no = s.tenant_no AND f.entity_no = s.entity_no
+              AND f.store_no = s.store_no AND f.pay_group_no = s.order_no AND f.store_order_no = s.sub_order_no
               AND f.source_system = s.source_system AND f.source_type = s.source_type
-              AND f.source_no = s.source_no AND f.source_version = s.source_version AND f.source_hash = s.source_hash
+              AND f.source_no = s.source_no AND f.source_version = s.source_version
             WHERE s.tenant_no = #{tenantNo} AND s.entity_no = #{entityNo} AND s.store_no = #{storeNo}
               AND s.order_no = #{orderNo} AND s.sub_order_no = #{subOrderNo}
-              AND s.deleted = 0 AND f.deleted = 0 AND f.status IN ('${@ai.neargo.shop.trade.entity.OrdIndustryFulfillment@BUYER_CONFIRM_PENDING}', 'VERIFIED')
+              AND s.deleted = 0 AND f.deleted = 0 AND f.status = 'DELIVERED'
+              AND f.stage IN ('""" + IndustryFulfillmentCodes.BUYER_CONFIRM_PENDING + """
+            ', 'VERIFIED')
               AND f.inventory_receipt_json IS NOT NULL
             """)
     long countIndustryFulfillmentReceipts(@Param("tenantNo") String tenantNo, @Param("entityNo") String entityNo,

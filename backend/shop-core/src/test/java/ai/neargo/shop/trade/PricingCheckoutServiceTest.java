@@ -52,7 +52,7 @@ class PricingCheckoutServiceTest {
     private final PriceQuoteService quotes = mock(PriceQuoteService.class);
     private final PricingQuoteAssembler assembler = new PricingQuoteAssembler();
     private final PricingCheckoutServiceImpl service = new PricingCheckoutServiceImpl(preparations, quotes,
-            assembler, Clock.fixed(NOW, ZoneOffset.UTC));
+            assembler, null, null, null, null, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Prepared prepared(String hash, PriceTaxMode mode) throws Exception {
         var main = new PricingUnit("L", "f".repeat(64), "G", "S", "V", "I", BigDecimal.ZERO,
@@ -61,10 +61,10 @@ class PricingCheckoutServiceTest {
                 new BigDecimal("0.5"), new MoneyMinor("CNY", 6), new MoneyMinor("CNY", 3));
         var snapshot = PricingSourceFacts.freeze(scope, null, source, "POS", "a".repeat(64),
                 List.of(new Component(Kind.MAIN, main), new Component(Kind.ADDON, addon)));
-        var rows = PricingRuntimeFixture.rows();
-        var config = PricingRuntimeConfigPolicy.verify(rows.revision(), rows.template(), PricingRuntimeFixture.CAPS);
+        var row = PricingRuntimeFixture.revision();
+        var config = PricingRuntimeConfigPolicy.verify(row, PricingRuntimeFixture.CAPS);
         var runtime = new RuntimeConfig(scope, "FOOD", "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
-                rows.revision().getRuleCatalogVersion(), config, null, "b".repeat(64));
+                row.ruleCatalogVersion(), config, null, "b".repeat(64));
         var policies = GoodsPricingPolicyFacts.freeze(new GoodsPricingPolicyPort.Scope("MAIN", "E", "A"),
                 List.of(new GoodsPricingPolicyPort.Policy("P", "G", "S", 1, false, TaxClass.STANDARD),
                         new GoodsPricingPolicyPort.Policy("P2", "G2", "S2", 1, true, TaxClass.STANDARD)));
@@ -87,7 +87,7 @@ class PricingCheckoutServiceTest {
     }
     @Test void ownerSelectionFailsExplicitlyBeforeAnyQuoteIsSaved() {
         assertThatThrownBy(() -> service.quoteStaff(scope, "ACTOR", source,
-                new Selection(List.of("COUPON"), null, null), "KEY"))
+                new Selection(List.of(), null, 10L), "KEY"))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
         verifyNoInteractions(preparations, quotes);
@@ -158,7 +158,7 @@ class PricingCheckoutServiceTest {
         assertThatThrownBy(() -> service.revalidateStaff(scope, "ACTOR", source, "PQ", "f".repeat(64)))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-        var later = new PricingCheckoutServiceImpl(preparations, quotes, assembler,
+        var later = new PricingCheckoutServiceImpl(preparations, quotes, assembler, null, null, null, null,
                 Clock.fixed(NOW.plusSeconds(121), ZoneOffset.UTC));
         assertThat(later.getStaff(scope, "ACTOR", source, "PQ").status()).isEqualTo("EXPIRED");
         assertThatThrownBy(() -> later.revalidateStaff(scope, "ACTOR", source, "PQ", quote.confirmationDigest()))
@@ -211,5 +211,27 @@ class PricingCheckoutServiceTest {
         assertThatThrownBy(() -> service.getStaff(scope, "ACTOR", other, "PQ"))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+    }
+
+    /** 非餐饮来源的试算：行业码照配置写进试算单，再次核对仍一致 */
+    @Test void registeredIndustryIsQuotedUnderItsOwnIndustryCode() throws Exception {
+        var demo = IndustrySourceFixture.DEMO_SOURCE;
+        var food = prepared("d".repeat(64), PriceTaxMode.INCLUSIVE);
+        var snapshot = PricingSourceFacts.freeze(scope, null, demo, "POS", "a".repeat(64), food.source().composition());
+        var r = food.rules();
+        var rules = new RuntimeConfig(scope, "DEMO_SERVICE", r.configNo(), r.revisionNo(), r.revision(),
+                r.templateRevisionNo(), r.engineSpecVersion(), r.ruleCatalogVersion(), r.config(), null,
+                r.snapshotHash());
+        var prepared = new Prepared(snapshot, rules, food.tax(), food.goodsPolicies(), food.expiresAt(),
+                food.preparationHash());
+        when(preparations.staff(scope, demo)).thenReturn(prepared);
+        when(preparations.confirmStaff(scope, demo, prepared.preparationHash())).thenReturn(prepared);
+        store(prepared);
+        var quote = service.quoteStaff(scope, "ACTOR", demo, Selection.none(), "KEY");
+        assertThat(quote.totals().receivableMinor()).isEqualTo(6);
+        assertThat(service.revalidateStaff(scope, "ACTOR", demo, "PQ", quote.confirmationDigest())).isEqualTo(quote);
+        var saved = org.mockito.ArgumentCaptor.forClass(PricingQuoteCommands.SaveReq.class);
+        org.mockito.Mockito.verify(quotes).save(any(), saved.capture(), eq("KEY"));
+        assertThat(saved.getValue().industry()).isEqualTo("DEMO_SERVICE");
     }
 }

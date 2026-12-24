@@ -95,3 +95,11 @@ GET /ops/payments/refunds
 POST /ops/payments/refunds/{payRefundNo}/review
 GET /ops/payments/request-logs
 GET /ops/payments/request-logs/{id}
+
+# 2026-12-22：平台补贴明细的查询与按单核对（TDD-平台补贴随结算单补给商家）。功能-23 没有做：平台侧新功能暂停（用户 2026-12-23）。
+GET /ops/promotion/platform-subsidy/list
+POST /ops/promotion/platform-subsidy/reconcile
+
+# ── 2026-12-23 追加 1 条：旧发放记录（会员营销 功能-23）──
+# 只有平台发给个人的那部分；页面已换成 GET /ops/promotion/coupon-issue/list（平台的、商家批量发的都有）。后端删掉这个接口时一起删这行。
+GET /ops/coupon-issues

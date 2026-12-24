@@ -3,6 +3,8 @@ package ai.neargo.shop.trade.port;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.trade.service.IndustryOrderService;
+import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,7 +30,14 @@ public class IndustryOrderPortImpl implements IndustryOrderPort {
     @Override public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
         return service.cancelUnpaid(identity, orderNo, reason);
     }
+    @Override public Result cancelUnpaidForStore(Scope scope, String actor, String orderNo, String reason) {
+        return service.cancelUnpaidForStore(scope, actor, orderNo, reason);
+    }
+
     @Override public Result getForStore(Scope scope, String actor, String orderNo) { return service.getForStore(scope, actor, orderNo); }
     @Override public Result query(Identity identity, String key) { return service.query(identity, key); }
+    @Override public Map<String, String> statuses(String tenantNo, String buyerNo, List<String> orderNos) {
+        return service.statuses(tenantNo, buyerNo, orderNos);
+    }
     @Override public Result get(Identity identity, String orderNo) { return service.get(identity, orderNo); }
 }

@@ -1,9 +1,14 @@
 package ai.neargo.shop.food.server.api;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerReturnVO;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnSummaryVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
+import ai.neargo.shop.food.policy.BusinessReturnFailures;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.spi.BusinessReturnInternalApi;
 import jakarta.validation.Valid;
@@ -37,16 +42,32 @@ public class InternalBusinessReturnController {
         return service.cancel(command.entityNo(),command.storeNo(),command.actorNo(),command.returnNo(),
                 command.definition(),command.idempotencyKey());
     }
+    @PostMapping(BusinessReturnInternalApi.LIST)
+    public PageData<ReturnSummaryVO> list(@Valid @RequestBody BusinessReturnInternalApi.ListQuery query) {
+        return service.list(query.entityNo(),query.storeNo(),query.query());
+    }
+    @PostMapping(BusinessReturnInternalApi.REJECT)
+    public ReturnVO reject(@Valid @RequestBody BusinessReturnInternalApi.RejectCommand command) {
+        return service.reject(command.entityNo(),command.storeNo(),command.actorNo(),command.definition(),
+                command.idempotencyKey());
+    }
+    @PostMapping(BusinessReturnInternalApi.SHORTAGE)
+    public void shortage(@Valid @RequestBody ShortageFact fact) { service.shortage(fact); }
+    @PostMapping(BusinessReturnInternalApi.CUSTOMER_APPLY)
+    public CustomerReturnVO customerApply(@Valid @RequestBody BusinessReturnInternalApi.CustomerApplyCommand command) {
+        return service.customerApply(command.access(),command.definition(),command.idempotencyKey());
+    }
+    @PostMapping(BusinessReturnInternalApi.CUSTOMER_GET)
+    public CustomerReturnVO customerGet(@Valid @RequestBody BusinessReturnInternalApi.CustomerReference query) {
+        return service.customerGet(query.access(),query.returnNo());
+    }
+    @PostMapping(BusinessReturnInternalApi.CUSTOMER_CANCEL)
+    public CustomerReturnVO customerCancel(
+            @Valid @RequestBody BusinessReturnInternalApi.CustomerCancelCommand command) {
+        return service.customerCancel(command.access(),command.returnNo(),command.idempotencyKey());
+    }
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status=switch(failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
-            case PRICING_OWNER_UNSUPPORTED -> 422;
-            default -> 500;
-        };
-        return ResponseEntity.status(status).build();
+        return ResponseEntity.status(BusinessReturnFailures.status(failure.errorCode())).build();
     }
 }

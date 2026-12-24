@@ -7,6 +7,9 @@ import ai.neargo.shop.common.pricing.PricingPortion;
 import ai.neargo.shop.common.pricing.PricingRuleFacts.UnitPolicy;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.common.pricing.TaxClass;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort.Selection;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Plan;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 
@@ -25,12 +28,6 @@ public final class PricingQuoteCommands {
 
     public record Context(
             String tenantNo, String entityNo, String storeNo, String subjectNo, String actorNo) {}
-
-    public enum Industry {
-        FOOD,
-        RETAIL,
-        BEAUTY_SERVICE
-    }
 
     public enum Phase {
         LIVE,
@@ -109,9 +106,25 @@ public final class PricingQuoteCommands {
         }
     }
 
+    /**
+     * 这张报价选了什么优惠、减成什么样（零售-先付单用活动券与整单折扣）。建单按它占用，所以要冻结。
+     *
+     * @param userNo      按谁算的；散客为空
+     * @param discounts   只带会员号、没有选优惠时为空
+     * @param itemLines   单品活动减在哪几行（报价行的次序）
+     * @param memberPrice 会员价；没有为空
+     */
+    @JsonInclude(Include.NON_NULL)
+    public record Benefits(
+            Selection selection,
+            String userNo,
+            List<Discount> discounts,
+            Map<String, List<Integer>> itemLines,
+            MemberPrice memberPrice) {}
+
     public record SaveReq(
             PricingSourceRef source,
-            Industry industry,
+            String industry,
             String channel,
             Phase phase,
             String storeRevisionNo,
@@ -124,10 +137,46 @@ public final class PricingQuoteCommands {
             List<Allocation> allocations,
             int lifetimeSeconds,
             String orchestrationHash,
-            @JsonInclude(Include.NON_NULL) Plan feePlan) {
+            @JsonInclude(Include.NON_NULL) Plan feePlan,
+            @JsonInclude(Include.NON_NULL) Benefits benefits) {
         public SaveReq(
                 PricingSourceRef source,
-                Industry industry,
+                String industry,
+                String channel,
+                Phase phase,
+                String storeRevisionNo,
+                String templateRevisionNo,
+                String engineSpecVersion,
+                PricingFacts facts,
+                MerchantTaxSnapshot tax,
+                Intent intent,
+                List<Line> lines,
+                List<Allocation> allocations,
+                int lifetimeSeconds,
+                String orchestrationHash,
+                Plan feePlan) {
+            this(
+                    source,
+                    industry,
+                    channel,
+                    phase,
+                    storeRevisionNo,
+                    templateRevisionNo,
+                    engineSpecVersion,
+                    facts,
+                    tax,
+                    intent,
+                    lines,
+                    allocations,
+                    lifetimeSeconds,
+                    orchestrationHash,
+                    feePlan,
+                    null);
+        }
+
+        public SaveReq(
+                PricingSourceRef source,
+                String industry,
                 String channel,
                 Phase phase,
                 String storeRevisionNo,
@@ -160,7 +209,7 @@ public final class PricingQuoteCommands {
 
         public SaveReq(
                 PricingSourceRef source,
-                Industry industry,
+                String industry,
                 String channel,
                 Phase phase,
                 String storeRevisionNo,

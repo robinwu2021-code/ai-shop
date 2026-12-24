@@ -84,11 +84,12 @@ class TableHasProducerTest {
         NO_PRODUCER.put("pts_user_account", "积分 V3 已下线旧余额入口，生产使用 pts_account");
         NO_PRODUCER.put("pts_user_ledger", "积分 V3 已下线旧流水入口，生产使用 pts_voucher/pts_entry");
         NO_PRODUCER.put("stl_points_pool", "积分 V3 废除商家返分费入池，生产使用 pts_fund_pool");
+        NO_PRODUCER.put("ord_manual_service_admission", "旧美业柜台收款记录，宿主退役后只读（ADR-072），只供历史单退款归还库存");
         // 已核实：有意让范围
         // stl_withdraw 已于 2026-09-02（V288）落地 B 端申请入口，从本表移除 —— 闸门自己报的陈行
         NO_PRODUCER.put("stl_settle_invoice",
                 "同上 —— 商家申请结算发票的入口未做，运营侧的开票/驳回先落地");
-        // ord_shipment 已于 W4.3（ShipmentDraftFactory）有生产者，本登记随之移除
+        NO_PRODUCER.put("mkt_campaign", "旧营销活动：建改入口已删、算价只认 pmt_activity，表与 6 个类随代码-09 收尾一起删");
         // ord_after_sale_item 已于第 5 步 5.5（行级申请 MybatisAfterSaleLineStore）有生产者，本登记随之移除
         // 未核实：这条闸门立起来时就在库里，归属由各域自己填
         // cnt_question 从这张表里去掉了：买家提问那条入口做出来了（MpQuestionController，

@@ -1,0 +1,53 @@
+# 零售商户端「方法合规」的新旧写法对照（TDD-零售接口方法合规 §2）。RetailMethodPairsTest、RetailMethodPairsFlowTest 的唯一数据源。
+# 列：旧方法 旧地址 新方法 新地址 试请求的参数（JSON；GET、DELETE 放查询串，其余放请求体） 准入（= 新旧相同；OLD_DENIED 旧写法本来就没登记、新写法能过）
+# 地址都是端上调用的固定 URL，不带路径参数；带 ?model=unified 的是靠查询串分流的旧写法。旧写法删掉时删对应行。
+
+# ── §2.1 路径没有参数，方法是 PUT、DELETE、PATCH（26）
+PUT	/biz/payment/store-method	POST	/biz/payment/store-method/update	{}	=
+PUT	/biz/payment/store-method-preference	POST	/biz/payment/store-method-preference/update	{}	=
+PUT	/biz/payment/qr-code/disabled	POST	/biz/payment/qr-code/disabled/update	{}	=
+PUT	/biz/store/pay-setting	POST	/biz/store/pay-setting/update	{}	=
+PUT	/biz/brand	POST	/biz/brand/update	{}	=
+PUT	/biz/brand/legal-entity	POST	/biz/brand/legal-entity/update	{}	=
+PUT	/biz/chain	POST	/biz/chain/update	{}	=
+PATCH	/biz/chain/franchise	POST	/biz/chain/franchise/update	{}	=
+PUT	/biz/chain/store-groups	POST	/biz/chain/store-groups/update	{}	=
+PUT	/biz/auth/pos-pin	POST	/biz/auth/pos-pin/update	{}	=
+PUT	/biz/auth/pos-pin/policy	POST	/biz/auth/pos-pin/policy/update	{}	=
+PUT	/biz/auth/pos-pin/recovery	POST	/biz/auth/pos-pin/recovery/update	{}	=
+PUT	/biz/pricing-tax-settings	POST	/biz/pricing-tax-settings/update	{}	=
+PUT	/biz/invoice-setup/profile	POST	/biz/invoice-setup/profile/update	{}	=
+PUT	/biz/invoice-setup/store-settings	POST	/biz/invoice-setup/store-settings/update	{}	=
+PUT	/biz/invoices/buyer-preferences	POST	/biz/invoices/buyer-preferences/update	{}	OLD_DENIED
+PUT	/biz/member-settings	POST	/biz/member-settings/update	{}	=
+PUT	/biz/inventory/safety-stock	POST	/biz/inventory/safety-stock/update	{}	=
+DELETE	/biz/devices/current	POST	/biz/devices/current/delete	{}	=
+PUT	/biz/notify/email	POST	/biz/notify/email/update	{}	=
+PUT	/biz/notify/setting	POST	/biz/notify/setting/update	{}	=
+PUT	/biz/notify/sms-phones	POST	/biz/notify/sms-phones/update	{}	=
+PUT	/biz/notify/wecom	POST	/biz/notify/wecom/update	{}	=
+DELETE	/biz/space/grant	POST	/biz/space/grant/delete	{"grantNo":"G1","expectedRevision":1,"reason":"r"}	=
+PUT	/biz/store/fulfillment	POST	/biz/store/fulfillment/update	{}	=
+PUT	/biz/store/ship-setting	POST	/biz/store/ship-setting/update	{}	=
+
+# ── §2.2 有固定 URL，方法仍是 PUT（7 个接口，6 个地址；活动状态的新模型那一个在 §2.4）
+PUT	/biz/activity/status	POST	/biz/activity/status/update	{"activityNo":"X1"}	=
+PUT	/biz/coupon/status	POST	/biz/coupon/status/update	{"couponNo":"X1"}	=
+PUT	/biz/goods/skus/pricing-policy	POST	/biz/goods/skus/pricing-policy/update	{"goodsNo":"X1","skuNo":"X2"}	=
+PUT	/biz/inventory/count/lines	POST	/biz/inventory/count/lines/update	{"countNo":"X1"}	=
+PUT	/biz/member-tag	POST	/biz/member-tag/update	{"tagNo":"X1"}	=
+PUT	/biz/store-order/invoice-data	POST	/biz/store-order/invoice-data/update	{"storeOrderNo":"X1"}	=
+
+# ── §2.3 用 POST 做的查询（5）
+POST	/biz/store-order/terminal-payment/list	GET	/biz/store-order/terminal-payments	{"storeOrderNo":"X1"}	=
+POST	/biz/store-order/terminal-payment/get	GET	/biz/store-order/terminal-payment	{"storeOrderNo":"X1","attemptNo":"X2"}	=
+POST	/biz/store-order/terminal-refund/get	GET	/biz/store-order/terminal-refund	{"storeOrderNo":"X1","refundAttemptNo":"X2"}	=
+POST	/biz/store-orders/refunds/get	GET	/biz/store-orders/refund	{"storeOrderNo":"X1"}	=
+POST	/biz/store-orders/split-plans/get	GET	/biz/store-orders/split-plan	{"storeOrderNo":"X1"}	=
+
+# ── §2.4 活动新模型的独立地址（5，都在 /biz/unified-activity 一个前缀下）
+GET	/biz/activities?model=unified	GET	/biz/unified-activity/list	{}	=
+POST	/biz/activities?model=unified	POST	/biz/unified-activity/update	{}	=
+GET	/biz/activity?model=unified	GET	/biz/unified-activity/get	{"activityNo":"X1"}	=
+POST	/biz/activity/publish	POST	/biz/unified-activity/publish	{"activityNo":"X1","expectedRevision":0}	=
+PUT	/biz/activity/status?model=unified	POST	/biz/unified-activity/status/update	{"activityNo":"X1","expectedRevision":0,"status":"PAUSED","reason":"r"}	=

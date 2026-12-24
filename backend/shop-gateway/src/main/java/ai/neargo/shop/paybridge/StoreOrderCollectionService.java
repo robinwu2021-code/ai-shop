@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.payclient.BizPaymentAppService;
@@ -51,20 +52,24 @@ public class StoreOrderCollectionService {
     private final StoreOrderSettlementService settlements;
     private final ObjectProvider<CollectionAttempts> attempts;
     private final BizPaymentAppService pay;
+    private final CashSteps cashSteps;
     private final Clock clock;
 
     @Autowired
     public StoreOrderCollectionService(TradeMappers.SubOrderMapper subOrders, StoreOrderSettlementService settlements,
-                                       ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay) {
-        this(subOrders, settlements, attempts, pay, Clock.systemUTC());
+                                       ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay,
+                                       CashSteps cashSteps) {
+        this(subOrders, settlements, attempts, pay, cashSteps, Clock.systemUTC());
     }
 
     StoreOrderCollectionService(TradeMappers.SubOrderMapper subOrders, StoreOrderSettlementService settlements,
-                                ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay, Clock clock) {
+                                ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay,
+                                CashSteps cashSteps, Clock clock) {
         this.subOrders = subOrders;
         this.settlements = settlements;
         this.attempts = attempts;
         this.pay = pay;
+        this.cashSteps = cashSteps;
         this.clock = clock;
     }
 
@@ -134,9 +139,12 @@ public class StoreOrderCollectionService {
                 || orderNo == null || orderNo.isBlank()) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
+        OrdSubOrder sub = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
                 .eq("tenant_no", TENANT).eq("entity_no", merchantNo).eq("store_no", storeNo)
-                .eq("store_order_no", orderNo).apply(StoreOrderGate.COUNTER)));
+                .eq("store_order_no", orderNo).apply(StoreOrderGate.COUNTER_KNOWN)));
+        if (sub != null && StoreOrderGate.historicalManual(sub) && !StoreOrderGate.counter(sub))
+            throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        return sub;
     }
 
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {
@@ -149,7 +157,7 @@ public class StoreOrderCollectionService {
             String operatorNo, long amountMinor, String remark, String key) {
         String currency = stores.storeByNo(storeNo).flatMap(s -> markets.find(s.market()))
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).currency();
-        if ("TWD".equals(currency) && amountMinor % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(amountMinor, currency)) throw BizException.of(ErrorCode.BAD_REQUEST);
         String subject = remark == null || remark.isBlank() ? null : remark.strip();
         String clientOrderNo = CollectionNumbers.of("QP", storeNo, key);
         return orders.create(
@@ -207,6 +215,17 @@ public class StoreOrderCollectionService {
     Collection attempt(String merchantNo, String storeNo, String operatorNo, Create c, PayCall call) {
         OrdSubOrder sub = collectableOrder(merchantNo, storeNo, c.storeOrderNo());
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        String outOrderNo = outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey());
+        CollectionAttempts local = attempts.getIfAvailable();
+        if (c.splitShareNo() != null && local != null) {
+            // 这一份已收成后同一请求重送：回那一笔，不再出码（令牌只在当时给过一次）
+            var done = local.collected(outOrderNo, sub.getStoreOrderNo(), c.splitShareNo());
+            if (done.isPresent()) {
+                var d = done.get();
+                return new Collection(d.payOrderNo(), null, d.expireAt().toEpochMilli(), null, d.amountMinor(),
+                        d.currency(), null, null, sub.getStoreOrderNo(), outOrderNo, d.entry(), "SUCCEEDED");
+            }
+        }
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         long due = sub.getPayAmount() - settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
                 sub.getCurrency());
@@ -219,15 +238,17 @@ public class StoreOrderCollectionService {
         }
         if (c.amountMinor() != null && c.amountMinor() != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）
-        if ("TWD".equals(sub.getCurrency()) && due % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
-        String outOrderNo = outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey());
+        if (!cashSteps.onStep(due, sub.getCurrency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         String entry = ai.neargo.shop.trade.service.CollectionEntry.ofPresentAs(c.presentAs());
-        CollectionAttempts local = attempts.getIfAvailable();
         if (local == null) {
             return Collection.of(call.collect(due, outOrderNo), sub.getStoreOrderNo(), outOrderNo, entry);
         }
-        CollectionAttempts.Begun begun = local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(),
-                outOrderNo, due, sub.getCurrency(), clock.instant().plus(PLACEHOLDER_EXPIRY), operatorNo);
+        Instant placeholder = clock.instant().plus(PLACEHOLDER_EXPIRY);
+        CollectionAttempts.Begun begun = c.splitShareNo() == null
+                ? local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(), outOrderNo, due,
+                        sub.getCurrency(), placeholder, operatorNo)
+                : local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(), outOrderNo, due,
+                        sub.getCurrency(), placeholder, operatorNo, c.splitShareNo());
         CollectView view;
         try {
             view = call.collect(due, outOrderNo);

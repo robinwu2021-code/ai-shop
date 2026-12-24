@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.server.api.InternalServiceCalendarController;
 import ai.neargo.shop.food.server.api.InternalStoreOperationPolicyController;
@@ -82,6 +83,24 @@ class InternalPolicyApiTest {
                     .andExpect(status().isBadRequest());
         });
     }
+    @Test void tradingOptionsNeedTheServiceTokenAndAValidDiningWindow() {
+        String body = "{\"entityNo\":\"E\",\"storeNo\":\"A\",\"actorNo\":\"ops\",\"idempotencyKey\":\"open\","
+                + "\"options\":{\"prepayDineIn\":true,\"prepayDiningMinutes\":120,"
+                + "\"postpayDeferRetailOrder\":false,\"version\":7}}";
+        String path = StorePolicyPublicationInternalApi.TRADING_OPTIONS_SAVE_PATH;
+        runner.run(context -> {
+            mvc(context).perform(post(path).header(InternalHttp.TOKEN_HEADER, "internal-test")
+                            .with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(8));
+            mvc(context).perform(post(path).header(InternalHttp.TOKEN_HEADER, "internal-test")
+                            .with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
+                            .contentType(MediaType.APPLICATION_JSON).content(body.replace("120", "1441")))
+                    .andExpect(status().isBadRequest());
+            mvc(context).perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnauthorized());
+        });
+    }
     @Test void calendarValidatesTrustedCommandAndDate() {
         String body = "{\"entityNo\":\"E\",\"storeNo\":\"A\",\"actorNo\":\"staff\",\"localDate\":\"2026-10-20\","
                 + "\"idempotencyKey\":\"calendar-original\","
@@ -120,6 +139,10 @@ class InternalPolicyApiTest {
                     assertThat(actor).isEqualTo("staff");
                     assertThat(key).isEqualTo("calendar-original");
                     return new OperationVO("CA1", "SUCCEEDED", req.version()+1, "CAL1");
+                }
+                public OperationVO saveTradingOptions(String entity, String store, String actor,
+                        SaveTradingOptionsReq req, String key) {
+                    return new OperationVO("OP2", "SUCCEEDED", req.version() + 1, "P2");
                 }
                 public OperationVO createPolicy(String entity, String store, String actor,
                         CreatePolicyReq req, String key) {

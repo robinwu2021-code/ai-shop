@@ -25,9 +25,6 @@ import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbOrderModifier;
-import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelImportGuardMapper;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelOrderSourceMapper;
@@ -39,9 +36,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.DiningChannelOrderService;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -130,11 +124,8 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             OrderBatchMapper.class,
                                             OrderLineMapper.class,
                                             OrderComponentMapper.class,
-                                            OrderModifierMapper.class,
                                             CoreOrderBindingMapper.class,
                                             CoreLineAllocationMapper.class,
-                                            SalesQuotaClaimMapper.class,
-                                            SalesRestrictionMapper.class,
                                             StorePolicyMapper.class))
                                 if (!sql.getConfiguration().hasMapper(type))
                                     sql.getConfiguration().addMapper(type);
@@ -169,30 +160,22 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             FnbOrderBatch.class,
                                             FnbOrderLine.class,
                                             FnbOrderComponent.class,
-                                            FnbOrderModifier.class,
                                             FnbCoreOrderBinding.class,
                                             FnbCoreLineAllocation.class,
-                                            FnbSalesQuotaClaim.class,
-                                            FnbSalesRestriction.class,
                                             FnbStorePolicy.class)) create(f, type);
+                            ProductTables.create(f.sql());
                             f.sql()
                                     .update(
                                             "INSERT INTO"
                                                 + " ind_store_policy(tenant_no,entity_no,policy_no,store_no,industry_code,timezone,cutover_minute)"
                                                 + " VALUES('MAIN','E','POLICY','S','FNB','UTC',0)");
-                            f.sql()
-                                    .update(
-                                            "INSERT INTO"
-                                                + " fnb_sales_restriction(entity_no,restriction_no,store_no,sku_no,mode,quota_qty,"
-                                                + "reserved_qty,consumed_qty,starts_at,status,order_source,fulfillment)"
-                                                + " VALUES('E','QUOTA','S','SKU','QUOTA',100,0,0,?,'ACTIVE','CHANNEL','DELIVERY')",
-                                            LocalDateTime.ofInstant(
-                                                    NOW.minusSeconds(86400), ZoneOffset.UTC));
+                            ProductTables.quota(f.sql(), "E", "S", "SKU", "QUOTA", new BigDecimal("100"));
+                            f.sql().update("UPDATE prd_sales_quota SET order_source='CHANNEL',fulfillment='DELIVERY'");
                             var quotas =
                                     new SalesQuotaClaimServiceImpl(
-                                            sql.getMapper(SalesRestrictionMapper.class),
+                                            ProductTables.quotas(sql),
                                             sql.getMapper(StorePolicyMapper.class),
-                                            sql.getMapper(SalesQuotaClaimMapper.class),
+                                            sql.getMapper(OrderBatchMapper.class),
                                             CLOCK);
                             var json = c.getBean(ObjectMapper.class);
                             var store =
@@ -278,7 +261,6 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             store,
                                             sql.getMapper(OrderLineMapper.class),
                                             sql.getMapper(OrderComponentMapper.class),
-                                            sql.getMapper(OrderModifierMapper.class),
                                             sql.getMapper(CoreOrderBindingMapper.class),
                                             sql.getMapper(CoreLineAllocationMapper.class),
                                             publisher);
@@ -480,7 +462,6 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                             List.of(
                                     "fnb_order_line",
                                     "fnb_order_component",
-                                    "fnb_order_modifier",
                                     "fnb_core_line_allocation",
                                     "fnb_core_order_binding"))
                         assertThat(
@@ -502,7 +483,7 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT reserved_qty FROM"
-                                                            + " fnb_sales_restriction",
+                                                            + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                     assertThat(
@@ -510,7 +491,7 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                            + " fnb_sales_restriction",
+                                                            + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     c.failPublication().set(false);
@@ -534,14 +515,14 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                     c.fixture()
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT source_no FROM fnb_order_modifier",
+                                                    "SELECT display_snapshot FROM fnb_order_line",
                                                     String.class))
-                            .isEqualTo("NO_SALT");
+                            .contains("NO_SALT");
                     assertThat(
                                     c.fixture()
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT core_amount_minor FROM"
+                                                    "SELECT core_amount FROM"
                                                             + " fnb_core_line_allocation",
                                                     Long.class))
                             .isEqualTo(189);
@@ -551,7 +532,7 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                            + " fnb_sales_restriction",
+                                                            + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                 });

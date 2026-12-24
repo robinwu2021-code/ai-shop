@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.MoneyMinor;
@@ -15,6 +16,9 @@ import ai.neargo.shop.food.dto.DiningPriceFacts.MenuRef;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Payload;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Restriction;
 import ai.neargo.shop.food.dto.MenuPublicationSnapshot;
+import ai.neargo.shop.food.dto.SalesQuotaClaimVO;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.DiningPriceFactsPolicy;
 import ai.neargo.shop.food.policy.DiningPriceSourcePolicy;
@@ -27,11 +31,14 @@ import ai.neargo.shop.food.service.DiningDeliveryService;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.lifecycle.FoodFeeSourceLifecycle;
 import ai.neargo.shop.food.service.SalesRestrictionService;
+import ai.neargo.shop.food.service.support.OwnQuotaClaims;
 import ai.neargo.shop.spi.product.DishOfferFacts;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -39,11 +46,13 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 
@@ -53,6 +62,13 @@ import java.util.function.Supplier;
  */
 public class DiningPricingFactsServiceImpl implements DiningPricingFactsService {
     private FoodFeeSourceLifecycle feeSources;
+    private OrderBatchMapper batches;
+
+    /** 送单途中重算要认得出自己占的限量 */
+    @Autowired(required = false)
+    public void setBatches(OrderBatchMapper batches) {
+        this.batches = batches;
+    }
 
     @Autowired(required = false)
     public void setFeeSources(FoodFeeSourceLifecycle fees) {
@@ -99,7 +115,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         return stable(
                 () ->
                         read(
-                                carts.getCart(entity, store, cart).cart(),
+                                evidence(carts.getCart(entity, store, cart).cart()),
                                 entity,
                                 store,
                                 cart,
@@ -117,7 +133,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         return stable(
                 () ->
                         read(
-                                carts.customerGetCart(cart, access).cart(),
+                                evidence(carts.customerGetCart(cart, access).cart()),
                                 null,
                                 null,
                                 cart,
@@ -132,6 +148,13 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return second;
+    }
+
+    /** 下单先锁车（提交中）再重算价。锁不改版本与内容，按开着的车取证，才与顾客确认过的报价对得上。 */
+    private static CartVO evidence(CartVO cart) {
+        return cart == null || !"SUBMITTING".equals(cart.status()) ? cart
+                : new CartVO(cart.cartNo(), cart.storeNo(), cart.checkNo(), cart.sessionNo(), cart.buyerNo(), "OPEN",
+                        cart.orderSource(), cart.fulfillment(), cart.scheduledAt(), cart.version(), cart.lines());
     }
 
     private DiningPriceFacts read(
@@ -168,6 +191,23 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         if (access != null && subject == null) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
+        return OwnQuotaClaims.during(ownQuota(entity, cartNo),
+                () -> compose(cart, entity, cartNo, version, access, subject));
+    }
+
+    /** 这辆车正在送的那一批占下的限量；没在送就是空的 */
+    private List<SalesQuotaClaimVO> ownQuota(String entity, String cartNo) {
+        if (batches == null) return List.of();
+        return DataScopeContext.executeWithoutScope(() -> batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                        .select(FnbOrderBatch::getQuotaClaimRefs)
+                        .eq(FnbOrderBatch::getEntityNo, entity).eq(FnbOrderBatch::getCartNo, cartNo)
+                        .in(FnbOrderBatch::getStatus, "PREPARED", "PLACING", "UNKNOWN")).stream()
+                .map(FnbOrderBatch::getQuotaClaimRefs).filter(Objects::nonNull)
+                .flatMap(refs -> Arrays.stream(json.readValue(refs, SalesQuotaClaimVO[].class))).toList());
+    }
+
+    private DiningPriceFacts compose(CartVO cart, String entity, String cartNo, long version, CartAccess access,
+            String subject) {
         CatalogVO display =
                 access != null && "QR".equals(cart.orderSource())
                         ? catalog.guest(
@@ -225,7 +265,10 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         for (var unit : units) {
             amount = Math.addExact(amount, unit.amountMinor());
         }
-        new MoneyMinor("CNY", amount).requireNonNegative().requireJsonSafe();
+        var currencies = live.values().stream().map(Offer::currency).distinct().toList();
+        if (currencies.size() != 1) throw blocked();
+        String currency = currencies.getFirst();
+        new MoneyMinor(currency, amount).requireNonNegative().requireJsonSafe();
         var payload =
                 new Payload(
                         entity,
@@ -267,7 +310,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
                                                 Comparator.comparing(
                                                         i -> i.menuNo() + ":" + i.menuItemNo()))
                                         .toList()),
-                        "CNY",
+                        currency,
                         amount,
                         delivery(cart, entity));
         var base =

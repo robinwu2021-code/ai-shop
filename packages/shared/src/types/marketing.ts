@@ -8,13 +8,13 @@ import type { UserCoupon } from "./user";
 
 /** 券的出资方。决定这张券的钱最后从谁账上扣 —— 平台券走平台预算，商家券从结算里扣 */
 export type CouponFunder = "PLATFORM" | "MERCHANT";
-/** 券类型。与后端 `MktCoupon` 的常量逐字一致 */
+/** 券类型。取值由后端 `CouponVO` 给出 */
 export type CouponType =
   /** 满减：减 `faceMinor` */
   | "FULL_CUT"
   /** 折扣：按 `discountRate` 打折，最多减 `maxDiscountMinor` */
   | "DISCOUNT";
-/** 券状态。与后端 `MktCoupon` 一致；平台列表要靠它筛出被停的券 */
+/** 券状态。与后端 `PmtCoupon` 的状态常量一致；平台列表要靠它筛出被停的券 */
 export type CouponStatus = "ACTIVE" | "PAUSED" | "ENDED";
 /**
  * 优惠券模板。**字段与后端 `CouponVO` 一一对应**。
@@ -658,6 +658,10 @@ export interface CouponRedeemView {
   redeemable: boolean;
   /** 不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE` */
   reason?: string | null;
+  /** `PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券 */
+  kind?: string;
+  /** 次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个 */
+  goodsNos?: string[];
 }
 /**
  * 核销结果。

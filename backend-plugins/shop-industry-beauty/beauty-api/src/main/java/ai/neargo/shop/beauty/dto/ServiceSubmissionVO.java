@@ -1,17 +1,15 @@
 package ai.neargo.shop.beauty.dto;
 
-import ai.neargo.shop.spi.trade.CheckoutPort;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CounterCheckoutQuote;
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
 
 /**
- * Safe source workflow projection; observed allocation never grants execution authority.
+ * 送审投影（TDD-美业结账改走零售门店订单）：一次送审一张零售门店订单。
  *
- * <p>{@code tradeState}、{@code storeOrder} 只在零售门店订单送审（{@code STORE_SALE}）上有：送审行的交易进度与那张门店订单；
- * 旧送审不输出这两项（序列化与原来逐字相同）。
+ * @param action {@link #STORE_SALE} 或 {@link #APPOINTMENT_PREPAY}
+ * @param tradeState 送审行记的交易进度（美业的观察值，钱的真相在零售）
+ * @param storeOrder 那张门店订单的现状；还在建单时没有
  */
 public record ServiceSubmissionVO(
         String submissionNo,
@@ -22,95 +20,15 @@ public record ServiceSubmissionVO(
         long targetScopeRevision,
         String status,
         String phase,
-        String checkoutOperationNo,
-        CheckoutPort.CheckoutQuote quote,
-        String orderNo,
-        String subOrderNo,
-        SourceObservationVO source,
         List<SubmissionTaskVO> tasks,
         String recoveryAction,
         List<String> blockingReasons,
-        CounterCheckoutQuote counterQuote,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String tradeState,
+        String tradeState,
         @JsonInclude(JsonInclude.Include.NON_NULL) StoreOrderVO storeOrder) {
-    /** 旧送审的投影：没有交易进度与门店订单。 */
-    public ServiceSubmissionVO(
-            String submissionNo,
-            String workOrderNo,
-            String action,
-            long revision,
-            long originalScopeRevision,
-            long targetScopeRevision,
-            String status,
-            String phase,
-            String checkoutOperationNo,
-            CheckoutPort.CheckoutQuote quote,
-            String orderNo,
-            String subOrderNo,
-            SourceObservationVO source,
-            List<SubmissionTaskVO> tasks,
-            String recoveryAction,
-            List<String> blockingReasons,
-            CounterCheckoutQuote counterQuote) {
-        this(
-                submissionNo,
-                workOrderNo,
-                action,
-                revision,
-                originalScopeRevision,
-                targetScopeRevision,
-                status,
-                phase,
-                checkoutOperationNo,
-                quote,
-                orderNo,
-                subOrderNo,
-                source,
-                tasks,
-                recoveryAction,
-                blockingReasons,
-                counterQuote,
-                null,
-                null);
-    }
-
-    /** Retains the previous public constructor and funded projection defaults. */
-    public ServiceSubmissionVO(
-            String submissionNo,
-            String workOrderNo,
-            String action,
-            long revision,
-            long originalScopeRevision,
-            long targetScopeRevision,
-            String status,
-            String phase,
-            String checkoutOperationNo,
-            CheckoutPort.CheckoutQuote quote,
-            String orderNo,
-            String subOrderNo,
-            SourceObservationVO source,
-            List<SubmissionTaskVO> tasks,
-            String recoveryAction,
-            List<String> blockingReasons) {
-        this(
-                submissionNo,
-                workOrderNo,
-                action,
-                revision,
-                originalScopeRevision,
-                targetScopeRevision,
-                status,
-                phase,
-                checkoutOperationNo,
-                quote,
-                orderNo,
-                subOrderNo,
-                source,
-                tasks,
-                recoveryAction,
-                blockingReasons,
-                null);
-    }
+    /** 柜台送审：一次送审 = 一张零售门店订单。 */
+    public static final String STORE_SALE = "STORE_SALE";
+    /** H5 预约线上付：预约即建门店订单。 */
+    public static final String APPOINTMENT_PREPAY = "APPOINTMENT_PREPAY";
 
     public ServiceSubmissionVO {
         tasks = List.copyOf(tasks);

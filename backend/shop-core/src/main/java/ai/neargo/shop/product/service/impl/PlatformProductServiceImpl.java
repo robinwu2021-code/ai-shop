@@ -10,6 +10,8 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.OpsSkuDetailVO;
 import ai.neargo.shop.product.dto.OpsSpecTemplateVO;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdStoreSku;
@@ -59,9 +61,6 @@ public class PlatformProductServiceImpl implements PlatformProductService {
     void setHomeMarket(String market) {
         this.homeMarket = market.trim().toUpperCase(Locale.ROOT);
     }
-
-    private static final String AUDITING = "AUDITING";
-    private static final String REJECTED = "REJECTED";
 
     private final SkuMapper skuMapper;
     private final SkuSqlMapper skuSql;
@@ -186,7 +185,10 @@ public class PlatformProductServiceImpl implements PlatformProductService {
                 // 「截单必须早于到货」下一次就形同虚设
                 row.setArriveAt(arrive);
             }
-            DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row));
+            // 每卖一件也会动这一行的版本：读出来之后被改过就整个退回，不能让运营以为存上了
+            if (DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row)) != 1) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
         }
         return toVOs(rowsOf(skuNo).stream().filter(r -> homeMarket.equals(r.getMarket())).toList()).get(0);
     }
@@ -265,10 +267,13 @@ public class PlatformProductServiceImpl implements PlatformProductService {
             return;
         }
         switch (status) {
-            case "PENDING", AUDITING -> w.eq(PrdGoods::getAuditStatus, AUDITING);
-            case REJECTED -> w.eq(PrdGoods::getAuditStatus, REJECTED);
-            case "ON_SALE" -> w.eq(PrdGoods::getAuditStatus, "APPROVED").eq(PrdGoods::getOnSale, 1);
-            case "OFF_SALE" -> w.eq(PrdGoods::getAuditStatus, "APPROVED").eq(PrdGoods::getOnSale, 0);
+            case GoodsViewStatuses.PENDING, GoodsKinds.AUDITING ->
+                    w.eq(PrdGoods::getAuditStatus, GoodsKinds.AUDITING);
+            case GoodsViewStatuses.REJECTED -> w.eq(PrdGoods::getAuditStatus, GoodsKinds.REJECTED);
+            case GoodsViewStatuses.ON_SALE ->
+                    w.eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED).eq(PrdGoods::getOnSale, 1);
+            case GoodsViewStatuses.OFF_SALE ->
+                    w.eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED).eq(PrdGoods::getOnSale, 0);
             // 认不出的状态值**不静默放行**：放行的话筛选看着生效、结果是全量，
             // 而「筛错了」与「这个状态下正好有这么多」在只看行数时一模一样
             default -> w.eq(PrdGoods::getAuditStatus, "__NONE__");
@@ -353,14 +358,14 @@ public class PlatformProductServiceImpl implements PlatformProductService {
         if (g == null) {
             return null;
         }
-        if (AUDITING.equals(g.getAuditStatus())) {
+        if (GoodsKinds.AUDITING.equals(g.getAuditStatus())) {
             // 对外叫 PENDING（词典 §11），库里那列仍是 AUDITING
-            return "PENDING";
+            return GoodsViewStatuses.PENDING;
         }
-        if (REJECTED.equals(g.getAuditStatus())) {
-            return REJECTED;
+        if (GoodsKinds.REJECTED.equals(g.getAuditStatus())) {
+            return GoodsViewStatuses.REJECTED;
         }
-        return Integer.valueOf(1).equals(g.getOnSale()) ? "ON_SALE" : "OFF_SALE";
+        return Integer.valueOf(1).equals(g.getOnSale()) ? GoodsViewStatuses.ON_SALE : GoodsViewStatuses.OFF_SALE;
     }
 
     private String writeJson(Object v) {

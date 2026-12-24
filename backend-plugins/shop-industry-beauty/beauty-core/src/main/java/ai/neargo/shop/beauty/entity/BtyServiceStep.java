@@ -15,6 +15,9 @@ public class BtyServiceStep extends BaseEntity {
     public static final String PENDING = "PENDING";
     public static final String IN_PROGRESS = "DOING";
     public static final String DONE = "DONE";
+    public static final String SKIPPED = "SKIPPED";
+    /** 做完或跳过，不再挡后面的步骤；供注解 SQL 用。 */
+    public static final String PASSED_SQL = "'" + DONE + "','" + SKIPPED + "'";
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 步骤号。 */
@@ -25,7 +28,7 @@ public class BtyServiceStep extends BaseEntity {
     private String stepCode;
     /** 顺序。 */
     private Integer sequenceNo;
-    /** PENDING或DOING（常量 IN_PROGRESS）或DONE或SKIPPED。 */
+    /** 取值见上面的常量。 */
     private String status;
     /** 开始。 */
     private LocalDateTime startedAt;

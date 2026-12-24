@@ -8,6 +8,8 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdPaymentExceptionNotice;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -37,6 +39,9 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     static final String EVENT_TYPE = "PAYMENT_SUCCEEDED";
     static final String CLOSED_EVENT = "PAYMENT_CLOSED";
     static final String REFUND_EVENT = "REFUND_SUCCEEDED";
+    /** 多收的付款（支付单关闭后才到账、同一支付单又付成一笔）：发现、处理完各一条（TDD-多收付款通知接收） */
+    static final String EXCEPTION_EVENT = "PAYMENT_EXCEPTION";
+    static final String EXCEPTION_CLOSED_EVENT = "PAYMENT_EXCEPTION_CLOSED";
     /** 订单改造 C2：near-pay 发到 {@code STORE_ORDER} 目的地的业务类型（C1），与商城单同一份 v3 载荷 */
     static final String STORE_ORDER = "STORE_ORDER";
     static final String PAY_GROUP = "PAY_GROUP";
@@ -57,6 +62,14 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     /** 收款尝试（按尝试号查是哪个入口发起的）与到账回执（播报）；没装时为空 */
     private ai.neargo.shop.trade.service.CollectionAttempts attempts;
     private ai.neargo.shop.trade.service.StoreCollectionReceipts receipts;
+
+    /** 多收付款通知的登记；没装时为空 */
+    private PaymentExceptionNotices paymentExceptions;
+
+    @Autowired(required = false)
+    public void setPaymentExceptions(PaymentExceptionNotices notices) {
+        this.paymentExceptions = notices;
+    }
 
     @Autowired(required = false)
     public void setCollectionAttempts(ObjectProvider<ai.neargo.shop.trade.service.CollectionAttempts> attempts,
@@ -103,10 +116,43 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         JsonNode fact = parse(raw);
         // 三端契约 §3.2：关单与退款事件与成功事件同一入口（HTTP 与 MQ 都到这里），按 eventType 分流
         return switch (fact.path("eventType").asString()) {
+            case EVENT_TYPE -> succeeded(fact, raw);
             case CLOSED_EVENT -> closed(fact, sha256(raw));
             case REFUND_EVENT -> refunded(fact, sha256(raw));
-            default -> succeeded(fact, raw);
+            case EXCEPTION_EVENT, EXCEPTION_CLOSED_EVENT -> paymentException(fact, sha256(raw));
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result type not supported");
         };
+    }
+
+    /**
+     * 多收的付款由 near-pay 运营原路退，这里只登记、不动订单和钱（TDD-多收付款通知接收 §4.2）。对不上订单的也登记。
+     * 任何回执都会让对方不再重发，所以没登记成一律不回执：通知服务没装回 503，写库失败照抛。
+     */
+    private Ack paymentException(JsonNode fact, String sha) {
+        String type = fact.path("eventType").asString(), exceptionNo = fact.path("exceptionNo").asString(),
+                kind = fact.path("kind").asString();
+        boolean valid = BIZ_TYPES.contains(fact.path("bizType").asString()) && !exceptionNo.isBlank()
+                && fact.path("eventId").asString().equals(type + "|" + exceptionNo + "|1")
+                && (OrdPaymentExceptionNotice.LATE.equals(kind) || OrdPaymentExceptionNotice.DUPLICATE.equals(kind))
+                && text(fact, "payOrderNo") != null && text(fact, "paymentNo") != null && text(fact, "currency") != null
+                && fact.path("amountMinor").asLong() > 0 && fact.path("detectedAt").isNumber();
+        if (valid && EXCEPTION_CLOSED_EVENT.equals(type)) {
+            String result = fact.path("result").asString();
+            valid = fact.path("closedAt").isNumber()
+                    && (OrdPaymentExceptionNotice.IGNORED.equals(result)
+                    || OrdPaymentExceptionNotice.RETURNED.equals(result) && text(fact, "refundNo") != null);
+        }
+        if (!valid) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
+        if (paymentExceptions == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment exception notices not wired");
+        }
+        boolean closed = EXCEPTION_CLOSED_EVENT.equals(type);
+        boolean recorded = paymentExceptions.record(new PaymentExceptionNotices.Notice(exceptionNo, kind,
+                text(fact, "storeNo"), fact.path("bizType").asString(), text(fact, "bizNo"), text(fact, "payOrderNo"),
+                text(fact, "paymentNo"), fact.path("amountMinor").asLong(), text(fact, "currency"),
+                fact.path("detectedAt").asLong(), closed ? text(fact, "result") : null,
+                closed ? text(fact, "refundNo") : null, closed ? fact.path("closedAt").asLong() : null));
+        return new Ack(fact.path("eventId").asString(), sha, recorded ? "APPLIED" : "DUPLICATE", null);
     }
 
     /**
@@ -127,8 +173,8 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     }
 
     /**
-     * {@code REFUND_SUCCEEDED}：一期只有 P3 终端发起的撤销 / 退款（契约 §4.3）。商城单退款走自己的退款单回执，
-     * 这里送达即可。
+     * {@code REFUND_SUCCEEDED}：终端发起的撤销 / 退款（契约 §4.3）交终端服务；收款码、付款链接、线上付款的退款落到门店订单，
+     * 判过失败、后来才成功的也从这里补记。都对不上的（售后自己的退款单等）送达即可。
      */
     private Ack refunded(JsonNode fact, String sha) {
         String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
@@ -143,13 +189,15 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             // 订单改造 C8：收款码、付款链接的原路退（统一退款发起）；挂在门店订单上的才落帐，其余送达即可。
             // 「＋收款」（BIZ_COLLECT）带订单号挂进子单的同样落帐（TDD-扫码付款与退款统一 AS-2）；没挂单的找不到收款行
             String bizType = fact.path("bizType").asString();
-            if (settlements != null && (STORE_ORDER.equals(bizType) || BIZ_COLLECT.equals(bizType))) {
-                java.time.LocalDateTime at = fact.path("refundedAt").isNumber()
-                        ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fact.path("refundedAt").asLong()),
-                                java.time.ZoneId.systemDefault())
-                        : java.time.LocalDateTime.now();
-                if (settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at,
-                        text(fact, "operator"))) {
+            if (settlements != null) {
+                var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(
+                        fact.path("refundedAt").isNumber() ? fact.path("refundedAt").asLong() : null,
+                        java.time.Clock.systemUTC());
+                String operator = text(fact, "operator");
+                boolean recorded = STORE_ORDER.equals(bizType) || BIZ_COLLECT.equals(bizType)
+                        ? settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at, operator)
+                        : settlements.recordOnlineRefund(payOrderNo, refundNo, refund, at, operator);
+                if (recorded) {
                     return new Ack(eventId, sha, "APPLIED", null);
                 }
             }
@@ -178,8 +226,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 orderNo = fact.path("outOrderNo").asString();
         long paid = fact.path("paidMinor").asLong();
         String bizType = fact.path("bizType").asString();
-        if (!EVENT_TYPE.equals(fact.path("eventType").asString())
-                || !BIZ_TYPES.contains(bizType)
+        if (!BIZ_TYPES.contains(bizType)
                 || payOrderNo.isBlank() || orderNo.isBlank() || paid <= 0
                 || !eventId.equals(EVENT_TYPE + "|" + payOrderNo + "|2")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");

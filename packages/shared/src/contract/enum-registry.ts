@@ -72,6 +72,8 @@ export interface EnumEntry {
 }
 
 export const ENUM_REGISTRY: EnumEntry[] = [
+  { decl: "ops-web:FoodPayPolicy", dom: "store", shape: "CLASS", verdict: "OK",
+    note: "餐饮门店收款方案：先付后吃或先吃后付，与 fnb_store_policy.pay_policy 一致；商家自己设，平台只读。" },
   { decl: "ops-web:TemplateAvailability", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板开放、关闭与归档状态。" },
   { decl: "ops-web:TemplateAudience", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板向全部商家或名单内主体开放。" },
   { decl: "ops-web:OpsApiKeyAccess", dom: "platform", shape: "CLASS", verdict: "OK",
@@ -87,9 +89,9 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   { decl: "b-app:OfflineRecordMethod", dom: "trade", shape: "CLASS", verdict: "OK",
     note: "商家自报的 App 外收款方式，与 BizOfflineRecordController.METHODS 的请求校验一致；不代表平台支付通道。" },
   { decl: "b-app:OfflineRecordStatus", dom: "trade", shape: "STATUS", verdict: "OK", words: ["RECORDED", "VOIDED", "REFUNDED"],
-    note: "外部记账当前状态，与 OrdOfflineRecord 常量一致；作废仍保留审计历史。" },
+    note: "外部记账当前状态，与 OfflineReceipt 常量一致；作废仍保留审计历史。" },
   { decl: "b-app:OfflineRecordAction", dom: "trade", shape: "CLASS", verdict: "OK",
-    note: "外部记账只追加事件的动作，与 OrdOfflineRecordEvent.CREATE / CORRECT / VOID / REFUND 一致。" },
+    note: "外部记账只追加事件的动作，与 OfflineReceiptEvent.CREATE / CORRECT / VOID / REFUND 一致。" },
   // 网关接口资源（TDD-网关层与统一权限，V679；运营端「接口资源」页）
   { decl: "ops-web:ApiResourceAccess", dom: "platform", shape: "CLASS", verdict: "OK", note: "接口要求的权限类别：PUBLIC 公开 / LOGIN 登录即可 / POINT 需功能点 / DEFER 交给入口方法判；对应 sys_api_resource.access。" },
   { decl: "ops-web:ApiResourceAdjustableAccess", dom: "platform", shape: "CLASS", verdict: "OK", note: "运营可在库里把接口调整成的类别，是 ApiResourceAccess 去掉 PUBLIC 的子集（不允许调成公开）。" },
@@ -498,9 +500,9 @@ export const ENUM_REGISTRY: EnumEntry[] = [
       + "与后端 OrderVO.DiscountLine 的两个常量逐字一致）。买家看到的「优惠 −¥10」"
       + "此前来历不明，这个字段决定那一行说「活动」还是「券」" },
   { decl: "shared:CouponFunder", dom: "marketing", shape: "CLASS", verdict: "OK",
-    note: "券的出资方，与后端 MktCoupon.funder 一致。平台券走平台预算，商家券从结算里扣 —— 这个字段决定钱从谁账上出，不是展示用" },
+    note: "券的出资方，与后端 PmtCoupon 的 BY_* 常量一致。平台券走平台预算，商家券从结算里扣 —— 这个字段决定钱从谁账上出，不是展示用" },
   { decl: "shared:CouponType", dom: "marketing", shape: "CLASS", verdict: "OK",
-    note: "与后端 MktCoupon 的两个常量逐字一致。与 ops-web:CouponType 是同一件事的两套声明 —— "
+    note: "两个取值由后端 CouponVO 给出。与 ops-web:CouponType 是同一件事的两套声明 —— "
       + "那边此前多 NEWCOMER/TARGETED，2026-09-09 已删（后端列不允许、discountFor 也从未处理），现两侧相同" },
   { decl: "shared:CouponStatus", dom: "marketing", shape: "STATUS", verdict: "OK",
     note: "与 ops-web:CouponStatus 同值同义（ACTIVE/PAUSED/ENDED），两端各有一份声明是现状" },
@@ -510,14 +512,12 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "FULL_CUT/DISCOUNT 已接 POST /ops/coupons（TDD-营销预算前置，2026-08-13）；"
       + "NEWCOMER/TARGETED 仍未接——discountFor 从未处理过这两种，没有算法撑着不给建" },
   { decl: "ops-web:CouponStatus", dom: "marketing", shape: "STATUS", verdict: "OK",
-    note: "平台券（FULL_CUT/DISCOUNT）已实现，ACTIVE/PAUSED/ENDED 与后端 MktCoupon 状态一致。"
+    note: "平台券（FULL_CUT/DISCOUNT）已实现，ACTIVE/PAUSED/ENDED 与后端 PmtCoupon 状态一致。"
       + "ACTIVE 与 shared:CampaignStatus 的 RUNNING 同义，是两个不同领域对象各自的说法，不合并" },
-  { decl: "ops-web:IssueTarget", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
-    note: "券的发放对象（全员/新客/指定人群），后端无人群圈选能力" },
-  { decl: "ops-web:MerchantCampaignType", dom: "marketing", shape: "CLASS", verdict: "OK",
-    note: "商家自建活动的四种，与后端 mkt_campaign.type 逐字一致（/ops/campaigns 真正返回的取值）。"
-      + "与 PlatformSlotType 刻意分成两套：共用一套时 FLASH 恰好两边都有所以译得出来，"
-      + "FULL_CUT/COUPON/BUY_GIFT 译不出来，原始枚举码直接打给用户" },
+  { decl: "ops-web:OpsActivityType", dom: "marketing", shape: "CLASS", verdict: "OK",
+    note: "运营端「活动」页给商家活动的分类。后端 pmt_activity 没有这一列：它由触发条件 × 优惠方式推出来"
+      + "（opsActivityTypeOf），只用于显示与筛选，不回传后端。"
+      + "旧的 MerchantCampaignType（mkt_campaign.type 的四种）随旧活动接口下线删除" },
   { decl: "ops-web:PlatformSlotType", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
     note: "平台投放场次，后端尚无对应表。与店铺级 mkt_campaign 是两个领域对象，已按规范加限定词改名（原名 CampaignType 与 shared 同名不同义）" },
   { decl: "ops-web:PlatformSlotStatus", dom: "marketing", shape: "STATUS", verdict: "PLANNED",
@@ -526,7 +526,7 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   { decl: "ops-web:SlotKind", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
     note: "会员权益位类型，后端无会员体系" },
   { decl: "ops-web:BenefitKind", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
-    note: "会员权益类型，同上" },
+    note: "会员权益类型。页面已收起，等后端：唯一入口 /marketing?tab=member 登记在 ops-web/lib/backend-pending.ts，菜单、页签、搜索与直达网址都进不去；后端补上后删那一行恢复" },
   { decl: "ops-web:MemberCardStatus", dom: "marketing", shape: "STATUS", verdict: "PLANNED",
     note: "会员卡状态，后端无会员体系。ACTIVE 同上要与 RUNNING 二选一" },
   { decl: "ops-web:MerchantTier", dom: "merchant", shape: "CLASS", verdict: "OK",

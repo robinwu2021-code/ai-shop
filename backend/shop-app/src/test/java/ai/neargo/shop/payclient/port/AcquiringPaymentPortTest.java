@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class AcquiringPaymentPortTest {
 
     private final AcquiringOrderApi api = mock(AcquiringOrderApi.class);
-    private final AcquiringPaymentPort port = new AcquiringPaymentPort(api, Map.of("MALL", "cred"));
+    private final AcquiringPaymentPort port = new AcquiringPaymentPort(api, null, Map.of("MALL", "cred"), "FOOD_CHECK");
 
     private static OrderView view(String status, long paid, AttemptView... attempts) {
         return new OrderView("PO1", "MALL_ORDER", "O1", "O1", new Owner("PM1", "ST1"), status, 10000, "TWD", paid,

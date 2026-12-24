@@ -10,11 +10,10 @@ import ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceSessionReq;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.RegisterDeviceReq;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.VersionReq;
-import ai.neargo.shop.food.mapper.DiningIdentityMappers.AuthorizationMapper;
 import ai.neargo.shop.food.mapper.DiningIdentityMappers.DeviceMapper;
-import ai.neargo.shop.food.mapper.DiningIdentityMappers.OperationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.service.impl.DiningIdentityServiceImpl;
 
@@ -35,8 +34,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -53,8 +50,8 @@ import java.util.UUID;
 class DiningIdentityServiceTest {
     DiningIdentityService service;
     JdbcTemplate jdbc;
-    /** Fails the grant insert, the last write of party creation, inside its transaction. */
-    boolean failGrant;
+    /** 让代客会话建好之后的最后一次写（回填防重行）失败。 */
+    boolean failReceipt;
     final MutableClock clock = new MutableClock();
 
     @BeforeEach
@@ -67,17 +64,12 @@ class DiningIdentityServiceTest {
                         "sa",
                         "");
         jdbc = new JdbcTemplate(source);
-        String ddl =
-                Files.readString(
-                                Path.of(
-                                        "src/main/resources/db/industry/food/V16__food_dining_identity.sql"))
-                        .replace("CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", "")
-                        .replace("ENGINE=InnoDB", "");
-        for (String statement : ddl.split(";")) {
-            if (!statement.isBlank()) {
-                jdbc.execute(statement);
-            }
-        }
+        ReceiptTable.create(jdbc);
+        jdbc.execute("CREATE TABLE ind_store_device(id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),"
+                + "device_no VARCHAR(32) UNIQUE,device_type VARCHAR(16),display_name VARCHAR(64),"
+                + "status VARCHAR(10),generation BIGINT,credential_hash VARBINARY(64),deleted INT,version BIGINT,"
+                + "created_at TIMESTAMP,created_by VARCHAR(64),updated_at TIMESTAMP,updated_by VARCHAR(64))");
         jdbc.execute(
                 "CREATE TABLE fnb_guest_session(id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no"
                         + " VARCHAR(32),entity_no VARCHAR(32),created_at TIMESTAMP,created_by"
@@ -85,7 +77,9 @@ class DiningIdentityServiceTest {
                         + " BIGINT,deleted INT,session_no VARCHAR(32) UNIQUE,check_no"
                         + " VARCHAR(32),buyer_no VARCHAR(32),device_no VARCHAR(32),token_hash"
                         + " VARBINARY(64),expires_at TIMESTAMP,scope VARCHAR(4000),store_no"
-                        + " VARCHAR(32),table_no VARCHAR(32),revoked_at TIMESTAMP)");
+                        + " VARCHAR(32),table_no VARCHAR(32),revoked_at TIMESTAMP,party_kind"
+                        + " VARCHAR(16),display_name VARCHAR(64),issued_by VARCHAR(64),"
+                        + "device_generation BIGINT)");
         var config = new MybatisConfiguration();
         config.setMapUnderscoreToCamelCase(true);
         var plugins = new MybatisPlusInterceptor();
@@ -94,8 +88,7 @@ class DiningIdentityServiceTest {
         for (var type :
                 List.of(
                         DeviceMapper.class,
-                        AuthorizationMapper.class,
-                        OperationMapper.class,
+                        OperationReceiptMapper.class,
                         GuestSessionMapper.class)) {
             config.addMapper(type);
         }
@@ -103,15 +96,15 @@ class DiningIdentityServiceTest {
         factory.setDataSource(source);
         factory.setConfiguration(config);
         var template = new SqlSessionTemplate(factory.getObject());
-        var grants = template.getMapper(AuthorizationMapper.class);
-        AuthorizationMapper checkedGrants = (AuthorizationMapper) Proxy.newProxyInstance(
-                AuthorizationMapper.class.getClassLoader(), new Class<?>[] {AuthorizationMapper.class},
+        var receipts = template.getMapper(OperationReceiptMapper.class);
+        OperationReceiptMapper checkedReceipts = (OperationReceiptMapper) Proxy.newProxyInstance(
+                OperationReceiptMapper.class.getClassLoader(), new Class<?>[] {OperationReceiptMapper.class},
                 (proxy, method, args) -> {
-                    if (failGrant && "insert".equals(method.getName())) {
-                        throw new IllegalStateException("grant write failed");
+                    if (failReceipt && "updateById".equals(method.getName())) {
+                        throw new IllegalStateException("receipt write failed");
                     }
                     try {
-                        return method.invoke(grants, args);
+                        return method.invoke(receipts, args);
                     } catch (InvocationTargetException ex) {
                         throw ex.getCause();
                     }
@@ -119,8 +112,7 @@ class DiningIdentityServiceTest {
         service =
                 new DiningIdentityServiceImpl(
                         template.getMapper(DeviceMapper.class),
-                        checkedGrants,
-                        template.getMapper(OperationMapper.class),
+                        checkedReceipts,
                         template.getMapper(GuestSessionMapper.class),
                         mock(CheckMapper.class),
                         new DataSourceTransactionManager(source),
@@ -166,12 +158,12 @@ class DiningIdentityServiceTest {
                                 .accessToken())
                 .isNull();
         for (String receipt :
-                jdbc.queryForList("SELECT result_json FROM fnb_identity_operation", String.class)) {
+                jdbc.queryForList("SELECT result_json FROM fnb_operation_receipt", String.class)) {
             assertThat(receipt).doesNotContain(device.rawCredential(), session.accessToken());
         }
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT credential_hash FROM fnb_dining_device", byte[].class))
+                                "SELECT credential_hash FROM ind_store_device", byte[].class))
                 .containsExactly(sha256(device.rawCredential()));
         assertThat(
                         jdbc.queryForObject(
@@ -185,6 +177,26 @@ class DiningIdentityServiceTest {
         assertThat(session.party().scope()).containsExactly("CART_DEVICE");
         assertThat(session.party().buyerNo()).isNull();
         assertThat(session.party().checkNo()).isNull();
+    }
+
+    /** 第一次的回应丢了：同键重试换到新凭证，能建会话；没送到的那个作废；用过之后不再重发。 */
+    @Test
+    void retriedRegistrationReturnsAUsableCredential() {
+        var lost = register();
+        var retried = register();
+        assertThat(retried.rawCredential()).startsWith("fd_").isNotEqualTo(lost.rawCredential());
+        assertThat(retried.device()).isEqualTo(lost.device());
+        assertThat(service.device("E", "S", "DEVICE")).isEqualTo(lost.device());
+        assertThatThrownBy(() -> service.createDeviceSession(
+                "E", "S", "DEVICE", lost.rawCredential(), new DeviceSessionReq(3600), "old"))
+                .isInstanceOf(BizException.class);
+        var session = service.createDeviceSession(
+                "E", "S", "DEVICE", retried.rawCredential(), new DeviceSessionReq(3600), "new");
+        service.validateDeviceSession(session.party().sessionNo());
+        assertThat(register().rawCredential()).isNull();
+
+        service.revokeDevice("E", "S", "ADMIN", "DEVICE", new VersionReq(0L, "lost"), "revoke");
+        assertThatThrownBy(this::register).isInstanceOf(BizException.class);
     }
 
     @Test
@@ -268,6 +280,15 @@ class DiningIdentityServiceTest {
     }
 
     @Test
+    void deviceNumberTakenByAnotherKindOfScreenCannotBecomeAnOrderScreen() {
+        jdbc.update("INSERT INTO ind_store_device(tenant_no,entity_no,store_no,device_no,device_type,status,"
+                + "generation,deleted,version) VALUES('MAIN','E','S','DEVICE','KDS','ACTIVE',0,0,0)");
+        assertThatThrownBy(this::register).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.device("E", "S", "DEVICE")).isInstanceOf(BizException.class);
+        assertThat(jdbc.queryForObject("SELECT device_type FROM ind_store_device", String.class)).isEqualTo("KDS");
+    }
+
+    @Test
     void sameDeviceOrRevocationKeyWithChangedPayloadCannotAdvanceGeneration() {
         register();
         assertThatThrownBy(
@@ -292,13 +313,13 @@ class DiningIdentityServiceTest {
                                         "revoke"))
                 .isInstanceOf(BizException.class);
         assertThat(service.device("E", "S", "DEVICE").generation()).isEqualTo(2);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fnb_dining_device", Integer.class))
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ind_store_device", Integer.class))
                 .isOne();
     }
 
     @Test
-    void grantFailureRollsBackPartyAndItsCredentialHashAndOperationReceipt() {
-        failGrant = true;
+    void receiptFailureRollsBackPartyAndItsCredentialHashAndOperationReceipt() {
+        failReceipt = true;
         assertThatThrownBy(
                         () ->
                                 service.createStaffParty(
@@ -312,11 +333,7 @@ class DiningIdentityServiceTest {
                 .isZero();
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_identity_authorization", Integer.class))
-                .isZero();
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_identity_operation", Integer.class))
+                                "SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class))
                 .isZero();
     }
 

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.dto;
 
+import ai.neargo.shop.trade.payment.StoreReceiptStatus;
 import java.util.List;
 
 /**
@@ -11,12 +12,21 @@ import java.util.List;
  *
  * @param currency 主单币种（OrderVO.amount.currency 同步改为取它，不再写死 CNY）
  * @param remark   顾客下单时的备注
+ * @param storeRemark 店内备注，只给商家看；没写过为空
  * @param payments 这单的付款，一条一笔：线上（渠道、渠道交易号）或线下（确认人）
  * @param operations 状态流水，按时间正序
  * @param invoice  顾客申请过发票才有
+ * @param deliveries 每行服务做了几份，没有登记过的给空数组
+ * @param paymentExceptions 多收的付款，只供显示，不算进上面的金额；没有的给空数组
+ * @param payGroup 这笔付款整体的张数与应付，可能含别的门店的订单；没有合并支付单的柜台单为空
+ * @param payState 付款状态，与订单列表的同一个值：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID
+ * @param receipts 收过的每一笔，作废的、异常的都在；不是在门店收款的单为空。{@code payments} 只有算数的那些
  */
-public record MerchantOrderFullVO(OrderVO order, String currency, String remark, Customer customer, Source source,
-                                  List<Payment> payments, List<Operation> operations, Invoice invoice) {
+public record MerchantOrderFullVO(OrderVO order, String currency, String remark, String storeRemark,
+                                  Customer customer, Source source,
+                                  List<Payment> payments, List<Operation> operations, Invoice invoice,
+                                  List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions,
+                                  PayGroup payGroup, String payState, List<Receipt> receipts) {
 
     /** @param phone 口径同 OrderVO.receiver：自送 / 快递给全号，其余后四位 */
     public record Customer(String nickname, String receiverName, String phone, String salutation) {
@@ -29,17 +39,43 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
     /**
      * @param kind          ONLINE / OFFLINE
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
-     * @param confirmedBy   线下收款的确认人
-     * @param paymentMethod 实际付款工具，CARD 本身不能区分实体刷卡和线上信用卡
+     * @param confirmedBy   线下收款的确认人：员工号；旧端点确认的是商家号
+     * @param confirmedByName 确认人在这家店填的姓名；没填过、查不到或不是员工的为空
+     * @param paymentMethod 实际付款工具；线下收的（柜台单与线上单当面收）是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，线上单走旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
      * @param payEntry 原始受理入口，旧单可空
      * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
      */
     public record Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
-                          String payDocumentNo, String confirmedBy, String paymentMethod, String payEntry, String refundRoute) {
+                          String payDocumentNo, String confirmedBy, String confirmedByName, String paymentMethod,
+                          String payEntry, String refundRoute) {
         public Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
                        String payDocumentNo, String confirmedBy) {
-            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null, null, null);
+            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null, null, null, null);
         }
+
+        public Payment named(String name) {
+            return new Payment(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, name,
+                    paymentMethod, payEntry, refundRoute);
+        }
+    }
+
+    /**
+     * 门店订单的一笔收款。
+     *
+     * @param recordNo        收款记录号；作废、更正线下收款时用它。核对不过、没记进订单的刷卡为空
+     * @param source          OFFLINE 店员记的 / STORE_COLLECT 收款码、付款链接、收款终端、储值 / ONLINE 顾客线上付
+     * @param paymentMethod   线下的是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER；其余是实际付款方式，不知道的为空
+     * @param payEntry        收款入口，线下的为空
+     * @param exceptionReason 异常收款的原因；多收（AMOUNT_MISMATCH）只有超出的部分不算这张单的
+     * @param refundedMinor   从这一笔退掉多少；{@code returnedMinor} 是当异常收款退回的
+     * @param operatorNo      收款人：记账的人，或发起收款的人；顾客自己付的为空。{@code operatorName} 没填过为空
+     * @param voidable        这一笔现在能不能作废（更正同一条件）；只看单据状态，不看当前这个人有没有权限
+     * @param version         作废、更正时原样带回
+     */
+    public record Receipt(String recordNo, String source, String paymentMethod, String payChannel, String payEntry,
+                          String payOrderNo, long amountMinor, String currency, StoreReceiptStatus status,
+                          String exceptionReason, long refundedMinor, long returnedMinor, Long at, String operatorNo,
+                          String operatorName, boolean voidable, long version) {
     }
 
     public record Operation(long at, String event, String fromStatus, String status, String label,
@@ -48,5 +84,9 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
 
     public record Invoice(String requestNo, String status, String titleType, String title, String invoiceNo,
                           Long issuedAt, long amountMinor) {
+    }
+
+    /** @param amountMinor 整笔应付；{@code payments} 里的金额是这张子单的 */
+    public record PayGroup(int orderCount, long amountMinor) {
     }
 }

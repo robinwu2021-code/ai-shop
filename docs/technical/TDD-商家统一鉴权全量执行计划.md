@@ -119,7 +119,7 @@
 
 - [ ] 现金退款是否强制双人复核、金额阈值及班次交接规则。确认前不向七岗增加退款执行权。
 - [ ] 离线收款额度和补传失败处置，客服可见的字段与脱敏要求。确认前不扩大例外。
-- [ ] 对[历史候选清单](三组账号与权限/11-按业务职责重构商家与Pocket权限.md)剩余 13 个未入库码逐个评审。B1 评估 `biz:order:worklist`、`mch:pay:status:read`、`biz:refund:request`、`biz:refund:approve`、`mch:pay:external:refund`。B2 评估 `biz:customer:lookup`、`biz:staff:read`、`biz:staff:temp-password`，避免重复现有 pwd-reset。B3 评估 `biz:report:summary`。B5 评估 `biz:goods:read`、`biz:stock:read`、`biz:stock:move`、`biz:stock:adjust`。已存在的本人配送、现金退款、储值消费退款不重复建点。未批准前不新增默认授权。
+- [ ] 对[历史候选清单](三组账号与权限/11-按业务职责重构商家与Pocket权限.md)剩余 13 个未入库码逐个评审。B1 评估 `biz:order:worklist`、`mch:pay:status:read`、`biz:refund:request`、`biz:refund:approve`、`mch:pay:external:refund`（2026-12-23 用户定并入库，见 [TDD-线下非现金收款的退款](TDD-线下非现金收款的退款.md)）。B2 评估 `biz:customer:lookup`、`biz:staff:read`、`biz:staff:temp-password`，避免重复现有 pwd-reset。B3 评估 `biz:report:summary`。B5 评估 `biz:goods:read`、`biz:stock:read`、`biz:stock:move`、`biz:stock:adjust`。已存在的本人配送、现金退款、储值消费退款不重复建点。未批准前不新增默认授权。
 
 ## §5 测试与交付证据
 

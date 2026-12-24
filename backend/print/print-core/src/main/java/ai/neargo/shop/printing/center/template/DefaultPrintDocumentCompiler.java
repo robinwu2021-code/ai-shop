@@ -64,7 +64,7 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
                             warnings,
                             original);
         }
-        if (Set.of("KITCHEN_VOID", "URGE").contains(fact.ref().scene())
+        if (Set.of("KITCHEN_VOID", "URGE", "KITCHEN_HOLD", "KITCHEN_FIRE").contains(fact.ref().scene())
                 && slots.originalTicketState() == null)
             throw new PrintFailure("print.originalTicketEvidenceRequired");
         data.set("system", json.tree(json.freeze(slots)));
@@ -89,7 +89,8 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
                         "source.occurredAt"))
             if (empty(at(data, path))) throw new PrintFailure("print.requiredFieldMissing");
         var content = json.tree(template.content());
-        boolean compact = CompactReceiptRows.enabled(content);
+        boolean kitchen = KitchenTicketRows.enabled(content);
+        boolean compact = kitchen || CompactReceiptRows.enabled(content);
         var rows = new ArrayList<Map<String, Object>>();
         String notice = scene.definition().path("mandatoryNotice").asText();
         rows.add(Map.of("text", notice, "size", 12));
@@ -153,28 +154,42 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
                         Map.of("text", text, "size", block.path("emphasis").asBoolean() ? 12 : 10));
             }
         }
-        if (compact) rows = new ArrayList<>(CompactReceiptRows.build(data, content, notice));
+        if (kitchen) {
+            rows = new ArrayList<>(KitchenTicketRows.build(fact.ref().scene(), data));
+            notice = KitchenTicketRows.notice(fact.ref().scene(), data);
+        } else if (compact) rows = new ArrayList<>(CompactReceiptRows.build(data, content, notice));
         var scopes = new HashSet<String>();
         if (!Set.of("SAMPLE", "DEVICE_TEST").contains(fact.triggerType()))
             scopes.addAll(PrintSourceDataScopes.required(fact.ref().sourceType()));
         for (var f : scene.definition().path("requiredDataScopes")) scopes.add(f.asText());
+        var compactData =
+                new HashMap<String, Object>(
+                        Map.of(
+                                "rows",
+                                rows,
+                                "mandatoryNotice",
+                                notice,
+                                "layoutStyle",
+                                "COMPACT_V2",
+                                "sourceSnapshot",
+                                data,
+                                "timezone",
+                                data.path("store").path("timezone").asText()));
+        if (kitchen)
+            compactData.put(
+                    "kitchenTicket",
+                    Map.of(
+                            "traditional",
+                            KitchenTicketRows.traditional(data),
+                            "footer",
+                            KitchenTicketRows.footer(fact.ref().scene(), data)));
         return new PrintDocument(
                 fact.ref().factNo() + ":" + fact.ref().scene(),
                 fact.ref().scene(),
                 fact.payloadSchemaVersion(),
                 json.freeze(
                         compact
-                                ? Map.of(
-                                        "rows",
-                                        rows,
-                                        "mandatoryNotice",
-                                        notice,
-                                        "layoutStyle",
-                                        "COMPACT_V2",
-                                        "sourceSnapshot",
-                                        data,
-                                        "timezone",
-                                        data.path("store").path("timezone").asText())
+                                ? compactData
                                 : reprintNotice(scene.definition(), Map.of("rows", rows, "mandatoryNotice", notice))),
                 slots,
                 scopes);
@@ -197,6 +212,8 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
         var n = json.tree(content);
         if (!n.path("blocks").isArray() || n.path("blocks").size() > 200)
             throw new PrintFailure("print.invalidTemplate");
+        boolean kitchen = KitchenTicketRows.enabled(n);
+        if (kitchen && !KitchenTicketRows.supports(scene)) throw new PrintFailure("print.invalidTemplate");
         var displayed = new HashSet<String>();
         boolean systemMarks = false;
         var fieldTypes = new HashMap<String, String>();
@@ -269,6 +286,7 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
                     .contains(path)) continue;
             if (CompactReceiptRows.enabled(n) && CompactReceiptRows.snapshotOnly(scene, path))
                 continue;
+            if (kitchen && KitchenTicketRows.snapshotOnly(path)) continue;
             if (!displayed.contains(path))
                 throw new PrintFailure("print.mandatoryPrintFieldMissing");
         }

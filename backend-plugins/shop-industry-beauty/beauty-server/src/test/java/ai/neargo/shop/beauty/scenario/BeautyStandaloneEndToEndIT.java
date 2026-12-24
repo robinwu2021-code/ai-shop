@@ -75,13 +75,21 @@ class BeautyStandaloneEndToEndIT {
         String adminUrl = System.getProperty("beauty.test.admin-url");
         assertThat(adminUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/mysql\\?.*");
         String database = "beauty_server_" + UUID.randomUUID().toString().replace("-", "");
-        new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", "")).execute("CREATE DATABASE " + database);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
+        admin.execute("CREATE DATABASE " + database);
+        try {
+            verifyStandaloneHttp(adminUrl, database);
+        } finally {
+            admin.execute("DROP DATABASE IF EXISTS " + database);
+        }
+    }
+
+    private void verifyStandaloneHttp(String adminUrl, String database) throws Exception {
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
         // 美业只连行业库（TDD-美业预约收口行业库 B3，清单 M1）：预约、资源预约与服务执行都按行业库设计脚本建
-        for (String script : java.util.List.of(
-                "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
-            for (String ddl : statements(java.nio.file.Path.of("../beauty-core/src/test/resources/" + script)))
-                new JdbcTemplate(source).execute(ddl);
+        for (String ddl : statements(java.nio.file.Path.of(
+                "../beauty-core/src/test/resources/db/n_industry/V1__industry_design.sql")))
+            new JdbcTemplate(source).execute(ddl);
         new ResourceDatabasePopulator(new FileSystemResource("../beauty-core/src/test/resources/"
                 + "platform-write-fixture.sql")).execute(source);
         String token = "disposable-standalone-token";

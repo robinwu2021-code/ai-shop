@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.service.support.ReservationPreorderLifecycle;
 import ai.neargo.shop.common.BizException;
@@ -19,11 +20,11 @@ import ai.neargo.shop.food.dto.ReservationContracts.DetailVO;
 import ai.neargo.shop.food.dto.ReservationContracts.TransitionReq;
 import ai.neargo.shop.food.dto.ReservationVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbReservation;
 import ai.neargo.shop.food.entity.FnbReservationTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReservationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -91,7 +92,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final ReservationMapper reservations;
     private final ReservationTableMapper memberships;
     private final TableOccupancyMapper occupancies;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final CheckService checks;
     private final StoreOperationService policies;
     private final RequestIdempotencyPort idem;
@@ -109,14 +110,14 @@ public class ReservationServiceImpl implements ReservationService {
             TableAreaMapper areas,
             TableMapper tables,
             TableOccupancyMapper occupancies,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             CheckService checks,
             StoreOperationService policies,
             RequestIdempotencyPort idem,
             ObjectMapper json,
             StoreCardQueryPort stores,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            @Qualifier("transactionManager") PlatformTransactionManager tradeManager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager tradeManager) {
         this.reservations = reservations;
         this.memberships = memberships;
         this.occupancies = occupancies;
@@ -323,7 +324,7 @@ public class ReservationServiceImpl implements ReservationService {
                             var assigned = tableNos(row);
                             if (!supplied.keySet().equals(Set.copyOf(assigned))) bad();
                             var at = now();
-                            if (at.isBefore(row.getStartAt()) || !at.isBefore(row.getEndAt())) conflict();
+                            if (at.isBefore(row.getStartAt().minus(EARLIEST_ARRIVAL)) || !at.isBefore(row.getEndAt())) conflict();
                             locks.lock(entity, store, assigned, supplied, true);
                             // The original appointment interval remains the admission boundary for this
                             // bounded handoff.
@@ -408,7 +409,7 @@ public class ReservationServiceImpl implements ReservationService {
      * 按订位号游标逐页扫，返回处理的订位数。
      */
     public int recoverArrivals(Duration grace, int limit) {
-        var cutoff = now().minus(grace);
+        var cutoff = RowTimes.local(Instant.now().minus(grace));
         var page =
                 reservations.selectList(
                         Wrappers.<FnbReservation>lambdaQuery()
@@ -464,7 +465,7 @@ public class ReservationServiceImpl implements ReservationService {
      * 只看一天内变动、超过 {@code grace} 的；按订位号游标逐页扫，单条失败留到下一轮。返回补做的订位数。
      */
     public int recoverTransitions(Duration grace, int limit) {
-        var cutoff = now().minus(grace);
+        var cutoff = RowTimes.local(Instant.now().minus(grace));
         var page =
                 reservations.selectList(
                         Wrappers.<FnbReservation>lambdaQuery()
@@ -497,6 +498,8 @@ public class ReservationServiceImpl implements ReservationService {
         return handled;
     }
 
+    /** 客人最多早到多久还能标到店（2026-12-23 用户确认）；桌子能不能坐由开台那一步按现在到订位结束查。 */
+    private static final Duration EARLIEST_ARRIVAL = Duration.ofHours(1);
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ReservationServiceImpl.class);
 
     /** 帐单不存在返回 false；其它失败（结果不明）原样抛出，本轮跳过。 */
@@ -562,11 +565,11 @@ public class ReservationServiceImpl implements ReservationService {
 
     private boolean audited(FnbReservation row, String operation) {
         return actions.selectCount(
-                        Wrappers.<FnbActionLog>lambdaQuery()
-                                .eq(FnbActionLog::getEntityNo, row.getEntityNo())
-                                .eq(FnbActionLog::getObjectType, "RESERVATION")
-                                .eq(FnbActionLog::getObjectNo, row.getReservationNo())
-                                .eq(FnbActionLog::getAction, operation))
+                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                .eq(FnbOperationReceipt::getEntityNo, row.getEntityNo())
+                                .eq(FnbOperationReceipt::getObjectType, "RESERVATION")
+                                .eq(FnbOperationReceipt::getObjectNo, row.getReservationNo())
+                                .eq(FnbOperationReceipt::getAction, operation))
                 > 0;
     }
 
@@ -690,10 +693,10 @@ public class ReservationServiceImpl implements ReservationService {
 
     private void audit(
             FnbReservation row, String actor, String operation, String reason, String key) {
-        var action = new FnbActionLog();
+        var action = new FnbOperationReceipt();
         action.setEntityNo(row.getEntityNo());
         action.setStoreNo(row.getStoreNo());
-        action.setActionNo(BizKey.next("FACT"));
+        action.setOperationNo(BizKey.next("FACT"));
         action.setObjectType("RESERVATION");
         action.setCreatedBy(actor);
         action.setUpdatedBy(actor);
@@ -706,7 +709,7 @@ public class ReservationServiceImpl implements ReservationService {
                                 operation, row.getEntityNo(), row.getStoreNo()),
                         key));
         action.setReason(reason);
-        action.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(detail(row))));
+        action.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(detail(row))));
         actions.insert(action);
     }
 

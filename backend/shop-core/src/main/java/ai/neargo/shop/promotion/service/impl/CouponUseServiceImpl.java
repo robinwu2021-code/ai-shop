@@ -17,6 +17,7 @@ import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
 import ai.neargo.shop.promotion.mapper.EntLedgerMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.EntUseIntentMapper;
+import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -29,6 +30,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -56,6 +58,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     private static final int HOLD_MINUTES = 30;
     /** 收银台手抖连点：3 秒内再核一次，返回上一次的结果。报错的话店员会以为没成功，再按一次 */
     private static final int REPEAT_SECONDS = 3;
+    private static final String STORE_MISMATCH = "STORE_MISMATCH";
 
     private final EntInstanceMapper instances;
     private final EntUseIntentMapper intents;
@@ -65,12 +68,15 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     private final PersonPort people;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
     private final TransactionTemplate memberTx;
     private final TransactionTemplate ownTx;
+    /** 扣次用：锁住卡之后再读使用意图，要读得到别人刚提交的那一次 */
+    private final TransactionTemplate redeemTx;
 
     public CouponUseServiceImpl(EntInstanceMapper instances, EntUseIntentMapper intents, EntUsageMapper usages,
             EntLedgerMapper ledger, ActivityOrderFactsPort orders, PersonPort people, StoreOwnershipWritePort ownership,
-            ObjectMapper json,
+            ObjectMapper json, MarketingCurrency currencies,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.instances = instances;
         this.intents = intents;
@@ -80,17 +86,15 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         this.people = people;
         this.ownership = ownership;
         this.json = json;
+        this.currencies = currencies;
         this.memberTx = new TransactionTemplate(memberTx);
         this.ownTx = new TransactionTemplate(memberTx);
         this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.redeemTx = new TransactionTemplate(memberTx);
+        this.redeemTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     // ---- 算价 ----
-
-    @Override
-    public boolean owns(String userNo, String userCouponNo) {
-        return find(userNo, userCouponNo) != null;
-    }
 
     @Override
     public CouponPort.Allocation quote(String userNo, String userCouponNo, List<CouponPort.MerchantAmount> groups) {
@@ -116,16 +120,6 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             shares.add(new CouponPort.MerchantDiscount(mine.get(n).merchantNo(), amounts.get(n), mine.get(n).storeNo()));
         }
         return new CouponPort.Allocation(total, PmtCoupon.BY_MERCHANT.equals(r.funder()), shares, r.title());
-    }
-
-    @Override
-    public void requireOrdinary(String userNo, String userCouponNo) {
-        EntInstance i = find(userNo, userCouponNo);
-        CouponRule r = payable(i);
-        if (!PmtCoupon.SCOPE_ALL.equals(r.scopeType()) || i.getTotalUnits() != 1
-                || r.minQty() != null && r.minQty() != 0) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-        }
     }
 
     @Override
@@ -159,10 +153,10 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             intent.setInstanceNo(userCouponNo);
             intent.setPeriodKey("NONE");
             intent.setUnits(1);
-            intent.setCurrency(CouponTemplateServiceImpl.CURRENCY);
-            intent.setDiscountMinor(allocation.totalDiscount());
+            intent.setCurrency(currency(i, rule(i)));
+            intent.setDiscountAmount(allocation.totalDiscount());
             intent.setReversedUnits(0);
-            intent.setReversedDiscountMinor(0L);
+            intent.setReversedDiscountAmount(0L);
             intent.setStatus(EntUseIntent.HELD);
             intent.setExpiresAt(now.plusMinutes(HOLD_MINUTES));
             changed(intents.insert(intent));
@@ -202,7 +196,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         }
         EntUsage usage = usage(usageNo, i, now);
         usage.setOperationNo(operation);
-        usage.setAmountMinor(intent.getDiscountMinor());
+        usage.setAmount(intent.getDiscountAmount());
         usage.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(usage));
         move(i, -1, -1, EntLedger.USE, operation, i.getOrderNo(), now);
@@ -232,7 +226,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         if (intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
                 .eq(EntUseIntent::getStatus, EntUseIntent.COMMITTED).eq(EntUseIntent::getReversedUnits, 0)
                 .set(EntUseIntent::getReversedUnits, intent.getUnits())
-                .set(EntUseIntent::getReversedDiscountMinor, intent.getDiscountMinor())) == 0) {
+                .set(EntUseIntent::getReversedDiscountAmount, intent.getDiscountAmount())) == 0) {
             return;
         }
         EntUsage original = usages.selectOne(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, TENANT)
@@ -243,7 +237,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         back.setUsageType(EntUsage.REVERSAL);
         back.setOperationNo(intent.getOperationNo());
         back.setOriginUsageNo(intent.getUsageNo());
-        back.setAmountMinor(intent.getDiscountMinor());
+        back.setAmount(intent.getDiscountAmount());
         back.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(back));
         move(i, 1, 0, EntLedger.REVERSE, intent.getOperationNo(), orderLeft(i, intent), null);
@@ -287,68 +281,122 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     // ---- 订单侧问这一单用了哪张券 ----
 
     @Override
-    public boolean boundTo(String orderNo) {
-        return usedTitle(orderNo) != null;
-    }
-
-    @Override
-    public String usedTitle(String orderNo) {
-        return title(orderNo, intent -> EntUseIntent.HELD.equals(intent.getStatus())
+    public CouponPort.UsedCoupon used(String orderNo) {
+        CouponRule rule = ruleOf(orderNo, intent -> EntUseIntent.HELD.equals(intent.getStatus())
                 || EntUseIntent.COMMITTED.equals(intent.getStatus()) && intent.getReversedUnits() == 0);
+        return rule == null ? null : new CouponPort.UsedCoupon(rule.title(), rule.funder());
     }
 
     @Override
     public String returnedTitle(String orderNo) {
-        return title(orderNo, intent -> intent.getReversedUnits() > 0 && EntInstance.ACTIVE.equals(find(
+        CouponRule rule = ruleOf(orderNo, intent -> intent.getReversedUnits() > 0 && EntInstance.ACTIVE.equals(find(
                 intent.getUserNo(), intent.getInstanceNo()).getStatus()));
+        return rule == null ? null : rule.title();
     }
 
-    private String title(String orderNo, Function<EntUseIntent, Boolean> when) {
+    private CouponRule ruleOf(String orderNo, Function<EntUseIntent, Boolean> when) {
         if (orderNo == null) {
             return null;
         }
         return DataScopeContext.executeWithoutScope(() -> ofOrder(orderNo)).stream().filter(when::apply).findFirst()
-                .map(intent -> rule(find(intent.getUserNo(), intent.getInstanceNo())).title()).orElse(null);
+                .map(intent -> rule(find(intent.getUserNo(), intent.getInstanceNo()))).orElse(null);
     }
 
     // ---- 到店核销 ----
 
     @Override
-    public RedeemView peek(String entityNo, String code) {
+    public RedeemView peek(String entityNo, String code, String storeNo) {
         EntInstance i = DataScopeContext.executeWithoutScope(() -> byCode(entityNo, code));
         CouponRule r = rule(i);
-        String reason = whyNot(i, now());
+        String reason = whyNot(i, r, now(), 1, storeNo);
         var owner = people.findByUser(i.getUserNo());
         return new RedeemView(i.getInstanceNo(), r.templateNo(), r.title(), CouponWalletServiceImpl.benefitText(r),
                 owner.map(PersonPort.PersonView::phoneTail).orElse(null),
                 owner.map(PersonPort.PersonView::phoneMasked).orElse(null),
                 i.getEffectiveUntil().toInstant(ZoneOffset.UTC).toEpochMilli(), i.getTotalUnits(),
-                i.getTotalUnits() - i.getRemainingUnits(), i.getRemainingUnits(), reason == null, reason);
+                i.getTotalUnits() - i.getRemainingUnits(), i.getRemainingUnits(), reason == null, reason,
+                i.getKind(), r.goodsNos());
     }
 
     @Override
     @Transactional
-    public RedeemResult redeem(String entityNo, String code, String storeNo, String operatorNo) {
-        ownership.lockAndCheck(TENANT, entityNo, storeNo);
-        return run(memberTx, () -> {
-            EntInstance i = lock(byCode(entityNo, code).getInstanceNo());
-            LocalDateTime now = now();
-            boolean repeated = i.getUsedAt() != null && i.getUsedAt().isAfter(now.minusSeconds(REPEAT_SECONDS));
-            if (!repeated) {
-                if (whyNot(i, now) != null) {
-                    throw notApplicable();
-                }
-                EntUsage usage = usage(BizKey.next(BizKey.PROMO_USAGE), i, now);
-                // 兑换的不是钱，金额记 0。线下核销不可撤销：东西已经给出去了
-                usage.setAmountMinor(0L);
-                usage.setStoreNo(storeNo);
-                usage.setOperatorNo(operatorNo);
-                changed(usages.insert(usage));
-                move(i, -1, 0, EntLedger.USE, usage.getUsageNo(), null, now);
-            }
-            return new RedeemResult(i.getInstanceNo(), i.getTotalUnits() - i.getRemainingUnits(), i.getRemainingUnits(),
-                    i.getRemainingUnits() == 0, repeated);
+    public RedeemResult redeem(RedeemCommand c) {
+        ownership.lockAndCheck(TENANT, c.entityNo(), c.storeNo());
+        return run(redeemTx, () -> {
+            return redeem(lock(byCode(c.entityNo(), c.code()).getInstanceNo()), c);
         });
+    }
+
+    /** {@code i} 已锁住 */
+    private RedeemResult redeem(EntInstance i, RedeemCommand c) {
+        LocalDateTime now = now();
+        String operation = BizKey.next(BizKey.PROMO_USE);
+        if (c.requestKey() != null) {
+            // 使用意图号由请求键算出：同一个键第二次来，查得到就是扣过了
+            operation = BizKey.PROMO_USE + ActivityCommandDeduplicator.hash(
+                    json.writeValueAsString(List.of(i.getInstanceNo(), c.requestKey()))).substring(0, 29);
+            if (intents.exists(Wrappers.<EntUseIntent>lambdaQuery()
+                    .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getOperationNo, operation))) {
+                return result(i, true);
+            }
+        } else if (i.getUsedAt() != null && i.getUsedAt().isAfter(now.minusSeconds(REPEAT_SECONDS))) {
+            return result(i, true);
+        }
+        CouponRule r = rule(i);
+        requireUsable(i, r, c, now);
+        EntUsage usage = usage(BizKey.next(BizKey.PROMO_USAGE), i, now);
+        usage.setOperationNo(operation);
+        usage.setUnits(c.units());
+        // 兑换的不是钱，金额记 0
+        usage.setAmount(0L);
+        usage.setStoreNo(c.storeNo());
+        usage.setOperatorNo(c.operatorNo());
+        changed(usages.insert(usage));
+        changed(intents.insert(redeemed(i, c, usage)));
+        move(i, -c.units(), 0, EntLedger.USE, operation, null, now);
+        return result(i, false);
+    }
+
+    private EntUseIntent redeemed(EntInstance i, RedeemCommand c, EntUsage usage) {
+        EntUseIntent intent = new EntUseIntent();
+        intent.setTenantNo(TENANT);
+        intent.setOperationNo(usage.getOperationNo());
+        intent.setIntentType(EntUseIntent.USE);
+        intent.setSourceType(EntUseIntent.EXCHANGE);
+        intent.setSourceNo(usage.getUsageNo());
+        intent.setUserNo(i.getUserNo());
+        intent.setEntityNo(i.getEntityNo());
+        intent.setStoreNo(c.storeNo());
+        intent.setAssetKind(i.getKind());
+        intent.setInstanceNo(i.getInstanceNo());
+        intent.setPeriodKey("NONE");
+        intent.setUnits(c.units());
+        intent.setCurrency(usage.getCurrency());
+        intent.setDiscountAmount(0L);
+        intent.setReversedUnits(0);
+        intent.setReversedDiscountAmount(0L);
+        intent.setCommandSnapshot(c.goodsNo() == null ? null : json.writeValueAsString(Map.of("goodsNo", c.goodsNo())));
+        intent.setStatus(EntUseIntent.COMMITTED);
+        intent.setCommittedAt(usage.getOccurredAt());
+        intent.setUsageNo(usage.getUsageNo());
+        return intent;
+    }
+
+    private static RedeemResult result(EntInstance i, boolean repeated) {
+        return new RedeemResult(i.getInstanceNo(), i.getTotalUnits() - i.getRemainingUnits(), i.getRemainingUnits(),
+                i.getRemainingUnits() == 0, repeated);
+    }
+
+    private static void requireUsable(EntInstance i, CouponRule r, RedeemCommand c, LocalDateTime now) {
+        String reason = whyNot(i, r, now, c.units(), c.storeNo());
+        if (reason != null) {
+            throw STORE_MISMATCH.equals(reason) ? BizException.of(ErrorCode.COUPON_STORE_MISMATCH) : notApplicable();
+        }
+        List<String> goods = r.goodsNos();
+        // 限了不止一种商品又没说用在哪个上，事后对不清，也按不符处理
+        if (!goods.isEmpty() && (c.goodsNo() == null ? goods.size() > 1 : !goods.contains(c.goodsNo()))) {
+            throw BizException.of(ErrorCode.TIMES_CARD_GOODS_MISMATCH);
+        }
     }
 
     /** 核销码就是券号去掉前缀；必须带主体查，否则 A 店能核 B 店的券 */
@@ -363,11 +411,13 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     }
 
     /** 店员看到的不能核销的原因；能核销返回空 */
-    private static String whyNot(EntInstance i, LocalDateTime now) {
+    private static String whyNot(EntInstance i, CouponRule r, LocalDateTime now, int units, String storeNo) {
         if (EntInstance.REVOKED.equals(i.getStatus())) return "REVOKED";
         if (i.getRemainingUnits() <= 0) return "USED_UP";
         if (!now.isBefore(i.getEffectiveUntil())) return "EXPIRED";
-        return i.usableAt(now) ? null : "COUPON_INACTIVE";
+        if (!i.usableAt(now)) return "COUPON_INACTIVE";
+        if (i.getRemainingUnits() - i.getReservedUnits() < units) return "NOT_ENOUGH";
+        return storeNo == null || r.storeNos().isEmpty() || r.storeNos().contains(storeNo) ? null : STORE_MISMATCH;
     }
 
     // ---- 公共 ----
@@ -420,7 +470,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         u.setTitle(r.title());
         u.setRedeemMode(r.redeemMode());
         u.setUnits(1);
-        u.setCurrency(CouponTemplateServiceImpl.CURRENCY);
+        u.setCurrency(currency(i, r));
         u.setFunder(r.funder());
         u.setStatus(EntUsage.COMMITTED);
         u.setOccurredAt(now);
@@ -442,6 +492,10 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     private CouponRule rule(EntInstance i) {
         return json.readValue(i.getRuleSnapshot(), CouponRule.class);
+    }
+
+    private String currency(EntInstance i, CouponRule r) {
+        return r.currency() != null ? r.currency() : currencies.of(i.getEntityNo());
     }
 
     private EntInstance find(String userNo, String userCouponNo) {

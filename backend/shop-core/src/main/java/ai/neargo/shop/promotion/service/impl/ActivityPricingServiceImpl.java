@@ -3,49 +3,42 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
-import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.entity.PmtActivityRule;
 import ai.neargo.shop.promotion.entity.PmtEnrollment;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
-import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
-import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
-import ai.neargo.shop.promotion.policy.ActivityRuleValidator;
-import ai.neargo.shop.spi.marketing.CounterCampaignContract;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.core.StreamReadFeature;
-import java.time.Instant;
-import java.time.LocalTime;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
-import ai.neargo.shop.promotion.entity.PmtApply;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
+import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CampaignPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
+import ai.neargo.shop.promotion.service.OrderActivityService.Line;
+import ai.neargo.shop.promotion.service.OrderActivityService.Offer;
+import ai.neargo.shop.promotion.service.OrderActivityService.OnlineOffer;
+import ai.neargo.shop.promotion.service.OrderActivityService.Shopper;
+import ai.neargo.shop.promotion.service.OrderActivityService.Use;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.pay.MarketPort;
-import ai.neargo.shop.promotion.service.MarketingEffectProjector;
 import org.springframework.transaction.annotation.Propagation;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.apache.ibatis.session.SqlSessionFactory;
-import org.mybatis.spring.SqlSessionUtils;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -55,19 +48,18 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
-import javax.sql.DataSource;
 
 @Service
 public class ActivityPricingServiceImpl implements ActivityPricingService {
 
-    @Autowired
-    @Qualifier("sqlSessionFactory")
-    private SqlSessionFactory counterSessions;
+    private static final String TENANT = "MAIN";
 
     @Autowired private MerchantQueryPort posMerchants;
     @Autowired private MarketPort posMarkets;
-    @Autowired private MarketingEffectProjector posEffects;
 
     @Override
     public java.util.Set<String> itemOffers(String tenant, List<String> activityNos) {
@@ -88,21 +80,77 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             if (lines.stream().anyMatch(l->l.quantity()==0)) throw posUnavailable();
             var selected = new CampaignPort.AppliedActivity(activityNo, entity, expectedMinor, 1, 0L, null,
                     head.getName()).atStore(store);
-            if (!unifiedOrders.commitPos(userNo, orderNo, selected, currency)) throw posUnavailable();
-            var applied = applyMapper.selectOne(Wrappers.<PmtApply>lambdaQuery().eq(PmtApply::getTenantNo, tenant)
-                    .eq(PmtApply::getPromoType, PmtApply.ACTIVITY).eq(PmtApply::getPromoNo, activityNo)
-                    .eq(PmtApply::getOrderNo, orderNo).eq(PmtApply::getSubOrderNo, subOrderNo));
-            return new Use(applied.getApplyNo(), applied.getActivityVersionNo(),
+            String usageNo = unifiedOrders.commitPos(userNo, orderNo, selected, currency);
+            if (usageNo == null) throw posUnavailable();
+            return new Use(usageNo, head.getCurrentVersionNo(),
                     lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray(), true);
         }
-        var market = posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
-                .orElseThrow(ActivityPricingServiceImpl::posUnavailable);
+        var eval = posEvaluate(head, entity, store, userNo, currency, lines).eval();
+        if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
+        long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
+        String snapshot = ruleSnapshot(head, eval, entity, currency);
+        String version = ActivityCommandDeduplicator.hash(snapshot);
+        var taken = quota.reserve(new Request(Counter.MERCHANT, tenant, activityNo, version, head.getName(), null, userNo,
+                orderNo, subOrderNo, entity, store, currency, 1, off, 0L, off, EntUsage.POS_ORDER, snapshot, true));
+        return new Use(taken.usageNo(), version, weights, !itemOffer);
+    }
+
+    /** 这一刻的规则全文；它的摘要就是老模型活动的版本号，试算与占用都从这里取 */
+    private String ruleSnapshot(PmtActivity head, PosEval eval, String entity, String currency) {
+        return snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmount(),
+                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmount(),head.getBenefitQty(),head.getBenefitRef(),
+                currency,eval.goodsScopes().stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),eval.rules(),
+                head.getScheduleType(),UtcTime.millis(head.getStartAt()),UtcTime.millis(head.getEndAt()),
+                head.getScheduleRule(),eval.market().timeZone(),
+                entity,head.getStoreNo(),head.getQuota(),head.getBudgetAmount(),
+                eval.audience().stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
+    }
+
+    private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
+
+    /** 柜台求值的结果与留痕要用的规则事实 */
+    private record PosEval(long off, long[] weights, boolean itemOffer, MarketPort.MarketBrief market,
+            List<PmtActivityAudience> audience, List<PmtActivityGoods> goodsScopes,
+            List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules) {}
+
+    /** 用得上给 {@code eval}，用不上给 {@code refusal} */
+    private record PosJudged(PosEval eval, ActivityRefusal refusal) {
+        static PosJudged refused(Reason reason) { return new PosJudged(null, ActivityRefusal.of(reason)); }
+    }
+
+    /**
+     * 商家活动在这一车上减多少：{@link #apply}（扣量）与 {@link #evaluate}（只读）共用。用不上时给出原因。
+     * 减额向下取到币种的步长（台币整元，TDD-试算与报价统一 §3.1）：单品类逐件取，整单类取合计。
+     */
+    private PosJudged posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
+            List<Line> lines) {
+        return posEvaluate(head, entity, store, userNo, currency, lines, false);
+    }
+
+    private MarketPort.MarketBrief market(String entity, String currency) {
+        return posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
+                .orElse(null);
+    }
+
+    /** @param giftsApart 赠品另加：件数是付钱的件数（线上）。为假时赠品算在件数里（柜台） */
+    private PosJudged posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
+            List<Line> lines, boolean giftsApart) {
+        String activityNo = head.getActivityNo();
+        var market = market(entity, currency);
+        if (market == null) return PosJudged.refused(Reason.UNKNOWN);
+        long step = CashStepPolicy.step(currency, market.currencyScale());
         var audience = scopes.audience(List.of(activityNo));
-        if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())
-                || !PmtActivity.OWNER_MERCHANT.equals(head.getOwner())
-                || !head.isActiveAt(System.currentTimeMillis(), ZoneId.of(market.timeZone()))
-                || !head.hasQuotaLeft() || head.budgetLeft() < expectedMinor || !audienceHits(audience, entity, userNo)) {
-            throw posUnavailable();
+        if (!PmtActivity.OWNER_MERCHANT.equals(head.getOwner())) return PosJudged.refused(Reason.UNKNOWN);
+        if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())) {
+            return PosJudged.refused(Reason.STORE_NOT_INCLUDED);
+        }
+        // 名额、预算用完的活动会自动结束，先说用完，比「已结束」说得清
+        if (!head.hasQuotaLeft()) return PosJudged.refused(Reason.QUOTA_USED_UP);
+        if (!head.hasBudgetLeft()) return PosJudged.refused(Reason.BUDGET_SHORT);
+        var inactive = head.inactiveReason(System.currentTimeMillis(), ZoneId.of(market.timeZone()));
+        if (inactive != null) return PosJudged.refused(inactive);
+        if (!audienceHits(audience, entity, userNo)) {
+            return PosJudged.refused(userNo == null ? Reason.MEMBER_REQUIRED : Reason.CUSTOMER_NOT_ELIGIBLE);
         }
         var goodsScopes = scopes.goods(List.of(activityNo));
         var rules = scopes.rules(activityNo).stream().map(ActivityServiceImpl::readParams).toList();
@@ -110,6 +158,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var goods = new ArrayList<CampaignPort.GoodsLine>();
         boolean itemOffer = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType())
                 || PmtActivity.BENEFIT_PRICE.equals(head.getBenefitType());
+        var priced = limitedPrice(head) ? pricedGoods(goodsScopes, lines) : Set.<String>of();
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
             if (l.goodsNo().isEmpty() || !goodsScopes.isEmpty() && goodsScopes.stream().noneMatch(s ->
@@ -121,12 +170,11 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             long amount = Math.multiplyExact(l.unitPriceMinor(), l.quantity());
             goods.add(new CampaignPort.GoodsLine(l.goodsNo(), amount, l.quantity()));
             weights[i] = switch (head.getBenefitType()) {
-                case "PRICE" -> "GOODS".equals(head.getTriggerType())
-                        ? Math.multiplyExact(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmountMinor())),l.quantity()) : 0;
+                case "PRICE" -> priced.contains(l.goodsNo())
+                        ? Math.multiplyExact(CashStepPolicy.floor(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmount())),step),l.quantity()) : 0;
                 case "GIFT" -> "QTY".equals(head.getTriggerType()) && (head.getBenefitRef()==null || head.getBenefitRef().equals(l.goodsNo()))
                         && nz(head.getTriggerQty()) > 0 && nz(head.getBenefitQty()) > 0
-                        ? Math.multiplyExact(l.unitPriceMinor(), (long)(l.quantity() /
-                                (head.getTriggerQty() + head.getBenefitQty())) * head.getBenefitQty()) : 0;
+                        ? Math.multiplyExact(CashStepPolicy.floor(l.unitPriceMinor(),step), (long) giftQty(head, l.quantity(), giftsApart)) : 0;
                 default -> amount;
             };
         }
@@ -134,399 +182,274 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var group = new CampaignPort.MerchantAmount(entity, base, goods.stream().mapToInt(CampaignPort.GoodsLine::qty).sum(), store, goods, false);
         long off;
         if (itemOffer) off = java.util.Arrays.stream(weights).sum();
-        else if ("CUT".equals(head.getBenefitType()) && cutTriggerHits(head, group)) off = Math.min(base,nz(head.getBenefitAmountMinor()));
+        else if ("CUT".equals(head.getBenefitType()) && cutTriggerHits(head, group)) off = Math.min(base,nz(head.getBenefitAmount()));
         else if ("COMBO".equals(head.getBenefitType())) {
             var combo = comboHit(head,group);
             off = combo == null || combo.points() != 0 ? 0 : combo.off();
-        } else throw posUnavailable();
-        if (expectedMinor != off) throw posUnavailable();
-        String snapshot = counterJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
-                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
-                currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
-                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
-                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
-                audience.stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
-        var row = new PmtApply();
-        row.setTenantNo(tenant); row.setApplyNo(BizKey.next(BizKey.PROMO_APPLY)); row.setPromoType(PmtApply.ACTIVITY);
-        row.setPromoNo(activityNo); row.setActivityVersionNo(ActivityCommandDeduplicator.hash(snapshot)); row.setPosRuleSnapshot(snapshot);
-        row.setUserNo(userNo); row.setEntityNo(entity); row.setStoreNo(store); row.setOrderNo(orderNo);
-        row.setSubOrderNo(subOrderNo); row.setRedeemMode("POS_ORDER"); row.setAmountMinor(off);
-        row.setFunder(PmtCoupon.BY_MERCHANT); row.setAppliedAt(System.currentTimeMillis());
-        head.setQuotaUsed(Math.addExact(nz(head.getQuotaUsed()),1)); head.setBudgetUsedMinor(Math.addExact(nz(head.getBudgetUsedMinor()),off));
-        if (!head.hasQuotaLeft() || !head.hasBudgetLeft()) {
-            head.setStatus(PmtActivity.ENDED);
-            head.setEndedReason(!head.hasQuotaLeft() ? PmtActivity.ENDED_QUOTA : PmtActivity.ENDED_BUDGET);
-        }
-        if (activityMapper.updateById(head) != 1 || applyMapper.insert(row) != 1) throw posUnavailable();
-        posEffects.recordOrderDiscount(tenant,activityNo,row.getApplyNo(),entity,store,off,currency,Instant.ofEpochMilli(row.getAppliedAt()));
-        return new Use(row.getApplyNo(),row.getActivityVersionNo(),weights,!itemOffer);
+        } else off = 0;
+        off = CashStepPolicy.floor(off, step);
+        if (off <= 0) return new PosJudged(null, nothingOff(head, group, rules, priced));
+        // 预算不够这一单减的，等同不可用（建单时期望金额 = off，与原来「预算 < 期望金额」同判）
+        if (head.budgetLeft() < off) return PosJudged.refused(Reason.BUDGET_SHORT);
+        return new PosJudged(new PosEval(off, weights, itemOffer, market, audience, goodsScopes, rules), null);
     }
 
-    private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
-
-    private void currentCounterReads() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.hasResource(checkoutSource)) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        var session = SqlSessionUtils.getSqlSession(counterSessions);
-        try {
-            session.clearCache();
-        } finally {
-            SqlSessionUtils.closeSqlSession(session, counterSessions);
-        }
+    /** 活动在用、这位顾客也能用，这一车却减不到：没有参加的货、没到门槛、还是没有可减的 */
+    private static ActivityRefusal nothingOff(PmtActivity head, CampaignPort.MerchantAmount group,
+            List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules, Set<String> priced) {
+        if (group.lines().isEmpty()) return ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE);
+        var shortOf = switch (head.getBenefitType() == null ? "" : head.getBenefitType()) {
+            case PmtActivity.BENEFIT_PRICE -> !limitedPrice(head) ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : group.lines().stream().noneMatch(l -> priced.contains(l.goodsNo()))
+                            ? ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE) : null;
+            case PmtActivity.BENEFIT_GIFT -> giftShort(head, group);
+            case PmtActivity.BENEFIT_CUT -> cutShort(head, group);
+            // 送积分的组合柜台不支持
+            case PmtActivity.BENEFIT_COMBO -> rules.stream().anyMatch(r -> "BENEFIT".equals(r.kind())
+                    && "POINTS".equals(r.type())) ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : comboShort(rules, group.goodsAmount(), group.goodsQty());
+            default -> ActivityRefusal.of(Reason.UNKNOWN);
+        };
+        return shortOf != null ? shortOf : ActivityRefusal.of(Reason.NO_REDUCTION);
     }
 
-    @Autowired
-    @Qualifier("dataSource")
-    private DataSource checkoutSource;
+    /** 买赠按行算：差几件看件数最多的那一行 */
+    private static ActivityRefusal giftShort(PmtActivity head, CampaignPort.MerchantAmount group) {
+        if (!PmtActivity.TRIGGER_QTY.equals(head.getTriggerType()) || nz(head.getTriggerQty()) <= 0
+                || nz(head.getBenefitQty()) <= 0) return ActivityRefusal.of(Reason.UNKNOWN);
+        var most = group.lines().stream()
+                .filter(l -> head.getBenefitRef() == null || head.getBenefitRef().equals(l.goodsNo()))
+                .mapToInt(CampaignPort.GoodsLine::qty).max();
+        if (most.isEmpty()) return ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE);
+        int missing = head.getTriggerQty() + head.getBenefitQty() - most.getAsInt();
+        return missing > 0 ? ActivityRefusal.quantityShort(missing) : null;
+    }
 
-    @Autowired
-    private PmtActivityVersionMapper counterVersions;
-    @Autowired
-    private ObjectMapper counterJson;
+    /** 买 N 送 M 送几件 */
+    private static int giftQty(PmtActivity head, int quantity, boolean giftsApart) {
+        int buy = head.getTriggerQty(), free = head.getBenefitQty();
+        return Math.multiplyExact(quantity / (giftsApart ? buy : buy + free), free);
+    }
 
+    // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.8）
+
+    /** 绕开数据域：下单的会话是买家，活动按商家登记，不绕就一个都查不到（见 {@link #live}） */
     @Override
-    public void rejectUnsupportedCounterChoices(List<CampaignPort.MerchantAmount> groups,
-            Map<String, String> choices) {
-        rejectUnsupportedCounterChoices(groups, choices, System.currentTimeMillis());
-    }
-
-    @Override
-    public void rejectUnsupportedCounterChoices(List<CampaignPort.MerchantAmount> groups,
-            Map<String, String> choices, long ownerNowMillis) {
-        var canonical = CounterCampaignContract.canonicalGroups(groups);
-        var choice = CounterCampaignContract.resolveChoices(canonical, choices).getFirst();
-        probeCounter(canonical.getFirst(), choice.mode(), choice.activityNo(), ownerNowMillis, false);
-    }
-
-    @Override
-    public void rejectUnsupportedCounterPriceEffects(List<CampaignPort.MerchantAmount> groups, long ownerNowMillis) {
-        probeCounter(CounterCampaignContract.canonicalGroups(groups).getFirst(), "NONE", null,
-                ownerNowMillis, true);
-    }
-
-    private void probeCounter(CampaignPort.MerchantAmount group, String mode, String explicit,
-            long now, boolean mandatoryOnly) {
-        currentCounterReads();
-        try {
-            DataScopeContext.executeWithoutScope(() -> {
-                var heads = activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                        .eq(PmtActivity::getEntityNo, group.merchantNo()));
-                var storeIds = new HashSet<>(activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                        .eq(PmtActivity::getEntityNo, group.merchantNo())
-                        .eq(PmtActivity::getStoreNo, group.storeNo())).stream().map(PmtActivity::getId).toList());
-                for (var head : heads) {
-                    if (head.getStoreNo() != null && !head.getStoreNo().isBlank()
-                            && !storeIds.contains(head.getId())) {
-                        continue;
-                    }
-                    if (!mandatoryOnly && explicit != null && explicit.equals(head.getActivityNo())) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    requireCounterEffect(head, group, now, mandatoryOnly || !"AUTO".equals(mode));
-                }
-                if (enrollmentMapper == null || enrollmentScopes == null) {
-                    throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                }
-                // Capacity and audience are not evidence of objective irrelevance.
-                var enrollments = enrollmentMapper.selectList(Wrappers.<PmtEnrollment>lambdaQuery()
-                        .eq(PmtEnrollment::getTenantNo, "MAIN").eq(PmtEnrollment::getDeleted, 0)
-                        .eq(PmtEnrollment::getEntityNo, group.merchantNo())
-                        .eq(PmtEnrollment::getStatus, PmtEnrollment.APPROVED));
-                for (var enrollment : enrollments) {
-                    var enrolled = enrollmentScopes.enrollmentGoods(enrollment.getTenantNo(),
-                            enrollment.getEnrollmentNo(), enrollment.getScopeVersionNo());
-                    var lines = group.lines().stream().filter(l -> enrolled.contains(l.goodsNo())).toList();
-                    if (lines.isEmpty()) {
-                        continue;
-                    }
-                    long amount = 0;
-                    int qty = 0;
-                    for (var line : lines) {
-                        amount = Math.addExact(amount, line.amount());
-                        qty = Math.addExact(qty, line.qty());
-                    }
-                    var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                            .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                            .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
-                            .eq(PmtActivity::getActivityNo, enrollment.getActivityNo()));
-                    if (head == null) {
-                        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                    }
-                    if (!mandatoryOnly && explicit != null && explicit.equals(head.getActivityNo())) {
-                        throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                    }
-                    requireCounterEffect(head, new CampaignPort.MerchantAmount(group.merchantNo(), amount, qty,
-                            group.storeNo(), lines, false), now, mandatoryOnly || !"AUTO".equals(mode));
-                }
-                return null;
-            });
-        } catch (BizException failure) {
-            throw failure;
-        } catch (RuntimeException invalid) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-    }
-
-    private void requireCounterEffect(PmtActivity head, CampaignPort.MerchantAmount group,
-            long now, boolean mandatoryOnly) {
-        if (!PmtActivity.RUNNING.equals(head.getStatus()) || head.getArchivedAt() != null) {
-            return;
-        }
-        if (head.getCurrentVersionNo() != null && head.getDraftSnapshot() != null) {
-            var version = counterVersions.selectOne(Wrappers.<PmtActivityVersion>lambdaQuery()
-                    .eq(PmtActivityVersion::getTenantNo, "MAIN").eq(PmtActivityVersion::getDeleted, 0)
-                    .eq(PmtActivityVersion::getActivityNo, head.getActivityNo())
-                    .eq(PmtActivityVersion::getVersionNo, head.getCurrentVersionNo()));
-            if (version == null) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
+    public List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var out = new ArrayList<OnlineOffer>();
+            for (var head : runningHeads(shopper.tenantNo(), shopper.entityNo(), shopper.storeNo())) {
+                if (head.getDraftSnapshot() != null) continue;
+                var eval = onlineEvaluate(head, shopper, lines);
+                if (eval != null && eval.off() > 0) out.add(merchantOffer(head, eval, shopper, lines));
             }
-            ActivityVersionServiceImpl.PublishedSnapshot snapshot =
-                    counterJson.readerFor(ActivityVersionServiceImpl.PublishedSnapshot.class)
-                    .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(version.getRuleSnapshot());
-            publishedCounterEffect(snapshot.definition(), group, now, mandatoryOnly);
-            return;
-        }
-        if (!head.isActiveAt(now, marketZone())) {
-            return;
-        }
-        var scopeRows = scopes.goods(List.of(head.getActivityNo()));
-        boolean scopeHit = scopeRows.isEmpty() || scopeRows.stream().anyMatch(row ->
-                PmtActivityGoods.ALL.equals(row.getScopeType())
-                        || PmtActivityGoods.CATEGORY.equals(row.getScopeType())
-                        || PmtActivityGoods.GOODS.equals(row.getScopeType())
-                        && group.lines().stream().anyMatch(line -> row.getRefNo().equals(line.goodsNo())));
-        if (!scopeHit) {
-            return;
-        }
-        if (scopeRows.stream().anyMatch(row -> !List.of("ALL", "CATEGORY", "GOODS")
-                .contains(row.getScopeType()))) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        if (PmtActivity.BENEFIT_COMBO.equals(head.getBenefitType())) {
-            if (counterComboEffect(head, group, mandatoryOnly)) {
-                throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+            var market = market(shopper.entityNo(), shopper.currency());
+            if (market == null) return out;
+            long step = CashStepPolicy.step(shopper.currency(), market.currencyScale());
+            var group = group(shopper, lines);
+            for (var hit : platformHits(group, System.currentTimeMillis())) {
+                var offer = platformOffer(hit, step, lines);
+                if (offer != null) out.add(offer);
             }
-            return;
-        }
-        boolean mandatory = PmtActivity.BENEFIT_PRICE.equals(head.getBenefitType())
-                || PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType());
-        if (mandatory && scopeRows.isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        if (mandatory || !mandatoryOnly && (cutTriggerHits(head, group)
-                && (!PmtActivity.BENEFIT_CUT.equals(head.getBenefitType())
-                        || nz(head.getBenefitAmountMinor()) > 0)
-                || !List.of("NONE", "AMOUNT", "QTY").contains(head.getTriggerType() == null
-                        ? "NONE" : head.getTriggerType()))) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-        }
-    }
-
-    private boolean counterComboEffect(PmtActivity head, CampaignPort.MerchantAmount group, boolean mandatoryOnly) {
-        var rows = scopes.rules(head.getActivityNo());
-        if (rows.isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        var parameters = rows.stream().map(row -> counterJson.reader()
-                .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-                .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(row.getParams())).toList();
-        var lines = group.lines();
-        for (int index = 0; index < rows.size(); index++) {
-            var row = rows.get(index);
-            var params = parameters.get(index);
-            if (!params.isObject()) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            }
-            if ("CONDITION".equals(row.getKind()) && "GOODS".equals(row.getRuleType())) {
-                var goods = params.get("goodsNos");
-                if (goods == null || !goods.isArray() || goods.isEmpty()) {
-                    throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                }
-                var refs = new HashSet<String>();
-                for (var value : goods) {
-                    if (!value.isString() || value.asString().isBlank()
-                            || !value.asString().equals(value.asString().strip())) {
-                        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                    }
-                    refs.add(value.asString());
-                }
-                lines = lines.stream().filter(line -> refs.contains(line.goodsNo())).toList();
-            }
-        }
-        if (lines.isEmpty()) {
-            return false;
-        }
-        long amount = 0;
-        int quantity = 0;
-        for (var line : lines) {
-            amount = Math.addExact(amount, line.amount());
-            quantity = Math.addExact(quantity, line.qty());
-        }
-        for (int index = 0; index < rows.size(); index++) {
-            var row = rows.get(index);
-            var params = parameters.get(index);
-            if ("CONDITION".equals(row.getKind())) {
-                switch (row.getRuleType()) {
-                    case "GOODS" -> { }
-                    case "AMOUNT" -> {
-                        if (amount < counterPositive(params, "amountMinor")) {
-                            return false;
-                        }
-                    }
-                    case "QTY" -> {
-                        if (quantity < counterPositive(params, "n")) {
-                            return false;
-                        }
-                    }
-                    default -> throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                }
-            } else if (!"BENEFIT".equals(row.getKind())) {
-                throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-            }
-        }
-        long off = 0;
-        boolean effect = false;
-        for (int index = 0; index < rows.size(); index++) {
-            var row = rows.get(index);
-            var params = parameters.get(index);
-            if (!"BENEFIT".equals(row.getKind())) {
-                continue;
-            }
-            switch (row.getRuleType()) {
-                case "CUT" -> off = Math.addExact(off, Math.min(counterPositive(params, "amountMinor"), amount - off));
-                case "PERCENT" -> {
-                    var bp = params.get("bp");
-                    if (bp == null || !bp.isIntegralNumber() || bp.longValue() < 0 || bp.longValue() > 10000) {
-                        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                    }
-                    long cut = Math.multiplyExact(amount - off, 10000 - bp.longValue()) / 10000;
-                    off = Math.addExact(off, Math.min(cut, counterPositive(params, "capMinor")));
-                }
-                case "POINTS" -> effect |= counterPositive(params, "n") > 0 && !mandatoryOnly;
-                case "PRICE", "GIFT" -> effect = true;
-                case "COUPON", "ENTITLEMENT" -> effect |= !mandatoryOnly;
-                default -> throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-            }
-        }
-        return effect || !mandatoryOnly && off > 0;
-    }
-
-    private static long counterPositive(JsonNode params, String field) {
-        var value = params.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() <= 0) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        return value.longValue();
-    }
-
-    private void publishedCounterEffect(UnifiedActivityDefinition definition, CampaignPort.MerchantAmount group,
-            long nowMillis, boolean mandatoryOnly) {
-        try {
-            new ActivityRuleValidator().validate(definition);
-        } catch (RuntimeException malformed) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        var scope = definition.storeParticipationScope();
-        if (!"ALL".equals(scope.mode()) && !scope.refs().contains(group.storeNo())) {
-            return;
-        }
-        var now = Instant.ofEpochMilli(nowMillis);
-        var schedule = definition.schedule();
-        if (now.isBefore(schedule.startAt()) || schedule.endAt() != null && !now.isBefore(schedule.endAt())) {
-            return;
-        }
-        if ("RECURRING".equals(schedule.type())) {
-            var local = now.atZone(ZoneId.of(schedule.zone()));
-            if (!schedule.weekdays().contains(local.getDayOfWeek().getValue())
-                    || local.toLocalTime().isBefore(LocalTime.parse(schedule.from()))
-                    || !local.toLocalTime().isBefore(LocalTime.parse(schedule.to()))) {
-                return;
-            }
-        }
-        var trigger = definition.rule().trigger();
-        if ("AMOUNT".equals(trigger.type()) && group.goodsAmount() < trigger.amountMinor()
-                || "QTY".equals(trigger.type()) && group.goodsQty() < trigger.quantity()) {
-            return;
-        }
-        boolean effect = false;
-        for (var benefit : definition.rule().benefits()) {
-            boolean mandatory = List.of("PRICE", "GIFT").contains(benefit.kind());
-            if ((mandatory || !mandatoryOnly) && (!"CUT".equals(benefit.kind())
-                    || benefit.amountMinor() == null || benefit.amountMinor() > 0)) {
-                effect = true;
-            }
-        }
-        if (effect || !mandatoryOnly && !definition.rule().tiers().isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-        }
-    }
-
-    @Override
-    public void rejectUnsupportedCounterPriceEffects(Collection<String> goodsNos) {
-        if (goodsNos == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        if (goodsNos.isEmpty()) {
-            return;
-        }
-        DataScopeContext.executeWithoutScope(() -> {
-            long now = System.currentTimeMillis();
-            var references = scopes.goodsReferencing(null, null, goodsNos);
-            for (var reference : references) {
-                var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getTenantNo, "MAIN").eq(PmtActivity::getDeleted, 0)
-                        .eq(PmtActivity::getActivityNo, reference.getActivityNo()));
-                if (head != null && head.getArchivedAt() == null && head.isActiveAt(now, marketZone())
-                        && (head.getDraftSnapshot() != null
-                                || List.of("PRICE", "GIFT", "COMBO").contains(head.getBenefitType()))) {
-                    throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+            // 新模型的整单活动按整单商品额算，有行让出就用不上（占用时按整张子单重算，见 UnifiedOrderActivityPricingServiceImpl）
+            if (unifiedOrders != null && lines.stream().allMatch(l -> l.quantity() > 0)) {
+                for (var hit : unifiedOrders.candidates(shopper.userNo(), List.of(group))) {
+                    long off = CashStepPolicy.floor(hit.amountMinor(), step);
+                    if (off > 0) out.add(new OnlineOffer(new Offer(hit.activityNo(), hit.name(), off, amounts(lines), true),
+                            0, null, List.of()));
                 }
             }
-            return null;
+            return out;
         });
     }
 
     @Override
-    public void requireOrdinarySelection(String buyerNo, CampaignPort.Discount selected) {
-        boolean locked = TransactionSynchronizationManager.isActualTransactionActive();
-        if (locked && !TransactionSynchronizationManager.hasResource(checkoutSource)) {
-            throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-        }
-        DataScopeContext.executeWithoutScope(
-                () -> {
-                    for (var selectedRow :
-                            selected.applied().stream()
-                                    .sorted(
-                                            Comparator.comparing(
-                                                    CampaignPort.AppliedActivity::activityNo))
-                                    .toList()) {
-                        var row =
-                                activityMapper.selectOne(
-                                        Wrappers.<PmtActivity>lambdaQuery()
-                                                .eq(PmtActivity::getTenantNo, "MAIN")
-                                                .eq(
-                                                        PmtActivity::getActivityNo,
-                                                        selectedRow.activityNo())
-                                                .last(locked ? "FOR UPDATE" : ""));
-                        boolean ordinary =
-                                row != null
-                                        && (row.getDraftSnapshot() == null
-                                                ? PmtActivity.BENEFIT_CUT.equals(
-                                                        row.getBenefitType())
-                                                : unifiedOrders != null
-                                                        && unifiedOrders.supportsOrdinarySelection(
-                                                                row.getActivityNo()));
-                        if (!ordinary) {
-                            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
-                        }
-                    }
-                });
+    @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
+    public Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
+            List<Line> lines) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                    .eq(PmtActivity::getTenantNo, shopper.tenantNo()).eq(PmtActivity::getActivityNo, activityNo)
+                    .last("FOR UPDATE"));
+            if (head == null || expectedMinor <= 0 || head.getArchivedAt() != null) throw posUnavailable();
+            if (head.getDraftSnapshot() != null) {
+                String usageNo = unifiedOrders.commitOnline(shopper.userNo(), payGroupNo, new CampaignPort.AppliedActivity(
+                        activityNo, shopper.entityNo(), expectedMinor, 1, 0L, null, head.getName()).atStore(shopper.storeNo()),
+                        shopper.currency());
+                if (usageNo == null) throw posUnavailable();
+                return new Use(usageNo, head.getCurrentVersionNo(), amounts(lines), true);
+            }
+            return PmtActivity.OWNER_PLATFORM.equals(head.getOwner())
+                    ? applyPlatform(head, shopper, payGroupNo, storeOrderNo, expectedMinor, lines)
+                    : applyMerchant(head, shopper, payGroupNo, storeOrderNo, expectedMinor, lines);
+        });
     }
+
+    private Use applyMerchant(PmtActivity head, Shopper shopper, String payGroupNo, String storeOrderNo, long expectedMinor,
+            List<Line> lines) {
+        var eval = onlineEvaluate(head, shopper, lines);
+        if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
+        String snapshot = ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency());
+        String version = ActivityCommandDeduplicator.hash(snapshot);
+        // 送的东西不是减的钱，记 0；占的预算照实记
+        long amount = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType()) ? 0 : eval.off();
+        var taken = quota.reserve(new Request(Counter.MERCHANT, shopper.tenantNo(), head.getActivityNo(), version,
+                head.getName(), null, shopper.userNo(), payGroupNo, storeOrderNo, shopper.entityNo(), shopper.storeNo(),
+                shopper.currency(), 1, amount, 0L, eval.off(), PmtCoupon.REDEEM_ORDER, snapshot, true));
+        return new Use(taken.usageNo(), version, eval.weights(), !eval.itemOffer());
+    }
+
+    private Use applyPlatform(PmtActivity head, Shopper shopper, String payGroupNo, String storeOrderNo, long expectedMinor,
+            List<Line> lines) {
+        var market = market(shopper.entityNo(), shopper.currency());
+        if (market == null) throw posUnavailable();
+        long step = CashStepPolicy.step(shopper.currency(), market.currencyScale());
+        var hit = platformHits(group(shopper, lines), System.currentTimeMillis()).stream()
+                .filter(h -> head.getActivityNo().equals(h.activity().getActivityNo())).map(h -> platformOffer(h, step, lines))
+                .filter(java.util.Objects::nonNull).findFirst().orElseThrow(ActivityPricingServiceImpl::posUnavailable);
+        if (hit.offer().amountMinor() != expectedMinor) throw posUnavailable();
+        var taken = quota.reserve(new Request(Counter.PLATFORM, shopper.tenantNo(), head.getActivityNo(), null, head.getName(),
+                hit.enrollmentNo(), shopper.userNo(), payGroupNo, storeOrderNo, shopper.entityNo(), shopper.storeNo(),
+                shopper.currency(), 1, expectedMinor, hit.platformMinor(), hit.platformMinor(), PmtCoupon.REDEEM_ORDER,
+                null, true));
+        return new Use(taken.usageNo(), null, hit.offer().weights(), true);
+    }
+
+    /** 用不上返回 null，不带原因：原因里「差几件」是按柜台的件数（含赠品）算的 */
+    private PosEval onlineEvaluate(PmtActivity head, Shopper shopper, List<Line> lines) {
+        return posEvaluate(head, shopper.entityNo(), shopper.storeNo(), shopper.userNo(), shopper.currency(), lines, true).eval();
+    }
+
+    private OnlineOffer merchantOffer(PmtActivity head, PosEval eval, Shopper shopper, List<Line> lines) {
+        var gifts = new ArrayList<Integer>();
+        if (PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType())) {
+            for (int i = 0; i < lines.size(); i++) {
+                gifts.add(eval.weights()[i] > 0 ? giftQty(head, lines.get(i).quantity(), true) : 0);
+            }
+        }
+        return new OnlineOffer(new Offer(head.getActivityNo(), head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
+                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency())),
+                limitedPrice(head)), 0, null, gifts);
+    }
+
+    /** 平台活动：减额取到步长；平台出的那份也取到步长，零头归商家。减 0 返回空 */
+    private static OnlineOffer platformOffer(PlatformHit hit, long step, List<Line> lines) {
+        long off = CashStepPolicy.floor(hit.off(), step);
+        if (off <= 0) return null;
+        long[] weights = lines.stream().mapToLong(l -> hit.goods().contains(l.goodsNo())
+                ? Math.multiplyExact(l.unitPriceMinor(), l.quantity()) : 0).toArray();
+        return new OnlineOffer(new Offer(hit.activity().getActivityNo(), hit.activity().getName(), off, weights, true),
+                CashStepPolicy.floor(platformShare(hit.activity(), off), step), hit.enrollmentNo(), List.of());
+    }
+
+    private static CampaignPort.MerchantAmount group(Shopper shopper, List<Line> lines) {
+        var goods = lines.stream().filter(l -> l.quantity() > 0).map(l -> new CampaignPort.GoodsLine(l.goodsNo(),
+                Math.multiplyExact(l.unitPriceMinor(), l.quantity()), l.quantity())).toList();
+        return new CampaignPort.MerchantAmount(shopper.entityNo(), goods.stream().mapToLong(CampaignPort.GoodsLine::amount).sum(),
+                goods.stream().mapToInt(CampaignPort.GoodsLine::qty).sum(), shopper.storeNo(), goods, false);
+    }
+
+    private static long[] amounts(List<Line> lines) {
+        return lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray();
+    }
+
+    // ------------------------------------------------------------------ 柜台试算
+
+    @Override
+    public Offer evaluate(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo, List<Line> lines) {
+        return judge(tenant, entity, store, userNo, currency, activityNo, lines).offer();
+    }
+
+    @Override
+    public ActivityRefusal refusal(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo, List<Line> lines) {
+        return judge(tenant, entity, store, userNo, currency, activityNo, lines).refusal();
+    }
+
+    /** 用得上给 {@code offer}，用不上给 {@code refusal} */
+    private record Judged(Offer offer, ActivityRefusal refusal) {
+        static Judged refused(Reason reason) { return new Judged(null, ActivityRefusal.of(reason)); }
+    }
+
+    private Judged judge(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo, List<Line> lines) {
+        var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                .eq(PmtActivity::getTenantNo, tenant).eq(PmtActivity::getActivityNo, activityNo));
+        if (head == null) return Judged.refused(Reason.UNKNOWN);
+        if (head.getArchivedAt() != null) return Judged.refused(Reason.ENDED);
+        if (head.getDraftSnapshot() != null) {
+            // 新模型的整单活动：按整单商品额算，与单品活动不同用（建单时同判，见 apply）
+            if (lines.stream().anyMatch(l -> l.quantity() == 0)) return Judged.refused(Reason.LINES_HAVE_ITEM_OFFER);
+            long[] amounts = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray();
+            var quoted = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
+                    java.util.Arrays.stream(amounts).sum(), lines.stream().mapToInt(Line::quantity).sum(), store), currency);
+            return quoted.refusal() != null ? new Judged(null, quoted.refusal()) : new Judged(new Offer(activityNo,
+                    head.getName(), quoted.off(), amounts, true, head.getCurrentVersionNo()), null);
+        }
+        var judged = posEvaluate(head, entity, store, userNo, currency, lines);
+        var eval = judged.eval();
+        return eval == null ? new Judged(null, judged.refusal()) : new Judged(new Offer(
+                activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
+                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head)), null);
+    }
+
+    @Override
+    public List<String> running(String tenant, String entity, String store) {
+        return runningHeads(tenant, entity, store).stream().map(PmtActivity::getActivityNo).toList();
+    }
+
+    @Override
+    public List<String> limitedPrices(String tenant, String entity, String store) {
+        return runningHeads(tenant, entity, store).stream().filter(ActivityPricingServiceImpl::limitedPrice)
+                .map(PmtActivity::getActivityNo).toList();
+    }
+
+    private List<PmtActivity> runningHeads(String tenant, String entity, String store) {
+        return activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getTenantNo, tenant)
+                .eq(PmtActivity::getEntityNo, entity).eq(PmtActivity::getStatus, PmtActivity.RUNNING)
+                .isNull(PmtActivity::getArchivedAt)
+                .and(w -> w.isNull(PmtActivity::getStoreNo).or().eq(PmtActivity::getStoreNo, store))
+                .orderByAsc(PmtActivity::getActivityNo));
+    }
+
+    /**
+     * 是不是限时特价。线上取价与柜台单品优惠都问这里，同一个活动两边才认得一样。
+     *
+     * <p>★ <b>团购的成团价不是限时特价</b>（2026-09-18）：两者的优惠都是 {@code BENEFIT_PRICE}，只有触发分得开。
+     * 不判触发的话，商家建一个团购活动会让所有人按成团价买到，而价照样算得出、订单照样成，对账时才看得出每一单都少收了钱。
+     * 成团价只在团里生效，由开团那条链（pmt_group）自己算。
+     */
+    private static boolean limitedPrice(PmtActivity a) {
+        return PmtActivity.BENEFIT_PRICE.equals(a.getBenefitType()) && a.getDraftSnapshot() == null
+                && !PmtActivity.TRIGGER_GROUP.equals(a.getTriggerType());
+    }
+
+    /**
+     * 这一车里哪些货按特价卖，与线上取价同一口径：只认点了名的货；多规格商品不给——特价一件商品只有一个价，
+     * 大小规格会被拉成同一个价。
+     */
+    private Set<String> pricedGoods(List<PmtActivityGoods> goodsScopes, List<Line> lines) {
+        var inCart = lines.stream().map(Line::goodsNo).collect(Collectors.toSet());
+        var named = goodsScopes.stream().filter(s -> PmtActivityGoods.GOODS.equals(s.getScopeType()))
+                .map(PmtActivityGoods::getRefNo).filter(inCart::contains)
+                .collect(Collectors.toCollection(HashSet::new));
+        if (named.isEmpty() || products == null) return named;
+        var specs = products.getObject().skuCounts(named);
+        named.removeIf(no -> specs.getOrDefault(no, 1) > 1);
+        return named;
+    }
+
+    /** 商品有几个规格。用到时才取：商品取价要问会员营销，两边直接注入会成环。setter 注入：切片测试里没有它时不过滤 */
+    private ObjectProvider<GoodsQueryPort> products;
+
+    @Autowired
+    public void setProducts(ObjectProvider<GoodsQueryPort> products) {
+        this.products = products;
+    }
+
+    @Autowired
+    private ObjectMapper snapshotJson;
 
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(ActivityPricingServiceImpl.class);
@@ -539,8 +462,9 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     /** 商家活动的商品、人群、组合规则：按当前发布版本读（TDD-会员营销库收敛 P6-R2） */
     private final MerchantActivityScopes scopes;
     private final MemberQueryPort memberPort;
-    /** 活动效果按 promo_no 聚合，读的就是这张表 —— 与券的每一次使用同一张 */
-    private final ApplyMapper applyMapper;
+    /** 占名额、记使用记录、取消退回都在这里（会员营销库） */
+    private final ActivityOrderQuota quota;
+    private final MarketingCurrency currencies;
 
     private UnifiedOrderActivityPricingService unifiedOrders;
 
@@ -548,7 +472,6 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     public void setUnifiedOrders(UnifiedOrderActivityPricingService unifiedOrders) {
         this.unifiedOrders = unifiedOrders;
     }
-
 
     /**
      * 平台活动的报名单与报名的货（P3）。setter 注入：切片测试里没有它们时，平台活动不参与算价，
@@ -564,30 +487,13 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         this.enrollmentScopes = enrollmentScopes;
     }
 
-    /**
-     * 券名只在 {@link #appliedOf} 里用到（订单详情回查那一条券叫什么）。
-     * **setter 注入**：切片测试里没有它时，券那一条就不给名字，其余行为一字不差。
-     */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper couponMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCouponMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper couponMapper) {
-        this.couponMapper = couponMapper;
-    }
-
-    /** 券那一行反查模板号用（见 nameOfPromo）。setter 注入，理由同 couponMapper */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.UserCouponMapper userCouponMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setUserCouponMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.UserCouponMapper m) {
-        this.userCouponMapper = m;
-    }
-
     public ActivityPricingServiceImpl(ActivityMapper activityMapper,
                                       MerchantActivityScopes scopes,
                                       MemberQueryPort memberPort,
-                                      ApplyMapper applyMapper) {
-        this.applyMapper = applyMapper;
+                                      ActivityOrderQuota quota,
+                                      MarketingCurrency currencies) {
+        this.quota = quota;
+        this.currencies = currencies;
         this.activityMapper = activityMapper;
         this.scopes = scopes;
         this.memberPort = memberPort;
@@ -620,19 +526,12 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 continue;
             }
             boolean newOnly = scopes.audience(List.of(a.getActivityNo())).stream().anyMatch(r -> PmtActivityAudience.NON_MEMBER.equals(r.getAudienceType()));
-            out.add(new CampaignPort.ActivityTag(a.getActivityNo(), a.getName(), nz(a.getBenefitAmountMinor()),
-                    PmtActivity.TRIGGER_AMOUNT.equals(trig) ? nz(a.getTriggerAmountMinor()) : 0L,
+            out.add(new CampaignPort.ActivityTag(a.getActivityNo(), a.getName(), nz(a.getBenefitAmount()),
+                    PmtActivity.TRIGGER_AMOUNT.equals(trig) ? nz(a.getTriggerAmount()) : 0L,
                     PmtActivity.TRIGGER_QTY.equals(trig) && a.getTriggerQty() != null ? a.getTriggerQty() : 0,
                     newOnly));
         }
         return out;
-    }
-
-    @Override
-    public boolean ownsActivity(String activityNo) {
-        Long n = DataScopeContext.executeWithoutScope(() -> activityMapper.selectCount(
-                Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getActivityNo, activityNo)));
-        return n != null && n > 0;
     }
 
     /**
@@ -673,7 +572,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                     continue;
                 }
                 // 减不能超过商品额：券那边同一条规矩，否则会减出负数
-                long off = Math.min(nz(a.getBenefitAmountMinor()), g.goodsAmount());
+                long off = Math.min(nz(a.getBenefitAmount()), g.goodsAmount());
                 /*
                  * 也不能超过剩余预算：预算剩 4 元时照减 6 元，扣预算那条带条件的 UPDATE 会拒掉这一单，
                  * 而活动看起来还「有预算」—— 之后每一单都减、每一单都扣不进去，预算形同虚设。
@@ -707,92 +606,14 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (orderNo == null || orderNo.isBlank()) {
             return;
         }
-        var rows = DataScopeContext.executeWithoutScope(() -> applyMapper.selectList(
-                Wrappers.<ai.neargo.shop.promotion.entity.PmtApply>lambdaQuery()
-                        .eq(ai.neargo.shop.promotion.entity.PmtApply::getOrderNo, orderNo)
-                        .eq(ai.neargo.shop.promotion.entity.PmtApply::getPromoType,
-                                CampaignPort.AppliedDiscount.ACTIVITY)));
-        // 平台活动按出资方记两行，份数只跟平台那一行退（见 releasePlatform）：先记下哪些活动有平台那一行
-        java.util.Set<String> withPlatformRow = new java.util.HashSet<>();
-        for (var r : rows) {
-            if (ai.neargo.shop.promotion.entity.PmtCoupon.BY_PLATFORM.equals(r.getFunder())) {
-                withPlatformRow.add(r.getPromoNo() + "|" + r.getEntityNo());
-            }
+        // 一次占用可能有两行（平台、商家各出一份），按占用退。活动号排序：多张单同时取消时加锁顺序一致
+        Map<String, EntUsage> uses = new TreeMap<>();
+        for (EntUsage u : quota.ofOrder(orderNo)) {
+            uses.putIfAbsent(u.getActivityNo() + "|" + u.getOperationNo(), u);
         }
-        for (var r : rows.stream().sorted(java.util.Comparator.comparing(PmtApply::getPromoNo)
-                .thenComparing(r -> r.getStoreNo() == null ? "" : r.getStoreNo())).toList()) {
-            if (unifiedOrders != null && unifiedOrders.release(r)) continue;
-            // Item commits take activity -> application locks; cancellation uses the same order.
-            PmtActivity itemActivity = r.getBudgetMinor() == null ? null
-                    : DataScopeContext.executeWithoutScope(() -> activityMapper.selectOne(
-                            Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getActivityNo, r.getPromoNo())
-                                    .last("FOR UPDATE")));
-            /*
-             * 作废这一行。**幂等就在这里**：逻辑删之后下次查不到，也就不会再退一次；
-             * 并且**先删、删中了才退** —— 两次关单并发撞在一起时，只有删中那一行的那次退量，
-             * 不会两边都退。不物理删：这张表是对账与活动效果的账本，删了就查不出「当时发生过什么」。
-             */
-            int claimed = DataScopeContext.executeWithoutScope(() -> applyMapper.deleteById(r.getId()));
-            // 超发那一行没占份数也没占预算（见 commit）：作废即可，退了就是退走别人的那一份
-            if (claimed != 1 || PmtApply.QUOTA_OVERRUN.equals(r.getRedeemMode())) {
-                continue;
-            }
-            long amount = r.getBudgetMinor() == null ? nz(r.getAmountMinor()) : r.getBudgetMinor();
-            PmtActivity a = itemActivity != null ? itemActivity
-                    : DataScopeContext.executeWithoutScope(() -> activityMapper.selectOne(
-                    Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getActivityNo, r.getPromoNo())
-                            .last("limit 1")));
-            if (a != null && a.isPlatform()) {
-                releasePlatform(r, amount, withPlatformRow.contains(r.getPromoNo() + "|" + r.getEntityNo()));
-                continue;
-            }
-            /*
-             * 配额按「份」退，一单占一份（与 commit 那边的 qty 同一口径）。
-             * **用 SQL 直接减并且不许减成负数** —— 并发下两次关单撞在一起时，
-             * 负数配额会让这个活动此后谁都抢不到，而它看起来完全正常。
-             */
-            DataScopeContext.executeWithoutScope(() -> activityMapper.update(null,
-                    Wrappers.<PmtActivity>lambdaUpdate()
-                            .eq(PmtActivity::getActivityNo, r.getPromoNo())
-                            .apply("quota_used > 0")
-                            .setSql("quota_used = quota_used - 1")
-                            .setSql("budget_used_minor = GREATEST(budget_used_minor - "
-                                    + amount + ", 0)")));
-        }
-    }
-
-    /**
-     * 平台活动这一单的退回：**与 {@link #commitPlatform} 扣的逐项对上**。
-     *
-     * <p>那边扣了两样：报名单上的一份（quota_used）、活动上平台出的那部分钱（budget_used_minor += platformMinor），
-     * 并按出资方记了两行 pmt_apply。此前这里按商家活动的口径去减<b>活动</b>的 quota_used —— 平台活动那一列恒为 0，
-     * 带条件的 UPDATE 一行不中，连同预算一起没退：每取消一单，报名永久少一份、平台预算永久少一笔。
-     *
-     * <ul>
-     *   <li>平台那一行：退预算（金额就是当时的 platformMinor），并退报名的那一份 —— 份数只跟这一行退，
-     *       一单只占一份，不能两行各退一次；</li>
-     *   <li>商家那一行：commitPlatform 没有为它扣过任何东西，作废即可。</li>
-     * </ul>
-     * 平台出资为 0 的单（全由商家出）只有商家那一行，份数跟它退。
-     */
-    private void releasePlatform(PmtApply r, long amount, boolean orderHasPlatformRow) {
-        boolean platformRow = ai.neargo.shop.promotion.entity.PmtCoupon.BY_PLATFORM.equals(r.getFunder());
-        if (!platformRow && orderHasPlatformRow) {
-            return;
-        }
-        if (platformRow && amount > 0) {
-            DataScopeContext.executeWithoutScope(() -> activityMapper.update(null,
-                    Wrappers.<PmtActivity>lambdaUpdate()
-                            .eq(PmtActivity::getActivityNo, r.getPromoNo())
-                            .setSql("budget_used_minor = GREATEST(budget_used_minor - " + amount + ", 0)")));
-        }
-        if (enrollmentMapper != null) {
-            DataScopeContext.executeWithoutScope(() -> enrollmentMapper.update(null,
-                    Wrappers.<ai.neargo.shop.promotion.entity.PmtEnrollment>lambdaUpdate()
-                            .eq(ai.neargo.shop.promotion.entity.PmtEnrollment::getActivityNo, r.getPromoNo())
-                            .eq(ai.neargo.shop.promotion.entity.PmtEnrollment::getEntityNo, r.getEntityNo())
-                            .apply("quota_used > 0")
-                            .setSql("quota_used = quota_used - 1")));
+        for (EntUsage u : uses.values()) {
+            if (unifiedOrders != null) unifiedOrders.checkReturnable(u);
+            quota.reverse(u.getTenantNo(), u.getOperationNo());
         }
     }
 
@@ -801,61 +622,12 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (orderNo == null || orderNo.isBlank()) {
             return java.util.List.of();
         }
-        var rows = DataScopeContext.executeWithoutScope(() -> applyMapper.selectList(
-                Wrappers.<ai.neargo.shop.promotion.entity.PmtApply>lambdaQuery()
-                        .eq(ai.neargo.shop.promotion.entity.PmtApply::getOrderNo, orderNo)));
-        java.util.List<CampaignPort.AppliedDiscount> out = new ArrayList<>();
-        for (var r : rows) {
-            if (r.getRevertedAt() != null) continue;
-            long amount = r.getAmountMinor() == null ? 0L : r.getAmountMinor();
-            if (amount <= 0) {
-                // 只送积分的组合也会记一行（减 0）—— 那不是「优惠依据」，别列出来
-                continue;
-            }
-            String name = nameOfPromo(r.getPromoType(), r.getPromoNo());
-            if (name == null || name.isBlank()) {
-                // 名字取不到就不给这一条：占位说法与真名字长得一样，读的人分不出
-                continue;
-            }
-            out.add(new CampaignPort.AppliedDiscount(
-                    CampaignPort.AppliedDiscount.COUPON.equals(r.getPromoType())
-                            ? CampaignPort.AppliedDiscount.COUPON
-                            : CampaignPort.AppliedDiscount.ACTIVITY,
-                    name, amount, r.getEntityNo(), r.getFunder()));
-        }
-        return out;
-    }
-
-    /** 活动名 / 券名。查不到给空 —— 调用方据此跳过这一条 */
-    private String nameOfPromo(String type, String no) {
-        if (no == null || no.isBlank()) {
-            return null;
-        }
-        if (CampaignPort.AppliedDiscount.COUPON.equals(type)) {
-            if (couponMapper == null) {
-                return null;
-            }
-            /*
-             * **券那一行记的是用户持有的那张的号**（CouponAllocServiceImpl 写 promoNo = userCouponNo），
-             * 不是券模板号。此前直接拿它去查模板，一条都查不到 —— 于是新券在订单详情里
-             * 永远说不出名字、整行被跳过（批 3 发现）。先按持有的那张反查模板号。
-             */
-            var held = userCouponMapper == null ? null
-                    : DataScopeContext.executeWithoutScope(() -> userCouponMapper.selectOne(
-                            Wrappers.<ai.neargo.shop.promotion.entity.PmtUserCoupon>lambdaQuery()
-                                    .eq(ai.neargo.shop.promotion.entity.PmtUserCoupon::getUserCouponNo, no)
-                                    .last("limit 1")));
-            final String couponNo = held != null ? held.getCouponNo() : no;
-            var c = DataScopeContext.executeWithoutScope(() -> couponMapper.selectOne(
-                    Wrappers.<ai.neargo.shop.promotion.entity.PmtCoupon>lambdaQuery()
-                            .eq(ai.neargo.shop.promotion.entity.PmtCoupon::getCouponNo, couponNo)
-                            .last("limit 1")));
-            return c == null ? null : c.getTitle();
-        }
-        var a = DataScopeContext.executeWithoutScope(() -> activityMapper.selectOne(
-                Wrappers.<PmtActivity>lambdaQuery()
-                        .eq(PmtActivity::getActivityNo, no).last("limit 1")));
-        return a == null ? null : a.getName();
+        // 名字取用的时候那一个。只送积分的组合也有一行（减 0），那不是「优惠依据」，不列
+        return quota.ofOrder(orderNo).stream()
+                .filter(u -> u.getAmount() > 0 && u.getTitle() != null && !u.getTitle().isBlank())
+                .map(u -> new CampaignPort.AppliedDiscount(CampaignPort.AppliedDiscount.ACTIVITY, u.getTitle(),
+                        u.getAmount(), u.getEntityNo(), u.getFunder()))
+                .toList();
     }
 
     /**
@@ -872,6 +644,23 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      * 件数与金额都按那几件货的小计判、优惠也只作用在它们上；没有就按整家的货。
      * 老调用方不传逐件明细时，带「指定商品」的组合不生效（不退回按整单判）。
      */
+    /** 「自己组合」的门槛差多少；都到了为空 */
+    private static ActivityRefusal comboShort(List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> items, long amount,
+            int qty) {
+        for (var r : items) {
+            if (!"CONDITION".equals(r.kind())) {
+                continue;
+            }
+            if ("AMOUNT".equals(r.type()) && amount < nz(r.amountMinor())) {
+                return ActivityRefusal.amountShort(nz(r.amountMinor()) - amount);
+            }
+            if ("QTY".equals(r.type()) && qty < nz(r.n())) {
+                return ActivityRefusal.quantityShort(nz(r.n()) - qty);
+            }
+        }
+        return null;
+    }
+
     private ComboHit comboHit(PmtActivity a, CampaignPort.MerchantAmount g) {
         List<PmtActivityRule> rules = scopes.rules(a.getActivityNo());
         var items = rules.stream().map(ActivityServiceImpl::readParams).toList();
@@ -896,16 +685,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 return null;
             }
         }
-        for (var r : items) {
-            if (!"CONDITION".equals(r.kind())) {
-                continue;
-            }
-            if ("AMOUNT".equals(r.type()) && amount < nz(r.amountMinor())) {
-                return null;
-            }
-            if ("QTY".equals(r.type()) && qty < (r.n() == null ? 0 : r.n())) {
-                return null;
-            }
+        if (comboShort(items, amount, qty) != null) {
+            return null;
         }
         long off = 0L;
         long points = 0L;
@@ -931,13 +712,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (orderNo == null) {
             return 0L;
         }
-        List<String> promos = DataScopeContext.executeWithoutScope(() -> applyMapper.selectList(
-                        Wrappers.<PmtApply>lambdaQuery()
-                                .eq(PmtApply::getOrderNo, orderNo)
-                                .eq(PmtApply::getEntityNo, merchantNo)
-                                .eq(PmtApply::getPromoType, PmtApply.ACTIVITY)
-                                .isNull(PmtApply::getRevertedAt)))
-                .stream().map(PmtApply::getPromoNo).distinct().toList();
+        List<String> promos = quota.ofOrder(orderNo).stream().filter(u -> merchantNo.equals(u.getEntityNo()))
+                .map(EntUsage::getActivityNo).distinct().toList();
         long total = 0L;
         for (String activityNo : promos) {
             total += scopes.rules(activityNo).stream()
@@ -953,8 +729,13 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      *
      * @param off           买家这一单少付多少（按报名货的小计封顶）
      * @param platformMinor 其中平台出的部分 = off × 出资比例（向下取整，零头归商家）
+     * @param goods         报名的货
      */
-    private record PlatformHit(PmtActivity activity, String enrollmentNo, long off, long platformMinor) {
+    private record PlatformHit(PmtActivity activity, String enrollmentNo, long off, long platformMinor, Set<String> goods) {
+    }
+
+    private static long platformShare(PmtActivity a, long off) {
+        return off * nz(a.getPlatformShareBp()) / 10_000;
     }
 
     /**
@@ -1003,9 +784,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             if (!cutTriggerHits(a, scoped)) {
                 continue;
             }
-            long off = Math.min(nz(a.getBenefitAmountMinor()), amount);
-            int bp = a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp();
-            out.add(new PlatformHit(a, e.getEnrollmentNo(), off, off * bp / 10_000));
+            long off = Math.min(nz(a.getBenefitAmount()), amount);
+            out.add(new PlatformHit(a, e.getEnrollmentNo(), off, platformShare(a, off), goods));
         }
         return out;
     }
@@ -1025,19 +805,26 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      * 存那一侧已在 {@code ActivityServiceImpl.assertSane} 里直接拒绝这个组合。
      */
     private boolean cutTriggerHits(PmtActivity a, CampaignPort.MerchantAmount g) {
+        return cutShort(a, g) == null;
+    }
+
+    /** 满减的门槛差多少；到了为空，认不得的门槛说不清 */
+    private static ActivityRefusal cutShort(PmtActivity a, CampaignPort.MerchantAmount g) {
         return switch (a.getTriggerType() == null ? PmtActivity.TRIGGER_NONE : a.getTriggerType()) {
-            case PmtActivity.TRIGGER_AMOUNT -> g.goodsAmount() >= nz(a.getTriggerAmountMinor());
-            case PmtActivity.TRIGGER_QTY -> nz(a.getTriggerQty()) > 0
-                    && g.goodsQty() >= nz(a.getTriggerQty());
-            case PmtActivity.TRIGGER_NONE -> true;
-            default -> false;
+            case PmtActivity.TRIGGER_AMOUNT -> g.goodsAmount() >= nz(a.getTriggerAmount()) ? null
+                    : ActivityRefusal.amountShort(nz(a.getTriggerAmount()) - g.goodsAmount());
+            case PmtActivity.TRIGGER_QTY -> nz(a.getTriggerQty()) <= 0 ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : g.goodsQty() >= nz(a.getTriggerQty()) ? null
+                    : ActivityRefusal.quantityShort(nz(a.getTriggerQty()) - g.goodsQty());
+            case PmtActivity.TRIGGER_NONE -> null;
+            default -> ActivityRefusal.of(Reason.UNKNOWN);
         };
     }
 
     @Override
     public Map<String, Long> flashPrices(String userNo, Collection<String> goodsNos) {
         Map<String, Long> out = new HashMap<>();
-        flashWinners(userNo, goodsNos).forEach((goodsNo, a) -> out.put(goodsNo, nz(a.getBenefitAmountMinor())));
+        flashWinners(userNo, goodsNos).forEach((goodsNo, a) -> out.put(goodsNo, nz(a.getBenefitAmount())));
         return out;
     }
 
@@ -1049,55 +836,23 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     @Override
-    public Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos,
-            Map<String, Long> competingPrices, boolean ordinary) {
+    public Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos) {
         Map<String, CampaignPort.PriceOffer> out = new HashMap<>();
-        flashWinners(userNo, goodsNos, competingPrices, ordinary).forEach((goodsNo, activity) ->
+        flashWinners(userNo, goodsNos).forEach((goodsNo, activity) ->
                 out.put(goodsNo, new CampaignPort.PriceOffer(
-                        activity.getActivityNo(), nz(activity.getBenefitAmountMinor()))));
-        return out;
-    }
-
-    @Override
-    public Map<String, Long> ordinaryFlashPrices(
-            String userNo, Collection<String> goodsNos, Map<String, Long> competingPrices) {
-        if (goodsNos == null || goodsNos.isEmpty()) return Map.of();
-        Map<String, Long> out = new HashMap<>(competingPrices);
-        flashWinners(userNo, goodsNos, competingPrices, true).forEach((goodsNo, activity) ->
-                out.merge(goodsNo, nz(activity.getBenefitAmountMinor()), Math::min));
+                        activity.getActivityNo(), nz(activity.getBenefitAmount()))));
         return out;
     }
 
     /** 每件货此刻胜出的限时特价活动（取最低价）。价与「扣哪个活动的量」共用候选与归属判据。 */
     private Map<String, PmtActivity> flashWinners(String userNo, Collection<String> goodsNos) {
-        return flashWinners(userNo, goodsNos, Map.of(), false);
-    }
-
-    private Map<String, PmtActivity> flashWinners(String userNo, Collection<String> goodsNos,
-            Map<String, Long> competingPrices, boolean ordinary) {
         if (goodsNos == null || goodsNos.isEmpty()) {
             return Map.of();
         }
         Map<String, PmtActivity> out = new HashMap<>();
         Map<String, Boolean> owned = new HashMap<>();
-        Map<String, Long> lowestPrices = new HashMap<>(competingPrices);
-        var unsupportedWinners = new HashSet<String>();
         for (PmtActivity a : liveByGoods(goodsNos, PmtActivity.BENEFIT_PRICE)) {
-            /*
-             * ★ **团购的成团价不是限时特价**（2026-09-18）。
-             *
-             * 两者的优惠都是 `BENEFIT_PRICE`，只有触发分得开。不判触发的话，
-             * 商家建一个团购活动会让**所有人**按成团价买到 ——
-             * 不用凑人数、不用进团，团购这件事整个失去意义。
-             *
-             * <b>而它一个字都不报</b>：价照样算得出来，订单照样成，
-             * 只有对账时才看得出每一单都少收了钱。
-             * 2026-09-18 被 groupPriceMustBeatOriginPrice 撞出来 ——
-             * 那条用例里商品原价与成团价一路相等，正是这条在悄悄改价。
-             *
-             * 成团价只在**团里**生效，由开团那条链（pmt_group）自己算。
-             */
-            if (PmtActivity.TRIGGER_GROUP.equals(a.getTriggerType())) {
+            if (!limitedPrice(a)) {
                 continue;
             }
             if (!audienceHits(a, a.getEntityNo(), userNo)) {
@@ -1108,25 +863,9 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                     continue;
                 }
                 // **取最低价**：与满减「取最优」同一侧 —— 都往对用户有利的方向走
-                long price = nz(a.getBenefitAmountMinor());
-                long previous = lowestPrices.getOrDefault(goodsNo, Long.MAX_VALUE);
-                if (ordinary && price <= previous) {
-                    boolean supported =
-                            PmtActivity.TRIGGER_NONE.equals(a.getTriggerType())
-                                    || PmtActivity.TRIGGER_GOODS.equals(a.getTriggerType());
-                    if (!supported) {
-                        unsupportedWinners.add(goodsNo);
-                    } else if (price < previous) {
-                        unsupportedWinners.remove(goodsNo);
-                    }
-                }
-                lowestPrices.merge(goodsNo, price, Math::min);
                 out.merge(goodsNo, a, (current, candidate) ->
-                        nz(candidate.getBenefitAmountMinor()) < nz(current.getBenefitAmountMinor()) ? candidate : current);
+                        nz(candidate.getBenefitAmount()) < nz(current.getBenefitAmount()) ? candidate : current);
             }
-        }
-        if (!unsupportedWinners.isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         }
         return out;
     }
@@ -1186,60 +925,12 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         }
         PmtActivity activity = DataScopeContext.executeWithoutScope(() -> activityMapper.selectOne(
                 Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getActivityNo, activityNo)
-                        .eq(PmtActivity::getEntityNo, merchantNo).last("FOR UPDATE")));
+                        .eq(PmtActivity::getEntityNo, merchantNo)));
         if (activity == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        CampaignPort.AppliedActivity it = new CampaignPort.AppliedActivity(activityNo, merchantNo, 0L, qty);
-        PmtApply receipt = applyRow(userNo, orderNo, it, 0L, PmtCoupon.BY_MERCHANT, PmtCoupon.REDEEM_ORDER, 0L);
-        receipt.setApplyNo(ActivityCommandDeduplicator.hash(
-                "ITEM_BENEFIT|" + activity.getTenantNo() + "|" + orderNo + "|" + activityNo));
-        try {
-            DataScopeContext.executeWithoutScope(() -> applyMapper.insert(receipt));
-        } catch (DuplicateKeyException replay) {
-            // Insert first uses the existing unique apply_no key, avoiding empty-receipt gap locks under RR.
-            PmtApply original = DataScopeContext.executeWithoutScope(() ->
-                    applyMapper.itemReceipt(activity.getTenantNo(), receipt.getApplyNo()));
-            return !PmtApply.QUOTA_OVERRUN.equals(original.getRedeemMode());
-        }
-        int affected = DataScopeContext.executeWithoutScope(() ->
-                activityMapper.update(null, Wrappers.<PmtActivity>lambdaUpdate()
-                        .eq(PmtActivity::getActivityNo, activityNo)
-                        .in(PmtActivity::getBenefitType, PmtActivity.BENEFIT_PRICE, PmtActivity.BENEFIT_GIFT)
-                        .and(w -> w.isNull(PmtActivity::getQuota)
-                                .or().apply("quota_used + {0} <= quota", qty))
-                        .and(w -> w.isNull(PmtActivity::getBudgetMinor)
-                                .or().le(PmtActivity::getBudgetMinor, 0)
-                                .or().apply("budget_used_minor + {0} <= budget_minor", amountMinor))
-                        .setSql("quota_used = quota_used + " + qty)
-                        .setSql("budget_used_minor = budget_used_minor + " + amountMinor)));
-        if (affected == 0) {
-            log.warn("[活动] 特价/买赠限量或预算已满：活动 {} 订单 {} 份数 {}", activityNo, orderNo, qty);
-            receipt.setRedeemMode(PmtApply.QUOTA_OVERRUN);
-            DataScopeContext.executeWithoutScope(() -> applyMapper.updateById(receipt));
-            return false;
-        }
-        // 一份一行：release 按行退，一行退一份（与 commit 那边「一单一份」同一口径）
-        for (int i = 0; i < qty; i++) {
-            long budget = amountMinor / qty + (i < amountMinor % qty ? 1 : 0);
-            if (i == 0) {
-                receipt.setBudgetMinor(budget);
-                DataScopeContext.executeWithoutScope(() -> applyMapper.updateById(receipt));
-            } else {
-                insertApply(userNo, orderNo, it, 0L, PmtCoupon.BY_MERCHANT, PmtCoupon.REDEEM_ORDER, budget);
-            }
-        }
-        activity.setQuotaUsed(Math.addExact(nz(activity.getQuotaUsed()), qty));
-        activity.setBudgetUsedMinor(Math.addExact(nz(activity.getBudgetUsedMinor()), amountMinor));
-        String endedReason = !activity.hasQuotaLeft() ? PmtActivity.ENDED_QUOTA
-                : !activity.hasBudgetLeft() ? PmtActivity.ENDED_BUDGET : null;
-        if (endedReason != null) {
-            DataScopeContext.executeWithoutScope(() ->
-                    activityMapper.update(null, Wrappers.<PmtActivity>lambdaUpdate()
-                            .eq(PmtActivity::getActivityNo, activityNo)
-                            .eq(PmtActivity::getStatus, PmtActivity.RUNNING)
-                            .set(PmtActivity::getStatus, PmtActivity.ENDED)
-                            .set(PmtActivity::getEndedReason, endedReason)));
-        }
-        return true;
+        // 优惠在价里，减的钱记 0，不进订单优惠额；占的预算照实记
+        return quota.reserve(new Request(Counter.MERCHANT, TENANT, activityNo, null, activity.getName(), null, userNo,
+                orderNo, null, merchantNo, null, currencies.of(merchantNo), qty, 0L, 0L, amountMinor,
+                PmtCoupon.REDEEM_ORDER, null, false)).held();
     }
 
     @Override
@@ -1253,158 +944,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 .sorted(java.util.Comparator.comparing(CampaignPort.AppliedActivity::activityNo)
                         .thenComparing(a -> a.storeNo() == null ? "" : a.storeNo())).toList()) {
             if (unifiedOrders != null && unifiedOrders.commit(userNo, orderNo, it)) continue;
-            if (it.enrollmentNo() != null) {
-                commitPlatform(userNo, orderNo, it);
-                continue;
-            }
-            int affected = DataScopeContext.executeWithoutScope(() ->
-                    activityMapper.update(null, Wrappers.<PmtActivity>lambdaUpdate()
-                            .eq(PmtActivity::getActivityNo, it.activityNo())
-                            // 限量为空 = 不限；有限量时必须还装得下这一单
-                            .and(w -> w.isNull(PmtActivity::getQuota)
-                                    .or().apply("quota_used + {0} <= quota", it.qty()))
-                            /*
-                             * 预算同理：没设（空或 0）= 不限；设了就必须还装得下这一单的钱。
-                             * 此前这里无条件累加 —— 预算只是一个会一直涨的计数，从不拦任何一单。
-                             */
-                            .and(w -> w.isNull(PmtActivity::getBudgetMinor)
-                                    .or().le(PmtActivity::getBudgetMinor, 0)
-                                    .or().apply("budget_used_minor + {0} <= budget_minor", it.amountMinor()))
-                            .setSql("quota_used = quota_used + " + it.qty())
-                            .setSql("budget_used_minor = budget_used_minor + "
-                                    + it.amountMinor())));
-            if (affected == 0) {
-                /*
-                 * 没抢到最后一份（或预算装不下这一单）。**不抛异常**：订单已经按算价时的金额落库了，
-                 * 这时候翻脸会让用户付了钱却下不成单 —— 那比多发一份的损失大得多。
-                 * 记 WARN，让运营看到「超发了几份」：那是限量与并发之间必然存在的
-                 * 一点点重叠，不是错误。
-                 */
-                log.warn("[活动] 限量已满仍命中：活动 {} 订单 {} 多发 {} 份",
-                        it.activityNo(), orderNo, it.qty());
-                /*
-                 * 只记 WARN 不够：这一单确实减了钱，活动效果、对账、订单详情的「优惠依据」却都查不到它，
-                 * 超发了几份只能翻日志。照样记一行，标明是超发（redeem_mode = QUOTA_OVERRUN）——
-                 * 份数与预算都没占，取消时 release 也不退。
-                 */
-                insertApply(userNo, orderNo, it, it.amountMinor(),
-                        ai.neargo.shop.promotion.entity.PmtCoupon.BY_MERCHANT, PmtApply.QUOTA_OVERRUN);
-                continue;
-            }
             /*
-             * 记一行优惠发生记录。**与券共用 pmt_apply** ——
-             * 「这一单命中了什么」只有一处答案，活动效果与券对账才不会各算各的。
-             * 金额是算价时的结果，不在这里重算（重算依赖的规则会变）。
+             * 占名额并记一行使用记录，金额是算价时的结果，不在这里重算（重算依赖的规则会变）。
+             * 没抢到最后一份（或预算装不下）**不抛异常**：订单已经按算价时的金额落库了，这时候翻脸会让用户
+             * 付了钱却下不成单。照样留账、标明超发，否则减了的钱在活动效果与对账里都查不到。
+             * 平台活动：限量扣在报名单上，平台花掉的钱记到活动预算，按出资方记两行，与子单的
+             * discount_platform / discount_merchant 对得上。
              */
-            PmtApply row = new PmtApply();
-            row.setApplyNo(BizKey.next(BizKey.PROMO_APPLY));
-            row.setPromoType(PmtApply.ACTIVITY);
-            row.setPromoNo(it.activityNo());
-            row.setUserNo(userNo);
-            row.setEntityNo(it.merchantNo());
-            row.setOrderNo(orderNo);
-            row.setRedeemMode(ai.neargo.shop.promotion.entity.PmtCoupon.REDEEM_ORDER);
-            row.setAmountMinor(it.amountMinor());
-            // 店铺活动的出资方恒为商家 —— 平台不出这个钱
-            row.setFunder(ai.neargo.shop.promotion.entity.PmtCoupon.BY_MERCHANT);
-            row.setAppliedAt(System.currentTimeMillis());
-            DataScopeContext.executeWithoutScope(() -> applyMapper.insert(row));
-
-            // 扣完正好到量：把活动收尾，并说清为什么停 —— 商家问「怎么停了」要有答案
-            PmtActivity a = DataScopeContext.executeWithoutScope(() ->
-                    activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                            .eq(PmtActivity::getActivityNo, it.activityNo()).last("limit 1")));
-            if (a != null && a.getQuota() != null && nz(a.getQuotaUsed()) >= a.getQuota()) {
-                DataScopeContext.executeWithoutScope(() ->
-                        activityMapper.update(null, Wrappers.<PmtActivity>lambdaUpdate()
-                                .eq(PmtActivity::getActivityNo, it.activityNo())
-                                .eq(PmtActivity::getStatus, PmtActivity.RUNNING)
-                                .set(PmtActivity::getStatus, PmtActivity.ENDED)
-                                .set(PmtActivity::getEndedReason, PmtActivity.ENDED_QUOTA)));
-                log.info("[活动] {} 到量自动结束", it.activityNo());
-            } else if (a != null && !a.hasBudgetLeft()) {
-                // 预算用完同样收尾，并说清是预算停的（ENDED_BUDGET 此前定义了却从没人写）
-                DataScopeContext.executeWithoutScope(() ->
-                        activityMapper.update(null, Wrappers.<PmtActivity>lambdaUpdate()
-                                .eq(PmtActivity::getActivityNo, it.activityNo())
-                                .eq(PmtActivity::getStatus, PmtActivity.RUNNING)
-                                .set(PmtActivity::getStatus, PmtActivity.ENDED)
-                                .set(PmtActivity::getEndedReason, PmtActivity.ENDED_BUDGET)));
-                log.info("[活动] {} 预算用完自动结束", it.activityNo());
-            }
+            boolean platform = it.enrollmentNo() != null;
+            quota.reserve(new Request(platform ? Counter.PLATFORM : Counter.MERCHANT, TENANT, it.activityNo(), null,
+                    it.name(), it.enrollmentNo(), userNo, orderNo, null, it.merchantNo(), it.storeNo(),
+                    currencies.of(it.merchantNo()), it.qty(), it.amountMinor(), it.platformMinor(),
+                    platform ? it.platformMinor() : it.amountMinor(), PmtCoupon.REDEEM_ORDER, null, false));
         }
-    }
-
-    /**
-     * 平台活动这一单用掉的份数与钱（P3）。
-     *
-     * <p>限量扣在<b>报名单</b>上（商家报了多少份就是多少份），带条件的 UPDATE；平台花掉的钱记到活动的
-     * {@code budget_used_minor}。{@code pmt_apply} 按出资方拆两行（平台、商家各一行），
-     * 与子单 {@code discount_platform} / {@code discount_merchant} 对得上 —— 结算按子单那两列走。
-     * 没抢到最后一份时与商家活动同一个处理：不抛，记 WARN。
-     */
-    private void commitPlatform(String userNo, String orderNo, CampaignPort.AppliedActivity it) {
-        int affected = DataScopeContext.executeWithoutScope(() -> enrollmentMapper.update(null,
-                Wrappers.<ai.neargo.shop.promotion.entity.PmtEnrollment>lambdaUpdate()
-                        .eq(ai.neargo.shop.promotion.entity.PmtEnrollment::getEnrollmentNo, it.enrollmentNo())
-                        .apply("quota_used + {0} <= quota", it.qty())
-                        .setSql("quota_used = quota_used + " + it.qty())));
-        if (affected == 0) {
-            log.warn("[平台活动] 报名份数已满仍命中：报名 {} 订单 {}", it.enrollmentNo(), orderNo);
-            // 与商家活动同一处理：按出资方照样记账、标超发，份数与预算不占、取消不退
-            long merchantPart = it.amountMinor() - it.platformMinor();
-            if (it.platformMinor() > 0) {
-                insertApply(userNo, orderNo, it, it.platformMinor(),
-                        ai.neargo.shop.promotion.entity.PmtCoupon.BY_PLATFORM, PmtApply.QUOTA_OVERRUN);
-            }
-            if (merchantPart > 0) {
-                insertApply(userNo, orderNo, it, merchantPart,
-                        ai.neargo.shop.promotion.entity.PmtCoupon.BY_MERCHANT, PmtApply.QUOTA_OVERRUN);
-            }
-            return;
-        }
-        DataScopeContext.executeWithoutScope(() -> activityMapper.update(null, Wrappers.<PmtActivity>lambdaUpdate()
-                .eq(PmtActivity::getActivityNo, it.activityNo())
-                .setSql("budget_used_minor = budget_used_minor + " + it.platformMinor())));
-        long merchantPart = it.amountMinor() - it.platformMinor();
-        if (it.platformMinor() > 0) {
-            insertApply(userNo, orderNo, it, it.platformMinor(), ai.neargo.shop.promotion.entity.PmtCoupon.BY_PLATFORM);
-        }
-        if (merchantPart > 0) {
-            insertApply(userNo, orderNo, it, merchantPart, ai.neargo.shop.promotion.entity.PmtCoupon.BY_MERCHANT);
-        }
-    }
-
-    private void insertApply(String userNo, String orderNo, CampaignPort.AppliedActivity it, long amount, String funder) {
-        insertApply(userNo, orderNo, it, amount, funder, ai.neargo.shop.promotion.entity.PmtCoupon.REDEEM_ORDER);
-    }
-
-    private void insertApply(String userNo, String orderNo, CampaignPort.AppliedActivity it, long amount, String funder,
-                             String redeemMode) {
-        insertApply(userNo, orderNo, it, amount, funder, redeemMode, null);
-    }
-
-    private void insertApply(String userNo, String orderNo, CampaignPort.AppliedActivity it, long amount, String funder,
-                             String redeemMode, Long budgetMinor) {
-        PmtApply row = applyRow(userNo, orderNo, it, amount, funder, redeemMode, budgetMinor);
-        DataScopeContext.executeWithoutScope(() -> applyMapper.insert(row));
-    }
-
-    private PmtApply applyRow(String userNo, String orderNo, CampaignPort.AppliedActivity it, long amount, String funder,
-                             String redeemMode, Long budgetMinor) {
-        PmtApply row = new PmtApply();
-        row.setApplyNo(BizKey.next(BizKey.PROMO_APPLY));
-        row.setPromoType(PmtApply.ACTIVITY);
-        row.setPromoNo(it.activityNo());
-        row.setUserNo(userNo);
-        row.setEntityNo(it.merchantNo());
-        row.setOrderNo(orderNo);
-        row.setRedeemMode(redeemMode);
-        row.setAmountMinor(amount);
-        row.setBudgetMinor(budgetMinor);
-        row.setFunder(funder);
-        row.setAppliedAt(System.currentTimeMillis());
-        return row;
     }
 
     /**

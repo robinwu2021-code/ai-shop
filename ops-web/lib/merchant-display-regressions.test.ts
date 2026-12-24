@@ -27,21 +27,27 @@ it.each([['zh','待补证'],['en','Pending license'],['zh-TW','待補證']] as c
 it('keeps missing submission time unknown in both merchant table and drawer',async()=>{await mountPage();expect(host.textContent).not.toContain('1970');const view=[...host.querySelectorAll('button')].find(b=>b.textContent==='查看')!;expect(view).toBeDefined();await act(async()=>view.click());expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('1970');});
 it('closes merchant drawer when following its scoped store link',async()=>{await mountPage();const view=[...host.querySelectorAll('button')].find(b=>b.textContent==='查看')!;await act(async()=>view.click());const drawer=document.querySelector('[role="dialog"]')!;expect(drawer).not.toBeNull();const link=drawer.querySelector<HTMLAnchorElement>('a[href*="tab=stores"]')!;expect(link.getAttribute('href')).toBe('/merchants?tab=stores&merchantNo=MUME-test');link.addEventListener('click',e=>e.preventDefault());await act(async()=>link.click());expect(document.querySelector('[role="dialog"]')).toBeNull();});
 
-it('opens a focused overview and loads each detail view separately without losing the store link',async()=>{
+const settle=()=>act(async()=>{await new Promise(r=>setTimeout(r,20));});
+async function openMenu(){const trigger=host.querySelector<HTMLButtonElement>('tbody button[aria-haspopup="menu"]')!;await act(async()=>{trigger.focus();trigger.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});await settle();return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];}
+it('opens a read-only overview and gives each detail its own drawer',async()=>{
  await mountPage();await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent==='查看')!.click());
- const drawer=document.querySelector('[role="dialog"]')!;
- expect(drawer.textContent).not.toContain('fulfillment detail fixture');expect(drawer.textContent).not.toContain('staff detail fixture');expect(drawer.textContent).not.toContain('payment detail fixture');
+ const overview=document.querySelector('[role="dialog"]')!;
+ for(const text of ['fulfillment','staff','payment'])expect(overview.textContent).not.toContain(`${text} detail fixture`);
+ expect(overview.querySelector('input,select,textarea')).toBeNull();
+ expect(overview.querySelector('a[href*="tab=stores"]')).not.toBeNull();
+ await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
+ expect(document.querySelector('[role="dialog"]')).toBeNull();
  for(const [label,detail] of [['履约配置','fulfillment detail fixture'],['人员与授权','staff detail fixture'],['支付服务','payment detail fixture']]){
-  await act(async()=>[...drawer.querySelectorAll('button')].find(b=>b.textContent===label)!.click());
-  expect(drawer.textContent).toContain(detail);
-  expect(drawer.querySelector('a[href*="tab=stores"]')).toBeNull();
+  const items=await openMenu();await act(async()=>items.find(i=>i.textContent===label)!.click());await settle();
+  const drawers=document.querySelectorAll('[role="dialog"]');expect(drawers).toHaveLength(1);
+  expect(drawers[0].textContent).toContain(detail);
+  expect(drawers[0].querySelector('a[href*="tab=stores"]')).toBeNull();
+  await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
  }
- await act(async()=>[...drawer.querySelectorAll('button')].find(b=>b.textContent==='Merchants')!.click());
- expect(drawer.querySelector('a[href*="tab=stores"]')).not.toBeNull();
 });
 it('does not expose the payment view without its existing permission',async()=>{
- fixture.canPay=false;await mountPage();await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent==='查看')!.click());
- const drawer=document.querySelector('[role="dialog"]')!;
- expect([...drawer.querySelectorAll('button')].some(b=>b.textContent==='支付服务')).toBe(false);
- expect(drawer.textContent).not.toContain('payment detail fixture');
+ fixture.canPay=false;await mountPage();const labels=(await openMenu()).map(i=>i.textContent);
+ expect(labels).toContain('履约配置');expect(labels).not.toContain('支付服务');
+ expect(document.body.textContent).not.toContain('payment detail fixture');
 });

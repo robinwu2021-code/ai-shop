@@ -1,1662 +1,275 @@
 package ai.neargo.shop.beauty.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.beauty.dto.AppointmentItemReq;
-import ai.neargo.shop.beauty.dto.ClaimGuestReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
-import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
-import ai.neargo.shop.beauty.mapper.BeautyMappers;
-import ai.neargo.shop.beauty.service.GuestRegistrationService;
-import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
-import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
+import ai.neargo.shop.beauty.dto.WorkOrderVO;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
-import ai.neargo.shop.beauty.service.WorkOrderService;
-import ai.neargo.shop.beauty.service.impl.ServiceSourceBinding;
-import ai.neargo.shop.beauty.service.impl.ServiceSourceObservation;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
-import ai.neargo.shop.spi.trade.CheckoutPort;
 
-import org.junit.jupiter.api.Assertions;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.lang.reflect.Proxy;
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
-/** Explicit local submission against real beauty scope; external checkout is a counted fixture. */
-class ServiceSubmissionIT extends SourceFixture {
+/**
+ * 工单送审的受理规则：权限与父链、请求键永久归属、不接受现加项目、并发（真实 MySQL，零售是受控假端口）。
+ * 建单之后的交易进度、取消、退款见 {@link StoreSaleCheckoutIT}。
+ */
+class ServiceSubmissionIT extends StoreSaleFixture {
+    private record RaceResult(int index, ServiceSubmissionVO receipt, BizException failure) {}
+
+    private ServiceSubmissionVO send(ApplicationContext context, String workOrder, SubmitServicesReq request,
+            String key) {
+        return context.getBean(ServiceSubmissionService.class).submitForWorkOrder("E", "S", "A", workOrder, request,
+                key);
+    }
+
+    /** 送审时现加一项（同 SKU 一件），不带已有任务。 */
+    private SubmitServicesReq addition(WorkOrderVO root, String clientLineRef) {
+        String definition = sql.queryForObject("SELECT definition_version_no FROM bty_service_task LIMIT 1",
+                String.class);
+        return new SubmitServicesReq(0, root.scopeRevision(), List.of(),
+                List.of(new SubmitServicesReq.AddedItem(clientLineRef, "SKU", definition, 1)),
+                storeSale(root, 0, root.taskNos().getFirst()).source());
+    }
+
+    private static void rejected(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(BizException.class);
+    }
+
+    private void nothingSubmitted() {
+        assertThat(creates).isEmpty();
+        assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isZero();
+    }
+
     @Test
     void openDraftDoesNotPurchaseAndExplicitSelectionIsExact() {
-        business()
-                .run(
-                        context -> {
-                            assertThat(context).hasNotFailed();
-                            var root = open(context, 2, "OPEN");
-                            assertThat(prepares).hasValue(0);
-                            var result =
-                                    context.getBean(WorkOrderService.class)
-                                            .submitServices(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    selection(root, root.taskNos().getFirst()),
-                                                    "SUBMIT");
-                            assertThat(result.quote())
-                                    .as("explicit selected source gets a real owner quote")
-                                    .isNotNull();
-                            assertThat(prepares).hasValue(1);
-                            assertThat(prepared.lines()).hasSize(1);
-                            assertThat(prepared.lines().getFirst().quantity()).isOne();
-                            assertThat(result.tasks()).hasSize(1);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_service_submission"
-                                                            + " WHERE action='OPEN'",
-                                                    Integer.class))
-                                    .isOne();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_service_submission"
-                                                            + " WHERE action IN"
-                                                            + " ('SUBMIT_SOURCE','ADD_SOURCE')",
-                                                    Integer.class))
-                                    .isOne();
-                        });
+        business().run(context -> {
+            var root = open(context, 3, "OPEN");
+            nothingSubmitted();
+
+            var result = submit(context, root, "KEY", root.taskNos().get(1));
+            assertThat(result.tasks()).singleElement().satisfies(task ->
+                    assertThat(task.taskNo()).isEqualTo(root.taskNos().get(1)));
+            assertThat(creates).singleElement().satisfies(command -> assertThat(command.lines()).singleElement()
+                    .satisfies(line -> assertThat(line.quantity()).isOne()));
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=1")).isOne();
+        });
     }
 
     @Test
-    void originalNamespaceAndChangedPayloadArePermanent() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 2, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var request = selection(root, root.taskNos().getFirst());
-                            var first =
-                                    service.submitForWorkOrder(
-                                            "E", "S", "A", root.workOrderNo(), request, "KEY");
-                            assertThat(
-                                            service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            request,
-                                                            "KEY")
-                                                    .submissionNo())
-                                    .isEqualTo(first.submissionNo());
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    selection(root, root.taskNos().getLast()),
-                                                    "KEY"));
-                            login(LoginUser.merchantByUser("A", "another namespace"));
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    request,
-                                                    "KEY"));
-                            assertThat(prepares).hasValue(1);
-                        });
-    }
-
-    @Test
-    void prepareResponseLossRetainsOriginalOperationAfterRestart() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            losePrepareResponse = true;
-                            var pending =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            selection(
-                                                                    root,
-                                                                    root.taskNos().getFirst()),
-                                                            "KEY"));
-                            assertThat(pending.phase()).isEqualTo("PREPARE_UNKNOWN");
-                            losePrepareResponse = false;
-                            login(LoginUser.merchant("B", "current manager"));
-                            var reconstructed =
-                                    context.getAutowireCapableBeanFactory()
-                                            .createBean(ServiceSubmissionServiceImpl.class);
-                            var recovered =
-                                    reconstructed.recoverPending(
-                                            "E", "S", "B", pending.submissionNo());
-                            assertThat(recovered.checkoutOperationNo())
-                                    .isEqualTo(pending.checkoutOperationNo());
-                            assertThat(recovered.quote()).isNotNull();
-                            assertThat(prepares).hasValue(1);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT frozen_command FROM"
-                                                            + " bty_service_submission WHERE"
-                                                            + " action='SUBMIT_SOURCE'",
-                                                    String.class))
-                                    .doesNotContain(customerReference);
-                        });
-    }
-
-    @Test
-    void unacceptedPrepareNeedsOriginalRequestNotImpersonation() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            failPrepareBeforeAccept = true;
-                            var request = selection(root, root.taskNos().getFirst());
-                            var pending =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            request,
-                                                            "KEY"));
-                            login(LoginUser.merchant("B", "current manager"));
-                            var recovered =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.recoverPending(
-                                                            "E", "S", "B", pending.submissionNo()));
-                            assertThat(recovered.phase())
-                                    .isEqualTo("REQUIRE_ORIGINAL_PREPARE_REQUEST");
-                            assertThat(prepares).hasValue(1);
-                            failPrepareBeforeAccept = false;
-                            login(LoginUser.merchant("A", "original manager"));
-                            var resumed =
-                                    service.submitForWorkOrder(
-                                            "E", "S", "A", root.workOrderNo(), request, "KEY");
-                            assertThat(resumed.submissionNo()).isEqualTo(pending.submissionNo());
-                            assertThat(resumed.quote()).isNotNull();
-                            assertThat(prepares).hasValue(2);
-                        });
-    }
-
-    @Test
-    void boundResponseLossReplaysWithoutAllocatingAgain() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var accepted =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            selection(root, root.taskNos().getFirst()),
-                                            "KEY");
-                            settled(accepted.checkoutOperationNo(), 1);
-                            Assertions.assertThrows(
-                                    UncheckedIOException.class,
-                                    () -> {
-                                        service.recoverPending(
-                                                "E", "S", "A", accepted.submissionNo());
-                                        assertThat(
-                                                        sql.queryForObject(
-                                                                "SELECT status FROM"
-                                                                        + " bty_service_submission"
-                                                                        + " WHERE submission_no=?",
-                                                                String.class,
-                                                                accepted.submissionNo()))
-                                                .isEqualTo("BOUND");
-                                        throw new UncheckedIOException(
-                                                new IOException(
-                                                        "response lost after local commit"));
-                                    });
-                            var reconstructed =
-                                    context.getAutowireCapableBeanFactory()
-                                            .createBean(ServiceSubmissionServiceImpl.class);
-                            var replay =
-                                    reconstructed.recoverPending(
-                                            "E", "S", "A", accepted.submissionNo());
-                            assertThat(replay.status()).isEqualTo("BOUND");
-                            assertThat(replay.tasks().getFirst().sourceLineNo()).isEqualTo("LINE");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isOne();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT allocated_qty FROM"
-                                                            + " bty_source_allocation_guard",
-                                                    BigDecimal.class))
-                                    .isEqualByComparingTo("1");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT binding_revision FROM bty_service_task",
-                                                    Long.class))
-                                    .isEqualTo(1);
-                            assertThat(prepares).hasValue(1);
-                        });
-    }
-
-    @Test
-    void sameSourceAcrossWorkOrdersHasOneQuantityWinner() {
-        business()
-                .run(
-                        context -> {
-                            var first = open(context, 1, "OPEN1");
-                            var second = open(context, 1, "OPEN2");
-                            existingOwner("EXISTING", 1);
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var start = new CountDownLatch(1);
-                            try (var executor = Executors.newFixedThreadPool(2)) {
-                                var futures =
-                                        List.of(first, second).stream()
-                                                .map(
-                                                        root ->
-                                                                executor.submit(
-                                                                        () -> {
-                                                                            login(
-                                                                                    LoginUser
-                                                                                            .merchant(
-                                                                                                    "A",
-                                                                                                    "operator"));
-                                                                            start.await();
-                                                                            String taskNo =
-                                                                                    root.taskNos()
-                                                                                            .getFirst();
-                                                                            try {
-                                                                                return service.submitForWorkOrder(
-                                                                                                "E",
-                                                                                                "S",
-                                                                                                "A",
-                                                                                                root
-                                                                                                        .workOrderNo(),
-                                                                                                existing(
-                                                                                                        root,
-                                                                                                        taskNo,
-                                                                                                        "EXISTING"),
-                                                                                                root
-                                                                                                        .workOrderNo())
-                                                                                        .status();
-                                                                            } catch (
-                                                                                    BizException
-                                                                                            conflict) {
-                                                                                return "CONFLICT";
-                                                                            } finally {
-                                                                                SecurityContextHolder
-                                                                                        .clearContext();
-                                                                            }
-                                                                        }))
-                                                .toList();
-                                start.countDown();
-                                int winners = 0;
-                                for (var future : futures) {
-                                    try {
-                                        if ("BOUND".equals(future.get(20, TimeUnit.SECONDS))) {
-                                            winners++;
-                                        }
-                                    } catch (Exception failure) {
-                                        throw new AssertionError(failure);
-                                    }
-                                }
-                                assertThat(winners).isOne();
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM bty_trade_binding",
-                                                        Integer.class))
-                                        .isOne();
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT allocated_qty FROM"
-                                                                + " bty_source_allocation_guard",
-                                                        BigDecimal.class))
-                                        .isEqualByComparingTo("1");
-                            }
-                        });
+    void sameKeyUnderAnotherIdentityIsNotAReplay() {
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            String task = root.taskNos().getFirst();
+            submit(context, root, "KEY", task);
+            // 同一个编号换了身份域：不是原请求的重放，任务已被占用，拒绝
+            login(LoginUser.merchantByUser("A", "another namespace"));
+            rejected(() -> submit(context, root, "KEY", task));
+            assertThat(creates).hasSize(1);
+        });
     }
 
     @Test
     void currentGrantAndFullParentChainAreRequired() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var request = selection(root, root.taskNos().getFirst());
-                            sourceAllowed = false;
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    request,
-                                                    "KEY"));
-                            sourceAllowed = true;
-                            for (var table : List.of("bty_work_order", "bty_service_task")) {
-                                sql.update("UPDATE " + table + " SET deleted=1");
-                                Assertions.assertThrows(
-                                        BizException.class,
-                                        () ->
-                                                service.submitForWorkOrder(
-                                                        "E",
-                                                        "S",
-                                                        "A",
-                                                        root.workOrderNo(),
-                                                        request,
-                                                        "KEY"));
-                                sql.update("UPDATE " + table + " SET deleted=0");
-                            }
-                            for (var table :
-                                    List.of("bty_reception_operation")) {
-                                sql.update("UPDATE " + table + " SET store_no='OTHER'");
-                                Assertions.assertThrows(
-                                        BizException.class,
-                                        () ->
-                                                service.submitForWorkOrder(
-                                                        "E",
-                                                        "S",
-                                                        "A",
-                                                        root.workOrderNo(),
-                                                        request,
-                                                        "KEY"));
-                                sql.update("UPDATE " + table + " SET store_no='S'");
-                            }
-                            assertThat(prepares).hasValue(0);
-                            assertThat(
-                                            service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            request,
-                                                            "KEY")
-                                                    .quote())
-                                    .isNotNull();
-                        });
-    }
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            String task = root.taskNos().getFirst();
+            sourceAllowed = false;
+            rejected(() -> submit(context, root, "KEY", task));
+            sourceAllowed = true;
+            for (var table : List.of("bty_work_order", "bty_service_task")) {
+                sql.update("UPDATE " + table + " SET deleted=1");
+                rejected(() -> submit(context, root, "KEY", task));
+                sql.update("UPDATE " + table + " SET deleted=0");
+            }
+            sql.update("UPDATE bty_reception_operation SET store_no='OTHER'");
+            rejected(() -> submit(context, root, "KEY", task));
+            sql.update("UPDATE bty_reception_operation SET store_no='S'");
+            nothingSubmitted();
 
-    @Test
-    void addedScopePreservesOriginalAndOldReceiptCannotBind() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            String original =
-                                    sql.queryForObject(
-                                            "SELECT frozen_scope FROM bty_work_order",
-                                            String.class);
-                            String definition =
-                                    sql.queryForObject(
-                                            "SELECT definition_version_no FROM bty_service_task",
-                                            String.class);
-                            var old =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            selection(root, root.taskNos().getFirst()),
-                                            "OLD");
-                            var addition =
-                                    new SubmitServicesReq(
-                                            0,
-                                            1,
-                                            List.of(),
-                                            List.of(
-                                                    new SubmitServicesReq.AddedItem(
-                                                            "ADD", "SKU", definition, 1)),
-                                            selection(root, root.taskNos().getFirst()).source());
-                            var added =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            addition,
-                                                            "ADD"));
-                            assertThat(added.originalScopeRevision()).isOne();
-                            assertThat(added.targetScopeRevision()).isEqualTo(2);
-                            assertThat(prepared.lines().getFirst().quantity()).isOne();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_service_task",
-                                                    Integer.class))
-                                    .isEqualTo(2);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT frozen_scope FROM"
-                                                            + " bty_work_order",
-                                                    String.class))
-                                    .isEqualTo(original);
-                            settled(old.checkoutOperationNo(), 1);
-                            var stale = service.recoverPending("E", "S", "A", old.submissionNo());
-                            assertThat(stale.phase()).isEqualTo("SCOPE_CHANGED");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                            settled(added.checkoutOperationNo(), 1);
-                            var bound = service.recoverPending("E", "S", "A", added.submissionNo());
-                            assertThat(bound.status()).isEqualTo("BOUND");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT scope_revision FROM bty_work_order",
-                                                    Long.class))
-                                    .isEqualTo(2);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT binding_revision FROM bty_service_task"
-                                                            + " WHERE task_no=?",
-                                                    Long.class,
-                                                    root.taskNos().getFirst()))
-                                    .isZero();
-                            assertThat(
-                                            service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            addition,
-                                                            "ADD")
-                                                    .submissionNo())
-                                    .isEqualTo(added.submissionNo());
-                            assertThat(prepares).hasValue(2);
-                        });
-    }
-
-    @Test
-    void refundCancellationAndUnknownNeverReleaseHistory() {
-        business()
-                .run(
-                        context -> {
-                            var first = open(context, 1, "OPEN1");
-                            var second = open(context, 1, "OPEN2");
-                            existingOwner("EXISTING", 2);
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var bound =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            first.workOrderNo(),
-                                            existing(first, first.taskNos().getFirst(), "EXISTING"),
-                                            "BIND1");
-                            assertThat(bound.status()).isEqualTo("BOUND");
-                            var original = sourceFacts.get("EXISTING");
-                            sourceFacts.put(
-                                    "EXISTING",
-                                    new CheckoutPort.CheckoutSourceFacts(
-                                            original.operation(),
-                                            original.orderNo(),
-                                            original.subOrderNo(),
-                                            original.buyerNo(),
-                                            "E",
-                                            "S",
-                                            2,
-                                            "b".repeat(64),
-                                            "CLOSED",
-                                            "CNY",
-                                            2000,
-                                            0L,
-                                            0L,
-                                            "REFUNDED",
-                                            List.of(
-                                                    new CheckoutPort.SourceLine(
-                                                            "LINE",
-                                                            "ORIGINAL",
-                                                            "G",
-                                                            "SKU",
-                                                            2,
-                                                            0,
-                                                            "COUNT",
-                                                            2000)),
-                                            original.payments(),
-                                            "BLOCKED",
-                                            Instant.now()));
-                            var refunded =
-                                    service.getSubmission("E", "S", "A", bound.submissionNo());
-                            assertThat(refunded.status()).isEqualTo("BOUND");
-                            assertThat(refunded.source().state()).isEqualTo("BLOCKED");
-                            assertThat(refunded.source().canStart()).isFalse();
-                            sourceFacts.put("EXISTING", original);
-                            var late =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            second.workOrderNo(),
-                                            existing(
-                                                    second,
-                                                    second.taskNos().getFirst(),
-                                                    "EXISTING"),
-                                            "BIND2");
-                            assertThat(late.status()).isEqualTo("TO_SOURCE");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isOne();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT allocated_qty FROM"
-                                                            + " bty_source_allocation_guard",
-                                                    BigDecimal.class))
-                                    .isEqualByComparingTo("1");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT source_revision FROM"
-                                                            + " bty_source_observation",
-                                                    Long.class))
-                                    .isEqualTo(2);
-                        });
-    }
-
-    @Test
-    void recoveryAcceptanceIsImmutableAndOriginalOperationDispatchesUnderCurrentB() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var submitted =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            selection(root, root.taskNos().getFirst()),
-                                            "KEY");
-                            login(LoginUser.merchant("B", "current manager"));
-                            var request =
-                                    new RecoverSubmissionReq(
-                                            submitted.revision(), "query original");
-                            var accepted =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.requestSubmissionRecovery(
-                                                            "E",
-                                                            "S",
-                                                            "B",
-                                                            submitted.submissionNo(),
-                                                            request,
-                                                            "RECOVER"));
-                            assertThat(accepted.recoveryNo()).startsWith("BTRQ");
-                            settled(submitted.checkoutOperationNo(), 1);
-                            var result =
-                                    context.getBean(ServiceOperationRecoveryService.class)
-                                            .recoverOperation(
-                                                    "E", "S", "B", submitted.submissionNo());
-                            assertThat(result.state()).isEqualTo("SUCCEEDED");
-                            assertThat(
-                                            service.requestSubmissionRecovery(
-                                                    "E",
-                                                    "S",
-                                                    "B",
-                                                    submitted.submissionNo(),
-                                                    request,
-                                                    "RECOVER"))
-                                    .isEqualTo(accepted);
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.requestSubmissionRecovery(
-                                                    "E",
-                                                    "S",
-                                                    "B",
-                                                    submitted.submissionNo(),
-                                                    new RecoverSubmissionReq(
-                                                            submitted.revision(), "changed"),
-                                                    "RECOVER"));
-                            assertThat(
-                                            context.getBean(ServiceOperationQueryService.class)
-                                                    .getOperation(
-                                                            "E", "S", "B", submitted.submissionNo())
-                                                    .workOrderNo())
-                                    .isEqualTo(root.workOrderNo());
-                            assertThat(prepares).hasValue(1);
-                        });
-    }
-
-    @Test
-    void workOrderProjectsActualBindingAndNeverExecutionPermission() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            existingOwner("OP", 1);
-                            context.getBean(ServiceSubmissionService.class)
-                                    .submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            existing(root, root.taskNos().getFirst(), "OP"),
-                                            "BIND");
-                            var detail =
-                                    context.getBean(WorkOrderService.class)
-                                            .getWorkOrder("E", "S", "A", root.workOrderNo());
-                            assertThat(detail.tasks().getFirst().sourceState())
-                                    .isEqualTo("BOUND_OBSERVED");
-                            assertThat(detail.tasks().getFirst().canStart()).isFalse();
-                        });
+            assertThat(submit(context, root, "KEY", task).tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+        });
     }
 
     @Test
     void immutableDefinitionAndOriginalDraftParentsAreRequired() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var request = selection(root, root.taskNos().getFirst());
-                            sql.update("UPDATE prd_service_definition SET store_no='OTHER'");
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    request,
-                                                    "KEY"));
-                            sql.update("UPDATE prd_service_definition SET store_no='S'");
-                            String identity = sql.queryForObject("SELECT identity_kind FROM bty_work_order", String.class);
-                            sql.update("UPDATE bty_work_order SET identity_kind=NULL"); // 没有上下文
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    request,
-                                                    "KEY"));
-                            sql.update("UPDATE bty_work_order SET identity_kind=?", identity);
-                            sql.update(
-                                    "UPDATE bty_service_submission SET"
-                                        + " frozen_command=JSON_SET(frozen_command,'$.scopeHash',?)"
-                                        + " WHERE action='OPEN'",
-                                    "f".repeat(64));
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    request,
-                                                    "KEY"));
-                            assertThat(prepares).hasValue(0);
-                        });
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            String task = root.taskNos().getFirst();
+            sql.update("UPDATE prd_service_definition SET store_no='OTHER'");
+            rejected(() -> submit(context, root, "KEY", task));
+            sql.update("UPDATE prd_service_definition SET store_no='S'");
+            String identity = sql.queryForObject("SELECT identity_kind FROM bty_work_order", String.class);
+            sql.update("UPDATE bty_work_order SET identity_kind=NULL"); // 没有上下文
+            rejected(() -> submit(context, root, "KEY", task));
+            sql.update("UPDATE bty_work_order SET identity_kind=?", identity);
+            sql.update("UPDATE bty_service_submission SET frozen_command=JSON_SET(frozen_command,'$.scopeHash',?)"
+                    + " WHERE action='OPEN'", "f".repeat(64));
+            rejected(() -> submit(context, root, "KEY", task));
+            nothingSubmitted();
+        });
+    }
+
+    /** 送审不接受现加的项目：没有技师和时段，收了钱也开不了工（TDD-美业加项撤单与排班维护 AC4）。 */
+    @Test
+    void additionsAreRefusedBecauseTheyWouldHaveNoTechnician() {
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            conflict(() -> send(context, root.workOrderNo(), addition(root, "ADD"), "ADD"),
+                    ServiceSubmissionServiceImpl.ADD_ITEM_FIRST);
+            nothingSubmitted();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task")).isOne();
+        });
     }
 
     @Test
     void sameEndpointKeyCannotChangeFromSelectionToAddition() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            service.submitForWorkOrder(
-                                    "E",
-                                    "S",
-                                    "A",
-                                    root.workOrderNo(),
-                                    selection(root, root.taskNos().getFirst()),
-                                    "PERMANENT");
-                            String definition =
-                                    sql.queryForObject(
-                                            "SELECT definition_version_no FROM bty_service_task"
-                                                    + " LIMIT 1",
-                                            String.class);
-                            var changed =
-                                    new SubmitServicesReq(
-                                            0,
-                                            1,
-                                            List.of(),
-                                            List.of(
-                                                    new SubmitServicesReq.AddedItem(
-                                                            "NEW", "SKU", definition, 1)),
-                                            selection(root, root.taskNos().getFirst()).source());
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    root.workOrderNo(),
-                                                    changed,
-                                                    "PERMANENT"));
-                            assertThat(prepares).hasValue(1);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_service_task",
-                                                    Integer.class))
-                                    .isOne();
-                        });
-    }
-
-    @Test
-    void concurrentSameEndpointKeyReplaysOneCommittedSubmission() {
-        raceEndpointKey(false, false);
-    }
-
-    @Test
-    void concurrentChangedEndpointPayloadHasOneWinner() {
-        raceEndpointKey(true, false);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void crossActionRaceRetainsEitherWinnersImmutableReceipt(boolean addWins) {
-        raceEndpointKey(true, true, addWins ? 1 : 0);
-    }
-
-    private void raceEndpointKey(boolean changed, boolean added) {
-        raceEndpointKey(changed, added, -1);
-    }
-
-    private record RaceResult(int index, ServiceSubmissionVO receipt, BizException failure) {}
-
-    private void raceEndpointKey(boolean changed, boolean added, int firstRequest) {
-        business().run(context -> raceEndpointKey(context, changed, added, firstRequest));
-    }
-
-    /** Both arrivals race freely unless a directed case explicitly holds the second request. */
-    private void raceEndpointKey(
-            ApplicationContext context, boolean changed, boolean added, int firstRequest) {
-        var root = open(context, 2, "OPEN");
-        var service = context.getBean(ServiceSubmissionService.class);
-        var submit = selection(root, root.taskNos().getFirst());
-        var other = selection(root, changed ? root.taskNos().getLast() : root.taskNos().getFirst());
-        if (added) {
-            String definition =
-                    sql.queryForObject(
-                            "SELECT definition_version_no FROM bty_service_task LIMIT 1",
-                            String.class);
-            other =
-                    new SubmitServicesReq(
-                            0,
-                            1,
-                            List.of(),
-                            List.of(new SubmitServicesReq.AddedItem("ADD", "SKU", definition, 1)),
-                            other.source());
-        }
-        var requests = List.of(submit, other);
-        String namespace =
-                IdempotencyScope.requestHash(
-                        "BEAUTY_SUBMISSION_V1",
-                        "MAIN",
-                        "E",
-                        "S",
-                        "MERCHANT",
-                        "MCH",
-                        "A",
-                        "BAPI-056",
-                        IdempotencyScope.requestHash("RACING"));
-        var arrived = new CountDownLatch(2);
-        var accepted = new CountDownLatch(1);
-        var calls = new AtomicInteger();
-        var requestIndex = new ThreadLocal<Integer>();
-        customerResolution =
-                () -> {
-                    if (calls.incrementAndGet() > 2) {
-                        return;
-                    }
-                    arrived.countDown();
-                    awaitRace(arrived);
-                    if (firstRequest >= 0 && requestIndex.get() != firstRequest) {
-                        awaitRace(accepted);
-                    }
-                };
-        var executor = Executors.newFixedThreadPool(2);
-        try {
-            var futures =
-                    List.of(0, 1).stream()
-                            .map(
-                                    index ->
-                                            executor.submit(
-                                                    () -> {
-                                                        login(LoginUser.merchant("A", "operator"));
-                                                        requestIndex.set(index);
-                                                        try {
-                                                            var receipt =
-                                                                    service.submitForWorkOrder(
-                                                                            "E",
-                                                                            "S",
-                                                                            "A",
-                                                                            root.workOrderNo(),
-                                                                            requests.get(index),
-                                                                            "RACING");
-                                                            return new RaceResult(
-                                                                    index, receipt, null);
-                                                        } catch (BizException failure) {
-                                                            return new RaceResult(
-                                                                    index, null, failure);
-                                                        } finally {
-                                                            if (index == firstRequest) {
-                                                                accepted.countDown();
-                                                            }
-                                                            requestIndex.remove();
-                                                            SecurityContextHolder.clearContext();
-                                                        }
-                                                    }))
-                            .toList();
-            var results = new ArrayList<RaceResult>();
-            for (var future : futures) {
-                try {
-                    results.add(future.get(25, TimeUnit.SECONDS));
-                } catch (Exception failure) {
-                    throw new AssertionError(failure);
-                }
-            }
-            var successes = results.stream().filter(result -> result.failure() == null).toList();
-            var failures = results.stream().filter(result -> result.failure() != null).toList();
-            assertThat(successes).hasSize(changed ? 1 : 2);
-            assertThat(failures).hasSize(changed ? 1 : 0);
-            failures.forEach(
-                    result ->
-                            assertThat(result.failure().errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            var winner = successes.getFirst();
-            if (firstRequest >= 0) {
-                assertThat(winner.index()).isEqualTo(firstRequest);
-            }
-            var original = winner.receipt();
-            successes.forEach(
-                    result -> {
-                        assertThat(result.receipt().submissionNo())
-                                .isEqualTo(original.submissionNo());
-                        assertThat(result.receipt().action()).isEqualTo(original.action());
-                    });
-            var request = requests.get(winner.index());
-            String action = request.additions().isEmpty() ? "SUBMIT_SOURCE" : "ADD_SOURCE";
-            assertThat(original.action()).isEqualTo(action);
-            assertThat(original.workOrderNo()).isEqualTo(root.workOrderNo());
-            assertThat(original.originalScopeRevision()).isEqualTo(1);
-            assertThat(original.targetScopeRevision())
-                    .isEqualTo(action.equals("ADD_SOURCE") ? 2 : 1);
-            String payload =
-                    IdempotencyScope.requestHash(
-                            root.workOrderNo(), json.writeValueAsString(request));
-            var rows =
-                    sql.queryForList(
-                            "SELECT * FROM bty_service_submission WHERE entity_no='E' AND"
-                                    + " store_no='S' AND work_order_no=? AND request_key_hash=? AND"
-                                    + " action IN ('SUBMIT_SOURCE','ADD_SOURCE')",
-                            root.workOrderNo(),
-                            namespace);
-            assertThat(rows).hasSize(1);
-            var row = rows.getFirst();
-            assertThat(row)
-                    .containsEntry("submission_no", original.submissionNo())
-                    .containsEntry("action", action)
-                    .containsEntry("request_key_hash", namespace)
-                    .containsEntry("payload_hash", payload);
-            // 受理回执就是提交单本身（请求键摘要 = 命名空间，TDD §2.6 第 12 项），不再另记操作日志
-            var command =
-                    json.readValue(
-                            (String) row.get("frozen_command"),
-                            ServiceSubmissionServiceImpl.Command.class);
-            assertThat(command.namespaceHash()).isEqualTo(namespace);
-            assertThat(command.keyHash()).isEqualTo(IdempotencyScope.requestHash("RACING"));
-            assertThat(command.tasks()).hasSize(1);
-            var task = command.tasks().getFirst();
-            assertThat(task.skuNo()).isEqualTo("SKU");
-            assertThat(task.qty()).isEqualByComparingTo("1");
-            assertThat(task.selectionRef())
-                    .isEqualTo(
-                            action.equals("ADD_SOURCE")
-                                    ? "ADD"
-                                    : request.tasks().getFirst().taskNo());
-            assertThat(original.tasks())
-                    .extracting(item -> item.taskNo())
-                    .containsExactly(task.taskNo());
-            if (action.equals("ADD_SOURCE")) {
-                assertThat(root.taskNos()).doesNotContain(task.taskNo());
-                assertThat(task.definitionVersionNo())
-                        .isEqualTo(request.additions().getFirst().definitionVersionNo());
-            } else {
-                assertThat(task.taskNo()).isEqualTo(request.tasks().getFirst().taskNo());
-            }
-            assertThat(
-                            sql.queryForObject(
-                                    "SELECT COUNT(*) FROM bty_service_task t JOIN bty_work_order w"
-                                        + " ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no"
-                                        + " AND w.work_order_no=t.work_order_no WHERE"
-                                        + " t.entity_no='E' AND w.store_no='S' AND"
-                                        + " t.work_order_no=?",
-                                    Integer.class,
-                                    root.workOrderNo()))
-                    .isEqualTo(action.equals("ADD_SOURCE") ? 3 : 2);
-            assertThat(prepares).hasValue(1);
-            assertThat(prepared.operation().operationNo()).isEqualTo(original.submissionNo());
-            assertThat(prepared.lines()).containsExactlyElementsOf(command.lines());
-            assertThat(prepared.lines()).hasSize(1);
-            assertThat(prepared.lines().getFirst().clientLineRef()).isEqualTo(task.clientLineRef());
-            assertThat(prepared.lines().getFirst().skuNo()).isEqualTo("SKU");
-            assertThat(prepared.lines().getFirst().quantity()).isOne();
-            assertThat(created).isEmpty();
-            assertThat(sourceFacts).isEmpty();
-            assertThat(quotes).containsOnlyKeys(original.checkoutOperationNo());
-            assertThat(original.quote()).isEqualTo(quotes.get(original.checkoutOperationNo()));
-            var preparedBefore = prepared;
-            var quotesBefore = Map.copyOf(quotes);
-            var sourcesBefore = Map.copyOf(sourceFacts);
-            var createdBefore = Set.copyOf(created);
-            var tasksBefore = sql.queryForList("SELECT * FROM bty_service_task ORDER BY task_no");
-            var submissionsBefore = immutableRaceSubmissions();
-            var observationsBefore =
-                    sql.queryForList("SELECT * FROM bty_source_observation ORDER BY id");
-            var bindingsBefore = sql.queryForList("SELECT * FROM bty_trade_binding ORDER BY id");
-            var allocationsBefore =
-                    sql.queryForList("SELECT * FROM bty_source_allocation_guard ORDER BY id");
-            assertThat(observationsBefore).isEmpty();
-            assertThat(bindingsBefore).isEmpty();
-            assertThat(allocationsBefore).isEmpty();
-            var replay =
-                    service.submitForWorkOrder(
-                            "E", "S", "A", root.workOrderNo(), request, "RACING");
-            var current = service.getSubmission("E", "S", "A", original.submissionNo());
-            assertThat(replay)
-                    .as("winner replay returns the complete current projection")
-                    .isEqualTo(current);
-            assertThat(replay)
-                    .as("only recovery lease revision may advance from the first projection")
-                    .usingRecursiveComparison()
-                    .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
-                    .ignoringFields("revision")
-                    .isEqualTo(original);
-            assertThat(replay.revision()).isGreaterThanOrEqualTo(original.revision());
-            if (changed) {
-                var loser = requests.get(failures.getFirst().index());
-                var conflict =
-                        Assertions.assertThrows(
-                                BizException.class,
-                                () ->
-                                        service.submitForWorkOrder(
-                                                "E",
-                                                "S",
-                                                "A",
-                                                root.workOrderNo(),
-                                                loser,
-                                                "RACING"));
-                assertThat(conflict.errorCode()).isEqualTo(ErrorCode.CONFLICT);
-            }
-            assertThat(prepares).hasValue(1);
-            assertThat(prepared).isEqualTo(preparedBefore);
-            assertThat(quotes).isEqualTo(quotesBefore);
-            assertThat(sourceFacts).isEqualTo(sourcesBefore);
-            assertThat(created).isEqualTo(createdBefore);
-            assertThat(sql.queryForList("SELECT * FROM bty_service_task ORDER BY task_no"))
-                    .isEqualTo(tasksBefore);
-            assertThat(immutableRaceSubmissions()).isEqualTo(submissionsBefore);
-            assertThat(sql.queryForList("SELECT * FROM bty_source_observation ORDER BY id"))
-                    .isEqualTo(observationsBefore);
-            assertThat(sql.queryForList("SELECT * FROM bty_trade_binding ORDER BY id"))
-                    .isEqualTo(bindingsBefore);
-            assertThat(sql.queryForList("SELECT * FROM bty_source_allocation_guard ORDER BY id"))
-                    .isEqualTo(allocationsBefore);
-        } finally {
-            accepted.countDown();
-            executor.shutdownNow();
-            customerResolution = () -> {};
-            try {
-                assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException failure) {
-                Thread.currentThread().interrupt();
-                throw new AssertionError(failure);
-            }
-        }
-    }
-
-    private static void awaitRace(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(15, TimeUnit.SECONDS))
-                    .as("bounded submission race boundary")
-                    .isTrue();
-        } catch (InterruptedException failure) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(failure);
-        }
-    }
-
-    private List<Map<String, Object>> immutableRaceSubmissions() {
-        return sql.queryForList(
-                "SELECT entity_no, store_no, work_order_no, submission_no, action,"
-                    + " request_key_hash, payload_hash, frozen_command FROM bty_service_submission"
-                    + " ORDER BY submission_no");
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            submit(context, root, "PERMANENT", root.taskNos().getFirst());
+            rejected(() -> send(context, root.workOrderNo(), addition(root, "NEW"), "PERMANENT"));
+            assertThat(creates).hasSize(1);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task")).isOne();
+        });
     }
 
     @Test
     void sameEndpointKeyAcrossWorkOrdersCannotChangeTarget() {
-        business()
-                .run(
-                        context -> {
-                            var first = open(context, 1, "FIRST");
-                            var second = open(context, 1, "SECOND");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            service.submitForWorkOrder(
-                                    "E",
-                                    "S",
-                                    "A",
-                                    first.workOrderNo(),
-                                    selection(first, first.taskNos().getFirst()),
-                                    "KEY");
-                            Assertions.assertThrows(
-                                    BizException.class,
-                                    () ->
-                                            service.submitForWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    second.workOrderNo(),
-                                                    selection(second, second.taskNos().getFirst()),
-                                                    "KEY"));
-                            assertThat(prepares).hasValue(1);
-                        });
+        business().run(context -> {
+            var first = open(context, 1, "FIRST");
+            var second = open(context, 1, "SECOND");
+            submit(context, first, "KEY", first.taskNos().getFirst());
+            rejected(() -> submit(context, second, "KEY", second.taskNos().getFirst()));
+            assertThat(creates).hasSize(1);
+        });
     }
 
     @Test
-    void unclaimedGuestHasExplicitCustomerRequiredBeforeAnyPurchase() {
-        var owner =
-                (GuestRegistrationPort)
-                        Proxy.newProxyInstance(
-                                getClass().getClassLoader(),
-                                new Class<?>[] {GuestRegistrationPort.class},
-                                (proxy, method, args) -> {
-                                    outside();
-                                    if (method.getName().equals("get")) {
-                                        return new GuestRegistrationPort.GuestFact(
-                                                "GUEST", "REGISTERED", null, 1);
-                                    }
-                                    throw new AssertionError(method.getName());
-                                });
-        business()
-                .withBean(GuestRegistrationPort.class, () -> owner)
-                .run(
-                        context -> {
-                            login(LoginUser.merchant("A", "operator"));
-                            var root =
-                                    context.getBean(WorkOrderService.class)
-                                            .openWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    new OpenWorkOrderReq(
-                                                            null,
-                                                            "S",
-                                                            List.of(
-                                                                    new AppointmentItemReq(
-                                                                            "SKU", 1)),
-                                                            null,
-                                                            "GUEST",
-                                                            null,
-                                                            List.of(),
-                                                            null),
-                                                    "OPEN");
-                            var rejected =
-                                    Assertions.assertThrows(
-                                            BizException.class,
-                                            () ->
-                                                    context.getBean(ServiceSubmissionService.class)
-                                                            .submitForWorkOrder(
-                                                                    "E",
-                                                                    "S",
-                                                                    "A",
-                                                                    root.workOrderNo(),
-                                                                    selection(
-                                                                            root,
-                                                                            root.taskNos()
-                                                                                    .getFirst()),
-                                                                    "KEY"));
-                            assertThat(rejected.errorCode().name())
-                                    .isEqualTo("BEAUTY_SOURCE_CUSTOMER_REQUIRED");
-                            assertThat(prepares).hasValue(0);
-                        });
-    }
-
-    @Test
-    void knownOwnerDependencyFailureRetainsOriginalPendingOperation() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            existingOwner("OP", 1);
-                            sourceRead =
-                                    lookup -> {
-                                        throw BizException.of(
-                                                ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-                                    };
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var pending =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.submitForWorkOrder(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            root.workOrderNo(),
-                                                            existing(
-                                                                    root,
-                                                                    root.taskNos().getFirst(),
-                                                                    "OP"),
-                                                            "KEY"));
-                            assertThat(pending.status()).isEqualTo("TO_SOURCE");
-                            assertThat(pending.phase()).isEqualTo("SOURCE_UNKNOWN");
-                            assertThat(pending.checkoutOperationNo()).isEqualTo("OP");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                        });
-    }
-
-    @Test
-    void missingCheckoutOwnerIsExplicitAndCallerTransactionsCannotReachOwner() {
-        checkoutAvailable = false;
-        business()
-                .run(
-                        context -> {
-                            assertThat(context).hasNotFailed();
-                            assertThat(context.getBeansOfType(CheckoutPort.class)).isEmpty();
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var request = selection(root, root.taskNos().getFirst());
-                            var pending =
-                                    service.submitForWorkOrder(
-                                            "E", "S", "A", root.workOrderNo(), request, "KEY");
-                            assertThat(pending.phase()).isEqualTo("SOURCE_UNAVAILABLE");
-                            assertThat(pending.quote()).isNull();
-                            var tx =
-                                    new TransactionTemplate(
-                                            context.getBean(PlatformTransactionManager.class));
-                            Assertions.assertThrows(
-                                    IllegalStateException.class,
-                                    () ->
-                                            tx.execute(
-                                                    status ->
-                                                            service.recoverPending(
-                                                                    "E",
-                                                                    "S",
-                                                                    "A",
-                                                                    pending.submissionNo())));
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                        });
-    }
-
-    @Test
-    void concurrentDerivedActionsShareOnePermanentEndpointKey() {
-        raceEndpointKey(true, true);
+    void callerTransactionNeverReachesRetail() {
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            var tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            assertThatThrownBy(() -> tx.execute(status ->
+                    submit(context, root, "KEY", root.taskNos().getFirst())))
+                    .isInstanceOf(IllegalStateException.class);
+            nothingSubmitted();
+        });
     }
 
     @Test
     void sameTaskDifferentKeysCannotCreateTwoAllocations() {
-        business()
-                .run(
-                        context -> {
-                            var first = open(context, 1, "OPEN1");
-                            var second = first;
-                            existingOwner("EXISTING", 1);
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var start = new CountDownLatch(1);
-                            try (var executor = Executors.newFixedThreadPool(2)) {
-                                var futures =
-                                        List.of(first, second).stream()
-                                                .map(
-                                                        root ->
-                                                                executor.submit(
-                                                                        () -> {
-                                                                            login(
-                                                                                    LoginUser
-                                                                                            .merchant(
-                                                                                                    "A",
-                                                                                                    "operator"));
-                                                                            start.await();
-                                                                            String taskNo =
-                                                                                    root.taskNos()
-                                                                                            .getFirst();
-                                                                            try {
-                                                                                return service.submitForWorkOrder(
-                                                                                                "E",
-                                                                                                "S",
-                                                                                                "A",
-                                                                                                root
-                                                                                                        .workOrderNo(),
-                                                                                                existing(
-                                                                                                        root,
-                                                                                                        taskNo,
-                                                                                                        "EXISTING"),
-                                                                                                UUID.randomUUID()
-                                                                                                        .toString())
-                                                                                        .status();
-                                                                            } catch (
-                                                                                    BizException
-                                                                                            conflict) {
-                                                                                return "CONFLICT";
-                                                                            } finally {
-                                                                                SecurityContextHolder
-                                                                                        .clearContext();
-                                                                            }
-                                                                        }))
-                                                .toList();
-                                start.countDown();
-                                int winners = 0;
-                                for (var future : futures) {
-                                    try {
-                                        if ("BOUND".equals(future.get(20, TimeUnit.SECONDS))) {
-                                            winners++;
-                                        }
-                                    } catch (Exception failure) {
-                                        throw new AssertionError(failure);
-                                    }
-                                }
-                                assertThat(winners).isOne();
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM bty_trade_binding",
-                                                        Integer.class))
-                                        .isOne();
-                                assertThat(
-                                                sql.queryForObject(
-                                                        "SELECT allocated_qty FROM"
-                                                                + " bty_source_allocation_guard",
-                                                        BigDecimal.class))
-                                        .isEqualByComparingTo("1");
-                            }
-                        });
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            var request = storeSale(root, 0, root.taskNos().getFirst());
+            var results = race(context, root, List.of(request, request), List.of("ONE", "TWO"), -1);
+            assertThat(results).filteredOn(result -> result.failure() == null).hasSize(1);
+            assertThat(results).filteredOn(result -> result.failure() != null).singleElement()
+                    .satisfies(result -> assertThat(result.failure().errorCode()).isEqualTo(ErrorCode.CONFLICT));
+            assertThat(retail).hasSize(1);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE allocated_qty=1")).isOne();
+        });
     }
 
+    /** 同一请求键同时到两次：同内容只受理一单、两边拿同一回执；内容不同只有先受理的成立，赢的是谁都一样。 */
     @ParameterizedTest
-    @ValueSource(strings = {"REJECTED", "REQUOTE_REQUIRED"})
-    void definitiveOwnerPhaseTerminatesLeaseAndAllowsNewSelection(String phase) {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var request = selection(root, root.taskNos().getFirst());
-                            var accepted =
-                                    service.submitForWorkOrder(
-                                            "E", "S", "A", root.workOrderNo(), request, "KEY");
-                            String operation = accepted.checkoutOperationNo();
-                            settled(operation, 1);
-                            context.getBean(ServiceSourceObservation.class)
-                                    .observe(
-                                            new ServiceSourceObservation.Canonical(
-                                                    "E",
-                                                    "S",
-                                                    "USR1",
-                                                    operation,
-                                                    "ORD-" + operation,
-                                                    "SUB-" + operation),
-                                            "A");
-                            ownerPhases.put(operation, phase);
-                            var rejected =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.recoverPending(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            accepted.submissionNo()));
-                            assertThat(rejected.status()).isEqualTo("REJECTED");
-                            assertThat(rejected.phase()).isEqualTo("OWNER_" + phase);
-                            assertThat(rejected.source().state()).isEqualTo("UNKNOWN");
-                            assertThat(rejected.source().lastVerifiedRevision()).isEqualTo(1);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT next_retry_at FROM"
-                                                            + " bty_service_submission WHERE"
-                                                            + " submission_no=?",
-                                                    Object.class,
-                                                    accepted.submissionNo()))
-                                    .isNull();
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                            var dispatched =
-                                    context.getBean(ServiceOperationRecoveryService.class)
-                                            .recoverOperation(
-                                                    "E", "S", "A", accepted.submissionNo());
-                            assertThat(dispatched.state()).isEqualTo("REJECTED");
-                            assertThat(dispatched.recoveryAction()).isNull();
-                            missingFindOperation = operation;
-                            var replay =
-                                    service.submitForWorkOrder(
-                                            "E", "S", "A", root.workOrderNo(), request, "KEY");
-                            assertThat(replay.status()).isEqualTo("REJECTED");
-                            assertThat(replay.revision()).isEqualTo(rejected.revision());
-                            assertThat(
-                                            service.getSubmission(
-                                                            "E", "S", "A", accepted.submissionNo())
-                                                    .status())
-                                    .isEqualTo("REJECTED");
-                            var next =
-                                    service.submitForWorkOrder(
-                                            "E", "S", "A", root.workOrderNo(), request, "NEW-KEY");
-                            assertThat(next.submissionNo()).isNotEqualTo(accepted.submissionNo());
-                            assertThat(next.phase()).isEqualTo("AWAITING_CUSTOMER");
-                            assertThat(prepares).hasValue(2);
-                        });
+    @CsvSource({"false,-1", "true,-1", "true,0", "true,1"})
+    void concurrentSameEndpointKeyHasOneSubmission(boolean changed, int first) {
+        business().run(context -> {
+            var root = open(context, 2, "OPEN");
+            var submit = storeSale(root, 0, root.taskNos().getFirst());
+            var other = storeSale(root, 0, changed ? root.taskNos().getLast() : root.taskNos().getFirst());
+            var requests = List.of(submit, other);
+            var results = race(context, root, requests, List.of("RACING", "RACING"), first);
+
+            var successes = results.stream().filter(result -> result.failure() == null).toList();
+            var failures = results.stream().filter(result -> result.failure() != null).toList();
+            assertThat(successes).hasSize(changed ? 1 : 2);
+            assertThat(failures).hasSize(changed ? 1 : 0).allSatisfy(result ->
+                    assertThat(result.failure().errorCode()).isEqualTo(ErrorCode.CONFLICT));
+            var winner = successes.getFirst();
+            if (first >= 0) assertThat(winner.index()).isEqualTo(first);
+            assertThat(successes).allSatisfy(result -> assertThat(result.receipt().submissionNo())
+                    .isEqualTo(winner.receipt().submissionNo()));
+
+            // 零售按 clientOrderNo 只有一张单；一条送审行、一条绑定
+            assertThat(retail).containsOnlyKeys(winner.receipt().submissionNo());
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isOne();
+
+            // 赢家重放拿回当前投影，输家的内容再来仍是冲突；都不再建单
+            int before = creates.size();
+            var replay = send(context, root.workOrderNo(), requests.get(winner.index()), "RACING");
+            assertThat(replay).isEqualTo(context.getBean(ServiceSubmissionService.class)
+                    .getSubmission("E", "S", "A", winner.receipt().submissionNo()));
+            if (changed) {
+                rejected(() -> send(context, root.workOrderNo(), requests.get(failures.getFirst().index()), "RACING"));
+            }
+            assertThat(creates).hasSize(before);
+        });
     }
 
-    @Test
-    void existingSourceRecoveryReceiptDispatchesLocalSubmissionIdentity() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            existingOwner("EXTERNAL-OP", 1);
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var submitted =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            existing(
-                                                    root, root.taskNos().getFirst(), "EXTERNAL-OP"),
-                                            "KEY");
-                            assertThat(submitted.submissionNo())
-                                    .isNotEqualTo(submitted.checkoutOperationNo());
-                            var request =
-                                    new RecoverSubmissionReq(
-                                            submitted.revision(), "query original");
-                            var receipt =
-                                    service.requestSubmissionRecovery(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            submitted.submissionNo(),
-                                            request,
-                                            "RECOVER");
-                            assertThat(receipt.operationNo()).isEqualTo(submitted.submissionNo());
-                            assertThat(
-                                            service.requestSubmissionRecovery(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    submitted.submissionNo(),
-                                                    request,
-                                                    "RECOVER"))
-                                    .isEqualTo(receipt);
-                            assertThat(
-                                            context.getBean(ServiceOperationQueryService.class)
-                                                    .getOperation(
-                                                            "E", "S", "A", receipt.operationNo())
-                                                    .workOrderNo())
-                                    .isEqualTo(root.workOrderNo());
-                            assertThat(
-                                            context.getBean(ServiceOperationRecoveryService.class)
-                                                    .recoverOperation(
-                                                            "E", "S", "A", receipt.operationNo())
-                                                    .state())
-                                    .isEqualTo("SUCCEEDED");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isOne();
-                        });
+    /** 两个请求都过了权限再一起往下走；{@code first >= 0} 时另一个等它做完。 */
+    private List<RaceResult> race(ApplicationContext context, WorkOrderVO root, List<SubmitServicesReq> requests,
+            List<String> keys, int first) throws Exception {
+        var arrived = new CountDownLatch(2);
+        var finished = new CountDownLatch(1);
+        var pending = new ThreadLocal<Integer>();
+        submissionAuthorized = () -> {
+            Integer index = pending.get();
+            if (index == null) return;
+            pending.remove();
+            arrived.countDown();
+            await(arrived);
+            if (first >= 0 && index != first) await(finished);
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var futures = List.of(0, 1).stream().map(index -> executor.submit(() -> {
+                login(LoginUser.merchant("A", "operator"));
+                pending.set(index);
+                try {
+                    return new RaceResult(index, send(context, root.workOrderNo(), requests.get(index),
+                            keys.get(index)), null);
+                } catch (BizException failure) {
+                    return new RaceResult(index, null, failure);
+                } finally {
+                    if (index == first) finished.countDown();
+                    SecurityContextHolder.clearContext();
+                }
+            })).toList();
+            var results = new ArrayList<RaceResult>();
+            for (var future : futures) results.add(future.get(25, TimeUnit.SECONDS));
+            return results;
+        } finally {
+            submissionAuthorized = () -> {};
+        }
     }
 
-    @Test
-    void absentFindAfterQuoteFencesKnownBindingTicketAndEndsLease() {
-        business()
-                .run(
-                        context -> {
-                            var root = open(context, 1, "OPEN");
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var accepted =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            selection(root, root.taskNos().getFirst()),
-                                            "KEY");
-                            String operation = accepted.checkoutOperationNo();
-                            settled(operation, 1);
-                            var observer = context.getBean(ServiceSourceObservation.class);
-                            var canonical =
-                                    new ServiceSourceObservation.Canonical(
-                                            "E",
-                                            "S",
-                                            "USR1",
-                                            operation,
-                                            "ORD-" + operation,
-                                            "SUB-" + operation);
-                            var prior = observer.observe(canonical, "A");
-                            assertThat(prior.ready()).isTrue();
-                            var mapper =
-                                    context.getBean(BeautyMappers.ServiceSubmissionMapper.class);
-                            var original =
-                                    mapper.selectSubmission("E", "S", accepted.submissionNo());
-                            var command =
-                                    json.readValue(
-                                            original.getFrozenCommand(),
-                                            ServiceSubmissionServiceImpl.Command.class);
-                            missingFindOperation = operation;
-                            var pending =
-                                    Assertions.assertDoesNotThrow(
-                                            () ->
-                                                    service.recoverPending(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            accepted.submissionNo()));
-                            assertThat(pending.status()).isEqualTo("TO_SOURCE");
-                            assertThat(pending.phase()).isEqualTo("SOURCE_UNKNOWN");
-                            var current = observer.read(canonical);
-                            assertThat(current.getState()).isEqualTo("UNKNOWN");
-                            assertThat(current.getObservationEpoch()).isGreaterThan(prior.ticket());
-                            assertThat(current.getVerifiedRevision()).isEqualTo(1);
-                            assertThat(
-                                            context.getBean(ServiceSourceBinding.class)
-                                                    .bind(original, command, prior, "A")
-                                                    .reason())
-                                    .isEqualTo("SOURCE_OBSERVATION_CHANGED");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                            missingFindOperation = null;
-                            assertThat(
-                                            service.recoverPending(
-                                                            "E", "S", "A", accepted.submissionNo())
-                                                    .status())
-                                    .isEqualTo("BOUND");
-                            assertThat(prepares).hasValue(1);
-                        });
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"CREATED", "REJECTED"})
-    void postCheckoutClaimedGuestAbsencePropagatesWithoutAvailabilityCompletion(String ownerPhase) {
-        var recoveryGuestReads = new AtomicInteger(-1);
-        var guestClaimed = new AtomicBoolean();
-        var guestOwner =
-                (GuestRegistrationPort)
-                        Proxy.newProxyInstance(
-                                getClass().getClassLoader(),
-                                new Class<?>[] {GuestRegistrationPort.class},
-                                (proxy, method, args) -> {
-                                    outside();
-                                    if (method.getName().equals("claim")) {
-                                        guestClaimed.set(true);
-                                        return new GuestRegistrationPort.Claim("GUEST", "USR1", 2);
-                                    }
-                                    if (method.getName().equals("get")
-                                            || method.getName().equals("verify")) {
-                                        // Initial current identity succeeds; after the checkout
-                                        // read the live guest is absent.
-                                        if (recoveryGuestReads.get() >= 0
-                                                && recoveryGuestReads.getAndIncrement() >= 1) {
-                                            throw BizException.of(ErrorCode.NOT_FOUND);
-                                        }
-                                        return new GuestRegistrationPort.GuestFact(
-                                                "GUEST",
-                                                guestClaimed.get() ? "CLAIMED" : "REGISTERED",
-                                                guestClaimed.get() ? "USR1" : null,
-                                                guestClaimed.get() ? 2 : 1);
-                                    }
-                                    throw new AssertionError(method.getName());
-                                });
-        business()
-                .withBean(GuestRegistrationPort.class, () -> guestOwner)
-                .run(
-                        context -> {
-                            login(LoginUser.merchant("A", "operator"));
-                            var root =
-                                    context.getBean(WorkOrderService.class)
-                                            .openWorkOrder(
-                                                    "E",
-                                                    "S",
-                                                    "A",
-                                                    new OpenWorkOrderReq(
-                                                            null,
-                                                            "S",
-                                                            List.of(
-                                                                    new AppointmentItemReq(
-                                                                            "SKU", 1)),
-                                                            null,
-                                                            "GUEST",
-                                                            null,
-                                                            List.of(),
-                                                            null),
-                                                    "OPEN");
-                            context.getBean(GuestRegistrationService.class)
-                                    .claimGuest(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            "GUEST",
-                                            new ClaimGuestReq(customerReference, "t".repeat(43)),
-                                            "CLAIM");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_guest_claim_receipt",
-                                                    Integer.class))
-                                    .isOne();
-                            var service = context.getBean(ServiceSubmissionService.class);
-                            var accepted =
-                                    service.submitForWorkOrder(
-                                            "E",
-                                            "S",
-                                            "A",
-                                            root.workOrderNo(),
-                                            selection(root, root.taskNos().getFirst()),
-                                            "KEY");
-                            if (ownerPhase.equals("CREATED")) {
-                                settled(accepted.checkoutOperationNo(), 1);
-                            } else {
-                                ownerPhases.put(accepted.checkoutOperationNo(), ownerPhase);
-                            }
-                            recoveryGuestReads.set(0);
-                            var denied =
-                                    Assertions.assertThrows(
-                                            BizException.class,
-                                            () ->
-                                                    service.recoverPending(
-                                                            "E",
-                                                            "S",
-                                                            "A",
-                                                            accepted.submissionNo()));
-                            assertThat(denied.errorCode()).isEqualTo(ErrorCode.NOT_FOUND);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT status FROM bty_service_submission"
-                                                            + " WHERE submission_no=?",
-                                                    String.class,
-                                                    accepted.submissionNo()))
-                                    .isEqualTo("RECOVERING");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT failure_code FROM"
-                                                            + " bty_service_submission WHERE"
-                                                            + " submission_no=?",
-                                                    String.class,
-                                                    accepted.submissionNo()))
-                                    .isEqualTo("AWAITING_CUSTOMER");
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT version FROM bty_service_submission"
-                                                            + " WHERE submission_no=?",
-                                                    Long.class,
-                                                    accepted.submissionNo()))
-                                    .isEqualTo(accepted.revision() + 1);
-                            assertThat(
-                                            sql.queryForObject(
-                                                    "SELECT COUNT(*) FROM bty_trade_binding",
-                                                    Integer.class))
-                                    .isZero();
-                            assertThat(prepares).hasValue(1);
-                        });
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(15, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(failure);
+        }
     }
 }

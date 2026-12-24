@@ -47,7 +47,6 @@ import tools.jackson.databind.ObjectMapper;
 public class CouponTemplateServiceImpl implements CouponTemplateService {
 
     private static final String TENANT = "MAIN";
-    static final String CURRENCY = "CNY";
     static final String SCOPE_OWNER = "ENT_TEMPLATE";
 
     private record Policy(String scopeDesc) { }
@@ -59,11 +58,12 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     private final CoreMarketingDocumentNumbers documentNumbers;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
     private final TransactionTemplate memberTx;
 
     public CouponTemplateServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
             PmtActivityScopeMapper scopes, EntUsageMapper usages, CoreMarketingDocumentNumbers documentNumbers,
-            StoreOwnershipWritePort ownership, ObjectMapper json,
+            StoreOwnershipWritePort ownership, ObjectMapper json, MarketingCurrency currencies,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
@@ -72,6 +72,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         this.documentNumbers = documentNumbers;
         this.ownership = ownership;
         this.json = json;
+        this.currencies = currencies;
         this.memberTx = new TransactionTemplate(memberTx);
     }
 
@@ -108,6 +109,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 // 已结束不可复活：券的有效期与预算都是按那个终点算过的
                 if (EntTemplate.DISABLED.equals(current.getStatus())) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
+                }
+                // 已归档的要先恢复才能启用；暂停与结束是止损，照放
+                if (current.getArchivedAt() != null && PmtCoupon.ACTIVE.equals(status)) {
+                    throw BizException.of(ErrorCode.CONFLICT);
                 }
                 EntTemplate change = change(current);
                 if (PmtCoupon.ENDED.equals(status)) {
@@ -150,13 +155,16 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
             lockOwner(entityNo);
             return memberTx.execute(tx -> {
                 PmtActivityBudget quota = lockedQuota(couponNo);
+                if (require(entityNo, couponNo).getArchivedAt() != null) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
                 // 低于已发出的敞口等于造出一个「已经超支」，而发出去的券收不回来
                 if (budgetMinor < 0 || budgetMinor > 0 && budgetMinor < issuedExposure(quota)) {
                     throw BizException.of(budgetMinor < 0 ? ErrorCode.BAD_REQUEST : ErrorCode.CONFLICT);
                 }
                 changed(quotas.update(Wrappers.<PmtActivityBudget>lambdaUpdate()
                         .eq(PmtActivityBudget::getId, quota.getId())
-                        .set(PmtActivityBudget::getBudgetLimitMinor, budgetMinor == 0 ? null : budgetMinor)));
+                        .set(PmtActivityBudget::getBudgetLimitAmount, budgetMinor == 0 ? null : budgetMinor)));
                 return view(require(entityNo, couponNo));
             });
         });
@@ -215,9 +223,9 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 row.getTemplateNo(), templates::insert, EntTemplate::setDocumentNo));
         PmtActivityBudget quota = PmtActivityBudget.forTemplate(row.getTemplateNo());
         quota.setTenantNo(TENANT);
-        quota.setCurrency(CURRENCY);
+        quota.setCurrency(row.getCurrency());
         quota.setQuotaLimit(c.totalCount() == null ? null : c.totalCount().longValue());
-        quota.setBudgetLimitMinor(budget(c));
+        quota.setBudgetLimitAmount(budget(c));
         quota.setPerUserLimit(c.perUserLimit());
         changed(quotas.insert(quota));
         saveScopes(row, c);
@@ -245,7 +253,8 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         changed(quotas.update(new PmtActivityBudget(), Wrappers.<PmtActivityBudget>lambdaUpdate()
                 .eq(PmtActivityBudget::getId, quota.getId())
                 .set(PmtActivityBudget::getQuotaLimit, c.totalCount() == null ? null : c.totalCount().longValue())
-                .set(PmtActivityBudget::getBudgetLimitMinor, budget(c))
+                .set(PmtActivityBudget::getBudgetLimitAmount, budget(c))
+                .set(PmtActivityBudget::getCurrency, row.getCurrency())
                 .set(PmtActivityBudget::getPerUserLimit, c.perUserLimit())));
         saveScopes(row, c);
         return require(entityNo, row.getTemplateNo());
@@ -263,12 +272,12 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         t.setEntityNo(entityNo);
         t.setTitle(c.title());
         t.setFunder(PmtActivity.PLATFORM_ENTITY.equals(entityNo) ? PmtCoupon.BY_PLATFORM : PmtCoupon.BY_MERCHANT);
-        t.setCurrency(CURRENCY);
+        t.setCurrency(currencies.of(entityNo));
         t.setBenefitMode(c.benefitMode());
         t.setBenefitValue(c.benefitValue());
-        t.setBenefitCapMinor(c.benefitCapMinor());
+        t.setBenefitCapAmount(c.benefitCapMinor());
         t.setBenefitRef(c.benefitRef());
-        t.setMinAmountMinor(c.minAmountMinor());
+        t.setMinAmount(c.minAmountMinor());
         t.setMinQty(c.minQty());
         t.setUsageModel("COUNT");
         t.setTotalUnits(c.timesTotal());
@@ -307,6 +316,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private void insertScope(EntTemplate t, String kind, String ref, int sort) {
+        changed(scopes.insert(scopeRow(t, kind, ref, sort)));
+    }
+
+    static PmtActivityScope scopeRow(EntTemplate t, String kind, String ref, int sort) {
         PmtActivityScope row = new PmtActivityScope();
         row.setTenantNo(TENANT);
         row.setOwnerType(SCOPE_OWNER);
@@ -317,7 +330,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         row.setRefNo(ref);
         row.setIncluded(1);
         row.setSortNo(sort);
-        changed(scopes.insert(row));
+        return row;
     }
 
     // ---- 读 ----
@@ -373,13 +386,13 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 : scope.stream().map(PmtActivityScope::getRefNo).toList();
         Integer total = q.getQuotaLimit() == null ? null : Math.toIntExact(q.getQuotaLimit());
         Long exposure = total == null ? null : CouponSaveRules.exposure(total, received(q), issuedExposure(q),
-                CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapMinor(),
+                CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapAmount(),
                         t.getTotalUnits()));
         return new CouponVO(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
-                t.getBenefitCapMinor(), t.getBenefitRef(), t.getMinAmountMinor(), t.getMinQty(), scopeType, refs,
+                t.getBenefitCapAmount(), t.getBenefitRef(), t.getMinAmount(), t.getMinQty(), scopeType, refs,
                 json.readValue(t.getPolicySnapshot(), Policy.class).scopeDesc(), t.getValidityMode(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), issueMode(t), t.getRedeemMode(),
-                t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitMinor(), exposure,
+                t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitAmount(), exposure,
                 t.couponStatus(), used.times(), used.amountMinor(), t.getDocumentNo());
     }
 
@@ -395,7 +408,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private static long issuedExposure(PmtActivityBudget q) {
-        return q.getBudgetUsedMinor() + q.getBudgetHeldMinor();
+        return q.getBudgetUsedAmount() + q.getBudgetHeldAmount();
     }
 
     /** 0 与不填都是不设预算；存 0 会变成「一分都不能发」 */
@@ -404,7 +417,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     /** 只写要改的列，带上读到的乐观锁版本 */
-    private static EntTemplate change(EntTemplate current) {
+    static EntTemplate change(EntTemplate current) {
         EntTemplate row = new EntTemplate();
         row.setId(current.getId());
         row.setVersion(current.getVersion());

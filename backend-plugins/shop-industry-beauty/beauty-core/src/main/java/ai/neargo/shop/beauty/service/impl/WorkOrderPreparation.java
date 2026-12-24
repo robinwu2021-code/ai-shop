@@ -1,12 +1,8 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
-import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
-import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
-import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
-import ai.neargo.shop.beauty.dto.WorkOrderStepTemplateVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
@@ -16,12 +12,10 @@ import ai.neargo.shop.beauty.entity.BtyStorePolicyVersion;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,12 +24,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 按本地定义与当前生效那一版（及其占用）重建开单范围。 */
 public final class WorkOrderPreparation {
-    private final ObjectProvider<ServiceCatalogFactsPort> products;
     private final AppointmentPersistence db;
     private final AppointmentCoordinator appointments;
     private final ServiceDefinitions definitions;
@@ -43,10 +34,9 @@ public final class WorkOrderPreparation {
     private final BeautyMappers.StorePolicyVersionMapper policyVersions;
     public WorkOrderPreparation(AppointmentPersistence db, AppointmentCoordinator appointments,
             ServiceDefinitions definitions, BeautyMappers.StorePolicyMapper policies,
-            BeautyMappers.StorePolicyVersionMapper policyVersions, ObjectProvider<ServiceCatalogFactsPort> products) {
+            BeautyMappers.StorePolicyVersionMapper policyVersions) {
         this.db = db; this.appointments = appointments; this.definitions = definitions;
         this.policies = policies; this.policyVersions = policyVersions;
-        this.products = products;
     }
     public PreparedWorkOrderScope fromAppointment(BtyAppointment root) {
         var evidence = appointments.currentHold(root);
@@ -150,76 +140,11 @@ public final class WorkOrderPreparation {
                     version.hash(), item.durationMin(), version.duration().bufferBeforeMin(),
                     version.duration().bufferAfterMin(), rules, version.steps(), version.notes());
     }
-    /** No resource is selected: real directory facts and published local definitions freeze an unassigned scope. */
-    public PreparedWorkOrderScope unassigned(String entity, String store, VerifiedIdentity identity,
-            List<AppointmentItemReq> requested) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("work-order facts require no caller transaction");
-        }
-        var owner = products.getObject();
-        var fact = owner.store(store);
-        AppointmentPersistence.require(fact != null && entity.equals(fact.entityNo()) && store.equals(fact.storeNo())
-                && "ACTIVE".equals(fact.status()) && fact.catalog() != null
-                && entity.equals(fact.catalog().entityNo()) && store.equals(fact.catalog().storeNo()));
-        List<ServiceCatalogFactsPort.Service> facts = new ArrayList<>();
-        for (var input : requested) {
-            var product = owner.service(store, input.skuNo());
-            AppointmentPersistence.require(product != null && product.store() != null
-                    && entity.equals(product.store().entityNo()) && store.equals(product.store().storeNo())
-                    && "ACTIVE".equals(product.store().status()) && input.skuNo().equals(product.skuNo())
-                    && product.goodsNo() != null && product.durationMin() > 0 && product.priceMinor() >= 0
-                    && product.goodsRevision() != null && product.goodsRevision() >= 0
-                    && product.skuRevision() != null && product.skuRevision() >= 0);
-            var catalog = product.store().catalog();
-            AppointmentPersistence.require(catalog != null && entity.equals(catalog.entityNo())
-                    && store.equals(catalog.storeNo()));
-            if (catalog.configured()) {
-                var entry = catalog.definition().visibleEntry(input.skuNo());
-                AppointmentPersistence.require(entry != null && entry.saleableAt(Instant.now(),
-                        catalog.definition().timezone()));
-            }
-            facts.add(product);
-        }
-        var scope = new BeautyBooking.Scope(BeautyTenant.NO, entity, store);
-        return db.read(() -> {
-            List<AppointmentPlanItemVO> items = new ArrayList<>();
-            List<WorkOrderTaskSnapshotVO> frozen = new ArrayList<>();
-            List<ObservedHead> heads = new ArrayList<>();
-            for (int i = 0; i < requested.size(); i++) {
-                var product = facts.get(i);
-                var head = definitions.current(entity, store, product.skuNo());
-                AppointmentPersistence.require(head != null && head.active());
-                for (int n = 0; n < requested.get(i).qty(); n++) {
-                    var item = new AppointmentPlanItemVO(null, product.skuNo(), product.goodsNo(),
-                            head.definitionVersionNo(), 1, product.priceMinor(), product.durationMin(),
-                            null, null, product.goodsRevision(), product.skuRevision());
-                    items.add(item); frozen.add(loadDefinition(scope, item, heads));
-                }
-            }
-            AppointmentPersistence.require(!items.isEmpty() && items.size() <= 10);
-            var policy = policies.selectOne(BtyStorePolicy.beautyQuery()
-                    .eq(BtyStorePolicy::getTenantNo, scope.tenantNo()).eq(BtyStorePolicy::getEntityNo, entity)
-                    .eq(BtyStorePolicy::getStoreNo, store));
-            String policyNo = null;
-            PublishStorePolicyVersionReq.CancellationRule cancel = null;
-            if (policy != null) {
-                AppointmentPersistence.require("ACTIVE".equals(policy.getStatus()));
-                var version = policyVersions.selectOne(BtyStorePolicyVersion.beautyQuery()
-                        .eq(BtyStorePolicyVersion::getTenantNo, scope.tenantNo())
-                        .eq(BtyStorePolicyVersion::getEntityNo, entity)
-                        .eq(BtyStorePolicyVersion::getPolicyNo, policy.getPolicyNo())
-                        .eq(BtyStorePolicyVersion::getPolicyVersionNo, policy.getCurrentPolicyVersionNo()));
-                AppointmentPersistence.require(version != null && version.getSchemaVersion() == 1
-                        && !version.getEffectiveAt().isAfter(AppointmentPersistence.now()));
-                policyNo = version.getPolicyVersionNo();
-                cancel = verifiedPolicy(version);
-                heads.add(new ObservedHead("POLICY", policy.getPolicyNo(), policy.getVersion(),
-                        policy.getCurrentPolicyVersionNo()));
-            }
-            return new PreparedWorkOrderScope(identity, new FrozenAppointmentScope(items, frozen, policyNo, cancel,
-                    heads, null), List.of(), scope);
-        });
+    /** 到店后加的一项冻结成任务用的服务定义；必须在事务外调用。 */
+    WorkOrderTaskSnapshotVO taskSnapshot(BeautyBooking.Scope scope, AppointmentPlanItemVO item) {
+        return loadDefinition(scope, item, new ArrayList<>());
     }
+
     private PublishStorePolicyVersionReq.CancellationRule verifiedPolicy(BtyStorePolicyVersion policy) {
         AppointmentPersistence.require(policy.getSchemaVersion() == 1);
         var cancel = db.json.readValue(policy.getCancelRule(), PublishStorePolicyVersionReq.CancellationRule.class);
@@ -252,7 +177,7 @@ public final class WorkOrderPreparation {
                 .eq(BtyStorePolicyVersion::getPolicyVersionNo, match.policyVersionNo()));
         AppointmentPersistence.require(version != null);
         var head = policyHead(scope.entityNo(), scope.storeNo(), version.getPolicyNo());
-        AppointmentPersistence.require(head != null && "ACTIVE".equals(head.getStatus())
+        AppointmentPersistence.require(head != null && BtyStorePolicy.ACTIVE.equals(head.getStatus())
                 && match.policyVersionNo().equals(head.getCurrentPolicyVersionNo()));
     }
     public void verifyLocked(PreparedWorkOrderScope scope) {
@@ -268,13 +193,13 @@ public final class WorkOrderPreparation {
             } else {
                 var row = policyHead(binding.entityNo(), binding.storeNo(), observed.businessNo());
                 AppointmentPersistence.require(row != null && row.getVersion() == observed.version()
-                        && "ACTIVE".equals(row.getStatus())
+                        && BtyStorePolicy.ACTIVE.equals(row.getStatus())
                         && Objects.equals(row.getCurrentPolicyVersionNo(), observed.selectedVersionNo()));
             }
         }
     }
     /**
-     * 门店政策头在行业库（B-2）、这里在交易事务里（B-5d）：不能加锁，按普通读核对版本与当前版本号（乐观核对）。
+     * 门店政策头不加锁，按普通读核对版本与当前版本号（乐观核对）。
      * 核对之后政策才发布的，预约仍按核对时冻结的版本走；下一次预约用新版本。
      */
     private BtyStorePolicy policyHead(String entity, String store, String policyNo) {

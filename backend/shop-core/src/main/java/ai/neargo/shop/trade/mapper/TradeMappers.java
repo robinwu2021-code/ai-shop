@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
 import ai.neargo.shop.common.config.TradeTableMapper;
-import ai.neargo.shop.trade.entitlement.entity.OrdCardSaleSnapshot;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntAuthorization;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntSourceDecision;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -17,15 +16,12 @@ import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdInvoiceRequest;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdPaymentExceptionNotice;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteAllocation;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
 import ai.neargo.shop.trade.entity.OrdPricingFundingSource;
-import ai.neargo.shop.trade.entity.OrdPricingTemplate;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
-import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
-import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.entity.OrdCartItem;
 
@@ -35,6 +31,11 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import java.util.List;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 
 /** trade 域的 Mapper 集合。 */
 public final class TradeMappers {
@@ -80,67 +81,41 @@ public final class TradeMappers {
                   AND appointment_slot_no IS NOT NULL AND appointment_released_at IS NULL
                 """)
         int markAppointmentReleased(@Param("subOrderNo") String subOrderNo, @Param("at") long at);
+
+        /** 含某类商品、在这段时间付清的单号，按单号升序。线上单的付清时间在合并支付单上 */
+        @Select(
+                """
+                SELECT o.store_order_no FROM ord_store_order o
+                LEFT JOIN ord_pay_group g ON g.pay_group_no = o.pay_group_no AND g.deleted = 0
+                WHERE o.deleted = 0 AND o.store_order_no > #{after}
+                  AND COALESCE(o.paid_at, g.paid_at) >= #{from} AND COALESCE(o.paid_at, g.paid_at) < #{to}
+                  AND EXISTS (SELECT 1 FROM ord_item i WHERE i.store_order_no = o.store_order_no
+                              AND i.category_type = #{type} AND i.deleted = 0)
+                ORDER BY o.store_order_no LIMIT #{limit}
+                """)
+        List<String> paidWithType(@Param("type") String type, @Param("from") long from, @Param("to") long to,
+                @Param("after") String after, @Param("limit") int limit);
     }
 
-    public interface OrderItemMapper extends TradeTableMapper<OrdItem> {}
+    public interface OrderItemMapper extends TradeTableMapper<OrdItem> {
+        /** 一批订单各自的行金额合计。 */
+        @Select("""
+                <script>
+                SELECT store_order_no, SUM(amount) AS amount_minor FROM ord_item WHERE deleted = 0 AND store_order_no IN
+                <foreach collection="orderNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+                GROUP BY store_order_no
+                </script>
+                """)
+        List<LineSum> sums(@Param("orderNos") Collection<String> orderNos);
+    }
+
+    public record LineSum(String storeOrderNo, long amountMinor) {}
 
     public interface InvoiceDataFillMapper extends BaseMapper<OrdInvoiceDataFill> {}
 
     public interface EntitlementAuthorizationMapper extends TradeTableMapper<OrdEntAuthorization> {}
 
     public interface EntitlementSourceDecisionMapper extends TradeTableMapper<OrdEntSourceDecision> {}
-
-    public interface CardSaleSnapshotMapper extends TradeTableMapper<OrdCardSaleSnapshot> {
-        @Select(
-                "SELECT DISTINCT s.order_no FROM ord_card_sale_snapshot s JOIN ord_pay_group o ON"
-                    + " o.tenant_no=s.tenant_no AND o.pay_group_no=s.order_no WHERE"
-                    + " s.tenant_no=#{tenant} AND s.deleted=0 AND o.deleted=0 AND"
-                    + " s.delivery_status='PENDING' AND o.status IN ('PAID','CANCELLED','CLOSED')"
-                    + " AND s.order_no > #{after} ORDER BY s.order_no LIMIT #{limit}")
-        java.util.List<String> pendingDelivery(
-                @Param("tenant") String tenant,
-                @Param("after") String after,
-                @Param("limit") int limit);
-
-        @Update(
-                "UPDATE ord_card_sale_snapshot SET"
-                    + " delivery_status='ACKNOWLEDGED',version=version+1,updated_at=#{at},updated_by=#{actor}"
-                    + " WHERE tenant_no=#{tenant} AND order_no=#{no} AND deleted=0 AND"
-                    + " delivery_status='PENDING' AND EXISTS (SELECT 1 FROM ord_pay_group o WHERE"
-                    + " o.tenant_no=#{tenant} AND o.pay_group_no=#{no} AND o.deleted=0 AND o.status IN"
-                    + " ('PAID','CANCELLED','CLOSED'))")
-        int acknowledgeDelivery(
-                @Param("tenant") String tenant,
-                @Param("no") String no,
-                @Param("actor") String actor,
-                @Param("at") java.time.LocalDateTime at);
-
-        @Insert(
-                "INSERT IGNORE INTO ord_card_sale_snapshot"
-                    + " (tenant_no,snapshot_no,source_key,order_no,sub_order_no,order_line_no,unit_index,entitlement_index,user_no,entity_no,store_no,goods_no,sku_no,template_version_no,unit_price_minor,currency,rule_snapshot,snapshot_hash,paid_fact_no,paid_at,version,deleted,created_at,updated_at,created_by,updated_by)"
-                    + " VALUES"
-                    + " (#{tenantNo},#{snapshotNo},#{sourceKey},#{orderNo},#{subOrderNo},#{orderLineNo},#{unitIndex},#{entitlementIndex},#{userNo},#{entityNo},#{storeNo},#{goodsNo},#{skuNo},#{templateVersionNo},#{unitPriceMinor},#{currency},#{ruleSnapshot},#{snapshotHash},NULL,NULL,0,0,#{createdAt},#{updatedAt},#{createdBy},#{updatedBy})")
-        int insertIfAbsent(OrdCardSaleSnapshot row);
-
-        @Update(
-                "UPDATE ord_card_sale_snapshot SET"
-                    + " paid_fact_no=#{paidFactNo},paid_at=#{paidAt},updated_at=#{updatedAt},updated_by=#{updatedBy},version=version+1"
-                    + " WHERE tenant_no=#{tenantNo} AND order_no=#{orderNo} AND paid_fact_no IS"
-                    + " NULL AND deleted=0")
-        int markPaidOnce(
-                @Param("tenantNo") String tenantNo,
-                @Param("orderNo") String orderNo,
-                @Param("paidFactNo") String paidFactNo,
-                @Param("paidAt") java.time.LocalDateTime paidAt,
-                @Param("updatedAt") java.time.LocalDateTime updatedAt,
-                @Param("updatedBy") String updatedBy);
-
-        @Select(
-                "SELECT * FROM ord_card_sale_snapshot WHERE tenant_no=#{tenantNo} AND"
-                    + " source_key=#{sourceKey} AND deleted=0 LIMIT 1")
-        OrdCardSaleSnapshot findBySource(
-                @Param("tenantNo") String tenantNo, @Param("sourceKey") String sourceKey);
-    }
 
     public interface StatusLogMapper extends TradeTableMapper<OrdStatusLog> {}
 
@@ -155,17 +130,28 @@ public final class TradeMappers {
 
     public interface ExpressPickupMapper extends BaseMapper<OrdExpressPickup> {}
 
+    /** 多收付款通知（TDD-多收付款通知接收） */
+    public interface PaymentExceptionNoticeMapper extends TradeTableMapper<OrdPaymentExceptionNotice> {
+
+        /** 补上处理结果。已有结果的不动，返回 0 */
+        @Update("""
+                UPDATE ord_payment_exception_notice
+                SET result=#{result},refund_no=#{refundNo},closed_at=#{closedAt},version=version+1
+                WHERE tenant_no='MAIN' AND exception_no=#{exceptionNo} AND result IS NULL AND deleted=0
+                """)
+        int close(@Param("exceptionNo") String exceptionNo, @Param("result") String result,
+                @Param("refundNo") String refundNo, @Param("closedAt") LocalDateTime closedAt);
+
+        @Select("""
+                SELECT DISTINCT pay_order_no FROM ord_payment
+                WHERE tenant_no='MAIN' AND store_order_no=#{storeOrderNo} AND pay_order_no IS NOT NULL AND deleted=0
+                """)
+        List<String> payOrdersOf(String storeOrderNo);
+    }
+
     public interface PriceQuoteMapper extends TradeTableMapper<OrdPriceQuote> {}
 
     public interface PriceQuoteLineMapper extends TradeTableMapper<OrdPriceQuoteLine> {}
 
     public interface PriceQuoteAllocationMapper extends TradeTableMapper<OrdPriceQuoteAllocation> {}
-
-    public interface PricingTemplateMapper extends BaseMapper<OrdPricingTemplate> {}
-
-    public interface PricingTemplateRevisionMapper extends BaseMapper<OrdPricingTemplateRevision> {}
-
-    public interface StorePricingConfigMapper extends BaseMapper<OrdStorePricingConfig> {}
-
-    public interface StorePricingRevisionMapper extends BaseMapper<OrdStorePricingRevision> {}
 }

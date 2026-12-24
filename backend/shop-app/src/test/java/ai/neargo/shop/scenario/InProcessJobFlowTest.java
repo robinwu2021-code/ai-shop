@@ -6,15 +6,22 @@ import ai.neargo.job.engine.JobRegistry;
 import ai.neargo.job.engine.JobSyncService;
 import ai.neargo.job.store.JobDefinitionDao;
 import ai.neargo.job.store.JobDefinitionRow;
+import ai.neargo.job.store.JobStoreConfig;
 import ai.neargo.shop.job.JobHandlerRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -59,6 +66,13 @@ class InProcessJobFlowTest {
     @Autowired
     JobDefinitionDao definitions;
 
+    @Autowired
+    DataSource primary;
+
+    @Autowired
+    @Qualifier(JobStoreConfig.DATA_SOURCE)
+    DataSource jobStore;
+
     @Test
     @DisplayName("★ 各域交出的 handler 都被收进来了，且每个都有声明")
     void handlersAreCollected() {
@@ -91,6 +105,22 @@ class InProcessJobFlowTest {
         assertThat(registry.scheduledNames())
                 .as("库里有定义却一个都没排上 —— 任务仍然不会跑")
                 .isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("★ 任务表建在任务库，不在主库")
+    void jobTablesLiveInTheJobDatabase() throws SQLException {
+        assertThat(jobTables(jobStore)).contains("job_definition", "job_run", "job_flyway_history");
+        assertThat(jobTables(primary)).doesNotContain("job_definition", "job_run", "job_flyway_history");
+    }
+
+    private static List<String> jobTables(DataSource source) throws SQLException {
+        try (var connection = source.getConnection();
+                var tables = connection.getMetaData().getTables(null, null, "job_%", new String[] {"TABLE", "BASE TABLE"})) {
+            var names = new ArrayList<String>();
+            while (tables.next()) names.add(tables.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
+            return names;
+        }
     }
 
     @Test

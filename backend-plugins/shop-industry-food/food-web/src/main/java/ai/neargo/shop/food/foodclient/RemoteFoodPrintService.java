@@ -56,6 +56,13 @@ public class RemoteFoodPrintService implements FoodPrintService {
                 fromTableNos, toTableNos)));
     }
 
+    @Override
+    public void freezeBatchTransfer(String entityNo, String storeNo, List<String> batchNos, String transferNo,
+            List<String> fromTableNos, List<String> toTableNos) {
+        call(() -> api.transferBatches(new FoodPrintFactsInternalApi.BatchTransfer(entityNo, storeNo, batchNos,
+                transferNo, fromTableNos, toTableNos)));
+    }
+
     private static <T> T call(Supplier<T> request) {
         try {
             return ServiceCalls.call(ServiceName.FOOD, request);

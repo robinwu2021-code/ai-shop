@@ -15,9 +15,7 @@ import java.math.BigDecimal;
 @TableName("bty_trade_binding")
 public class BtyTradeBinding extends BaseEntity {
     /**
-     * 准入类型：零售门店订单送审（TDD-美业结账改走零售门店订单 R1）。绑定与仲裁行共用这一取值；
-     * 来源版本、摘要、手工来源与顾客字段都为空（库表约束 {@code ck_bty_trade_binding_manual_domain}、
-     * {@code ck_bty_source_allocation_guard_manual_domain} 的 STORE_SALE 一支）。
+     * 准入类型：零售门店订单送审（TDD-美业结账改走零售门店订单 R1）。绑定与仲裁行共用这一取值；美业迁移 V9 起库表约束只收它。
      */
     public static final String ADMISSION_STORE_SALE = "STORE_SALE";
     /** 来源类型：零售门店订单（STORE_SALE 绑定只用它）。 */
@@ -33,30 +31,19 @@ public class BtyTradeBinding extends BaseEntity {
     private String taskNo;
     /** 绑定版本。 */
     private Long bindingRevision;
-    /** STORE_ORDER或SERVICE_USE。 */
+    /** 来源类型：只有 {@link #SOURCE_STORE_ORDER}。 */
     private String sourceKind;
     /** 类型化源业务号。 */
     private String sourceNo;
     /** 稳定源行引用。 */
     private String sourceLineRef;
-    /** 源版本。 */
-    private Long sourceRevision;
     /** 分配数量。 */
     private BigDecimal qty;
     /** 单位。 */
     private String uom;
-    /** 源摘要。 */
-    private String sourceSnapshotHash;
     /** 来源行数量仲裁。 */
     private String guardNo;
 
-    /** Immutable manual domain; historical financial inserts keep the legacy default. */
-    private String admissionKind = "LEGACY_FUNDED";
-
-    private String customerKind;
-    private String guestNo;
-    private Long identityRevision;
-    private String buyerNo;
-    private Long manualSourceRevision;
-    private String manualSourceHash;
+    /** 准入类型：只有 {@link #ADMISSION_STORE_SALE}。 */
+    private String admissionKind;
 }

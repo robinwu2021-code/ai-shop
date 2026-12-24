@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtPeriod;
@@ -64,7 +65,7 @@ public class PeriodPortImpl implements PeriodPort {
             return Optional.empty();
         }
         /*
-         * ★ 绕数据域：下单是**买家**会话，pmt_activity / pmt_period 按商家登记了 MERCHANT 维度 ——
+         * ★ 绕数据域：下单是**买家**会话，pmt_activity / cmt_period 按商家登记了 MERCHANT 维度 ——
          * 不绕的话恒为空，集单商品全按普通单处理（提货日错一天、不进任何一期），且零报错。
          * 边界靠显式 entityNo 条件：这里只查这一家的活动。
          */
@@ -84,19 +85,19 @@ public class PeriodPortImpl implements PeriodPort {
                 day = day.plusDays(1);
                 continue;
             }
-            if (a.getEndAt() != null && cutoffAt > a.getEndAt()) {
+            if (a.getEndAt() != null && cutoffAt > UtcTime.millis(a.getEndAt())) {
                 // 下一期已经在活动结束之后：这件货此刻不在任何一期里，按普通单
                 return Optional.empty();
             }
             PmtPeriod p = getOrCreate(a, day, cutoffAt);
-            if (!PmtPeriod.OPEN.equals(p.getStatus()) || orderAt >= nz(p.getCutoffAt())) {
+            if (!PmtPeriod.OPEN.equals(p.getStatus()) || orderAt >= cutoffMillis(p)) {
                 // 这一期被商家提前截单了：落到下一期
                 day = day.plusDays(1);
                 continue;
             }
             assertRoom(a, p, qty);
             return Optional.of(new PeriodTicket(p.getPeriodNo(), a.getActivityNo(),
-                    p.getPickupDate(), nz(p.getCutoffAt())));
+                    p.getPickupDate(), cutoffMillis(p)));
         }
         return Optional.empty();
     }
@@ -108,7 +109,7 @@ public class PeriodPortImpl implements PeriodPort {
         }
         PmtPeriod p = scoped(() -> periodMapper.selectOne(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getPeriodNo, periodNo).last("limit 1")));
-        return p == null || !PmtPeriod.OPEN.equals(p.getStatus()) || now >= nz(p.getCutoffAt());
+        return p == null || !PmtPeriod.OPEN.equals(p.getStatus()) || now >= cutoffMillis(p);
     }
 
     @Override
@@ -118,10 +119,10 @@ public class PeriodPortImpl implements PeriodPort {
         }
         PmtPeriod p = scoped(() -> periodMapper.selectOne(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getPeriodNo, periodNo).last("limit 1")));
-        if (p == null || !PmtPeriod.OPEN.equals(p.getStatus()) || now >= nz(p.getCutoffAt())) {
+        if (p == null || !PmtPeriod.OPEN.equals(p.getStatus()) || now >= cutoffMillis(p)) {
             return null;
         }
-        return p.getCutoffAt();
+        return cutoffMillis(p);
     }
 
     @Override
@@ -146,11 +147,11 @@ public class PeriodPortImpl implements PeriodPort {
                 day = day.plusDays(1);
                 continue;
             }
-            if (a.getEndAt() != null && cutoffAt > a.getEndAt()) {
+            if (a.getEndAt() != null && cutoffAt > UtcTime.millis(a.getEndAt())) {
                 return Optional.empty();
             }
             PmtPeriod p = find(a.getActivityNo(), day);
-            if (p != null && (!PmtPeriod.OPEN.equals(p.getStatus()) || now >= nz(p.getCutoffAt()))) {
+            if (p != null && (!PmtPeriod.OPEN.equals(p.getStatus()) || now >= cutoffMillis(p))) {
                 day = day.plusDays(1);
                 continue;
             }
@@ -160,8 +161,8 @@ public class PeriodPortImpl implements PeriodPort {
                     .filter(PeriodOrderPort.PeriodLine::paidAndKept)
                     .mapToInt(PeriodOrderPort.PeriodLine::qty).sum();
             return Optional.of(new BatchView(a.getActivityNo(), a.getName(),
-                    a.getBenefitAmountMinor() == null ? 0L : a.getBenefitAmountMinor(),
-                    p == null ? cutoffAt : nz(p.getCutoffAt()),
+                    a.getBenefitAmount() == null ? 0L : a.getBenefitAmount(),
+                    p == null ? cutoffAt : cutoffMillis(p),
                     p == null ? day.plusDays(offset).toString() : p.getPickupDate(),
                     a.getPickupFrom(), ordered));
         }
@@ -180,7 +181,7 @@ public class PeriodPortImpl implements PeriodPort {
                         .in(PmtActivity::getActivityNo, activityNos)
                         .eq(PmtActivity::getTriggerType, PmtActivity.TRIGGER_CUTOFF)
                         .eq(PmtActivity::getStatus, PmtActivity.RUNNING)))
-                .stream().filter(a -> a.getStartAt() == null || a.getStartAt() <= at).toList();
+                .stream().filter(a -> a.getStartAt() == null || UtcTime.millis(a.getStartAt()) <= at).toList();
     }
 
     private void assertRoom(PmtActivity a, PmtPeriod p, int qty) {
@@ -205,7 +206,7 @@ public class PeriodPortImpl implements PeriodPort {
         p.setActivityNo(a.getActivityNo());
         p.setEntityNo(a.getEntityNo());
         p.setPeriodDate(day.toString());
-        p.setCutoffAt(cutoffAt);
+        p.setCutoffAt(UtcTime.of(cutoffAt));
         int offset = a.getPickupOffset() == null || a.getPickupOffset() < 0
                 ? DEFAULT_PICKUP_OFFSET : a.getPickupOffset();
         p.setPickupDate(day.plusDays(offset).toString());
@@ -232,8 +233,8 @@ public class PeriodPortImpl implements PeriodPort {
         return day.atTime(t).atZone(zone()).toInstant().toEpochMilli();
     }
 
-    private static long nz(Long v) {
-        return v == null ? 0L : v;
+    private static long cutoffMillis(PmtPeriod p) {
+        return p.getCutoffAt() == null ? 0L : UtcTime.millis(p.getCutoffAt());
     }
 
     private static <T> T scoped(java.util.function.Supplier<T> action) {

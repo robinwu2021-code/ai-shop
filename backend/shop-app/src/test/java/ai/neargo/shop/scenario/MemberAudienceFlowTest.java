@@ -15,14 +15,10 @@ import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.AudienceItem;
-import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
-import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
-import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.promotion.service.ActivityService;
-import ai.neargo.shop.promotion.service.CouponService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.user.service.PersonService;
@@ -60,11 +56,14 @@ class MemberAudienceFlowTest {
     @Autowired
     private ActivityPricingService pricing;
     @Autowired
-    private CouponService couponService;
-    @Autowired
     private PersonService personService;
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
+    private MemberQueryPort memberPort;
+    @Autowired
+    private ai.neargo.shop.spi.user.UserQueryPort userPort;
 
     private static int seq = 7400;
 
@@ -110,6 +109,31 @@ class MemberAudienceFlowTest {
     private long discount(String e, String userNo) {
         return pricing.autoDiscount(userNo,
                 List.of(new CampaignPort.MerchantAmount(e, 9_000, 1, null))).total();
+    }
+
+    @Test
+    @DisplayName("一次认多个账号：只给本主体的有效会员，与逐个判断相同；称呼也一次取齐")
+    void manyUsersAtOnce() {
+        String e = entity();
+        var mine = buyer(e);
+        var other = buyer(entity());
+        var asked = java.util.Set.of(mine.userNo(), other.userNo(), "U-NOBODY");
+        assertThat(memberPort.membersAmong(e, asked)).containsExactly(mine.userNo());
+        assertThat(asked).filteredOn(no -> memberPort.judge(e, no).member()).containsExactly(mine.userNo());
+        assertThat(memberPort.membersAmong(e, java.util.Set.of())).isEmpty();
+        jdbc.update("INSERT INTO usr_account(user_no,nickname,status,tenant_no,created_at,updated_at) "
+                + "VALUES (?,'王小明','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", mine.userNo());
+        assertThat(userPort.findAll(asked))
+                .isEqualTo(java.util.Map.of(mine.userNo(), userPort.find(mine.userNo()).orElseThrow()));
+    }
+
+    @Test
+    @DisplayName("活动不接受点名某个会员：存下去就是一场谁也享受不到的活动")
+    void activityRejectsNamedMember() {
+        String e = entity();
+        Buyer b = buyer(e);
+        assertThatThrownBy(() -> cut(e, List.of(new AudienceItem(MemberQueryPort.AudienceItem.MEMBER, b.memberNo()))))
+                .isInstanceOf(BizException.class).hasMessage(ErrorCode.BAD_REQUEST.name());
     }
 
     // ------------------------------------------------------------------ 打标签

@@ -82,12 +82,6 @@ export const RULES = [
   ["PUT", /^\/ops\/x\/commerce\/product-profiles\/[^/]+$/, "system:commerce:update"],
   ["GET", /^\/ops\/print\/(?:health|incidents|operations\/[^/]+)$/, "ops:print:read"],
   ["POST", /^\/ops\/print\/reconciliations$/, "ops:print:resolve"],
-  ["GET", /^\/ops\/pay\/entitlement-(?:dead-letters|exceptions(?:\/[^/]+(?:\/actions)?)?|reconciliations(?:\/[^/]+(?:\/differences)?)?)$/, "ops:pay:ent:read"],
-  ["GET", /^\/ops\/pay\/entitlements\/[^/]+\/lifecycle$/, "ops:pay:ent:read"],
-  ["POST", /^\/ops\/pay\/entitlements\/[^/]+\/freeze$/, "ops:pay:ent:freeze"],
-  ["POST", /^\/ops\/pay\/entitlement-exceptions\/[^/]+\/(?:retry-event|retry-grant)$/, "ops:pay:ent:recover"],
-  ["POST", /^\/ops\/pay\/entitlement-exceptions\/[^/]+\/query-source$/, "ops:pay:ent:verify"],
-  ["POST", /^\/ops\/pay\/entitlement-reconciliations$/, "ops:pay:ent:verify"],
   ["GET", /^\/ops\/points\/(?:earning-context|earning-rules|earning-rule-history|order-earning)$/, "finance:settle:read"],
   ["POST", /^\/ops\/points\/earning-preview$/, "finance:settle:read"],
   ["POST", /^\/ops\/points\/(?:earning-rules|type-name)$/, "finance:settle:execute"],
@@ -459,8 +453,6 @@ export const RULES = [
   ["POST", /^\/ops\/coupons\/[^/]+\/issue$/, "marketing:coupon:issue"],
   ["GET", /^\/ops\/(coupons|coupon-issues)/, "marketing:coupon:read"],
   ["*", /^\/ops\/coupons/, "marketing:coupon:update"],
-  ["GET", /^\/ops\/campaigns/, "marketing:campaign:read"],
-  ["*", /^\/ops\/campaigns/, "marketing:campaign:update"],
   // 内容位：读写分开 —— 改的是首页第一屏给谁看，比改一张券影响面大
   ["GET", /^\/ops\/content-slots/, "marketing:slot:read"],
   ["*", /^\/ops\/content-slots/, "marketing:slot:update"],
@@ -474,6 +466,10 @@ export const RULES = [
   ["GET", /^\/ops\/promotion\/activities/, "marketing:campaign:read"],
   ["*", /^\/ops\/promotion\/activities/, "marketing:campaign:update"],
   ["GET", /^\/ops\/promotion\/coupons/, "marketing:coupon:read"],
+  ["GET", /^\/ops\/promotion\/coupon-issue\/list$/, "marketing:coupon:read"],
+  // 平台补贴明细：看是 read，按单重算会改账，是 update
+  ["GET", /^\/ops\/promotion\/platform-subsidy\/list$/, "marketing:campaign:read"],
+  ["POST", /^\/ops\/promotion\/platform-subsidy\/reconcile$/, "marketing:campaign:update"],
 
   // ── 团购与求团 ─────────────────────────────────────────────────────────
   ["GET", /^\/ops\/groups/, "group:campaign:read"],

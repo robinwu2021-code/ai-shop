@@ -173,7 +173,9 @@ class NoIdPathAliasFlowTest {
             if (!expected.equals(new java.util.TreeSet<>(a.kept()))) wrong.add(a.path() + " 应登记 " + expected + "，现为 " + a.kept());
         }
         assertEquals(java.util.List.of(), wrong);
-        assertTrue(checked > 500, "核对到的行太少：" + checked);
+        // 只防「处理方法一个都没对上」，门槛不跟着精确数走：表随旧接口下线变短（955 行 → 812 行，12-23 核对到 438），
+        // 对得上的只有本容器装得到的控制器，插件的行不在内
+        assertTrue(checked > 400, "核对到的行太少：" + checked);
     }
 
     /**

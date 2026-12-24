@@ -44,7 +44,6 @@ const zh = {
   colProxy: "代客操作",
   /** `{n}` 是条数 */
   proxyCount: "{n} 条",
-  actionHandle: "处理",
   actionView: "查看",
 
   colFaqNo: "编号",
@@ -59,6 +58,8 @@ const zh = {
   actionEdit: "编辑",
 
   quotaTitle: "触达频控",
+  /** `{n}` 单日上限，`{h}` 间隔小时 */
+  quotaSummary: "频控：单用户每天最多 {n} 条 · 同模板至少隔 {h} 小时",
   quotaReadOnlyWhat: "触达频控配置",
   quotaNotice: "两个上限都必须大于 0 —— 填 0 等于没有频控，但界面上看着像配了，比不配更危险。",
   fieldDaily: "单用户单日上限",
@@ -67,7 +68,6 @@ const zh = {
 
   sectionTasks: "推送任务",
   emptyTasks: "还没有推送任务。推送要先选人群再选模板，预估触达数为 0 时发不出去。",
-  sectionTemplates: "消息模板",
   emptyTemplates: "还没有消息模板。订阅消息模板需先在微信后台报备。",
 
   ticketReadOnlyWhat: "工单分派与代客操作",
@@ -81,13 +81,14 @@ const zh = {
   emptyFaq: "帮助中心还是空的。用户最常问的三件事：取货码在哪、称重差价怎么算、逾期未取怎么办。",
 
   btnCloseTicket: "关闭工单",
+  confirmCloseTicket: "关闭这张工单？",
   fieldAssignee: "处理人",
   assigneePlaceholder: "员工登录名，如 cs02",
   btnAssign: "分派",
+  assignTicketTitle: "分派工单",
   fieldProxy: "记录代客操作",
   proxyPlaceholder: "替用户做了什么，如「代客修改收货地址：A → B」「代客发起退款：¥18.60」",
   btnLogProxy: "留痕",
-  proxyHint: "代客操作是替用户改数据或退款，没有留痕就查不出是谁做的（矩阵 P-14.2.3）。",
   fieldProxyLog: "代客操作记录",
   none: "无",
 
@@ -286,13 +287,15 @@ const zh = {
   crStDegraded: "降级",
   crEnable: "启用",
   crDisable: "停用",
+  crDisableTitle: "停用渠道「{name}」？",
+  crDisableDesc: "停用后这条渠道承接的通知都不再发出，直到重新启用。",
+  crEnableTitle: "启用渠道「{name}」？",
   crLocked: "不可关",
   crEmpty: "还没有登记任何渠道。渠道是推送的出口，一条都没有的话所有通知都发不出去。",
   crMissingPrefix: "缺：",
   nlProviderAll: "全部供应商",
 
   // 营销广播（N6b）
-  bcTitle: "营销广播",
   bcNotice: "平台主动发起的一次群发：圈人群 → 预估触达 → 定时下发。只发给装了 App、有推送令牌的人（opt-in）。与「发送记录」里那些事件触达（钱扣了/货到了）不是一回事。",
   bcCreate: "新建广播",
   bcName: "任务名",
@@ -314,8 +317,9 @@ const zh = {
   bcColStatus: "状态",
   bcColReach: "触达（实发/预估）",
   bcColSchedule: "下发时间",
-  bcCancel: "取消",
   bcCancelled: "已取消",
+  bcCancelTitle: "取消广播「{name}」？",
+  bcCancelOk: "取消广播",
   bcStQueued: "待发",
   bcStRunning: "下发中",
   bcStDone: "已完成",
@@ -347,6 +351,11 @@ const zh = {
   scene_REVIEW_CREATED: "收到新评价",
   scene_WAYBILL_PROGRESSED: "快递揽收 / 派件（线下付款单）",
   scene_WAYBILL_SIGNED: "快递已签收（线下付款单）",
+  scene_SERVICE_APPOINTMENT_NOTICE: "服务预约确认、改约、取消与到店提醒",
+  scene_SERVICE_PAYMENT_NOTICE: "服务收款与退款结果",
+  scene_SERVICE_TASK_NOTICE: "派工、换人与超时（技师本人）",
+  scene_SERVICE_SCHEDULE_NOTICE: "顾客改约、时段冲突（前台与店长）",
+  scene_SERVICE_TRADE_EXCEPTION: "服务收退款异常（店长）",
 
 };
 
@@ -390,7 +399,6 @@ const en: typeof zh = {
   unassigned: "Unassigned",
   colProxy: "On behalf",
   proxyCount: "{n}",
-  actionHandle: "Handle",
   actionView: "View",
 
   colFaqNo: "No.",
@@ -404,6 +412,7 @@ const en: typeof zh = {
   actionEdit: "Edit",
 
   quotaTitle: "Outreach frequency caps",
+  quotaSummary: "Caps: up to {n} per user per day · at least {h}h between repeats of a template",
   quotaReadOnlyWhat: "frequency cap settings",
   quotaNotice:
     "Both caps must be above 0 — setting 0 means no cap at all while the screen still looks configured, which is worse than not configuring it.",
@@ -413,7 +422,6 @@ const en: typeof zh = {
 
   sectionTasks: "Push tasks",
   emptyTasks: "No push tasks yet. A push needs an audience and a template, and cannot be sent when the estimated reach is 0.",
-  sectionTemplates: "Message templates",
   emptyTemplates: "No message templates yet. Subscription-message templates must be filed with WeChat first.",
 
   ticketReadOnlyWhat: "ticket assignment & actions on behalf",
@@ -428,14 +436,14 @@ const en: typeof zh = {
     "The help center is empty. The three things customers ask most: where the pickup code is, how weight differences are settled, and what happens if they miss the pickup window.",
 
   btnCloseTicket: "Close ticket",
+  confirmCloseTicket: "Close this ticket?",
   fieldAssignee: "Assignee",
   assigneePlaceholder: "Staff username, e.g. cs02",
   btnAssign: "Assign",
+  assignTicketTitle: "Assign ticket",
   fieldProxy: "Record an action on behalf",
   proxyPlaceholder: "What you did for the customer, e.g. “changed delivery address: A → B”, “raised a refund: ¥18.60”",
   btnLogProxy: "Record",
-  proxyHint:
-    "Acting on behalf means changing a customer's data or issuing a refund — without a record there is no way to tell who did it (matrix P-14.2.3).",
   fieldProxyLog: "Actions on behalf",
   none: "None",
 
@@ -627,12 +635,14 @@ const en: typeof zh = {
   crStDegraded: "Degraded",
   crEnable: "Enable",
   crDisable: "Disable",
+  crDisableTitle: "Disable channel “{name}”?",
+  crDisableDesc: "Notifications routed through it stop going out until it is enabled again.",
+  crEnableTitle: "Enable channel “{name}”?",
   crLocked: "Locked",
   crEmpty: "No channels registered. Channels are the delivery exits — with none registered, no notification can go out at all.",
   crMissingPrefix: "Missing: ",
   nlProviderAll: "All providers",
 
-  bcTitle: "Marketing broadcast",
   bcNotice: "A platform-initiated blast: pick an audience → estimate reach → send (or schedule). Only reaches people with the App installed and a push token (opt-in). Not the same as the event-driven touches (paid / arrived) in Send records.",
   bcCreate: "New broadcast",
   bcName: "Task name",
@@ -654,8 +664,9 @@ const en: typeof zh = {
   bcColStatus: "Status",
   bcColReach: "Reach (sent / est.)",
   bcColSchedule: "Send time",
-  bcCancel: "Cancel",
   bcCancelled: "Cancelled",
+  bcCancelTitle: "Cancel broadcast “{name}”?",
+  bcCancelOk: "Cancel broadcast",
   bcStQueued: "Queued",
   bcStRunning: "Sending",
   bcStDone: "Done",
@@ -686,6 +697,11 @@ const en: typeof zh = {
   scene_REVIEW_CREATED: "New review",
   scene_WAYBILL_PROGRESSED: "Parcel picked up / out for delivery (offline-paid)",
   scene_WAYBILL_SIGNED: "Parcel signed for (offline-paid)",
+  scene_SERVICE_APPOINTMENT_NOTICE: "Service booking confirmed, changed, cancelled or due",
+  scene_SERVICE_PAYMENT_NOTICE: "Service payment and refund result",
+  scene_SERVICE_TASK_NOTICE: "Assignment, handover and overrun (the assignee)",
+  scene_SERVICE_SCHEDULE_NOTICE: "Customer rescheduling and slot conflicts (front desk)",
+  scene_SERVICE_TRADE_EXCEPTION: "Service payment exceptions (store manager)",
 
 };
 

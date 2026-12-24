@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.OptionGroupViews;
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -10,12 +13,6 @@ import ai.neargo.shop.food.dto.DishCatalogItemVO;
 import ai.neargo.shop.food.dto.DishDetailResultVO;
 import ai.neargo.shop.food.dto.ListDishesQuery;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsSummary;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
@@ -26,17 +23,14 @@ import ai.neargo.shop.food.dto.DishVO;
 import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
 import ai.neargo.shop.food.dto.SaveDishReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.DishService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DishChanged;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.media.MediaAssetQueryPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.ArrayList;
@@ -56,40 +50,35 @@ import tools.jackson.databind.ObjectMapper;
 /** Product facts are read before the local atomic write; the restaurant never updates product price or stock. */
 public class DishServiceImpl implements DishService {
     private final CatalogCurrencyService currencies;
-    private final DishMapper dishes;
-    private final ActionLogMapper actions;
+    private final DishProfiles dishes;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idempotency;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
     private final GoodsCatalogQueryPort catalog;
     private final MediaAssetQueryPort media;
-    private final DishOptionGroupMapper bindings;
-    private final OptionGroupMapper groups;
-    private final OptionGroupItemMapper items;
+    private final OptionSpecPort options;
     private final TransactionTemplate readTransaction;
 
-    public DishServiceImpl(DishMapper dishes, ActionLogMapper actions, RequestIdempotencyPort idempotency,
+    public DishServiceImpl(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idempotency,
             OutboxPublisher publisher, ObjectMapper json, PlatformTransactionManager manager,
-            GoodsCatalogQueryPort catalog, DishOptionGroupMapper bindings, OptionGroupMapper groups,
-            OptionGroupItemMapper items) {
-        this(dishes, actions, idempotency, publisher, json, manager, catalog, bindings, groups, items,
+            GoodsCatalogQueryPort catalog, OptionSpecPort options) {
+        this(dishes, actions, idempotency, publisher, json, manager, catalog, options,
                 (entity, store, keys) -> { throw new IllegalStateException("Media ownership authority unavailable"); });
     }
 
-    public DishServiceImpl(DishMapper dishes, ActionLogMapper actions, RequestIdempotencyPort idempotency,
+    public DishServiceImpl(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idempotency,
             OutboxPublisher publisher, ObjectMapper json, PlatformTransactionManager manager,
-            GoodsCatalogQueryPort catalog, DishOptionGroupMapper bindings, OptionGroupMapper groups,
-            OptionGroupItemMapper items, MediaAssetQueryPort media) {
-        this(dishes, actions, idempotency, publisher, json, manager, catalog, bindings, groups, items,
+            GoodsCatalogQueryPort catalog, OptionSpecPort options, MediaAssetQueryPort media) {
+        this(dishes, actions, idempotency, publisher, json, manager, catalog, options,
                 media, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity, store));
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public DishServiceImpl(DishMapper dishes, ActionLogMapper actions, RequestIdempotencyPort idempotency,
+    public DishServiceImpl(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idempotency,
             OutboxPublisher publisher, ObjectMapper json, PlatformTransactionManager manager,
-            GoodsCatalogQueryPort catalog, DishOptionGroupMapper bindings, OptionGroupMapper groups,
-            OptionGroupItemMapper items, MediaAssetQueryPort media,
+            GoodsCatalogQueryPort catalog, OptionSpecPort options, MediaAssetQueryPort media,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
         this.media = media;
@@ -99,9 +88,7 @@ public class DishServiceImpl implements DishService {
         this.publisher = publisher;
         this.json = json;
         this.catalog = catalog;
-        this.bindings = bindings;
-        this.groups = groups;
-        this.items = items;
+        this.options = options;
         this.readTransaction = new TransactionTemplate(manager);
         this.readTransaction.setReadOnly(true);
         this.readTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -121,13 +108,12 @@ public class DishServiceImpl implements DishService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         String keyword = word.toLowerCase(Locale.ROOT);
-        var rows = dishes.selectList(Wrappers.<FnbDish>lambdaQuery().eq(FnbDish::getEntityNo, entity)
-                .eq(kind != null, FnbDish::getDishKind, kind).orderByAsc(FnbDish::getGoodsNo));
+        var rows = dishes.all(entity).stream().filter(row -> kind == null || kind.equals(row.dishKind())).toList();
         var records = new ArrayList<DishCatalogItemVO>();
         long count = 0, offset = (long) (page - 1) * size;
         for (int start = 0; start < rows.size(); start += 256) {
             var chunk = rows.subList(start, Math.min(start + 256, rows.size()));
-            var numbers = chunk.stream().map(FnbDish::getGoodsNo).toList();
+            var numbers = chunk.stream().map(DishProfiles.Dish::goodsNo).toList();
             var facts = catalog.getGoodsBatch(entity, store, numbers);
             var byNumber = new HashMap<String, GoodsSummary>();
             if (facts == null) throw new IllegalStateException("Missing product batch response");
@@ -138,9 +124,9 @@ public class DishServiceImpl implements DishService {
                 }
             }
             for (var row : chunk) {
-                var fact = byNumber.get(row.getGoodsNo());
+                var fact = byNumber.get(row.goodsNo());
                 if (fact == null) continue; // Only an explicit authoritative omission excludes this candidate.
-                var dish = view(row);
+                var dish = row.view();
                 if (!keyword.isEmpty() && !contains(fact.title(), keyword)
                         && !contains(dish.presentation().displayName(), keyword)
                         && dish.presentation().localizedNames().stream().noneMatch(n -> contains(n.name(), keyword))) continue;
@@ -161,39 +147,19 @@ public class DishServiceImpl implements DishService {
         currency.refresh();
         return readTransaction.execute(status -> {
             currency.requireFresh();
-            var row = dishes.selectOne(Wrappers.<FnbDish>lambdaQuery().eq(FnbDish::getEntityNo, entity)
-                    .eq(FnbDish::getGoodsNo, goods));
+            var row = dishes.find(entity, goods, false);
             if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            return new DishDetailResultVO(view(row), optionGroups(entity, goods), goods, fact);
+            return new DishDetailResultVO(row.view(), optionGroups(entity, goods), goods, fact);
         });
     }
 
     private List<OptionGroupConfigVO> optionGroups(String entity, String goods) {
-        var links = bindings.selectList(Wrappers.<FnbDishOptionGroup>lambdaQuery()
-                .eq(FnbDishOptionGroup::getEntityNo, entity).eq(FnbDishOptionGroup::getGoodsNo, goods)
-                .orderByAsc(FnbDishOptionGroup::getSortNo).orderByAsc(FnbDishOptionGroup::getGroupNo));
-        if (links.isEmpty()) return List.of();
-        var numbers = links.stream().map(FnbDishOptionGroup::getGroupNo).toList();
-        var heads = groups.selectList(Wrappers.<FnbOptionGroup>lambdaQuery().eq(FnbOptionGroup::getEntityNo, entity)
-                .in(FnbOptionGroup::getGroupNo, numbers)).stream()
-                .collect(Collectors.toMap(FnbOptionGroup::getGroupNo, g -> g));
+        var numbers = options.linksOfGoods(entity, goods, false).stream().map(OptionSpecPort.Link::groupNo).toList();
+        if (numbers.isEmpty()) return List.of();
+        var heads = options.groups(entity, numbers).stream()
+                .collect(Collectors.toMap(OptionSpecPort.Group::groupNo, g -> g));
         if (heads.size() != numbers.size()) throw BizException.of(ErrorCode.CONFLICT);
-        var children = items.selectList(Wrappers.<FnbOptionGroupItem>lambdaQuery()
-                .eq(FnbOptionGroupItem::getEntityNo, entity).in(FnbOptionGroupItem::getGroupNo, numbers)
-                .orderByAsc(FnbOptionGroupItem::getSortNo).orderByAsc(FnbOptionGroupItem::getOptionItemNo))
-                .stream().collect(Collectors.groupingBy(FnbOptionGroupItem::getGroupNo));
-        return links.stream().map(link -> {
-            var group = heads.get(link.getGroupNo());
-            var options = children.getOrDefault(group.getGroupNo(), List.of()).stream().map(item ->
-                    new OptionGroupConfigVO.Item(item.getOptionItemNo(), item.getSourceKind(), item.getSpecValueNo(),
-                            item.getModifierNo(), item.getMinQty(), item.getMaxQty(), item.getDefaultQty(), item.getSortNo()))
-                    .toList();
-            Map<String, Object> rules = json.readValue(group.getSelectionRules(),
-                    json.getTypeFactory().constructMapType(Map.class, String.class, Object.class));
-            return new OptionGroupConfigVO(group.getGroupNo(), "OPTION_GROUP", group.getVersion(), group.getStatus(),
-                    new OptionGroupConfigVO.Data(group.getName(), group.getMinQty(), group.getMaxQty(),
-                            group.getPublishedRevisionNo(), rules, options));
-        }).toList();
+        return OptionGroupViews.of(options, json, entity, numbers.stream().map(heads::get).toList());
     }
 
     private static boolean contains(String value, String word) {
@@ -250,58 +216,39 @@ public class DishServiceImpl implements DishService {
     }
 
     private DishResultVO save(String entity, String store, String goods, String actor, String key, SaveDishReq req) {
-        var rows = dishes.selectList(Wrappers.<FnbDish>lambdaQuery().eq(FnbDish::getEntityNo, entity)
-                .eq(FnbDish::getGoodsNo, goods).last("LIMIT 1 FOR UPDATE"));
-        FnbDish row;
+        var current = dishes.find(entity, goods, true);
         DishVO before = null;
         if (req.version() == null) {
-            if (!rows.isEmpty()) throw BizException.of(ErrorCode.CONFLICT);
-            row = new FnbDish();
-            row.setEntityNo(entity);
-            row.setGoodsNo(goods);
-            row.setVersion(0L);
-            row.setConfigVersion(1L);
-            row.setStatus("DRAFT");
+            if (current != null) throw BizException.of(ErrorCode.CONFLICT);
         } else {
-            if (rows.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
-            row = rows.getFirst();
-            if (!req.version().equals(row.getVersion()) || row.getVersion() == Long.MAX_VALUE
-                    || row.getConfigVersion() == Long.MAX_VALUE) throw BizException.of(ErrorCode.CONFLICT);
-            before = view(row);
-            row.setConfigVersion(row.getConfigVersion() + 1);
+            if (current == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (req.version() != current.version() || current.version() == Long.MAX_VALUE
+                    || current.configVersion() == Long.MAX_VALUE) throw BizException.of(ErrorCode.CONFLICT);
+            before = current.view();
         }
-        row.setDishKind(req.dishKind());
-        row.setPrepSeconds(req.prepSeconds());
-        row.setPresentation(json.writeValueAsString(req.presentation()));
-        row.setMeasurementPolicy(json.writeValueAsString(req.measurement()));
-        if (req.version() == null) dishes.insert(row);
-        else if (dishes.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
-        var after = view(row);
-        var audit = new FnbActionLog();
+        var row = new DishProfiles.Dish(entity, goods, req.dishKind(), req.prepSeconds(),
+                current == null ? "DRAFT" : current.status(), req.presentation(), req.measurement(),
+                current == null ? 1L : current.configVersion() + 1, current == null ? 0 : current.version());
+        if (!(current == null ? dishes.create(row) : dishes.update(row))) throw BizException.of(ErrorCode.CONFLICT);
+        var after = dishes.find(entity, goods, false).view();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("DISH");
         audit.setObjectNo(goods);
         audit.setAction(req.version() == null ? "CREATE_DISH" : "SAVE_DISH");
         audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope("SAVE_DISH", entity, store), key));
-        audit.setBeforeRef(before == null ? null : snapshot(before));
-        audit.setAfterRef(snapshot(after));
-        actions.insert(audit);
+        audit.setRequestHash(before == null ? null : snapshot(before));
+        audit.setResultHash(snapshot(after));
+        actions.record(audit);
         publisher.publish(new DishChanged(entity, store, goods, audit.getAction(), after.version(),
-                audit.getActionNo(), before, after), new PublishOptions("FOOD_DISH:" + goods, 1));
+                audit.getOperationNo(), before, after), new PublishOptions("FOOD_DISH:" + goods, 1));
         return new DishResultVO(after);
     }
 
     private String snapshot(DishVO value) { return FoodCommandFingerprint.hash(json.writeValueAsString(value)); }
-
-    private DishVO view(FnbDish row) {
-        return new DishVO(row.getGoodsNo(), row.getDishKind(), row.getPrepSeconds(),
-                json.readValue(row.getPresentation(), DishPresentation.class),
-                json.readValue(row.getMeasurementPolicy(), MeasurementPolicy.class),
-                row.getConfigVersion(), row.getVersion());
-    }
 
     private static SaveDishReq normalize(SaveDishReq req) {
         if (req == null || req.dishKind() == null || !Set.of("SINGLE", "BUNDLE", "ADDON").contains(req.dishKind())

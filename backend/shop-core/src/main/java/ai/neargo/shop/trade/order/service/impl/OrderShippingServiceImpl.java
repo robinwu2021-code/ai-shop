@@ -13,7 +13,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.command.ShipCommand;
 import ai.neargo.shop.trade.order.command.ShipResult;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
+import ai.neargo.shop.trade.order.service.ship.OrderDispatch;
 import ai.neargo.shop.trade.order.service.OrderShippingService;
 import ai.neargo.shop.trade.order.service.ship.MybatisShipmentReadStore;
 import ai.neargo.shop.trade.order.service.ship.MybatisShipmentWriteStore;
@@ -27,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 
-import java.util.List;
 
 /** Express production facade locks before rechecking authorization, payment, child state and refunds. */
 @Service
@@ -56,11 +55,11 @@ public class OrderShippingServiceImpl implements OrderShippingService {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         command = requireEligible(order, command);
-        List<OrdShipment> previous = read.activeOf(subOrderNo);
+        OrderDispatch previous = OrderDispatch.of(order, read.itemsOf(subOrderNo));
         String shipmentNo = handler.ship(subOrderNo, command.carrier(), command.waybillNo(), command.itemIds(),
                 Operator.merchant(actor.operatorNo()));
-        if (previous.stream().noneMatch(s -> shipmentNo.equals(s.getShipmentNo()))) {
-            // Zero is an immutable source generation; BaseEntity.version remains the mutable CAS revision.
+        if (previous == null || !shipmentNo.equals(previous.shipmentNo())) {
+            // 物流按（发货编号, 0）认这次发货；换单号就换发货编号
             events.publish(new OrderEvents.SubOrderShipped(subOrderNo, order.getPayGroupNo(), order.getEntityNo(),
                     order.getUserNo(), order.getFulfillment(), command.carrier(),
                     WaybillNormalizer.normalize(command.waybillNo()), shipmentNo, 0L));
@@ -81,9 +80,9 @@ public class OrderShippingServiceImpl implements OrderShippingService {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         command = requireEligible(order, command);
-        List<OrdShipment> live = read.activeOf(subOrderNo);
-        if (!OrdSubOrder.FULFILLING.equals(order.getStatus()) || live.size() != 1
-                || !live.getFirst().getShipmentNo().equals(expectedShipmentNo)) {
+        OrderDispatch current = OrderDispatch.of(order, read.itemsOf(subOrderNo));
+        if (!OrdSubOrder.FULFILLING.equals(order.getStatus()) || current == null
+                || !current.shipmentNo().equals(expectedShipmentNo)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         String no = handler.correct(subOrderNo, command.carrier(), command.waybillNo(),

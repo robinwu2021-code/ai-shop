@@ -2,8 +2,10 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
@@ -96,8 +98,7 @@ public class AudienceResolver {
         Integer minDays = scene == null ? null : minDays(scene);
         List<String> nos = new ArrayList<>(candidates.members());
         for (int i = 0; i < nos.size(); i += CHUNK) {
-            List<MbrMember> rows = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            List<MbrMember> rows = memberMapper.selectList(MemberRows.ofEntity(entityNo)
                     .in(MbrMember::getMemberNo, nos.subList(i, Math.min(i + CHUNK, nos.size()))));
             List<Audience> eligible = new ArrayList<>();
             for (MbrMember m : rows) {
@@ -128,6 +129,11 @@ public class AudienceResolver {
 
     Set<String> scheduledCandidates(String entityNo, List<AudienceItem> items) {
         return candidates(entityNo, items, true).members();
+    }
+
+    /** 立即发送用：命中的会员号。受众有错当场报出来，不像预约那样容忍已删除的人群 */
+    Set<String> candidates(String entityNo, List<AudienceItem> items) {
+        return candidates(entityNo, items, false).members();
     }
 
     private Candidates candidates(String entityNo, List<AudienceItem> items, boolean scheduled) {
@@ -162,8 +168,7 @@ public class AudienceResolver {
     record Recipient(String userNo, String skip) {}
 
     Recipient recipient(String entityNo, String memberNo, String scene) {
-        MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo).eq(MbrMember::getMemberNo, memberNo).last("FOR UPDATE"));
+        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo).eq(MbrMember::getMemberNo, memberNo).last("FOR UPDATE"));
         if (m == null) return new Recipient(null, SKIP_NO_ACCOUNT);
         String user = userNo(m);
         String reason = skipReason(entityNo, m, user, scene, minDays(scene), System.currentTimeMillis());
@@ -180,6 +185,8 @@ public class AudienceResolver {
             case AudienceItem.SOURCE -> memberService.match(entityNo, query(null, v, List.of()));
             case AudienceItem.TAG -> memberService.match(entityNo, query(null, null, List.of(v)));
             case AudienceItem.SEGMENT -> segmentService.matchAll(entityNo, v);
+            case AudienceItem.MEMBER -> memberMapper.exists(MemberRows.ofEntity(entityNo)
+                    .eq(MbrMember::getMemberNo, v)) ? List.of(v) : List.of();
             default -> {
                 // 未知类型不当成「全部」：那是发券场景里最贵的一个默认值
                 log.warn("[受众] 不认识的受众项 type={} value={}，按空处理", it.type(), v);
@@ -235,7 +242,7 @@ public class AudienceResolver {
                 .isNotNull(MbrReachLog::getSentAt)
                 .orderByDesc(MbrReachLog::getSentAt)
                 .last("limit 1"));
-        return last == null ? null : last.getSentAt();
+        return last == null ? null : UtcTime.millis(last.getSentAt());
     }
 
     /** 场景的最小间隔天数。读不出来按最保守的一档 —— 配错了不该变成「不限频次」 */

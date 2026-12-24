@@ -34,7 +34,7 @@ public class EntIssueBatch extends BaseEntity {
     private Integer pendingCount;
     private String skipReasons;
     private String currency;
-    private Long maxExposureMinor;
+    private Long maxExposureAmount;
     private String status;
     private String operatorNo;
     private LocalDateTime issuedAt;

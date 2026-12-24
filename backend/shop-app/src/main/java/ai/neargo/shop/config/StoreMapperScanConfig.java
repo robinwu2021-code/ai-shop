@@ -3,11 +3,14 @@ package ai.neargo.shop.config;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentMapper;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.SplitPlanMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.SplitShareMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
 import org.mybatis.spring.mapper.MapperFactoryBean;
@@ -78,6 +81,24 @@ public class StoreMapperScanConfig {
             return bean;
         }
 
+        /** 履约单（{@code ord_fulfillment}）：行业单每次上菜、交餐、取餐记一行，与订单状态同一交易事务 */
+        @Bean("ai.neargo.shop.store.mapper.FulfillmentMappers$FulfillmentMapper")
+        MapperFactoryBean<FulfillmentMapper> fulfillmentMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(FulfillmentMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 待交付单元（{@code ord_fulfillment_unit}，TDD-付清后按商品种类交接）：付清时登记，同一交易事务，表必须在 */
+        @Bean("ai.neargo.shop.store.mapper.FulfillmentMappers$FulfillmentUnitMapper")
+        MapperFactoryBean<FulfillmentUnitMapper> fulfillmentUnitMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(FulfillmentUnitMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
         /** 门店订单分帐方案与份额（{@code ord_split_plan} / {@code ord_split_share}，餐饮点餐 M9 步骤 6）：收款挂单时记份额，同一交易事务 */
         @Bean("ai.neargo.shop.store.mapper.PaymentMappers$SplitPlanMapper")
         MapperFactoryBean<SplitPlanMapper> splitPlanMapper(
@@ -91,6 +112,15 @@ public class StoreMapperScanConfig {
         MapperFactoryBean<SplitShareMapper> splitShareMapper(
                 @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
             var bean = new MapperFactoryBean<>(SplitShareMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 计价定义（{@code ord_pricing_definition}，行业模板与门店配置）：报价与发布在同一交易事务里读写它，表必须在 */
+        @Bean("ai.neargo.shop.store.mapper.QuoteMappers$PricingDefinitionMapper")
+        MapperFactoryBean<PricingDefinitionMapper> pricingDefinitionMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(PricingDefinitionMapper.class);
             bean.setSqlSessionFactory(factory);
             return bean;
         }

@@ -1,43 +1,30 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.BeautyTenant;
-import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
-import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
-import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CounterCheckoutQuote;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.ManualSourceFacts;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.beans.factory.ObjectProvider;
 
-import java.util.Objects;
 
-/**
- * Uses current B grants and the original USER or immutable guest claim receipt; never impersonates
- * C.
- */
+/** 送审、账单、追踪的授权：商家与门店范围、顾客数据权限与订单权限都按当前登录人现查。 */
 public final class ServiceSubmissionAccess {
     private final AppointmentAccess appointments;
     private final ReceptionIdentity identities;
-    private final BeautyMappers.GuestClaimReceiptMapper receipts;
     private final ObjectProvider<MerchantOperatorAccessPort> operators;
 
     public ServiceSubmissionAccess(
             AppointmentAccess appointments,
             ReceptionIdentity identities,
-            BeautyMappers.GuestClaimReceiptMapper receipts,
             ObjectProvider<MerchantOperatorAccessPort> operators) {
         this.appointments = appointments;
         this.identities = identities;
-        this.receipts = receipts;
         this.operators = operators;
     }
 
@@ -54,128 +41,26 @@ public final class ServiceSubmissionAccess {
         return user;
     }
 
-    /**
-     * The short reference is checked transiently; only the trusted result/receipt becomes durable.
-     */
-    public Buyer buyer(BtyWorkOrderContext context, String customerRef) {
-        String user;
-        String receipt = null;
-        Long revision = null;
-        if ("USER".equals(context.getIdentityKind())) {
-            user = context.getIdentityRef();
-        } else {
-            var verified =
-                    identities.guest(
-                            context.getEntityNo(), context.getStoreNo(), context.getIdentityRef());
-            if (!"USER".equals(verified.kind())) {
-                throw BizException.of(ErrorCode.BEAUTY_SOURCE_CUSTOMER_REQUIRED);
-            }
-            user = verified.reference();
-            var row =
-                    DataScopeContext.executeWithoutScope(
-                            () ->
-                                    receipts.selectOne(
-                                            Wrappers.<BtyGuestClaimReceipt>lambdaQuery()
-                                                    .eq(BtyGuestClaimReceipt::getTenantNo, BeautyTenant.NO)
-                                                    .eq(
-                                                            BtyGuestClaimReceipt::getEntityNo,
-                                                            context.getEntityNo())
-                                                    .eq(
-                                                            BtyGuestClaimReceipt::getStoreNo,
-                                                            context.getStoreNo())
-                                                    .eq(
-                                                            BtyGuestClaimReceipt::getGuestNo,
-                                                            context.getIdentityRef())
-                                                    .eq(
-                                                            BtyGuestClaimReceipt::getUserNo,
-                                                            verified.reference())));
-            if (row == null || row.getClaimRevision() != 2 || row.getOwnerReceiptHash() == null) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-            receipt = row.getOwnerReceiptHash();
-            revision = row.getClaimRevision();
-        }
-        if (customerRef != null
-                && !user.equals(
-                        identities.customer(
-                                context.getEntityNo(), context.getStoreNo(), customerRef))) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return new Buyer(user, receipt, revision);
+    /** 改价要零售的「收銀時改成交價」；没有时与零售柜台回同一个错误码。必须在事务外调用。 */
+    public void requireReprice(String entity, String store, String actor) {
+        if (!appointments.can(entity, store, actor, BizPerms.ORDER_REPRICE))
+            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN);
     }
 
-    /** Party selected from the real reception/guest owner before counter preparation intent. */
-    public CustomerParty manualParty(BtyWorkOrderContext context) {
-        if ("USER".equals(context.getIdentityKind())) {
-            return new CustomerParty("USER", context.getIdentityRef(), null, (Long) null);
-        }
-        var fact =
-                identities.guestFact(
-                        context.getEntityNo(), context.getStoreNo(), context.getIdentityRef());
-        return "CLAIMED".equals(fact.state())
-                ? new CustomerParty("USER", fact.userNo(), null, (Long) null)
-                : new CustomerParty("GUEST", null, fact.guestNo(), fact.revision());
+    /** 柜台顾客换成订单买家：会员换成 userNo，临客凭登记凭证核实（已认领的也换成 userNo）。必须在事务外调用。 */
+    public ReceptionIdentity.VerifiedIdentity customer(String entity, String store, CounterCustomerRef customer) {
+        return CounterCustomerRef.USER.equals(customer.kind())
+                ? new ReceptionIdentity.VerifiedIdentity(CounterCustomerRef.USER,
+                        identities.customerMember(entity, store, customer.memberNo()))
+                : identities.verifyGuest(entity, store, customer.guestNo(), customer.claimToken());
     }
 
-    /** A manual quote is checked as its own domain; it never becomes a funded quote. */
-    public CustomerParty manualParty(BtyWorkOrderContext context, CounterCheckoutQuote quote) {
-        if (quote == null
-                || !context.getEntityNo().equals(quote.quote().entityNo())
-                || !context.getStoreNo().equals(quote.quote().storeNo())) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        manualBuyer(context, quote.party());
-        return quote.party();
+    /** 服务单上的顾客：会员原样，散客被认领了就换成账号，没认领的没有账号。必须在事务外调用。 */
+    public ReceptionIdentity.VerifiedIdentity customer(BtyWorkOrder order) {
+        return CounterCustomerRef.USER.equals(order.getIdentityKind())
+                ? new ReceptionIdentity.VerifiedIdentity(order.getIdentityKind(), order.getIdentityRef())
+                : identities.recorded(order.getEntityNo(), order.getStoreNo(), order.getIdentityRef());
     }
-
-    /** Source identity is meaningful independently of admission readiness. */
-    public CustomerParty manualParty(BtyWorkOrderContext context, ManualSourceFacts facts) {
-        if (facts == null
-                || !"BEAUTY".equals(facts.operation().caller())
-                || !context.getEntityNo().equals(facts.entityNo())
-                || !context.getStoreNo().equals(facts.storeNo())
-                || facts.orderNo() == null
-                || facts.subOrderNo() == null
-                || !("MERCHANT_RECORDED_IN_PERSON".equals(facts.purchaseAuthority())
-                        || "CONSUMER_SESSION".equals(facts.purchaseAuthority())
-                                && "USER".equals(facts.party().kind()))) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        manualBuyer(context, facts.party());
-        return facts.party();
-    }
-
-    /** USER-after-claim requires both the current owner fact and its immutable local receipt. */
-    public Buyer manualBuyer(BtyWorkOrderContext context, CustomerParty party) {
-        if ("USER".equals(context.getIdentityKind())) {
-            if (!"USER".equals(party.kind()) || !context.getIdentityRef().equals(party.userNo())) {
-                throw BizException.of(ErrorCode.FORBIDDEN);
-            }
-            return new Buyer(party.userNo(), null, null);
-        }
-        if ("GUEST".equals(party.kind())) {
-            if (!context.getIdentityRef().equals(party.guestNo())) {
-                throw BizException.of(ErrorCode.FORBIDDEN);
-            }
-            var fact =
-                    identities.guestFact(
-                            context.getEntityNo(), context.getStoreNo(), party.guestNo());
-            // A quote issued before a later claim retains its exact original guest party.
-            if (party.identityRevision() == null
-                    || party.identityRevision() != 1
-                    || fact.revision() < party.identityRevision()) {
-                throw BizException.of(ErrorCode.FORBIDDEN);
-            }
-            return new Buyer(null, null, null);
-        }
-        var relation = buyer(context, null);
-        if (!Objects.equals(relation.userNo(), party.userNo())) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
-        return relation;
-    }
-
-    public record Buyer(String userNo, String receiptHash, Long claimRevision) {}
 
     private void requireGrant(LoginUser user, String entity, String store, String permission) {
         var owner = operators.getIfAvailable();

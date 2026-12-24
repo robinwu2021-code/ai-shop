@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -88,6 +89,39 @@ class TableConfigurationApiTest {
             }
         });
     }
+    /** 整桌操作记录：看订单的权限，门店取自登录身份，编号与分页原样交给服务；空栏位也写出来 */
+    @Test void tableRecordsNeedTheOrderViewPermission() {
+        var merchants=mock(ai.neargo.shop.spi.user.MerchantQueryPort.class);
+        when(merchants.staffDisplayNames("E",Set.of("U1"))).thenReturn(java.util.Map.of("U1","小王"));
+        runner.withBean(ai.neargo.shop.spi.user.MerchantQueryPort.class,() -> merchants).run(c -> {
+            var mvc=mvc(c);String path="/biz/x/food/table/record/list";
+            mvc.perform(post(path).header("Authorization",token(c,"staff"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\",\"includeCart\":true}"))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.records[0].actorName").value("小王"))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("\"reason\":null")));
+            mvc.perform(post(path).header("Authorization",token(c,"staff"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\",\"size\":101}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+            mvc.perform(post(path).header("Authorization",token(c,"cashier"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\"}"))
+                    .andExpect(jsonPath("$.code").value(70006));
+        });
+    }
+    /** 清台确认用核销权限（服务员有），门店取自登录身份 */
+    @Test void cleaningNeedsOnlyTheVerifyPermission() {
+        runner.run(c -> {
+            var mvc=mvc(c);
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",token(c,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\",\"version\":3}"))
+                    .andExpect(jsonPath("$.data.table.turnoverState").value("IDLE"));
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",token(c,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\"}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+    }
     /** 先付桌推算（TDD-餐饮先付堂食 第 4 步）只在新路径上标；旧路径给 Pocket 的形状不变，不出现这个栏位 */
     @Test void prepayDiningIsMarkedOnlyOnTheNewListPath() {
         var views = mock(FoodTableViewService.class);
@@ -103,6 +137,40 @@ class TableConfigurationApiTest {
             mvc.perform(post("/biz/x/food/table/get").header("Authorization",auth)
                             .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
                     .andExpect(jsonPath("$.data.table.prepayDining").doesNotExist());
+        });
+    }
+    /** 有没有桌码只在新路径上给，且响应里没有桌码内容 */
+    @Test void tableCodeFlagAppearsOnlyOnTheNewListPath() {
+        runner.run(c -> {
+            var mvc=mvc(c);String auth=token(c,"staff");
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.data.records[0].hasTableCode").value(true))
+                    .andExpect(jsonPath("$.data.records[0].token").doesNotExist());
+            mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",auth))
+                    .andExpect(jsonPath("$.data.records[0].tableNo").value("T1"))
+                    .andExpect(jsonPath("$.data.records[0].hasTableCode").doesNotExist());
+        });
+    }
+    /** 顾客目录里查不到的店（待补证照）：桌台能先设好，清台、换桌这些营业动作仍不行 */
+    @Test void tablesCanBeSetUpBeforeTheLicenceButNotOperated() {
+        runner.run(c -> {
+            c.getBean(FoodPolicyApiTest.Calls.class).owner.set(null);
+            var mvc=mvc(c);String auth=token(c,"staff");
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.data.total").value(1));
+            mvc.perform(post("/biz/x/food/table-area/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(post("/biz/x/food/table/create").header("Authorization",auth)
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}"))
+                    .andExpect(jsonPath("$.data.table.capacity").value(4));
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",auth)
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\",\"version\":3}"))
+                    .andExpect(jsonPath("$.code").value(10404));
         });
     }
     @Test void rejectsPermissionHeaderForeignObjectAndForgedState() {
@@ -153,7 +221,14 @@ class TableConfigurationApiTest {
                     assertThat(actor).isEqualTo("staff");assertThat(key).isEqualTo("original");
                 }
                 public PageData<TableVO> listTables(String e,String s,ListTablesQuery q) {
-                    return PageData.of(List.of(table(e,s,"T1").table()),1,1,20);
+                    return PageData.of(List.of(table(e,s,"T1").table().withTableCode(true)),1,1,20);
+                }
+                public PageData<ai.neargo.shop.food.dto.TableRecordVO> listRecords(String e,String s,
+                        ai.neargo.shop.food.dto.TableCommands.RecordList q) {
+                    assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");
+                    assertThat(q.checkNo()).isEqualTo("C1");assertThat(q.includeCart()).isTrue();
+                    return PageData.of(List.of(new ai.neargo.shop.food.dto.TableRecordVO("PAY:1","PAID",
+                            java.time.Instant.EPOCH,"STAFF","U1",null,null,null,5000L,"TWD",null,null,null)),1,1,20);
                 }
                 public TableResultVO getTable(String e,String s,String n) { return table(e,s,n); }
                 public TableResultVO createTable(String e,String s,String a,CreateTableReq r,String k) {
@@ -164,6 +239,9 @@ class TableConfigurationApiTest {
                 }
                 public TableResultVO setStatusTable(String e,String s,String n,String a,SetStatusTableReq r,String k) {
                     actor(a,k);return table(e,s,n);
+                }
+                public TableResultVO cleanTable(String e,String s,String n,String a,long version,String k) {
+                    actor(a,k);assertThat(version).isEqualTo(3);return table(e,s,n);
                 }
                 public OperationResultVO archiveTable(String e,String s,String n,String a,ArchiveTableReq r,String k) {
                     actor(a,k);table(e,s,n);

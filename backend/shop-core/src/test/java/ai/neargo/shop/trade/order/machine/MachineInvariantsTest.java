@@ -7,8 +7,6 @@ import ai.neargo.shop.trade.order.machine.order.OrderMachine;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
 import ai.neargo.shop.trade.order.machine.payment.PaymentMachine;
 import ai.neargo.shop.trade.order.machine.payment.PaymentStatus;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentMachine;
-import ai.neargo.shop.trade.order.machine.shipment.ShipmentStatus;
 import ai.neargo.shop.trade.order.statemachine.Invariants;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +31,6 @@ class MachineInvariantsTest {
     void terminalsAreFinal() {
         assertThat(Invariants.terminalExits(PaymentMachine.MACHINE, PaymentMachine.TERMINALS)).isEmpty();
         assertThat(Invariants.terminalExits(OrderMachine.MACHINE, OrderMachine.TERMINALS)).isEmpty();
-        assertThat(Invariants.terminalExits(ShipmentMachine.MACHINE, ShipmentMachine.TERMINALS)).isEmpty();
         assertThat(Invariants.terminalExits(AfterSaleMachine.MACHINE, AfterSaleMachine.TERMINALS)).isEmpty();
     }
 
@@ -47,10 +44,6 @@ class MachineInvariantsTest {
         var order = EnumSet.allOf(OrderStatus.class);
         assertThat(Invariants.unreachable(OrderMachine.MACHINE, order, Set.of(OrderStatus.WAIT_PAY))).isEmpty();
         assertThat(Invariants.deadEnds(OrderMachine.MACHINE, order, OrderMachine.TERMINALS)).isEmpty();
-
-        var ship = EnumSet.allOf(ShipmentStatus.class);
-        assertThat(Invariants.unreachable(ShipmentMachine.MACHINE, ship, Set.of())).isEmpty();
-        assertThat(Invariants.deadEnds(ShipmentMachine.MACHINE, ship, ShipmentMachine.TERMINALS)).isEmpty();
 
         var as = EnumSet.allOf(AfterSaleStatus.class);
         assertThat(Invariants.unreachable(AfterSaleMachine.MACHINE, as, Set.of())).isEmpty();

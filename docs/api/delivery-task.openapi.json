@@ -1,0 +1,244 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "商家自送的配送任务",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-自送配送任务指派.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构，时间是毫秒时间戳。"
+  },
+  "paths": {
+    "/biz/order/delivery-task/assign": {
+      "post": {
+        "summary": "指派配送；已派给别人时带 replaceTaskNo 就是改派；同一个人重复指派返回原任务",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeOrderNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "courierNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "店员号，取自 courier/list"
+                  },
+                  "replaceTaskNo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "要换掉的任务号，必须是当前那一条"
+                  }
+                },
+                "required": [
+                  "storeOrderNo",
+                  "courierNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "StoreTask{taskNo,storeOrderNo,courierNo,courierName,status,assignedBy,assignedAt,deliveredAt,receiver?{name,phone,address,salutation}}"
+          }
+        }
+      }
+    },
+    "/biz/order/delivery-task/cancel": {
+      "post": {
+        "summary": "取消当前的指派，订单状态不退回",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeOrderNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "storeOrderNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "null"
+          }
+        }
+      }
+    },
+    "/biz/order/delivery-task/start": {
+      "post": {
+        "summary": "店员开始配送自己的任务；订单转履约中并通知顾客，重复调用不报错",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeOrderNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "storeOrderNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "null"
+          }
+        }
+      }
+    },
+    "/biz/order/store-delivery-task/list": {
+      "get": {
+        "summary": "全店的配送任务，新的在前",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "storeOrderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "只看这张单"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "DOING",
+                "DELIVERED",
+                "CANCELLED",
+                "CLOSED"
+              ]
+            },
+            "description": "CLOSED＝任务没走完，订单已从别的路收尾"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            },
+            "description": "从 1 起"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "每页条数"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PageData<StoreTask{taskNo,storeOrderNo,courierNo,courierName,status,assignedBy,assignedAt,deliveredAt,receiver?{name,phone,address,salutation}}>{records,total,page,size}"
+          }
+        }
+      }
+    },
+    "/biz/order/delivery-task/courier/list": {
+      "get": {
+        "summary": "本店可以指派的在职店员，老板在内",
+        "x-permission": "@apiActionGuard（按接口权限动作表）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Courier[]{courierNo,name}"
+          }
+        }
+      }
+    }
+  }
+}

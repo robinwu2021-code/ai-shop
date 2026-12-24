@@ -2,6 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.invbridge.port.ServiceInventoryReservationPort;
+import ai.neargo.shop.invbridge.port.StoreLocations;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 public class InventoryRemoteReservationConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "shop.inventory", name = "stock-authority", havingValue = "INVENTORY")
-    InventoryReservationPort inventoryReservationPort(InventoryReservationClient client) {
-        return new ServiceInventoryReservationPort(client);
+    InventoryReservationPort inventoryReservationPort(InventoryReservationClient client, StoreLocations locations) {
+        return new ServiceInventoryReservationPort(client, locations);
     }
 }

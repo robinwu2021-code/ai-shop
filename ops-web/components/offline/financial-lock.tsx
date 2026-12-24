@@ -1,9 +1,2 @@
-"use client";
-import {createContext,useContext,useEffect} from "react";
-/** Drawer owners retain unresolved financial commands in RAM. */
-export const FinancialLockContext=createContext<(id:string,locked:boolean)=>void>(()=>{});
-export function useFinancialLock(id:string,locked:boolean){
- const lock=useContext(FinancialLockContext);
- useEffect(()=>{lock(id,locked);return()=>lock(id,false);},[id,locked,lock]);
- useEffect(()=>{if(!locked)return;const prevent=(e:BeforeUnloadEvent)=>e.preventDefault();window.addEventListener("beforeunload",prevent);return()=>window.removeEventListener("beforeunload",prevent);},[locked]);
-}
+// 实现在 lib（`components/ui` 的抽屉也要用，不能反向依赖这里）；这里保留原来的引用路径。
+export { FinancialLockContext, useFinancialLock } from "@/lib/financial-lock";

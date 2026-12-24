@@ -1,0 +1,138 @@
+package ai.neargo.shop.promotion.assembler;
+
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.promotion.dto.GroupVOs;
+import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
+import ai.neargo.shop.promotion.entity.MktGroupBuy;
+import ai.neargo.shop.promotion.entity.MktGroupMember;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
+import ai.neargo.shop.spi.fulfillment.GroupPickupPort;
+import ai.neargo.shop.spi.marketing.GroupRulePort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.spi.user.PickupQueryPort;
+import ai.neargo.shop.spi.user.UserQueryPort;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+/** 拼团对外视图的装配：团 + 商家简介 + 发起人 + 自提点 + 参团的邻居 + 我那一单。 */
+@Component
+public class GroupViewAssembler {
+
+    private final GroupMemberMapper memberMapper;
+    private final MerchantQueryPort merchantPort;
+    private final UserQueryPort userPort;
+    private final PickupQueryPort pickupPort;
+    private final GroupPickupPort groupPickupPort;
+    private final GroupRulePort groupRulePort;
+
+    public GroupViewAssembler(GroupMemberMapper memberMapper,
+                              MerchantQueryPort merchantPort,
+                              UserQueryPort userPort,
+                              PickupQueryPort pickupPort,
+                              GroupPickupPort groupPickupPort,
+                              GroupRulePort groupRulePort) {
+        this.memberMapper = memberMapper;
+        this.merchantPort = merchantPort;
+        this.userPort = userPort;
+        this.pickupPort = pickupPort;
+        this.groupPickupPort = groupPickupPort;
+        this.groupRulePort = groupRulePort;
+    }
+
+    public GroupBuyVO toGroupBuyVO(MktGroupBuy g, boolean joined) {
+        String me = SecurityUtils.currentUserNoOrNull();
+        String initiator = g.getInitiatorUserNo();
+        boolean owner = initiator != null && initiator.equals(me);
+        var neighbor = groupPickupPort.findByGroup(g.getGroupNo())
+                .map(np -> new GroupVOs.NeighborPickupVO(np.pickupNo(), np.groupNo(), np.name(),
+                        // 成团前只到楼栋，成团后才给完整门牌（B13）——
+                        // 未成团的团不该暴露发起人住址，哪怕参团者已经付了钱
+                        MktGroupBuy.FORMED.equals(g.getStatus()) ? np.address() : maskAddress(np.address()),
+                        np.timeSlot(), np.receivedAt()))
+                .orElse(null);
+        int minCount = nz(g.getMinCount());
+        int joinedCount = nz(g.getJoinedCount());
+        var m = merchantPort.find(g.getEntityNo());
+        var pickup = g.getPickupNo() == null ? Optional.<PickupQueryPort.PickupBrief>empty()
+                : pickupPort.find(g.getPickupNo());
+        return new GroupBuyVO(g.getGroupNo(), g.getGoodsNo(), g.getTitle(), g.getCover(),
+                new GroupVOs.MerchantBriefVO(g.getEntityNo(),
+                        m.map(MerchantQueryPort.MerchantBrief::merchantName).orElse(""),
+                        m.map(MerchantQueryPort.MerchantBrief::logo).orElse(""),
+                        m.map(MerchantQueryPort.MerchantBrief::rating).orElse(0d),
+                        m.map(MerchantQueryPort.MerchantBrief::ratingCount).orElse(0),
+                        m.map(MerchantQueryPort.MerchantBrief::verified).orElse(false),
+                        m.map(MerchantQueryPort.MerchantBrief::breachCount).orElse(0),
+                        m.map(MerchantQueryPort.MerchantBrief::selfOperated).orElse(false)),
+                initiator == null ? null : nicknameOf(initiator),
+                initiator == null ? "" : avatarOf(initiator),
+                g.getPickupNo(), pickup.map(PickupQueryPort.PickupBrief::name).orElse(""),
+                nz(g.getOriginPriceAmount()), nz(g.getGroupPriceAmount()),
+                minCount, joinedCount,
+                // 「差几人」由后端算：它是成团规则的一部分，端上再算一遍迟早分叉
+                joinedCount >= minCount, Math.max(0, minCount - joinedCount),
+                nz(UtcTime.millis(g.getEndAt())), members(g.getGroupNo()),
+                joined, owner, g.getStatus(), neighbor,
+                g.getActivityNo(),
+                groupRulePort.activityName(g.getActivityNo()).orElse(null),
+                me == null ? null : myOrderNo(g.getGroupNo(), me));
+    }
+
+    /** 我在这个团里的那一单。没参团为 null */
+    private String myOrderNo(String groupNo, String userNo) {
+        MktGroupMember mb = scoped(() -> memberMapper.selectOne(Wrappers.<MktGroupMember>lambdaQuery()
+                .eq(MktGroupMember::getGroupNo, groupNo)
+                .eq(MktGroupMember::getUserNo, userNo)
+                .last("limit 1")));
+        return mb == null ? null : mb.getSubOrderNo();
+    }
+
+    /** 「阳光里小区 3 幢 101」→「阳光里小区 3 幢（成团后显示门牌）」 */
+    private static String maskAddress(String address) {
+        if (address == null || address.isBlank()) {
+            return "";
+        }
+        int cut = Math.max(address.lastIndexOf('幢'), address.lastIndexOf('栋'));
+        return cut < 0 ? address : address.substring(0, cut + 1) + "（成团后显示门牌）";
+    }
+
+    /** 参团的邻居（展示用）。人数不多，一次查完即可 —— 团本来就是几十人的量级。 */
+    private List<GroupVOs.MemberVO> members(String groupNo) {
+        return scoped(() -> memberMapper.selectList(Wrappers.<MktGroupMember>lambdaQuery()
+                        .eq(MktGroupMember::getGroupNo, groupNo)
+                        .orderByAsc(MktGroupMember::getId))).stream()
+                .map(mb -> new GroupVOs.MemberVO(avatarOf(mb.getUserNo()),
+                        mb.getNickname() == null ? nicknameOf(mb.getUserNo()) : mb.getNickname()))
+                .toList();
+    }
+
+    private String avatarOf(String userNo) {
+        return userPort.find(userNo).map(UserQueryPort.UserBrief::avatar).orElse("");
+    }
+
+    public String nicknameOf(String userNo) {
+        return userPort.find(userNo).map(UserQueryPort.UserBrief::nickname).orElse("邻居");
+    }
+
+    /**
+     * 拼团是**公共内容**（分享出去的链接要能打开），不该被会话维度过滤。
+     * 权限由方法内的显式判定负责。
+     */
+    private static <T> T scoped(Supplier<T> action) {
+        return DataScopeContext.executeWithoutScope(action::get);
+    }
+
+    private static long nz(Long v) {
+        return v == null ? 0L : v;
+    }
+
+    private static int nz(Integer v) {
+        return v == null ? 0 : v;
+    }
+}

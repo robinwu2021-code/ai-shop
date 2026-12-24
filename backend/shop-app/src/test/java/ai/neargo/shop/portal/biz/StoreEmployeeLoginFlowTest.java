@@ -240,9 +240,28 @@ class StoreEmployeeLoginFlowTest {
         assertDeviceRejected(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), s.deviceToken(), ip));
         assertThat(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), fresh, ip).path("code").asInt()).isZero();
 
-        // 没有 pos:device 的人改绑（控制器按 target.can(pos:device) 传 false）：不发密钥，旧密钥同时作废
-        assertThat(bind(s.ownerUser(), s.entity(), s.device(), "K-clerk-7", s.store(), false)).isNull();
+        // 没有 pos:device 的人（控制器按 target.can(pos:device) 传 false）对同一家店重绑：不回密钥，原来的照用
+        var issued = secret(s.device());
+        assertThat(bind(s.clerkUser(), s.entity(), s.device(), "K-clerk-7", s.store(), false)).isNull();
+        assertThat(secret(s.device())).as("哈希、签发时间、签发人都不动").isEqualTo(issued);
+        assertThat(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), fresh, ip).path("code").asInt()).isZero();
+
+        // 换到别的店：旧密钥作废，换回来也不恢复
+        assertThat(bind(s.ownerUser(), s.entity(), s.device(), "K-clerk-8", s.second(), false)).isNull();
+        assertThat(secret(s.device()).values()).containsOnlyNulls();
+        assertThat(bind(s.ownerUser(), s.entity(), s.device(), "K-clerk-9", s.store(), false)).isNull();
         assertDeviceRejected(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), fresh, ip));
+
+        // 解绑后再绑回同一家店：同样要有权的人重新签发
+        String again = bind(s.ownerUser(), s.entity(), s.device(), "K-again-8", s.store(), true);
+        assertThat(devices.revoke("MAIN", s.device(), "OPS")).isTrue();
+        assertThat(bind(s.ownerUser(), s.entity(), s.device(), "K-clerk-10", s.store(), false)).isNull();
+        assertDeviceRejected(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), again, ip));
+    }
+
+    private Map<String, Object> secret(String device) {
+        return jdbc.queryForMap("SELECT device_secret_hash, secret_issued_at, secret_issued_by"
+                + " FROM mch_device_binding WHERE device_id=?", device);
     }
 
     // ---------------------------------------------------------------- I5 限流

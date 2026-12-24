@@ -45,7 +45,8 @@
 ### 2.2 关键接口
 ```java
 BusinessCalendar cal;               // 注入
-cal.zone();                         // ZoneOffset
+cal.zone();                         // ZoneId
+cal.range(from, to) / cal.in(zone)  // 一段日期的三种边界 / 换成门店时区，见 TDD-汇总切日不随时区变.md
 cal.today();                        // 业务今天
 cal.dateOf(Instant) / cal.dateOfUtc(LocalDateTime utc)   // 某时刻属于哪个业务日
 cal.startOf(LocalDate) -> Instant;  // 业务日开始时刻
@@ -113,8 +114,8 @@ P2 **没改**的写死 Asia/Shanghai，分两类：
 
 **仍待处理**：
 - `shop-report` 汇总按日分桶的口径（本次只改了读取侧的「今天」）；
-- `JobRegistry` 的 cron 按 JVM 时区算下次触发；`YtoTraceProvider` 按 JVM 时区解读圆通时间（外部协议，应固定 +8）；
-- P4：inventory-domain、job-core、餐饮插件。
+- ~~`JobRegistry` 的 cron 按 JVM 时区算下次触发~~：2026-12-23 已改，与 `JobRunner` 一起按 `shop.business-zone` 算；`YtoTraceProvider` 按 JVM 时区解读圆通时间（外部协议，应固定 +8）；
+- P4：inventory-domain、餐饮插件。
 
 ## §5 对账三 · 实现 → 需求
 

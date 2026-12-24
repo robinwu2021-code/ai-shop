@@ -1,7 +1,11 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.marketing.group.entity.MktGroupBuy;
-import ai.neargo.shop.marketing.group.entity.MktGroupMember;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.promotion.event.GroupSettleNotifier;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
+import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
+import ai.neargo.shop.promotion.entity.MktGroupBuy;
+import ai.neargo.shop.promotion.entity.MktGroupMember;
 import ai.neargo.shop.message.NotifyScene;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
@@ -48,13 +52,13 @@ class GroupNotifyFlowTest {
     private String u2;
 
     @Autowired
-    private ai.neargo.shop.marketing.group.GroupSettleNotifier notifier;
+    private GroupSettleNotifier notifier;
     @Autowired
     private ai.neargo.shop.event.OutboxDispatcher dispatcher;
     @Autowired
-    private ai.neargo.shop.marketing.group.mapper.GroupMappers.GroupBuyMapper groupMapper;
+    private GroupBuyMapper groupMapper;
     @Autowired
-    private ai.neargo.shop.marketing.group.mapper.GroupMappers.GroupMemberMapper memberMapper;
+    private GroupMemberMapper memberMapper;
     @Autowired
     private ai.neargo.shop.message.mapper.MessageMappers.MessageMapper messageMapper;
 
@@ -70,17 +74,17 @@ class GroupNotifyFlowTest {
         g.setTitle("阳光玫瑰青提 3 人团");
         g.setGoodsNo("G-GB-NOTIFY");
         g.setEntityNo("M-GB-NOTIFY");
-        g.setGroupPriceMinor(3990L);
+        g.setGroupPriceAmount(3990L);
         g.setStatus(MktGroupBuy.OPEN);
         g.setMinCount(2);
         g.setJoinedCount(2);
-        g.setEndAt(System.currentTimeMillis() + 3600_000L);
+        g.setEndAt(UtcTime.of(System.currentTimeMillis() + 3600_000L));
         groupMapper.insert(g);
         for (String u : List.of(u1, u2)) {
             MktGroupMember m = new MktGroupMember();
             m.setGroupNo(group);
             m.setUserNo(u);
-            m.setJoinedAt(System.currentTimeMillis());
+            m.setJoinedAt(UtcTime.of(System.currentTimeMillis()));
             memberMapper.insert(m);
         }
     }

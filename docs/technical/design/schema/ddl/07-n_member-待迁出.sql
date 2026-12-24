@@ -1,4 +1,4 @@
--- 会员营销库收敛（TDD-会员营销库收敛）移出的 9 张表的原 DDL，目标库待定，不属于 n_member。
+-- 会员营销库收敛（TDD-会员营销库收敛）移出的表的原 DDL（prd_topic、prd_topic_goods 已迁门店交易库，见 05-n_trade.sql），目标库待定，不属于 n_member。
 -- 此文件仅保存设计，不应对 n_member 执行。
 
 CREATE TABLE `mbr_customer_profile` (
@@ -51,51 +51,6 @@ CREATE TABLE `mbr_organization` (
   UNIQUE KEY `uk_food_service_organization` (`organization_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='单位客户：团餐单位、企业采购、企业团购';
 
-CREATE TABLE `prd_topic` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
-  `topic_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '专题 / 运营位编号',
-  `topic_type` varchar(16) NOT NULL DEFAULT 'TOPIC' COMMENT '类型：TOPIC 主题专题 / RANKING 榜单 / HOME_FLOOR 首页楼层 / BANNER 轮播 / CHANNEL 频道',
-  `rank_kind` varchar(16) DEFAULT NULL COMMENT 'RANKING：MANUAL 人工挑选 / 其余为按规则计算的榜单类型',
-  `capacity` int DEFAULT NULL COMMENT 'RANKING：榜单容量，人工条目数不能超过它；空表示不限',
-  `title` varchar(64) NOT NULL COMMENT '名称，C 端直接展示',
-  `subtitle` varchar(128) DEFAULT NULL COMMENT '一句话说明，如「7 点前送到」',
-  `cover` varchar(512) DEFAULT NULL COMMENT '封面图',
-  `community_nos` text NULL COMMENT '投放社区编号 JSON 数组，空 = 全部社区',
-  `sort` int NOT NULL DEFAULT 0 COMMENT '同类型内展示顺序，小的在前',
-  `start_at` datetime(3) DEFAULT NULL COMMENT '上线时间，空 = 立即',
-  `end_at` datetime(3) DEFAULT NULL COMMENT '下线时间，空 = 长期',
-  `enabled` tinyint NOT NULL DEFAULT 1 COMMENT '开关；关掉立即下线，不等 end_at',
-  `status` varchar(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE 使用中 / ARCHIVED 已归档（C 端历史链接仍指向它）',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_prd_topic_no` (`topic_no`),
-  KEY `idx_prd_topic_type_status_sort` (`topic_type`, `status`, `sort`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='专题与运营位：主题专题、榜单、首页楼层、轮播、频道';
-
-CREATE TABLE `prd_topic_goods` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
-  `topic_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '专题 / 运营位编号',
-  `goods_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '商品号',
-  `sku_no` varchar(64) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '规格号，榜单按规格挑选时有值；按商品挑选时为空串（不用 NULL：唯一键里 NULL 互不相等）',
-  `entity_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '商品所属主体',
-  `sort` int NOT NULL DEFAULT 0 COMMENT '专题内排序，小的在前',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_prd_topic_goods` (`topic_no`, `goods_no`, `sku_no`),
-  KEY `idx_prd_topic_goods_goods_no` (`goods_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='专题下的商品：有序，按商品或按规格挑选';
 CREATE TABLE `rvw_review` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `review_no` varchar(32) NOT NULL COMMENT '评价号',
@@ -123,7 +78,7 @@ CREATE TABLE `rvw_review` (
   `status` varchar(10) NOT NULL COMMENT '审核状态：PENDING 待审 / PASSED 通过 / REJECTED 驳回',
   `reject_reason` varchar(255) DEFAULT NULL COMMENT '驳回原因，驳回必须写',
   `risk_flags` longtext NULL COMMENT '风险线索：SAME_DEVICE 同设备 / SAME_IP 同 IP / TEXT_DUP 文本重复 / BURST 突发',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -143,7 +98,7 @@ CREATE TABLE `rvw_review_like` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `review_no` varchar(32) NOT NULL COMMENT '被点赞的评价号',
   `user_no` varchar(32) NOT NULL COMMENT '点赞用户',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -167,7 +122,7 @@ CREATE TABLE `rvw_appeal` (
   `verdict` varchar(512) DEFAULT NULL COMMENT '裁决说明，成立与驳回都必须写',
   `decided_at` bigint DEFAULT NULL COMMENT '裁决时间（毫秒）',
   `decided_by` varchar(32) DEFAULT NULL COMMENT '裁决人',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -218,39 +173,3 @@ CREATE TABLE `cnt_content` (
   PRIMARY KEY (`id`),
   KEY `idx_cnt_post_status` (`status`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='内容：帖子、问答、素材';
-
--- mbr_guest_registration：目标库为行业库 ind_guest_registration（11-29 已定），结构取自 V597 与 V602，原样保留防重列与唯一键
-CREATE TABLE `mbr_guest_registration` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
-  `entity_no` varchar(32) NOT NULL COMMENT '登记所属主体',
-  `store_no` varchar(32) NOT NULL COMMENT '登记所属门店',
-  `guest_no` varchar(32) NOT NULL COMMENT '访客号，对外标识',
-  `actor_no` varchar(64) NOT NULL COMMENT '登记人（柜台操作员）',
-  `actor_realm` varchar(16) NOT NULL COMMENT '登记人身份域，只能是商家域',
-  `actor_kind` varchar(8) NOT NULL COMMENT '登记人主体类型：MCH / USR',
-  `key_hash` char(64) NOT NULL COMMENT '登记幂等键的 SHA256',
-  `request_hash` char(64) NOT NULL COMMENT '登记请求内容的 SHA256',
-  `contact_cipher` text DEFAULT NULL COMMENT '联系方式密文（AES-GCM），不存明文',
-  `display_name` varchar(80) DEFAULT NULL COMMENT '客人自报的称呼',
-  `claim_token_hash` char(64) NOT NULL COMMENT '认领令牌比对用哈希',
-  `claim_token_cipher` text NOT NULL COMMENT '认领令牌密文，用于原键回放',
-  `state` varchar(16) NOT NULL COMMENT 'REGISTERED 已登记 / CLAIMED 已认领',
-  `claimed_user_no` varchar(64) DEFAULT NULL COMMENT '认领到的真实账号',
-  `claimed_at` datetime(3) DEFAULT NULL COMMENT '认领时间（UTC）',
-  `claim_key_hash` char(64) DEFAULT NULL COMMENT '认领幂等键的 SHA256',
-  `claim_request_hash` char(64) DEFAULT NULL COMMENT '认领请求内容的 SHA256',
-  `claim_actor_no` varchar(64) DEFAULT NULL COMMENT '实际执行认领的操作员',
-  `claim_actor_realm` varchar(16) DEFAULT NULL COMMENT '认领人身份域',
-  `claim_actor_kind` varchar(8) DEFAULT NULL COMMENT '认领人主体类型',
-  `created_at` datetime(3) NOT NULL COMMENT '创建时间（UTC）',
-  `created_by` varchar(64) DEFAULT NULL COMMENT '登记操作员',
-  `updated_at` datetime(3) NOT NULL COMMENT '更新时间（UTC）',
-  `updated_by` varchar(64) DEFAULT NULL COMMENT '最近操作员',
-  `version` bigint NOT NULL DEFAULT 1 COMMENT '登记版本：REGISTERED 为 1，CLAIMED 为 2',
-  `deleted` int NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_mbr_guest_no` (`tenant_no`, `guest_no`),
-  UNIQUE KEY `uk_mbr_guest_key` (`tenant_no`, `entity_no`, `store_no`, `actor_realm`, `actor_kind`, `actor_no`, `key_hash`),
-  KEY `idx_guest_current_claim` (`tenant_no`, `claimed_user_no`, `state`, `entity_no`, `store_no`, `guest_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='柜台访客登记与一次性认领';

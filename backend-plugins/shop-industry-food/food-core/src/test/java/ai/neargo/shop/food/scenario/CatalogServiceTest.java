@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.policy.CatalogPolicy;
+import ai.neargo.shop.food.dto.CatalogBundleSkuVO;
 import ai.neargo.shop.food.dto.CatalogQuery;
 import ai.neargo.shop.food.dto.ConfigRevisionContentVO;
 import ai.neargo.shop.food.dto.ConfigRevisionVO;
@@ -38,8 +40,6 @@ import java.math.BigDecimal;
 import ai.neargo.shop.food.dto.WeekScheduleInput;
 import ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ServiceCalendarMapper;
 import ai.neargo.shop.food.policy.MenuPublicationDocuments;
@@ -60,6 +60,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -74,6 +75,8 @@ import tools.jackson.databind.ObjectMapper;
 /** Reads original persisted bindings and frozen publications; dynamic offers never become frozen availability. */
 class CatalogServiceTest extends FoodWriteGuardFixture {
     private static final Instant NOW = Instant.parse("2026-10-21T12:00:00Z");
+    /** 门店付款方式；要测先付店的用例在 run 之前改它。 */
+    private String payPolicy = "POSTPAY";
     record Context(Fixture f, CatalogServiceImpl service, Map<String, MenuPublicationSnapshot> snapshots,
             AtomicReference<List<DishOfferQueryPort.Offer>> offers,
             AtomicReference<SalesRestrictionEvaluationVO> limits) { }
@@ -131,24 +134,19 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
                     + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_menu (" + common + "menu_no VARCHAR(32),name VARCHAR(64),"
-                    + "menu_type VARCHAR(16),timezone VARCHAR(64),valid_from DATE,valid_to DATE,priority INT,"
-                    + "exclusive_group VARCHAR(32),status VARCHAR(16),config_version BIGINT,published_revision" +
-                            "_no VARCHAR(32))");
-            f.sql().execute("CREATE TABLE fnb_menu_store (" + common + "menu_no VARCHAR(32),store_no VARCHAR(32),"
-                    + "override_revision_no VARCHAR(32))");
+            ProductTables.create(f.sql());
             f.sql().execute("CREATE TABLE fnb_service_calendar (" + common +
                     "calendar_no VARCHAR(32),store_no VARCHAR(32),"
                     + "local_date DATE,mode VARCHAR(16),intervals VARCHAR(255),policy_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_guest_session (" + common + "session_no VARCHAR(32),check_no VARCHAR(32),"
                     + "buyer_no VARCHAR(32),device_no VARCHAR(32),token_hash BINARY(32),expires_at DATETIME(3),"
-                    + "scope VARCHAR(255),store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3))");
+                    + "scope VARCHAR(255),store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3),"
+                    + "party_kind VARCHAR(16),display_name VARCHAR(64),issued_by VARCHAR(64),device_generation BIGINT)");
             for (String menu : List.of("M1", "M2")) {
-                f.sql().update("INSERT INTO fnb_menu(entity_no,menu_no,status,version) VALUES('E',?,'DRAFT',1)", menu);
-                f.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no) VALUES('E',?,'A')", menu);
+                ProductTables.menu(f.sql(), "E", "A", menu, "DRAFT");
             }
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var type : List.of(MenuMapper.class, MenuStoreMapper.class, GuestSessionMapper.class,
+            for (var type : List.of(GuestSessionMapper.class,
                     ServiceCalendarMapper.class)) template.getConfiguration().addMapper(type);
             var snapshots = new HashMap<String, MenuPublicationSnapshot>();
             snapshots.put("M1", snapshot("M1", "POS", 0, null)); snapshots.put("M2", snapshot("M2", "POS", 0, null));
@@ -163,14 +161,17 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                                 PublicationDocuments.hash(json, doc), "EFFECTIVE"), doc);
                     });
             var operation = mock(StoreOperationService.class);
-            when(operation.getPolicy(anyString(), anyString(), any())).thenReturn(
-                    new StoreOperationPolicyResultVO("P", "UTC", 0, "PREPAY", List.of(), 0));
+            when(operation.getPolicy(anyString(), anyString(), any())).thenAnswer(call ->
+                    new StoreOperationPolicyResultVO("P", "UTC", 0, payPolicy, List.of(), 0));
             var stores = mock(StoreDirectoryPort.class);
             when(stores.cards(any())).thenReturn(Map.of("A", new StoreDirectoryPort.StoreCard("A", "Store", "E",
                     null, "ACTIVE", true, "00:00-23:59", null, null, null, 0, 0)));
             var original = mock(GoodsCatalogQueryPort.class);
             when(original.getGoods(anyString(), anyString(), anyString())).thenAnswer(a -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                if ("ADDG".equals(a.getArgument(2)))
+                    return new GoodsFact("ADDG", "E", "A", "可乐", null, true, "APPROVED", 0,
+                            List.of(new SkuFact("ADD", "大杯", 0)));
                 return snapshots.get("M1").goodsFacts().getFirst();
             });
             var offers = new AtomicReference<>(List.of(new DishOfferQueryPort.Offer("S", "G", "E", "A", 100L,
@@ -184,8 +185,7 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             var limits = new AtomicReference<>(new SalesRestrictionEvaluationVO(false, null, false, NOW, List.of()));
             when(restrictions.evaluate(anyString(), anyString(), anyString(), anyString(), anyString()))
                     .thenAnswer(a -> limits.get());
-            var service = new CatalogServiceImpl(template.getMapper(MenuMapper.class),
-                    template.getMapper(MenuStoreMapper.class),
+            var service = new CatalogServiceImpl(ProductTables.menus(template, json),
                     template.getMapper(ServiceCalendarMapper.class), template.getMapper(GuestSessionMapper.class),
                     revisions, operation, restrictions, stores, original, offerPort, json,
                     c.getBean(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -199,8 +199,21 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(result.items()).extracting(i -> i.menuItemNo()).containsExactly("IM1", "IM2");
             assertThat(result.items().getFirst().skus().getFirst().transactable()).isTrue();
             assertThat(result.items().getFirst().dish().presentation().displayName()).isEqualTo("Frozen display");
-            c.f.sql().update("UPDATE fnb_menu SET status='DISABLED' WHERE menu_no='M1'");
+            c.f.sql().update("UPDATE prd_store_catalog SET status='DISABLED' WHERE catalog_no='M1'");
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items()).hasSize(1);
+        });
+    }
+    @Test void taiwanDollarOriginalPriceIsReadableAndSellable() {
+        run(c -> {
+            c.offers.set(List.of(new DishOfferQueryPort.Offer("S", "G", "E", "A", 100L, "TWD", "KNOWN", 2,
+                    "KNOWN", true)));
+            var query = new CatalogQuery("POS", "DINE_IN", null);
+            var result = c.service.read("E", "A", query);
+            var sku = result.items().getFirst().skus().getFirst();
+            assertThat(sku.currency()).isEqualTo("TWD");
+            assertThat(sku.priceMinor()).isEqualTo(100);
+            assertThat(sku.transactable()).isTrue();
+            CatalogPolicy.receipt(result, "A", query);
         });
     }
     @Test void unknownStockPriceAndOffsaleNeverBecomeZeroPriceOrAvailable() {
@@ -368,6 +381,75 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(missing.path("transactable").asBoolean()).isFalse();
         });
     }
+    private void addonGroup(Context c, String minQty, boolean flavor) {
+        var json = new ObjectMapper(); var base = modifierSnapshot("ADDON");
+        var old = base.menu().dependencies();
+        var items = new ArrayList<OptionGroupConfigVO.Item>();
+        items.add(new OptionGroupConfigVO.Item("OPTION", "MODIFIER", null, "MOD", BigDecimal.ZERO, BigDecimal.ONE,
+                BigDecimal.ZERO, 0));
+        if (flavor) items.add(new OptionGroupConfigVO.Item("LESS", "SPEC_VALUE", "VALUE", null, BigDecimal.ZERO,
+                BigDecimal.ONE, BigDecimal.ZERO, 1));
+        var values = flavor ? List.of(new SpecValueFact("VALUE", "DIM", "少糖", "Sugar", "ENUM", "PROP", "MERCHANT",
+                "E", "PLATFORM", null, 2, 3)) : List.<SpecValueFact>of();
+        var group = new PublicationSnapshot(1, "OPTION_GROUP", "GROUP", 0, null,
+                new OptionGroupConfigVO("GROUP", "OPTION_GROUP", 0, "DRAFT", new OptionGroupConfigVO.Data("Options",
+                        new BigDecimal(minQty), BigDecimal.ONE, null, Map.of(), items)),
+                List.of(new PublicationSnapshot.Dependency("MODREV", "MODIFIER", "MOD", 1,
+                        old.getFirst().contentHash())), List.of(), values, null);
+        String doc = PublicationDocuments.freeze(json, group);
+        var captured = new MenuPublicationSnapshot.Captured("E", "A", base.menu().definition(),
+                base.menu().dishes(), base.menu().itemOptions(), List.of(old.getFirst(),
+                        new MenuPublicationSnapshot.Dependency("GROUPREV", "OPTION_GROUP", "GROUP", 1, 1,
+                                PublicationDocuments.hash(json, doc), doc)), List.of());
+        c.snapshots.put("M1", new MenuPublicationSnapshot(4, "MENU", "M1", 0, captured, base.skuFacts(),
+                base.goodsFacts(), null));
+        c.f.sql().update("UPDATE prd_store_catalog SET status='DISABLED' WHERE catalog_no='M2'");
+    }
+    @Test void prepaidStoreHidesAddonsButKeepsFlavorsAndRevisionIdentity() {
+        var query = new CatalogQuery("POS", "DINE_IN", null);
+        payPolicy = "PREPAY";
+        run(c -> {
+            addonGroup(c, "0", true);
+            var result = c.service.read("E", "A", query);
+            var group = result.menus().getFirst().dependencies().get(1);
+            assertThat(group.optionGroup().data().items()).extracting(i -> i.optionItemNo()).containsExactly("LESS");
+            assertThat(result.items().getFirst().optionGroupNos()).containsExactly("GROUP");
+            payPolicy = "POSTPAY";
+            var postpaid = c.service.read("E", "A", query);
+            var full = postpaid.menus().getFirst().dependencies().get(1);
+            assertThat(full.optionGroup().data().items()).hasSize(2);
+            assertThat(group.revisionNo()).isEqualTo(full.revisionNo());
+            assertThat(group.contentHash()).isEqualTo(full.contentHash());
+        });
+    }
+    @Test void prepaidStoreAndTakeawayShowAddonsOnceTheSwitchIsOn() {
+        payPolicy = "PREPAY";
+        run(c -> {
+            addonGroup(c, "1", false);
+            var query = new CatalogQuery("POS", "DINE_IN", null);
+            assertThat(c.service.read("E", "A", query).items()).isEmpty();
+            c.service.withPrepayComposition(true);
+            var prepaid = c.service.read("E", "A", query);
+            assertThat(prepaid.items().getFirst().optionGroupNos()).containsExactly("GROUP");
+            payPolicy = "POSTPAY";
+            assertThat(c.service.read("E", "A", query)).isEqualTo(prepaid);
+        });
+    }
+    @Test void prepaidStoreDropsAnEmptiedOptionalGroupAndHidesADishThatCannotBeChosen() {
+        var query = new CatalogQuery("POS", "DINE_IN", null);
+        payPolicy = "PREPAY";
+        run(c -> {
+            addonGroup(c, "0", false);
+            var item = c.service.read("E", "A", query).items().getFirst();
+            assertThat(item.optionGroupNos()).isEmpty();
+            assertThat(item.skus().getFirst().transactable()).isTrue();
+            // 必选一份，而选项全是加料：先付店选不了，整道菜不出现；后付店照常
+            addonGroup(c, "1", false);
+            assertThat(c.service.read("E", "A", query).items()).isEmpty();
+            payPolicy = "POSTPAY";
+            assertThat(c.service.read("E", "A", query).items()).hasSize(1);
+        });
+    }
     @Test void comboSalesPriceDoesNotClaimComponentStockOrExposeItsStructure() {
         run(c -> {
             c.snapshots.put("M1", modifierSnapshot("COMBO"));
@@ -408,6 +490,21 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(sku.reason()).isEqualTo("BUNDLE_QUOTE_REQUIRED");
             assertThat(result.menus().getFirst().dependencies().getFirst().bundle().data().choices().getFirst().skuNo())
                     .isEqualTo("ADD");
+            // 可选的菜带名称与规格；没有报价时价格为空，不编造
+            assertThat(result.menus().getFirst().dependencies().getFirst().bundleSkus()).singleElement()
+                    .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", null, null, false, false));
+            c.offers.set(List.of(c.offers.get().getFirst(), new DishOfferQueryPort.Offer("ADD", "ADDG", "E", "A", 300L,
+                    "CNY", "KNOWN", 4, "KNOWN", true)));
+            assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).menus().getFirst()
+                    .dependencies().getFirst().bundleSkus()).singleElement()
+                    .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", 300L, "CNY", true, false));
+            // 先付店不出套餐
+            payPolicy = "PREPAY";
+            assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
+                    .noneMatch(i -> "BUNDLE".equals(i.dish().dishKind()));
+            c.service.withPrepayComposition(true);
+            assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
+                    .anyMatch(i -> "BUNDLE".equals(i.dish().dishKind()));
         });
     }
     @Test void guestRequiresOriginalHashedCredentialBuyerScopeAndStoreAndForcesQrDineIn() {

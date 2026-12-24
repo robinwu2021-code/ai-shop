@@ -3,13 +3,16 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberSourceMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberStoreMapper;
 import ai.neargo.shop.member.service.LevelPolicy;
+import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberLevelService;
 import ai.neargo.shop.spi.platform.SettingPort;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -41,19 +44,22 @@ public class MemberLevelServiceImpl implements MemberLevelService {
     /** 一次取多少个会员。只是分页粒度，不是上限 */
     private static final int PAGE = 500;
     private static final String SYSTEM = "SYSTEM";
+    private static final String TENANT = "MAIN";
 
     private final MemberMapper memberMapper;
     private final MemberStoreMapper storeMapper;
     private final MemberSourceMapper sourceMapper;
+    private final MemberGradeService grades;
     private final SettingPort settingPort;
     private final ObjectMapper json;
 
     public MemberLevelServiceImpl(MemberMapper memberMapper, MemberStoreMapper storeMapper,
-                                  MemberSourceMapper sourceMapper, SettingPort settingPort,
+                                  MemberSourceMapper sourceMapper, MemberGradeService grades, SettingPort settingPort,
                                   ObjectMapper json) {
         this.memberMapper = memberMapper;
         this.storeMapper = storeMapper;
         this.sourceMapper = sourceMapper;
+        this.grades = grades;
         this.settingPort = settingPort;
         this.json = json;
     }
@@ -111,6 +117,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
             int[] t = new int[3];
             for (String entityNo : entities()) {
                 int[] r = recomputeEntity(entityNo, policy, now);
+                grades.regrade(TENANT, entityNo, null);
                 t[0] += r[0];
                 t[1] += r[1];
                 t[2] += r[2];
@@ -124,7 +131,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
     }
 
     private List<String> entities() {
-        return memberMapper.selectObjs(new QueryWrapper<MbrMember>().select("DISTINCT entity_no"))
+        return memberMapper.selectObjs(MemberRows.entityNos())
                 .stream().filter(Objects::nonNull).map(String::valueOf).toList();
     }
 
@@ -139,8 +146,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
         int newlySleeping = 0;
         long cursor = 0;
         while (true) {
-            List<MbrMember> page = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            List<MbrMember> page = memberMapper.selectList(MemberRows.ofEntity(entityNo)
                     .gt(MbrMember::getId, cursor)
                     .orderByAsc(MbrMember::getId)
                     .last("limit " + PAGE));
@@ -151,7 +157,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
                 cursor = m.getId();
                 scanned++;
                 int n = d90.getOrDefault(m.getMemberNo(), 0);
-                String level = policy.levelOf(n, m.getLastOrderAt(), now);
+                String level = policy.levelOf(n, UtcTime.millis(m.getLastOrderAt()), now);
                 if (n == nz(m.getD90OrderCount()) && level.equals(m.getLevel())) {
                     continue;   // 没变就不写：重算要幂等，updated_at 与 version 都不该动
                 }
@@ -194,7 +200,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
             for (MbrMemberStore s : page) {
                 cursor = s.getId();
                 int n = d90ByStore.getOrDefault(s.getMemberNo() + "|" + s.getStoreNo(), 0);
-                String level = policy.levelOf(n, s.getLastOrderAt(), now);
+                String level = policy.levelOf(n, UtcTime.millis(s.getLastOrderAt()), now);
                 if (n == nz(s.getD90OrderCount()) && level.equals(s.getLevel())) {
                     continue;
                 }
@@ -215,10 +221,12 @@ public class MemberLevelServiceImpl implements MemberLevelService {
     private Map<String, Integer> countOrders(String entityNo, long since, String groupBy) {
         boolean byStore = groupBy.contains("store_no");
         QueryWrapper<MbrMemberSource> q = new QueryWrapper<MbrMemberSource>()
-                .select(groupBy + ", COUNT(*) AS n")
+                // 整单退掉的那一笔记的是原订单的付款时间，在同一个窗口里抵掉
+                .select(groupBy + ", SUM(CASE WHEN source_type = '" + MbrMember.SOURCE_ORDER
+                        + "' THEN 1 ELSE -1 END) AS n")
                 .eq("entity_no", entityNo)
-                .eq("source_type", MbrMember.SOURCE_ORDER)
-                .ge("occurred_at", since)
+                .in("source_type", MbrMember.SOURCE_ORDER, MbrMemberSource.ORDER_VOID)
+                .ge("occurred_at", UtcTime.of(since))
                 .groupBy(groupBy);
         if (byStore) {
             q.isNotNull("store_no");

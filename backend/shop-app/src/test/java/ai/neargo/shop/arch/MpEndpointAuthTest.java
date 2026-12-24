@@ -74,36 +74,23 @@ class MpEndpointAuthTest {
     }
 
     private static final Set<String> REQUIRES_LOGIN = Set.of(
-            // CheckoutService/CheckoutPaymentService require the current buyer before looking up an operation.
-            "GET /mp/checkout/{operationNo}",
-            "GET /mp/checkout/{operationNo}/payments/{paymentOperationNo}",
-            "POST /mp/checkout/{operationNo}/confirmations",
-            "POST /mp/checkout/{operationNo}/orders",
-            "POST /mp/checkout/{operationNo}/payments",
-            "POST /mp/checkout/{operationNo}/payments/lookup",
             "POST /mp/member-code",
+            "POST /mp/my-membership/birthday/update",
             "POST /mp/orders/{orderNo}/entitlement-authorizations",
-            "POST /mp/entitlement-quotes",
             "GET /mp/entitlement-service-orders",
             "GET /mp/entitlement-service-orders/{serviceOrderNo}",
-            "GET /mp/stored-value/stores",
-            "GET /mp/stored-value/store/{storeNo}/records",
-            "GET /mp/stored-value/consumptions",
-            "GET /mp/entitlements",
-            "GET /mp/entitlements/{instanceNo}",
-            "GET /mp/entitlements/{instanceNo}/usage",
-            "GET /mp/entitlement-usage",
-            "GET /mp/entitlement-usage/{usageNo}",
-            "GET /mp/entitlements/{instanceNo}/allowances",
-            "POST /mp/entitlements/{instanceNo}/activation-quotes",
-            "POST /mp/entitlements/{instanceNo}/redeem-codes",
-            "POST /mp/entitlement-claims",
-            "GET /mp/entitlement-claims/{intentNo}",
             "POST /mp/user/login/phone",
             "GET /mp/after-sale",
             "GET /mp/after-sale/{afterSaleNo}",
             "GET /mp/cart",
             "GET /mp/coupon/mine",
+            "GET /mp/stored-value/store/list",
+            "GET /mp/stored-value/payment/list",
+            "GET /mp/stored-value/payment/get",
+            "POST /mp/stored-value/payment/confirm",
+            "POST /mp/stored-value/payment/reject",
+            "GET /mp/stored-value/record/list",
+            "GET /mp/stored-value/record/get",
             "GET /mp/group-buy/hosted",
             "GET /mp/invoice/mine",
             // 电子发票（ADR-063 §8）：载具与开法都是「我的」，身份只取登录态
@@ -131,10 +118,6 @@ class MpEndpointAuthTest {
             // Current buyer-owned points contract; the retired singular endpoints have no handlers.
             "GET /mp/order/{orderNo}/points-state",
             "POST /mp/order/points-quote",
-            "GET /mp/stored-value/issuers",
-            "GET /mp/stored-value/issuer-records",
-            "GET /mp/stored-value/records/locate",
-            "GET /mp/stored-value/notification-capability",
             "GET /mp/store/{no}/frequent",
             "GET /mp/ticket",
             "GET /mp/ticket/{ticketNo}",
@@ -333,6 +316,11 @@ class MpEndpointAuthTest {
     private static final Set<String> SESSION_CREDENTIAL = Set.of(
             "POST /mp/realtime/stream");
 
+    /** 故意不要登录、但默认关的端点；判据见 {@link #defaultOffAnonymousEndpointsRefuseWhileOff}。 */
+    private static final Set<String> ANONYMOUS_DEFAULT_OFF = Set.of(
+            // 手机浏览器没登录时发登录验证码（shop.auth.otp.login-send-enabled）；打开后的行为见 LoginOtpSendFlowTest
+            "POST /mp/user/login-otp/send");
+
     private static final Set<String> UNDETERMINED = Set.of(
             "GET /mp/community/{communityNo}",   // 探测得到 200/code=10404
             "GET /mp/goods/{goodsNo}/sku-price",   // 探测得到 200/code=10400
@@ -385,6 +373,7 @@ class MpEndpointAuthTest {
         unlisted.removeAll(UNDETERMINED);
         unlisted.removeAll(PLATFORM_CALLBACK);
         unlisted.removeAll(SESSION_CREDENTIAL);
+        unlisted.removeAll(ANONYMOUS_DEFAULT_OFF);
         assertThat(unlisted)
                 .as("""
                         这些 /mp 端点还没决定要不要登录：%s
@@ -413,6 +402,17 @@ class MpEndpointAuthTest {
             if (!rejected) open.add(ep + " → " + res.getStatus() + " " + type + " " + body);
         }
         assertThat(open).as("不带会话凭证却没被拒：%s", open).isEmpty();
+    }
+
+    @Test
+    @DisplayName("★★ 默认关的匿名端点：没打开时一律回「未开放」")
+    void defaultOffAnonymousEndpointsRefuseWhileOff() throws Exception {
+        for (String ep : ANONYMOUS_DEFAULT_OFF) {
+            String body = mvc().perform(MockMvcRequestBuilders.post(ep.substring(ep.indexOf(' ') + 1))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"13900009001\"}"))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(body).as(ep).contains("\"code\":10515");
+        }
     }
 
     @Test
@@ -562,14 +562,11 @@ class MpEndpointAuthTest {
             case "PATCH" -> MockMvcRequestBuilders.patch(url);
             default -> MockMvcRequestBuilders.get(url);
         };
-        if (endpoint.equals("GET /mp/stored-value/consumptions")) {
-            // Query arguments, like PROBE_BODY, must reach the authentication layer rather than fail binding.
-            req.param("entityNo", "M1").param("storeNo", "S1");
-        }
         try {
             if (endpoint.equals("GET /mp/points/entries")) req.param("typeCode", "TYPE");
-            if (endpoint.equals("GET /mp/stored-value/records/locate")) req.param("focusDocumentNo", "PROBE-DOCUMENT");
-            if (endpoint.equals("GET /mp/stored-value/issuer-records")) req.param("issuerRef", "PROBE-ISSUER");
+            if (endpoint.startsWith("GET /mp/stored-value/")) {
+                req.param("storeNo", "S1").param("recordNo", "R1").param("paymentNo", "P1");
+            }
             return mvc().perform(req.header("Idempotency-Key", "AUTH-PROBE").contentType(MediaType.APPLICATION_JSON)
                             .content(PROBE_BODY.getOrDefault(endpoint, "{}")))
                     .andReturn().getResponse().getStatus();
@@ -593,16 +590,14 @@ class MpEndpointAuthTest {
      * 这条用例会红并把 10400 打出来 —— 那时补一个字段进来，不要改判据。
      */
     private static final java.util.Map<String, String> PROBE_BODY = java.util.Map.ofEntries(
-            java.util.Map.entry("POST /mp/checkout/{operationNo}/confirmations", "{\"quoteNo\":\"PROBE-QUOTE\",\"quoteRevision\":1,\"quoteHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"),
-            java.util.Map.entry("POST /mp/checkout/{operationNo}/orders", "{\"confirmationNo\":\"PROBE-CONFIRMATION\"}"),
             java.util.Map.entry("POST /mp/order/points-quote", "{\"items\":[{\"goodsNo\":\"G0001\",\"skuNo\":\"SK0001\",\"qty\":1}],\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"usePoints\":20}"),
-            java.util.Map.entry("POST /mp/entitlement-quotes", "{\"orderDraftRef\":\"PROBE-SUB\",\"orderRevision\":0,\"selectedInstanceNos\":[]}"),
+            java.util.Map.entry("POST /mp/stored-value/payment/confirm", "{\"paymentNo\":\"P1\",\"amountMinor\":1}"),
+            java.util.Map.entry("POST /mp/stored-value/payment/reject", "{\"paymentNo\":\"P1\"}"),
+            java.util.Map.entry("POST /mp/my-membership/birthday/update", "{\"entityNo\":\"M1\"}"),
             java.util.Map.entry("POST /mp/push-token", "{\"platform\":\"ANDROID\",\"clientId\":\"PROBE\"}"),
             java.util.Map.entry("POST /mp/invoice-carrier", "{\"carrierType\":\"3J0002\",\"carrierId\":\"/ABC+123\"}"),
             java.util.Map.entry("PUT /mp/sales-invoice/choice", "{\"orderNo\":\"PROBE-ORDER\",\"kind\":\"CONSUMER\"}"),
             java.util.Map.entry("POST /mp/orders/{orderNo}/entitlement-authorizations", "{\"orderRevision\":0,\"quoteRef\":\"PROBE-QUOTE\",\"selectionDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestKey\":\"PROBE-REQUEST\"}"),
-            java.util.Map.entry("POST /mp/entitlement-claims", "{\"templateVersionNo\":\"V1\",\"entityNo\":\"M1\",\"storeNo\":\"S1\"}"),
-            java.util.Map.entry("POST /mp/entitlements/{instanceNo}/redeem-codes", "{\"useContext\":\"STORE_EXCHANGE\"}"),
             java.util.Map.entry("POST /mp/ticket", "{\"subject\":\"探针\",\"content\":\"探针\"}"),
             java.util.Map.entry("POST /mp/order/{orderNo}/after-sale", "{\"type\":\"REFUND\",\"reason\":\"探针\"}"),
             java.util.Map.entry("POST /mp/after-sale/{afterSaleNo}/ship", "{\"expressNo\":\"PROBE1\"}"),

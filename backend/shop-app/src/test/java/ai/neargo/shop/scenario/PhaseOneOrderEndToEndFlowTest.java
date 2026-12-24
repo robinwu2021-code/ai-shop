@@ -39,7 +39,7 @@ class PhaseOneOrderEndToEndFlowTest {
             drain();
             assertThat(f.buyerDetail(p).path("expressNo").asString()).isEqualTo(number);
             assertThat(f.merchantDetail(p).path("expressNo").asString()).isEqualTo(number);
-            String source = jdbc.queryForObject("select shipment_no from ord_shipment where sub_order_no=?",
+            String source = jdbc.queryForObject("select distinct shipment_no from ord_item where store_order_no=?",
                     String.class, p.subNo());
             assertThat(jdbc.queryForObject("select source_shipment_no from lgs_waybill where biz_ref=?",
                     String.class, p.subNo())).isEqualTo(source);
@@ -47,7 +47,7 @@ class PhaseOneOrderEndToEndFlowTest {
             jdbc.update("update lgs_waybill set sub_channel='kuaidi100',sub_state='DONE' where biz_ref=?", p.subNo());
             OrderLogisticsFixture.pushForCurrentShipment(jdbc, f.mvc(), number, "3", true, "shentong");
             drain();
-            assertThat(jdbc.queryForObject("select status from ord_shipment where shipment_no=?",
+            assertThat(jdbc.queryForObject("select status from lgs_waybill where source_shipment_no=?",
                     String.class, source)).isEqualTo("DELIVERED");
             assertThat(f.buyerDetail(p).path("status").asString()).isEqualTo("FULFILLING");
             assertThat(f.buyerDetail(p).path("logisticsSync").path("status").asString()).isEqualTo("DELIVERED");
@@ -58,8 +58,6 @@ class PhaseOneOrderEndToEndFlowTest {
             f.receive(p);
             assertThat(f.buyerDetail(p).path("status").asString()).isEqualTo("COMPLETED");
             assertThat(f.merchantDetail(p).path("status").asString()).isEqualTo("COMPLETED");
-            assertThat(jdbc.queryForObject("select status from ord_shipment where shipment_no=?",
-                    String.class, source)).isEqualTo("RECEIVED");
             assertThat(jdbc.queryForObject("select count(*) from ord_status_log where sub_order_no=?"
                     + " and status='COMPLETED'", Long.class, p.subNo())).isEqualTo(1L);
         }

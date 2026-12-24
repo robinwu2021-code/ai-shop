@@ -42,16 +42,16 @@ async function select(id: string, value: string) { await act(async () => { const
 function button(text: string) { return [...host.querySelectorAll("button")].find((b) => b.textContent === text)!; }
 async function click(text: string) { await act(async () => button(text).click()); await settle(); }
 it("publication reads the server version and regenerates its operation after success", async () => {
-  await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); expect(host.querySelector('[data-testid="catalog-version"]')?.textContent).toBe("7"); expect(host.querySelector("#pub-catalog")).toBeNull();
+  await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); await click(c.secPlans); expect(host.querySelector('[data-testid="catalog-version"]')?.textContent).toBe("7"); expect(host.querySelector("#pub-catalog")).toBeNull();
   await click(c.btnPublishIndustry); await act(async () => s.confirm.mock.calls.at(-1)![0].action("publish")); await settle();
   const request = s.publish.mock.calls[0]![1]; expect(request.expectedCatalogVersion).toBe(7);
   await click(c.btnPublishIndustry); await act(async () => s.confirm.mock.calls.at(-1)![0].action("republish")); expect(s.publish.mock.calls[1]![1].operationNo).not.toBe(request.operationNo);
 });
 it("missing catalog version disables publication instead of guessing zero", async () => {
-  delete catalog.businessTypes![0]!.catalogVersion; await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); expect(button(c.btnPublishIndustry).disabled).toBe(true);
+  delete catalog.businessTypes![0]!.catalogVersion; await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); await click(c.secPlans); expect(button(c.btnPublishIndustry).disabled).toBe(true);
 });
 it("a publication conflict reloads the server version without retrying", async () => {
-  await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); s.publish.mockRejectedValueOnce(new Error("VERSION_CONFLICT")); await click(c.btnPublishIndustry); catalog.businessTypes![0]!.catalogVersion = 9;
+  await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); await click(c.secPlans); s.publish.mockRejectedValueOnce(new Error("VERSION_CONFLICT")); await click(c.btnPublishIndustry); catalog.businessTypes![0]!.catalogVersion = 9;
   await act(async () => { await expect(s.confirm.mock.calls.at(-1)![0].action("publish")).rejects.toThrow("VERSION_CONFLICT"); }); await settle();
   expect(host.querySelector('[data-testid="catalog-version"]')?.textContent).toBe("9"); expect(s.publish).toHaveBeenCalledTimes(1);
 });
@@ -76,7 +76,7 @@ it("subscription readers are optional and no permission is borrowed", async () =
 
 it("a real conflict confirmation closes and the next explicit confirmation uses fresh versions", async () => {
   s.realConfirm = true;
-  await mount(h(CatalogTab, { c, canEdit: false, canPublish: true }));
+  await mount(h(CatalogTab, { c, canEdit: false, canPublish: true })); await click(c.secPlans);
   s.publish.mockRejectedValueOnce(new Error("VERSION_CONFLICT"));
   await click(c.btnPublishIndustry);
   async function confirmInDialog() {

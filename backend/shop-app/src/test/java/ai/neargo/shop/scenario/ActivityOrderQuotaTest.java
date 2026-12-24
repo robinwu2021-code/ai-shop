@@ -1,11 +1,11 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.promotion.entity.PmtApply;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,29 +26,34 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ActivityOrderQuotaTest {
     private static final String TENANT = "MAIN";
     @Autowired ActivityOrderQuota quota;
-    @Autowired ApplyMapper applies;
     @Autowired JdbcTemplate jdbc;
+
+    private final String run = id();
+
+    /** 用例共用一个库，单号要各不相同 */
+    private String order(String no) { return no + run; }
 
     private String id() { return UUID.randomUUID().toString().replace("-", "").substring(0, 24); }
 
     private String activity(Long quotaLimit, Long budgetLimit, int perUser) {
         String activity = "A" + id();
         jdbc.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,currency,"
-                + "quota_limit,quota_held,quota_used,budget_limit_minor,budget_held_minor,budget_used_minor,per_user_limit,"
+                + "quota_limit,quota_held,quota_used,budget_limit_amount,budget_held_amount,budget_used_amount,per_user_limit,"
                 + "deleted,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,'ACTIVITY',?,?,'TOTAL','','CNY',?,0,0,?,0,0,?,0,0,"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", TENANT, "Q" + id(), activity, activity, quotaLimit, budgetLimit, perUser);
         return activity;
     }
 
     private Request request(String activity, String user, String order, long amount) {
-        return new Request(TENANT, activity, "V1", user, order, "S" + order, "E1", "ST1", "CNY", amount);
+        return new Request(Counter.PUBLISHED, TENANT, activity, "V1", "满减", null, user, order, "S" + order, "E1", "ST1", "CNY", 1,
+                amount, 0L, amount, PmtCoupon.REDEEM_ORDER, null, true);
     }
 
     private long[] total(String activity) {
-        var row = jdbc.queryForMap("SELECT quota_used,quota_held,budget_used_minor,budget_held_minor FROM pmt_quota "
+        var row = jdbc.queryForMap("SELECT quota_used,quota_held,budget_used_amount,budget_held_amount FROM pmt_quota "
                 + "WHERE target_no=? AND quota_dimension='TOTAL'", activity);
         return new long[] {((Number) row.get("quota_used")).longValue(), ((Number) row.get("quota_held")).longValue(),
-                ((Number) row.get("budget_used_minor")).longValue(), ((Number) row.get("budget_held_minor")).longValue()};
+                ((Number) row.get("budget_used_amount")).longValue(), ((Number) row.get("budget_held_amount")).longValue()};
     }
 
     private long personal(String activity, String user) {
@@ -58,74 +63,65 @@ class ActivityOrderQuotaTest {
 
     private String status(Request r) {
         return jdbc.queryForObject("SELECT status FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
-                String.class, ActivityOrderQuota.TYPE, ActivityOrderQuota.sourceKey(r));
+                String.class, ActivityOrderQuota.TYPE, r.sourceKey());
     }
 
     @Test void reserveCountsOnceAndReplaysTheSameSubOrder() {
         String activity = activity(10L, 1000L, 5);
-        var r = request(activity, "U1", "O1", 100);
+        var r = request(activity, "U1", order("O1"), 100);
         quota.reserve(r);
         quota.reserve(r);
         assertThat(total(activity)).containsExactly(1, 0, 100, 0);
         assertThat(personal(activity, "U1")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_reservation WHERE reservation_type=? AND activity_no=?",
                 Integer.class, ActivityOrderQuota.TYPE, activity)).isEqualTo(1);
+        assertThat(records(activity)).containsExactly("USE COMMITTED");
     }
 
     @Test void overBudgetAndPersonalLimitAreRejectedWithoutTouchingCounters() {
         String activity = activity(10L, 150L, 1);
-        quota.reserve(request(activity, "U1", "O1", 100));
-        assertThatThrownBy(() -> quota.reserve(request(activity, "U2", "O2", 100))).isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> quota.reserve(request(activity, "U1", "O3", 10))).isInstanceOf(BizException.class);
+        quota.reserve(request(activity, "U1", order("O1"), 100));
+        assertThatThrownBy(() -> quota.reserve(request(activity, "U2", order("O2"), 100))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> quota.reserve(request(activity, "U1", order("O3"), 10))).isInstanceOf(BizException.class);
         assertThat(total(activity)).containsExactly(1, 0, 100, 0);
     }
 
     @Test void reverseReturnsCapacityOnceAndAReleasedSubOrderCannotBeReservedAgain() {
         String activity = activity(10L, 1000L, 5);
-        var r = request(activity, "U1", "O1", 100);
+        var r = request(activity, "U1", order("O1"), 100);
         quota.reserve(r);
-        quota.reverseApplied(r);
-        quota.reverseApplied(r);
+        String operation = quota.ofOrder(order("O1")).getFirst().getOperationNo();
+        quota.reverse(TENANT, operation);
+        quota.reverse(TENANT, operation);
+        assertThat(records(activity)).containsExactly("USE REVERTED", "REVERSAL COMMITTED");
         assertThat(total(activity)).containsExactly(0, 0, 0, 0);
         assertThat(personal(activity, "U1")).isZero();
         assertThat(status(r)).isEqualTo("RELEASED");
         assertThatThrownBy(() -> quota.reserve(r)).isInstanceOf(BizException.class);
     }
 
-    @Test void reverseWithoutLedgerRowFallsBackForAppliesCommittedBeforeTheLedger() {
+    @Test void recoveryConfirmsPlacedOrdersAndForgetsTheOnesThatWereNever() {
         String activity = activity(10L, 1000L, 5);
-        jdbc.update("UPDATE pmt_quota SET quota_used=1,budget_used_minor=100 WHERE target_no=? AND quota_dimension='TOTAL'", activity);
-        jdbc.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,quota_held,"
-                + "quota_used,deleted,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,'ACTIVITY',?,?,'PER_USER','U1',0,1,0,0,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", TENANT, "Q" + id(), activity, activity);
-        quota.reverseApplied(request(activity, "U1", "O1", 100));
-        assertThat(total(activity)).containsExactly(0, 0, 0, 0);
-        assertThat(personal(activity, "U1")).isZero();
-    }
-
-    @Test void recoveryConfirmsReservationsThatHaveAnApplyAndReleasesTheOnesThatDoNot() {
-        String activity = activity(10L, 1000L, 5);
-        var kept = request(activity, "U1", "O1", 100);
-        var lost = request(activity, "U2", "O2", 100);
+        var kept = request(activity, "U1", order("O1"), 100);
+        var lost = request(activity, "U2", order("O2"), 100);
         quota.reserve(kept);
         quota.reserve(lost);
-        applies.insert(apply(kept));
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,"
+                + "goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,'U1','E1','ST1','WAIT_PAY',"
+                + "'STORE_PICKUP',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", kept.subOrderNo(), kept.orderNo());
         jdbc.update("UPDATE pmt_reservation SET status='RESERVED',deadline='2000-01-01 00:00:00' "
                 + "WHERE reservation_type=? AND activity_no=?", ActivityOrderQuota.TYPE, activity);
         assertThat(quota.recoverPending(100)).isEqualTo(2);
         assertThat(status(kept)).isEqualTo("COMMITTED");
-        assertThat(status(lost)).isEqualTo("RELEASED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
+                Integer.class, ActivityOrderQuota.TYPE, lost.sourceKey())).isZero();
         assertThat(total(activity)).containsExactly(1, 0, 100, 0);
         assertThat(personal(activity, "U2")).isZero();
+        assertThat(records(activity)).containsExactly("USE COMMITTED");
     }
 
-    private PmtApply apply(Request r) {
-        var row = new PmtApply();
-        row.setTenantNo(r.tenantNo()); row.setApplyNo("AP" + id()); row.setPromoType(PmtApply.ACTIVITY);
-        row.setPromoNo(r.activityNo()); row.setOrderNo(r.orderNo()); row.setSubOrderNo(r.subOrderNo());
-        row.setActivityVersionNo(r.versionNo()); row.setUserNo(r.userNo()); row.setEntityNo(r.entityNo());
-        row.setStoreNo(r.storeNo()); row.setAmountMinor(r.amountMinor()); row.setRedeemMode(PmtCoupon.REDEEM_ORDER);
-        row.setFunder(PmtCoupon.BY_MERCHANT); row.setAppliedAt(System.currentTimeMillis());
-        return row;
+    private List<String> records(String activity) {
+        return jdbc.queryForList("SELECT CONCAT(usage_type,' ',status) FROM ent_usage WHERE activity_no=? ORDER BY id",
+                String.class, activity);
     }
 }

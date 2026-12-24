@@ -16,6 +16,8 @@ import ai.neargo.shop.beauty.dto.ReceptionIdentityProof;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
@@ -57,6 +59,8 @@ import tools.jackson.databind.ObjectMapper;
 abstract class ReceptionFixture extends BeautyExecutionFixture {
     final ObjectMapper json = new ObjectMapper();
     boolean allowed = true;
+    /** 别的主体的会员号，会员域说不存在。 */
+    static final String FOREIGN_MEMBER = "M-FOREIGN";
     String proofUser = "USR1";
     volatile Instant clockAt;
     final Clock receptionClock = new Clock() {
@@ -65,6 +69,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         @Override public Instant instant() { return clockAt == null ? Instant.now() : clockAt; }
     };
     boolean customerAllowed = true;
+    /** 平台回答的主体、门店与任职；要让人停用或离职的用例换掉它。 */
+    StaffEmploymentFactsPort employments = BookingSeed.platform();
     String catalogEntity = "E";
     String catalogStatus = "ACTIVE";
     boolean guestClaimed;
@@ -74,8 +80,8 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
     String failAt;
     long quotePrice = 1000;
     Long goodsRevision = 7L;
-    final OffsetDateTime start = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1)
-            .truncatedTo(ChronoUnit.DAYS).plusHours(10);
+    final OffsetDateTime start = OffsetDateTime.now(ZoneId.of("Asia/Taipei")).plusDays(1)
+            .truncatedTo(ChronoUnit.DAYS).plusHours(18).withOffsetSameInstant(ZoneOffset.UTC);
 
     @BeforeEach
     void database() throws Exception {
@@ -95,6 +101,12 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                 T0.minusYears(1).atOffset(ZoneOffset.UTC).toString(), "30", "60", "true", "PREPAID_SINGLE"));
         BookingSeed.staff(sql, 2);
     }
+    /** 平台认的本店在职人员。 */
+    List<String> staff = List.of("P1", "P2");
+    /** 不对顾客公开的。 */
+    Set<String> hiddenStaff = Set.of();
+    /** 查任职时抛它（平台暂时读不到）。 */
+    RuntimeException personnelFailure;
     /** 本店两间共享房（容量 2），全天可约；有房间需求的服务用。 */
     void rooms() {
         for (String room : List.of("ROOM1", "ROOM2")) {
@@ -113,7 +125,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
-                .withBean(StaffEmploymentFactsPort.class, BookingSeed::platform)
+                .withBean(StaffEmploymentFactsPort.class, () -> employments)
                 .withBean(CustomerIdentityPort.class, () -> new CustomerIdentityPort() {
                     @Override public ResolvedCustomer resolveReference(
                             EntitlementContext context, ReferenceQuery q) {
@@ -121,6 +133,12 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     }
                     @Override public ResolvedCustomer verifyConsumerProof(EntitlementContext context, String code) {
                         outside(); return new ResolvedCustomer(proofUser);
+                    }
+                    @Override public ResolvedCustomer resolveCounterReference(
+                            EntitlementContext context, CounterReferenceQuery q) {
+                        outside();
+                        if (FOREIGN_MEMBER.equals(q.memberNo())) { throw BizException.of(ErrorCode.NOT_FOUND); }
+                        return new ResolvedCustomer("USR1");
                     }
                     @Override public ResolvedCustomer resolveClaimReference(
                             EntitlementContext context, ReferenceQuery q) {
@@ -145,8 +163,10 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     }
                 })
                 .withBean(PersonnelFactsPort.class, () -> q -> {
-                    outside(); return List.of("P1", "P2").stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
-                            "A" + p, "S", p, "L", true, Instant.EPOCH, null, List.of("TECH"))).toList();
+                    outside();
+                    if (personnelFailure != null) throw personnelFailure;
+                    return staff.stream().map(p -> new PersonnelFactsPort.PersonnelFact(p,
+                            "A" + p, "S", p, "L", !hiddenStaff.contains(p), Instant.EPOCH, null, List.of("TECH"))).toList();
                 }).withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
                         new BeanPostProcessor() {
                             // 业务步骤里注入失败（原来挂在操作日志上，日志退役后挂到同一步的业务写入上，TDD §2.6 第 12 项）

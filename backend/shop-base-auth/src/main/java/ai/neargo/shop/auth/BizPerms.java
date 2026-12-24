@@ -78,6 +78,12 @@ public final class BizPerms {
     public static final String MANUAL_CONFIRM = "trade:manual-service:confirm";
     /** 改库存（含门店库存）。高频日常动作，且<b>不出钱</b> —— 与改价是两件事 */
     public static final String STOCK = "biz:stock";
+    /**
+     * 盘点后按库存重算全店线上可售量：预览差异、确认写回（TDD-店长门店可售量对齐）。店长预置有。
+     * 不并进 {@link #STOCK}：理货员也有那个码，会变成理货员能一次改掉全店的线上可售量。
+     * 同步开关、可售规则、单品对账仍是 {@link #STORE_ADMIN}。
+     */
+    public static final String STOCK_ALIGN = "biz:stock:align";
     public static final String REPORT_EXPORT = "biz:report:export";
     /** 建/改商品、上下架、规格模板、识图。<b>含价格</b> */
     public static final String GOODS = "biz:goods";
@@ -230,6 +236,8 @@ public final class BizPerms {
     public static final String DELIVERY_SELF = "biz:delivery:self";
     public static final String CASH_REFUND = "mch:pay:cash:refund";
     public static final String SV_REFUND = "biz:sv:refund";
+    /** 退店里自己收的转账、外接刷卡机、其他：不进班次，与现金退款分开授权 */
+    public static final String EXTERNAL_REFUND = "mch:pay:external:refund";
 
     /**
      * 仅供校验 n_base 预置模板（18-role-p0.sql）。运行时按当前门店解析角色点和直授。
@@ -237,7 +245,7 @@ public final class BizPerms {
      */
     private static final Map<String, List<String>> ROLE_PERMS = Map.of(
             OWNER, List.of("*"),
-            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS),
+            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS, STOCK, STOCK_ALIGN),
             ORDER_TAKER, List.of(ORDER_CREATE),
             CLERK, List.of(ORDER_CREATE, CASH_RECEIVE, POS_SHIFT_OWN),
             PICKER, List.of(RECEIVE, STOCK),
@@ -259,6 +267,7 @@ public final class BizPerms {
             Map.entry(DELIVERY_SELF, "本人配送任务"),
             Map.entry(CASH_REFUND, "原现金单退款"),
             Map.entry(SV_REFUND, "储值退款"),
+            Map.entry(EXTERNAL_REFUND, "线下收款退款（非现金）"),
             Map.entry(PRINT_READ, "查看打印任务"),
             Map.entry(PRINT_SUBMIT, "提交打印"),
             Map.entry(PRINT_REPRINT, "补打小票"),
@@ -295,6 +304,7 @@ public final class BizPerms {
             Map.entry(CHECKOUT_PREPARE, "准备服务购买报价"),
             Map.entry(MANUAL_CONFIRM, "人工确认服务收款"),
             Map.entry(STOCK, "看商品、改库存"),
+            Map.entry(STOCK_ALIGN, "盘点后对齐全店可售量"),
             Map.entry(REPORT_EXPORT, "导出经营报表"),
             Map.entry(GOODS, "建商品、改价、上下架"),
             Map.entry(CAMPAIGN, "营销活动与报价"),
@@ -379,7 +389,7 @@ public final class BizPerms {
             PRICING_CONFIG_READ, PRICING_CONFIG_UPDATE, PRICING_CONFIG_PUBLISH, PRICING_TAX_READ, PRICING_TAX_UPDATE,
             PAY_ORDER_VIEW, PAY_OFFLINE_MANAGE,
             ENT_USE, ENT_ISSUE, ENT_READ, ENT_TEMPLATE_READ, ENT_TEMPLATE_WRITE, ENT_TEMPLATE_PUBLISH, ENT_ISSUE_MANAGE,
-            CHECKOUT_PREPARE, MANUAL_CONFIRM);
+            CHECKOUT_PREPARE, MANUAL_CONFIRM, EXTERNAL_REFUND);
 
     /** 角色页下发的勾选项：可持有的码里去掉 App 还没有入口的。 */
     public static Set<String> selectableCodes() {

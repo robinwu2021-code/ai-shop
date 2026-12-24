@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.entitlement.EntitlementCapabilityPort;
-import ai.neargo.shop.spi.storedvalue.StoredValueCapabilityPort;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities.Family;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities.Scope;
@@ -23,8 +22,7 @@ class PricingFundingCapabilityServiceTest {
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final Scope scope = new Scope("MAIN", "E", "S", "CORE", "ORDER_USE", "CNY");
     private final PricingFundingCapabilityServiceImpl service = new PricingFundingCapabilityServiceImpl(
-            beans.getBeanProvider(EntitlementCapabilityPort.class),
-            beans.getBeanProvider(StoredValueCapabilityPort.class));
+            beans.getBeanProvider(EntitlementCapabilityPort.class));
     private EntitlementCapabilityPort owner(Function<Scope, Snapshot> load) {
         return new EntitlementCapabilityPort() {
             public EntitlementCapabilityPort.Status status(String tenant) {

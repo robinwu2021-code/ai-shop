@@ -12,7 +12,12 @@ class BeautyBookingRoutesTest {
                 {"biz.BizAppointmentController", "/biz/x/beauty"},
                 {"mp.MpAppointmentController", "/mp/x/beauty"},
                 {"biz.BizServiceOperationController", "/biz/x/beauty"},
-                {"biz.BizSchedulingReportController", "/biz/x/beauty/reports"}}) {
+                {"biz.BizSchedulingReportController", "/biz/x/beauty/report"},
+                {"biz.BizTradeExceptionController", "/biz/x/beauty/trade-exception"},
+                {"biz.BizStaleAppointmentController", "/biz/x/beauty/stale-appointment"},
+                {"biz.BizScheduleBoardController", "/biz/x/beauty"},
+                {"biz.BizStaffController", "/biz/x/beauty/staff"},
+                {"biz.BizScheduleExceptionController", "/biz/x/beauty"}}) {
             Class<?> type = assertDoesNotThrow(() -> Class.forName("ai.neargo.shop.beauty.api." + route[0]));
             assertThat(type.getAnnotation(RequestMapping.class).value()).containsExactly(route[1]);
         }

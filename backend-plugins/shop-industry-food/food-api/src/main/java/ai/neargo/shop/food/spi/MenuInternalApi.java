@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.spi;
 
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.ReplaceMenuCompositionReq;
 import ai.neargo.shop.food.dto.MenuCompositionResultVO;
 import ai.neargo.shop.food.dto.ReplaceMenuContextsReq;
@@ -134,4 +135,12 @@ public interface MenuInternalApi {
             @NotBlank @Size(max=32)
             @JsonDeserialize(using=MaterialCatalogFacts.TextDeserializer.class) String storeNo,
             @Valid ListMenusQuery query) { }
+
+    String SET_STATUS_PATH = "/internal/food/menus/set-status";
+    @PostExchange(SET_STATUS_PATH)
+    MenuResultVO setStatusMenu(@RequestBody StatusCommand command);
+
+    record StatusCommand(@NotBlank @Size(max = 32) String entityNo, @NotBlank @Size(max = 32) String storeNo,
+            @NotBlank @Size(max = 32) String actorNo, @NotBlank @Size(max = 128) String idempotencyKey,
+            @NotNull @Valid SetConfigStatusReq change) { }
 }

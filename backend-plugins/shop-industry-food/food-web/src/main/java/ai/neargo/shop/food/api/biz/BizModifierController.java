@@ -1,11 +1,11 @@
 package ai.neargo.shop.food.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.dto.ModifierMutationVO;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.ModifierConfigVO;
 import ai.neargo.shop.food.dto.ListModifiersQuery;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
@@ -24,7 +25,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
@@ -46,14 +46,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class BizModifierController {
     private final ModifierService service;
-    private final StoreDirectoryPort stores;
-    private final FoodRequestScopeValidator scope;
+    private final FoodBizStoreScope scope;
 
     public BizModifierController(ModifierService service, StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
         this.service = service;
-        this.stores = stores;
-        this.scope = scope;
+        this.scope = new FoodBizStoreScope(stores, scope);
     }
 
     /** A store-authorized entry creates an entity-shared draft, never a customer-priced modifier. */
@@ -63,7 +61,7 @@ public class BizModifierController {
             @Valid @RequestBody CreateModifierReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         queryFields(request, Set.of());
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.createModifier(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req, key);
     }
 
@@ -75,7 +73,7 @@ public class BizModifierController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         var context = BizContext.current();
         if (context.currentStoreNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        requireStore(context.currentStoreNo(), request);
+        scope.settings(context.currentStoreNo(), request);
         queryFields(request, Set.of());
         return service.updateModifier(context.merchantNo(), context.currentStoreNo(), modifierNo,
                 SecurityUtils.currentUserNo(), req, key);
@@ -87,8 +85,25 @@ public class BizModifierController {
     public PageData<ModifierConfigVO> listModifiers(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @Valid @ModelAttribute ListModifiersQuery query, HttpServletRequest request) {
         queryFields(request, Set.of("page", "size"));
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.listModifiers(context.merchantNo(), storeNo, query);
+    }
+
+    /** 停用加料；目前只接受 DISABLED。 */
+    @PostMapping("/biz/x/food/modifier/status/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public ModifierMutationVO setStatusModifier(@Valid @RequestBody SetConfigStatusReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = currentStore(request);
+        return service.setStatusModifier(context.merchantNo(), context.currentStoreNo(),
+                SecurityUtils.currentUserNo(), req, key);
+    }
+
+    private BizContext currentStore(HttpServletRequest request) {
+        queryFields(request, Set.of());
+        var store = BizContext.current().currentStoreNo();
+        if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return scope.settings(store, request);
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {
@@ -96,17 +111,5 @@ public class BizModifierController {
                 || request.getParameterMap().values().stream().anyMatch(values -> values.length != 1)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-    }
-
-    private BizContext requireStore(String storeNo, HttpServletRequest request) {
-        BizContext context = BizContext.current();
-        // Check path/header before directory lookup as well as against the directory's actual owner.
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), context.merchantNo(), storeNo,
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        var card = stores.cards(List.of(storeNo)).get(storeNo);
-        if (card == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), card.entityNo(), card.storeNo(),
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        return context;
     }
 }

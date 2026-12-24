@@ -70,7 +70,8 @@ class OrderLogisticsFinalFlowTest {
                 .isEqualTo(number(sub, "B"));
         assertThat(jdbc.queryForObject("SELECT source_shipment_no FROM lgs_waybill WHERE biz_ref=?",
                 String.class, sub)).isNull();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?", Long.class, sub))
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT shipment_no) FROM ord_item WHERE store_order_no=?",
+                Long.class, sub))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lgs_waybill_node WHERE shipment_no=? AND mode='OPS'",
                 Long.class, lgs)).isEqualTo(1);
@@ -114,7 +115,8 @@ class OrderLogisticsFinalFlowTest {
                     .isNull();
             assertThat(jdbc.queryForObject("SELECT source_shipment_no FROM lgs_waybill WHERE biz_ref=?",
                     String.class, sub)).isEqualTo(source);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_shipment WHERE sub_order_no=?", Long.class, sub))
+            assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT shipment_no) FROM ord_item WHERE store_order_no=?",
+                Long.class, sub))
                     .isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id=? "
                     + "AND event_type='SUB_ORDER_SHIPPED'", Long.class, sub)).isEqualTo(1);
@@ -150,16 +152,14 @@ class OrderLogisticsFinalFlowTest {
         MockMvc mvc = mvc();
         OrderLogisticsFixture.push(mvc, number(sub, "D"), "3", true, "shentong", callbackId);
         drain();
-        Long at = jdbc.queryForObject("SELECT signed_at FROM ord_shipment WHERE shipment_no=?", Long.class, source);
+        Long at = jdbc.queryForObject("SELECT signed_at FROM lgs_waybill WHERE source_shipment_no=?", Long.class, source);
         OrderLogisticsFixture.push(mvc, number(sub, "D"), "3", true, "shentong", callbackId);
         OrderLogisticsFixture.push(mvc, number(sub, "D"), "0", true, "shentong", callbackId);
         drain();
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, source))
+        assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE source_shipment_no=?", String.class, source))
                 .isEqualTo("DELIVERED");
-        assertThat(jdbc.queryForObject("SELECT signed_at FROM ord_shipment WHERE shipment_no=?", Long.class, source))
+        assertThat(jdbc.queryForObject("SELECT signed_at FROM lgs_waybill WHERE source_shipment_no=?", Long.class, source))
                 .isEqualTo(at);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_status_log WHERE aggregate_no=? "
-                + "AND status='DELIVERED'", Long.class, source)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lgs_push_event "
                 + "WHERE callback_id=? AND outcome='ACCEPTED'", Long.class, callbackId)).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))

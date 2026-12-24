@@ -4,7 +4,8 @@ import java.util.List;
 
 /**
  * 异常收款待办：付清后又到的重复款（DUPLICATE）、多收的（AMOUNT_MISMATCH）。不自动退，有退款权限的人确认后原路退。
- * 取消后才到的（LATE）由定时任务自动退；刷卡机收的由终端异常单退回原终端。
+ * 关单后才到的（LATE，含线上）由定时任务自动退，失败满次数停下来的才进这里；刷卡机收的由终端异常单退回原终端。
+ * 线上合并付款记的是几家店合计的钱：只给能看到全部门店的人看，单店不给。
  */
 public interface AbnormalPaymentService {
 

@@ -67,7 +67,7 @@ const SHARED_CONST = "packages/shared/src/utils/constants/index.ts";
  * 不当作缺陷报。**同物异名与「后端未实现」危害完全不同**，混在一起就没法自动判定。
  */
 export const FIELDS = [
-  // Current DTOs (PersonnelVO/ResourceVO, GuestRegistrationPort, OperatingEntityModels.View and
+  // Current DTOs (PersonnelVO/ResourceVO, OperatingEntityModels.View and
   // PairedTransferService.View) expose strings; no finite TypeScript declaration exists in any client.
   // Booking/command/schedule domains are server-owned protocols. Register the backend domains without
   // inventing a client type or equating paired transfers to the four-state ordinary TransferStatus.
@@ -96,11 +96,11 @@ export const FIELDS = [
   // This internal routing fact is not exposed as a finite client field.
   { concept: "ord_sub_order.fulfillment_authority（履约权属）", field: "ord_sub_order.fulfillment_authority",
     backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java", only: ["SERVICE_EXECUTION"] }, clients: [] },
-  { concept: "ord_offline_record.status（外部记账状态）", field: "ord_offline_record.status",
-    backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdOfflineRecord.java" },
+  { concept: "OfflineReceipt.status（外部记账对外状态）", field: "OfflineReceipt.status",
+    backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/payment/OfflineReceipt.java" },
     clients: [{ file: "b-app/src/api/pay.ts", type: "OfflineRecordStatus" }] },
-  { concept: "ord_offline_record_event.action（外部记账动作）", field: "ord_offline_record_event.action",
-    backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdOfflineRecordEvent.java" },
+  { concept: "OfflineReceiptEvent.action（外部记账动作）", field: "OfflineReceiptEvent.action",
+    backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/payment/OfflineReceiptEvent.java" },
     clients: [{ file: "b-app/src/api/pay.ts", type: "OfflineRecordAction" }] },
   // 商户问题回报与 App 版本（TDD-商户App问题回报与版本，V638）
   { concept: "notify_ticket.category（回报分类）", field: "notify_ticket.category", backend: { ddl: ["notify_ticket", "category"] }, clients: [{ file: "packages/shared/src/types/message.ts", type: "FeedbackCategory" }] },
@@ -180,15 +180,26 @@ export const FIELDS = [
   {"concept": "ent_owner_registry · source_system（数据库取值域）", "field": "ent_owner_registry.source_system", "backend": {"ddl": ["ent_owner_registry", "source_system"]}, "clients": []},
   {"concept": "ent_owner_registry · status（数据库取值域）", "field": "ent_owner_registry.status", "backend": {"ddl": ["ent_owner_registry", "status"]}, "clients": []},
   {"concept": "ent_sale_reservation · status（数据库取值域）", "field": "ent_sale_reservation.status", "backend": {"ddl": ["ent_sale_reservation", "status"]}, "clients": []},
-  {"concept": "ent_template · funder（数据库取值域）", "field": "ent_template.funder", "backend": {"ddl": ["ent_template", "funder"]}, "clients": []},
+  {"concept": "ent_template · funder（数据库取值域）", "field": "ent_template.funder", "backend": {"literal": ["MERCHANT", "PLATFORM"], "why": "列注释写成「出资方：MERCHANT / PLATFORM」，冒号前没有取值，解析不出来；已应用的迁移不改"}, "clients": []},
   {"concept": "ent_template · kind（数据库取值域）", "field": "ent_template.kind", "backend": {"ddl": ["ent_template", "kind"]}, "clients": []},
   {"concept": "ent_template · status（数据库取值域）", "field": "ent_template.status", "backend": {"ddl": ["ent_template", "status"]}, "clients": []},
-  {"concept": "ent_template_version · allowed_issue_modes（数据库取值域）", "field": "ent_template_version.allowed_issue_modes", "backend": {"ddl": ["ent_template_version", "allowed_issue_modes"]}, "clients": []},
-  {"concept": "ent_template_version · benefit_mode（数据库取值域）", "field": "ent_template_version.benefit_mode", "backend": {"ddl": ["ent_template_version", "benefit_mode"]}, "clients": []},
-  {"concept": "ent_template_version · period_basis（数据库取值域）", "field": "ent_template_version.period_basis", "backend": {"ddl": ["ent_template_version", "period_basis"]}, "clients": []},
-  {"concept": "ent_template_version · start_basis（数据库取值域）", "field": "ent_template_version.start_basis", "backend": {"ddl": ["ent_template_version", "start_basis"]}, "clients": []},
-  {"concept": "ent_template_version · usage_model（数据库取值域）", "field": "ent_template_version.usage_model", "backend": {"ddl": ["ent_template_version", "usage_model"]}, "clients": []},
-  {"concept": "ent_template_version · validity_mode（数据库取值域）", "field": "ent_template_version.validity_mode", "backend": {"ddl": ["ent_template_version", "validity_mode"]}, "clients": []},
+  {"concept": "ent_template · period_basis（数据库取值域）", "field": "ent_template.period_basis", "backend": {"ddl": ["ent_template", "period_basis"]}, "clients": []},
+  {"concept": "ent_template · start_basis（数据库取值域）", "field": "ent_template.start_basis", "backend": {"ddl": ["ent_template", "start_basis"]}, "clients": []},
+  {"concept": "ent_template · usage_model（数据库取值域）", "field": "ent_template.usage_model", "backend": {"ddl": ["ent_template", "usage_model"]}, "clients": []},
+  {"concept": "ent_template · validity_mode（数据库取值域）", "field": "ent_template.validity_mode", "backend": {"ddl": ["ent_template", "validity_mode"]}, "clients": []},
+  {"concept": "ent_template · redeem_mode（数据库取值域）", "field": "ent_template.redeem_mode", "backend": {"ddl": ["ent_template", "redeem_mode"]}, "clients": []},
+  {"concept": "ent_template · review_status（数据库取值域）", "field": "ent_template.review_status", "backend": {"ddl": ["ent_template", "review_status"]}, "clients": []},
+  {"concept": "ent_grant · grant_type（数据库取值域）", "field": "ent_grant.grant_type", "backend": {"ddl": ["ent_grant", "grant_type"]}, "clients": []},
+  {"concept": "ent_grant · source_type（数据库取值域）", "field": "ent_grant.source_type", "backend": {"ddl": ["ent_grant", "source_type"]}, "clients": []},
+  {"concept": "ent_instance · kind（数据库取值域）", "field": "ent_instance.kind", "backend": {"ddl": ["ent_instance", "kind"]}, "clients": []},
+  {"concept": "ent_issue_batch · issue_mode（数据库取值域）", "field": "ent_issue_batch.issue_mode", "backend": {"ddl": ["ent_issue_batch", "issue_mode"]}, "clients": []},
+  {"concept": "ent_usage · promo_type（数据库取值域）", "field": "ent_usage.promo_type", "backend": {"ddl": ["ent_usage", "promo_type"]}, "clients": []},
+  {"concept": "ent_usage · redeem_mode（数据库取值域）", "field": "ent_usage.redeem_mode", "backend": {"ddl": ["ent_usage", "redeem_mode"]}, "clients": []},
+  {"concept": "ent_usage · status（数据库取值域）", "field": "ent_usage.status", "backend": {"ddl": ["ent_usage", "status"]}, "clients": []},
+  {"concept": "ent_usage · usage_type（数据库取值域）", "field": "ent_usage.usage_type", "backend": {"ddl": ["ent_usage", "usage_type"]}, "clients": []},
+  {"concept": "ent_use_intent · intent_type（数据库取值域）", "field": "ent_use_intent.intent_type", "backend": {"ddl": ["ent_use_intent", "intent_type"]}, "clients": []},
+  {"concept": "ent_use_intent · source_type（数据库取值域）", "field": "ent_use_intent.source_type", "backend": {"ddl": ["ent_use_intent", "source_type"]}, "clients": []},
+  {"concept": "pmt_reservation · status（数据库取值域）", "field": "pmt_reservation.status", "backend": {"ddl": ["pmt_reservation", "status"]}, "clients": []},
   {"concept": "ent_usage · protocol（数据库取值域）", "field": "ent_usage.protocol", "backend": {"literal": ["STANDARD", "LEGACY", "MIGRATED"]}, "clients": []},
   {"concept": "ent_use_intent · asset_kind（数据库取值域）", "field": "ent_use_intent.asset_kind", "backend": {"ddl": ["ent_use_intent", "asset_kind"]}, "clients": []},
   {"concept": "ent_use_intent · status（数据库取值域）", "field": "ent_use_intent.status", "backend": {"ddl": ["ent_use_intent", "status"]}, "clients": []},
@@ -906,6 +917,8 @@ export const DISMISSED = [
   { key: "usr_test_identity.identity_type", why: "测试白名单身份类型（PHONE / EMAIL），只有运营端一页使用，具名类型 TestIdentityType 已进枚举登记表" },
   { key: "sv_release.activity_no", why: "Core活动业务编号；注释中的V2、PLAN、NULL说明来源与历史可空性，不是有限取值域。" },
   { key: "sv_release.draft_revision_no", why: "活动草稿修订业务编号；注释中的V2、PLAN、NULL说明来源与历史可空性，不是有限取值域。" },
+  { key: "ent_template.benefit_value", why: "优惠的数值（面额或应付万分比）；注释里的 CASH / PERCENT 说的是 benefit_mode 各自怎么读这个数，不是这一列的取值。" },
+  { key: "mbr_reach_log.outcome", why: "SENT / PENDING 之外都是跳过原因，由触达服务逐项给出，是开放集合；端上只展示，不按它筛。" },
   { key: "pmt_preset_template.template_code", why: "AP/EP是活动/付费产品编号前缀，实际AP001等为业务键，不是二值枚举。" },
   {
     key: "ord_shipment.status",

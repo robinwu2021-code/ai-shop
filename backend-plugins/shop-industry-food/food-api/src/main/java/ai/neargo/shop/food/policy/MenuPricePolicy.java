@@ -16,11 +16,6 @@ import java.util.List;
 public final class MenuPricePolicy {
     private MenuPricePolicy() {}
 
-    /** Legacy local ordering keeps its original CNY contract. */
-    public static List<MenuSkuPriceInput> normalize(List<MenuSkuPriceInput> prices) {
-        return normalizeForCurrency(prices, "CNY");
-    }
-
     /** Structure validation is pure and cannot infer a merchant market from caller-supplied currency. */
     public static List<MenuSkuPriceInput> normalizeStructure(List<MenuSkuPriceInput> prices) {
         if (prices == null || prices.isEmpty()) return null;
@@ -45,9 +40,9 @@ public final class MenuPricePolicy {
         return normalizeStructure(prices);
     }
 
-    /** Local checkout cannot consume a foreign native price even when an override happens to match. */
+    /** 币别以商品原价为准；菜单改价标的币别不同就拒绝，不换算。 */
     public static MoneyMinor price(List<MenuSkuPriceInput> prices, String sku, MoneyMinor nativePrice) {
-        return priceForCurrency(prices, sku, nativePrice, "CNY");
+        return priceForCurrency(prices, sku, nativePrice, nativePrice.currency());
     }
 
     /** Exact minor-unit selection neither changes currency labels nor scales amounts or performs FX. */

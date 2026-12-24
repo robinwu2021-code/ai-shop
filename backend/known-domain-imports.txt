@@ -1,0 +1,15 @@
+# 源码里的跨域 import，字节码看不到的那部分 —— 只准变短，不准变长。
+#
+# 守卫：ArchitectureTest#crossDomainImportsInvisibleToBytecode（shop-app 的架构测试）。
+# 规则：业务域的源码不得 import 另一个业务域。字节码能看到的依赖归 known-domain-deps.txt；
+#       这里只记字节码**看不到**的：引用对方的编译期常量（javac 把值抄进了引用方，类文件里不留痕迹）、
+#       只在注释里用到或根本没用到的 import（零售评审 §4.7）。
+#
+# 这里是立闸那天（2026-12-22）已有的。改法：跨域共用的取值放到 spi 包里由所属域提供；没用到的 import 删掉。
+#
+# 现有一处：履约域自提服务用了交易域订单实体上的状态常量。
+#
+# 一行 = 「来源域 -> 目标域  引用方的类 import 被引用的类」（类名省去前缀 ai.neargo.shop.）。
+# 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
+
+fulfillment -> trade  fulfillment.service.impl.PickupServiceImpl import trade.entity.OrdSubOrder

@@ -1,5 +1,10 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
+import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
+import ai.neargo.shop.food.entity.FnbRecipe;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -12,8 +17,6 @@ import ai.neargo.shop.food.dto.MenuContextsResultVO;
 import ai.neargo.shop.food.dto.MenuContextInput;
 import ai.neargo.shop.food.dto.ReplaceMenuContextsReq;
 import ai.neargo.shop.food.dto.DisableMenuReq;
-import ai.neargo.shop.food.entity.FnbMenuContext;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuContextMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
 import ai.neargo.shop.food.policy.MenuContextDefinitions;
@@ -24,6 +27,7 @@ import ai.neargo.shop.food.dto.CreateMenuResultVO;
 import ai.neargo.shop.food.dto.ListMenusQuery;
 import ai.neargo.shop.food.dto.MenuConfigResultVO;
 import ai.neargo.shop.food.dto.MenuResultVO;
+import ai.neargo.shop.food.dto.MenuPublicationSnapshot;
 import ai.neargo.shop.food.dto.MenuVO;
 import ai.neargo.shop.food.dto.UpdateMenuReq;
 import ai.neargo.shop.food.dto.MenuScheduleVO;
@@ -36,34 +40,27 @@ import ai.neargo.shop.food.dto.MenuScheduleResultVO;
 import ai.neargo.shop.food.dto.ReplaceMenuScheduleReq;
 import ai.neargo.shop.food.dto.WeekScheduleInput;
 import ai.neargo.shop.food.dto.ExceptionInput;
-import ai.neargo.shop.food.entity.FnbMenuSchedule;
-import ai.neargo.shop.food.entity.FnbMenuException;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuScheduleMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuExceptionMapper;
 import ai.neargo.shop.food.policy.MenuScheduleDefinitions;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbMenu;
-import ai.neargo.shop.food.entity.FnbMenuStore;
-import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
+import ai.neargo.shop.food.policy.MenuDrafts;
 import ai.neargo.shop.food.service.MenuService;
 import ai.neargo.shop.food.policy.MenuWorkingDefinitionAccess;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.MenuChanged;
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -75,45 +72,41 @@ import tools.jackson.databind.ObjectMapper;
 /** Single-store editing cannot silently mutate shared menus or reinterpret their published snapshots. */
 public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess {
     private final CatalogCurrencyService currencies;
-    private final MenuContextMapper contexts;
     private final MenuChannelBindingMapper channels;
     private final Supplier<MenuChannelAuthorityPort> channelAuthority;
     private final MenuCompositionSource composition;
-    private final MenuScheduleMapper weeks;
-    private final MenuExceptionMapper exceptions;
-    private final MenuMapper heads;
-    private final MenuStoreMapper bindings;
+    private final MenuDrafts menus;
+    private final StoreMenuPort port;
     private final StorePolicyMapper policies;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private RecipeMapper recipes;
+    private ConfigRevisionMapper revisions;
 
-    public MenuServiceImpl(MenuMapper heads, MenuStoreMapper bindings, StorePolicyMapper policies,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
-            PlatformTransactionManager manager, Clock clock, MenuScheduleMapper weeks,
-            MenuExceptionMapper exceptions, MenuCompositionSource composition, MenuContextMapper contexts,
+    public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ConfigReceipts actions,
+            RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            PlatformTransactionManager manager, Clock clock, MenuCompositionSource composition,
             MenuChannelBindingMapper channels, Supplier<MenuChannelAuthorityPort> channelAuthority) {
-        this(heads, bindings, policies, actions, idem, publisher, json, manager, clock, weeks, exceptions,
-                composition, contexts, channels, channelAuthority, (entity, store) ->
-                composition.legacySession(entity, store));
+        this(port, policies, actions, idem, publisher, json, manager, clock, composition, channels,
+                channelAuthority, composition::legacySession);
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public MenuServiceImpl(MenuMapper heads, MenuStoreMapper bindings, StorePolicyMapper policies,
-            ActionLogMapper actions, RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
-            PlatformTransactionManager manager, Clock clock, MenuScheduleMapper weeks,
-            MenuExceptionMapper exceptions, MenuCompositionSource composition, MenuContextMapper contexts,
+    public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ConfigReceipts actions,
+            RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
+            PlatformTransactionManager manager, Clock clock, MenuCompositionSource composition,
             MenuChannelBindingMapper channels, Supplier<MenuChannelAuthorityPort> channelAuthority,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
-        this.contexts = contexts; this.channels = channels; this.channelAuthority = channelAuthority;
+        this.channels = channels; this.channelAuthority = channelAuthority;
         this.composition = composition;
-        this.weeks = weeks; this.exceptions = exceptions;
-        this.heads = heads; this.bindings = bindings; this.policies = policies; this.actions = actions;
+        this.port = port; this.menus = new MenuDrafts(port, json);
+        this.policies = policies; this.actions = actions;
         this.idem = idem; this.publisher = publisher; this.json = json; this.clock = clock;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
@@ -132,17 +125,12 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, CreateMenuResultVO.class, () -> {
                 timezone(entity, store, req.timezone());
-                var row = new FnbMenu();
-                row.setEntityNo(entity); row.setMenuNo(BizKey.next("FMNU"));
-                row.setName(req.name()); row.setMenuType(req.menuType()); row.setTimezone(req.timezone());
-                row.setPriority(req.priority()); row.setExclusiveGroup(req.exclusiveGroup());
-                row.setStatus("DRAFT"); row.setVersion(0L); row.setConfigVersion(0L);
-                heads.insert(row);
-                var binding = new FnbMenuStore();
-                binding.setEntityNo(entity); binding.setMenuNo(row.getMenuNo()); binding.setStoreNo(store);
-                bindings.insert(binding);
-                record(entity, store, actor, key, "CREATE_MENU", null, view(row, store));
-                return new CreateMenuResultVO(row.getMenuNo(), 0L, "DRAFT");
+                var row = new MenuDrafts.Menu(entity, store, BizKey.next("FMNU"), req.name(), req.menuType(),
+                        req.timezone(), null, null, req.priority(), req.exclusiveGroup(), StoreMenuPort.DRAFT, 0,
+                        List.of(), Map.of(), null, 0);
+                menus.insert(row);
+                record(entity, store, actor, key, "CREATE_MENU", null, row.view());
+                return new CreateMenuResultVO(row.menuNo(), 0L, "DRAFT");
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -160,21 +148,12 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
                 var row = head(entity, store, number, true);
-                editable(entity, store, row, req.version());
+                editable(row, req.version());
                 timezone(entity, store, req.timezone());
-                var before = view(row, store);
-                int affected = heads.update(null, Wrappers.<FnbMenu>lambdaUpdate()
-                        .eq(FnbMenu::getEntityNo, entity).eq(FnbMenu::getMenuNo, number)
-                        .eq(FnbMenu::getVersion, req.version())
-                        .set(FnbMenu::getName, req.name()).set(FnbMenu::getMenuType, req.menuType())
-                        .set(FnbMenu::getTimezone, req.timezone()).set(FnbMenu::getPriority, req.priority())
-                        .set(FnbMenu::getExclusiveGroup, req.exclusiveGroup()).set(FnbMenu::getStatus, "DRAFT")
-                        .set(FnbMenu::getUpdatedBy, actor)
-                        .set(FnbMenu::getUpdatedAt, LocalDateTime.now())
-                        .set(FnbMenu::getVersion, req.version() + 1)
-                        .set(FnbMenu::getConfigVersion, row.getConfigVersion() + 1));
-                if (affected != 1) throw BizException.of(ErrorCode.CONFLICT);
-                var after = view(head(entity, store, number, false), store);
+                var before = row.view();
+                var after = save(row.edited().withName(req.name()).withMenuType(req.menuType())
+                        .withTimezone(req.timezone()).withPriority(req.priority())
+                        .withExclusiveGroup(req.exclusiveGroup()), actor).view();
                 record(entity, store, actor, key, "UPDATE_MENU", before, after);
                 return new MenuResultVO(after);
             }));
@@ -196,38 +175,13 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuScheduleResultVO.class, () -> {
                 var row = head(entity, store, number, true);
-                editable(entity, store, row, req.version());
-                var before = view(row, store);
-                timezone(entity, store, row.getTimezone());
-                var beforeRules = schedule(entity, number);
-                weeks.replaceDraftRows(entity, number); exceptions.replaceDraftRows(entity, number);
-                for (var rule : definition.weekSchedules()) {
-                    var child = new FnbMenuSchedule(); child.setEntityNo(entity); child.setMenuNo(number);
-                    child.setScheduleNo(BizKey.next("FSCH")); child.setWeekday(rule.weekday());
-                    child.setStartTime(LocalTime.parse(rule.startTime()));
-                    child.setEndTime(LocalTime.parse(rule.endTime()));
-                    child.setEndDayOffset(rule.endDayOffset()); weeks.insert(child);
-                }
-                for (var rule : definition.exceptions()) {
-                    var child = new FnbMenuException(); child.setEntityNo(entity); child.setMenuNo(number);
-                    child.setExceptionNo(BizKey.next("FMEX")); child.setLocalDate(LocalDate.parse(rule.localDate()));
-                    child.setMode(rule.mode());
-                    child.setStartTime(rule.startTime() == null ? null : LocalTime.parse(rule.startTime()));
-                    child.setEndTime(rule.endTime() == null ? null : LocalTime.parse(rule.endTime()));
-                    child.setEndDayOffset(rule.endDayOffset()); exceptions.insert(child);
-                }
-                if (heads.update(null, Wrappers.<FnbMenu>lambdaUpdate().eq(FnbMenu::getEntityNo, entity)
-                        .eq(FnbMenu::getMenuNo, number).eq(FnbMenu::getVersion, req.version())
-                        .set(FnbMenu::getValidFrom, definition.validFrom() == null ? null
-                                : LocalDate.parse(definition.validFrom()))
-                        .set(FnbMenu::getValidTo, definition.validTo() == null ? null
-                                : LocalDate.parse(definition.validTo()))
-                        .set(FnbMenu::getStatus, "DRAFT").set(FnbMenu::getVersion, req.version() + 1)
-                        .set(FnbMenu::getConfigVersion, row.getConfigVersion() + 1)
-                        .set(FnbMenu::getUpdatedAt, LocalDateTime.now()).set(FnbMenu::getUpdatedBy, actor)) != 1) {
-                    throw BizException.of(ErrorCode.CONFLICT);
-                }
-                var after = view(head(entity, store, number, false), store);
+                editable(row, req.version());
+                var before = row.view();
+                timezone(entity, store, row.timezone());
+                var beforeRules = schedule(row);
+                port.replaceRules(entity, number, rules(definition));
+                var after = save(row.edited().withValidFrom(date(definition.validFrom()))
+                        .withValidTo(date(definition.validTo())), actor).view();
                 record(entity, store, actor, key, "REPLACE_MENU_SCHEDULE", before, after, beforeRules, definition);
                 return new MenuScheduleResultVO(after, definition);
             }));
@@ -249,8 +203,9 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var currency = currencies.open(entity, store);
         var definition = MenuCompositionDefinitions.normalizeForCurrency(canonical, currency.currency());
         var previous = read.execute(tx -> {
-            head(entity, store, number, false);
-            return currency.managed() ? composition.readStructure(entity, number) : composition.read(entity, number);
+            var row = head(entity, store, number, false);
+            return currency.managed() ? composition.readStructure(row)
+                    : composition.read(row, currency.currency());
         });
         var facts = composition.facts(entity, store, definition, currency);
         currency.refresh();
@@ -258,25 +213,44 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
             return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuCompositionResultVO.class, () -> {
                 currency.guardTransaction();
                 var row = head(entity, store, number, true);
-                editable(entity, store, row, req.version()); timezone(entity, store, row.getTimezone());
-                var before = view(row, store);
-                var locked = currency.managed() ? composition.readStructure(entity, number)
-                        : composition.read(entity, number);
+                editable(row, req.version()); timezone(entity, store, row.timezone());
+                var before = row.view();
+                var locked = currency.managed() ? composition.readStructure(row)
+                        : composition.read(row, currency.currency());
                 if (!previous.equals(locked)) throw BizException.of(ErrorCode.CONFLICT);
+                rejectDisabledRecipes(entity, store, definition);
                 var result = composition.replace(entity, store, number, definition, locked, facts);
-                if (heads.update(null, Wrappers.<FnbMenu>lambdaUpdate().eq(FnbMenu::getEntityNo, entity)
-                        .eq(FnbMenu::getMenuNo, number).eq(FnbMenu::getVersion, req.version())
-                        .set(FnbMenu::getStatus, "DRAFT").set(FnbMenu::getVersion, req.version() + 1)
-                        .set(FnbMenu::getConfigVersion, row.getConfigVersion() + 1)
-                        .set(FnbMenu::getUpdatedAt, LocalDateTime.now()).set(FnbMenu::getUpdatedBy, actor)) != 1) {
-                    throw BizException.of(ErrorCode.CONFLICT);
-                }
-                var after = view(head(entity, store, number, false), store);
+                var after = save(row.edited().withPriceCurrencies(
+                        MenuCompositionSource.priceCurrencies(result)), actor).view();
                 recordComposition(entity, store, actor, key, before, after, locked, result);
                 return new MenuCompositionResultVO(after, result);
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    /** 只用来核对编排里的配方是否停用；没有配方表的部署不注入。 */
+    @Autowired(required = false)
+    public void setRecipes(RecipeMapper recipes) {
+        this.recipes = recipes;
+    }
+
+    /** 只在重新启用时查已有的发布序号。 */
+    @Autowired(required = false)
+    public void setRevisions(ConfigRevisionMapper revisions) {
+        this.revisions = revisions;
+    }
+
+    /** 停用的配方不能再被新的编排引用。 */
+    private void rejectDisabledRecipes(String entity, String store, MenuCompositionVO definition) {
+        var numbers = definition.categories().stream().flatMap(c -> c.items().stream())
+                .flatMap(i -> i.skuRecipes().stream()).map(r -> r.recipeNo()).distinct().toList();
+        if (numbers.isEmpty() || recipes == null) return;
+        if (recipes.exists(Wrappers.<FnbRecipe>lambdaQuery().eq(FnbRecipe::getEntityNo, entity)
+                .eq(FnbRecipe::getStoreNo, store).in(FnbRecipe::getRecipeNo, numbers)
+                .eq(FnbRecipe::getStatus, ConfigStatusPolicy.DISABLED))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
 
@@ -290,10 +264,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
                 json.writeValueAsString(definition));
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuContextsResultVO.class));
         if (replay.isPresent()) return replay.get();
-        var previous = read.execute(tx -> {
-            head(entity, store, number, false);
-            return contextDefinition(entity, number);
-        });
+        var previous = read.execute(tx -> head(entity, store, number, false).contextInputs());
         // Bindings remain explicitly unverified drafts until their real authority is connected.
         for (var input : definition) if (input.channelBindingNo() != null) {
             var binding = channels.selectOne(Wrappers.<FnbMenuChannelBinding>lambdaQuery()
@@ -312,10 +283,10 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuContextsResultVO.class, () -> {
                 var row = head(entity, store, number, true);
-                editable(entity, store, row, req.version());
-                var before = contextDefinition(entity, number);
+                editable(row, req.version());
+                var before = row.contextInputs();
                 if (!previous.equals(before)) throw BizException.of(ErrorCode.CONFLICT);
-                var beforeHead = view(row, store);
+                var beforeHead = row.view();
                 for (var input : definition) if (input.channelBindingNo() != null) {
                     var binding = channels.selectOne(Wrappers.<FnbMenuChannelBinding>lambdaQuery()
                             .eq(FnbMenuChannelBinding::getEntityNo, entity)
@@ -326,16 +297,10 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
                         throw BizException.of(ErrorCode.CONFLICT);
                     }
                 }
-                contexts.replaceDraftRows(entity, number);
-                for (var input : definition) {
-                    var child = new FnbMenuContext(); child.setEntityNo(entity); child.setMenuNo(number);
-                    child.setContextNo(BizKey.next("FMCT")); child.setOrderSource(input.orderSource());
-                    child.setFulfillment(input.fulfillment()); child.setChannelBindingNo(input.channelBindingNo());
-                    child.setChannelScopeKey(input.channelBindingNo() == null ? "LOCAL" : input.channelBindingNo());
-                    child.setPricePolicyRef(input.pricePolicyRef()); contexts.insert(child);
-                }
-                advance(row, entity, actor, "DRAFT");
-                var after = view(head(entity, store, number, false), store);
+                var after = save(row.edited().withContexts(definition.stream().map(input -> new MenuDrafts.Context(
+                        BizKey.next("FMCT"), input.orderSource(), input.fulfillment(), input.channelBindingNo(),
+                        input.channelBindingNo() == null ? "LOCAL" : input.channelBindingNo(),
+                        input.pricePolicyRef())).toList()), actor).view();
                 recordContext(entity, store, actor, key, beforeHead, after, before, definition);
                 return new MenuContextsResultVO(after, definition);
             }));
@@ -360,9 +325,9 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
                 var row = head(entity, store, number, true);
-                editable(entity, store, row, req.version());
-                var before = view(row, store); advance(row, entity, actor, "DISABLED");
-                var after = view(head(entity, store, number, false), store);
+                editable(row, req.version());
+                var before = row.view();
+                var after = save(row.edited().withStatus(StoreMenuPort.DISABLED), actor).view();
                 record(entity, store, actor, key, "DISABLE_MENU", before, after, null, null, req.reason());
                 return new MenuResultVO(after);
             }));
@@ -371,89 +336,103 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         }
     }
 
-    private void advance(FnbMenu row, String entity, String actor, String status) {
-        if (heads.update(null, Wrappers.<FnbMenu>lambdaUpdate().eq(FnbMenu::getEntityNo, entity)
-                .eq(FnbMenu::getMenuNo, row.getMenuNo()).eq(FnbMenu::getVersion, row.getVersion())
-                .set(FnbMenu::getStatus, status).set(FnbMenu::getVersion, row.getVersion() + 1)
-                .set(FnbMenu::getConfigVersion, row.getConfigVersion() + 1)
-                .set(FnbMenu::getUpdatedAt, LocalDateTime.now()).set(FnbMenu::getUpdatedBy, actor)) != 1) {
+    /** 重新启用：停用 → 草稿。发布过的旧版本记为不再生效，顾客要等下一次发布才看得到。 */
+    @Override
+    public MenuResultVO setStatusMenu(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, StoreMenuPort.DRAFT);
+        String scope = FoodCommandFingerprint.scope("ENABLE_MENU", entity, store);
+        String hash = FoodCommandFingerprint.hash("enable-menu:v1", json.writeValueAsString(req));
+        var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuResultVO.class));
+        if (replay.isPresent()) return replay.get();
+        try {
+            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
+                var row = head(entity, store, req.configNo(), true);
+                if (row.version() != req.version() || !row.disabled() || row.configVersion() == Long.MAX_VALUE) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                var before = row.view();
+                // 停用期间发布不了，锁住草稿行后读到的就是最大序号
+                Long floor = revisions.menuTimeline(entity, List.of(row.menuNo())).stream()
+                        .map(FnbConfigRevision::getRevision).max(Long::compare).orElse(row.revisionFloor());
+                var after = save(row.edited().withRevisionFloor(floor), actor).view();
+                record(entity, store, actor, key, "ENABLE_MENU", before, after, null, null, req.reason());
+                return new MenuResultVO(after);
+            }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
 
-    private List<MenuContextInput> contextDefinition(String entity, String number) {
-        try {
-            return MenuContextDefinitions.normalize(contexts.selectList(Wrappers.<FnbMenuContext>lambdaQuery()
-                    .eq(FnbMenuContext::getEntityNo, entity).eq(FnbMenuContext::getMenuNo, number)).stream()
-                    .map(row -> new MenuContextInput(row.getOrderSource(), row.getFulfillment(),
-                            row.getChannelBindingNo(), row.getPricePolicyRef())).toList());
-        } catch (RuntimeException invalid) { throw new IllegalStateException("Invalid stored menu contexts", invalid); }
+    private MenuDrafts.Menu save(MenuDrafts.Menu menu, String actor) {
+        if (!menus.update(menu, actor)) throw BizException.of(ErrorCode.CONFLICT);
+        return menu.withVersion(menu.version() + 1);
     }
 
     private void recordContext(String entity, String store, String actor, String key, MenuVO before,
             MenuVO after, List<MenuContextInput> previous, List<MenuContextInput> definition) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
         audit.setAction("REPLACE_MENU_CONTEXTS"); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("REPLACE_MENU_CONTEXTS", entity, store), key));
-        audit.setBeforeRef(FoodCommandFingerprint.hash(
+        audit.setRequestHash(FoodCommandFingerprint.hash(
                 json.writeValueAsString(new MenuContextsResultVO(before, previous))));
-        audit.setAfterRef(FoodCommandFingerprint.hash(
+        audit.setResultHash(FoodCommandFingerprint.hash(
                 json.writeValueAsString(new MenuContextsResultVO(after, definition))));
-        actions.insert(audit);
+        actions.record(audit);
         publisher.publish(new MenuChanged(entity, store, after.menuNo(), "REPLACE_MENU_CONTEXTS", after.version(),
-                audit.getActionNo(), after, null, null, definition),
+                audit.getOperationNo(), after, null, null, definition),
                 new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
     }
 
     private void recordComposition(String entity, String store, String actor, String key, MenuVO before,
             MenuVO after, MenuCompositionVO previous, MenuCompositionVO definition) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
         audit.setAction("REPLACE_MENU_COMPOSITION"); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope("REPLACE_MENU_COMPOSITION", entity, store), key));
-        audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+        audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(
                 new MenuCompositionResultVO(before, previous))));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
-                new MenuCompositionResultVO(after, definition)))); actions.insert(audit);
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(
+                new MenuCompositionResultVO(after, definition)))); actions.record(audit);
         publisher.publish(new MenuChanged(entity, store, after.menuNo(), "REPLACE_MENU_COMPOSITION", after.version(),
-                audit.getActionNo(), after, null, definition), new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
+                audit.getOperationNo(), after, null, definition), new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
     }
 
-    private void editable(String entity, String store, FnbMenu row, long version) {
-        var all = bindings.selectList(Wrappers.<FnbMenuStore>lambdaQuery()
-                .eq(FnbMenuStore::getEntityNo, entity).eq(FnbMenuStore::getMenuNo, row.getMenuNo()).last("FOR UPDATE"));
-        if (all.size() != 1 || !store.equals(all.getFirst().getStoreNo())
-                || all.getFirst().getOverrideRevisionNo() != null || row.getVersion() == null
-                || row.getVersion() != version || row.getConfigVersion() == null || row.getConfigVersion() < 0
-                || row.getConfigVersion() == Long.MAX_VALUE
-                || !List.of("DRAFT", "PUBLISHED").contains(row.getStatus() == null ? "" : row.getStatus())) {
+    private static void editable(MenuDrafts.Menu row, long version) {
+        if (row.version() != version || row.configVersion() < 0 || row.configVersion() == Long.MAX_VALUE
+                || row.disabled()) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
 
-    private MenuScheduleVO schedule(String entity, String number) {
-        var row = heads.selectOne(Wrappers.<FnbMenu>lambdaQuery().eq(FnbMenu::getEntityNo, entity)
-                .eq(FnbMenu::getMenuNo, number));
-        var scheduled = weeks.selectList(Wrappers.<FnbMenuSchedule>lambdaQuery()
-                .eq(FnbMenuSchedule::getEntityNo, entity).eq(FnbMenuSchedule::getMenuNo, number));
-        var excepted = exceptions.selectList(Wrappers.<FnbMenuException>lambdaQuery()
-                .eq(FnbMenuException::getEntityNo, entity).eq(FnbMenuException::getMenuNo, number));
+    private MenuScheduleVO schedule(MenuDrafts.Menu row) {
+        var rules = port.rules(row.entityNo(), row.menuNo());
         try {
-            return MenuScheduleDefinitions.normalize(new MenuScheduleVO(
-                    row.getValidFrom() == null ? null : row.getValidFrom().toString(),
-                    row.getValidTo() == null ? null : row.getValidTo().toString(), scheduled.stream().map(r ->
-                            new WeekScheduleInput(r.getWeekday(), r.getStartTime().toString(),
-                                    r.getEndTime().toString(),
-                                    r.getEndDayOffset())).toList(), excepted.stream().map(r -> new ExceptionInput(
-                                            r.getLocalDate().toString(), r.getMode(),
-                                            r.getStartTime() == null ? null : r.getStartTime().toString(),
-                                            r.getEndTime() == null ? null : r.getEndTime().toString(),
-                                            r.getEndDayOffset())).toList()));
+            return MenuScheduleDefinitions.normalize(new MenuScheduleVO(text(row.validFrom()), text(row.validTo()),
+                    rules.stream().filter(r -> r.localDate() == null).map(r -> new WeekScheduleInput(r.weekday(),
+                            r.startTime().toString(), r.endTime().toString(), r.endDayOffset())).toList(),
+                    rules.stream().filter(r -> r.localDate() != null).map(r -> new ExceptionInput(
+                            r.localDate().toString(), r.mode(), text(r.startTime()), text(r.endTime()),
+                            r.endDayOffset())).toList()));
         } catch (RuntimeException invalid) { throw new IllegalStateException("Invalid stored menu schedule", invalid); }
     }
+
+    private static List<StoreMenuPort.Rule> rules(MenuScheduleVO definition) {
+        return Stream.concat(
+                definition.weekSchedules().stream().map(r -> new StoreMenuPort.Rule(BizKey.next("FSCH"), r.weekday(),
+                        null, null, time(r.startTime()), time(r.endTime()), r.endDayOffset())),
+                definition.exceptions().stream().map(r -> new StoreMenuPort.Rule(BizKey.next("FMEX"), null,
+                        LocalDate.parse(r.localDate()), r.mode(), time(r.startTime()), time(r.endTime()),
+                        r.endDayOffset()))).toList();
+    }
+
+    private static String text(Object value) { return value == null ? null : value.toString(); }
+    private static LocalDate date(String value) { return value == null ? null : LocalDate.parse(value); }
+    private static LocalTime time(String value) { return value == null ? null : LocalTime.parse(value); }
 
     @Override
     public MenuConfigResultVO capture(String entity, String store, String number, boolean lock) {
@@ -461,10 +440,9 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
             throw new IllegalStateException("Menu publication capture requires an owning local transaction");
         }
         var row = head(entity, store, number, lock);
-        if (lock) editable(entity, store, row, row.getVersion());
-        return new MenuConfigResultVO(view(row, store), schedule(entity, number),
-                composition.readStructure(entity, number),
-                contextDefinition(entity, number));
+        if (lock) editable(row, row.version());
+        return new MenuConfigResultVO(row.view(), schedule(row), composition.readStructure(row),
+                row.contextInputs());
     }
 
     @Override
@@ -473,9 +451,9 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
             throw new IllegalStateException("Menu publication version requires an owning local transaction");
         }
         var row = head(entity, store, number, lock);
-        if ("DISABLED".equals(row.getStatus()) || row.getVersion() == null) throw BizException.of(ErrorCode.CONFLICT);
-        if (lock) editable(entity, store, row, row.getVersion());
-        return row.getVersion();
+        if (row.disabled()) throw BizException.of(ErrorCode.CONFLICT);
+        if (lock) editable(row, row.version());
+        return row.version();
     }
 
     @Override
@@ -483,19 +461,29 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Menu publication advance requires an owning local transaction");
         }
-        var row = head(entity, store, number, true); editable(entity, store, row, version);
+        var row = head(entity, store, number, true); editable(row, version);
         boolean effective = "EFFECTIVE".equals(revision.getStatus());
-        long sourceVersion = json.readTree(revision.getDefinitionSnapshot()).get("sourceVersion").asLong();
-        boolean matchesWorkingVersion = sourceVersion == version;
-        if (heads.update(null, Wrappers.<FnbMenu>lambdaUpdate().eq(FnbMenu::getEntityNo, entity)
-                .eq(FnbMenu::getMenuNo, number).eq(FnbMenu::getVersion, version)
-                .set(FnbMenu::getVersion, version + 1)
-                .set(FnbMenu::getStatus, effective && matchesWorkingVersion ? "PUBLISHED" : "DRAFT")
-                .set(effective, FnbMenu::getPublishedRevisionNo, revision.getRevisionNo())
-                .set(FnbMenu::getUpdatedAt, LocalDateTime.now())
-                .set(FnbMenu::getUpdatedBy, revision.getCreatedBy())) != 1) {
-            throw BizException.of(ErrorCode.CONFLICT);
+        var snapshot = json.readValue(revision.getDefinitionSnapshot(), MenuPublicationSnapshot.class);
+        boolean matchesWorkingVersion = snapshot.sourceVersion() == version;
+        save(row.withStatus(effective && matchesWorkingVersion ? StoreMenuPort.PUBLISHED : StoreMenuPort.DRAFT),
+                revision.getCreatedBy());
+        // 排期发布到点才生效，这里不提前换已发布行；生效版本一律以发布修订为准
+        if (effective) {
+            menus.release(frozen(row, snapshot.menu().definition()), new StoreMenuPort.Release(
+                    revision.getRevisionNo(), revision.getRevision(),
+                    revision.getEffectiveAt(), revision.getDefinitionSnapshot(), revision.getContentHash()));
         }
+    }
+
+    /** 重新发布旧版时，草稿已经改过；已发布行的可查询列要与它自己的内容一致。 */
+    private static MenuDrafts.Menu frozen(MenuDrafts.Menu row, MenuConfigResultVO definition) {
+        var config = definition.config();
+        return row.withName(config.name()).withMenuType(config.menuType()).withTimezone(config.timezone())
+                .withPriority(config.priority()).withExclusiveGroup(config.exclusiveGroup())
+                .withValidFrom(date(definition.schedule().validFrom()))
+                .withValidTo(date(definition.schedule().validTo()))
+                .withContexts(definition.contexts().stream().map(c -> new MenuDrafts.Context(null, c.orderSource(),
+                        c.fulfillment(), c.channelBindingNo(), null, c.pricePolicyRef())).toList());
     }
 
     @Override
@@ -504,8 +492,9 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var currency = currencies.open(entity, store);
         return read.execute(tx -> {
             currency.requireFresh();
-            return new MenuConfigResultVO(view(head(entity, store, number, false), store), schedule(entity, number),
-                    composition.read(entity, number, currency.currency()), contextDefinition(entity, number));
+            var row = head(entity, store, number, false);
+            return new MenuConfigResultVO(row.view(), schedule(row), composition.read(row, currency.currency()),
+                    row.contextInputs());
         });
     }
 
@@ -515,25 +504,16 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         int page = query == null || query.page() == null ? 1 : query.page();
         int size = query == null || query.size() == null ? 20 : query.size();
         return read.execute(tx -> {
-            var filter = Wrappers.<FnbMenu>lambdaQuery().eq(FnbMenu::getEntityNo, entity)
-                    .apply("EXISTS (SELECT 1 FROM fnb_menu_store ms WHERE ms.menu_no=fnb_menu.menu_no "
-                            + "AND ms.entity_no={0} AND ms.store_no={1} AND ms.deleted=0)", entity, store);
-            if (query != null && query.status() != null) filter.eq(FnbMenu::getStatus, query.status());
-            if (query != null && query.keyword() != null) filter.apply("LOCATE({0}, name)>0", query.keyword());
-            var result = heads.selectPage(new Page<FnbMenu>(page, size), filter.orderByAsc(FnbMenu::getMenuNo));
-            return PageData.of(result.getRecords().stream().map(row -> view(row, store)).toList(),
-                    result.getTotal(), page, size);
+            var result = menus.page(entity, store, query == null ? null : query.status(),
+                    query == null ? null : query.keyword(), page, size);
+            return PageData.of(result.rows().stream().map(MenuDrafts.Menu::view).toList(), result.total(),
+                    page, size);
         });
     }
 
-    private FnbMenu head(String entity, String store, String number, boolean lock) {
-        var filter = Wrappers.<FnbMenu>lambdaQuery().eq(FnbMenu::getEntityNo, entity).eq(FnbMenu::getMenuNo, number);
-        if (lock) filter.last("FOR UPDATE");
-        var row = heads.selectOne(filter);
-        var binding = bindings.selectOne(Wrappers.<FnbMenuStore>lambdaQuery()
-                .eq(FnbMenuStore::getEntityNo, entity).eq(FnbMenuStore::getMenuNo, number)
-                .eq(FnbMenuStore::getStoreNo, store));
-        if (row == null || binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
+    private MenuDrafts.Menu head(String entity, String store, String number, boolean lock) {
+        var row = menus.find(entity, store, number, lock);
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
     }
 
@@ -543,13 +523,6 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         if (policy == null || !timezone.equals(policy.getTimezone())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-    }
-
-    private static MenuVO view(FnbMenu row, String store) {
-        var view = new MenuVO(row.getMenuNo(), store, row.getName(), row.getMenuType(), row.getTimezone(),
-                row.getPriority(), row.getExclusiveGroup(), row.getStatus(), row.getVersion(), row.getConfigVersion());
-        if (!MenuDefinitionPolicy.valid(view, store)) throw new IllegalStateException("Invalid menu working head");
-        return view;
     }
 
     private void record(String entity, String store, String actor, String key, String action, MenuVO before,
@@ -564,15 +537,15 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
 
     private void record(String entity, String store, String actor, String key, String action, MenuVO before,
             MenuVO after, MenuScheduleVO beforeRules, MenuScheduleVO afterRules, String reason) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("MENU"); audit.setObjectNo(after.menuNo());
         audit.setAction(action); audit.setOperatorNo(actor); audit.setReason(reason);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
-        if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(
+        if (before != null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(
                 beforeRules == null ? before : new MenuScheduleResultVO(before, beforeRules))));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(
-                afterRules == null ? after : new MenuScheduleResultVO(after, afterRules)))); actions.insert(audit);
-        publisher.publish(new MenuChanged(entity, store, after.menuNo(), action, after.version(), audit.getActionNo(),
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(
+                afterRules == null ? after : new MenuScheduleResultVO(after, afterRules)))); actions.record(audit);
+        publisher.publish(new MenuChanged(entity, store, after.menuNo(), action, after.version(), audit.getOperationNo(),
                 after, afterRules), new PublishOptions("FOOD_MENU:" + after.menuNo(), 1));
     }
 

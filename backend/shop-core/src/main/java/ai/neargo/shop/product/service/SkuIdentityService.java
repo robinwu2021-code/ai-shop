@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.service;
 
+import ai.neargo.shop.product.policy.SkuBarcodes;
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -76,6 +78,9 @@ public interface SkuIdentityService {
      * 去录 396 个条码），改成「第一次扫到不认识的码，问一句这是哪件货」，
      * 商家选一次，下次扫同一件直接命中。<b>数据是被用出来的，不是被录出来的。</b>
      *
+     * <p><b>一件货可以有多个码</b>（TDD-按码找商品 §2.2）：绑定是「又多了一个码」。单品码默认成为主码，
+     * 原来的主码降为副码，两个都扫得到；箱码、中包码不当主码。
+     *
      * <p><b>幂等</b>：同一个码绑到同一件货上重复调用是成功不是冲突 ——
      * 弱网重试是常态，第二次报错的话商家会以为没绑上而再选一遍。
      *
@@ -83,7 +88,45 @@ public interface SkuIdentityService {
      *         {@code CONFLICT} 这个码已经绑在本店<b>另一件</b>货上 ——
      *         一个码指向两件货的话，扫出来该给哪一件没有答案
      */
-    void bindBarcode(String merchantNo, String skuNo, String barcode);
+    void bindBarcode(String merchantNo, BarcodeBinding binding);
+
+    /** 解绑：码停用。解掉主码后这件货没有主码，不自动挑下一个；码已经不在用也是成功 */
+    void unbindBarcode(String merchantNo, String skuNo, String barcode);
+
+    /** 把一个已绑定的单品码设为主码；没绑过是 {@code NOT_FOUND}，箱码是 {@code BAD_REQUEST} */
+    void setPrimaryBarcode(String merchantNo, String skuNo, String barcode);
+
+    /** 一个 SKU 在用的码，主码在前 */
+    List<BarcodeVO> barcodes(String merchantNo, String skuNo);
+
+    /**
+     * @param barcodeType 码制，可空：没说就不猜
+     * @param packLevel   包装层级，空 = 单品码
+     * @param packQty     一个此码代表几个计量单位；单品码只能是 1（可不填），箱码、中包码必填
+     * @param primary     设不设为主码；空 = 单品码设、其余不设
+     */
+    record BarcodeBinding(String skuNo, String barcode, String barcodeType, String packLevel, BigDecimal packQty,
+                          Boolean primary) {
+
+        public String level() {
+            return packLevel == null ? SkuBarcodes.UNIT : packLevel;
+        }
+
+        public boolean unit() {
+            return SkuBarcodes.UNIT.equals(level());
+        }
+
+        public BigDecimal quantity() {
+            return packQty == null ? BigDecimal.ONE : packQty;
+        }
+
+        public boolean asPrimary() {
+            return primary == null ? unit() : primary;
+        }
+    }
+
+    /** @param barcodeType 码制，没填过为空 */
+    record BarcodeVO(String barcode, String barcodeType, String packLevel, BigDecimal packQty, boolean primary) {}
 
     /**
      * @param total    数据行数（不含表头）

@@ -1,5 +1,9 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
+
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import java.util.List;
 import java.util.Map;
@@ -8,20 +12,19 @@ import org.apache.ibatis.annotations.Select;
 /** 运营端门店订单详情的各段记录（订单领域 G4、G7、G8），都按订单号取；能不能看由调用方先按数据域查订单行判定 */
 public interface OpsStoreOrderMapper extends TradeSqlMapper {
 
-    record PaymentSummary(String storeOrderNo, String methods) {}
+    /** 一张单用过的一种收款方式；{@code method} 是库里的词 */
+    record ReceivedMethod(String storeOrderNo, String source, String method) {}
 
-    /** 旧门店单可能没写 pay_summary。调用方已按门店限定当前页，不能用未成功的尝试代替实收。 */
-    @Select("""
-            <script>
-            SELECT store_order_no, GROUP_CONCAT(DISTINCT method ORDER BY method SEPARATOR '+') AS methods
-            FROM ord_payment
-            WHERE tenant_no='MAIN' AND purpose='PAY' AND status='CONFIRMED' AND deleted=0
-              AND store_order_no IN
-              <foreach item="no" collection="list" open="(" separator="," close=")">#{no}</foreach>
-            GROUP BY store_order_no
-            </script>
-            """)
-    List<PaymentSummary> paymentSummaries(List<String> orders);
+    /** 每张单已入账收款用过的方式，同一张单按方式排。调用方已按门店限定当前页，不能用未成功的尝试代替实收。 */
+    @Select("<script>"
+            + " SELECT DISTINCT store_order_no, source, method"
+            + " FROM ord_payment"
+            + " WHERE tenant_no='MAIN' AND purpose=" + PAY + " AND status=" + CONFIRMED + " AND deleted=0"
+            + " AND method IS NOT NULL AND store_order_no IN"
+            + " <foreach item=\"no\" collection=\"list\" open=\"(\" separator=\",\" close=\")\">#{no}</foreach>"
+            + " ORDER BY store_order_no, method, source"
+            + " </script> ")
+    List<ReceivedMethod> receivedMethods(List<String> orders);
 
     /** 支付单号对应的订单号：正在收的在尝试表，已入账的在收款表 */
     @Select("""
@@ -44,11 +47,10 @@ public interface OpsStoreOrderMapper extends TradeSqlMapper {
             """)
     List<Map<String, Object>> attempts(String no);
 
-    @Select("""
-            SELECT record_no,purpose,source,method,pay_entry,amount_minor,currency,status,pay_order_no,pay_channel,
-                exception_reason,corrects_record_no,IF(purpose='REFUND',request_key,NULL) AS refund_no,note,recorded_by,received_at
-            FROM ord_payment WHERE tenant_no='MAIN' AND store_order_no=#{no} AND deleted=0 ORDER BY id
-            """)
+    @Select("SELECT record_no,purpose,source,method,pay_entry,amount_minor,currency,status,pay_order_no,pay_channel,"
+            + " exception_reason,corrects_record_no,IF(purpose=" + REFUND + ",request_key,NULL) AS"
+            + " refund_no,note,recorded_by,received_at"
+            + " FROM ord_payment p WHERE tenant_no='MAIN' AND store_order_no=#{no} AND deleted=0 ORDER BY id ")
     List<Map<String, Object>> payments(String no);
 
     /** 退款过程：终端执行的在终端退款表；现金、原路退的在退款义务表（刷卡那一笔已由终端退款行表示，不重复列） */

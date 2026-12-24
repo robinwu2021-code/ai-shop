@@ -1,9 +1,8 @@
 package ai.neargo.shop.food.mapper;
+import ai.neargo.shop.food.dto.BusinessShareContracts.MembershipScope;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.food.dto.ProductionContracts.ListQuery;
-import ai.neargo.shop.food.entity.FnbProductionConsumptionLine;
-import ai.neargo.shop.food.entity.FnbProductionConsumption;
 import ai.neargo.shop.food.entity.FnbBusinessDay;
 import ai.neargo.shop.food.entity.FnbCloseBalance;
 import ai.neargo.shop.food.entity.FnbCloseRun;
@@ -23,43 +22,26 @@ import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.entity.FnbChargeIntent;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbOrderException;
+import ai.neargo.shop.food.entity.FnbReservationPreorder;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbOrderLinePortion;
+import ai.neargo.shop.food.entity.FnbLineGift;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
-import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.entity.FnbStation;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
-import ai.neargo.shop.food.entity.FnbSkuStation;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
-import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbMenu;
-import ai.neargo.shop.food.entity.FnbMenuItemOptionGroup;
-import ai.neargo.shop.food.entity.FnbMenuItemSku;
-import ai.neargo.shop.food.entity.FnbMenuItem;
-import ai.neargo.shop.food.entity.FnbMenuContext;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
-import ai.neargo.shop.food.entity.FnbMenuCategory;
-import ai.neargo.shop.food.entity.FnbMenuSchedule;
-import ai.neargo.shop.food.entity.FnbMenuException;
-import ai.neargo.shop.food.entity.FnbMenuStore;
-import ai.neargo.shop.food.entity.FnbBundle;
-import ai.neargo.shop.food.entity.FnbBundleChoice;
-import ai.neargo.shop.food.entity.FnbBundleGroup;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
 import ai.neargo.shop.food.entity.FnbGuestSession;
-import ai.neargo.shop.food.entity.FnbModifier;
-import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
@@ -75,6 +57,7 @@ import ai.neargo.shop.food.entity.FnbTableToken;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
@@ -86,11 +69,20 @@ public final class FoodMappers {
     private FoodMappers() {
     }
 
-    public interface CheckCartMapper extends TradeTableMapper<FnbCheckCart> {
+    public interface CheckCartMapper extends IndustryTableMapper<FnbCheckCart> {
         @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND cart_no=#{cart} AND deleted=0 AND status IN "
                 + "('PREPARED','PLACING','UNKNOWN','BOUND','ACCEPTED','" + FnbReturn.CANCEL_PENDING + "')")
         long activePlacementCount(@Param("entity") String entity, @Param("cart") String cart);
+        /** 拿这个版本的车送单、后来作废的批次数 */
+        @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND cart_no=#{cart} AND cart_version=#{version} AND deleted=0 AND status IN ('FAILED','CANCELLED')")
+        long voidedPlacementCount(@Param("entity") String entity, @Param("cart") String cart,
+                @Param("version") long version);
+        /** 这辆车名下已下单、还没付的先付批次数 */
+        @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND cart_no=#{cart} AND deleted=0 AND status='BOUND' AND pay_mode='PREPAY'")
+        long unpaidPlacementCount(@Param("entity") String entity, @Param("cart") String cart);
         /**
          * 这辆车名下已经送出的批次数：有的话车该是关着的。先付堂食的批次绑定后还没付，不算（付清受理才算），
          * 车留在「提交中」，超时作废时才能解锁（TDD-餐饮先付堂食 §2.2）。
@@ -123,6 +115,11 @@ public final class FoodMappers {
         @Select("SELECT COUNT(*) FROM fnb_settlement WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND quote_ref=CONCAT('CHECK:', #{check}) AND deleted=0 AND status IN ('FROZEN','COLLECTING')")
         long activeCheckoutCount(@Param("entity") String entity, @Param("check") String check);
+
+        /** 这桌在交易库留下的事实：结帐明细与退菜，历史的、异常删除的也算。 */
+        @Select("SELECT (SELECT COUNT(*) FROM fnb_settlement_item WHERE entity_no=#{entity} AND check_no=#{check})"
+                + "+(SELECT COUNT(*) FROM fnb_return WHERE entity_no=#{entity} AND check_no=#{check})")
+        long checkFacts(@Param("entity") String entity, @Param("check") String check);
     }
     public interface SettlementItemMapper extends TradeTableMapper<FnbSettlementItem> {
         @Select("SELECT COUNT(*) FROM fnb_settlement_item i JOIN fnb_settlement s ON s.tenant_no=i.tenant_no "
@@ -135,18 +132,29 @@ public final class FoodMappers {
     }
     public interface ChargeIntentMapper extends TradeTableMapper<FnbChargeIntent> { }
 
-    public interface OrderBatchMapper extends TradeTableMapper<FnbOrderBatch> {
+    public interface OrderBatchMapper extends IndustryTableMapper<FnbOrderBatch> {
         /** 这段时间里受理、不是定时出品的批次（补建出品单的候选）。 */
         @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='ACCEPTED' AND deleted=0 "
                 + "AND scheduled_at IS NULL AND accepted_at>=#{from} AND accepted_at<#{to} ORDER BY id LIMIT #{limit}")
         List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                 @Param("limit") int limit);
 
-        /** 绑定了零售订单、还没付的先付堂食批次（超时作废的候选），最久没动的在前。 */
+        /** 这段时间里受理、不是定时出品、没有出品单也没记过异常的批次（要人处理的候选）。 */
+        @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.check_no,b.table_no,b.accepted_at,b.frozen_request "
+                + "FROM fnb_order_batch b WHERE b.status='ACCEPTED' AND b.deleted=0 AND b.scheduled_at IS NULL "
+                + "AND b.accepted_at>=#{from} AND b.accepted_at<#{to} "
+                + "AND NOT EXISTS (SELECT 1 FROM fnb_kitchen_ticket t WHERE t.entity_no=b.entity_no "
+                + "AND t.batch_no=b.batch_no AND t.kind='MAKE') "
+                + "AND NOT EXISTS (SELECT 1 FROM fnb_order_exception x WHERE x.entity_no=b.entity_no "
+                + "AND x.store_no=b.store_no AND x.kind='KITCHEN_OVERDUE' AND x.source_no=b.batch_no) ORDER BY b.id LIMIT #{limit}")
+        List<FnbOrderBatch> acceptedWithoutTicket(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                @Param("limit") int limit);
+
+        /** 绑定了零售订单、还没付的先付批次，堂食与自提（超时作废的候选），最久没动的在前。 */
         @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='BOUND' AND deleted=0 "
-                + "AND pay_mode='PREPAY' AND fulfillment='DINE_IN' AND check_no IS NULL AND updated_at<#{before} "
+                + "AND pay_mode='PREPAY' AND check_no IS NULL AND updated_at<#{before} "
                 + "ORDER BY updated_at,id LIMIT #{limit}")
-        List<FnbOrderBatch> unpaidPrepaidDineIn(@Param("before") LocalDateTime before, @Param("limit") int limit);
+        List<FnbOrderBatch> unpaidPrepaid(@Param("before") LocalDateTime before, @Param("limit") int limit);
 
         /** 批次所在门店与状态：出品在行业库，按批次号回交易库取门店与接单状态（不联表）。 */
         record BatchState(String batchNo, String storeNo, String status, LocalDateTime acceptedAt) {}
@@ -157,8 +165,8 @@ public final class FoodMappers {
                 + "</script>")
         List<BatchState> states(@Param("entity") String entity, @Param("batches") Collection<String> batches);
     }
-    public interface CoreOrderBindingMapper extends TradeTableMapper<FnbCoreOrderBinding> { }
-    public interface OrderLineMapper extends TradeTableMapper<FnbOrderLine> {
+    public interface CoreOrderBindingMapper extends IndustryTableMapper<FnbCoreOrderBinding> { }
+    public interface OrderLineMapper extends IndustryTableMapper<FnbOrderLine> {
         /** 某门店某 SKU 的点菜行：出品耗料按商品筛选时先在交易库取行号，再到行业库取事件。 */
         @Select("SELECT l.food_line_no FROM fnb_order_line l JOIN fnb_order_batch b ON b.tenant_no=l.tenant_no "
                 + "AND b.entity_no=l.entity_no AND b.batch_no=l.batch_no AND b.deleted=0 "
@@ -166,12 +174,25 @@ public final class FoodMappers {
                 + "AND l.sku_no=#{sku} AND l.deleted=0")
         List<String> lineNosBySku(@Param("entity") String entity, @Param("store") String store,
                 @Param("sku") String sku);
-    }
-    public interface CoreLineAllocationMapper extends TradeTableMapper<FnbCoreLineAllocation> { }
-    public interface OrderComponentMapper extends TradeTableMapper<FnbOrderComponent> { }
-    public interface OrderModifierMapper extends TradeTableMapper<FnbOrderModifier> { }
 
-    public interface CheckCartItemMapper extends TradeTableMapper<FnbCheckCartItem> {
+        /** 一批里每道菜现在归哪张帐单，规则同 {@link CheckMapper#owned}；分到几桌的一桌一行，homeCheckNo 是没分出去的那桌。 */
+        @Select("SELECT l.food_line_no," + DishOwnership.OWNER + " AS check_no," + DishOwnership.HOME + " AS home_check_no"
+                + " FROM fnb_order_batch b"
+                + " JOIN fnb_order_line l ON l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
+                + " LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
+                + " AND lm.active_line_no=l.food_line_no"
+                + " LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
+                + " AND bm.deleted=0 AND bm.detached_at IS NULL"
+                + DishOwnership.JOIN_PORTIONS
+                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.batch_no=#{batch}"
+                + " GROUP BY l.id,l.food_line_no," + DishOwnership.OWNER + "," + DishOwnership.HOME + " ORDER BY l.id")
+        List<DishOwner> owners(@Param("entity") String entity, @Param("batch") String batch);
+        record DishOwner(String foodLineNo, String checkNo, String homeCheckNo) { }
+    }
+    public interface CoreLineAllocationMapper extends IndustryTableMapper<FnbCoreLineAllocation> { }
+    public interface OrderComponentMapper extends IndustryTableMapper<FnbOrderComponent> { }
+
+    public interface CheckCartItemMapper extends IndustryTableMapper<FnbCheckCartItem> {
         @Select("SELECT * FROM fnb_check_cart_item WHERE entity_no=#{entity} AND cart_no=#{cart} "
                 + "AND source_line_ref=#{source} FOR UPDATE")
         FnbCheckCartItem history(@Param("entity") String entity, @Param("cart") String cart,
@@ -185,95 +206,23 @@ public final class FoodMappers {
                 @Param("actor") String actor, @Param("at") LocalDateTime at);
     }
 
-    public interface RecipeAdjustmentMapper extends BaseMapper<FnbRecipeAdjustment> {
+    public interface RecipeAdjustmentMapper extends IndustryTableMapper<FnbRecipeAdjustment> {
         @Delete("DELETE FROM fnb_recipe_adjustment WHERE entity_no=#{entity} AND recipe_no=#{recipe}")
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
 
-    public interface MenuCategoryMapper extends TradeTableMapper<FnbMenuCategory> {
-        @Delete("DELETE FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
 
-    public interface MenuItemMapper extends TradeTableMapper<FnbMenuItem> {
-        @Delete("DELETE FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (SELECT categor"
-                + "y_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu})")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
 
-    public interface MenuItemSkuMapper extends TradeTableMapper<FnbMenuItemSku> {
-        @Delete("DELETE FROM fnb_menu_item_sku WHERE entity_no=#{entity} AND menu_item_no IN (SELECT me"
-                + "nu_item_no FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (SELECT cat"
-                + "egory_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}))")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
 
-        @Select("SELECT COUNT(*) FROM fnb_recipe WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND recipe_no=#{recipe} AND sku_no=#{sku} AND deleted=0 AND status IN ('DRAFT','ACTIVE')")
-        long recipeForSku(@Param("entity") String entity, @Param("store") String store,
-                @Param("recipe") String recipe, @Param("sku") String sku);
-    }
 
-    public interface MenuItemOptionGroupMapper extends TradeTableMapper<FnbMenuItemOptionGroup> {
-        @Delete("DELETE FROM fnb_menu_item_option_group WHERE entity_no=#{entity} AND menu_item_no IN ("
-                + "SELECT menu_item_no FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (S"
-                + "ELECT category_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}"
-                + "))")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
 
-        @Select("SELECT COUNT(*) FROM fnb_option_group WHERE entity_no=#{entity} AND group_no=#{group} "
-                + "AND deleted=0 AND status IN ('DRAFT','ACTIVE')")
-        long availableGroup(@Param("entity") String entity, @Param("group") String group);
-    }
 
-    public interface MenuScheduleMapper extends TradeTableMapper<FnbMenuSchedule> {
-        @Delete("DELETE FROM fnb_menu_schedule WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
-    public interface MenuExceptionMapper extends TradeTableMapper<FnbMenuException> {
-        @Delete("DELETE FROM fnb_menu_exception WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
-
-    public interface MenuMapper extends TradeTableMapper<FnbMenu> { }
-    public interface MenuStoreMapper extends TradeTableMapper<FnbMenuStore> {
-        /** 门店上架的、未停用的菜单号：菜单在交易库，菜单发布修订在行业库，两边各查一次（不联表）。 */
-        @Select("SELECT DISTINCT ms.menu_no FROM fnb_menu_store ms JOIN fnb_menu m ON m.entity_no=ms.entity_no "
-                + "AND m.menu_no=ms.menu_no AND m.deleted=0 AND m.status!='DISABLED' "
-                + "WHERE ms.entity_no=#{entity} AND ms.store_no=#{store} AND ms.deleted=0")
-        List<String> activeMenuNos(@Param("entity") String entity, @Param("store") String store);
-    }
-
-    public interface RecipeMapper extends BaseMapper<FnbRecipe> { }
-    public interface RecipeLineMapper extends BaseMapper<FnbRecipeLine> {
+    public interface RecipeMapper extends IndustryTableMapper<FnbRecipe> { }
+    public interface RecipeLineMapper extends IndustryTableMapper<FnbRecipeLine> {
         @Delete("DELETE FROM fnb_recipe_line WHERE entity_no=#{entity} AND recipe_no=#{recipe}")
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
 
-    public interface BundleMapper extends TradeTableMapper<FnbBundle> { }
-    public interface BundleGroupMapper extends TradeTableMapper<FnbBundleGroup> {
-        // Only the locked mutable definition is replaceable; never a frozen publication.
-        @Delete("DELETE FROM fnb_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
-    }
-    public interface BundleChoiceMapper extends TradeTableMapper<FnbBundleChoice> {
-        @Delete("DELETE FROM fnb_bundle_choice WHERE entity_no=#{entity} AND group_no IN "
-                + "(SELECT group_no FROM fnb_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku})")
-        int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
-    }
-
-    public interface DishOptionGroupMapper extends TradeTableMapper<FnbDishOptionGroup> {
-        // Only the authorized current-store working association is replaced, never another store's binding.
-        @Delete("DELETE FROM fnb_dish_option_group WHERE entity_no=#{entity} "
-                + "AND group_no=#{group} AND goods_no=#{goods}")
-        int removeDraftBinding(@Param("entity") String entity, @Param("group") String group,
-                @Param("goods") String goods);
-    }
-    public interface OptionGroupMapper extends TradeTableMapper<FnbOptionGroup> { }
-    public interface OptionGroupItemMapper extends TradeTableMapper<FnbOptionGroupItem> {
-        // Working rows are replaceable; execution/history must use complete immutable revision snapshots.
-        @Delete("DELETE FROM fnb_option_group_item WHERE entity_no=#{entity} AND group_no=#{group}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("group") String group);
-    }
     /**
      * No generic update/delete API is exposed for publication facts.
      *
@@ -312,56 +261,147 @@ public final class FoodMappers {
                 + "#{contentSchema},#{definitionSnapshot},#{contentHash},#{effectiveAt},#{status},"
                 + "#{previousRevisionNo},#{scopeStoreNos})")
         int append(FnbConfigRevision row);
+
+        /** 只删刚写进去、发布没做成的修订。 */
+        @Delete("DELETE FROM ind_config_revision WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND policy_version_no=#{number}")
+        int discard(@Param("entity") String entity, @Param("number") String number);
+
+        /** 中断留下的修订可能已被别的配置引用，只取消不删。 */
+        @Update("UPDATE ind_config_revision SET status='CANCELLED',version=version+1 WHERE tenant_no='MAIN' "
+                + "AND entity_no=#{entity} AND policy_version_no=#{number} AND deleted=0")
+        int cancel(@Param("entity") String entity, @Param("number") String number);
     }
 
-    public interface ModifierMapper extends TradeTableMapper<FnbModifier> { }
-    public interface ModifierComponentMapper extends TradeTableMapper<FnbModifierComponent> {
-        // Replace only the editable composition, never a published revision or transaction fact.
-        @Delete("DELETE FROM fnb_modifier_component WHERE entity_no=#{entity} AND combo_no=#{combo}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("combo") String combo);
-    }
+    public interface TableTokenMapper extends IndustryTableMapper<FnbTableToken> { }
 
-    public interface DishMapper extends TradeTableMapper<FnbDish> {
-        /** 收银机菜单快照用：本主体全部菜品的商品号（含已删除，增量要回删除标记）。 */
-        @org.apache.ibatis.annotations.Select("SELECT goods_no FROM fnb_dish WHERE tenant_no=#{tenant} AND entity_no=#{entity}"
-                + " AND (#{includeDeleted} OR deleted=0) ORDER BY goods_no")
-        java.util.List<String> snapshotGoodsNos(@org.apache.ibatis.annotations.Param("tenant") String tenant,
-                @org.apache.ibatis.annotations.Param("entity") String entity,
-                @org.apache.ibatis.annotations.Param("includeDeleted") boolean includeDeleted);
-    }
+    public interface GuestSessionMapper extends IndustryTableMapper<FnbGuestSession> { }
 
-    public interface TableTokenMapper extends BaseMapper<FnbTableToken> { }
-
-    public interface GuestSessionMapper extends BaseMapper<FnbGuestSession> { }
-
-    public interface CheckMapper extends TradeTableMapper<FnbCheck> {
+    public interface CheckMapper extends IndustryTableMapper<FnbCheck> {
         // Presence is intentionally fail-closed, including historical or anomalously deleted facts.
         @Select("SELECT (SELECT COUNT(*) FROM fnb_order_batch WHERE entity_no=#{entity} AND check_no=#{check})"
                 +"+(SELECT COUNT(*) FROM fnb_check_batch_membership WHERE entity_no=#{entity} AND check_no=#{check})"
-                +"+(SELECT COUNT(*) FROM fnb_settlement_item WHERE entity_no=#{entity} AND check_no=#{check})"
-                +"+(SELECT COUNT(*) FROM fnb_return WHERE entity_no=#{entity} AND check_no=#{check})"
-                +"+(SELECT COUNT(*) FROM fnb_check_cart WHERE entity_no=#{entity} AND check_no=#{check} AND (status IS NULL OR status<>'CLOSED'))")
-        long tradeFacts(@Param("entity") String entity,@Param("check") String check);
-        /** 账单下的到店单号：堂食权益按到店单挂在行业库的人头权益上。 */
-        @Select("SELECT form_no FROM fnb_service_form WHERE entity_no=#{entity} AND check_no=#{check}")
-        List<String> formNos(@Param("entity") String entity,@Param("check") String check);
+                +"+(SELECT COUNT(*) FROM fnb_check_line_membership WHERE entity_no=#{entity} AND check_no=#{check})"
+                +"+(SELECT COUNT(*) FROM fnb_order_line_portion WHERE entity_no=#{entity} AND check_no=#{check})")
+        long orderFacts(@Param("entity") String entity,@Param("check") String check);
+        /** 还占着这张帐单的购物车：正在提交的、状态不明的，和开着而且里面有菜的。空车不算。 */
+        @Select("SELECT COUNT(*) FROM fnb_check_cart c WHERE c.entity_no=#{entity} AND c.check_no=#{check} AND"
+                +" (c.status IS NULL OR c.status NOT IN ('OPEN','CLOSED','ARCHIVED') OR c.status='OPEN' AND EXISTS"
+                +" (SELECT 1 FROM fnb_check_cart_item i WHERE i.entity_no=c.entity_no AND i.cart_no=c.cart_no"
+                +" AND i.deleted=0))")
+        long cartFacts(@Param("entity") String entity,@Param("check") String check);
+        /** 有菜占着的座位：这张帐单下单的菜，和没关的购物车里的菜。 */
+        @Select("SELECT l.seat_no FROM fnb_order_batch b JOIN fnb_order_line l ON l.entity_no=b.entity_no"
+                +" AND l.batch_no=b.batch_no AND l.deleted=0 AND l.seat_no IS NOT NULL WHERE b.entity_no=#{entity}"
+                +" AND b.check_no=#{check} AND b.deleted=0 AND (b.status IS NULL OR b.status NOT IN ('CANCELLED','FAILED'))"
+                +" UNION SELECT i.seat_no FROM fnb_check_cart c JOIN fnb_check_cart_item i ON i.entity_no=c.entity_no"
+                +" AND i.cart_no=c.cart_no AND i.deleted=0 AND i.seat_no IS NOT NULL WHERE c.entity_no=#{entity}"
+                +" AND c.check_no=#{check} AND (c.status IS NULL OR c.status NOT IN ('CLOSED','ARCHIVED'))")
+        Set<String> usedSeats(@Param("entity") String entity,@Param("check") String check);
+        @Select("SELECT b.batch_no FROM fnb_order_batch b LEFT JOIN fnb_check_batch_membership bm ON"
+                +" bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL"
+                +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
+                +" AND EXISTS (SELECT 1 FROM fnb_order_line l LEFT JOIN fnb_check_line_membership lm ON"
+                +" lm.entity_no=l.entity_no AND lm.active_line_no=l.food_line_no WHERE l.entity_no=b.entity_no"
+                +" AND l.batch_no=b.batch_no AND l.deleted=0 AND "+DishOwnership.HELD_BY_CHECK+") ORDER BY b.batch_no")
+        List<String> currentBatchNos(
+                @Param("entity") String entity,
+                @Param("store") String store,
+                @Param("check") String check);
+
         /**
-         * 帐单当前归属的菜品行（G-1）：归属按 行归属 → 整批归属 → 原批次帐单（同 {@link DiningBatchQueryMapper}）；
+         * 这张帐单现在拥有的菜：份 → 行归属 → 整批归属 → 下单时的帐单。先按索引取碰过这张帐单的批次，不扫整店历史。还没有菜的批次也回一行，菜号为空。
+         */
+        @Select("SELECT b.batch_no,l.food_line_no FROM (SELECT batch_no FROM fnb_order_batch WHERE"
+                +" entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM fnb_check_batch_membership"
+                +" WHERE entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store} AND check_no=#{check}"
+                +" UNION SELECT batch_no FROM fnb_order_line_portion WHERE entity_no=#{entity} AND check_no=#{check}) c"
+                +" JOIN fnb_order_batch b ON b.batch_no=c.batch_no LEFT JOIN fnb_order_line l ON"
+                +" l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
+                +" LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
+                +" AND lm.active_line_no=l.food_line_no"
+                +" LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
+                +" AND bm.deleted=0 AND bm.detached_at IS NULL"
+                +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
+                +" AND "+DishOwnership.HELD_BY_CHECK+" ORDER BY b.id,l.id")
+        List<OwnedLine> owned(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
+        record OwnedLine(String batchNo,String foodLineNo) { }
+
+        /** {@link #owned} 的批量版：几张帐单一次查 */
+        @Select("<script>SELECT "+DishOwnership.OWNER+" AS check_no,b.batch_no,l.food_line_no FROM"
+                +" (SELECT batch_no FROM fnb_order_batch WHERE entity_no=#{entity} AND check_no IN "+CHECKS
+                +" UNION SELECT batch_no FROM fnb_check_batch_membership WHERE entity_no=#{entity} AND check_no IN "+CHECKS
+                +" UNION SELECT batch_no FROM fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store}"
+                +" AND check_no IN "+CHECKS+" UNION SELECT batch_no FROM fnb_order_line_portion WHERE entity_no=#{entity}"
+                +" AND check_no IN "+CHECKS+") c"
+                +" JOIN fnb_order_batch b ON b.batch_no=c.batch_no LEFT JOIN fnb_order_line l ON"
+                +" l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
+                +" LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
+                +" AND lm.active_line_no=l.food_line_no"
+                +" LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
+                +" AND bm.deleted=0 AND bm.detached_at IS NULL"
+                +DishOwnership.JOIN_PORTIONS
+                +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
+                +" AND "+DishOwnership.OWNER+" IN "+CHECKS+" GROUP BY b.id,l.id,b.batch_no,l.food_line_no,"
+                +DishOwnership.OWNER+" ORDER BY b.id,l.id</script>")
+        List<CheckLine> ownedByChecks(@Param("entity") String entity,@Param("store") String store,
+                @Param("checks") java.util.Collection<String> checks);
+        String CHECKS="<foreach collection='checks' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
+        record CheckLine(String checkNo,String batchNo,String foodLineNo) { }
+
+        String ATTACHED="SELECT operation_no,check_no,batch_no,NULL AS food_line_no,attached_at,created_by FROM"
+                +" fnb_check_batch_membership WHERE entity_no=#{entity} AND deleted=0 AND ";
+        String ATTACHED_LINES=" UNION ALL SELECT operation_no,check_no,batch_no,food_line_no,attached_at,created_by FROM"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND deleted=0 AND ";
+
+        /** 移进这张帐单、以及这些批次和菜历次移动的归属记录（移走了的也算）；整批移动的菜号为空。时间是 UTC。 */
+        @Select("<script>"+ATTACHED+"(check_no=#{check}<if test='batches.size()>0'> OR batch_no IN <foreach"
+                +" collection='batches' item='no' open='(' separator=',' close=')'>#{no}</foreach></if>)"+ATTACHED_LINES
+                +"(check_no=#{check}<if test='lines.size()>0'> OR food_line_no IN <foreach collection='lines' item='no'"
+                +" open='(' separator=',' close=')'>#{no}</foreach></if>)</script>")
+        List<Attachment> attachments(@Param("entity") String entity,@Param("check") String check,
+                @Param("batches") java.util.Collection<String> batches,@Param("lines") java.util.Collection<String> lines);
+
+        /** 这几次移动各移了什么。 */
+        @Select("<script>"+ATTACHED+"operation_no IN "+OPERATIONS+ATTACHED_LINES+"operation_no IN "+OPERATIONS+"</script>")
+        List<Attachment> attachmentsOf(@Param("entity") String entity,
+                @Param("operations") java.util.Collection<String> operations);
+        String OPERATIONS="<foreach collection='operations' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
+        record Attachment(String operationNo,String checkNo,String batchNo,String foodLineNo,LocalDateTime attachedAt,
+                String createdBy) { }
+
+        @Select(
+                "SELECT membership_no AS membershipNo,check_no AS checkNo,batch_no AS"
+                        + " batchNo,version,attached_at AS attachedAt,operation_no AS operationNo FROM"
+                        + " fnb_check_batch_membership WHERE tenant_no='MAIN' AND deleted=0 AND"
+                        + " entity_no=#{entity} AND batch_no=#{batch} AND detached_at IS NULL ORDER BY"
+                        + " membership_no")
+        List<MembershipScope> liveMemberships(
+                @Param("entity") String entity, @Param("batch") String batch);
+
+        @Select(
+                "SELECT check_no FROM fnb_check_line_membership WHERE entity_no=#{entity} AND"
+                        + " active_line_no=#{line}")
+        List<String> lineOwners(@Param("entity") String entity, @Param("line") String line);
+        /**
+         * 帐单当前归属的菜品行（G-1）：归属按 份 → 行归属 → 整批归属 → 原批次帐单（同 {@link DiningBatchQueryMapper}）；
          * 取消、失败的批次不列。按下单先后，最多 500 行。
          */
         @Select("SELECT l.food_line_no,l.batch_no,b.status AS batch_status,l.goods_no,l.sku_no,l.qty,l.unit,l.seat_no,"
-                +"l.course_no,b.created_at AS ordered_at FROM fnb_order_line l JOIN fnb_order_batch b ON"
+                +"l.course_no,b.created_at AS ordered_at,l.display_snapshot FROM fnb_order_line l JOIN fnb_order_batch b ON"
                 +" b.tenant_no=l.tenant_no AND b.entity_no=l.entity_no AND b.batch_no=l.batch_no AND b.deleted=0"
                 +" LEFT JOIN fnb_check_line_membership lm ON lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no"
                 +" AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
                 +" bm.tenant_no=l.tenant_no AND bm.entity_no=l.entity_no AND bm.batch_no=l.batch_no AND bm.deleted=0"
                 +" AND bm.detached_at IS NULL WHERE l.tenant_no='MAIN' AND l.entity_no=#{entity} AND l.deleted=0"
                 +" AND b.store_no=#{store} AND b.status NOT IN ('CANCELLED','FAILED')"
-                +" AND COALESCE(lm.check_no,bm.check_no,b.check_no)=#{check}"
+                +" AND "+DishOwnership.HELD_BY_CHECK
                 +" ORDER BY b.created_at,l.batch_no,l.food_line_no LIMIT 500")
         List<LineRow> currentLines(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
         record LineRow(String foodLineNo,String batchNo,String batchStatus,String goodsNo,String skuNo,
-                java.math.BigDecimal qty,String unit,String seatNo,String courseNo,LocalDateTime orderedAt) { }
+                java.math.BigDecimal qty,String unit,String seatNo,String courseNo,LocalDateTime orderedAt,
+                String displaySnapshot) { }
     }
     public interface TableOccupancyMapper extends IndustryTableMapper<FnbTableOccupancy> {
         @Select("SELECT * FROM fnb_table_occupancy WHERE entity_no=#{entity} AND table_no=#{table} AND ended_at IS NULL ORDER BY occupancy_no")
@@ -369,7 +409,7 @@ public final class FoodMappers {
         @Select("SELECT * FROM fnb_table_occupancy WHERE entity_no=#{entity} AND check_no=#{check} AND ended_at IS NULL ORDER BY occupancy_no")
         List<FnbTableOccupancy> activeForCheck(@Param("entity") String entity,@Param("check") String check);
     }
-    public interface SeatMapper extends TradeTableMapper<FnbSeat> {
+    public interface SeatMapper extends IndustryTableMapper<FnbSeat> {
         @Select("SELECT * FROM fnb_seat WHERE entity_no=#{entity} AND check_no=#{check} ORDER BY seat_no")
         List<FnbSeat> history(@Param("entity") String entity,@Param("check") String check);
         @Update("UPDATE fnb_seat SET label=#{label},guest_ref=NULL,deleted=#{deleted},version=version+1,"
@@ -388,8 +428,74 @@ public final class FoodMappers {
 
     public interface ReservationMapper extends IndustryTableMapper<FnbReservation> { }
 
-    public interface ActionLogMapper extends BaseMapper<FnbActionLog> {
+    public interface ReservationPreorderMapper extends IndustryTableMapper<FnbReservationPreorder> {
+        String SEATED = "SELECT p.* FROM fnb_reservation_preorder p "
+                + "JOIN fnb_reservation r ON r.entity_no=p.entity_no AND r.reservation_no=p.reservation_no "
+                + "JOIN fnb_check c ON c.entity_no=p.entity_no AND c.check_no=r.check_no "
+                + "WHERE p.status IN ('DRAFT','PREPARING','READY','CONVERTING') AND p.deleted=0 "
+                + "AND r.status='ARRIVED' AND r.deleted=0 AND c.status='OPEN' AND c.pay_mode='POSTPAY' AND c.deleted=0 ";
+
+        /** 客人已到店开台、菜还没送厨房、到了该试的时候。没到、取消、未到、先付的桌都不在里面。 */
+        @Select(SEATED + "AND (p.send_next_at IS NULL OR p.send_next_at<=#{now}) ORDER BY p.id LIMIT #{limit}")
+        List<FnbReservationPreorder> due(@Param("now") LocalDateTime now, @Param("limit") int limit);
+
+        /** 店员点「重试」：同样的条件，不看时间。 */
+        @Select(SEATED + "AND p.entity_no=#{entity} AND p.store_no=#{store} AND p.preorder_no=#{number}")
+        FnbReservationPreorder seated(@Param("entity") String entity, @Param("store") String store,
+                @Param("number") String number);
     }
+
+    /** 操作防重与留痕：和业务写在同一个行业事务。 */
+    public interface OperationReceiptMapper extends IndustryTableMapper<FnbOperationReceipt> {
+        /** 只删配置命令没做成的记录：先写的记录在业务回滚后撤掉，或同一请求重试时换掉。 */
+        @Delete("DELETE FROM fnb_operation_receipt WHERE operation_no=#{operation}")
+        int discard(@Param("operation") String operation);
+
+        @Delete("DELETE FROM fnb_operation_receipt WHERE entity_no=#{entityNo} AND store_no=#{storeNo} "
+                + "AND object_type=#{objectType} AND object_no=#{objectNo} AND action=#{action} "
+                + "AND request_no=#{requestNo}")
+        int discardRequest(FnbOperationReceipt request);
+
+        /** 撤掉一条发布记录；返回 0 表示没有这样的记录。 */
+        @Delete("DELETE FROM fnb_operation_receipt WHERE entity_no=#{entity} AND object_type=#{kind} "
+                + "AND object_no=#{number} AND result_json=#{publication}")
+        int discardPublication(@Param("entity") String entity, @Param("kind") String kind,
+                @Param("number") String number, @Param("publication") String publication);
+
+        /** 出品扣料标记按营业日、状态、料号筛；状态与料号在 result_json 里（ProductionMarks 写的原文）。 */
+        String PRODUCTION = " FROM fnb_operation_receipt h "
+                + "JOIN fnb_kitchen_event e ON e.tenant_no=h.tenant_no AND e.entity_no=h.entity_no AND e.event_no=h.object_no "
+                + "JOIN fnb_kitchen_task t ON t.tenant_no=e.tenant_no AND t.entity_no=e.entity_no AND t.task_no=e.task_no "
+                + "JOIN fnb_kitchen_ticket k ON k.tenant_no=t.tenant_no AND k.entity_no=t.entity_no AND k.ticket_no=t.ticket_no "
+                + "JOIN fnb_order_batch b ON b.tenant_no=k.tenant_no AND b.entity_no=k.entity_no AND b.batch_no=k.batch_no "
+                + "AND b.store_no=h.store_no WHERE h.tenant_no='MAIN' AND h.entity_no=#{entity} AND h.store_no=#{store} "
+                + "AND h.object_type='PRODUCTION' AND h.action='CONSUME' AND h.deleted=0 "
+                + "AND b.business_date &gt;= #{query.from} AND b.business_date &lt; #{query.to} "
+                + "<if test='query.status != null'>AND LOCATE(CONCAT('\"status\":\"',#{query.status},'\"'),h.result_json)&gt;0 </if>"
+                + "<if test='query.itemRef != null'>AND LOCATE(CONCAT('\"',#{query.itemRef},'\"'),h.result_json)&gt;0 </if>"
+                + "<if test='events != null'>AND h.object_no IN "
+                + "<foreach collection='events' item='ev' open='(' separator=',' close=')'>#{ev}</foreach> </if>";
+
+        @Select("<script>SELECT COUNT(*)" + PRODUCTION + "</script>")
+        long countProduction(@Param("entity") String entity, @Param("store") String store,
+                @Param("query") ListQuery query, @Param("events") Collection<String> events);
+
+        @Select("<script>SELECT h.*" + PRODUCTION
+                + " ORDER BY e.created_at DESC,h.id DESC LIMIT #{size} OFFSET #{offset}</script>")
+        List<FnbOperationReceipt> pageProduction(@Param("entity") String entity, @Param("store") String store,
+                @Param("query") ListQuery query, @Param("events") Collection<String> events,
+                @Param("offset") long offset, @Param("size") int size);
+    }
+
+    /** 要店员处理的点单异常。 */
+    public interface OrderExceptionMapper extends IndustryTableMapper<FnbOrderException> { }
+    /** 菜品行分出的份（V46）；规则与金额都在 {@code LinePortions}。 */
+    public interface OrderLinePortionMapper extends IndustryTableMapper<FnbOrderLinePortion> { }
+    /** 赠菜记录（V46）。 */
+    public interface LineGiftMapper extends IndustryTableMapper<FnbLineGift> { }
+
+    /** 退菜操作记录：和退菜单写在同一个交易事务。 */
+    public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }
 
     public interface ServiceCalendarMapper extends IndustryTableMapper<FnbServiceCalendar> {
     }
@@ -440,47 +546,18 @@ public final class FoodMappers {
                 + "AND t.area_no=#{area} AND o.ended_at IS NULL")
         long liveOccupancies(@Param("entity") String entity, @Param("store") String store, @Param("area") String area);
     }
-    public interface MenuContextMapper extends TradeTableMapper<FnbMenuContext> {
-        @Delete("DELETE FROM fnb_menu_context WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
     public interface MenuChannelBindingMapper extends TradeTableMapper<FnbMenuChannelBinding> { }
     public interface StationMapper extends IndustryTableMapper<FnbStation> {
         @Select("SELECT id FROM ind_store_policy WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND store_no=#{store} AND industry_code='FNB' AND deleted=0 ORDER BY id FOR UPDATE")
         List<Long> lockStore(@Param("entity") String entity, @Param("store") String store);
     }
-    public interface SkuStationMapper extends TradeTableMapper<FnbSkuStation> {
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND sku_no=#{sku} ORDER BY id FOR UPDATE")
-        List<FnbSkuStation> lockRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku);
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND sku_no=#{sku} ORDER BY id")
-        List<FnbSkuStation> readRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku);
-        @Update("UPDATE fnb_sku_station SET route_version=#{next},deleted=#{deleted},version=version+1 "
-                + "WHERE entity_no=#{entity} AND store_no=#{store} AND sku_no=#{sku} AND id=#{id}")
-        int retainRoute(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku, @Param("id") Long id, @Param("next") long next,
-                @Param("deleted") int deleted);
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND station_no=#{station} AND deleted=0 ORDER BY sku_no,task_role")
-        List<FnbSkuStation> stationRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("station") String station);
+    public interface ReturnMapper extends TradeTableMapper<FnbReturn> {
+        /** 厨房没做成时，把审批意图上先算好的停做数量清掉。 */
+        @Update("UPDATE fnb_return_amendment SET command_snapshot=NULL,version=version+1 WHERE tenant_no='MAIN' "
+                + "AND entity_no=#{entity} AND return_no=#{number} AND command_snapshot IS NOT NULL AND deleted=0")
+        int clearPlannedStops(@Param("entity") String entity, @Param("number") String number);
     }
-
-    public interface SalesRestrictionMapper extends TradeTableMapper<FnbSalesRestriction> { }
-    public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> {
-        /** 只读批次表：已经有结果（受理、取消、失败）而名下还有「已占」占用的批次。 */
-        @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.status FROM fnb_order_batch b "
-                + "WHERE b.status IN ('ACCEPTED','CANCELLED','FAILED') AND EXISTS (SELECT 1 FROM "
-                + "fnb_sales_quota_claim c WHERE c.entity_no=b.entity_no AND c.batch_no=b.batch_no "
-                + "AND c.status='RESERVED' AND c.created_at<#{before}) ORDER BY b.id LIMIT #{limit}")
-        List<FnbOrderBatch> settledBatchesWithReservedClaims(@Param("before") LocalDateTime before,
-                @Param("limit") int limit);
-    }
-    public interface ReturnMapper extends TradeTableMapper<FnbReturn> { }
     public interface ReturnItemMapper extends TradeTableMapper<FnbReturnItem> {
         /** 已由厨房确认取消的主菜数量（原在出品单 Mapper 上；退菜是交易的事实，不在行业库）。 */
         @Select("SELECT COALESCE(SUM(i.qty),0) FROM fnb_return_item i JOIN fnb_return r "
@@ -489,6 +566,27 @@ public final class FoodMappers {
                 + "AND i.component_no IS NULL AND i.kitchen_disposition='CANCEL' "
                 + "AND r.kitchen_status='HANDLED' AND i.deleted=0 AND r.deleted=0")
         BigDecimal cancelledMainQty(@Param("entity") String entity,@Param("line") String line);
+
+        /** 同上，一次问多行；没有取消过的行不在结果里。 */
+        @Select("<script>SELECT i.food_line_no,SUM(i.qty) AS qty FROM fnb_return_item i JOIN fnb_return r "
+                + "ON r.entity_no=i.entity_no AND r.return_no=i.return_no AND r.tenant_no=i.tenant_no "
+                + "WHERE i.tenant_no='MAIN' AND i.entity_no=#{entity} AND i.food_line_no IN "
+                + "<foreach collection='lines' item='line' open='(' separator=',' close=')'>#{line}</foreach> "
+                + "AND i.component_no IS NULL AND i.kitchen_disposition='CANCEL' "
+                + "AND r.kitchen_status='HANDLED' AND i.deleted=0 AND r.deleted=0 GROUP BY i.food_line_no</script>")
+        List<Cancelled> cancelledMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
+        record Cancelled(String foodLineNo, BigDecimal qty) { }
+
+        /**
+         * 做了又退掉（报损）的主菜数量，一次问多行。处理方式在动厨房之前就已写下，不等厨房那边定案：
+         * 报损的出品事件会先到，那时就该当它退掉了。
+         */
+        @Select("<script>SELECT i.food_line_no,SUM(i.qty) AS qty FROM fnb_return_item i "
+                + "WHERE i.tenant_no='MAIN' AND i.entity_no=#{entity} AND i.food_line_no IN "
+                + "<foreach collection='lines' item='line' open='(' separator=',' close=')'>#{line}</foreach> "
+                + "AND i.component_no IS NULL AND i.kitchen_disposition='LOSS' AND i.deleted=0 "
+                + "GROUP BY i.food_line_no</script>")
+        List<Cancelled> lossMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
     }
 
     public interface CourseMapper extends IndustryTableMapper<FnbCourse> { }
@@ -548,42 +646,12 @@ public final class FoodMappers {
 
     public interface NoticeDeliveryMapper extends IndustryTableMapper<FnbNoticeDelivery> { }
 
-    public interface BusinessDayMapper extends TradeTableMapper<FnbBusinessDay> { }
-    public interface CloseRunMapper extends BaseMapper<FnbCloseRun> { }
-    public interface CloseBalanceMapper extends BaseMapper<FnbCloseBalance> { }
-    public interface CloseExceptionMapper extends BaseMapper<FnbCloseException> { }
-    public interface CloseAdjustmentMapper extends BaseMapper<FnbCloseAdjustment> { }
+    /** 日结 5 张表在行业库（TDD-餐饮日结收尾 §2）。 */
+    public interface BusinessDayMapper extends IndustryTableMapper<FnbBusinessDay> { }
+    public interface CloseRunMapper extends IndustryTableMapper<FnbCloseRun> { }
+    public interface CloseBalanceMapper extends IndustryTableMapper<FnbCloseBalance> { }
+    public interface CloseExceptionMapper extends IndustryTableMapper<FnbCloseException> { }
+    public interface CloseAdjustmentMapper extends IndustryTableMapper<FnbCloseAdjustment> { }
 
-    public interface ProductionConsumptionMapper extends BaseMapper<FnbProductionConsumption> {
-        // Both SQL statements share this exact predicate; EXISTS keeps multi-material rows from inflating total.
-        String LIST_FILTER = " FROM fnb_production_consumption h WHERE h.tenant_no='MAIN' AND h.entity_no=#{entity} "
-                + "AND h.store_no=#{store} AND h.deleted=0 AND h.business_date &gt;= #{query.from} "
-                + "AND h.business_date &lt; #{query.to} "
-                + "<if test='query.status != null'>AND h.status=#{query.status} </if>"
-                + "<if test='query.itemRef != null'>AND EXISTS (SELECT 1 FROM fnb_production_consumption_line p "
-                + "WHERE p.tenant_no=h.tenant_no AND p.entity_no=h.entity_no AND p.consumption_no=h.consumption_no "
-                + "AND p.deleted=0 AND p.item_ref=#{query.itemRef}) </if>"
-                // 按商品筛：服务先在交易库取该商品的点菜行、再到行业库取事件号，这里只按事件号过滤。
-                + "<if test='events != null'>AND h.source_event_no IN "
-                + "<foreach collection='events' item='ev' open='(' separator=',' close=')'>#{ev}</foreach> </if>";
-        /** 这些事件的耗料处理状态；按主体、门店、事件号对上才算（没有行表示还没开始处理）。 */
-        record EventState(String entityNo, String storeNo, String sourceEventNo, String status) {}
-
-        @Select("<script>SELECT entity_no,store_no,source_event_no,status FROM fnb_production_consumption "
-                + "WHERE tenant_no='MAIN' AND deleted=0 AND source_event_no IN "
-                + "<foreach collection='events' item='ev' open='(' separator=',' close=')'>#{ev}</foreach>"
-                + "</script>")
-        List<EventState> eventStates(@Param("events") Collection<String> events);
-
-        @Select("<script>SELECT COUNT(*)" + LIST_FILTER + "</script>")
-        long countFiltered(@Param("entity") String entity,@Param("store") String store,
-                @Param("query") ListQuery query, @Param("events") Collection<String> events);
-        @Select("<script>SELECT h.*" + LIST_FILTER
-                + " ORDER BY h.occurred_at DESC,h.id DESC LIMIT #{size} OFFSET #{offset}</script>")
-        List<FnbProductionConsumption> pageFiltered(@Param("entity") String entity,@Param("store") String store,
-                @Param("query") ListQuery query, @Param("events") Collection<String> events,
-                @Param("offset") long offset,@Param("size") int size);
-    }
-    public interface ProductionConsumptionLineMapper extends BaseMapper<FnbProductionConsumptionLine> { }
     public interface QueueTicketMapper extends IndustryTableMapper<FnbQueueTicket> { }
 }

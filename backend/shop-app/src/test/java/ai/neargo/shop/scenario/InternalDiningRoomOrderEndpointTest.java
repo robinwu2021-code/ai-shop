@@ -42,4 +42,23 @@ class InternalDiningRoomOrderEndpointTest {
         assertThat(endpoint.cancelForStore(request, "wire").getStatusCode().value()).isEqualTo(200);
         verify(orders).cancelForStore(command, "BATCH", "DINE_IN");
     }
+    @Test void cancelUnpaidIsTokenGatedForBothTheBuyerAndTheStore() {
+        var orders = mock(IndustryOrderPort.class);
+        var endpoint = new InternalIndustryOrderEndpoint(orders, "wire");
+        var buyer = new IndustryOrderPort.Identity("MAIN", "E", "S", "BUYER", "BUYER");
+        var scope = new ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var own = new IndustryOrderInternalApi.CancelUnpaid(buyer, "ORDER", "R");
+        var store = new IndustryOrderInternalApi.StoreCancelUnpaid(scope, "STAFF", "ORDER", "R");
+        assertThat(endpoint.cancelUnpaid(own, null).getStatusCode().value()).isEqualTo(401);
+        assertThat(endpoint.cancelUnpaidForStore(store, null).getStatusCode().value()).isEqualTo(401);
+        verifyNoInteractions(orders);
+        var receipt = new IndustryOrderPort.Result("ORDER", "SUB", "QUOTE", "CANCELLED", "CNY", 100L, 3, 2,
+                List.of(), "PREPAY", null, false);
+        when(orders.cancelUnpaid(buyer, "ORDER", "R")).thenReturn(receipt);
+        when(orders.cancelUnpaidForStore(scope, "STAFF", "ORDER", "R")).thenReturn(receipt);
+        assertThat(endpoint.cancelUnpaid(own, "wire").getStatusCode().value()).isEqualTo(200);
+        assertThat(endpoint.cancelUnpaidForStore(store, "wire").getStatusCode().value()).isEqualTo(200);
+        verify(orders).cancelUnpaid(buyer, "ORDER", "R");
+        verify(orders).cancelUnpaidForStore(scope, "STAFF", "ORDER", "R");
+    }
 }

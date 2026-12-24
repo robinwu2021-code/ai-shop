@@ -91,7 +91,7 @@ class CouponCenterFlowTest {
                 SELECT COUNT(*) FROM ent_instance i JOIN ent_template t ON t.version_no=i.template_version_no
                 JOIN pmt_quota q ON q.target_no=t.template_no AND q.quota_dimension='TOTAL'
                 JOIN ent_grant g ON g.grant_no=i.grant_no
-                WHERE i.instance_no=? AND q.budget_used_minor=500 AND g.source_type='CLAIM' AND g.batch_no IS NULL
+                WHERE i.instance_no=? AND q.budget_used_amount=500 AND g.source_type='CLAIM' AND g.batch_no IS NULL
                 """, Integer.class, userCouponNo)).isEqualTo(1);
 
         assertThat(find(doGet("/mp/coupon", token).get("data"), "couponNo", couponNo).get("received").asBoolean())

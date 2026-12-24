@@ -10,6 +10,13 @@ import lombok.Setter;
 @Setter
 @TableName("mch_personnel")
 public class MchPersonnel extends BaseEntity {
+    /** 在职：可排班、可预约。 */
+    public static final String ACTIVE = "ACTIVE";
+    /** 停用：可以恢复。 */
+    public static final String SUSPENDED = "SUSPENDED";
+    /** 离职：不能恢复。 */
+    public static final String LEFT = "LEFT";
+
     /** 可信经营主体。 */
     private String entityNo;
     /** 稳定业务人员号。 */

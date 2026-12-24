@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
 public class StoreOrderCollectionReconcileJob implements JobHandler {
     private static final Logger log = LoggerFactory.getLogger(StoreOrderCollectionReconcileJob.class);
     static final String NAME = "store-order-collection-recon";
-    static final java.util.Set<String> KINDS = java.util.Set.of("STORE_ORDER", "BIZ_COLLECT");
+    public static final java.util.Set<String> KINDS = java.util.Set.of("STORE_ORDER", "BIZ_COLLECT");
 
     @Value("${shop.job.store-order-collection-recon.lookback-hours:24}")
     int lookbackHours = 24;
@@ -83,7 +83,7 @@ public class StoreOrderCollectionReconcileJob implements JobHandler {
 
     private java.util.List<OrdSubOrder> waiting(LocalDateTime since, boolean quickPay) {
         return DataScopeContext.executeWithoutScope(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>()
-                .eq("tenant_no", "MAIN").apply(ai.neargo.shop.trade.service.impl.StoreOrderGate.COUNTER)
+                .eq("tenant_no", "MAIN").apply(ai.neargo.shop.trade.service.impl.StoreOrderGate.ATTACHABLE)
                 .eq("status", OrdSubOrder.WAIT_PAY).ge("created_at", since)
                 .eq(quickPay, "order_kind", ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY)
                 .ne(!quickPay, "order_kind", ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY)

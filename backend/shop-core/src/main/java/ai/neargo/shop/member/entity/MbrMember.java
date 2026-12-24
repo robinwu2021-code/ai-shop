@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 会员：一个人（{@code personNo}）与一家主体（{@code entityNo}）的关系。
@@ -44,6 +45,11 @@ public class MbrMember extends BaseEntity {
     public static final String LEVEL_SLEEPING = "SLEEPING";
 
     private String memberNo;
+
+    /** 范围：ENTITY 主体 / BRAND 品牌 / STORE 独立门店；取值从 {@code ScopeCodes} 来 */
+    private String scopeType;
+    private String scopeNo;
+
     private String entityNo;
     private String personNo;
     private String status;
@@ -52,12 +58,12 @@ public class MbrMember extends BaseEntity {
     private String source;
 
     private String firstStoreNo;
-    private Long firstOrderAt;
-    private Long lastOrderAt;
+    private LocalDateTime firstOrderAt;
+    private LocalDateTime lastOrderAt;
     private Integer orderCount;
-    private Long totalSpentMinor;
+    private Long totalSpentAmount;
     private Integer d90OrderCount;
-    private Long d90SpentMinor;
+    private Long d90SpentAmount;
     private String level;
 
     /** 独立定级批次写入。常规会员更新不能覆盖并发核定的版本。 */
@@ -70,8 +76,10 @@ public class MbrMember extends BaseEntity {
     private Integer reachOptOut;
 
     private String remark;
-    private Long joinedAt;
-    private Long claimedAt;
+    /** 生日，只有月日 {@code MM-DD}，本人自愿填。不存年份：用途只有生日送券 */
+    private String birthday;
+    private LocalDateTime joinedAt;
+    private LocalDateTime claimedAt;
 
     /** 能不能给他发消息。线索、拉黑、已退订三种都不行 */
     public boolean reachable() {

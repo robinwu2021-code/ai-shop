@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.entity;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -11,12 +12,23 @@ import lombok.Setter;
 @Setter
 @TableName("bty_work_order")
 public class BtyWorkOrder extends BaseEntity {
+    /** 开单时的服务范围版本；之后加项每次加一。 */
+    public static final long OPENING_SCOPE = 1L;
     /** 工单状态（TDD-美业服务执行开工完工 §2.2）：OPEN → IN_SERVICE → SERVICE_FINISHED（同时冻结范围）→ CLOSED；没开过工、任务全部退款作废：OPEN → VOIDED（同时冻结范围）。 */
     public static final String OPEN = "OPEN";
     public static final String IN_SERVICE = "IN_SERVICE";
     public static final String SERVICE_FINISHED = "FINISHED";
     public static final String CLOSED = "CLOSED";
     public static final String VOIDED = "VOIDED";
+    /** 还能加项、开工、改任务的工单状态。 */
+    public static final List<String> WORKING = List.of(OPEN, IN_SERVICE);
+    /** 同上，供注解 SQL 用：{@code status IN (${@...BtyWorkOrder@WORKING_SQL})}。 */
+    public static final String WORKING_SQL = "'" + OPEN + "','" + IN_SERVICE + "'";
+    /** 还能加商品、出账：没关单、没作废。 */
+    public boolean billable() {
+        return WORKING.contains(status) || SERVICE_FINISHED.equals(status);
+    }
+
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 工单号。 */
@@ -50,8 +62,10 @@ public class BtyWorkOrder extends BaseEntity {
     private Long appointmentArrangementRevision;
     /** 开单冻结的服务范围（JSON）。 */
     private String frozenScope;
-    /** 最近一次关单的幂等键摘要：同键重放按它核对。 */
+    /** 随单买的商品（JSON，见 {@code WorkOrderGoods}）；没有为空。 */
+    private String goods;
+    /** 最近一次改工单（撤单撤项、改商品、关单）的幂等键摘要：同键重放按它核对。 */
     private String actionKeyHash;
-    /** 最近一次关单的参数摘要。 */
+    /** 最近一次改工单的参数摘要。 */
     private String actionHash;
 }

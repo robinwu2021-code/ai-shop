@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.stats.impl;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.SpecDimRules;
 import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.product.stats.ProductStatsService;
 
@@ -69,18 +71,22 @@ public class ProductStatsServiceImpl implements ProductStatsService {
                                     + "THEN 1 ELSE 0 END) AS with_code")
                     .eq("deleted", 0)));
 
+            // 餐饮的选项组、加料、套餐也存在这张表（归属另写），不是规格
             long dimTotal = specDims.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
+                    .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES)
                     .eq(PrdSpecDim::getDeleted, 0));
-            // 被类目绑定过的维度数：只数类目维度级行，商家覆盖与取值子集不算
+            // 被类目绑定过的维度数：只数类目维度级行，商家覆盖与取值子集不算；维度的归属同上面的总数
             long dimBound = distinct(categorySpecs.selectMaps(Wrappers.<PrdSpecUsage>query()
                     .select("COUNT(DISTINCT dim_no) AS c")
                     .eq("scope_type", SpecUsages.CATEGORY)
-                    .eq("value_no", SpecUsages.DIM_LEVEL)));
+                    .eq("value_no", SpecUsages.DIM_LEVEL)
+                    .exists("SELECT 1 FROM prd_spec_dim d WHERE d.dim_no=prd_spec_usage.dim_no AND d.deleted=0"
+                            + " AND d.scope IN ({0},{1})", SpecDimRules.PLATFORM, SpecDimRules.MERCHANT)));
 
             Map<String, Object> auditRow = one(goods.selectMaps(Wrappers.<PrdGoods>query()
-                    .select("SUM(CASE WHEN audit_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved",
-                            "SUM(CASE WHEN audit_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected",
-                            "SUM(CASE WHEN audit_status = 'AUDITING' THEN 1 ELSE 0 END) AS pending")
+                    .select("SUM(CASE WHEN audit_status = '" + GoodsKinds.APPROVED + "' THEN 1 ELSE 0 END) AS approved",
+                            "SUM(CASE WHEN audit_status = '" + GoodsKinds.REJECTED + "' THEN 1 ELSE 0 END) AS rejected",
+                            "SUM(CASE WHEN audit_status = '" + GoodsKinds.AUDITING + "' THEN 1 ELSE 0 END) AS pending")
                     .eq("deleted", 0)));
 
             /*

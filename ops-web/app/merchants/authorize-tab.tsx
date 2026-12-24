@@ -1,47 +1,25 @@
 "use client";
 
-// 类目授权（P-11.1.3）与认证标管理（P-11.1.2）。
-//
-// 两块都是「平台给商家放行某样东西」，所以放在一个文件里，但**是两个 tab**：
-// 类目授权决定"能卖什么"，认证标决定"用户看到什么背书" —— 混成一页会让人
-// 以为拿了标就等于扩了类目。
+// 类目授权（P-11.1.3）：决定「能卖什么」。认证标（决定「用户看到什么背书」）在 verify-tab。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
-import { MAX_MERCHANT_BREACH } from "@/lib/constants";
 import type { Merchant } from "@/lib/types";
 import { usePaging } from "@/lib/use-paging";
 import { type Column } from "@/components/ui/data-table";
-import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { Drawer, DrawerSection, Field } from "@/components/ui/drawer";
 import { Toolbar } from "@/components/ui/toolbar";
 import { Notice } from "@/components/ui/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { useConfirm } from "@/components/ui/confirm-dialog";
 import { PagedTable } from "@/components/ui/paged-table";
 import type { MerchantsCopy } from "./copy";
+import { useApprovedMerchants } from "./use-approved-merchants";
 import { useI18n } from "@/lib/i18n";
-
-/**
- * 两个 tab 共用：只有过审商家才谈得上授权与认证标。
- *
- * ★ 这里筛的是**商家经营状态**（`MerchantStatus` = ACTIVE/SUSPENDED/FROZEN），
- * 不是申请单状态（`ApplyStatus` 才有 APPROVED）。此前写的是 `"APPROVED"` ——
- * 后端 `w.eq(MchEntity::getStatus, "APPROVED")` 恒匹配零行，
- * 于是类目授权与认证标两个 tab **列表永远是空的，而且不报错**；
- * mock 里每个商家也都是 ACTIVE，`eqHit("APPROVED","ACTIVE")` 同样为假，
- * 所以本地也看不出来 —— 两侧一起瞎，是这个缺陷活到今天的原因。
- *
- * 取 ACTIVE 与后端的准入一致：`setVerified` 明确只给 ACTIVE 的商家授标。
- */
-function useApprovedMerchants(keyword: string, page: number, size: number) {
-  const q = { keyword, status: "ACTIVE", page, size };
-  return useQuery({ queryKey: ["merchants", q], queryFn: () => api.listMerchants(q) });
-}
 
 export function CategoryTab({ c, canGrant }: { c: MerchantsCopy; canGrant: boolean }) {
   const qc = useQueryClient();
@@ -213,91 +191,5 @@ export function CategoryTab({ c, canGrant }: { c: MerchantsCopy; canGrant: boole
         )}
       </Drawer>
     </>
-  );
-}
-
-export function VerifyTab({ c, canGrant }: { c: MerchantsCopy; canGrant: boolean }) {
-  const qc = useQueryClient();
-  const { confirm, dialog } = useConfirm();
-  const [keyword, setKeyword] = useState("");
-  const { page, setPage, size, setSize } = usePaging();
-
-  const list = useApprovedMerchants(keyword, page, size);
-  const setVerified = useMutation({
-    mutationFn: (v: { merchantNo: string; verified: boolean }) => api.setMerchantVerified(v.merchantNo, v.verified),
-    onSuccess: (m) => {
-      qc.invalidateQueries({ queryKey: ["merchants"] });
-      notify.success(m.verified ? c.toastVerifyGranted : c.toastVerifyRevoked);
-    },
-  });
-
-  const columns: Column<Merchant>[] = [
-    { header: c.colNo, cell: (m) => m.merchantNo, numeric: true, align: "start" },
-    { header: c.colName, cell: (m) => m.name },
-    { header: c.colCommunity, cell: (m) => m.communityNos.join("、") },
-    {
-      header: c.colVerified,
-      cell: (m) => (m.verified ? <Badge tone="success">{c.badgeVerified}</Badge> : <span className="text-muted-foreground">{c.badgeUnverified}</span>),
-    },
-    {
-      header: c.colBreach,
-      // 毁约次数达上限时标红：它是"这家能不能拿标"的唯一硬条件
-      cell: (m) =>
-        m.breachCount >= MAX_MERCHANT_BREACH
-          ? <Badge tone="danger">{fill(c.breachTimes, { n: m.breachCount })}</Badge>
-          : fill(c.breachTimes, { n: m.breachCount }),
-      numeric: true,
-    },
-    {
-      header: c.colActions,
-      cell: (m) => {
-        // 达上限的不给「授予」按钮：mock 层也会拒，但摆一个必然报错的按钮是在骗人点一次
-        const blocked = !m.verified && m.breachCount >= MAX_MERCHANT_BREACH;
-        if (!canGrant) return null;
-        return (
-          <Button size="sm" variant="ghost" disabled={blocked}
-            onClick={async () => {
-              const ok = await confirm({
-                title: m.verified ? c.confirmRevokeTitle : c.confirmGrantTitle,
-                desc: m.verified ? fill(c.confirmRevokeDesc, { name: m.name }) : fill(c.confirmGrantDesc, { name: m.name }),
-                danger: m.verified,
-              });
-              if (ok) setVerified.mutate({ merchantNo: m.merchantNo, verified: !m.verified });
-            }}>
-            {m.verified ? c.actionRevokeVerify : c.actionGrantVerify}
-          </Button>
-        );
-      },
-    },
-  ];
-
-  return (
-    <>
-      <Toolbar search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchPlaceholder} />
-      <PagedTable
-        query={list}
-        page={page}
-        size={size}
-        onPage={setPage}
-        onSize={setSize}
-        loading={list.isLoading}
-        columns={columns}
-        rowKey={(m) => m.merchantNo}
-        empty={c.emptyApproved}
-      />
-      {dialog}
-    </>
-  );
-}
-
-/** 两个 tab 都要用的「商家概况」块，抽出来免得两处各写各的字段顺序。 */
-export function MerchantBrief({ c, m }: { c: MerchantsCopy; m: Merchant }) {
-  return (
-    <FieldGrid>
-      <Field className="mb-3" label={c.colNo}>{m.merchantNo}</Field>
-      <Field className="mb-3" label={c.colCommunity}>{m.communityNos.join("、")}</Field>
-      <Field className="mb-3" label={c.colVerified}>{m.verified ? c.badgeVerified : c.badgeUnverified}</Field>
-      <Field className="mb-3" label={c.colBreach}>{fill(c.breachTimes, { n: m.breachCount })}</Field>
-    </FieldGrid>
   );
 }

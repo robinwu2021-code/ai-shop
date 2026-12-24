@@ -1,12 +1,12 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.trade.service.PosHoldService;
 import ai.neargo.shop.trade.service.PosHoldService.Counter;
 import ai.neargo.shop.trade.service.PosHoldService.Item;
 import ai.neargo.shop.trade.service.PosHoldService.Receipt;
 import ai.neargo.shop.trade.service.PosHoldService.Ticket;
+import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -28,13 +28,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class BizHoldController {
     private final PosHoldService holds;
+    private final CounterOperator operator;
 
-    public BizHoldController(PosHoldService holds) {
+    public BizHoldController(PosHoldService holds, CounterOperator operator) {
         this.holds = holds;
+        this.operator = operator;
     }
 
     private Counter counter() {
-        return new Counter(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo());
+        return new Counter(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), operator.currentNo());
     }
 
     public record Product(@NotBlank @Size(max = 64) String skuNo, @Min(1) @Max(9999) int quantity,
@@ -70,6 +72,7 @@ public class BizHoldController {
         holds.release(counter(), body.holdNo(), body.token());
     }
 
+    /** 旧路：只收现金、带不了优惠。新接的认领后带挂单试算（{@link BizStoreOrderQuoteController}），再走普通收款 */
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/register/hold-payments")
     public Receipt pay(@Valid @RequestBody Cash body) {

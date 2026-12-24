@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.policy;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.PublicationSnapshot.Dependency;
@@ -11,15 +12,9 @@ import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
 import ai.neargo.shop.food.dto.PublicationMarketContext;
 import ai.neargo.shop.food.dto.RecipeVO;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -41,17 +36,15 @@ public final class RecipePublicationSource {
     private final RecipeMapper heads;
     private final RecipeLineMapper lines;
     private final RecipeAdjustmentMapper adjustments;
-    private final OptionGroupItemMapper items;
-    private final OptionGroupMapper groups;
-    private final DishOptionGroupMapper bindings;
+    private final OptionSpecPort options;
     private final BooleanSupplier enabled;
     private final ObjectMapper json;
 
     public RecipePublicationSource(RecipeMapper heads, RecipeLineMapper lines, RecipeAdjustmentMapper adjustments,
-            OptionGroupItemMapper items, OptionGroupMapper groups, DishOptionGroupMapper bindings,
+            OptionSpecPort options,
             BooleanSupplier enabled, ObjectMapper json) {
-        this.heads = heads; this.lines = lines; this.adjustments = adjustments; this.items = items;
-        this.groups = groups; this.bindings = bindings; this.enabled = enabled; this.json = json;
+        this.heads = heads; this.lines = lines; this.adjustments = adjustments;
+        this.options = options; this.enabled = enabled; this.json = json;
     }
     public record Group(long workingVersion, String workingStatus, Dependency publication,
             PublicationSnapshot definition, List<String> goodsNos) { }
@@ -74,56 +67,47 @@ public final class RecipePublicationSource {
                 .orderByAsc(FnbRecipeAdjustment::getSortNo, FnbRecipeAdjustment::getAdjustmentNo);
         if (lock) { lineQuery.last("FOR UPDATE"); adjustmentQuery.last("FOR UPDATE"); }
         var children = lines.selectList(lineQuery);
-        var options = adjustments.selectList(adjustmentQuery);
-        if (children.isEmpty() || children.size() > 100 || options.size() > 100) throw bad();
+        var changes = adjustments.selectList(adjustmentQuery);
+        if (children.isEmpty() || children.size() > 100 || changes.size() > 100) throw bad();
         var recipe = new RecipeVO(number, store, head.getSkuNo(), head.getRecipeCode(),
                 head.getYieldQty(), head.getYieldUnit(), head.getStatus(), head.getVersion(), head.getConfigVersion(),
                 children.stream().map(a -> new RecipeLineVO(a.getLineNo(), a.getItemRef(), a.getQty(), a.getUnit(),
                         a.getLossRate(), a.getMaterialDefinitionHash())).toList(),
-                options.stream().map(a -> new RecipeAdjustmentVO(a.getAdjustmentNo(), a.getOptionItemNo(),
+                changes.stream().map(a -> new RecipeAdjustmentVO(a.getAdjustmentNo(), a.getOptionItemNo(),
                         a.getTargetLineNo(), a.getAction(), a.getQty(), a.getUnit(),
                         a.getOptionIdentityHash())).toList());
         var dependencies = new TreeMap<String, Group>();
         for (var adjustment : recipe.adjustments()) {
-            var itemQuery = Wrappers.<FnbOptionGroupItem>lambdaQuery().eq(FnbOptionGroupItem::getEntityNo, entity)
-                    .eq(FnbOptionGroupItem::getOptionItemNo, adjustment.optionItemNo());
-            if (lock) itemQuery.last("FOR UPDATE");
-            var item = items.selectOne(itemQuery);
+            var item = options.item(entity, adjustment.optionItemNo(), lock);
             if (item == null) throw bad();
-            String identity = RecipeAdjustmentPolicy.optionIdentity(entity, item.getGroupNo(), item.getOptionItemNo(),
-                    item.getSourceKind(), item.getSpecValueNo(), item.getModifierNo());
+            String identity = RecipeAdjustmentPolicy.optionIdentity(entity, item.groupNo(), item.itemNo(),
+                    item.sourceKind(), item.specValueNo(), item.modifierNo());
             if (!identity.equals(adjustment.optionIdentityHash())) throw BizException.of(ErrorCode.CONFLICT);
-            var dependency = dependencies.get(item.getGroupNo());
+            var dependency = dependencies.get(item.groupNo());
             if (dependency == null) {
-                var groupQuery = Wrappers.<FnbOptionGroup>lambdaQuery().eq(FnbOptionGroup::getEntityNo, entity)
-                        .eq(FnbOptionGroup::getGroupNo, item.getGroupNo());
-                var bindingQuery = Wrappers.<FnbDishOptionGroup>lambdaQuery()
-                        .eq(FnbDishOptionGroup::getEntityNo, entity)
-                        .eq(FnbDishOptionGroup::getGroupNo, item.getGroupNo())
-                        .orderByAsc(FnbDishOptionGroup::getGoodsNo);
-                if (lock) { groupQuery.last("FOR UPDATE"); bindingQuery.last("FOR UPDATE"); }
-                var group = groups.selectOne(groupQuery);
-                if (group == null || !List.of("DRAFT", "ACTIVE").contains(group.getStatus())) throw bad();
-                var frozen = selected.apply(item.getGroupNo());
+                var group = options.group(entity, item.groupNo(), lock);
+                if (group == null || !List.of("DRAFT", "ACTIVE").contains(group.status())) throw bad();
+                var frozen = selected.apply(item.groupNo());
                 if (frozen == null) throw bad();
                 if ((frozen.getContentSchema() != 1 && frozen.getContentSchema() != 6)
                         || !"OPTION_GROUP".equals(frozen.getConfigKind())
-                        || !entity.equals(frozen.getEntityNo()) || !item.getGroupNo().equals(frozen.getConfigNo())
+                        || !entity.equals(frozen.getEntityNo()) || !item.groupNo().equals(frozen.getConfigNo())
                         || !PublicationDocuments.hash(json, frozen.getDefinitionSnapshot())
                                 .equals(frozen.getContentHash())
-                        || PublicationDocuments.validate(json, "OPTION_GROUP", item.getGroupNo(),
+                        || PublicationDocuments.validate(json, "OPTION_GROUP", item.groupNo(),
                                 frozen.getDefinitionSnapshot()) != frozen.getContentSchema()) throw bad();
                 var definition = json.readValue(frozen.getDefinitionSnapshot(), PublicationSnapshot.class);
-                dependency = new Group(group.getVersion(), group.getStatus(),
-                        new Dependency(frozen.getRevisionNo(), "OPTION_GROUP", item.getGroupNo(),
+                dependency = new Group(group.version(), group.status(),
+                        new Dependency(frozen.getRevisionNo(), "OPTION_GROUP", item.groupNo(),
                                 frozen.getRevision(), frozen.getContentHash()), definition,
-                        bindings.selectList(bindingQuery).stream().map(FnbDishOptionGroup::getGoodsNo).toList());
-                dependencies.put(item.getGroupNo(), dependency);
+                        options.linksOfGroup(entity, item.groupNo(), lock).stream()
+                                .map(OptionSpecPort.Link::goodsNo).toList());
+                dependencies.put(item.groupNo(), dependency);
             }
             var publishedItem = dependency.definition().optionGroup().data().items().stream()
                     .filter(a -> adjustment.optionItemNo().equals(a.optionItemNo())).findFirst().orElseThrow(
                             RecipePublicationSource::bad);
-            if (!identity.equals(RecipeAdjustmentPolicy.optionIdentity(entity, item.getGroupNo(),
+            if (!identity.equals(RecipeAdjustmentPolicy.optionIdentity(entity, item.groupNo(),
                     publishedItem.optionItemNo(), publishedItem.sourceKind(), publishedItem.specValueNo(),
                     publishedItem.modifierNo()))) throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -168,6 +152,13 @@ public final class RecipePublicationSource {
                         .toList(), captured.groups().stream().map(g -> new RecipeOptionGroupSnapshot(
                                 skus.getFirst().goodsNo(), g.publication(), g.definition())).toList(),
                 approval, context);
+    }
+
+    /** 停用的配方不再进新发布的餐牌；没有这份配方时交给原有的缺失判断。 */
+    public boolean disabled(String entity, String store, String number) {
+        return heads.exists(Wrappers.<FnbRecipe>lambdaQuery().eq(FnbRecipe::getEntityNo, entity)
+                .eq(FnbRecipe::getRecipeNo, number).eq(FnbRecipe::getStoreNo, store)
+                .eq(FnbRecipe::getStatus, ConfigStatusPolicy.DISABLED));
     }
 
     public long currentVersion(String entity, String store, String number, boolean lock) {

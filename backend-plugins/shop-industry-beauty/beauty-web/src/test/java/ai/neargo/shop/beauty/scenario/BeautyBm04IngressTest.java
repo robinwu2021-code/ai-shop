@@ -32,6 +32,7 @@ import ai.neargo.shop.beauty.dto.BusinessTraceVO;
 import ai.neargo.shop.beauty.dto.CheckInProof;
 import ai.neargo.shop.beauty.dto.CheckInReq;
 import ai.neargo.shop.beauty.dto.ClaimGuestReq;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.dto.CustomerIdentityVO;
 import ai.neargo.shop.beauty.dto.GuestClaimVO;
 import ai.neargo.shop.beauty.dto.GuestRegistrationVO;
@@ -39,18 +40,14 @@ import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
 import ai.neargo.shop.beauty.dto.ReceptionIdentityProof;
-import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
-import ai.neargo.shop.beauty.dto.RecoveryRequestVO;
 import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SourceBillVO;
-import ai.neargo.shop.beauty.dto.SourceObservationVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
@@ -94,7 +91,6 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -151,7 +147,7 @@ class BeautyBm04IngressTest {
                 () -> {
                     try {
                         mvc.perform(
-                                        post("/biz/x/beauty/appointment/work-orders")
+                                        post("/biz/x/beauty/work-order/create")
                                                 .header("X-Store-No", "S")
                                                 .header("Idempotency-Key", "key")
                                                 .contentType("application/json")
@@ -182,17 +178,8 @@ class BeautyBm04IngressTest {
     }
 
     @Test
-    void strictCreatorsRejectMissingNullRevisionsAndUnknownNestedAssertions() {
+    void strictCreatorsRejectUnknownNestedAssertions() {
         var json = JsonMapper.builder().build();
-        assertThatThrownBy(
-                        () -> json.readValue("{\"reason\":\"repair\"}", RecoverSubmissionReq.class))
-                .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(
-                        () ->
-                                json.readValue(
-                                        "{\"reason\":\"repair\",\"expectedRevision\":null}",
-                                        RecoverSubmissionReq.class))
-                .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(
                         () ->
                                 json.readValue(
@@ -206,6 +193,41 @@ class BeautyBm04IngressTest {
                                         "{\"expectedRevision\":1,\"appointmentNo\":\"different\"}",
                                         OpenAppointmentWorkOrderReq.class))
                 .isInstanceOf(RuntimeException.class);
+    }
+
+    /** 送审来源只剩零售门店订单：Pocket 现在带的空 {@code activityChoices}、{@code lines} 照收，旧来源与旧字段拒绝。 */
+    @Test
+    void sourceSelectionAcceptsOnlyStoreSale() {
+        var json = JsonMapper.builder().build();
+        for (String accepted :
+                List.of(
+                        // 不送顾客：按服务单自己认（TDD-美业核心流程补齐 AC1）
+                        "{\"mode\":\"STORE_SALE\"}",
+                        "{\"mode\":\"STORE_SALE\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
+                        "{\"mode\":\"STORE_SALE\",\"activityChoices\":{},\"lines\":[],"
+                                + "\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}")) {
+            assertThat(json.readValue(accepted, SubmitServicesReq.SourceSelection.class).mode())
+                    .isEqualTo(SubmitServicesReq.SourceSelection.STORE_SALE);
+        }
+        for (String refused :
+                List.of(
+                        "{\"mode\":\"PREPARE\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
+                        "{\"mode\":\"EXISTING\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
+                        "{\"mode\":\"MANUAL_PREPARE\",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
+                        "{}",
+                        "{\"mode\":\"STORE_SALE\",\"activityChoices\":{\"A\":\"B\"}"
+                                + ",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
+                        "{\"mode\":\"STORE_SALE\",\"lines\":[{\"taskNo\":\"T\"}]"
+                                + ",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}",
+                        "{\"mode\":\"STORE_SALE\",\"checkoutOperationNo\":\"CO\""
+                                + ",\"counterCustomer\":{\"kind\":\"USER\",\"memberNo\":\"M1\"}}")) {
+            assertThatThrownBy(
+                            () ->
+                                    json.readValue(
+                                            refused, SubmitServicesReq.SourceSelection.class))
+                    .as(refused)
+                    .isInstanceOf(RuntimeException.class);
+        }
     }
 
     private static final OffsetDateTime TIME = OffsetDateTime.parse("2026-10-20T10:00:00Z");
@@ -228,17 +250,10 @@ class BeautyBm04IngressTest {
                 List.of(new SubmitServicesReq.TaskSelection("T", 0, 0)),
                 List.of(),
                 new SubmitServicesReq.SourceSelection(
-                        "PREPARE",
-                        "cr1_" + "c".repeat(43),
-                        "ONLINE",
-                        null,
-                        Map.of(),
+                        SubmitServicesReq.SourceSelection.STORE_SALE,
                         null,
                         null,
-                        null,
-                        null,
-                        null,
-                        List.of()));
+                        new CounterCustomerRef("USER", "M1", null, null)));
     }
 
     private static List<WireCase> cases() {
@@ -315,23 +330,6 @@ class BeautyBm04IngressTest {
                         new BeautyReceptionInternalApi.OpenAppointment(
                                 "A", new OpenAppointmentWorkOrderReq(1L, List.of(), null), "key")),
                 new WireCase(
-                        "openWorkOrder",
-                        "BAPI-054",
-                        "OPEN_WORK_ORDER",
-                        "MERCHANT",
-                        null,
-                        new BeautyReceptionInternalApi.OpenWorkOrder(
-                                new OpenWorkOrderReq(
-                                        null,
-                                        "S",
-                                        List.of(new AppointmentItemReq("SKU", 1)),
-                                        null,
-                                        "G",
-                                        null,
-                                        List.of(),
-                                        null),
-                                "key")),
-                new WireCase(
                         "getWorkOrder",
                         "BAPI-055",
                         "GET_WORK_ORDER",
@@ -375,21 +373,6 @@ class BeautyBm04IngressTest {
                         "getSubmission",
                         "BAPI-072",
                         "GET_SUBMISSION",
-                        "MERCHANT",
-                        "SUB",
-                        new BeautyReceptionInternalApi.SubmissionRef("SUB")),
-                new WireCase(
-                        "requestSubmissionRecovery",
-                        "BAPI-073",
-                        "REQUEST_SUBMISSION_RECOVERY",
-                        "MERCHANT",
-                        "SUB",
-                        new BeautyReceptionInternalApi.RequestSubmissionRecovery(
-                                "SUB", new RecoverSubmissionReq(1, "reason"), "key")),
-                new WireCase(
-                        "recoverPending",
-                        "BAPI-073",
-                        "RECOVER_PENDING",
                         "MERCHANT",
                         "SUB",
                         new BeautyReceptionInternalApi.SubmissionRef("SUB")),
@@ -459,17 +442,6 @@ class BeautyBm04IngressTest {
     }
 
     private static WorkOrderBillVO bill() {
-        var observation =
-                new SourceObservationVO(
-                        "UNKNOWN",
-                        1,
-                        null,
-                        null,
-                        1L,
-                        "a".repeat(64),
-                        Instant.parse("2026-10-20T10:00:00Z"),
-                        "DEPENDENCY_UNAVAILABLE",
-                        false);
         var source =
                 new SourceBillVO(
                         "CO",
@@ -483,10 +455,16 @@ class BeautyBm04IngressTest {
                         null,
                         "WHOLE_SOURCE",
                         List.of(),
-                        List.of(),
-                        observation,
                         false,
-                        List.of("UNKNOWN"));
+                        List.of("SOURCE_UNAVAILABLE"),
+                        "STORE_SALE",
+                        "RETAIL_STORE_ORDER",
+                        SourceBillVO.KIND_STORE_SALE,
+                        "SO",
+                        null,
+                        null,
+                        "AWAITING_PAYMENT",
+                        List.of());
         return new WorkOrderBillVO(
                 "W",
                 1,
@@ -502,20 +480,17 @@ class BeautyBm04IngressTest {
         return new ServiceSubmissionVO(
                 "SUB",
                 "W",
-                "SUBMIT_SOURCE",
+                ServiceSubmissionVO.STORE_SALE,
                 1,
                 1,
                 1,
-                "PENDING",
-                "PREPARING",
-                "CO",
-                null,
-                null,
-                null,
-                null,
+                "BOUND",
+                "AWAITING_PAYMENT",
                 List.of(),
-                "RETRY",
-                List.of());
+                "GET_SUBMISSION",
+                List.of(),
+                "AWAITING_PAYMENT",
+                null);
     }
 
     private static Object result(Class<?> type) {
@@ -563,8 +538,6 @@ class BeautyBm04IngressTest {
                     new MyWorkOrderVO(workOrder(), 1, List.of(task("T")), List.of());
             case "ServiceSubmissionVO" -> submission();
             case "WorkOrderBillVO" -> bill();
-            case "RecoveryRequestVO" ->
-                    new RecoveryRequestVO("R", "SUB", "O", 1, "ACCEPTED", "RETRY");
             case "BusinessTraceVO" ->
                     new BusinessTraceVO(
                             "W",
@@ -576,7 +549,7 @@ class BeautyBm04IngressTest {
                             false,
                             List.of("UNKNOWN"));
             case "OperationVO" ->
-                    new OperationVO("O", null, "PENDING", "SUBMIT_SOURCE", "RETRY", "W", null);
+                    new OperationVO("O", null, "PENDING", "OPEN_WORK_ORDER", "RETRY", "W", null);
             default -> throw new AssertionError("unexpected service method");
         };
     }
@@ -681,22 +654,22 @@ class BeautyBm04IngressTest {
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
         var bodies =
                 Map.of(
-                        "/biz/x/beauty/appointment/cancellations",
+                        "/biz/x/beauty/appointment/cancel",
                         List.of(
                                 "{\"reason\":\"r\"}",
                                 "{\"expectedRevision\":-1,\"reason\":\"r\"}",
                                 "{\"expectedRevision\":1,\"reason\":\" \"}",
                                 "{\"expectedRevision\":1,\"reason\":\"" + "r".repeat(501) + "\"}"),
-                        "/biz/x/beauty/appointment/changes",
+                        "/biz/x/beauty/appointment/change/create",
                         List.of(
                                 "{\"expectedRevision\":1}",
                                 "{\"previewNo\":\"P\",\"expectedRevision\":1,\"reason\":\" \"}",
                                 "{\"previewNo\":\"" + "P".repeat(33) + "\",\"expectedRevision\":1}"),
-                        "/biz/x/beauty/appointment/no-shows",
+                        "/biz/x/beauty/appointment/no-show/create",
                         List.of(
                                 "{\"expectedRevision\":1}",
                                 "{\"expectedRevision\":1,\"reason\":\"r\",\"evidenceRef\":\" \"}"),
-                        "/biz/x/beauty/appointment/changes/previews",
+                        "/biz/x/beauty/appointment/change/preview",
                         List.of(
                                 "{\"expectedRevision\":1,\"items\":[],"
                                         + "\"startAt\":\"2026-10-20T10:00:00Z\"}",
@@ -738,8 +711,8 @@ class BeautyBm04IngressTest {
     private static String numberField(String method) {
         return switch (method) {
             case "claimGuest" -> "guestNo";
-            case "getWorkOrder", "submitServices", "getBill" -> "workOrderNo";
-            case "getSubmission", "requestSubmissionRecovery" -> "submissionNo";
+            case "getWorkOrder", "getMyWorkOrder", "submitServices", "getBill" -> "workOrderNo";
+            case "getSubmission" -> "submissionNo";
             case "getTrace" -> "businessNo";
             case "openWorkOrderFromAppointment" -> "appointmentNo";
             case "getOperation", "recoverOperation" -> "operationNo";
@@ -750,26 +723,23 @@ class BeautyBm04IngressTest {
     private MockHttpServletRequestBuilder request(WireCase item, String resource, boolean encoded) {
         String route =
                 switch (item.method()) {
-                    case "registerGuest" -> "/biz/x/beauty/guest-registrations";
-                    case "claimGuest" -> "/biz/x/beauty/guest-registration/claims";
-                    case "checkIn" -> "/biz/x/beauty/arrivals";
-                    case "receiveWalkIn" -> "/biz/x/beauty/walk-ins";
-                    case "coordinateReceptionException" -> "/biz/x/beauty/reception-exceptions";
-                    case "issueArrivalChallenge" -> "/biz/x/beauty/arrival-challenges";
-                    case "openWorkOrder" -> "/biz/x/beauty/work-orders";
-                    case "getWorkOrder" -> "/biz/x/beauty/work-order";
-                    case "getMyWorkOrder" -> "/mp/x/beauty/work-orders/W";
-                    case "checkInMyAppointment" -> "/mp/x/beauty/arrivals";
-                    case "submitServices" -> "/biz/x/beauty/work-order/service-submissions";
+                    case "registerGuest" -> "/biz/x/beauty/guest-registration/create";
+                    case "claimGuest" -> "/biz/x/beauty/guest-registration/claim";
+                    case "checkIn" -> "/biz/x/beauty/arrival/create";
+                    case "receiveWalkIn" -> "/biz/x/beauty/walk-in/create";
+                    case "coordinateReceptionException" -> "/biz/x/beauty/reception-exception/create";
+                    case "issueArrivalChallenge" -> "/biz/x/beauty/arrival-challenge/issue";
+                    case "getWorkOrder" -> "/biz/x/beauty/work-order/get";
+                    case "getMyWorkOrder" -> "/mp/x/beauty/work-order/get";
+                    case "checkInMyAppointment" -> "/mp/x/beauty/arrival/create";
+                    case "submitServices" -> "/biz/x/beauty/service-submission/create";
                     case "getBill" -> "/biz/x/beauty/work-order/bill";
-                    case "getSubmission" -> "/biz/x/beauty/service-submission";
-                    case "requestSubmissionRecovery" ->
-                            "/biz/x/beauty/service-submission/recovery-requests";
-                    case "getTrace" -> "/biz/x/beauty/trace";
+                    case "getSubmission" -> "/biz/x/beauty/service-submission/get";
+                    case "getTrace" -> "/biz/x/beauty/trace/get";
                     case "openWorkOrderFromAppointment" ->
-                            "/biz/x/beauty/appointment/work-orders";
-                    case "getOperation" -> "/biz/x/beauty/operation";
-                    case "recoverOperation" -> "/biz/x/beauty/operation/recoveries";
+                            "/biz/x/beauty/work-order/create";
+                    case "getOperation" -> "/biz/x/beauty/operation/get";
+                    case "recoverOperation" -> "/biz/x/beauty/operation/resume";
                     default -> throw new AssertionError("not a public route");
                 };
         String field = numberField(item.method());
@@ -834,7 +804,6 @@ class BeautyBm04IngressTest {
                         "submitServices",
                         "getBill",
                         "getSubmission",
-                        "requestSubmissionRecovery",
                         "getTrace",
                         "openWorkOrderFromAppointment",
                         "getOperation",
@@ -876,13 +845,10 @@ class BeautyBm04IngressTest {
     }
 
     @Test
-    void allEighteenPublicRoutesDelegateCurrentNamespaceAndKeepBm05Closed() {
+    void allPublicRoutesDelegateCurrentNamespaceAndKeepBm05Closed() {
         var harness = harness();
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
         for (WireCase item : cases()) {
-            if (item.method().equals("recoverPending")) {
-                continue;
-            }
             int before = harness.calls().get();
             DelegatedIdentityContext.call(
                     new DelegatedIdentity("MAIN", item.realm(), "USR", "actor"),
@@ -907,7 +873,7 @@ class BeautyBm04IngressTest {
             assertThat(harness.calls()).hasValue(before + 1);
             assertThat(harness.invoked().getLast()).isEqualTo(item.method());
         }
-        assertThat(harness.calls()).hasValue(18);
+        assertThat(harness.calls()).hasValue(cases().size());
     }
 
     @Test
@@ -915,7 +881,7 @@ class BeautyBm04IngressTest {
         var harness = harness();
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
         for (WireCase item : cases()) {
-            if (!item.realm().equals("MERCHANT") || item.method().equals("recoverPending")) {
+            if (!item.realm().equals("MERCHANT")) {
                 continue;
             }
             DelegatedIdentityContext.call(
@@ -1011,9 +977,6 @@ class BeautyBm04IngressTest {
         var harness = harness();
         BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S"), "S", false));
         for (WireCase item : cases()) {
-            if (item.method().equals("recoverPending")) {
-                continue;
-            }
             DelegatedIdentityContext.call(
                     new DelegatedIdentity("MAIN", item.realm(), "USR", "actor"),
                     () -> {
@@ -1065,8 +1028,7 @@ class BeautyBm04IngressTest {
                                 harness.mvc()
                                         .perform(request(item).content(body.toString()))
                                         .andExpect(jsonPath("$.code").value(10400));
-                                if (item.method().equals("openWorkOrder")
-                                        || item.method().equals("receiveWalkIn")) {
+                                if (item.method().equals("receiveWalkIn")) {
                                     body.remove("buyerUserNo");
                                     body.put("storeNo", "foreign");
                                     harness.mvc()
@@ -1088,7 +1050,7 @@ class BeautyBm04IngressTest {
                                         "S", "store", "FOREIGN", null, "ACTIVE", true, "", "", null,
                                         null, 0, 0)));
         for (WireCase item : cases()) {
-            if (!item.realm().equals("MERCHANT") || item.method().equals("recoverPending")) {
+            if (!item.realm().equals("MERCHANT")) {
                 continue;
             }
             DelegatedIdentityContext.call(

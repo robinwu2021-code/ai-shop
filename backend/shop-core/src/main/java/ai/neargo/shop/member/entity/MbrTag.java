@@ -33,4 +33,6 @@ public class MbrTag extends BaseEntity {
     private String tagType;
     private String status;
     private String mergedInto;
+    /** 自动打标签：满多少天没来就打上；空 = 不自动 */
+    private Integer autoIdleDays;
 }

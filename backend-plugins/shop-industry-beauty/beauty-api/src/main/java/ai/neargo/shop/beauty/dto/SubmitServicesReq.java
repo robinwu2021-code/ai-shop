@@ -2,8 +2,8 @@ package ai.neargo.shop.beauty.dto;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.trade.CheckoutPort;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CounterCustomerRef;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Manual;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -16,10 +16,11 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Explicit selected scope and original source reference; no caller buyer, money or consumer
- * authority.
+ * authority. 随单买的商品不在这里选：工单上没出账的一律带上，所以 {@code tasks} 可以为空（TDD-美业随单买商品）。
  */
 public record SubmitServicesReq(
         @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL) long expectedRevision,
@@ -44,7 +45,7 @@ public record SubmitServicesReq(
             quantity = Math.addExact(quantity, item.quantity());
             require(refs.add(item.clientItemRef()));
         }
-        require(source != null && quantity > 0 && quantity <= 10);
+        require(source != null && quantity <= 10);
     }
 
     @JsonAnySetter
@@ -79,7 +80,7 @@ public record SubmitServicesReq(
             String clientItemRef,
             String skuNo,
             String definitionVersionNo,
-            @JsonDeserialize(using = CheckoutPort.CountDeserializer.class) int quantity) {
+            @JsonDeserialize(using = CountDeserializer.class) int quantity) {
         public AddedItem {
             reference(clientItemRef, 48);
             reference(skuNo, 32);
@@ -94,120 +95,71 @@ public record SubmitServicesReq(
     }
 
     /**
-     * PREPARE is merchant quote preparation; EXISTING refers to one original owner operation;
-     * {@link #STORE_SALE} places one retail store order for the selection (TDD-美业结账改走零售门店订单 AC1).
+     * 送审即建零售门店销售单（一次送审 = 一张门店订单，TDD-美业结账改走零售门店订单 AC1）：只带顾客和选的活动、券，
+     * 价格、优惠金额、付款方式都归零售。
+     *
+     * @param mode 只有 {@link #STORE_SALE}
+     * @param activityChoices 兼容已发布的端：可以不带，带了必须为空
+     * @param lines 同上
+     * @param counterCustomer 不带就由后端按服务单上的顾客认；带了的照旧核对
+     * @param quote 改价、免单后零售给的试算单；不带就由美业自己试算（TDD-美业接零售试算与记履约 §2.1）
+     * @param benefit 用哪些活动、哪张券（TDD-行业结账用活动和券 §2.4）；不带就按门店现价。带券要是会员
+     * @param manual 店员改价，排在活动和券之后（TDD-美业优惠券与改价 §2.3）
+     * @param expectedTotalMinor 顾客看过的应收；算出来不一样就不建单
      */
     public record SourceSelection(
             String mode,
-            String customerRef,
-            String payMode,
-            String couponNo,
             Map<String, String> activityChoices,
-            String remark,
-            String checkoutOperationNo,
-            String subOrderNo,
-            Long sourceRevision,
-            String sourceHash,
-            List<ExistingLineSelection> lines,
-            @JsonInclude(JsonInclude.Include.NON_NULL) CounterCustomerRef counterCustomer) {
-        /** 送审即建零售门店销售单（一次送审 = 一张门店订单）。 */
+            List<Object> lines,
+            @JsonInclude(JsonInclude.Include.NON_NULL) CounterCustomerRef counterCustomer,
+            @JsonInclude(JsonInclude.Include.NON_NULL) QuoteRef quote,
+            @JsonInclude(JsonInclude.Include.NON_NULL) BenefitChoice benefit,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Reprice manual,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long expectedTotalMinor) {
         public static final String STORE_SALE = "STORE_SALE";
 
         public SourceSelection {
-            require(activityChoices != null && lines != null);
-            activityChoices = Map.copyOf(activityChoices);
-            lines = List.copyOf(lines);
-            require(activityChoices.size() <= 64);
-            if ("PREPARE".equals(mode) || "MANUAL_PREPARE".equals(mode)) {
-                boolean manual = "MANUAL_PREPARE".equals(mode);
-                require(
-                        (manual
-                                        ? customerRef == null
-                                                && counterCustomer != null
-                                                && "OFFLINE".equals(payMode)
-                                        : counterCustomer == null
-                                                && customerRef != null
-                                                && customerRef.matches("cr1_[A-Za-z0-9_-]{43}")
-                                                && ("ONLINE".equals(payMode)
-                                                        || "OFFLINE".equals(payMode)))
-                                && checkoutOperationNo == null
-                                && subOrderNo == null
-                                && sourceRevision == null
-                                && sourceHash == null
-                                && lines.isEmpty());
-                if (couponNo != null) {
-                    reference(couponNo, 64);
-                }
-                require(remark == null || remark.length() <= 500);
-                activityChoices.forEach(
-                        (key, value) -> {
-                            reference(key, 64);
-                            reference(value, 64);
-                        });
-            } else if (STORE_SALE.equals(mode)) {
-                // 送审即建零售门店销售单：只带顾客（会员或临客），价格、付款方式、券都归零售
-                require(
-                        counterCustomer != null
-                                && customerRef == null
-                                && payMode == null
-                                && couponNo == null
-                                && activityChoices.isEmpty()
-                                && remark == null
-                                && checkoutOperationNo == null
-                                && subOrderNo == null
-                                && sourceRevision == null
-                                && sourceHash == null
-                                && lines.isEmpty());
-            } else {
-                require(
-                        ("EXISTING".equals(mode) || "MANUAL_EXISTING".equals(mode))
-                                && counterCustomer == null
-                                && customerRef == null
-                                && payMode == null
-                                && couponNo == null
-                                && activityChoices.isEmpty()
-                                && remark == null
-                                && !lines.isEmpty()
-                                && lines.size() <= 10);
-                reference(checkoutOperationNo, 64);
-                reference(subOrderNo, 64);
-                require(
-                        sourceRevision != null
-                                && sourceRevision > 0
-                                && sourceHash != null
-                                && sourceHash.matches("[0-9a-f]{64}"));
-                require(
-                        lines.stream().map(ExistingLineSelection::selectionRef).distinct().count()
-                                == lines.size());
-            }
+            require(
+                    STORE_SALE.equals(mode)
+                            && (activityChoices == null || activityChoices.isEmpty())
+                            && (lines == null || lines.isEmpty())
+                            && (benefit == null
+                                    || benefit.couponNo() == null
+                                    || counterCustomer == null
+                                    || CounterCustomerRef.USER.equals(counterCustomer.kind()))
+                            && (expectedTotalMinor == null || expectedTotalMinor >= 0));
         }
 
-        /** Retains the old request shape and permanent payload digest. */
         public SourceSelection(
                 String mode,
-                String customerRef,
-                String payMode,
-                String couponNo,
                 Map<String, String> activityChoices,
-                String remark,
-                String checkoutOperationNo,
-                String subOrderNo,
-                Long sourceRevision,
-                String sourceHash,
-                List<ExistingLineSelection> lines) {
-            this(
-                    mode,
-                    customerRef,
-                    payMode,
-                    couponNo,
-                    activityChoices,
-                    remark,
-                    checkoutOperationNo,
-                    subOrderNo,
-                    sourceRevision,
-                    sourceHash,
-                    lines,
-                    null);
+                List<Object> lines,
+                CounterCustomerRef counterCustomer,
+                QuoteRef quote,
+                BenefitChoice benefit) {
+            this(mode, activityChoices, lines, counterCustomer, quote, benefit, null, null);
+        }
+
+        /** 选了活动、券或改价。 */
+        public boolean discounted() {
+            return benefit != null || manual != null;
+        }
+
+        public SourceSelection(
+                String mode,
+                Map<String, String> activityChoices,
+                List<Object> lines,
+                CounterCustomerRef counterCustomer,
+                QuoteRef quote) {
+            this(mode, activityChoices, lines, counterCustomer, quote, null);
+        }
+
+        public SourceSelection(
+                String mode,
+                Map<String, String> activityChoices,
+                List<Object> lines,
+                CounterCustomerRef counterCustomer) {
+            this(mode, activityChoices, lines, counterCustomer, null, null);
         }
 
         @JsonAnySetter
@@ -221,11 +173,57 @@ public record SubmitServicesReq(
         }
     }
 
-    /** Every selected task/addition explicitly identifies its original source line. */
-    public record ExistingLineSelection(String selectionRef, String sourceLineNo) {
-        public ExistingLineSelection {
-            reference(selectionRef, 48);
-            reference(sourceLineNo, 64);
+    /**
+     * 这次送审用的活动与券；金额不收，由零售算。
+     *
+     * @param activityMode {@code AUTO} 自动带出 / {@code EXPLICIT} 只用 {@code activityNos} / {@code NONE} 不用；
+     *     空 = 有 {@code activityNos} 按点名，没有就不用
+     * @param couponNo 顾客持有的那张券的号
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record BenefitChoice(String activityMode, List<String> activityNos, String couponNo) {
+        private static final Set<String> MODES = Set.of(Benefit.AUTO, Benefit.EXPLICIT, Benefit.NONE);
+
+        public BenefitChoice {
+            require(activityMode == null || MODES.contains(activityMode));
+            if (activityNos != null) {
+                require(activityNos.size() <= 20);
+                activityNos.forEach(no -> reference(no, 32));
+                activityNos = List.copyOf(activityNos);
+            }
+            if (couponNo != null) {
+                reference(couponNo, 32);
+            }
+        }
+
+        @JsonAnySetter
+        public void unknown(String field, Object value) {
+            throw invalid();
+        }
+    }
+
+    /** 店员改价：减多少、原因，形状由零售端口的 {@link Manual} 校验；换算归零售。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Reprice(String kind, Long amountMinor, Integer payableRateBp, String reason) {
+        public Reprice {
+            new Manual(kind, amountMinor, payableRateBp, reason);
+        }
+
+        public Manual toRetail() {
+            return new Manual(kind, amountMinor, payableRateBp, reason);
+        }
+
+        @JsonAnySetter
+        public void unknown(String field, Object value) {
+            throw invalid();
+        }
+    }
+
+    /** 零售试算单的号与确认摘要；金额不经过端上，建单时零售重新核对。 */
+    public record QuoteRef(String quoteNo, String confirmationDigest) {
+        public QuoteRef {
+            reference(quoteNo, 32);
+            require(confirmationDigest != null && confirmationDigest.matches("[0-9a-f]{64}"));
         }
 
         @JsonAnySetter

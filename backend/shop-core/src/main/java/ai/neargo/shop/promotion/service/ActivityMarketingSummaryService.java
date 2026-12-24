@@ -4,7 +4,7 @@ import ai.neargo.shop.promotion.dto.ActivityActor;
 import java.time.Instant;
 import java.util.List;
 
-/** Unified order effects are reported by currency; recharge and entitlement quantities remain separate metrics. */
+/** 活动效果，全部从使用记录实时算：订单优惠、券抵扣按币种分开，权益使用只有次数。已退回的不算。 */
 public interface ActivityMarketingSummaryService {
     default Summary summarize(ActivityActor actor, String storeNo, Instant from, Instant to) {
         return summarize(actor, storeNo, null, from, to);

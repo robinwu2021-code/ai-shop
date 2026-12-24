@@ -39,7 +39,7 @@
 | AC5 | Given 顾客浏览了某店但没有入会，When 查询归因，Then 不产生归因记录 | 取消 `mbr_store_view`；`mkt_attribution` 不增列 |
 | AC6 | Given 一张券预占后确认核销，When 查预占与使用记录，Then 预占的分摊（实例、次数、折扣、累计冲回量）在 `ent_use_intent` 上，预占被释放的操作不产生 `ent_usage`；一张卡券一条使用记录；无单独的核销分摊表 | `ent_use_intent` 吸收 `ent_use_allocation` 的实例号、周期、次数、折扣、累计冲回；`ent_usage` 不变 |
 | AC7 | Given 一笔品牌活动成本分摊，When 按行部分退多次，Then 每行成本基数、累计退款进度、重复提交检测都在 `pmt_brand_cost_source`，累计成本冲回不超过原基数；储值消费同样写使用记录 | `pmt_brand_cost_source` 保留 |
-| AC8 | Given 储值消费、整退，When 记账，Then 凭证、批次分录、借贷分录在同一事务里同库写入，不跨库 | `sv_voucher`、`sv_entry`、`sv_posting_line` 留在 n_member |
+| AC8 | Given 储值消费、整退，When 记账，Then 凭证和批次分录在同一事务里同库写入，不跨库 | `sv_voucher`、`sv_entry` 留在 n_member |
 | AC9 | Given 评价、内容、专题、美业档案、单位客户，When 查会员营销库表清单，Then 这八张不在其中；每张有明确的目标库 | 见 §2「移出八张的目标库」 |
 | AC10 | Given 券的订单行分摊，When 查使用记录，Then 使用记录只存对交易侧行分摊的引用；储值预占保留按批次的分行分摊 | `ent_usage` 去掉行快照；`sv_hold_allocation.items_allocation` 保留 |
 | AC11 | Given 一个储值充值档位，When 配置活动，Then 档位是一行 `ent_template` 版本，门店与余额使用范围写 `pmt_activity_scope`；无独立档位表 | `ent_template`、`pmt_activity_scope` |
@@ -83,7 +83,7 @@
 
 - **已发布且在跑的功能**：触达（V12、T07）、券核销、储值消费与整退。后续任何阶段动它们前，须先说影响范围。
 - **已应用的 Flyway 迁移是冻结的**：不得改已有脚本，只能新增。
-- **明确不受影响**：储值账户、批次、凭证、批次分录、预占（`sv_account`、`sv_lot`、`sv_recharge`、`sv_voucher`、`sv_entry`、`sv_hold_allocation`、`sv_posting_line`）、发行方两张表、活动主表与版本、额度与预留。
+- **明确不受影响**：储值账户、批次、凭证、批次分录、预占（`sv_account`、`sv_lot`、`sv_recharge`、`sv_voucher`、`sv_entry`、`sv_hold_allocation`）、发行方两张表、活动主表与版本、额度与预留。
 
 ## §2 方案
 
@@ -280,6 +280,7 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 **实施记录（2026-12-03）。**
 - 新增 `ActivityOrderQuota`（`promotion/service/impl`）：`reserve`/`reverseApplied`/`recoverPending`，台账用 `pmt_reservation`，`reservation_type='ORDER_ACT'`，键为租户+活动+子订单的摘要，同键幂等。与会员营销库共用主事务管理器时直接加入订单事务，否则独立事务提交，靠完成回调补偿。
 - `PmtActivityBudgetMapper`、`PmtActivityParticipantMapper`、`UnifiedOrderActivityAccountingMapper` 已路由到会员营销句柄；订单提交与取消改走 `ActivityOrderQuota`，头锁只在能共用主事务时才在主事务里取。
+- 同一单重试进来、前一次还没收尾（2026-12-24 补）：重试把台账接过去，`version` 加一；前一次回滚后的收尾看到版本变了就不动，名额归重试那一次。接手的也失败时先问订单成没成，成了就确认，没成才退。不加列。
 - 对账任务：`ActivityReservationRecoveryJob` 同时调用 `ActivityOrderQuota.recoverPending`，有未撤销的 `pmt_apply` 就确认，没有就释放；取消订单时先还名额再标记撤销，名额侧幂等。
 - **实施中发现的一处与方案不同：** `ActivityParticipationServiceImpl`（充值参与）切到会员营销事务后，调用方（充值意向，主事务）回滚时名额不会跟着回滚。Spring 在不同事务管理器之间会把调用方的完成回调挂起，所以回调必须在会员营销事务**返回之后**注册。现在 `reserve` 拆成「会员营销事务内预留」与「调用方回滚时 `abandon`：删除预留行并还名额，同一原请求可重试」。`ActivityParticipationService` 接口新增 `abandon`。
 - 未绑句柄时会员营销句柄落在支付域那一组（`payTxManager`，另一个连接池、同一个库），所以**默认配置下它与主事务也是分开的**；H2 回归因此走的是补偿路径，不是共事务路径。

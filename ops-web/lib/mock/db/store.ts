@@ -151,3 +151,9 @@ export const stores: import("@/lib/types").StoreGovern[] = [
     deliveryFreeThresholdMinor: 0,
   },
 ];
+
+/** 餐饮点餐能力。ST001 先付店、ST002 后付店；其余门店没有营业设定（读取回 10404）。 */
+export const foodStoreCapabilities: import("@/lib/types").FoodStoreCapability[] = [
+  { entityNo: "M901", storeNo: "ST001", payPolicy: "PREPAY", prepayDineIn: false, prepayDiningMinutes: 90, postpayDeferRetailOrder: false, version: 3 },
+  { entityNo: "M901", storeNo: "ST002", payPolicy: "POSTPAY", prepayDineIn: false, prepayDiningMinutes: 90, postpayDeferRetailOrder: false, version: 1 },
+];

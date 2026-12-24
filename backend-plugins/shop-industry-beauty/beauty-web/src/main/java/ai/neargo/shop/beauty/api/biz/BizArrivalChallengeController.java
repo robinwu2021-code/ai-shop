@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/biz/x/beauty/arrival-challenges")
+@RequestMapping("/biz/x/beauty/arrival-challenge")
 public class BizArrivalChallengeController {
     private final ObjectProvider<ReceptionService> receptionService;
     private final ObjectProvider<StoreDirectoryPort> directories;
@@ -42,7 +42,7 @@ public class BizArrivalChallengeController {
     /**
      * Delegates ISSUE_ARRIVAL_CHALLENGE without creating alternative business state or authority.
      */
-    @PostMapping
+    @PostMapping("/issue")
     public ArrivalChallengeVO issueArrivalChallenge(
             @RequestHeader("Idempotency-Key") @Size(max = 128)
                     @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,

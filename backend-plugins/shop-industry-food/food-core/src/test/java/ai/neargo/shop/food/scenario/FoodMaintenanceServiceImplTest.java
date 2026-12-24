@@ -45,6 +45,15 @@ class FoodMaintenanceServiceImplTest {
         verify(amendments).recover(50);
     }
 
+    /** 预约单送厨跟定时出品同一个任务；没打开预点菜时没有这一步。 */
+    @Test
+    void scheduledDispatchAlsoSendsPreorderedDishesOfSeatedGuests() {
+        var preorders = mock(ai.neargo.shop.food.service.support.ReservationPreorderDispatch.class);
+        when(dispatch.runDue(30)).thenReturn(new ScheduledDiningDispatchService.Report(1, 1, 0));
+        when(preorders.runDue(30)).thenReturn(new Report(2, 1));
+        assertThat(service.withPreorders(() -> preorders).run(Task.SCHEDULED_DISPATCH, 30)).isEqualTo(new Report(3, 1));
+    }
+
     @Test
     void productionRecoveryReportsOnlyProductionProgress() {
         when(production.recover(20)).thenReturn(new Report(2, 1));
@@ -81,6 +90,13 @@ class FoodMaintenanceServiceImplTest {
         var order = org.mockito.Mockito.inOrder(queues, checks);
         order.verify(queues).recoverSeatings(java.time.Duration.ofMinutes(5), 30);
         order.verify(checks).recoverOpenings(java.time.Duration.ofMinutes(5), 30);
+    }
+
+    @Test
+    void batchStockRecoveryReportsWhatIsStillPending() {
+        var stock = mock(ai.neargo.shop.food.service.support.BatchStock.class);
+        when(stock.recover(50)).thenReturn(new ai.neargo.shop.food.service.support.BatchStock.Report(2, 1));
+        assertThat(service.withBatchStock(() -> stock).run(Task.BATCH_STOCK_RECOVERY, 50)).isEqualTo(new Report(2, 1));
     }
 
     @Test

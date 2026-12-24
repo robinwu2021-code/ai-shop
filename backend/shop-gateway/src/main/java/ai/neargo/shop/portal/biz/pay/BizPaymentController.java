@@ -8,10 +8,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreRefundListService;
+import ai.neargo.shop.trade.support.CounterOperator;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.StoreMethods;
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.BizPerms;
@@ -33,6 +34,7 @@ import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.payclient.PaymentReadRouter;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
@@ -59,9 +61,12 @@ public class BizPaymentController {
     private final BizPaymentAppService app;
     private final PaymentReadRouter reads;
     private final StoreOrderCollectionService collections;
+    private final CounterOperator operator;
 
-    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads, StoreOrderCollectionService collections) {
+    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads,
+            StoreOrderCollectionService collections, CounterOperator operator) {
         this.collections = collections;
+        this.operator = operator;
         this.app = app;
         this.reads = reads;
     }
@@ -145,7 +150,7 @@ public class BizPaymentController {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         }
         return collections.collect(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
+                operator.currentNo(),
                 new StoreOrderCollectionService.QuickCollect(req.amountMinor(), req.subject(), req.expireMinutes(),
                         req.bizNo(), req.presentAs(), req.requestKey()));
     }
@@ -160,9 +165,17 @@ public class BizPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
+    @PostMapping("/biz/payment/store-method/update")
+    public StoreMethods updateStoreMethods(@Valid @RequestBody StoreMethodReq req) {
+        return app.saveStoreMethods(BizContext.requireStoreNo(), req.requestNo(), req.expectedVersion(), req.enabledProductCodes());
+    }
+
+    /** @deprecated 用 {@code POST /biz/payment/store-method/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
     @PutMapping("/biz/payment/store-method")
     public StoreMethods saveStoreMethods(@Valid @RequestBody StoreMethodReq req) {
-        return app.saveStoreMethods(BizContext.requireStoreNo(), req.requestNo(), req.expectedVersion(), req.enabledProductCodes());
+        return updateStoreMethods(req);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
@@ -171,9 +184,17 @@ public class BizPaymentController {
         return app.methodPreferences(BizContext.requireStoreNo());
     }
 
+    /** @deprecated 用 {@code POST /biz/payment/store-method-preference/update}（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
     @PutMapping("/biz/payment/store-method-preference")
     public PayBizInternalApi.MethodPreferences saveMethodPreferences(@Valid @RequestBody MethodPreferencesReq req) {
+        return updateMethodPreferences(req);
+    }
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STORE_METHOD + "')")
+    @PostMapping("/biz/payment/store-method-preference/update")
+    public PayBizInternalApi.MethodPreferences updateMethodPreferences(@Valid @RequestBody MethodPreferencesReq req) {
         var choices = req.enabledMethods().stream()
                 .map(choice -> new PayBizInternalApi.MethodChoice(choice.paymentMethodCode(), choice.test())).toList();
         return app.saveMethodPreferences(BizContext.requireStoreNo(), req.requestNo(), req.expectedVersion(),
@@ -194,9 +215,17 @@ public class BizPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
+    @PostMapping("/biz/payment/qr-code/disabled/update")
+    public void updateQrCodeDisabled(@RequestBody @Valid QrRefReq req) {
+        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
+    }
+
+    /** @deprecated 用 {@code POST /biz/payment/qr-code/disabled/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
     @PutMapping("/biz/payment/qr-code/disabled")
     public void disableQrCode(@RequestBody @Valid QrRefReq req) {
-        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
+        updateQrCodeDisabled(req);
     }
 
     /** 订单领域 N7：属于门店订单的付款只能在订单里退。各端都改用订单退款后再打开，默认关 */
@@ -205,6 +234,9 @@ public class BizPaymentController {
 
     @Autowired(required = false)
     private StoreOrderSettlementService settlements;
+
+    @Autowired(required = false)
+    private StoreRefundListService storeRefunds;
 
     /**
      * 停用收款码：码号在请求体里（09-API设计 §0.6）。停用后扫不开，已打开的付款页还能付完；要立即停就带
@@ -228,7 +260,14 @@ public class BizPaymentController {
     @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/refund")
     public List<RefundView> refunds() {
-        return app.refunds(BizContext.requireStoreNo());
+        var recent = app.refunds(BizContext.requireStoreNo());
+        if (storeRefunds == null || recent.isEmpty()) return recent;
+        var sources = storeRefunds.paySources(BizContext.requireMerchantNo(),
+                recent.stream().map(RefundView::payRefundNo).toList());
+        return recent.stream().map(r -> {
+            var source = sources.get(r.payRefundNo());
+            return source == null ? r : r.from(source.storeOrderNo(), source.payOrderNo());
+        }).toList();
     }
 
     // ---- 本店收款日流水（F43）。day 不传 = 门店市场的「今天」 ----
@@ -292,14 +331,14 @@ public class BizPaymentController {
             @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
         Detail detail = reads.detail(environment, payOrderNo);
         if (BizContext.current().can(BizPerms.PAY_ORDER_VIEW)) return detail;
-        return ownStatus(detail, SecurityUtils.currentUserNo(), payOrderNo);
+        return ownStatus(detail, operator::isCurrent, payOrderNo);
     }
 
     public record OwnStatus(String payOrderNo, String status, String currency, long paidMinor) {}
 
-    static OwnStatus ownStatus(Detail detail, String actor, String no) {
+    static OwnStatus ownStatus(Detail detail, Predicate<String> mine, String no) {
         var row = detail == null ? null : detail.row();
-        if (row == null || actor == null || actor.isBlank() || !actor.equals(row.operatorNo())
+        if (row == null || row.operatorNo() == null || !mine.test(row.operatorNo())
                 || !row.payOrderNo().equals(no)) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

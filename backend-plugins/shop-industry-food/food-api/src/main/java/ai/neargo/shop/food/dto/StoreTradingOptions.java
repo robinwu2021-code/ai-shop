@@ -1,12 +1,13 @@
 package ai.neargo.shop.food.dto;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * 门店设定里和交易走法有关的开关，同样存在能力清单（{@code capabilities}）里：写了才算开。
  *
- * <p>这里的开关是给逐模块切换用的，商家端的门店设定接口不收（见 {@link StoreSeatingOptions#ALL}），
- * 等读订单的地方全部改完（M8）再开放。
+ * <p>这里的开关归平台：由运营端逐家门店打开（{@code /ops/x/food/store-capability/*}），商家端的门店设定接口
+ * 改不了，只能原样带回；归商家的几项见 {@link StoreSeatingOptions}。
  */
 public final class StoreTradingOptions {
     /**
@@ -41,6 +42,22 @@ public final class StoreTradingOptions {
                 }
             }
         return DEFAULT_PREPAY_DINING_MINUTES;
+    }
+
+    /** 这一项归平台管，不归商家。 */
+    public static boolean owns(String capability) {
+        return POSTPAY_DEFER_RETAIL_ORDER.equals(capability) || PREPAY_DINE_IN.equals(capability)
+                || capability != null && capability.startsWith(PREPAY_DINING_MINUTES);
+    }
+
+    /** 平台三项设定写成能力清单；时长是预设值就不写。 */
+    public static List<String> write(boolean prepayDineIn, int prepayDiningMinutes, boolean postpayDeferRetailOrder) {
+        var result = new ArrayList<String>();
+        if (prepayDineIn) result.add(PREPAY_DINE_IN);
+        if (prepayDiningMinutes != DEFAULT_PREPAY_DINING_MINUTES)
+            result.add(PREPAY_DINING_MINUTES + prepayDiningMinutes);
+        if (postpayDeferRetailOrder) result.add(POSTPAY_DEFER_RETAIL_ORDER);
+        return result;
     }
 
     private StoreTradingOptions() {

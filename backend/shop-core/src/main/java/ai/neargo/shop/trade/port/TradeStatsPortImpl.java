@@ -85,7 +85,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
         // 不绕过：与看板上其它几个数（走 ord_sub_order，本就不绕）同一口径。
         // 详见 merchantTotals 里那段注释
         return afterSaleMapper.selectCount(Wrappers.<OrdAfterSale>lambdaQuery()
-                .in(OrdAfterSale::getStatus, AFTER_SALE_TO_DECIDE));
+                .in(OrdAfterSale::getStatus, AFTER_SALE_TO_DECIDE).apply(OrdAfterSale.CUSTOMER_ONLY));
     }
 
     @Override
@@ -229,7 +229,8 @@ public class TradeStatsPortImpl implements TradeStatsPort {
          */
         Map<String, Long> afterSales = afterSaleMapper.selectList(
                         Wrappers.<OrdAfterSale>lambdaQuery()
-                                .in(OrdAfterSale::getEntityNo, byMerchant.keySet()))
+                                .in(OrdAfterSale::getEntityNo, byMerchant.keySet())
+                                .apply(OrdAfterSale.CUSTOMER_ONLY))
                 .stream()
                 .collect(java.util.stream.Collectors.groupingBy(
                         OrdAfterSale::getEntityNo, java.util.stream.Collectors.counting()));

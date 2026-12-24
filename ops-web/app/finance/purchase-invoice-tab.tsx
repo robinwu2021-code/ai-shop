@@ -7,23 +7,23 @@
 //
 // ⚠️ **抬头对不上不给核验**，而界面必须说清是这个原因。
 // 财务看到「不能核验」却不知道为什么，只会去问开票的人，而对方也不知道。
-import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { money } from "@/lib/utils";
 import type { PurchaseInvoice } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { IdCell } from "@/components/ui/misc";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { SectionHeader } from "@/components/ui/section-header";
 import type { FinanceCopy } from "./copy";
 
 export function PurchaseInvoiceTab({ c, canVerify }: { c: FinanceCopy; canVerify: boolean }) {
   const qc = useQueryClient();
-  const [rejecting, setRejecting] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  const { confirm, dialog } = useConfirm();
 
   const list = useQuery({
     queryKey: ["purchase-invoices"],
@@ -34,7 +34,19 @@ export function PurchaseInvoiceTab({ c, canVerify }: { c: FinanceCopy; canVerify
   const verify = useMutation({ mutationFn: api.verifyPurchaseInvoice, onSuccess: refresh });
   const reject = useMutation({
     mutationFn: (v: { no: string; reason: string }) => api.rejectPurchaseInvoice(v.no, v.reason),
-    onSuccess: () => { setRejecting(null); setReason(""); refresh(); },
+    onSuccess: refresh,
+  });
+
+  const subject = (r: PurchaseInvoice) => `${r.invoiceNumber} · ${r.titleName} · ${money(r.amountMinor)}`;
+  // 核验通过之后，这张票覆盖的结算单就付得了款了 —— 所以要确认一次
+  const askVerify = (r: PurchaseInvoice) => confirm({
+    title: c.piVerify, desc: subject(r), confirmText: c.piVerify, action: () => verify.mutateAsync(r.invoiceNo),
+  });
+  // 驳回原因必填 —— 原样回给商家，不写等于让人猜
+  const askReject = (r: PurchaseInvoice) => confirm({
+    title: c.piRejectTitle, desc: subject(r), danger: true, confirmText: c.piReject,
+    requireReason: true, reasonHint: c.piRejectPlaceholder,
+    action: (reason) => reject.mutateAsync({ no: r.invoiceNo, reason }),
   });
 
   const rows = list.data ?? [];
@@ -89,42 +101,15 @@ export function PurchaseInvoiceTab({ c, canVerify }: { c: FinanceCopy; canVerify
       width: "9rem",
     },
     {
-      header: "",
-      cell: (r) => {
-        if (!canVerify || r.status !== "SUBMITTED") return null;
-        if (rejecting === r.invoiceNo) {
-          return (
-            <div className="flex items-center gap-1.5">
-              {/* 驳回原因必填 —— 原样回给商家，不写等于让人猜 */}
-              <input
-                className="focus-ring h-[calc(var(--ctl-h)-4px)] w-44 rounded-input border border-border bg-background px-1.5 txt-caption"
-                placeholder={c.piRejectPlaceholder}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <Button size="sm" disabled={!reason.trim()}
-                onClick={() => reject.mutate({ no: r.invoiceNo, reason: reason.trim() })}>
-                {c.confirm}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setRejecting(null); setReason(""); }}>
-                {c.cancel}
-              </Button>
-            </div>
-          );
-        }
-        return (
-          <div className="flex items-center gap-1.5">
-            {r.titleMatched
-              ? <Button size="sm" disabled={verify.isPending}
-                  onClick={() => verify.mutate(r.invoiceNo)}>{c.piVerify}</Button>
-              : <span className="txt-caption text-muted-foreground">{c.piCannotVerify}</span>}
-            <Button size="sm" variant="ghost" onClick={() => setRejecting(r.invoiceNo)}>
-              {c.piReject}
-            </Button>
-          </div>
-        );
-      },
-      width: "20rem",
+      header: c.colActions,
+      cell: (r) => canVerify && r.status === "SUBMITTED" && (
+        <div className="flex items-center gap-2">
+          {r.titleMatched
+            ? <Button size="sm" variant="ghost" onClick={() => void askVerify(r)}>{c.piVerify}</Button>
+            : <span className="txt-caption text-muted-foreground">{c.piCannotVerify}</span>}
+          <RowActions actions={[{ label: c.piReject, danger: true, onSelect: () => void askReject(r) }]} />
+        </div>
+      ),
     },
   ];
 
@@ -140,6 +125,7 @@ export function PurchaseInvoiceTab({ c, canVerify }: { c: FinanceCopy; canVerify
         rowClassName={(r) => (r.titleMatched ? undefined : "bg-destructive-tint/20")}
         empty={c.piEmpty}
       />
+      {dialog}
     </>
   );
 }

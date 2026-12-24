@@ -22,6 +22,9 @@ public final class CollectionEntry {
     /** 顾客扫门店立牌，自己输金额付 */
     public static final String COLLECT_STANDEE = "COLLECT_STANDEE";
 
+    /** 用储值余额付，等顾客本人确认；不经 near-pay */
+    public static final String STORED_VALUE = "STORED_VALUE";
+
     public static final Set<String> TERMINAL = Set.of(TERMINAL_READER, TERMINAL_WALLET_QR);
     public static final Set<String> COLLECT = Set.of(COLLECT_QR, COLLECT_LINK, COLLECT_STANDEE);
 

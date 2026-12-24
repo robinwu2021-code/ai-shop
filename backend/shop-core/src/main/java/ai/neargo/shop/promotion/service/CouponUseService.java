@@ -11,13 +11,8 @@ import java.util.List;
  */
 public interface CouponUseService {
 
-    boolean owns(String userNo, String userCouponNo);
-
     /** 能减多少、怎么分。用不了抛 COUPON_NOT_APPLICABLE */
     CouponPort.Allocation quote(String userNo, String userCouponNo, List<CouponPort.MerchantAmount> groups);
-
-    /** 柜台结账只支持全店、单次、无件数门槛的抵扣券，其余抛 CHECKOUT_UNSUPPORTED_SELECTION */
-    void requireOrdinary(String userNo, String userCouponNo);
 
     /** 在下单事务里调用：占住这张券，随订单的结局算用掉或放开 */
     void use(String userNo, String userCouponNo, String orderNo, CouponPort.Allocation allocation);
@@ -31,10 +26,8 @@ public interface CouponUseService {
 
     List<String> usable(String userNo);
 
-    boolean boundTo(String orderNo);
-
-    /** 这一单正用着的券名；没有返回空 */
-    String usedTitle(String orderNo);
+    /** 这一单正用着的券；没有返回空 */
+    CouponPort.UsedCoupon used(String orderNo);
 
     /** 这一单用过、现在已回到券包的券名；没有返回空 */
     String returnedTitle(String orderNo);

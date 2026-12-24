@@ -424,6 +424,7 @@ class PersonnelOperatorFactsIT {
                                             observed,
                                             c.getBean(MerchantMappers.OperatorAccessMapper.class),
                                             c.getBean(MerchantMappers.PersonnelMapper.class),
+                                            c.getBean(MerchantMappers.PersonnelStoreMapper.class),
                                             c.getBean(PlatformTransactionManager.class),
                                             c.getBeanProvider(Clock.class));
                             assertThatThrownBy(() -> current(p, own("100", "MCH")))
@@ -450,6 +451,7 @@ class PersonnelOperatorFactsIT {
                                             postSnapshot,
                                             c.getBean(MerchantMappers.OperatorAccessMapper.class),
                                             c.getBean(MerchantMappers.PersonnelMapper.class),
+                                            c.getBean(MerchantMappers.PersonnelStoreMapper.class),
                                             c.getBean(PlatformTransactionManager.class),
                                             c.getBeanProvider(Clock.class));
                             assertThatThrownBy(() -> current(after, own("100", "MCH")))
@@ -504,7 +506,7 @@ class PersonnelOperatorFactsIT {
     }
 
     @Test
-    void expiredAssignmentAndStoppedPersonReturnUnlinked() {
+    void expiredAssignmentAndStoppedPersonSayWhyNotLinked() {
         sql.update("UPDATE mch_personnel_store SET valid_to=? WHERE assignment_no='A'", T0);
         runner(AT)
                 .run(
@@ -521,7 +523,7 @@ class PersonnelOperatorFactsIT {
                                                     + " linked or inconsistent projection");
                             assertThat(r.state())
                                     .as("expired assignment at exact upper boundary")
-                                    .isEqualTo(LinkState.UNLINKED);
+                                    .isEqualTo(LinkState.NOT_EFFECTIVE);
                             sql.update(
                                     "UPDATE mch_personnel_store SET valid_to=? WHERE"
                                             + " assignment_no='A'",
@@ -536,7 +538,7 @@ class PersonnelOperatorFactsIT {
                                                                             .class),
                                                             own("100", "MCH"))
                                                     .state())
-                                    .isEqualTo(LinkState.UNLINKED);
+                                    .isEqualTo(LinkState.SUSPENDED);
                         });
     }
 
@@ -665,6 +667,6 @@ class PersonnelOperatorFactsIT {
                                                                                 .class),
                                                                 own("100", "MCH"))
                                                         .state())
-                                        .isEqualTo(LinkState.UNLINKED));
+                                        .isEqualTo(LinkState.NOT_EFFECTIVE));
     }
 }

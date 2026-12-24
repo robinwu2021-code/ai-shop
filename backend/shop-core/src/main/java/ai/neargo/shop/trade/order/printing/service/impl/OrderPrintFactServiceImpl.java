@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
@@ -102,11 +103,17 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                                 .eq("store_order_no", subNo)
                                 .eq("scene", scene));
         if (!existing.isEmpty()) return ref(existing.getFirst());
-        var fact = capture.get();
+        // 归属由调用方先验过；商家会话的数据域按本人收窄，不解除就读不到顾客的订单，备货与发货会整个失败
+        var fact = DataScopeContext.executeWithoutScope(capture);
         facts.insert(fact);
         var ref = ref(fact);
-        events.publish(new OrderPrintFactReady(orderNo, subNo, ref));
+        events.publish(new OrderPrintFactReady(rootNo(orderNo, subNo), subNo, ref));
         return ref;
+    }
+
+    /** 单店零售单没有合并支付单（订单改造 K3），对外单号就是门店订单号；事件的归属单号不能为空。 */
+    private static String rootNo(String payGroupNo, String storeOrderNo) {
+        return payGroupNo == null || payGroupNo.isBlank() ? storeOrderNo : payGroupNo;
     }
 
     public List<PrintFactRef> referencesByOrder(PrintScope s, String no) {
@@ -258,7 +265,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                     new OrderPrintControlChanged(
                             new PrintControlFact(
                                     new PrintScope(ref.tenantNo(), ref.entityNo(), ref.storeNo()),
-                                    orderNo,
+                                    rootNo(orderNo, row.getStoreOrderNo()),
                                     row.getStoreOrderNo(),
                                     controlNo,
                                     type,

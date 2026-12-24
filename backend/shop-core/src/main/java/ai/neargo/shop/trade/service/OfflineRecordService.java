@@ -42,7 +42,8 @@ public interface OfflineRecordService {
     record Scope(String entityNo, String storeNo, String actorNo) {}
 
     /**
-     * @param receivedAt 实际收款时刻；{@code null} = 服务器当前时间
+     * @param receivedAt   实际收款时刻；{@code null} = 服务器当前时间
+     * @param splitShareNo 分帐时收的是哪一份（须带 orderNo），金额必须正好等于这一份还没收的；{@code null} = 不按份收
      */
     record RecordCmd(
             String idempotencyKey,
@@ -52,7 +53,13 @@ public interface OfflineRecordService {
             String orderNo,
             String bizNo,
             String note,
-            Instant receivedAt) {}
+            Instant receivedAt,
+            String splitShareNo) {
+        public RecordCmd(String idempotencyKey, long amountMinor, String currency, String method, String orderNo,
+                String bizNo, String note, Instant receivedAt) {
+            this(idempotencyKey, amountMinor, currency, method, orderNo, bizNo, note, receivedAt, null);
+        }
+    }
 
     /**
      * @param receivedAt 新的实收时刻；{@code null} = 不改（已拍板 D10-B）
@@ -88,9 +95,10 @@ public interface OfflineRecordService {
 
     OwnCash ownCash(Scope scope, long openedAtMs);
 
-    record Summary(String from, String to, String currency, long count, long amountMinor) {}
+    /** @param rechargeMinor {@code amountMinor} 里储值充值收的部分：是预收，不是营业额 */
+    record Summary(String from, String to, String currency, long count, long amountMinor, long rechargeMinor) {}
 
-    /** 四个接口共用的记录行；时间一律 ISO 8601 带门店市场的偏移。 */
+    /** 四个接口共用的记录行；时间一律 ISO 8601 带门店市场的偏移。{@code bizType=SV_RECHARGE} 的不能改、作废、退款 */
     record OfflineRecordView(
             String recordNo,
             long amountMinor,
@@ -98,6 +106,7 @@ public interface OfflineRecordService {
             String method,
             String orderNo,
             String bizNo,
+            String bizType,
             String note,
             String receivedAt,
             String recordedBy,

@@ -38,7 +38,7 @@ public class OrdPayment extends BaseEntity {
     /** 所属支付单号；订金挂在预约单、到店单时可为空 */
     private String payGroupNo;
 
-    /** 收款挂靠对象：ORDER 支付单、SUB_ORDER 商家订单、APPOINTMENT 预约单、VISIT 到店单 */
+    /** 收款挂靠对象：ORDER 支付单、SUB_ORDER 商家订单、APPOINTMENT 预约单、VISIT 到店单、SV_RECHARGE 储值充值（预收，不属于任何订单） */
     private String bizType;
 
     /** 挂靠对象的编号 */

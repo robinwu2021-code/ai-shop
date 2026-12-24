@@ -1,5 +1,8 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.PaymentExceptionVO;
+import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -11,7 +14,7 @@ import java.util.Map;
  */
 public interface OrderPageQueryService {
 
-    /** 订单列表的默认条件：堂食一桌只列结帐单，不列每次点菜；单独收过款的点菜单不进结帐单，照列。外带、外送的没有结帐单，也照列 */
+    /** 订单列表的默认条件：堂食一桌只列结帐单，不列每次点菜；单独收过款的点菜单不进结帐单，照列。外带、外送的照列：店里按它备餐、取餐，后付外带的收款单在门店订单里另有一行 */
     String WITHOUT_DINE_BATCHES = "(order_kind <> 'DINE_BATCH' OR COALESCE(fulfillment,'') <> 'DINE_IN' OR paid_at IS NOT NULL)";
 
     /**
@@ -32,13 +35,18 @@ public interface OrderPageQueryService {
      * 时间都是毫秒。{@code entry} 是付成的那次收款的入口（没付成取最近一次，现金为 CASH）；{@code collectState}：COLLECTING 收款中、
      * TO_CONFIRM 结果待确认；{@code refundState} 在途或失败的退款：TERMINAL_REQUIRED 待到终端执行、PROCESSING 处理中、
      * TO_CONFIRM 结果待确认、FAILED 最近一次失败。没有这些情况为空。
+     *
+     * @param paySummary     旧字段：已入账收款的方式，库里的词，去重后用 {@code +} 连接；分不出外接刷卡机与终端刷卡
+     * @param paymentMethods 已入账收款的方式，去重；取值与订单详情的 {@code paymentMethod} 相同（线下收款是
+     *                       {@link OfflineReceiptCodes#METHODS}）。没收款、没记方式的给空数组
+     * @param refundedItemCount 已退几件，各行合计；按金额退、没选商品的不计
      */
     record Row(String orderNo, String storeOrderNo, String payGroupNo, String storeNo, String orderChannel,
                String caller, String status, String payState, String progress, String paySummary, String fulfillment,
                long payAmount, long refundedMinor, String currency, String itemSummary, int itemCount,
                String cardLast4, Long checkoutAt, long createdAt, Long paidAt,
                String orderKind, String remark, String operatorNo, String entry, String payOrderNo, String collectState,
-               String refundState) { }
+               String refundState, List<String> paymentMethods, int refundedItemCount) { }
 
     record Page(List<Row> items, String nextCursor) { }
 
@@ -83,8 +91,13 @@ public interface OrderPageQueryService {
     record OpsEvent(String event, String fromStatus, String status, String label, String operatorType, String operatorNo,
                     Long at) { }
 
+    /**
+     * @param deliveries        每行服务做了几份，没有登记过的给空数组
+     * @param paymentExceptions 多收的付款，只供显示，不算进订单金额与收款；没有的给空数组
+     */
     record OpsDetail(OpsRow order, List<OpsItem> items, List<OpsAttempt> attempts, List<OpsPayment> payments,
-                     List<OpsRefund> refunds, List<OpsEvent> timeline) { }
+                     List<OpsRefund> refunds, List<OpsEvent> timeline, List<ServiceDeliveryVO> deliveries,
+                     List<PaymentExceptionVO> paymentExceptions) { }
 
     /** 不在数据域里的单与不存在的单一样，抛 NOT_FOUND */
     OpsDetail opsDetail(String storeOrderNo);

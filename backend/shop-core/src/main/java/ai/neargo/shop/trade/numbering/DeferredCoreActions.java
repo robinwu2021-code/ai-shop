@@ -48,8 +48,8 @@ public class DeferredCoreActions extends DefaultPointcutAdvisor {
     }
     static boolean owns(String type, String method) {
         return switch (type) {
-            case "OrderServiceImpl" -> Set.of("create", "createFor", "createCoreFor", "createBound", "pay", "markPaid",
-                    "cancel", "cancelByPlatform", "closeExpiredOrders", "confirmReceipt", "autoConfirmReceipt").contains(method);
+            case "OrderServiceImpl" -> Set.of("create", "createFor", "pay", "markPaid",
+                    "cancel", "cancelByPlatform", "cancelByMerchant", "closeExpiredOrders", "confirmReceipt", "autoConfirmReceipt").contains(method);
             case "PlatformOrderServiceImpl" -> method.equals("createProxyOrder");
             case "MerchantOrderServiceImpl" -> method.equals("confirmOfflinePay");
             case "AfterSaleServiceImpl" -> Set.of("apply", "systemRefund", "approve", "confirmReturn", "confirmRefund",

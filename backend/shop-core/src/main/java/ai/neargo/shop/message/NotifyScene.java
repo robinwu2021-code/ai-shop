@@ -1,5 +1,7 @@
 package ai.neargo.shop.message;
 
+import ai.neargo.shop.spi.notify.BusinessNotice;
+
 import java.util.Set;
 
 /**
@@ -91,6 +93,13 @@ public final class NotifyScene {
     /** 快递已签收（C 端）。口径同 {@link #WAYBILL_PROGRESSED}：只给线下付款单发 */
     public static final String WAYBILL_SIGNED = "WAYBILL_SIGNED";
 
+    /** 行业服务的五个场景（C 端两个、B 端三个）：文案与收件人由行业给，见 {@link BusinessNotice} */
+    public static final String SERVICE_APPOINTMENT_NOTICE = BusinessNotice.SERVICE_APPOINTMENT;
+    public static final String SERVICE_PAYMENT_NOTICE = BusinessNotice.SERVICE_PAYMENT;
+    public static final String SERVICE_TASK_NOTICE = BusinessNotice.SERVICE_TASK;
+    public static final String SERVICE_SCHEDULE_NOTICE = BusinessNotice.SERVICE_SCHEDULE;
+    public static final String SERVICE_TRADE_EXCEPTION = BusinessNotice.SERVICE_TRADE_EXCEPTION;
+
     /**
      * 全部场景码。
      *
@@ -102,7 +111,9 @@ public final class NotifyScene {
             SUB_ORDER_PAID, AFTER_SALE_APPLIED, REVIEW_CREATED, NEW_GOODS_ON_SALE,
             SUB_ORDER_SHIPPED, SUB_ORDER_FULFILLMENT_CHANGED, GROUP_FORMED, GROUP_FAILED,
             AFTER_SALE_REJECTED, AFTER_SALE_RETURN_WAIT,
-            WAYBILL_PROGRESSED, WAYBILL_SIGNED);
+            WAYBILL_PROGRESSED, WAYBILL_SIGNED,
+            SERVICE_APPOINTMENT_NOTICE, SERVICE_PAYMENT_NOTICE, SERVICE_TASK_NOTICE, SERVICE_SCHEDULE_NOTICE,
+            SERVICE_TRADE_EXCEPTION);
 
     /**
      * <b>营销类场景</b> —— 站内信不强制开。

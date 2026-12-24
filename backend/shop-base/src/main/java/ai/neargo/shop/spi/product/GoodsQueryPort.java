@@ -1,8 +1,5 @@
 package ai.neargo.shop.spi.product;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
 
 import java.util.List;
 import java.util.Map;
@@ -14,16 +11,6 @@ import java.util.Map;
  * 将来商品域改一列，交易域跟着炸。
  */
 public interface GoodsQueryPort {
-    default Map<String, SkuSnapshot> snapshotForCounter(
-            CustomerParty party, List<String> skuNos, Map<String, String> storeByEntity) {
-        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-    }
-
-    /** Explicit buyer pricing; adapters without the local owner capability fail closed. */
-    default Map<String, SkuSnapshot> snapshotFor(
-            String buyerNo, List<String> skuNos, Map<String, String> storeByEntity) {
-        throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
-    }
 
     /**
      * 批量取 SKU 快照。
@@ -75,7 +62,7 @@ public interface GoodsQueryPort {
     }
 
     /**
-     * 这些 SKU 在这些门店有没有单独定过价。<b>只回真正存在的行</b>。
+     * 这些 SKU 在这些门店有没有单独定过价（目录内售价或门店价，前者优先）。<b>只回真正定过的</b>。
      *
      * <p>给调用方做「要不要按门店口径重算一遍」的预检：绝大多数商家不分店定价，
      * 无条件走门店分支等于给每次下单加两条查询。
@@ -193,6 +180,21 @@ public interface GoodsQueryPort {
                        String storeNo,
                        /** Actual new-model flash benefit per paid unit; absent when no flash price took effect. */
                        String priceActivityNo, long priceDiscountMinor) {
+
+        /**
+         * 标价：没有减过限时特价的价（取价顺序见 SkuListPrices）。柜台与行业的报价从它开始，特价由会员营销作为单品优惠给
+         * （TDD-试算与报价统一 §6.5）；{@link #price} 仍是此刻的成交价，其余调用方照旧读它。
+         */
+        public long listPrice() {
+            return Math.addExact(price, priceDiscountMinor);
+        }
+
+        /** 按标价卖的同一件货：不带特价 */
+        public SkuSnapshot atListPrice() {
+            return priceDiscountMinor == 0 && priceActivityNo == null ? this : new SkuSnapshot(skuNo, goodsNo, merchantNo,
+                    title, cover, spec, categoryType, categoryNo, listPrice(), available, onSale, fulfillments,
+                    groupPriceMinor, groupMinCount, saleMode, limitPerUser, nominalGram, storeNo);
+        }
 
         /** Callers without a selected flash benefit, including group-price replacements. */
         public SkuSnapshot(String skuNo, String goodsNo, String merchantNo,

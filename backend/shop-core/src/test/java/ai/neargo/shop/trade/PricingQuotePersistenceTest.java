@@ -75,7 +75,6 @@ import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funder;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Kind;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Line;
@@ -86,8 +85,8 @@ import ai.neargo.shop.trade.entity.OrdPriceQuoteAllocation;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteAllocationMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingConfigMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingRevisionMapper;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.service.impl.PriceQuoteServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
@@ -96,7 +95,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -122,14 +121,16 @@ class PricingQuotePersistenceTest {
                 .execute("CREATE DATABASE " + url.substring(url.lastIndexOf('/') + 1) + "_quote");
         var data = new DriverManagerDataSource(url + "_quote", "root", "");
         jdbc = new JdbcTemplate(data);
-        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).contains("MariaDB");
-        for (String file : List.of("V546__pricing_configuration_publication.sql", "V558__pricing_quote_snapshots.sql",
-                "V560__pricing_funding_source.sql", "V561__pricing_funding_basis.sql")) {
+        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.");
+        for (String file : List.of("V558__pricing_quote_snapshots.sql",
+                "V560__pricing_funding_source.sql", "V561__pricing_funding_basis.sql",
+                "V746__price_quote_design_status.sql")) {
             for (String sql : Files.readString(Path.of("../shop-app/src/main/resources/db/migration/" + file))
                     .replaceAll("(?m)^--[^\\r\\n]*", "").split(";")) {
                 if (!sql.isBlank()) jdbc.execute(sql);
             }
         }
+        PricingDefinitionTable.create(jdbc);
         String decisionSchema = Files.readString(Path.of("../../docs/technical/design/活动权益-support-schema.sql"));
         jdbc.execute(decisionSchema.substring(decisionSchema.indexOf("CREATE TABLE ord_ent_source_decision"),
                 decisionSchema.indexOf("CREATE TABLE ord_card_sale_snapshot")).strip().replaceFirst(";\\s*$", ""));
@@ -139,13 +140,14 @@ class PricingQuotePersistenceTest {
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         for (var mapper : List.of(PriceQuoteMapper.class, PriceQuoteLineMapper.class, PriceQuoteAllocationMapper.class,
-                StorePricingConfigMapper.class, StorePricingRevisionMapper.class, SysIdempotentMapper.class,
+                PricingDefinitionMapper.class, SysIdempotentMapper.class,
                 PricingFundingSourceMapper.class, EntitlementSourceDecisionMapper.class)) {
             configuration.addMapper(mapper);
         }
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(data);
         factory.setConfiguration(configuration);
+        factory.setPlugins(PricingDefinitionTable.optimisticLock());
         session = new SqlSessionTemplate(factory.getObject());
         manager = new DataSourceTransactionManager(data);
         receipts = new RequestIdempotencyPortImpl(session.getMapper(SysIdempotentMapper.class), JsonMapper.builder().build());
@@ -154,17 +156,8 @@ class PricingQuotePersistenceTest {
     @BeforeEach
     void reset() {
         for (String table : List.of("ord_pricing_funding_source", "ord_ent_source_decision", "ord_price_quote_allocation", "ord_price_quote_line", "ord_price_quote",
-                "sys_idempotent", "ord_store_pricing_config", "ord_store_pricing_revision")) jdbc.update("DELETE FROM " + table);
-        jdbc.update("INSERT INTO ord_store_pricing_config(tenant_no,created_at,created_by,updated_at,updated_by,"
-                + "config_no,entity_no,store_no,industry_code,template_no,status,active_revision_no,"
-                + "draft_template_revision_no,draft_override,draft_schema_version,draft_version) "
-                + "VALUES('MAIN',NOW(),'ACT',NOW(),'ACT','PC1','M1','S1','FOOD','PT1','ACTIVE','PR1','TR1','{}',3,0)");
-        jdbc.update("INSERT INTO ord_store_pricing_revision(tenant_no,created_at,created_by,updated_at,updated_by,"
-                + "revision_no,config_no,revision,entity_no,store_no,industry_code,template_revision_no,"
-                + "override_snapshot,effective_snapshot,schema_version,effective_hash,engine_spec_version,"
-                + "rule_catalog_version,published_at,published_by,publish_reason) "
-                + "VALUES('MAIN',NOW(),'ACT',NOW(),'ACT','PR1','PC1',1,'M1','S1','FOOD','TR1','{}',"
-                + "'{\"schemaVersion\":3}',3,?,'ENGINE_V1','V5',NOW(),'ACT','native fixture')", "a".repeat(64));
+                "sys_idempotent", "ord_pricing_definition")) jdbc.update("DELETE FROM " + table);
+        PricingDefinitionTable.storeWithTemplate(jdbc, "M1", "S1", "PR1", "TR1", "ENGINE_V1", "{\"schemaVersion\":3}");
         service = build(NOW, session.getMapper(PriceQuoteAllocationMapper.class));
     }
 
@@ -195,7 +188,7 @@ class PricingQuotePersistenceTest {
         });
         var failing = build(NOW, allocationMapper);
         assertThatThrownBy(() -> failing.save(context, draft(false, 120), "FAIL"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("Check constraint");
         for (String table : List.of("ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
                 "sys_idempotent")) assertThat(count(table)).isZero();
     }
@@ -246,7 +239,7 @@ class PricingQuotePersistenceTest {
         assertThatThrownBy(() -> service.save(new Context("MAIN", "M1", "S1", "U1", "OTHER"),
                 draft(false, 120), "A")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> service.save(context, draft(false, 121), "A")).isInstanceOf(BizException.class);
-        jdbc.update("UPDATE ord_store_pricing_config SET active_revision_no='OTHER' WHERE config_no='PC1'");
+        jdbc.update("UPDATE ord_pricing_definition SET status='DISABLED' WHERE revision_no='PR1'");
         assertThat(service.save(context, draft(false, 120), "A").quoteNo()).isEqualTo(original.quoteNo());
         assertThatThrownBy(() -> service.save(context, draft(false, 120), "NEW"))
                 .isInstanceOf(BizException.class);
@@ -334,15 +327,14 @@ class PricingQuotePersistenceTest {
         var old = draft(false, 120);
         var unit = old.lines().getFirst().source();
         var amounts = new Amounts(10000, 0, 0, 0, 0, 0, 0, 0, 10000, 500, 10500, 0);
-        var rows = PricingRuntimeFixture.rows();
-        jdbc.update("UPDATE ord_store_pricing_revision SET effective_snapshot=?", rows.revision().getEffectiveSnapshot());
-        return new SaveReq(old.source(), Industry.FOOD, "H5", Phase.LIVE, "PR1", "TR1", "ENGINE_V1", old.facts(),
+        jdbc.update("UPDATE ord_pricing_definition SET content=JSON_SET(content,'$.effective',CAST(? AS JSON))"
+                + " WHERE revision_no='PR1'", PricingRuntimeFixture.revision().effective());
+        return new SaveReq(old.source(), "FOOD", "H5", Phase.LIVE, "PR1", "TR1", "ENGINE_V1", old.facts(),
                 old.tax(), old.intent(), List.of(new Line(unit, null, LineKind.GOODS, TaxClass.STANDARD,
                 amounts, 10000, policy(unit))), List.of(), 120);
     }
     private Prepared fundingPreparation(SaveReq draft) throws Exception {
-        var rows = PricingRuntimeFixture.rows();
-        var config = PricingRuntimeConfigPolicy.verify(rows.revision(), rows.template(), PricingRuntimeFixture.CAPS);
+        var config = PricingRuntimeConfigPolicy.verify(PricingRuntimeFixture.revision(), PricingRuntimeFixture.CAPS);
         var scope = new Scope("MAIN", "M1", "S1");
         var source = PricingSourceFacts.freeze(scope, "U1", draft.source(), "H5", "b".repeat(64),
                 List.of(new Component(PricingSourceFactsPort.Kind.MAIN,
@@ -682,7 +674,7 @@ class PricingQuotePersistenceTest {
         var journal = journal(NOW, fundingPreparation(draft));
         var staged = journal.stage(context, BUYER, quote.quoteNo(), PREPARATION_HASH);
         assertThatThrownBy(() -> jdbc.update("UPDATE ord_pricing_funding_source SET basis_snapshot='{'"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataAccessException.class).hasMessageContaining("Check constraint");
         jdbc.update("UPDATE ord_pricing_funding_source SET basis_snapshot=JSON_SET(basis_snapshot,"
                 + "'$.benefits.eligibleMinor',1)");
         assertThatThrownBy(() -> journal.readBasis(context, BUYER, staged.source().sourceNo()))
@@ -715,8 +707,8 @@ class PricingQuotePersistenceTest {
 
     private PriceQuoteServiceImpl build(Instant time, PriceQuoteAllocationMapper mapper) {
         return new PriceQuoteServiceImpl(session.getMapper(PriceQuoteMapper.class),
-                session.getMapper(PriceQuoteLineMapper.class), mapper, session.getMapper(StorePricingConfigMapper.class),
-                session.getMapper(StorePricingRevisionMapper.class), receipts, ASSEMBLER, manager,
+                session.getMapper(PriceQuoteLineMapper.class), mapper,
+                new PricingDefinitions(session.getMapper(PricingDefinitionMapper.class)), receipts, ASSEMBLER, manager,
                 Clock.fixed(time, ZoneOffset.UTC));
     }
 
@@ -734,7 +726,7 @@ class PricingQuotePersistenceTest {
         var allocations = new ArrayList<Allocation>();
         allocations.add(allocation(PricingPortion.from(unit), Kind.COUPON_DISCOUNT, 0, 10000, 1000, "MERCHANT"));
         if (inclusive) allocations.add(allocation(PricingPortion.from(unit), Kind.CASH_PLAN, 1, gross, gross, "CASH"));
-        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART1", 1, null, null), Industry.FOOD, "CASHIER",
+        return new SaveReq(new PricingSourceRef("FOOD", "CART", "CART1", 1, null, null), "FOOD", "CASHIER",
                 Phase.LIVE, "PR1", "TR1", "ENGINE_V1", new PricingFacts("AED", "b".repeat(64), 1, List.of(unit)),
                 snapshot, new Intent(new BenefitSelection(BenefitSelection.Mode.EXPLICIT, List.of(), List.of()),
                         new Funding(0, inclusive ? gross : 0, inclusive ? gross : 0, inclusive ? 10000L : null)),

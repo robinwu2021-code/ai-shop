@@ -11,6 +11,7 @@
 // - 深链沿用 ?tab= / ?view=；本文件为纯数据 + 纯函数（无 React），可单测。
 import type { Role } from "./auth";
 import { can, canModule } from "./permissions";
+import { isBackendPending } from "./backend-pending";
 import type { Phase } from "./phase";
 import { isPhaseLocked } from "./phase";
 
@@ -287,7 +288,7 @@ export const NAV: NavSection[] = [
 
   // ── P-4 交易订单 ────────────────────────────────────────────────────────
   {
-    key: "order", label: "订单履约", icon: "ReceiptText", modules: ["order", "fulfillment"], href: "/orders",
+    key: "order", label: "订单配送", icon: "ReceiptText", modules: ["order", "fulfillment"], href: "/orders",
     match: ["/orders", "/fulfillment"],
     children: [
       { href: "/orders", label: "订单检索", perm: "order:order:read", group: "订单", matrix: "P-4.1", ready: true },
@@ -539,20 +540,21 @@ export function visibleSections(perms: string[] | undefined,
    */
   if (serverHrefs?.size) {
     return nav.filter((s) => !(s.children?.length)
-        || s.children.some((l) => (serverHrefs.has(l.href) || l.legacyHrefs?.some(href=>serverHrefs.has(href)))));
+        || visibleLeaves(s, perms, serverHrefs).length > 0);
   }
   return nav.filter((s) => s.modules.some((m) => canModule(perms, m))
-      // 设置与商城跨多个模块；只有动作权限时不能出现没有可用叶子的入口。
-      && (!["iam", "commerce"].includes(s.key) || visibleLeaves(s, perms).length > 0));
+      // 设置、商城、营销跨多个模块；没有可用叶子时不能出现空入口（财务此前只看得到营销下的积分，积分收起后就空了）。
+      && (!["iam", "commerce", "marketing"].includes(s.key) || visibleLeaves(s, perms).length > 0));
 }
 
-/** L3 可见性 = leaf.perm ? can() : 跟随 section。phase-locked 叶子保留（灰显）。 */
+/** L3 可见性 = leaf.perm ? can() : 跟随 section。phase-locked 叶子保留（灰显）；后端还没有的（backend-pending.ts）不出现。 */
 export function visibleLeaves(section: NavSection, perms: string[] | undefined,
                               serverHrefs?: Set<string>): NavLeaf[] {
+  const leaves = (section.children ?? []).filter((l) => !isBackendPending(l.href));
   if (serverHrefs?.size) {
-    return (section.children ?? []).filter((l) => (serverHrefs.has(l.href) || l.legacyHrefs?.some(href=>serverHrefs.has(href))));
+    return leaves.filter((l) => (serverHrefs.has(l.href) || l.legacyHrefs?.some(href=>serverHrefs.has(href))));
   }
-  return (section.children ?? []).filter((l) => (l.anyPerms ? l.anyPerms.some(p=>can(perms,p)) : l.perm ? can(perms, l.perm) : true));
+  return leaves.filter((l) => (l.anyPerms ? l.anyPerms.some(p=>can(perms,p)) : l.perm ? can(perms, l.perm) : true));
 }
 
 /**
@@ -708,6 +710,15 @@ export function routeLockedPhase(
     leaf = leaves.find((l) => leafParts(l.href).path === p) ?? leaves[0];
   }
   return leaf && isLeafLocked(leaf) ? leaf.phase : undefined;
+}
+
+/** 直达网址是不是一个后端还没有的页面（菜单已收起）。页面级兜底用：不放行，否则接口一个个 404。 */
+export function routeBackendPending(pathname: string, tab: string | null, nav: NavSection[] = NAV): boolean {
+  const p = normPath(pathname);
+  return nav.flatMap((s) => s.children ?? []).some((l) => {
+    const parts = leafParts(l.href);
+    return parts.path === p && (!parts.tab || parts.tab === tab) && isBackendPending(l.href);
+  });
 }
 
 /**

@@ -12,13 +12,14 @@ const v658 = read('V658__ops_menu_matrix_consolidation.sql');
 const v668 = read('V668__ops_platform_settings_navigation.sql');
 const v669 = read('V669__ops_platform_mall_navigation.sql');
 const v670 = read('V670__ops_platform_purchase_reporting.sql');
+const v782 = read('V782__ops_order_menu_rename.sql');
 const v680 = read('V680__api_resource_perm_and_menu.sql');
 /** 发票模块自带迁移链（db/invoice，ADR-063）：V10 加「电子发票」菜单点，V14 归入 main 合并后的「应付发票」分组。 */
 const invoiceMenu = readFileSync(new URL('../../backend/invoice/invoice-domain/src/main/resources/db/invoice/V14__invoice_ops_menu_regroup.sql', import.meta.url), 'utf8');
 /** V680 用 INSERT…SELECT 加了一个菜单点：[点码, 功能码, 名称, 分组, 排序]。 */
 const v680Menu = v680.match(/SELECT '(OPS_[^']+)', '([^']+)', '([^']+)', '([^']+)',.*'MENU', NULL, (\d+),/)!;
-/** V777 用 INSERT…SELECT 加了「门店订单」三个菜单点：[点码, 功能码, 名称, 分组, href]。 */
-const storeOrderMenu = [...read('V777__ops_store_order_menu.sql').matchAll(
+/** V788 用 INSERT…SELECT 加了「门店订单」三个菜单点：[点码, 功能码, 名称, 分组, href]。 */
+const storeOrderMenu = [...read('V788__ops_store_order_menu.sql').matchAll(
   /SELECT 'MAIN','(OPS_FINANCE__STORE_ORDERS[^']*)','([^']+)','([^']+)','([^']+)','([^']+)',\s*'pay:order:view','pay:order:view','IMPLEMENTED',1,/g
 )];
 const STORE_ORDER_HREFS = ['/store-orders', '/store-orders?tab=terminal', '/store-orders?tab=abnormal'];
@@ -87,7 +88,7 @@ it('the database menu after all navigation migrations matches nav.ts point by po
     expect(v658).toContain(`'${fn}'`);
   }
   const functions = new Map<string, { name: string; sort: number }>();
-  for (const sql of [v657, v658, v668, v669]) for (const line of sql.split("\n")) {
+  for (const sql of [v657, v658, v668, v669, v782]) for (const line of sql.split("\n")) {
     const m = line.match(/UPDATE sys_function SET name='([^']+)',sort=(\d+),.*WHERE function_code='([^']+)'/);
     if (m) functions.set(m[3], { name: m[1], sort: Number(m[2]) });
   }
@@ -169,7 +170,7 @@ it('retains every frozen point identity from the original151 leaves', () => {
   const v761 = read('V761__retire_pay_ops_menu_points.sql');
   expect(v761).not.toMatch(/\b(?:DELETE|sys_role)/i);
   for (const href of payOps) expect(v761).toContain(`'${(frozenBefore as Record<string, string>)[href]}'`);
-  // 152 = 149 + 门店订单三页（V777）
+  // 152 = 149 + 门店订单三页（V788）
   expect(Object.keys(POINT_CODES)).toHaveLength(152);
   for (const [href, code] of Object.entries(frozenBefore)) {
     if (retired.has(href)) expect(POINT_CODES[href], href).toBeUndefined();

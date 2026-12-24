@@ -393,6 +393,9 @@ M2 就搬归属表，这十来条联查要先拆成两次查询，到 M5 批次�
   只剩 2 条失败，未改动的 v2 上同样失败，平时因缺库被跳过：
   `FoodPrimaryDatabaseTest#nativeKitchenUsesOriginalFrozenRoutesAndDurableTransactionalServiceEvents`、
   `DiningOrderServiceTest#nativeCartEditWinsRowLockAndStalePlacementCannotStageQuotaOrCallCore`。
+  这 2 条 12-22 查清是断言过时、产品逻辑没错，已改：前者写死每个事件 1 条投递，P3 给同一事件加了桌面同步，
+  改为按登记的下游核对；后者盯的是 M5 之前下单自己锁购物车行的位置，改为等在锁车命令上，
+  `CartServiceTest` 另补一条真实锁车的并发用例。改后 food-core 带库 901 条没有失败（1 跳过）。
   本机整机（主库、行业库分开）先付、后付各走一遍换台、并台、部分清台、全部清台，先付另改人数，全部成功。
 
 ### M3 入桌（后端已实现，12-21 用户确认分三步）

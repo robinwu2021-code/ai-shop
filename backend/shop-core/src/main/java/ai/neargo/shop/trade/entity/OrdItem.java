@@ -23,6 +23,8 @@ public class OrdItem extends BaseEntity {
     private String storeOrderNo;
     @JsonProperty("orderNo") // D1b：字段已改名，JSON 名保留到所有端切换
     private String payGroupNo;
+    /** 行号，付清登记待交付时才补（{@code OrderLineDelivery}）；没登记过的行为空，认行仍用 id */
+    private String lineNo;
 
     private String goodsNo;
     private String skuNo;
@@ -110,6 +112,11 @@ public class OrdItem extends BaseEntity {
      */
     @TableField(select = false)
     private String sourceBatchNo;
+
+    /** 还要交给顾客几件：买的减去已退的。备货、发货、取货都按它算，只写这一处 */
+    public int remainingQty() {
+        return Math.max(0, (qty == null ? 0 : qty) - (refundedQty == null ? 0 : refundedQty));
+    }
 
     public static final String LINE_SKU = "SKU";
     public static final String LINE_CUSTOM = "CUSTOM";

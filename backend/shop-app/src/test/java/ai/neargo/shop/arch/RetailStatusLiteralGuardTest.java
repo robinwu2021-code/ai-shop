@@ -33,7 +33,7 @@ class RetailStatusLiteralGuardTest {
 
     private static final List<String> OUT_OF_SCOPE = List.of(
             "/printing/", "/paybridge/", "/promotion/", "/payclient/", "/trade/order/points/",
-            "PointsRefundResourceServiceImpl", "OrderPointsRefundBindingMapper", "LegacyCoupon", "/spi/entitlement/",
+            "PointsRefundResourceServiceImpl", "OrderPointsRefundBindingMapper", "/spi/entitlement/",
             "/shop/merchant/", "/merchantbridge/", "BizEntityController", "DiningProductionConsumer",
             "ProductionConsumptionServiceImpl", "/src/test/");
 
@@ -46,17 +46,16 @@ class RetailStatusLiteralGuardTest {
             Map.entry("WAIT_RECEIPT", Set.of("OrdAfterSale.java")),
             Map.entry("ARBITRATING", Set.of("OrdAfterSale.java")),
             Map.entry("WAIT_RETURN", Set.of("OrdAfterSale.java")),
-            Map.entry("PROOF_VALIDATED", Set.of("OrdIndustryFulfillment.java")),
+            Map.entry("PROOF_VALIDATED", Set.of("IndustryFulfillmentCodes.java")),
             Map.entry("HANDOVER_COMPLETE", Set.of("IndustryFulfillmentPort.java")),
             Map.entry("BUYER_CONFIRM_PENDING", Set.of("IndustryFulfillmentPort.java")),
-            Map.entry("STARTED_SUSPENDED", Set.of("OrdServiceExecution.java")),
-            Map.entry("SUSPEND_REQUESTED", Set.of("OrdServiceExecution.java", "BtyServiceTask.java")),
-            Map.entry("STOCK_PENDING", Set.of("ManualServiceAdmissionPort.java")),
-            Map.entry("AWAITING_RECEIPT", Set.of("ManualServiceAdmissionPort.java")),
+            Map.entry("SUSPEND_REQUESTED", Set.of("BtyServiceTask.java")),
+            Map.entry("STOCK_PENDING", Set.of("RefundRetryJob.java")),
             Map.entry("CASH_CONFIRMED", Set.of("OrdRefundExecution.java")),
             Map.entry("CASH_FAILED_PENDING_OPERATOR", Set.of("OrdRefundExecution.java")),
             Map.entry("COMPENSATED_PENDING_OPERATOR", Set.of("OrdRefundExecution.java")),
-            Map.entry("NOT_REQUIRED", Set.of("RefundObligationMapper.java", "OrdChannelAfterSale.java")),
+            Map.entry("NOT_REQUIRED",
+                    Set.of("RefundObligationMapper.java", "OrdChannelAfterSale.java", "ProductionMarks.java")),
             Map.entry("WAITING_FUNDS_OWNER", Set.of("OrdChannelAfterSale.java")),
             Map.entry("WAITING_ORIGINAL_ACTION", Set.of("OrdChannelAfterSale.java")),
             Map.entry("COMMIT_DECIDED", Set.of("OrdEntServiceOrder.java", "OrdEntOrderUse.java")),

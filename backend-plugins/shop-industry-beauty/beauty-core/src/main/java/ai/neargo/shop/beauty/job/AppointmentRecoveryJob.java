@@ -16,9 +16,9 @@ public final class AppointmentRecoveryJob implements JobHandler {
         try {
             var report = recovery.scanReport();
             String detail = "Appointment recovery: " + report.detail();
-            if (report.failed() > 0) { return JobResult.failed(detail, "APPOINTMENT_RECOVERY_FAILED"); }
-            if (report.pending() > 0) { return JobResult.failed(detail, "APPOINTMENT_RECOVERY_PENDING"); }
-            return JobResult.ok(detail);
+            if (report.failed() > 0) { return JobResult.failed(detail, "APPOINTMENT_RECOVERY_FAILED").withBacklog(report.backlog()); }
+            if (report.pending() > 0) { return JobResult.failed(detail, "APPOINTMENT_RECOVERY_PENDING").withBacklog(report.backlog()); }
+            return JobResult.ok(detail).withBacklog(0);
         } catch (RuntimeException failure) {
             return JobResult.failed("Appointment recovery scan failed", failure.getClass().getSimpleName());
         }

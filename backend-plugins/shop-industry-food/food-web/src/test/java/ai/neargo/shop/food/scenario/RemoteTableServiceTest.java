@@ -2,7 +2,9 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.biz.BizTableAreaController;
@@ -12,6 +14,8 @@ import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.SaveTableReq;
 import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.ArchiveTableReq;
+import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.policy.TableFailures;
 import ai.neargo.shop.food.foodclient.RemoteTableService;
 import java.time.Duration;
 import ai.neargo.shop.food.dto.SaveTableAreaReq;
@@ -32,6 +36,31 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 
 class RemoteTableServiceTest {
+    /** 换桌的五种拒绝经内部接口走一趟，店员看到的错误码不变 */
+    @Test void prepayTransferRefusalsKeepTheirCodes() throws Exception {
+        var status = new java.util.concurrent.atomic.AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(TableInternalApi.TABLE_TRANSFER_PREPAY_PATH, exchange -> {
+            exchange.sendResponseHeaders(status.get(), -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var http=new InternalHttp(name -> Optional.of("http://127.0.0.1:"+server.getAddress().getPort()),"wire");
+            var service=new RemoteTableService(http.client("FOOD",TableInternalApi.class,Duration.ofSeconds(2)));
+            var req=new TableCommands.PrepayTransfer("T1",0L,"T2",0L,"靠窗");
+            for (var code : List.of(ErrorCode.FOOD_TABLE_NOT_PREPAID, ErrorCode.FOOD_TABLE_TARGET_BUSY,
+                    ErrorCode.FOOD_TABLE_PAYING, ErrorCode.FOOD_TABLE_TARGET_ORDERING, ErrorCode.FOOD_TABLE_MOVING)) {
+                status.set(TableFailures.status(code));
+                assertThatThrownBy(() -> service.transferPrepay("E","A","staff",req,"k"))
+                        .isInstanceOfSatisfying(BizException.class,e -> assertThat(e.errorCode()).isEqualTo(code));
+            }
+            // 有预约：状态码带不了桌名和时间，按目标桌不能用回，不能变成结果不明
+            status.set(TableFailures.status(ErrorCode.FOOD_TABLE_RESERVED));
+            assertThatThrownBy(() -> service.transferPrepay("E","A","staff",req,"k")).isInstanceOfSatisfying(
+                    BizException.class,e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_TABLE_TARGET_BUSY));
+        } finally { server.stop(0); }
+    }
     @Test void sixTableCallsPreservePayloadAndNeverRetryArchiveConflict() throws Exception {
         var requests = new ArrayList<String>();
         var conflict = new AtomicBoolean();
@@ -102,6 +131,7 @@ class RemoteTableServiceTest {
                     .withConfiguration(AutoConfigurations.of(
                             JacksonAutoConfiguration.class,FoodWebAutoConfiguration.class))
                     .withBean(InternalHttp.class, () -> http)
+                    .withBean(PermChecker.class, () -> mock(PermChecker.class))
                     .withUserConfiguration(FoodPolicyApiTest.PolicyHost.class)
                     .withPropertyValues("shop.food.enabled=true", "spring.profiles.active=api",
                             "shop.food.deployment=standalone").run(c -> {

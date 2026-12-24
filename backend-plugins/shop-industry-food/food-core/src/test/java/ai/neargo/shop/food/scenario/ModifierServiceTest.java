@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -8,14 +10,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.scenario.OptionGroupServiceTest.Groups;
 import ai.neargo.shop.food.dto.CreateModifierReq;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.dto.ModifierComponentInput;
 import ai.neargo.shop.food.dto.ListModifiersQuery;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.service.ModifierService;
 import ai.neargo.shop.food.service.impl.ModifierServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -38,16 +39,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Real primary Mappers prove drafts never create prices or inventory side effects. */
 class ModifierServiceTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
-        var f = new OptionGroupServiceTest().fixture(c);
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-        f.sql().execute("CREATE TABLE fnb_modifier (" + common + "modifier_no VARCHAR(32) UNIQUE,"
-                + "name VARCHAR(64),kind VARCHAR(16),sales_sku_no VARCHAR(32),inventory_mode VARCHAR(16),published_revision_no VARCHAR(32),"
-                + "status VARCHAR(16))");
-        f.sql().execute("CREATE TABLE fnb_modifier_component (" + common + "component_no VARCHAR(32) UNIQUE,"
-                + "combo_no VARCHAR(32),member_no VARCHAR(32),quantity DECIMAL(12,3),UNIQUE(combo_no,member_no))");
-        return f;
+        return new OptionGroupServiceTest().fixture(c);
     }
 
     private CreateModifierReq addon(String sku) { return new CreateModifierReq(" 珍珠 ", "ADDON", sku, List.of()); }
@@ -71,7 +63,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             assertThat(view.data().name()).isEqualTo("珍珠");
             assertThat(view.data().salesSkuNo()).isEqualTo("SKU");
             assertThat(view.data().components()).isEmpty();
-            for (String table : List.of("fnb_modifier", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("prd_spec_dim", "fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
         });
@@ -100,10 +92,10 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             }
             assertThatThrownBy(() -> s.createModifier("OTHER", "A", "actor", combo, "foreign"))
                     .isInstanceOf(BizException.class);
-            f.sql().update("UPDATE fnb_modifier SET status='DISABLED' WHERE modifier_no=?", a.configNo());
+            f.sql().update("UPDATE prd_spec_dim SET status='DISABLED' WHERE dim_no=?", a.configNo());
             assertThatThrownBy(() -> s.createModifier("E", "A", "actor", combo, "disabled"))
                     .isInstanceOf(BizException.class);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_modifier", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_dim", Integer.class)).isEqualTo(2);
         });
     }
 
@@ -111,7 +103,8 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
         run((c,f) -> {
             var s = c.getBean(ModifierService.class);
             var a = s.createModifier("E", "A", "actor", addon("SKU"), "a");
-            f.sql().update("UPDATE fnb_modifier SET published_revision_no='REV',status='ACTIVE' WHERE modifier_no=?", a.configNo());
+            f.sql().update("UPDATE prd_spec_dim SET status='ACTIVE' WHERE dim_no=?", a.configNo());
+            ProductTables.rule(f.sql(), a.configNo(), "publishedRevisionNo", "REV");
             var req = new UpdateModifierReq("椰果", "ADDON", null, List.of(), 0L);
             var changed = s.updateModifier("E", "A", a.configNo(), "actor", req, "update");
             assertThat(changed.version()).isEqualTo(1);
@@ -156,8 +149,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             var parts = List.of(part(leaf.configNo(), "1"));
             var combo = service.createModifier("E", "A", "actor",
                     new CreateModifierReq("combo", "COMBO", "SKU", parts), "combo-mode");
-            f.sql().update("UPDATE fnb_modifier SET inventory_mode='COMPONENTS' WHERE modifier_no=?",
-                    combo.configNo());
+            ProductTables.rule(f.sql(), combo.configNo(), "inventoryMode", "COMPONENTS");
             service.updateModifier("E", "A", combo.configNo(), "actor",
                     new UpdateModifierReq("renamed", "COMBO", "SKU", parts, 0L), "old-client");
             var view = service.listModifiers("E", "A", null).records().stream()
@@ -174,7 +166,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
                 assertThatThrownBy(() -> s.createModifier("E", "A", "actor", addon(sku), "bad"))
                         .isInstanceOf(RuntimeException.class);
             }
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_modifier", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_dim", Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
         });
     }
@@ -189,11 +181,11 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> s.updateModifier("E", "A", combo.configNo(), "actor",
                     new UpdateModifierReq("修改", "COMBO", null, List.of(part(a.configNo(), "2")), 0L), "fail"))
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(f.sql().queryForObject("SELECT quantity FROM fnb_modifier_component", BigDecimal.class))
+            assertThat(f.sql().queryForObject("SELECT default_qty FROM prd_spec_value", BigDecimal.class))
                     .isEqualByComparingTo("1");
-            assertThat(f.sql().queryForObject("SELECT version FROM fnb_modifier WHERE modifier_no=?",
+            assertThat(f.sql().queryForObject("SELECT version FROM prd_spec_dim WHERE dim_no=?",
                     Long.class, combo.configNo())).isZero();
-            for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isEqualTo(2);
             }
         });
@@ -208,7 +200,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
                     List.of(part(a.configNo(), "1.0"), part(b.configNo(), "2.00"))), "combo");
             assertThat(s.createModifier("E", "A", "actor", new CreateModifierReq("双拼", "COMBO", null,
                     List.of(part(b.configNo(), "2"), part(a.configNo(), "1"))), "combo")).isEqualTo(first);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_modifier_component", Integer.class))
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_value", Integer.class))
                     .isEqualTo(2);
             var tx = new TransactionTemplate(
                     c.getBean(PlatformTransactionManager.class));
@@ -231,6 +223,29 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test void disableRecordsReasonReplaysAndBlocksNewComboReferences() {
+        run((c, f) -> {
+            var s = c.getBean(ModifierService.class);
+            var number = s.createModifier("E", "A", "actor", addon("SKU"), "a").configNo();
+            var request = new SetConfigStatusReq(number, 0L, "DISABLED", "缺货");
+            code(() -> s.setStatusModifier("OTHER", "B", "actor", request, "foreign"), ErrorCode.NOT_FOUND);
+            code(() -> s.setStatusModifier("E", "A", "actor",
+                    new SetConfigStatusReq(number, 1L, "DISABLED", "缺货"), "stale"), ErrorCode.CONFLICT);
+            code(() -> s.setStatusModifier("E", "A", "actor",
+                    new SetConfigStatusReq(number, 0L, "DRAFT", "缺货"), "target"), ErrorCode.BAD_REQUEST);
+            var result = s.setStatusModifier("E", "A", "actor", request, "disable");
+            assertThat(result.version()).isEqualTo(1);
+            assertThat(s.setStatusModifier("E", "A", "actor", request, "disable")).isEqualTo(result);
+            var saved = s.listModifiers("E", "A", null).records().getFirst();
+            assertThat(saved.status()).isEqualTo("DISABLED");
+            assertThat(saved.data().salesSkuNo()).isEqualTo("SKU");
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='DISABLE_MODIFIER'",
+                    String.class)).isEqualTo("缺货");
+            code(() -> s.createModifier("E", "A", "actor", new CreateModifierReq("双拼", "COMBO", null,
+                    List.of(part(number, "1"))), "combo"), ErrorCode.BAD_REQUEST);
+        });
+    }
+
     private static void code(Runnable call, ErrorCode expected) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(expected));
@@ -239,12 +254,8 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
     @Configuration(proxyBeanMethods = false)
     static class Modifiers {
         @Bean Fail modifierFailure() { return new Fail(); }
-        @Bean MapperFactoryBean<ModifierComponentMapper> modifierComponents(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var m = new MapperFactoryBean<>(ModifierComponentMapper.class); m.setSqlSessionTemplate(t); return m;
-        }
-        @Bean ModifierService modifiers(ModifierMapper heads, ModifierComponentMapper components,
-                ActionLogMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
+        @Bean ModifierService modifiers(ModifierPort drafts,
+                OperationReceiptMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
                 PlatformTransactionManager manager, Fail fail) {
             var catalog = mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(),
@@ -256,8 +267,8 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
                         "FOREIGN".equals(sku) ? "OTHER" : i.getArgument(0),
                         "WRONG_STORE".equals(sku) ? "OTHER" : i.getArgument(1), 0);
             });
-            ActionLogMapper checked = FoodAuditFault.failAfterInsert(actions, fail.enabled::get, "after-modifier-audit");
-            return new ModifierServiceImpl(heads, components, checked, idem, json, manager, catalog);
+            var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions, fail.enabled::get, "after-modifier-audit"), manager);
+            return new ModifierServiceImpl(drafts, checked, idem, json, manager, catalog);
         }
     }
 }

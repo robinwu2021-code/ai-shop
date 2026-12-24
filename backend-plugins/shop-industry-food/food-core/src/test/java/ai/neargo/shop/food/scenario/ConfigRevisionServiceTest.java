@@ -1,11 +1,14 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -20,11 +23,6 @@ import ai.neargo.shop.food.dto.SelectionRules;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.ModifierService;
 import ai.neargo.shop.food.service.OptionGroupService;
@@ -59,10 +57,6 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
     Fixture fixture(AssertableApplicationContext c) {
         var f = new ModifierServiceTest().fixture(c);
         IndustrySchema.create(f.sql().getDataSource(), "ind_config_revision");
-        f.sql().execute("CREATE TABLE fnb_dish_option_group (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
-                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),created_at DATETIME(3),"
-                + "created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),version BIGINT DEFAULT 0,"
-                + "deleted INT DEFAULT 0,goods_no VARCHAR(32),group_no VARCHAR(32),sort_no INT)");
         return f;
     }
     void run(java.util.function.BiConsumer<AssertableApplicationContext,Fixture> action) {
@@ -84,8 +78,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
             var combo = c.getBean(ModifierService.class).createModifier("E", "A", "actor",
                     new CreateModifierReq("combo", "COMBO", "SKU", List.of(
                             new ModifierComponentInput(leaf, BigDecimal.ONE))), "combo-component-gate");
-            f.sql().update("UPDATE fnb_modifier SET inventory_mode='COMPONENTS' WHERE modifier_no=?",
-                    combo.configNo());
+            ProductTables.rule(f.sql(), combo.configNo(), "inventoryMode", "COMPONENTS");
             var published = c.getBean(ConfigRevisionService.class).publishModifier(
                     "E", "A", combo.configNo(), "actor", request(0), "component-mode").publication();
             assertThat(c.getBean(ConfigRevisionService.class).getRevision("E", "A", published.revisionNo())
@@ -166,7 +159,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
             var result = s.publishOptionGroup("E", "A", group, "actor", request(1), "publish").publication();
             assertThat(s.getRevision("E", "A", result.revisionNo()).definitionSnapshot())
                     .contains("V".repeat(64), "valueVersion");
-            f.sql().update("UPDATE fnb_option_group SET min_qty=2,status='DRAFT',version=3 WHERE group_no=?", group);
+            f.sql().update("UPDATE prd_spec_dim SET min_qty=2,status='DRAFT',version=3 WHERE dim_no=?", group);
             code(() -> s.publishOptionGroup("E", "A", group, "actor", request(3), "impossible"), ErrorCode.BAD_REQUEST);
         });
     }
@@ -175,7 +168,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
         run((c,f) -> {
             var s = c.getBean(ConfigRevisionService.class); String number = addon(c, "a");
             c.getBean(Controls.class).duringSku = () -> f.sql().update(
-                    "UPDATE fnb_modifier SET name='changed' WHERE modifier_no=?", number);
+                    "UPDATE prd_spec_dim SET name='changed' WHERE dim_no=?", number);
             code(() -> s.publishModifier("E", "A", number, "actor", request(0), "race"), ErrorCode.CONFLICT);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision", Integer.class)).isZero();
             c.getBean(Controls.class).duringSku = () -> { };
@@ -262,8 +255,8 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> s.publishModifier("E", "A", number, "actor", request(0), "fail"))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT version FROM fnb_modifier", Long.class)).isZero();
-            for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+            assertThat(f.sql().queryForObject("SELECT version FROM prd_spec_dim", Long.class)).isZero();
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
             // 草稿写不再发事件（cf7eea13b 删了只存档的 *_CHANGED），失败的发布也已回滚：发件箱一条都没有
@@ -286,9 +279,9 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             var f = new MapperFactoryBean<>(ConfigRevisionMapper.class); f.setSqlSessionTemplate(template); return f;
         }
-        @Bean ConfigRevisionService revisionsService(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-                ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
-                ActionLogMapper actions, RequestIdempotencyPort idem,
+        @Bean ConfigRevisionService revisionsService(ConfigRevisionMapper revisions, ModifierPort modifiers,
+                OptionSpecPort options,
+                ConfigReceipts actions, RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
                 PlatformTransactionManager manager, OptionGroupServiceTest.Sources specs, Controls control) {
             var goods = mock(GoodsCatalogQueryPort.class);
@@ -298,12 +291,12 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
                 return new GoodsCatalogQueryPort.SkuIdentityFact(i.getArgument(2), "G",
                         control.badSku ? "OTHER" : i.getArgument(0), i.getArgument(1), 0);
             });
-            OutboxPublisher checked = (event, options) -> {
-                var receipt = publisher.publish(event, options);
+            OutboxPublisher checked = (event, publishing) -> {
+                var receipt = publisher.publish(event, publishing);
                 if (control.fail.get()) throw new IllegalStateException("after-publication");
                 return receipt;
             };
-            return new ConfigRevisionServiceImpl(revisions, modifiers, components, groups, items, actions,
+            return new ConfigRevisionServiceImpl(revisions, modifiers, options, actions,
                     idem, checked, json, manager, goods, specs,
                     Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"), ZoneOffset.UTC));
         }

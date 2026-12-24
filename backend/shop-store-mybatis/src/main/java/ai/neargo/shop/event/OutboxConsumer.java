@@ -1,5 +1,7 @@
 package ai.neargo.shop.event;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Set;
 
 import ai.neargo.shop.event.outbox.DeliveryResult;
@@ -20,6 +22,17 @@ public interface OutboxConsumer {
         }
 
         void consumePayload(String eventNo, String aggregateId, String payload);
+    }
+
+    /** 还要用到事件发生时刻的消费者；同 {@link PayloadConsumer}，不用点名发件箱表的实体 */
+    interface TimedPayloadConsumer extends OutboxConsumer {
+        @Override
+        default void consume(SysOutbox event) {
+            consumePayload(event.getAggregateId(), event.getPayload(),
+                    event.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
+        }
+
+        void consumePayload(String aggregateId, String payload, Instant recordedAt);
     }
 
     /** Explicit stable identity is mandatory when opting into unified delivery. */

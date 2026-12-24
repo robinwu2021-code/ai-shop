@@ -1,0 +1,192 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "实时通知：回执、拉取与顾客端建连",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-实时通知模块SSE.md §2.10。/biz/realtime/ack 的响应为 响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。"
+  },
+  "paths": {
+    "/biz/realtime/ack": {
+      "post": {
+        "summary": "端执行后确认收件箱消息",
+        "x-permission": "biz:receive",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "acks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "inboxNo": {
+                          "type": "string",
+                          "maxLength": 32
+                        },
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "PLAYED",
+                            "SHOWN",
+                            "SKIPPED_STALE",
+                            "FAILED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "inboxNo",
+                        "result"
+                      ]
+                    },
+                    "maxItems": 50,
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "acks"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{acked}"
+          }
+        }
+      }
+    },
+    "/biz/realtime/inbox/claim": {
+      "post": {
+        "summary": "推送连不上时拉取收件箱消息",
+        "description": "与推送抢同一个 30 秒租约；播完同样调 /biz/realtime/ack。",
+        "x-permission": "biz:receive",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientCode": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "deviceNo": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "bizCodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "clientCode",
+                  "bizCodes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{messages:[…]}，一次最多 10 条，每条与推送的 message 帧相同"
+          }
+        }
+      }
+    },
+    "/mp/realtime/stream": {
+      "post": {
+        "summary": "顾客端建连（SSE），只有刷新信号",
+        "parameters": [
+          {
+            "name": "X-Food-Session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "入桌会话凭证"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientCode": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "sessionNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "bizCodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "clientCode",
+                  "sessionNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SSE 事件流",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    }
+  }
+}

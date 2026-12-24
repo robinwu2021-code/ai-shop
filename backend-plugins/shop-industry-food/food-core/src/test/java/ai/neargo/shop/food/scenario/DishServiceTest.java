@@ -1,9 +1,11 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
@@ -12,11 +14,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import ai.neargo.shop.food.dto.DishPresentation;
 import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.SaveDishReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.service.DishService;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
 import ai.neargo.shop.food.service.impl.DishServiceImpl;
@@ -29,12 +26,11 @@ import java.util.List;
 import java.util.HashSet;
 import ai.neargo.shop.food.dto.ListDishesQuery;
 import org.junit.jupiter.api.Test;
-import org.mybatis.spring.SqlSessionTemplate;
-import org.mybatis.spring.mapper.MapperFactoryBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,12 +39,8 @@ class DishServiceTest extends FoodWriteGuardFixture {
     private Fixture fixture(AssertableApplicationContext c) {
         var f = prepare(c);
         StorePolicyPublicationTest.createPolicyTables(f);
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-        f.sql().execute("CREATE TABLE fnb_dish (" + common + "goods_no VARCHAR(32) UNIQUE,"
-                + "dish_kind VARCHAR(16),prep_seconds INT,status VARCHAR(16),presentation TEXT,"
-                + "measurement_policy TEXT,config_version BIGINT)");
+        ProductTables.create(f.sql());
+        ProductTables.goods(f.sql(), "E", "G");
         return f;
     }
 
@@ -62,14 +54,13 @@ class DishServiceTest extends FoodWriteGuardFixture {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class, Dishes.class).run(c -> {
             var f = fixture(c);
             var source = new CatalogCurrencyBusinessTest.Sources();
-            var service = new DishServiceImpl(c.getBean(DishMapper.class), c.getBean(ActionLogMapper.class),
+            var service = new DishServiceImpl(c.getBean(DishProfiles.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
-                    mock(DishOptionGroupMapper.class), c.getBean(OptionGroupMapper.class),
-                    c.getBean(OptionGroupItemMapper.class), (entity, store, keys) -> List.of(), source.currencies);
+                    c.getBean(OptionSpecPort.class), (entity, store, keys) -> List.of(), source.currencies);
             var saved = service.saveDish("E", "A", "G", "actor", req(null, "Tea"), "foreign-save");
             assertThat(service.getDish("E", "A", "G").dish()).isEqualTo(saved.dish());
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_dish", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_goods WHERE industry_ext IS NOT NULL", Integer.class)).isOne();
             source.offline = true;
             assertThatThrownBy(() -> service.getDish("E", "A", "G")).isInstanceOf(IllegalStateException.class);
         });
@@ -107,7 +98,8 @@ class DishServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> c.getBean(DishService.class)
                     .saveDish("E", "A", "G", "actor", request, "offline-media"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("fnb_dish", "fnb_action_log", "sys_idempotent", "sys_outbox")) {
+            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_operation_receipt", "sys_idempotent",
+                    "sys_outbox")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }
         });
@@ -134,8 +126,8 @@ class DishServiceTest extends FoodWriteGuardFixture {
                     .isInstanceOf(BizException.class);
             assertThatThrownBy(() -> s.saveDish("E", "A", "G", "actor", req(1L, "异载荷"), "edit"))
                     .isInstanceOf(BizException.class);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_dish", Integer.class)).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_goods WHERE industry_ext IS NOT NULL", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(2);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isEqualTo(2);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isEqualTo(2);
         });
@@ -152,7 +144,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
             c.getBean(Facts.class).unavailable = true;
             assertThatThrownBy(() -> s.saveDish("E", "A", "G", "actor", req(null, "奶茶"), "failure"))
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_dish", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_goods WHERE industry_ext IS NOT NULL", Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
         });
     }
@@ -175,7 +167,8 @@ class DishServiceTest extends FoodWriteGuardFixture {
                         new SaveDishReq("SINGLE", 0, base.presentation(), measurement, null), "unit"))
                         .isInstanceOf(BizException.class);
             }
-            for (String table : List.of("fnb_dish", "fnb_action_log", "sys_idempotent", "sys_outbox"))
+            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_operation_receipt", "sys_idempotent",
+                    "sys_outbox"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
         });
     }
@@ -191,15 +184,14 @@ class DishServiceTest extends FoodWriteGuardFixture {
                 var saved = service.saveDish("E", "A", "G", "actor", new SaveDishReq("SINGLE", 0,
                         req(null, "明确计量单位").presentation(), measurement, i == 0 ? null : (long) i - 1), "unit-" + i);
                 assertThat(saved.dish().measurement()).isEqualTo(measurement);
-                var persisted = json.readValue(f.sql().queryForObject("SELECT measurement_policy FROM fnb_dish", String.class),
-                        MeasurementPolicy.class);
+                var persisted = c.getBean(DishProfiles.class).find("E", "G", false).measurement();
                 assertThat(persisted).isEqualTo(measurement);
                 assertThat(DiningMeasurementPolicy.sameBaseUnit(persisted, measurement.unit())).isTrue();
                 // A declared sales base unit grants neither KG/g conversion nor BOX/EA packaging ratios.
                 assertThat(DiningMeasurementPolicy.sameBaseUnit(persisted, unrelatedStockUnits.get(i))).isFalse();
             }
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_dish", Integer.class)).isOne();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(3);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_goods WHERE industry_ext IS NOT NULL", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(3);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isEqualTo(3);
         });
     }
@@ -211,7 +203,8 @@ class DishServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> c.getBean(DishService.class)
                     .saveDish("E", "A", "G", "actor", req(null, "奶茶"), "rollback"))
                     .isInstanceOf(RuntimeException.class);
-            for (String table : List.of("fnb_dish", "fnb_action_log", "sys_idempotent", "sys_outbox"))
+            for (String table : List.of("prd_goods WHERE industry_ext IS NOT NULL", "fnb_operation_receipt", "sys_idempotent",
+                    "sys_outbox"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
         });
     }
@@ -221,9 +214,7 @@ class DishServiceTest extends FoodWriteGuardFixture {
             var f = fixture(c); var service = c.getBean(DishService.class); var facts = c.getBean(Facts.class);
             for (int i=0; i<260; i++) {
                 String number = String.format("G%03d",i);
-                f.sql().update("INSERT INTO fnb_dish(entity_no,goods_no,dish_kind,prep_seconds,status,presentation,"
-                        + "measurement_policy,config_version) VALUES('E',?,'SINGLE',0,'DRAFT',?, ?,1)", number,
-                        "{\"displayName\":\"餐饮别名\"}", "{\"unit\":\"EA\",\"mode\":\"COUNT\",\"scale\":0}");
+                ProductTables.dish(f.sql(), "E", number, "SINGLE");
                 if (i!=1) facts.visible.add(number);
             }
             var page = service.listDishes("E", "A", new ListDishesQuery(2,1,"餐饮",null));
@@ -240,20 +231,15 @@ class DishServiceTest extends FoodWriteGuardFixture {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class, Dishes.class).run(c -> {
             var f=fixture(c); var service=c.getBean(DishService.class);
             service.saveDish("E","A","G","actor",req(null,"奶茶"),"new");
-            String common="id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),tenant_no VARCHAR(32),"
-                    +"created_at DATETIME,created_by VARCHAR(32),updated_at DATETIME,updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_dish_option_group("+common+"goods_no VARCHAR(32),group_no VARCHAR(32),sort_no INT)");
-            f.sql().execute("CREATE TABLE fnb_option_group("+common+"group_no VARCHAR(32),name VARCHAR(64),min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),published_revision_no VARCHAR(32),status VARCHAR(16),selection_rules TEXT)");
-            f.sql().execute("CREATE TABLE fnb_option_group_item("+common+"option_item_no VARCHAR(32),group_no VARCHAR(32),source_kind VARCHAR(16),spec_value_no VARCHAR(32),modifier_no VARCHAR(32),min_qty DECIMAL(18,6),max_qty DECIMAL(18,6),default_qty DECIMAL(18,6),sort_no INT)");
             assertThat(service.getDish("E","A","G").optionGroups()).isEmpty();
-            f.sql().update("INSERT INTO fnb_dish_option_group(entity_no,goods_no,group_no,sort_no) VALUES('E','G','OG',2)");
-            f.sql().update("INSERT INTO fnb_option_group(entity_no,group_no,name,min_qty,max_qty,status,selection_rules) VALUES('E','OG','糖度',1,1,'DRAFT','{}')");
-            f.sql().update("INSERT INTO fnb_option_group_item(entity_no,option_item_no,group_no,source_kind,spec_value_no,min_qty,max_qty,default_qty,sort_no) VALUES('E','OI','OG','SPEC_VALUE','SUGAR',0,1,1,0)");
+            ProductTables.link(f.sql(), "E", "G", "OG", 2);
+            ProductTables.group(f.sql(), "E", "OG", "糖度", 1, 1, "DRAFT");
+            ProductTables.specItem(f.sql(), "E", "OG", "OI", "SUGAR", 1);
             var detail=service.getDish("E","A","G");
             assertThat(detail.coreCatalog().cover()).isEqualTo("base-cover");
             assertThat(detail.optionGroups()).hasSize(1);
             assertThat(detail.optionGroups().getFirst().data().items()).extracting(x->x.optionItemNo()).containsExactly("OI");
-            f.sql().update("UPDATE fnb_option_group SET entity_no='OTHER'");
+            f.sql().update("UPDATE prd_spec_dim SET entity_no='OTHER'");
             assertThatThrownBy(()->service.getDish("E","A","G")).isInstanceOf(BizException.class);
         });
     }
@@ -294,35 +280,21 @@ class DishServiceTest extends FoodWriteGuardFixture {
     static class FailAfterPublish { final AtomicBoolean enabled = new AtomicBoolean(); }
 
     @Configuration(proxyBeanMethods = false)
+    @Import(ProductTables.Ports.class)
     static class Dishes {
         @Bean FailAfterPublish failAfterPublish() { return new FailAfterPublish(); }
-        @Bean MapperFactoryBean<DishOptionGroupMapper> bindings(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(DishOptionGroupMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
-        @Bean MapperFactoryBean<OptionGroupMapper> groups(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(OptionGroupMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
-        @Bean MapperFactoryBean<OptionGroupItemMapper> items(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(OptionGroupItemMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
         @Bean Facts facts() { return new Facts(); }
         @Bean MediaFacts mediaFacts() { return new MediaFacts(); }
-        @Bean MapperFactoryBean<DishMapper> dishes(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var factory = new MapperFactoryBean<>(DishMapper.class);
-            factory.setSqlSessionTemplate(t);
-            return factory;
-        }
-        @Bean DishService dishService(DishMapper mapper, ActionLogMapper actions, RequestIdempotencyPort idem,
+        @Bean DishService dishService(DishProfiles dishes, ConfigReceipts actions, RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-                PlatformTransactionManager manager, Facts facts, FailAfterPublish fail, DishOptionGroupMapper bindings,
-                OptionGroupMapper groups, OptionGroupItemMapper items, MediaFacts media) {
-            OutboxPublisher checked = (event, options) -> {
-                var receipt = publisher.publish(event, options);
+                PlatformTransactionManager manager, Facts facts, FailAfterPublish fail, OptionSpecPort options,
+                MediaFacts media) {
+            OutboxPublisher checked = (event, publishing) -> {
+                var receipt = publisher.publish(event, publishing);
                 if (fail.enabled.get()) throw new IllegalStateException("after-dish-publish");
                 return receipt;
             };
-            return new DishServiceImpl(mapper, actions, idem, checked, json, manager, facts, bindings, groups,
-                    items, media);
+            return new DishServiceImpl(dishes, actions, idem, checked, json, manager, facts, options, media);
         }
     }
 }

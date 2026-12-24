@@ -1,7 +1,16 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.api.biz.BizCheckGiftController;
+import ai.neargo.shop.food.api.biz.BizCheckRegroupController;
+import ai.neargo.shop.food.service.CheckGiftService;
+import ai.neargo.shop.food.service.CheckRegroupService;
+import org.springframework.beans.factory.annotation.Qualifier;
+import ai.neargo.shop.auth.PermChecker;
+import ai.neargo.shop.food.api.biz.BizUnpaidPickupController;
+import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.api.FoodBizDataScopeInterceptor;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
+import ai.neargo.shop.food.api.FoodStaffNames;
 import ai.neargo.shop.food.api.biz.BizBundleController;
 import ai.neargo.shop.food.api.biz.BizBusinessCloseController;
 import ai.neargo.shop.food.api.biz.BizBusinessReturnApprovalController;
@@ -12,6 +21,8 @@ import ai.neargo.shop.food.api.biz.BizCatalogController;
 import ai.neargo.shop.food.api.biz.BizCheckActionController;
 import ai.neargo.shop.food.api.biz.BizCheckPrintController;
 import ai.neargo.shop.food.api.biz.BizFoodNoticeController;
+import ai.neargo.shop.food.api.biz.BizFoodPickupCallController;
+import ai.neargo.shop.food.api.biz.BizOrderExceptionController;
 import ai.neargo.shop.food.api.biz.BizCheckController;
 import ai.neargo.shop.food.api.biz.BizCheckSeatController;
 import ai.neargo.shop.food.api.biz.BizConfigRevisionController;
@@ -45,16 +56,19 @@ import ai.neargo.shop.food.api.biz.BizTableController;
 import ai.neargo.shop.food.api.biz.BizTableOperationController;
 import ai.neargo.shop.food.api.biz.BizTableSharingController;
 import ai.neargo.shop.food.api.biz.BizTableTokenController;
+import ai.neargo.shop.food.api.mp.MpBusinessReturnController;
 import ai.neargo.shop.food.api.mp.MpCartController;
 import ai.neargo.shop.food.api.mp.MpCatalogController;
 import ai.neargo.shop.food.api.mp.MpDiningPricingController;
 import ai.neargo.shop.food.api.mp.MpDiningReturnController;
 import ai.neargo.shop.food.api.mp.MpDiningSessionController;
 import ai.neargo.shop.food.api.mp.MpOrderBatchController;
+import ai.neargo.shop.food.api.mp.MpServiceCallController;
 import ai.neargo.shop.food.api.mp.MpSettlementController;
 import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
 import ai.neargo.shop.food.event.DiningKitchenAcceptedConsumer;
 import ai.neargo.shop.food.event.DiningProductionConsumer;
+import ai.neargo.shop.food.event.ShortageReturnConsumer;
 import ai.neargo.shop.food.foodclient.FoodClientConfiguration;
 import ai.neargo.shop.food.foodclient.FoodOfflineDraftClientConfiguration;
 import ai.neargo.shop.food.job.DiningTransactionRecoveryJob;
@@ -70,6 +84,8 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.FoodNoticeService;
+import ai.neargo.shop.food.service.FoodPickupCallService;
+import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -84,6 +100,7 @@ import ai.neargo.shop.food.service.DiningReportService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.DishService;
+import ai.neargo.shop.food.service.FoodServiceCallService;
 import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.MenuChannelBindingService;
@@ -99,9 +116,13 @@ import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -121,6 +142,7 @@ import tools.jackson.databind.ObjectMapper;
 /** 餐饮模块装配入口。 */
 @AutoConfiguration(
         afterName = {
+            "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
             "ai.neargo.shop.food.config.FoodAutoConfiguration",
             "ai.neargo.shop.food.config.FoodBusinessAmendmentConfiguration",
             "ai.neargo.shop.food.config.FoodBusinessOperationsConfiguration",
@@ -135,6 +157,7 @@ import tools.jackson.databind.ObjectMapper;
     ai.neargo.shop.food.foodclient.FoodScopeSigningConfiguration.class,
     DiningTransactionRecoveryJob.class,
     FoodMaintenanceJobs.class,
+    FoodSwitchCheck.class,
     FoodBusinessOperationsWebConfiguration.class
 })
 @ConditionalOnFoodWebEnabled
@@ -206,8 +229,38 @@ public class FoodWebAutoConfiguration {
     BizDiningPickupVerificationController bizDiningPickupVerificationController(
             DiningPickupVerificationService service,
             StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope, @Qualifier("perm") PermChecker permissions) {
+        return new BizDiningPickupVerificationController(service, stores, scope, permissions);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({CheckRegroupService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizCheckRegroupController.class)
+    BizCheckRegroupController bizCheckRegroupController(CheckRegroupService service, StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
-        return new BizDiningPickupVerificationController(service, stores, scope);
+        return new BizCheckRegroupController(service, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({CheckGiftService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizCheckGiftController.class)
+    BizCheckGiftController bizCheckGiftController(CheckGiftService service, StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators, FoodStaffNames names) {
+        return new BizCheckGiftController(service, stores, scope, operators::getIfAvailable, names);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({UnpaidPickupService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizUnpaidPickupController.class)
+    BizUnpaidPickupController bizUnpaidPickupController(UnpaidPickupService service, StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope) {
+        return new BizUnpaidPickupController(service, stores, scope);
     }
 
     @Bean
@@ -316,8 +369,9 @@ public class FoodWebAutoConfiguration {
     BizBusinessCloseController bizBusinessCloseController(
             BusinessCloseService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizBusinessCloseController(service, stores, scope);
+            FoodRequestScopeValidator scope,
+            FoodStaffNames names) {
+        return new BizBusinessCloseController(service, stores, scope, names);
     }
 
     @Bean
@@ -327,6 +381,15 @@ public class FoodWebAutoConfiguration {
     @ConditionalOnMissingBean(CheckClosedSessionConsumer.class)
     CheckClosedSessionConsumer checkClosedSessionConsumer(DiningSessionService sessions, ObjectMapper json) {
         return new CheckClosedSessionConsumer(sessions, json);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({BusinessReturnService.class, ObjectMapper.class})
+    @ConditionalOnMissingBean(ShortageReturnConsumer.class)
+    ShortageReturnConsumer shortageReturnConsumer(BusinessReturnService returns, ObjectMapper json) {
+        return new ShortageReturnConsumer(returns, json);
     }
 
     @Bean
@@ -347,8 +410,8 @@ public class FoodWebAutoConfiguration {
     BizSettlementController diningCheckoutController(
             DiningCheckoutService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizSettlementController(service, stores, scope);
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators) {
+        return new BizSettlementController(service, stores, scope, operators::getIfAvailable);
     }
 
     @Bean
@@ -406,10 +469,19 @@ public class FoodWebAutoConfiguration {
     @Bean
     @Profile("api")
     @Conditional(PolicyEnabled.class)
-    @ConditionalOnBean(DiningOrderService.class)
+    @ConditionalOnBean(BusinessReturnService.class)
+    @ConditionalOnMissingBean(MpBusinessReturnController.class)
+    MpBusinessReturnController mpBusinessReturnController(BusinessReturnService service) {
+        return new MpBusinessReturnController(service);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({DiningOrderService.class, DiningBatchQueryService.class})
     @ConditionalOnMissingBean(MpOrderBatchController.class)
-    MpOrderBatchController mpOrderBatchController(DiningOrderService service) {
-        return new MpOrderBatchController(service);
+    MpOrderBatchController mpOrderBatchController(DiningOrderService service, DiningBatchQueryService queries) {
+        return new MpOrderBatchController(service, queries);
     }
 
     @Bean
@@ -613,8 +685,8 @@ public class FoodWebAutoConfiguration {
     @ConditionalOnMissingBean(BizTableController.class)
     BizTableController tableController(
             TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope,
-            ObjectProvider<FoodTableViewService> views) {
-        return new BizTableController(service, stores, scope, views);
+            ObjectProvider<FoodTableViewService> views, FoodStaffNames names) {
+        return new BizTableController(service, stores, scope, views, names);
     }
 
     @Bean
@@ -625,8 +697,9 @@ public class FoodWebAutoConfiguration {
     BizTableTokenController tableTokenController(
             DiningSessionService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizTableTokenController(service, stores, scope);
+            FoodRequestScopeValidator scope,
+            @Value("${shop.food.h5.table-url:}") String tablePage) {
+        return new BizTableTokenController(service, stores, scope, tablePage);
     }
 
     @Bean
@@ -719,6 +792,14 @@ public class FoodWebAutoConfiguration {
         return new BizCheckPrintController(prints, stores, scope);
     }
 
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnMissingBean(MpServiceCallController.class)
+    MpServiceCallController mpServiceCallController(ObjectProvider<FoodServiceCallService> calls) {
+        return new MpServiceCallController(calls);
+    }
+
     /** 门店通知（TDD-餐饮点餐事件与旁路 P4）：实现只在嵌入部署有，没有时端点回依赖不可用。 */
     @Bean
     @Profile("api")
@@ -728,6 +809,28 @@ public class FoodWebAutoConfiguration {
     BizFoodNoticeController bizFoodNoticeController(
             ObjectProvider<FoodNoticeService> notices, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
         return new BizFoodNoticeController(notices, stores, scope);
+    }
+
+    /** 外带叫号：要有通用收件箱，实现只在嵌入部署有，没有时端点回依赖不可用。 */
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(StoreDirectoryPort.class)
+    @ConditionalOnMissingBean(BizFoodPickupCallController.class)
+    BizFoodPickupCallController bizFoodPickupCallController(ObjectProvider<FoodPickupCallService> calls,
+            StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+        return new BizFoodPickupCallController(calls, stores, scope);
+    }
+
+    /** 点单异常：实现只在嵌入部署有，没有时端点回依赖不可用。 */
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(StoreDirectoryPort.class)
+    @ConditionalOnMissingBean(BizOrderExceptionController.class)
+    BizOrderExceptionController bizOrderExceptionController(ObjectProvider<OrderExceptionService> exceptions,
+            StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+        return new BizOrderExceptionController(exceptions, stores, scope);
     }
 
     @Bean
@@ -769,5 +872,11 @@ public class FoodWebAutoConfiguration {
     @Bean
     FoodRequestScopeValidator foodRequestScopeValidator() {
         return new FoodRequestScopeValidator();
+    }
+
+    @Bean
+    FoodStaffNames foodStaffNames(ObjectProvider<MerchantQueryPort> merchants,
+            ObjectProvider<MerchantStaffPort> staff, ObjectProvider<StaffOperatorPort> operators) {
+        return new FoodStaffNames(merchants, staff, operators);
     }
 }
