@@ -180,8 +180,7 @@ class FoodPostpaySceneNativeIT extends FoodPayFlowNativeSupport {
         assertThat(mp("/mp/x/food/service-call/create", body, seated.buyer(), seated.access())).isEqualTo(call);
         String event = event(call.path("callNo").asString(), "CUSTOMER_CALL");
         host.deliver(event, "food-notice-v1");
-        assertThat(sql.queryForObject("SELECT text FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?",
-                String.class, "CUSTOMER_CALL:" + event)).contains("結");
+        assertThat(notice("CUSTOMER_CALL:" + event).text()).contains("結");
     }
 
     /** SF-11：开错台，一道菜没点就取消，桌子放回，没有留下单 */
