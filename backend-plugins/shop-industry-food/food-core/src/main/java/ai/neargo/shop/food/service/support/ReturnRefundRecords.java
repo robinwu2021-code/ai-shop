@@ -48,7 +48,12 @@ public final class ReturnRefundRecords {
     /** 退出去的一笔钱 */
     public record Refunded(String returnNo, String storeOrderNo, long amountMinor, Instant at) { }
 
-    public record Progress(List<Attempt> attempts, boolean stockReleased) {
+    /** @param waived 已告诉零售退掉的份数不用再交；不用告诉的也记真，早先没记的为空 */
+    public record Progress(List<Attempt> attempts, boolean stockReleased, Boolean waived) {
+        boolean told() {
+            return Boolean.TRUE.equals(waived);
+        }
+
         public Attempt last() {
             return attempts.getLast();
         }
@@ -99,7 +104,7 @@ public final class ReturnRefundRecords {
 
     public Progress progress(FnbReturnAmendment intent) {
         return intent.getReceiptSnapshot() == null
-                ? new Progress(List.of(new Attempt(intent.getApprovalNo(), null, null)), false)
+                ? new Progress(List.of(new Attempt(intent.getApprovalNo(), null, null)), false, null)
                 : json.readValue(intent.getReceiptSnapshot(), Progress.class);
     }
 

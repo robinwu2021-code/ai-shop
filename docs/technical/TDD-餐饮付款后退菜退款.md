@@ -113,7 +113,10 @@ void waive(String entityNo, String storeNo, String orderNo, String operatorNo, L
 | 正在记交付或改单 | `CONFLICT`，稍后原样再报 |
 | 先付单、外送单、单上没有的组件 | `BAD_REQUEST`：先付单按已退份数算，外送要等送达 |
 
-端口上是默认方法，没接的实现调用时抛错。餐饮在收款后退菜成功的那一步调用，失败由补做接着报；独立部署的客户端 `CoreIndustryOrderRefundPortImpl` 也要补上。**餐饮这一半还没接。**
+端口上是默认方法，没接的实现调用时抛错。独立部署的客户端 `CoreIndustryOrderRefundPortImpl` 也接了。
+
+餐饮这一半：退款成功之后才报（`PaidReturnApproval`），没报成不影响退款，退菜停在 `PREPARED`，由补做接着报，钱不会再退一次。
+累计数由 `UndeliveredReturns` 每次从退菜单重算：停做和报损的都算，收款前的也算；厨房记为 `RETURN_LOSS` 的（已上桌又退）扣掉。先付单不报。
 
 ### 边界情况
 
@@ -162,7 +165,7 @@ void waive(String entityNo, String storeNo, String orderNo, String operatorNo, L
 | AC7 | 同上；`PaidReturnRefundTest#anotherStoreCannotSeeOrApproveAndRejectionReleasesThePortion` |
 | AC8 | `FoodPaidOrderRefundTest#refusesWhenThePartialRefundAlreadyTookTheMoney`、`#afterSaleRefundsCountAgainstTheSamePayment`；`PaidReturnRefundTest#refundThatNoLongerFitsTheOrderIsRefusedBeforeTheKitchenStops`；分账的退款顺序由 `StoreOrderMysqlTest#mixedRefundGoesNewestFirstAndCollectionRefundSettlesByEventOrRefresh` 覆盖 |
 | AC9 | `FoodPaidOrderRefundTest#refundsExactlyThePaidShareOfTheDish` 验事件发出；发票作废或折让由 `StoreOrderMysqlTest#terminalRefundsAdjustTheInvoiceThroughTheConsumerAndShowOnTheOrder` 覆盖 |
-| AC10 | `IndustryOrderAmendmentServiceTest#aPortionReturnedAfterCollectingNoLongerHoldsTheOrderOpen`、`#waivingIsCumulativeAndNeverTouchesWhatWasDelivered`、`#waivingLeavesFinishedOrdersAloneAndWaitsForAHandoverInProgress`；整链等餐饮接上后由 `FoodPartialPickupNativeIT` 覆盖 |
+| AC10 | `IndustryOrderAmendmentServiceTest#aPortionReturnedAfterCollectingNoLongerHoldsTheOrderOpen`、`#waivingIsCumulativeAndNeverTouchesWhatWasDelivered`、`#waivingLeavesFinishedOrdersAloneAndWaitsForAHandoverInProgress`；餐饮这边 `PaidReturnRefundTest#returnsAfterCollectingTellRetailWhatIsNoLongerOwed`、`#portionsAlreadyHandedOverAreNotWaived`；整链 `FoodPartialPickupNativeIT` 收款后退菜、剩下的交完，点菜单走到 `COMPLETED` |
 | 权限 | `FoodRolePermissionTest`、`TradingHttpAcceptanceTest#refundRetryUsesAFixedPathAndTheAfterSalePermission` |
 
 **没有验证**
