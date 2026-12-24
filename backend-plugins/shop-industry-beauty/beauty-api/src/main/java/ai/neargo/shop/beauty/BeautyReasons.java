@@ -17,6 +17,18 @@ public final class BeautyReasons {
     /** 当前门店不是服务业门店，用不了美业。 */
     public static final String STORE_NOT_BEAUTY = "STORE_NOT_BEAUTY";
 
+    // 技师本人（10403）：我的任务、我的排班、开工、完工、任务单
+    /** 账号没有「做自己的服务任务」权限。 */
+    public static final String NO_PERMISSION = "NO_PERMISSION";
+    /** 登录账号没绑到技师。 */
+    public static final String ACCOUNT_NOT_LINKED = "ACCOUNT_NOT_LINKED";
+    /** 绑了技师，但不在当前门店任职。 */
+    public static final String NOT_IN_STORE = "NOT_IN_STORE";
+    /** 在本店有任职，还没生效或已过期。 */
+    public static final String ASSIGNMENT_NOT_EFFECTIVE = "ASSIGNMENT_NOT_EFFECTIVE";
+    /** 技师已停用，在本店暂停。 */
+    public static final String STORE_PAUSED = "STORE_PAUSED";
+
     // 预约与资源
     /** 预留已经不在了（过期或已放掉）。 */
     public static final String HOLD_NOT_LIVE = "HOLD_NOT_LIVE";
