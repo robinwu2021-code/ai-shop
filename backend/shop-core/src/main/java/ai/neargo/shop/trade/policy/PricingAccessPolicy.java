@@ -75,9 +75,14 @@ public class PricingAccessPolicy {
                     new PricingCapabilities(0, 0, false, false, false), "DEF" + catalog.substring(0, 29),
                     Instant.ofEpochSecond((bucket + 1) * 300), Set.of());
         }
+        return proven(identity, resourceNo);
+    }
+
+    /** 给已经确认过的门店身份配上能力凭证，之后才能发布。身份由调用方负责核对 */
+    public Context proven(Context identity, String resourceNo) {
         var provider = providers.getIfUnique();
         if (provider == null) throw blocked();
-        var scope = new Scope(identity.tenantNo(), identity.entityNo(), identity.storeNo(), resourceNo, template);
+        var scope = new Scope(identity.tenantNo(), identity.entityNo(), identity.storeNo(), resourceNo, false);
         var evidence = provider.load(scope);
         Instant now = Instant.now();
         if (evidence == null || !Objects.equals(scope, evidence.scope()) || evidence.capabilities() == null
@@ -86,7 +91,7 @@ public class PricingAccessPolicy {
             throw blocked();
         }
         try {
-            return new Context(identity.tenantNo(), identity.actorNo(), template, identity.entityNo(),
+            return new Context(identity.tenantNo(), identity.actorNo(), false, identity.entityNo(),
                     identity.storeNo(), evidence.capabilities(), evidence.reference(), evidence.expiresAt(),
                     evidence.verifiedTaxProfiles());
         } catch (IllegalArgumentException invalid) {

@@ -252,7 +252,6 @@ n_trade	ord_offline_draft	draft_no	T7.4	业务编号改非空	varchar(32) COLLAT
 n_trade	ord_visit	check_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	ord_visit_line	membership_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	ord_visit_attendee	attendee_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
-n_trade	ord_pricing_definition	template_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	ord_price_quote	quote_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	ord_price_quote_allocation	allocation_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL
 n_trade	ord_payment	record_no	T7.4	业务编号改非空	varchar(32) COLLATE utf8mb4_bin DEFAULT NULL	varchar(32) COLLATE utf8mb4_bin NOT NULL

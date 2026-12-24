@@ -61,10 +61,10 @@ class PricingCheckoutServiceTest {
                 new BigDecimal("0.5"), new MoneyMinor("CNY", 6), new MoneyMinor("CNY", 3));
         var snapshot = PricingSourceFacts.freeze(scope, null, source, "POS", "a".repeat(64),
                 List.of(new Component(Kind.MAIN, main), new Component(Kind.ADDON, addon)));
-        var rows = PricingRuntimeFixture.rows();
-        var config = PricingRuntimeConfigPolicy.verify(rows.revision(), rows.template(), PricingRuntimeFixture.CAPS);
+        var row = PricingRuntimeFixture.revision();
+        var config = PricingRuntimeConfigPolicy.verify(row, PricingRuntimeFixture.CAPS);
         var runtime = new RuntimeConfig(scope, "FOOD", "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
-                rows.revision().getRuleCatalogVersion(), config, null, "b".repeat(64));
+                row.ruleCatalogVersion(), config, null, "b".repeat(64));
         var policies = GoodsPricingPolicyFacts.freeze(new GoodsPricingPolicyPort.Scope("MAIN", "E", "A"),
                 List.of(new GoodsPricingPolicyPort.Policy("P", "G", "S", 1, false, TaxClass.STANDARD),
                         new GoodsPricingPolicyPort.Policy("P2", "G2", "S2", 1, true, TaxClass.STANDARD)));

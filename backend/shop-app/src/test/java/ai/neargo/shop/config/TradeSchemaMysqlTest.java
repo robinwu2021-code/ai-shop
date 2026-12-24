@@ -83,6 +83,10 @@ class TradeSchemaMysqlTest {
             old.execute(baselineTable("prd_stock_lock"));
             // V17（零售 G19 步骤 6）：给待交付单元加索引
             old.execute(baselineTable("ord_fulfillment_unit"));
+            // V21：报价分摊表加优惠名称
+            old.execute(baselineTable("ord_price_quote_allocation"));
+            // V22（X22）：计价定义换键与加列，存量库的表是空的
+            old.execute(baselineTable("ord_pricing_definition"));
             // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
             old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
@@ -138,6 +142,9 @@ class TradeSchemaMysqlTest {
             assertThat(shape(root, existing, "ord_price_quote_allocation")).as("V21").isNotEmpty()
                     .isEqualTo(shape(root, fresh, "ord_price_quote_allocation"));
             assertThat(column(root, existing, "ord_price_quote_allocation", "benefit_name")).as("V21").isEqualTo(1);
+            assertThat(shape(root, existing, "ord_pricing_definition")).as("V22").isNotEmpty()
+                    .isEqualTo(shape(root, fresh, "ord_pricing_definition"));
+            assertOneActiveDefinition(old);
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -180,6 +187,19 @@ class TradeSchemaMysqlTest {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
         }
+    }
+
+    /** V22：同一定义存得下多版；同一家店同一行业至多一版生效，换一个定义编号也不行 */
+    private static void assertOneActiveDefinition(JdbcTemplate db) {
+        String insert = "INSERT INTO ord_pricing_definition (template_no, version_no, revision_no, status, definition_kind,"
+                + " scope_type, industry_code, entity_no, store_no, content)"
+                + " VALUES (?, ?, ?, ?, 'STORE_CONFIG', 'STORE', 'FOOD', 'E1', ?, '{}')";
+        db.update(insert, "D1", 1, "R1", "ACTIVE", "S1");
+        db.update(insert, "D1", 2, "R2", "DRAFT", "S1");
+        db.update(insert, "D2", 1, "R3", "ACTIVE", "S2");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> db.update(insert, "D3", 3, "R4", "ACTIVE", "S1"))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        db.update("DELETE FROM ord_pricing_definition");
     }
 
     /** 迁移脚本数：几条线同时在加，写死数字合并后会对不上 */
