@@ -56,7 +56,7 @@ import tools.jackson.databind.ObjectMapper;
  * 行业库上的资源预约引擎（平台 {@code RsvCreateOrConfirm}、{@code RsvHoldRelease}、{@code RsvResourceCapacityRead}
  * 及读端口的移植，去掉了回执、许可与库名前缀）。
  *
- * <p><b>写操作</b>（reserve/confirm/replace/extend/release/releaseItem/expire/start/end/finish）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
+ * <p><b>写操作</b>（reserve/confirm/replace/extend/release/releaseItem/start/end/finish）要求调用方已在 {@code INDUSTRY_TX_MANAGER}
  * 上开着事务，否则抛 {@link IllegalStateException}。锁序固定：先锁占用行，再按资源编号升序锁资源根，容量在锁后、
  * 同一连接上读。所有拒绝都在第一笔写之前返回（改约用「记回旧占用」先试算，通过后才释放旧的），所以
  * {@link Outcome#rejected} 时引擎没写过任何行，调用方可以把拒绝记到修订行后照常提交；调用方若另有理由回滚也无妨。
@@ -217,24 +217,6 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             releaseUnstarted(scope, hold.getHoldNo(), confirmedUnits(scope, hold.getHoldNo()).stream()
                     .filter(unit -> ResourcePlanCodec.ofItem(unit.getSourceLineRef(), itemNo)).toList(),
                     utc(clock.instant()));
-            return success(scope, hold.getHoldNo());
-        });
-    }
-
-    @Override
-    public Outcome expire(Scope scope, Source source, Target target) {
-        return write(scope, source, () -> {
-            requireTarget(target);
-            Instant now = clock.instant();
-            var hold = lockTarget(scope, source, target.holdNo());
-            if (!RsvBooking.HELD.equals(hold.getStatus()) || !current(hold) || hold.getExecutionStartedAt() != null
-                    || hold.getExpiresAt() == null || hold.getExpiresAt().isAfter(utc(now))) {
-                throw new Rejected(BeautyReasons.HOLD_NOT_EXPIRED);
-            }
-            requireVersion(hold, target);
-            var units = liveUnits(scope, hold.getHoldNo(), RsvBookingUnit.HELD);
-            lockRoots(scope, resourcesOfUnits(units), Set.of(), false);
-            releaseHold(scope, source, hold, units, RsvBooking.EXPIRED, "EXPIRED", null, now);
             return success(scope, hold.getHoldNo());
         });
     }

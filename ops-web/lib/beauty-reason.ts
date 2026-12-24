@@ -13,7 +13,6 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   ASSIGNMENT_NOT_EFFECTIVE: ["技师在这家门店的任职还没生效或已过期，请联系店长", "The technician's assignment at this store has not started or has ended. Please contact the store manager"],
   STORE_PAUSED: ["技师在这家门店已暂停，请联系店长", "The technician is paused at this store. Please contact the store manager"],
   HOLD_NOT_LIVE: ["预留的时间已失效，请重新选时间", "The held time has expired. Please choose a time again"],
-  HOLD_NOT_EXPIRED: ["预留还没到期，请稍后再试", "The held time has not expired yet. Please try again later"],
   ACTUAL_OUTSIDE_BOOKING: ["还没到预约时间，不能提前开始", "It is before the booked time, so the service cannot start yet"],
   CAPACITY_UNAVAILABLE: ["这个时段已经约满，请换一个时间", "This time is fully booked. Please choose another time"],
   RESOURCE_UNAVAILABLE: ["这个时段技师或房间不可用，请换一个时间", "The technician or room is not available then. Please choose another time"],

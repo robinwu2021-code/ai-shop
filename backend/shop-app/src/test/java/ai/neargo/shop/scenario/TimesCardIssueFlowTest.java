@@ -11,10 +11,14 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.PhoneRegions;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.outbox.DeliveryResult;
+import ai.neargo.shop.event.outbox.OutboxEnvelope;
+import ai.neargo.shop.event.outbox.runtime.TransactionalOutboxHandler;
 import ai.neargo.shop.product.service.impl.ListingGate;
 import ai.neargo.shop.promotion.dto.TimesCardIssueReason;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardIssueFailureVO;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardSaveCmd;
+import ai.neargo.shop.promotion.event.TimesCardOrderConsumer;
 import ai.neargo.shop.promotion.service.TimesCardIssueService;
 import ai.neargo.shop.promotion.service.TimesCardSaleService;
 import ai.neargo.shop.promotion.service.TimesCardTemplateService;
@@ -42,6 +46,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -64,6 +69,9 @@ class TimesCardIssueFlowTest {
     @Autowired private TimesCardIssueService issues;
     @Autowired private TimesCardOrderPort orders;
     @Autowired private ListingGate gate;
+    @Autowired private TimesCardOrderConsumer consumer;
+    @Autowired @Qualifier("dataSource") private DataSource platform;
+    @Autowired @Qualifier("transactionManager") private PlatformTransactionManager platformTx;
     private JdbcTemplate member;
 
     private MockMvc mvc;
@@ -158,6 +166,34 @@ class TimesCardIssueFlowTest {
         List<String> withNew = new ArrayList<>(List.of("B-" + sku));
         withNew.add(null);
         refused(() -> gate.requireListable(entity, store, category, withNew), ErrorCode.TIMES_CARD_NOT_DEFINED);
+    }
+
+    // ---------------------------------------------------------------- 付清事件
+
+    @Test
+    @DisplayName("★★★ 统一发件箱投递付清事件：真的发出卡，重投不多发，全退后收回；处理失败可以重投")
+    void unifiedDeliveryIssuesTheCard() {
+        define(sku);
+        String order = order("P", "TI-U-" + id, 2);
+        assertThat(deliver(consumer, "STORE_ORDER_PAID", order)).isEqualTo(DeliveryResult.Kind.SENT);
+        assertThat(held(order)).isEqualTo(2);
+        assertThat(deliver(consumer, "STORE_ORDER_PAID", order)).isEqualTo(DeliveryResult.Kind.SENT);
+        assertThat(held(order)).isEqualTo(2);
+
+        main.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", order);
+        assertThat(deliver(consumer, "STORE_ORDER_REFUNDED", order)).isEqualTo(DeliveryResult.Kind.SENT);
+        assertThat(held(order)).isZero();
+
+        // 没有订单服务可用：结果要是可重投，不能停在「结果未知」等人处理
+        assertThat(deliver(new TimesCardOrderConsumer(null, json), "STORE_ORDER_PAID", order))
+                .isEqualTo(DeliveryResult.Kind.RETRYABLE);
+    }
+
+    private DeliveryResult.Kind deliver(TimesCardOrderConsumer target, String type, String order) {
+        String no = "TI-V-" + UUID.randomUUID().toString().substring(0, 12);
+        return new TransactionalOutboxHandler(target, platform, platformTx, "sys_event_consumed").handle(
+                new OutboxEnvelope(no, "PLATFORM", no, "STORE_ORDER", order, type, 1, "STORE_ORDER:" + order, 0,
+                        "{\"storeOrderNo\":\"" + order + "\"}", Instant.now())).kind();
     }
 
     // ---------------------------------------------------------------- 没发出去的留记录

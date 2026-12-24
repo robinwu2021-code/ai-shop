@@ -72,6 +72,42 @@ class MemberEnrollFlowTest {
         assertThat(detail.member().level()).isEqualTo(MbrMember.LEVEL_NEW);
     }
 
+    @Test
+    @DisplayName("★★ 柜台录 09 开头的台湾号，本人用 +886 注册 → 同一个人，线索转正")
+    void taiwanMemberEnrolledAtCounterIsClaimedOnRegistration() {
+        String e = entity();
+        String tail = "91200" + (++seq);
+        var lead = memberService.enroll(e, "0" + tail, "Alice", java.util.List.of(), "ST-1", "OP");
+        assertThat(lead.getStatus()).isEqualTo(MbrMember.LEAD);
+
+        personService.bindOnLogin("U-TW-" + seq, "+886" + tail);
+
+        var claimed = memberService.enroll(e, "+886" + tail, null, java.util.List.of(), "ST-1", "OP");
+        assertThat(claimed.getMemberNo()).isEqualTo(lead.getMemberNo());
+        assertThat(claimed.getStatus()).isEqualTo(MbrMember.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("★ 按手机查会员：台湾号各种写法都查得到；查不到的号码不会留下人档")
+    void lookingUpAPhoneNeverCreatesAPerson() {
+        String e = entity();
+        String tail = "92200" + (++seq);
+        String no = memberService.enroll(e, "0" + tail, null, java.util.List.of(), "ST-1", "OP").getMemberNo();
+        for (String typed : java.util.List.of("0" + tail, "+886" + tail, "886" + tail)) {
+            assertThat(memberService.list(e, byPhone(typed)).records()).as(typed)
+                    .extracting(ai.neargo.shop.member.dto.MemberVOs.MemberVO::memberNo).containsExactly(no);
+        }
+
+        String stranger = "093300" + seq;
+        assertThat(memberService.list(e, byPhone(stranger)).records()).isEmpty();
+        assertThat(personService.findByPhone(stranger)).isEmpty();
+    }
+
+    private static ai.neargo.shop.member.dto.MemberVOs.MemberQuery byPhone(String phone) {
+        return new ai.neargo.shop.member.dto.MemberVOs.MemberQuery(null, null, null, null, phone, java.util.List.of(),
+                null, null, null, null, 1, 20, null, null, null);
+    }
+
     private static int seq = 5000;
 
     private String person() {

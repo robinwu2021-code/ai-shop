@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip;
 import ai.neargo.shop.trade.order.printing.*;
 
@@ -176,7 +177,8 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                 currency,fields,lines,json.writeValueAsString(owner),diagnostics);
     }
 
-    @Transactional(propagation=Propagation.MANDATORY)
+    /** 只有储值充值在调，它开的是交易库事务；不点名会去找主库事务，交易库单独成源时每次都失败 */
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordRecharge(RechargeSlip slip) {
         var fields=new LinkedHashMap<String,Object>();
         fields.put("rechargeNo",slip.rechargeNo());

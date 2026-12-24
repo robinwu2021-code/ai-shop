@@ -11,13 +11,12 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_booking")
 public class RsvBooking extends BaseEntity {
-    /** 占用状态：预留 → 确认 → 使用中（第一项开工）→ 用完；没开工的释放或到期。 */
+    /** 占用状态：预留 → 确认 → 使用中（第一项开工）→ 用完；没开工的释放。 */
     public static final String HELD = "HELD";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String IN_USE = "IN_USE";
     public static final String FINISHED = "FINISHED";
     public static final String RELEASED = "RELEASED";
-    public static final String EXPIRED = "EXPIRED";
     /** 预留过期由来源单决定：同一请求里确认，确认失败当场释放（TDD-美业预约收口行业库 §2.11）。 */
     public static final String SOURCE_COORDINATED = "SOURCE_COORDINATED";
     private String entityNo;

@@ -243,7 +243,7 @@ class StuckCheckoutIT extends StoreSaleFixture {
             assertThat(state(stuck)).isEqualTo(TradeState.CANCELLED);
             assertThat(failure(stuck)).isEqualTo(FAILED);
             assertThat(creates).filteredOn(command -> !standIn(command)).hasSize(5);
-            assertThat(context.getBean(ServiceSubmissionService.class).getSubmission("E", "S", "A",
+            assertThat(context.getBean(ServiceSubmissionService.class).resume("E", "S", "A",
                     stuck.submissionNo()).blockingReasons()).containsExactly(FAILED);
 
             unbuildable = command -> false;
