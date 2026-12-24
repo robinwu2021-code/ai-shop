@@ -1390,21 +1390,22 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 全商户一次扫完，所以按平台的业务时区切日，不按各家门店的
         DayRange days = BusinessCalendar.current().range(from, to);
 
-        // ── ① 成交侧：口径与 stats() 共用 TRANSACTED
+        // ── ① 成交侧：与首页的 MoneySummaryMapper.sold 同一条件，按结帐时间归日
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
-                        .ge(OrdSubOrder::getCreatedAt, days.startLocal())
-                        .lt(OrdSubOrder::getCreatedAt, days.endLocal())));
+                        .ge(OrdSubOrder::getCheckoutAt, days.startLocal())
+                        .lt(OrdSubOrder::getCheckoutAt, days.endLocal())));
 
         java.util.Map<String, Acc> acc = new java.util.LinkedHashMap<>();
         for (OrdSubOrder o : sold) {
-            if (o.getCreatedAt() == null || o.getStoreNo() == null) {
+            if (o.getCheckoutAt() == null || o.getStoreNo() == null) {
                 continue;
             }
-            Acc a = acc.computeIfAbsent(key(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), o.getEntityNo(), o.getStoreNo()),
-                    k -> new Acc(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), o.getEntityNo(), o.getStoreNo()));
+            Acc a = acc.computeIfAbsent(key(BusinessCalendar.current().dateOfLocal(o.getCheckoutAt()), o.getEntityNo(), o.getStoreNo()),
+                    k -> new Acc(BusinessCalendar.current().dateOfLocal(o.getCheckoutAt()), o.getEntityNo(), o.getStoreNo()));
             a.orders++;
             a.gmvMinor += nz(o.getPayAmount());
+            a.discountMinor += nz(o.getDiscountAmount());
             a.commissionMinor += nz(o.getCommissionMinor());
             a.serviceFeeMinor += nz(o.getServiceFeeMinor());
             a.freightIncomeMinor += nz(o.getFreightAmount());
@@ -1455,15 +1456,18 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                                 .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.endMillis())
                                 // 由统一退款单退的，下面从收款记录里算
                                 .apply(moneySummaries != null, "NOT " + AfterSaleRefundMapper.REFUND_IN_PAYMENTS)));
-        // 门店单的退款（现金、刷卡、原路退）、统一退款单替售后退的，都在收款记录里；售后单只剩线上单的旧执行
+        // 收进来的钱、门店单的退款、统一退款单替售后退的，都在收款记录里；售后单只剩线上单的旧执行
         if (moneySummaries != null) {
-            for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(days))) {
-                java.time.LocalDate day = r.day(BusinessCalendar.current());
-                Acc a = acc.computeIfAbsent(key(day, r.entityNo(), r.storeNo()),
-                        k -> new Acc(day, r.entityNo(), r.storeNo()));
-                a.refundOrders++;
-                a.refundMinor += r.amountMinor();
-            }
+            days.first().datesUntil(days.last().plusDays(1)).forEach(day -> {
+                DayRange one = BusinessCalendar.current().range(day, day);
+                for (var m : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeMoney(one))) {
+                    Acc a = acc.computeIfAbsent(key(day, m.entityNo(), m.storeNo()),
+                            k -> new Acc(day, m.entityNo(), m.storeNo()));
+                    a.refundOrders += (int) m.refundedCount();
+                    a.refundMinor += m.refundedMinor();
+                    a.receivedMinor += m.collectedMinor() - m.refundedMinor() - m.returnedMinor();
+                }
+            });
         }
         if (refunds.isEmpty()) {
             return;
@@ -1492,6 +1496,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                     k -> new Acc(day, sub.getEntityNo(), sub.getStoreNo()));
             a.refundOrders++;
             a.refundMinor += nz(r.getRefundMinor());
+            a.receivedMinor -= nz(r.getRefundMinor());
         }
     }
 
@@ -1514,11 +1519,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         TransactedOrders.where(Wrappers.lambdaQuery())
                                 .in(OrdSubOrder::getUserNo, users)))
                 .forEach(o -> {
-                    if (o.getCreatedAt() == null || o.getUserNo() == null) {
+                    if (o.getCheckoutAt() == null || o.getUserNo() == null) {
                         return;
                     }
                     String k = o.getEntityNo() + "|" + o.getUserNo();
-                    java.time.LocalDate d = BusinessCalendar.current().dateOfLocal(o.getCreatedAt());
+                    java.time.LocalDate d = BusinessCalendar.current().dateOfLocal(o.getCheckoutAt());
                     firstDay.merge(k, d, (x, y) -> x.isBefore(y) ? x : y);
                 });
         for (Acc a : acc.values()) {
@@ -1544,13 +1549,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
-                        .ge(OrdSubOrder::getCreatedAt, fromTs)
-                        .lt(OrdSubOrder::getCreatedAt, toTs)));
+                        .ge(OrdSubOrder::getCheckoutAt, fromTs)
+                        .lt(OrdSubOrder::getCheckoutAt, toTs)));
         if (sold.isEmpty()) {
             return List.of();
         }
         java.util.Map<String, OrdSubOrder> subs = sold.stream()
-                .filter(o -> o.getStoreOrderNo() != null && o.getStoreNo() != null && o.getCreatedAt() != null)
+                .filter(o -> o.getStoreOrderNo() != null && o.getStoreNo() != null && o.getCheckoutAt() != null)
                 .collect(java.util.stream.Collectors.toMap(
                         OrdSubOrder::getStoreOrderNo, x -> x, (x, y) -> x));
         if (subs.isEmpty()) {
@@ -1567,7 +1572,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             if (sub == null || it.getGoodsNo() == null) {
                 continue;
             }
-            java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(sub.getCreatedAt());
+            java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(sub.getCheckoutAt());
             String k = day + "|" + sub.getEntityNo() + "|" + sub.getStoreNo() + "|" + it.getGoodsNo();
             GoodsAcc a = acc.computeIfAbsent(k, x -> new GoodsAcc(day, sub.getEntityNo(),
                     sub.getStoreNo(), it.getGoodsNo()));
@@ -1632,6 +1637,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         long serviceFeeMinor;
         long freightIncomeMinor;
         long netMinor;
+        long discountMinor;
+        long receivedMinor;
 
         Acc(java.time.LocalDate statDate, String entityNo, String storeNo) {
             this.statDate = statDate;
@@ -1643,7 +1650,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return new DailyAgg(statDate, entityNo, storeNo, orders, gmvMinor,
                     refundOrders, refundMinor, buyers.size(), newBuyers,
                     ownedOrders, ownedGmvMinor, attributedOrders,
-                    commissionMinor, serviceFeeMinor, freightIncomeMinor, netMinor);
+                    commissionMinor, serviceFeeMinor, freightIncomeMinor, netMinor,
+                    discountMinor, receivedMinor);
         }
     }
 

@@ -14062,10 +14062,12 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `date` | `string` | 是 | `yyyy-MM-dd` |
-| `orders` | `number` | 是 | 当天成交单量（口径与工作台一致：已成交的子单） |
-| `gmvMinor` | `number` | 是 | 当天成交额（分） |
+| `orders` | `number` | 是 | 当天成交单量，按结帐时间归日，含线上单 |
+| `gmvMinor` | `number` | 是 | 当天成交额（分）。已经减掉优惠，没减退款 |
 | `refundOrders` | `number` | 是 | 当天**发生**的退款笔数。按退款日归属，不回冲原单那天 |
 | `refundMinor` | `number` | 是 | 当天发生的退款额（分）。与 `gmvMinor` 是两列，不是把成交额减掉 |
+| `discountMinor` | `number,null` | 是 | 当天成交单的优惠合计（分）。空 = 那天是加这个数之前统计的，不知道 |
+| `receivedMinor` | `number,null` | 是 | 当天实收（分）= 收 − 退 − 退回的异常收款，不含储值充值；就是门店首页的营业额。空同上 |
 | `complete` | `boolean` | 是 | 这一天的数齐不齐 |
 
 ### DebtTxnType

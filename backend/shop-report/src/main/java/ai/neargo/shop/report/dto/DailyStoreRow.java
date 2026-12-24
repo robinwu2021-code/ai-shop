@@ -34,5 +34,9 @@ public record DailyStoreRow(
         long serviceFeeMinor,
         long freightIncomeMinor,
         long netMinor,
-        String currency) {
+        String currency,
+        /** 成交单的优惠合计；{@code null} = 加这一列之前算的，没统计过 */
+        Long discountAmount,
+        /** 实收 = 收 − 退 − 退回的异常收款，不含储值充值；{@code null} 同上 */
+        Long receivedAmount) {
 }

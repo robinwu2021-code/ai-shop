@@ -72,10 +72,11 @@ backend/shop-report/  新模块（Maven），只依赖 shop-base
 
 | 列 | 说明 |
 |---|---|
-| `stat_date` DATE | 统计日（自然日，按**下单时间**归属，见 2.5 ②） |
+| `stat_date` DATE | 统计日（自然日，按**结帐时间**归属，见 2.5 ②；12-24 前按建单时间，见 §19） |
 | `entity_no` / `store_no` | 商户主体 / 门店。**都不为空**，合并看时在查询层 SUM |
 | `orders` / `gmv_minor` | 成交单量 / 成交额 |
 | `refund_orders` / `refund_minor` | 退款单量 / 退款额（**按退款发生日归属**，不回冲原单那天） |
+| `discount_amount` / `received_amount` | 优惠合计 / 实收（V5 加，可空，空 = 没统计过，见 §19） |
 | `buyers` / `new_buyers` | 下单人数 / 其中首单人数 |
 | `owned_orders` / `owned_gmv_minor` | 自带客流的那部分（`TrafficSource.MERCHANT_OWNED`） |
 | `commission_minor` / `service_fee_minor` | 佣金 / 履约服务费 |
@@ -141,7 +142,7 @@ public class ReportDailyRollupJob implements JobHandler {
 
 | 时间 | 数据来源 | 理由 |
 |---|---|---|
-| **今天** | 现算（`mStats` 那条路不动） | 今天的数还在变，落表就会比实际少 |
+| **今天** | 现算，读门店首页那份汇总 `MoneySummaryService`（§19；原先读 `mStats`） | 今天的数还在变，落表就会比实际少 |
 | **T-1 及以前** | 读 `rpt_*` | 已经封账，且要能按日/按月任意切 |
 
 > **这条必须写进接口注释**：不写清的后果是「近 7 天」里今天那一格恒为 0
@@ -154,7 +155,7 @@ public class ReportDailyRollupJob implements JobHandler {
 商品改名之后，历史报表显示的仍是当时的名字，这是对的：那张报表描述的是那一天。
 
 **② 归属日按「事件发生日」，不回冲。**
-成交归下单日，退款归**退款发生日**。回冲原单那天的后果是：
+成交归结帐日（线上单就是下单日，离线补传的单是当时结帐那天），退款归**退款发生日**。回冲原单那天的后果是：
 昨天截图发群里的数字，今天再看会变。原型 s02 的底部提示写的就是这条。
 
 **③ 报表库不装拦截器，隔离靠查询层显式带条件。**
@@ -1220,3 +1221,56 @@ SQL常用过滤/分组字段使用白名单类型化列或明确可索引投影�
 ## §18 精简报表开发计划入口（2026-10-25，待执行）
 
 后续依[经营报表TDD§2](../TDD-餐饮经营报表-数据库任务与API.md#2-开发计划2026-10-25已启动)的DEV-01～08执行：先核来源与合同，完成独立存储/只读事实、一个每日任务、历史/实时查询及按需导出代码，再统一编译和集中专项验证。只有一个新增常规定时任务；工作包数量不等于调度任务数量。费用和COGS真实依赖保持可见，不把UNKNOWN当纯利已验收。当前已执行本地编码、隔离库迁移及专项验证，实际对账见经营报表TDD§3；未生产迁移或部署。
+
+## §19 营业日报与门店首页同一口径（2026-12-24，缺陷 D46，代码已写、未部署）
+
+### §0 需求与设计
+
+第四轮核心链路验证：同一家店同一天，门店首页的数对，营业报表没扣退款、没有折扣、不含线上单。
+
+| 要求 | 设计 |
+|---|---|
+| 报表扣退款、列折扣、含线上单 | `/biz/report/daily` 每行补 `discountMinor`、`receivedMinor`，今天的退款不再恒为 0 |
+| 两处同一口径来自同一处 | 今天读 `MoneySummaryService`（首页的汇总）；历史的收与退用 `MoneySummaryMapper` 里同一组条件与合计（`IN_DAYS`、`SUMS`） |
+
+### §1 现状与影响面（读代码确认）
+
+- 门店首页读 `GET /biz/order/money-summary`，按结帐时间归日，含线上单，营业额 = 收 − 退 − 退回，不含储值充值。
+- Pocket 营业报表的「今天」**不读本接口**，是端上用 `/biz/payment/orders` 与 `/biz/payment/offline-records` 的流水自己加的：
+  只认记录里 `history[].action == "REFUND"`，统一退款是单独一行负数，认不到；线上单不在这两份流水里。
+- `GET /biz/report/daily` 的今天行把退款写死 0，历史行按建单时间归日；没有优惠、实收两个数。
+- 「按柜台班次统计、不含线上单」没有找到有意这样设计的出处（本篇 §2 一直是全部已成交门店单），按首页口径改。
+- 存储与查询已在 `shop-report`，取数在交易域、拼装在网关的 `reportbridge`，归属不用动。
+
+### §2 契约与计划
+
+`GET /biz/report/daily` 的 `rows[]`：
+
+| 字段 | 口径 | 首页对应 |
+|---|---|---|
+| `orders` | 成交单数，按结帐时间归日，含线上单 | 笔数里的成交单部分；首页另加没挂订单的线下收款 |
+| `gmvMinor` | 成交额，已减优惠、没减退款 | 无直接对应 |
+| `discountMinor`（新，可空） | 成交单的优惠合计 | 优惠 |
+| `refundOrders` / `refundMinor` | 当天退的，不管哪天的单；不含退回的异常收款 | 退款笔数 / 退款额 |
+| `receivedMinor`（新，可空） | 收 − 退 − 退回，不含储值充值，含余额付款 | 营业额 |
+
+- 两个新字段空 = 那天是加列之前统计的，**不是 0**；多店合并时有一家空就是空。
+- 库表：报表库 V5，`rpt_daily_store` 加 `discount_amount`、`received_amount`，可空，不回填；调大 `shop.report.rollback-days` 重算即补。
+- 同一批汇总也改按结帐时间归日：逐日门店行、首单人数、逐日商品行（`rpt_daily_goods`）。
+- 不改：`MerchantOrderService.stats()` 与 `statsByStore()` 仍按建单时间（旧 H5 工作台与运营端在用）；
+  历史仍按平台业务时区切日，首页按门店时区（台湾门店两者相同）；币种仍写死 CNY。
+- 日报的线上单旧执行退款（没有统一退款单的）仍从售后单取，同时从实收里减。
+
+**端上还要改**：Pocket 的「今天」要改读服务端的数，屏幕上才会变。最省的是用首页已有的 `money-summary`：
+权限与首页相同，也不依赖 `shop.report.enabled`。`/biz/report/daily` 的权限码是 `biz:customer`，与报表页入口不是同一个，换接口前要先定。
+
+### §5 实现与测试
+
+| 判据 | 测试 |
+|---|---|
+| 线上单、柜台单混在一天，日报的成交、优惠、退款、实收与首页逐项相等 | `AfterSaleRefundReportTest` |
+| 跨天退款归退款那天；离线单归结帐那天 | `AfterSaleRefundReportTest`、`MoneySummaryDayBoundaryTest`、`CashRefundShiftTest` |
+| 新列往返；加列前的行读出来是空 | `ReportDailyStoreDaoTest` |
+| 今天行取首页的汇总；多店合并有一家空就是空 | `DailyReportServiceTest` |
+
+日结与现算逐月对数的 `ReportVsLiveConsistencyTest`、`GoodsAggregateGiftTest`（H2）也跑过。

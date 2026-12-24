@@ -147,6 +147,7 @@ final class OnlineCheckout {
     boolean giftsOutOfStock;
 
     final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
+    final PickupQueryPort pickups = mock(PickupQueryPort.class);
     final ActivityOrderQuota quota = mock(ActivityOrderQuota.class);
     final CouponPort couponPort = mock(CouponPort.class);
     final CashSteps steps = mock(CashSteps.class);
@@ -462,7 +463,7 @@ final class OnlineCheckout {
                 mock(AfterSaleService.class), mock(AfterSaleRuleService.class), paymentMapper, subMapper, itemMapper, payModes,
                 mock(CartItemMapper.class), goods, mock(StockPort.class), merchants, mock(MerchantAdminPort.class),
                 mock(AttributionPort.class), couponPort, campaigns(), payChannels(), mock(SettlePort.class),
-                mock(OrderStatusLogMapper.class), mock(AfterSaleMapper.class), mock(PickupQueryPort.class),
+                mock(OrderStatusLogMapper.class), mock(AfterSaleMapper.class), pickups,
                 mock(CommunityQueryPort.class), users, mock(CommunityQueryPort.class), replay, mock(OutboxEventBus.class),
                 mock(AdmissionPort.class), closing, mock(ShipmentTraceQueryPort.class), mock(OrderNoGenerator.class),
                 mock(RefundCouponScopeService.class));

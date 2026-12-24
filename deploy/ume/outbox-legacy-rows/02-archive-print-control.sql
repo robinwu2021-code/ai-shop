@@ -19,10 +19,11 @@ SELECT COUNT(*) INTO @found FROM sys_outbox
    FOR UPDATE;
 INSERT INTO outbox_archive_assertion SELECT @found = @approved_rows AND @approval <> '';
 
--- 留痕：每条一行，记原状态。请求号 32 位（列是 32 或 64 位都放得下），带上时刻，回退后再归档不会重号
+-- 留痕：每条一行，记原状态。请求号 32 位（列是 32 或 64 位都放得下），带上时刻，回退后再归档不会重号。
+-- 不用 MD5()：MySQL 9.7 默认没有这个函数；SHA2() 在 8.0 与 9.7 都有
 INSERT INTO sys_outbox_operation (request_id, event_no, handler_id, operation, actor, reason,
                                   original_error, original_attempt_count, before_status, after_status, created_at)
-SELECT MD5(CONCAT('ARCHIVE:', event_no, ':', NOW(6))), event_no, '*', 'ARCHIVE', 'MIGRATION',
+SELECT LEFT(SHA2(CONCAT('ARCHIVE:', event_no, ':', NOW(6)), 256), 32), event_no, '*', 'ARCHIVE', 'MIGRATION',
        CONCAT('D33 legacy print control; approved by ', @approval),
        last_error, retry_count, status, 'ARCHIVED', NOW()
   FROM sys_outbox
