@@ -52,11 +52,11 @@ class BasicPartialRefundPolicyTest {
         assertThatThrownBy(() -> BasicRefundPolicy.select(sub, List.of(a, b), one, null, 1))
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.AFTERSALE_AMOUNT_INVALID);
 
-        var first = BasicRefundPolicy.select(sub, List.of(a, b), one, null, 1, true);
+        var first = BasicRefundPolicy.select(sub, List.of(a, b), one, null, 1, null);
         assertThat(first.totalMinor()).isEqualTo(900L);
         assertThat(first.freightMinor()).isZero();
         a.setRefundedQty(1); a.setRefundedMinor(900L); sub.setRefundedMinor(900L);
-        var rest = BasicRefundPolicy.select(sub, List.of(a, b), null, null, 1, true);
+        var rest = BasicRefundPolicy.select(sub, List.of(a, b), null, null, 1, null);
         assertThat(rest.totalMinor()).isEqualTo(1900L);
         assertThat(rest.freightMinor()).isEqualTo(100L);
     }

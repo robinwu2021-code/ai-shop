@@ -228,6 +228,46 @@ public final class JdbcOutboxStore implements OutboxStore {
         }
     }
 
+    /** 带稳定事件号的写入：同号同内容已在就不再写；同号不同内容报错。须在业务事务里调。 */
+    void appendOnce(OutboxEnvelope event, Map<String, Boolean> targets, boolean archiveOnly) {
+        if (recorded(event)) { return; }
+        try {
+            append(event, targets, archiveOnly);
+        } catch (DuplicateKeyException concurrent) {
+            // 另一个事务刚提交了同号事件；快照读看不到它，要用锁定读
+            if (!recorded(publicationWriter(), event, " FOR UPDATE")) { throw concurrent; }
+        }
+    }
+
+    /** 这个事件号是否已写过（切到统一模式之前的旧格式行也算）；内容不同则报错。 */
+    boolean recorded(OutboxEnvelope event) {
+        return recorded(publicationWriter(), event, "");
+    }
+
+    private boolean recorded(JdbcTemplate db, OutboxEnvelope event, String lock) {
+        var same = db.query("SELECT aggregate_type,aggregate_id,event_type,payload FROM " + events
+                        + " WHERE event_no=?" + lock,
+                (rs, n) -> event.aggregateType().equals(rs.getString("aggregate_type"))
+                        && event.aggregateId().equals(rs.getString("aggregate_id"))
+                        && event.eventType().equals(rs.getString("event_type"))
+                        && canonical(event.payload()).equals(canonical(rs.getString("payload"))),
+                event.eventNo());
+        if (same.isEmpty()) { return false; }
+        if (!same.getFirst()) {
+            throw new IllegalStateException("event number replay has different immutable facts: " + event.eventNo());
+        }
+        return true;
+    }
+
+    private Object canonical(String payload) {
+        return OutboxFingerprint.canonical(json.readValue(payload, Object.class));
+    }
+
+    /** 给没有业务事务的发布方：起一个本来源的独立事务。 */
+    <T> T inNewTransaction(java.util.function.Supplier<T> work) {
+        return transactions.execute(s -> work.get());
+    }
+
     @Override
     public List<DeliveryRef> findDue(Instant now, int limit) {
         return due(now, limit, null);
