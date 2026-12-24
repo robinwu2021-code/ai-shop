@@ -61,6 +61,13 @@ public class RemoteFoodTableViewService implements FoodTableViewService {
     }
 
     @Override
+    public String fulfillmentOfBatch(String entity, String batchNo) {
+        var result = call(() -> api.fulfillmentOfBatch(new FoodTableViewInternalApi.Batch(entity, batchNo)));
+        if (result == null) bad();
+        return result.fulfillment();
+    }
+
+    @Override
     public Set<String> prepayDiningTables(String entity, String store) {
         var result = call(() -> api.prepayDiningTables(new FoodTableViewInternalApi.Store(entity, store)));
         if (result == null) bad();

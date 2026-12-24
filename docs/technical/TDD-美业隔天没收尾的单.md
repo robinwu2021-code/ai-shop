@@ -87,7 +87,7 @@
 
 ## §6 对账二 · 设计 → 实现
 
-契约与设计一致。Pocket 的模型与列表放在新文件 `StaleVisits.kt`，原有文件只各加几行，方便和没合入的 `claude/beauty-b2-audit` 合并。没做 `beauty-channel`、`beauty-server` 的远程实现，同类门店接口都没有。
+契约与设计一致。Pocket 的模型与列表放在新文件 `StaleVisits.kt`，原有文件只各加几行，少和别的分支冲突；已合上操作紀錄页（`640fd32c`）。没做 `beauty-channel`、`beauty-server` 的远程实现，同类门店接口都没有。
 
 ## §7 变更记录
 
