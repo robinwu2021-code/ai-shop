@@ -745,6 +745,8 @@ class BizEndpointPermTest {
                     put("/biz/times-card/create", BizPerms.CAMPAIGN);
                     put("/biz/times-card/update", BizPerms.CAMPAIGN);
                     put("/biz/times-card/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/list", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/retry", BizPerms.CAMPAIGN);
                     put("/biz/activity-presets", BizPerms.CAMPAIGN);
                     put("/biz/card-product-presets", BizPerms.GOODS);
                     put("/biz/marketing-summary", BizPerms.CAMPAIGN);

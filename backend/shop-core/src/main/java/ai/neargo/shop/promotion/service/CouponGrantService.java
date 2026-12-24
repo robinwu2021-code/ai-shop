@@ -59,8 +59,16 @@ public interface CouponGrantService {
     /** 卖出去的次卡：没发过就按下单时那一版发，发过而现在该有的变少了就收回；发过的名额不因退款退回。重复调用结果一样 */
     void syncSold(SoldCards sold);
 
+    /** {@link #syncSold} 出错之后记一笔「没发出去」，商家看得到；已经发过的不动 */
+    void markIssueFailed(SoldCards sold);
+
+    /** 没发出去的次卡记录里存的订单行 */
+    record SoldLine(String lineNo, String skuNo) {
+    }
+
     /**
      * @param lineNo    订单行号；一行只发一次
+     * @param userNo    买家；空 = 不知道发给谁，只记「没发出去」
      * @param orderedAt 下单时刻（UTC），决定按哪一版发
      * @param paidAt    付清时刻（UTC），有效期从这里起算
      * @param owed      现在该有几张：付清了的行数量减去已退；退完、取消的为 0

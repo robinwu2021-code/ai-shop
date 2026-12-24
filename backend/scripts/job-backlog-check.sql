@@ -92,3 +92,16 @@ SELECT 'store-terminal-payment-recon' AS job, status, COUNT(*) AS cnt, MIN(creat
 
 -- 14. 锁表在不在、现在有没有人占着
 SELECT name, lock_until, locked_at, locked_by FROM n_base.shedlock ORDER BY locked_at DESC;
+
+-- 15. times-card-reissue：付清了、含次卡、却没有发放记录的单。启用后会按订单现状补发；只看 oldest 决定手动那次的 days 给多大
+SELECT 'times-card-reissue' AS job, 'NOT_ISSUED' AS status, COUNT(*) AS cnt,
+       FROM_UNIXTIME(MIN(COALESCE(o.paid_at, g.paid_at)) / 1000) AS oldest
+  FROM n_trade_full.ord_store_order o
+  LEFT JOIN n_trade_full.ord_pay_group g ON g.pay_group_no = o.pay_group_no AND g.deleted = 0
+ WHERE o.deleted = 0 AND o.status NOT IN ('REFUNDED', 'CANCELLED') AND COALESCE(o.paid_at, g.paid_at) IS NOT NULL
+   AND EXISTS (SELECT 1 FROM n_trade_full.ord_item i
+                WHERE i.store_order_no = o.store_order_no AND i.category_type = 'CARD' AND i.deleted = 0)
+   AND NOT EXISTS (SELECT 1 FROM n_member.ent_grant e WHERE e.source_type = 'ORDER' AND e.source_no = o.store_order_no)
+UNION ALL
+SELECT 'times-card-reissue', reason_code, COUNT(*), MIN(created_at) FROM n_member.ent_grant
+ WHERE deleted = 0 AND grant_type = 'PAID_CARD' AND status = 'EXCEPTION' GROUP BY reason_code;

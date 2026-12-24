@@ -35229,6 +35229,12 @@
           "ar": "لا يمكن استخدام هذه البطاقة لهذا العنصر"
         },
         {
+          "key": "err.marketing.times_card_not_defined",
+          "zh-CN": "请先为商品的每个规格设置次卡内容，再上架",
+          "en": "Set up a card for every option of this product before listing it",
+          "ar": "أعد البطاقة لكل خيار من خيارات هذا المنتج قبل عرضه للبيع"
+        },
+        {
           "key": "err.marketing.times_card_not_on_sale",
           "zh-CN": "这种次卡已停售",
           "en": "This card is no longer on sale",
@@ -44091,6 +44097,20 @@
         "module": "shop-core"
       },
       {
+        "host": "EntGrant",
+        "name": "EXCEPTION",
+        "value": "EXCEPTION",
+        "zh": "该发而没发出去，原因在 reasonCode。",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ABORTED",
+        "value": "ABORTED",
+        "zh": "没发出去，之后退款或取消了，不用再发",
+        "module": "shop-core"
+      },
+      {
         "host": "EntInstance",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -49863,6 +49883,7 @@
           "TIMES_CARD_SKU_INVALID",
           "TIMES_CARD_SOLD_OUT",
           "TIMES_CARD_USER_LIMIT",
+          "TIMES_CARD_NOT_DEFINED",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -52442,6 +52463,16 @@
         ],
         "zh": "B 店主、OPS 运营、C 消费者（2026-11-19 加：三端都要能用测试账号从接口验证）。",
         "module": "shop-gateway"
+      },
+      {
+        "name": "TimesCardIssueReason",
+        "values": [
+          "NO_BUYER",
+          "NO_CARD",
+          "ISSUE_FAILED"
+        ],
+        "zh": "付清了的次卡为什么没发出去，记在 ent_grant.reason_code。",
+        "module": "shop-core"
       },
       {
         "name": "TraceStatus",

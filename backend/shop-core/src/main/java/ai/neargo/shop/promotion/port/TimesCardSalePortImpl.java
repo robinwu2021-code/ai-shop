@@ -22,6 +22,11 @@ public class TimesCardSalePortImpl implements TimesCardSalePort {
     }
 
     @Override
+    public void requireDefined(String entityNo, Collection<String> skuNos) {
+        cards.requireDefined(entityNo, skuNos);
+    }
+
+    @Override
     public void hold(String storeOrderNo) {
         cards.hold(storeOrderNo);
     }
