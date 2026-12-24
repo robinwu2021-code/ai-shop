@@ -28,6 +28,9 @@ import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.event.DomainEvent;
+import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.spi.notify.BusinessNotice;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -254,6 +258,41 @@ class StaleAppointmentIT extends StoreSaleFixture {
 
             assertThat(book(context, 1, CreateMyAppointmentReq.AT_STORE, "NEXT", start).status())
                     .isEqualTo(BtyAppointment.CONFIRMED);
+        });
+    }
+
+    /** 6.15：签到后取消，顾客和原来派到的技师各收一条，重复提交不再发。 */
+    @Test
+    void cancellingAfterArrivalNotifiesTheCustomerOnce() {
+        var sent = new CopyOnWriteArrayList<BusinessNotice>();
+        business().withBean(EventPublisher.class, () -> new EventPublisher() {
+            @Override
+            public void publish(DomainEvent event) {
+                throw new AssertionError("通知要带稳定的通知号");
+            }
+
+            @Override
+            public void publish(String eventNo, DomainEvent event) {
+                sent.add((BusinessNotice) event);
+            }
+        }).run(context -> {
+            String booked = arrivedOnly(context, "BOOK", start);
+            long revision = appointmentRevision(booked);
+            sent.clear();
+            cancel(context, booked, revision, "CANCEL");
+            cancel(context, booked, revision, "CANCEL");
+            refused(() -> cancel(context, booked, revision, "AGAIN"));
+            assertThat(sent).hasSize(2).allSatisfy(notice -> assertThat(notice.bizNo()).isEqualTo(booked));
+            assertThat(sent.get(0)).satisfies(notice -> {
+                assertThat(notice.scene()).isEqualTo(BusinessNotice.SERVICE_APPOINTMENT);
+                assertThat(notice.title()).isEqualTo("預約已取消");
+                assertThat(notice.customerUserNo()).isEqualTo("USR1");
+            });
+            assertThat(sent.get(1)).satisfies(notice -> {
+                assertThat(notice.scene()).isEqualTo(BusinessNotice.SERVICE_TASK);
+                assertThat(notice.title()).isEqualTo("這個預約不用你做了");
+                assertThat(notice.personnelNos()).containsExactly("P1");
+            });
         });
     }
 

@@ -89,7 +89,7 @@
 | 事情 | 怎么处理 |
 |---|---|
 | 时段 | 整笔放掉，同一技师同一时间能再约 |
-| 顾客 | 收到「預約已取消」和时间、项目，与取消没到店的一样；原来派到的技师收到「這個預約不用你做了」。现场开单的，两边都不通知 |
+| 顾客 | 收到「預約已取消」和时间、项目，与取消没到店的一样；原来派到的技师收到「這個預約不用你做了」。现场开单的本来不该通知，实际两边都会收到：建预约时来源没写成 `WALK_IN`，判断不成立（6.15 查出，待修） |
 | 线上没付的 | 门店订单一起取消；正在付款的先拒绝，回 `PAYMENT_IN_PROGRESS` |
 | 线上付过的 | 不自动退。进「待處理」的「收了款沒用上」，由店里退款 |
 | 免费补做 | 售后回到可以重排，再排一次 |
@@ -124,6 +124,7 @@
 | AC8 | Pocket `ScheduleExceptionsTest#missingStaleEndpointDoesNotBlockTheOthers`、`RemoteBeautyTest#staleVisitsAreRead` |
 | AC9、AC10 | `StaleAppointmentIT#arrivedWithoutWorkOrderIsSettledByCancelling`：过了时段，开单、爽约、顾客取消被拒，商家取消成功并从列表消失，同键重放、换键再送、操作纪录一笔、接待异常另外了结；`#cancelledAfterArrivalFreesTheSlotAndStillCountsAsVisited`：当天取消、同一时间再约、报表算到店；`#openedIsRefusedAndMoneyFollowsTheUsualCancellation`：开了单的拒绝且不动未付的单、未付的一起取消、付过的进待办；`RedoAppointmentIT#oneRedoAtATime`：补做能重排 |
 | AC11 | `StaleAppointmentIT#cancellingAndOpeningTogetherOnlyOneWins`：两边都停在同一把锁上再放开，正好一个成功，服务单数与预约状态对得上 |
+| §3 取消时的通知 | `StaleAppointmentIT#cancellingAfterArrivalNotifiesTheCustomerOnce`（6.15 补）：预约过的，顾客与原来派到的技师各收一条，重复提交不再发 |
 | AC12 | Pocket `ReceptionUiTest#arrivedAppointmentShowsCancelByPermission`、`BeautyControllersTest#arrivedAppointmentCanBeCancelled`、`#arrivedCancellationSucceeds` |
 
 结果（2026-12-24，本机，合上 ai-shop v2 `58866da127`、Pocket main `640fd32c` 之后）：
@@ -131,7 +132,7 @@
 - 后端：`StaleAppointmentIT` 8、`RedoAppointmentIT` 4、`ReceptionBusinessIT` 22、`AppointmentBusinessIT` 24、`AppointmentRevisionPersistenceIT` 6、`CustomerBookingIT` 8、`TradeExceptionIT` 10、`StoreSaleCheckoutIT` 49、`StuckCheckoutIT` 12、`WorkOrderItemIT` 19、`CoreFlowIT` 15、`ScheduleExceptionIT` 20、`SchedulingReportIT` 4、`DayOverviewIT` 4、`BeautyNoIdPathTest` 30、`BeautyBookingRoutesTest` 1、`BeautySourceWiringTest` 1 条全过；`ArchitectureTest` 36 条里 35 条过、1 条本来就跳过。
 - Pocket：`BeautyControllersTest` 69、`ReceptionUiTest` 60、`RemoteBeautyTest` 91、`CoreFlowBatchFiveTest` 27、`ScheduleExceptionsTest` 12、`ResubmitTest` 11、`BeautyReasonTextTest` 5 条全过；`ApiCatalogCheckTest` 通过。360dp 宽的截图看过。
 - 先红：放宽之前，取消成功、放时段与报表、付款这三条后端用例都失败；并发那条放宽前就过（那时总是开单成功），只在放宽之后才有意义。Pocket 三条新用例加改过的两条都先失败。
-- **没有验证**：没接真后端、没上真机；没在大数据量下量过耗时；付过款再隔天退款、提前结束，以及已到店取消时顾客与技师收到的通知，是读代码得出的，没有专门的用例；旧后端的拒绝是照它的返回模拟的。
+- **没有验证**：没接真后端、没上真机；没在大数据量下量过耗时；付过款再隔天退款、提前结束，是读代码得出的，没有专门的用例；旧后端的拒绝是照它的返回模拟的。
 
 ## §6 对账二 · 设计 → 实现
 
@@ -143,4 +144,5 @@
 |---|---|---|
 | 2026-12-24 | 建档 | 任务 6.9 |
 | 2026-12-24 | 实现；§5、§6 按结果填写 | — |
+| 2026-12-24 | 补取消通知的用例；更正现场开单的通知（实际会发） | 任务 6.15 |
 | 2026-12-24 | §1 的提案改成 §3 并实现：允许商家取消已到店、没开单的预约 | 用户定，任务 6.12 |
