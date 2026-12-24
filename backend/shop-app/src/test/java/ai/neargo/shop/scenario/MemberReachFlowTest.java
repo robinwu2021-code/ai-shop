@@ -19,6 +19,7 @@ import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.user.service.PersonService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,6 +70,12 @@ class MemberReachFlowTest {
 
     @Autowired private ScheduledReachService scheduled;
     @Autowired private JdbcTemplate db;
+
+    /** 同一个库里别的测试类会留下待发的任务，{@code dispatchDue} 会一起数进去 */
+    @BeforeEach
+    void dropTasksLeftByOtherTests() {
+        db.update("UPDATE mbr_reach_task SET delivery_status='CANCELLED' WHERE delivery_status IN ('SCHEDULED','SENDING')");
+    }
 
     @Test
     void scheduledReachResumesWithCurrentMembershipAndOptOut() {
