@@ -5865,6 +5865,7 @@ class StoreOrderMysqlTest {
         @Bean
         StoreOwnershipWritePort ownershipWrites() {
             return new StoreOwnershipWritePort() {
+                @Override public <T> T withStoreLock(String t, String e, String s, Supplier<T> write) { return write.get(); }
                 @Override public void lockAndCheck(String t, String e, String s) { }
                 @Override public void lockEntityAndCheck(String t, String e) { }
             };
