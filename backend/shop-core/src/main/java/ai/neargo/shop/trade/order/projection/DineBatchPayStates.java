@@ -7,6 +7,8 @@ import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Batch;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Status;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
 import ai.neargo.shop.trade.order.mapper.DineBatchMapper.Bill;
@@ -44,8 +46,6 @@ import java.util.stream.Collectors;
 public class DineBatchPayStates {
 
     private static final Logger log = LoggerFactory.getLogger(DineBatchPayStates.class);
-    /** {@code ord_status_log.label} 的长度 */
-    private static final int LABEL = 64;
     private static final Duration SWEEP_BUDGET = Duration.ofSeconds(20);
 
     private final DineBatchMapper mapper;
@@ -62,7 +62,7 @@ public class DineBatchPayStates {
     }
 
     /** 该改成什么、为什么 */
-    record Decision(Unpaid order, String payState, String reason) {
+    record Decision(Unpaid order, String payState, StatusNote note) {
         boolean paid() {
             return OrdOrder.PAID.equals(payState);
         }
@@ -169,7 +169,7 @@ public class DineBatchPayStates {
             if (mapper.conclude(order.storeOrderNo(), decision.payState()) != 1) return false;
             logs.append(new TransitionLog.Entry(Aggregate.ORDER, order.storeOrderNo(), order.storeOrderNo(),
                     decision.paid() ? "DINE_BATCH_PAID" : "DINE_BATCH_CANCELLED", order.status(), order.status(),
-                    Actor.SYSTEM, null, decision.reason()));
+                    Actor.SYSTEM, null, decision.note()));
             return true;
         }));
     }
@@ -181,14 +181,15 @@ public class DineBatchPayStates {
     }
 
     private static Decision paid(Unpaid order, List<String> bills) {
-        String all = "已并入整桌结帐 " + String.join("、", bills);
-        return new Decision(order, OrdOrder.PAID, all.length() <= LABEL ? all
-                : "已并入整桌结帐 " + bills.getFirst() + " 等 " + bills.size() + " 张");
+        var all = OrderLogAction.DINE_BILL_MERGED.note(String.join("、", bills));
+        return new Decision(order, OrdOrder.PAID, all.label().length() <= StatusLogStore.LABEL_WIDTH ? all
+                : OrderLogAction.DINE_BILLS_MERGED.note(bills.getFirst(), bills.size()));
     }
 
-    private static String uncollected(Batch batch) {
+    private static StatusNote uncollected(Batch batch) {
         var statuses = batch.shares().stream().map(Share::status).collect(Collectors.toSet());
-        if (statuses.contains(Status.WRITTEN_OFF)) return "整桌已作废，未收";
-        return statuses.equals(Set.of(Status.NOTHING_DUE)) ? "菜已全退，没有应收" : "整桌免单，没有应收";
+        if (statuses.contains(Status.WRITTEN_OFF)) return OrderLogAction.DINE_BILL_WRITTEN_OFF.note();
+        return (statuses.equals(Set.of(Status.NOTHING_DUE)) ? OrderLogAction.DINE_BILL_ALL_RETURNED
+                : OrderLogAction.DINE_BILL_COMPLIMENTARY).note();
     }
 }

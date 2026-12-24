@@ -1,10 +1,10 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入；§2.15 于 2026-12-24 补，后端已实现，未合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
 创建：2026-12-23 · 最后更新：2026-12-24
 
-Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改、把停售与限量的拒绝提前到试算；不加接口、迁移、权限码、错误码。
+Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改、把停售与限量的拒绝提前到试算；除 §2.15 加一个查询接口外，不加接口、迁移、权限码、错误码。
 
 ## 验收标准
 
@@ -28,6 +28,10 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC18：Given 试算之后名额被别人用完，或活动规则改了 When 按报价建单 Then 仍回 40035，`data` 与试算被拒时同一个结构。
 - AC19：When 自动带出 Then 用不上的活动照旧跳过，返回与以前相同，也不多查一次。
 - AC20：Given 本店货架把「蔬菜」改名「本地时鲜」、「饮料」没改名 When 没有商品权限的收银员读 `/biz/register/products` Then 两类商品分别带「本地时鲜」「饮料」和店主排的顺序，与 `/biz/store/categories` 的名字相同；不在本店货架上的只带类目号。
+- AC21：Given 送出一笔收款、没收到回应 When 用同一把收款键查 Then 记上了的回 `RECORDED`，带记录号、单号、份额、金额、方式、时刻；分开付的一份、只收了一部分的单同样答得出；查多少次都不写库。
+- AC22：Given 这把键没记上 When 查并带上门店订单号 Then 回 `NOT_RECORDED`，带这张单现在的状态、应收与已收，App 据此决定用原单再收还是另建。
+- AC23：Given 那一笔记上后被作废或退款 When 查 Then 作废的回 `VOIDED`；退款的仍是 `RECORDED`，`record.status=REFUNDED`。
+- AC24：Given 键是别的门店用过的，或没有任何收款权限 When 查 Then 前者回 `NOT_RECORDED`、不透露别店有这笔；后者回 70006。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -44,6 +48,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC14 到 AC16 | §2.10 `StoreSaleDiscounts`、`MerchantOrderServiceImpl`、`StoreOrderServiceImpl#view` |
 | AC17 到 AC19 | §2.11 `ActivityRefusal`、`OrderBenefitPortImpl` |
 | AC20 | §2.12 `RegisterShelves`、`BizRegisterController` |
+| AC21 到 AC24 | §2.15 `CollectOutcomeService`、`BizCollectOutcomeController` |
 
 **孤立项**：没有。
 
@@ -353,9 +358,35 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - 换语言是全局的：字典里已有繁体名的（如行业名）也跟着给繁体。运营端验证码、重置密码两封邮件没有繁体模板时，照旧回落默认语言。
 - 错误提示 424 条还没有繁体，仍显示简体，要另立项翻译。
 
+### 2.15 按收款键查有没有记上（2026-12-24）
+
+收银机送出一笔现金或其他付款后断网，不知道后端记了没有。以前只能重送，或拿整张单的已收去猜；分开付、收过一部分的单猜不出来。
+
+`GET /biz/offline-record/outcome`，契约 `docs/api/collect-outcome.openapi.json`。
+
+| 入参（查询串） | 说明 |
+|---|---|
+| `idempotencyKey` | 必填，≤128。记账时放在 `Idempotency-Key` 头里的那把键，一字不差；分几笔收的每笔各查各的 |
+| `storeOrderNo` | 选填，≤64。这笔要记到哪张单。没记上时后端不知道是哪张，要看单的状态就得带 |
+
+| 返回 | 说明 |
+|---|---|
+| `state` | `RECORDED` 记上了；`VOIDED` 记上过、后来作废了；`NOT_RECORDED` 没记上 |
+| `record` | `recordNo`、`storeOrderNo`、`splitShareNo`、`amountMinor`、`currency`、`method`（`CASH` / `BANK_TRANSFER` / `EXTERNAL_POS` / `OTHER`）、`receivedAt` 实收时刻、`recordedAt` 记上的时刻（都带门店时区）、`status`（`RECORDED` / `VOIDED` / `REFUNDED`）。没记上为空 |
+| `order` | `storeOrderNo`、`status`（`AWAITING_PAYMENT` / `PAID` / `CANCELLED` / `REFUNDED`，与 `/biz/store-order` 同一口径）、`currency`、`totalMinor`、`paidMinor`、`refundedMinor`。记上了取那笔实际记到的单，不看入参；那笔没挂单，或没记上又没带单号，为空 |
+
+- **键在哪**：`ord_payment.request_key`，存的是键连同主体、门店的散列，唯一键 `uk_ord_payment_entity_no_source_request_key`。现成可查，不加列、不加表，收款的写入路径一行没改。
+- **别的门店的键回 `NOT_RECORDED`，不回无权**：门店参与散列，同一把键在两家店算出来不一样，后端分不出「没有」和「别家的」；回无权也等于告诉对方别店有这笔。
+- **单不是本店的、或不存在，回 10404**，与记账入口相同。只在没记上时才看这个单号。线上商城单不在内，它走 `/biz/order/offline-pay/confirm`，不用这把键。
+- **`NOT_RECORDED` 是此刻没有**：迟到的请求仍可能到。再收时必须用同一把键、同一张单、同样的内容，迟到的那次才会被挡住；换新键就可能记两笔。只有单已取消，才另建单、换新键。
+- `VOIDED` 的键不能再用：重送只会拿回那条作废的记录，要再收就换新键。
+- 先读单、再查键：回 `NOT_RECORDED` 时，`order` 不会已经含着这一笔。
+- **权限**：能收现金（`pay:cash:receive`）或能登记其他付款（`mch:pay:offline:record`）的就能查，不加权限码。同店另一位收银员也查得到：交接班后要能接着处理。
+- 不包括：刷卡终端、收款码、付款链接（各有自己的查询）、储值、行业自己的结帐。
+
 ### 契约变更
 
-- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
+- **端点**：§2.15 新增 `GET /biz/offline-record/outcome`；其余没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
 - **库表、迁移、权限码、词条、配置项**：没有。
 - **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）；§2.11 的结构在 `counter-quote.openapi.json` 的 `ActivityRefusal`。
 
@@ -381,6 +412,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 修改 | `shop-core/…/promotion/port/OrderBenefitPortImpl.java` | §2.11 收齐原因，组成 `data` |
 | 新增 | `shop-core/…/product/service/RegisterShelves.java` | §2.12 这一页商品在本店叫什么分类、排第几 |
 | 修改 | `shop-core/…/product/api/biz/BizRegisterController.java` | §2.12 投影加三个字段 |
+| 新增 | `shop-core/…/trade/service/CollectOutcomeService.java`、`service/impl/CollectOutcomeServiceImpl.java`、`api/biz/BizCollectOutcomeController.java` | §2.15 |
+| 修改 | `OfflineRecordService(Impl)`、`OfflinePaymentMapper`、`OfflineReceipt`、`ShopStoreMemberRoutes` | §2.15 按键读一笔、带份额；新路径进门店准入表 |
 
 ## §3 没做的，各自先要定什么
 
@@ -416,6 +449,10 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | §2.13 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
 | §2.13 顾客端与运营端 | `FoodPrepayCounterCollectionTest#customerAndPlatformSeeTheSameDue`，修之前是红的 | ✅ H2 |
 | §2.14 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
+| AC21 | `CollectOutcomeTest#aRecordedPartOfTheOrderIsFoundByItsKey`、`#eachShareAnswersForItself`、`#aReceiptWithoutAnOrderHasNoOrderPart` | ✅ |
+| AC22 | `CollectOutcomeTest#anUnknownKeyTellsHowTheOrderStands` | ✅ |
+| AC23 | `CollectOutcomeTest#aVoidedReceiptIsNotReportedAsRecorded`、`#aRefundedReceiptWasStillRecorded` | ✅ |
+| AC24 | `CollectOutcomeTest#anotherStoresKeyLooksUnused`、`#aColleagueSeesItAndTheReceiptsOwnOrderWins`；`BizCollectOutcomeTest`（两个权限码、门店准入表）；`BizEndpointPermTest` 守住注解真的在 | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -426,3 +463,5 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 §2.10、§2.11（2026-12-23）改到的文件与模块设计一致。没有验证：两台收银机同时抢最后一份时 40035 的原因、经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。
 
 §2.12（2026-12-24）改到的文件与模块设计一致。没有验证：经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。Pocket 要改成用这三个字段组成分类栏，改之前仍显示「其他」。
+
+§2.15（2026-12-24）改到的文件与模块设计一致。没有验证：没权限时真的回 70006（单测只核对注解里的两个码）、真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。

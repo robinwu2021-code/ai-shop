@@ -73,6 +73,9 @@ class StoreSalePaymentsTest {
         assertThat(detail.operations(sub)).extracting(Operation::event, Operation::at).containsExactly(
                 tuple("CREATED", at(0)), tuple("PAYMENT_SUCCEEDED", at(1)), tuple("PAYMENT_SUCCEEDED", at(2)),
                 tuple("PAYMENT_EXCEPTION", at(3)), tuple("EXCEPTION_RETURNED", at(4)));
+        assertThat(detail.operations(sub)).extracting(Operation::action, Operation::label).containsExactly(
+                tuple("SALE_CREATED", "建立訂單"), tuple("SALE_PAID", "收款成功"), tuple("SALE_PAID", "收款成功"),
+                tuple("SALE_PAYMENT_EXCEPTION", "異常收款"), tuple("SALE_EXCEPTION_RETURNED", "退回異常收款"));
         assertThat(detail.payments(sub)).extracting(Payment::channelTradeNo, Payment::at).containsExactly(
                 tuple("T3", at(1)), tuple("T2", at(2)), tuple("T1", at(3)));
     }

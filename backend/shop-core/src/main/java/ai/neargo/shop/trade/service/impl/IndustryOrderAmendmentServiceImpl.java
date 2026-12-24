@@ -29,6 +29,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Reduction;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Release;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.event.SubOrderCompletion;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingFeeScopePort;
@@ -1029,7 +1030,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                     OrderEvent.VERIFIED,
                     Actor.MERCHANT,
                     actor,
-                    "原源减量后履约责任已满足",
+                    OrderLogAction.FULFILLED_AFTER_REDUCTION.note(),
                     OrderContext.authorizedOnly()
                             .withRequireBuyerConfirm(
                                     hasDelivered

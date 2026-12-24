@@ -159,6 +159,9 @@ class TradeSchemaMysqlTest {
                     "ord_payment_resolution", "ful_verify_log"}) {
                 assertThat(shape(root, fresh, table)).as("V23 " + table).isNotEmpty().isEqualTo(shape(root, existing, table));
             }
+            // V25：操作纪录加代号与参数，都可空
+            assertThat(column(root, existing, "ord_status_log", "action_code")).as("V25").isEqualTo(1);
+            assertThat(column(root, existing, "ord_status_log", "action_params")).as("V25").isEqualTo(1);
             assertThat(old.queryForList("SELECT pay_no FROM ord_create_intent", String.class)).containsExactly("P1");
             var created = new JdbcTemplate(freshDs);
             assertThat(created.update(INTENT, "P2", "", "FOOD")).as("V23：餐饮散客单").isEqualTo(1);

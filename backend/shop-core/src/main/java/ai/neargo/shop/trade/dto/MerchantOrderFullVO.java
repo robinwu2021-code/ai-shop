@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.dto;
 
 import ai.neargo.shop.trade.payment.StoreReceiptStatus;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商家端订单的完整详情（TDD-B端收款订单与商城接口对齐 P2，B2）：{@link OrderVO} 原样放在 {@code order} 里，
@@ -78,8 +79,15 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
                           String operatorName, boolean voidable, long version) {
     }
 
+    /**
+     * 操作纪录一行。
+     *
+     * @param label  中文原文，不随语言变
+     * @param action 固定代号 {@code OrderLogAction}，端上按它翻译；加代号之前的旧行为空，那时显示 {@code label}
+     * @param params 代号的可变参数，一律是原值字符串；没有就是空对象
+     */
     public record Operation(long at, String event, String fromStatus, String status, String label,
-                            String operatorType, String operatorNo) {
+                            String operatorType, String operatorNo, String action, Map<String, String> params) {
     }
 
     public record Invoice(String requestNo, String status, String titleType, String title, String invoiceNo,

@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.spi.invoice.InvoicePort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -54,41 +55,44 @@ public class StoreSaleDetail {
     public List<MerchantOrderFullVO.Operation> operations(OrdSubOrder sub) {
         var result = new ArrayList<MerchantOrderFullVO.Operation>();
         if (sub.getCreatedAt() != null) {
-            result.add(new MerchantOrderFullVO.Operation(local(sub.getCreatedAt()),
-                    "CREATED", null, "WAIT_PAY", "建立訂單", null, null));
+            result.add(operation(local(sub.getCreatedAt()), "CREATED", OrdSubOrder.WAIT_PAY, OrderLogAction.SALE_CREATED, null));
         }
         for (var line : journal.storeSaleEvents(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo())) {
             boolean refund = Purpose.REFUND.equals(line.purpose()) || line.amountMinor() < 0;
             String event;
-            String label;
+            OrderLogAction action;
             if (refund && RefundKind.RETURN.equals(line.note())) {
                 event = EXCEPTION_RETURNED;
-                label = "退回異常收款";
+                action = OrderLogAction.SALE_EXCEPTION_RETURNED;
             } else if (refund) {
                 event = "REFUND_SUCCEEDED";
-                label = "退款成功";
+                action = OrderLogAction.SALE_REFUNDED;
             } else if (line.attemptStatus() != null && EXCEPTIONAL.contains(line.attemptStatus())) {
                 event = PAYMENT_EXCEPTION;
-                label = "異常收款";
+                action = OrderLogAction.SALE_PAYMENT_EXCEPTION;
             } else {
                 event = "PAYMENT_SUCCEEDED";
-                label = "收款成功";
+                action = OrderLogAction.SALE_PAID;
             }
-            result.add(new MerchantOrderFullVO.Operation(moment(line.receivedAt(), line.createdAt()), event, null, null, label, null,
-                    line.actor()));
+            result.add(operation(moment(line.receivedAt(), line.createdAt()), event, null, action, line.actor()));
         }
         // 核对不过、没挂进流水的异常收款：钱不在订单上，也要列出来（B5 退回后再列一笔退回）
         for (var x : journal.storeSaleExceptions(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(),
                 sub.getStoreOrderNo())) {
-            result.add(new MerchantOrderFullVO.Operation(local(x.paidAt()), PAYMENT_EXCEPTION, null, null, "異常收款",
-                    null, null));
+            result.add(operation(local(x.paidAt()), PAYMENT_EXCEPTION, null, OrderLogAction.SALE_PAYMENT_EXCEPTION, null));
             if (RETURNED.equals(x.status()) && x.settledAt() != null) {
-                result.add(new MerchantOrderFullVO.Operation(local(x.settledAt()), EXCEPTION_RETURNED, null, null,
-                        "退回異常收款", null, null));
+                result.add(operation(local(x.settledAt()), EXCEPTION_RETURNED, null, OrderLogAction.SALE_EXCEPTION_RETURNED, null));
             }
         }
         result.sort(Comparator.comparingLong(MerchantOrderFullVO.Operation::at));
         return List.copyOf(result);
+    }
+
+    private static MerchantOrderFullVO.Operation operation(long at, String event, String status, OrderLogAction action,
+                                                           String operatorNo) {
+        var note = action.note();
+        return new MerchantOrderFullVO.Operation(at, event, null, status, note.label(), null, operatorNo,
+                action.name(), note.params());
     }
 
     /** 付款明细：每笔已入账的收款一行；线上的给渠道与实际付款方式，线下的渠道记 OFFLINE、方式用对外的词。异常收款不算（见 {@link #operations}） */

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -235,7 +236,7 @@ public class ServiceLineRefunds {
         }
         if (!any) return false;
         try {
-            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, "没做的份数已退，其余已交完",
+            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, OrderLogAction.FULFILLED_AFTER_LINE_REFUND.note(),
                     OrderContext.authorizedOnly()
                             .withRequireBuyerConfirm(Integer.valueOf(1).equals(sub.getRequireBuyerConfirm())));
             return SubOrderCompletion.publishIfCompleted(events, sub);

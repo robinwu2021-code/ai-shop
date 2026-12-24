@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * App 外收款记录（TDD-商户App外部记账）：商家在 App 外收到的钱，在 App 里记一笔账、留痕。
@@ -17,6 +18,12 @@ public interface OfflineRecordService {
 
     /** 记一笔；同一幂等键同体重送返回第一次那条，同键不同体 10409。 */
     OfflineRecordView record(Scope scope, RecordCmd cmd);
+
+    /** 这把幂等键在本店记下的那一笔（含已作废、已退款）；没有为空。只读。 */
+    Optional<KeyedRecord> byKey(Scope scope, String idempotencyKey);
+
+    /** @param splitShareNo 收的是分帐的哪一份；不是分帐为空 */
+    record KeyedRecord(OfflineRecordView record, String splitShareNo) {}
 
     /** 本店记录，按实收时间倒序、游标翻页。 */
     RecordPage list(Scope scope, ListQuery query);

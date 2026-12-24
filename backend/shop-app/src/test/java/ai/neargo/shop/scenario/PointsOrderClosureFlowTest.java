@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.spi.points.*;
 import ai.neargo.shop.trade.order.points.*;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionService;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -177,7 +178,7 @@ class PointsOrderClosureFlowTest {
             OrdSubOrder sub = subs.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<OrdSubOrder>()
                     .eq("store_order_no", f.sub()));
             statusWriter.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT,
-                    "M", "delivered", OrderContext.authorizedOnly());
+                    "M", OrderLogAction.DELIVERED_BY_MERCHANT.note(), OrderContext.authorizedOnly());
         });
         assertThat(facts.find("ORDER:FINALIZED:" + f.sub())).isPresent();
     }

@@ -4979,6 +4979,13 @@ class StoreOrderMysqlTest {
                     jdbc.execute(new String(remark.readAllBytes(), StandardCharsets.UTF_8));
                 }
             }
+            // 操作纪录代号两列：同上
+            if (jdbc.queryForList("SHOW COLUMNS FROM ord_status_log LIKE 'action_code'").isEmpty()) {
+                try (var action = StoreOrderMysqlTest.class.getResourceAsStream(
+                        "/db/n_trade/V25__status_log_action.sql")) {
+                    jdbc.execute(new String(action.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
             // 优惠名称列：同上
             if (jdbc.queryForList("SHOW COLUMNS FROM ord_price_quote_allocation LIKE 'benefit_name'").isEmpty()) {
                 try (var name = StoreOrderMysqlTest.class.getResourceAsStream(

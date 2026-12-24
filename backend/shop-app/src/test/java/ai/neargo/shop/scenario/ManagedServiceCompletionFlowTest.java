@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.support.OrderReceiptFixture;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -112,7 +113,7 @@ class ManagedServiceCompletionFlowTest {
                                                     event,
                                                     actor,
                                                     "checkout-test",
-                                                    "Complete service",
+                                                    OrderLogAction.SERVICE_COMPLETED.note(),
                                                     facts);
                                         }));
     }

@@ -32,6 +32,9 @@ public class OfflineReceipt {
     private String method;
     private String orderNo;
 
+    /** 分帐收的是哪一份，收款记到份额时写上；不是分帐为空 */
+    private String splitShareNo;
+
     /** 插件业务单号（餐饮结算单、美业工单等），只作门店内引用，供收款汇总按单号查 */
     private String bizNo;
 

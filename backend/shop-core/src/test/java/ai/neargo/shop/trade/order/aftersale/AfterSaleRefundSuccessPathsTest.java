@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -28,6 +27,8 @@ import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.settle.RefundDispatchResult;
 import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
 import ai.neargo.shop.spi.trade.OrderEvents.AfterSaleRefunded;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -264,16 +265,16 @@ class AfterSaleRefundSuccessPathsTest {
         var user = new LoginUser(Realm.MERCHANT, SubjectKind.MCH, "STAFF1", "店员", List.of(), List.of(), "MAIN", null);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
         try {
-            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "商家同意退款",
+            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, OrderLogAction.REFUND_APPROVED.note(),
                     AfterSaleEvent.APPROVE, Actor.MERCHANT, "M1");
             verify(unified).accept(afterSale, "M1", "STAFF1");
             // 店主的会话是登录号，记的仍是他的员工号，与他开的班对得上
             var owner = new LoginUser(Realm.MERCHANT, SubjectKind.USR, "MLG1", "店主", List.of(), List.of(), "MAIN", null);
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
-            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "商家同意退款",
+            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, OrderLogAction.REFUND_APPROVED.note(),
                     AfterSaleEvent.APPROVE, Actor.MERCHANT, "M1");
             verify(unified).accept(afterSale, "M1", "SF-OWNER");
-            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "买家申请",
+            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, OrderLogAction.REFUND_STARTED_UNPREPARED.note(),
                     AfterSaleEvent.PREPARATION_NOT_STARTED_REFUND, Actor.BUYER, "U1");
             verify(unified).accept(afterSale, "U1", null);
         } finally {
@@ -308,12 +309,13 @@ class AfterSaleRefundSuccessPathsTest {
     private void assertClosed(AfterSaleEvent event, long cash, boolean full) {
         var writer = part(TradeStatusWriter.class);
         var context = ArgumentCaptor.forClass(AfterSaleContext.class);
-        verify(writer).afterSale(eq(afterSale), eq(event), eq(Actor.SYSTEM), isNull(), anyString(), context.capture());
+        verify(writer).afterSale(eq(afterSale), eq(event), eq(Actor.SYSTEM), isNull(), any(StatusNote.class),
+                context.capture());
         assertEquals(cash, context.getValue().refundProof.cashMinor());
         assertEquals(cash > 0, context.getValue().refundProof.cashConfirmed());
         verify(part(AfterSaleSlots.class)).releaseIfDone(afterSale);
         verify(writer, full ? times(1) : never()).order(eq(order), eq(OrderEvent.FULLY_REFUNDED),
-                eq(Actor.SYSTEM), isNull(), anyString(), any());
+                eq(Actor.SYSTEM), isNull(), any(StatusNote.class), any());
         assertEquals(new AfterSaleRefunded("AS1", "SO1", "U1", cash, "E1", "S1", full, "TWD", 2000L, PAID_AT),
                 published());
     }

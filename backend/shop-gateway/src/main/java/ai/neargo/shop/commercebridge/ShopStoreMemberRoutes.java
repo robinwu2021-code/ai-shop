@@ -47,6 +47,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/express/companies"),
             // 收款（「收款」Tab、收款码、退款、代客收款）
             HostRoute.of("GET,POST,PUT,DELETE", "/biz/payment(?:/.*)?"),
+            // 按收款键查这笔有没有记上（TDD-收银读端补字段与小修 §2.15）：能收款的就能查，由控制器判
+            HostRoute.of("GET", "/biz/offline-record/outcome"),
             // 资金页（TDD-商户App资金 §2.1），权限码 biz:finance 由控制器判
             HostRoute.of("GET", "/biz/funds/(?:overview|daily|payouts|reconcile|rates|accounts)"),
             // 商户主体（「我的门店 › 商户」）

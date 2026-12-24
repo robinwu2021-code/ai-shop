@@ -562,6 +562,8 @@ ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS service_date date DEFAULT N
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS cancel_reason varchar(100) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS inventory_owner varchar(32) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS store_remark varchar(255) DEFAULT NULL;
+ALTER TABLE ord_status_log ADD COLUMN IF NOT EXISTS action_code varchar(40) DEFAULT NULL;
+ALTER TABLE ord_status_log ADD COLUMN IF NOT EXISTS action_params text DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS line_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS client_line_ref varchar(64) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS external_line_ref varchar(128) DEFAULT NULL;
