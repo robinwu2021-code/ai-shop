@@ -2582,15 +2582,38 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             });
             long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
 
-            var cancelled = c.service.staffCancel("E", "A", "STAFF", placed.batchNo(),
+            var cancelled = c.service.staffCancel("E", "A", "OTHER-STAFF", placed.batchNo(),
                     new CancelDiningOrderReq(version, "guest left"), "SC-CANCEL");
 
             assertThat(cancelled.status()).isEqualTo("CANCELLED");
-            // 零售的顾客口径要求操作人就是顾客，店员撤单走门店口径
-            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")), eq("STAFF"),
-                    eq("ORDER"), eq("FOOD_STAFF_CANCEL"));
+            // 零售的顾客口径要求操作人就是顾客，店员撤单走门店口径；记撤单的人和填的原因，不是下单的人
+            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")),
+                    eq("OTHER-STAFF"), eq("ORDER"), eq("guest left"));
             verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
             verify(c.carts).reopenPlacement("E", "A", "C", "SYSTEM");
+        });
+    }
+
+    /** 顾客自己下的先付单由店员撤，记的也是店员；原因超过零售的 64 字就截短，不因此撤不掉 */
+    @Test
+    void staffCancelsACustomersUnpaidPrepayUnderTheirOwnName() {
+        run(c -> {
+            var db = c.fixture.sql();
+            var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-STAFF-CANCEL").batchNo();
+            var receipt = c.receipt().get();
+            when(c.core.cancelUnpaidForStore(any(), anyString(), anyString(), anyString())).thenReturn(
+                    new IndustryOrderPort.Result(receipt.orderNo(), receipt.subOrderNo(), receipt.quoteNo(),
+                            "CANCELLED", receipt.currency(), receipt.payAmountMinor(), receipt.sourceVersion(),
+                            receipt.inventoryLifecycleVersion(), receipt.allocations()));
+            long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
+
+            assertThat(c.service.staffCancel("E", "A", "STAFF", batch,
+                    new CancelDiningOrderReq(version, "客".repeat(63) + "😀走了"), "CUSTOMER-SC").status())
+                    .isEqualTo("CANCELLED");
+
+            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")), eq("STAFF"),
+                    eq("ORDER"), eq("客".repeat(63)));
+            verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
         });
     }
 

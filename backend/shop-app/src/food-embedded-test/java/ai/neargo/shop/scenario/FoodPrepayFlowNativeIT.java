@@ -526,9 +526,17 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
                 "tableNo", host.table(staff).path("tableNo").asString()));
         String batch = placed.path("batchNo").asString();
+        // 下单的是店主，撤单的是另一位店员
+        var other = colleague(role("biz:order:view", "biz:verify", "biz:aftersale"), STORE);
         var cancelled = host.post("/biz/x/food/batch/cancel", Map.of("batchNo", batch,
-                "version", batchVersion(batch), "reason", "native cancel"), staff, host.key());
+                "version", batchVersion(batch), "reason", "native cancel"), other.token(), host.key());
         assertThat(cancelled.path("status").asString()).isEqualTo("CANCELLED");
+        assertThat(sql.queryForMap("SELECT operator_type,operator_no,label FROM ord_status_log"
+                + " WHERE sub_order_no=? AND event='CANCEL'", placed.path("subOrderNo").asString()))
+                .containsEntry("operator_type", "MERCHANT").containsEntry("operator_no", other.no())
+                .containsEntry("label", "native cancel");
+        assertThat(sql.queryForObject("SELECT updated_by FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
+                String.class, batch)).as("餐饮这边记的人").isEqualTo(other.no());
         assertThat(turnover(placed.path("tableNo").asString())).as("没付就撤，桌直接空闲").isEqualTo("IDLE");
         assertThat(storeOrderStatus(placed.path("subOrderNo").asString())).isEqualTo("CANCELLED");
         assertThat(dishesInKitchen(batch)).isZero();

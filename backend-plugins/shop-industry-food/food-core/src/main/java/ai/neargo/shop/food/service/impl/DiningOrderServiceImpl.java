@@ -683,7 +683,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             // 先付堂食与外带（第 3b 步）：没付的单先让零售取消；版本照样核对，重放时已撤的原样返回
             if (!"CANCELLED".equals(original.getStatus()) && !request.version().equals(original.getVersion()))
                 throw conflict();
-            return cancelUnpaidPrepay(original, STAFF_CANCEL_REASON);
+            return cancelUnpaidPrepay(original, actor, retailReason(request.reason()));
         }
         sql(
                 () ->
@@ -1521,7 +1521,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) throw unsupported();
     }
 
-    /** 撤单时交给零售的原因；零售的取消事件把它带回来，消费方据此把批次事件记成 {@code CANCELLED} 而不是超时。 */
+    /**
+     * 批次事件记成 {@code CANCELLED} 而不是超时的两种原因。顾客撤单时交给零售，取消事件原样带回来；
+     * 店员撤单交给零售的是店员填的原因，由消费方按零售事件写明的「取消」换成这个。
+     */
     public static final String CUSTOMER_CANCEL_REASON = "FOOD_CUSTOMER_CANCEL";
     public static final String STAFF_CANCEL_REASON = "FOOD_STAFF_CANCEL";
 
@@ -1671,22 +1674,24 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 .eq(FnbOrderBatch::getBuyerNo, access.buyerNo())
                 .ne(FnbOrderBatch::getActorRealm, "MERCHANT")));
         if (batch == null) throw missing();
-        return cancelUnpaidPrepay(batch, CUSTOMER_CANCEL_REASON);
+        return cancelUnpaidPrepay(batch, null, CUSTOMER_CANCEL_REASON);
     }
 
     /**
      * 撤掉没付的先付单，堂食与自提（第 3b 步）：零售先取消（关单、放库存与权益、发 {@code STORE_ORDER_CANCELLED}），
      * 再取消结帐单（结帐模块）、作废批次（本模块）。零售已付就拒；已撤过的原样返回。
+     *
+     * @param staff 撤单的店员，不一定是下单的那位；顾客自己撤为空
      */
-    private DiningOrderBatchVO cancelUnpaidPrepay(FnbOrderBatch batch, String reason) {
+    private DiningOrderBatchVO cancelUnpaidPrepay(FnbOrderBatch batch, String staff, String reason) {
         if ("CANCELLED".equals(batch.getStatus()) && prepaid(batch)) return view(batch, null);
         if (!unpaidPrepaid(batch)) throw conflict();
         var bound = binding(batch);
         if (bound == null) throw conflict();
-        // 员工代下的按门店口径撤：零售的顾客口径要求操作人就是顾客
-        var result = "MERCHANT".equals(batch.getActorRealm())
+        // 店员撤的按门店口径，不管单是谁下的：零售的顾客口径要求操作人就是顾客
+        var result = staff != null
                 ? orders().cancelUnpaidForStore(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()),
-                        batch.getOperatorNo(), bound.getPaymentRootNo(), reason)
+                        staff, bound.getPaymentRootNo(), reason)
                 : orders().cancelUnpaid(identity(batch, placingActor(batch)), bound.getPaymentRootNo(), reason);
         if (result == null || !CLOSED_UNPAID.contains(result.status())) throw conflict();
         var checkout = settlements.get();
@@ -1697,6 +1702,12 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             prepayTableChanged(batch);
         }
         return view(reload(batch), result);
+    }
+
+    /** 零售的取消原因最多 64 字，这边收 255 字：超出的截掉，不把一个字拆成两半。 */
+    private static String retailReason(String reason) {
+        if (reason.length() <= 64) return reason;
+        return reason.substring(0, Character.isHighSurrogate(reason.charAt(63)) ? 63 : 64);
     }
 
     /** 零售订单这两个状态算「没付就关了」：到期自动关单或被取消。 */
