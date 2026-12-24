@@ -28,10 +28,15 @@
 | 事件 | 字段 | 谁发 | 谁收 |
 |---|---|---|---|
 | `FOOD_SALES_RESTRICTION_CHANGED`（新） | 主体、门店、限售号、商品规格号、方式、`CREATE`/`CLEAR`、版本 | 沽清、限量、解除，与写入同一事务 | 桌面同步 |
-| `FOOD_PREPAY_TABLE_MOVED`（新） | 主体、门店、换桌号、批次号、原桌、新桌 | **暂时没人发**，等先付换桌（C5.1） | 打印、桌面同步、厨显 |
+| `FOOD_PREPAY_TABLE_MOVED`（新） | 主体、门店、换桌号、批次号、原桌、新桌 | 先付换桌 `POST /biz/x/food/table/transfer` | 打印、桌面同步、厨显 |
 | `FOOD_CART_CHANGED` | 末尾加 `tableNo`，只有先付共用车有值 | 原处 | 桌面同步 |
 
 旧事件没有 `tableNo`，读进来是空，行为同以前。
+
+`DINING_SERVICE_EVENT` 末尾加可空的 `fired`（每项是任务号、叫起的数量），只有叫起时有值：
+
+- 一次叫起几道菜，仍是一道一条事件。第一条的 `fired` 带这次的全部菜，其余是空列表，打印只认带菜的那条。
+- 没有这个字段的是换包前留下的旧事件，照旧一道一张。
 
 **实时通知**：新业务码 `FOOD_MENU`（刷新类，整店），发给收银机、服务员机、商家端、顾客端。收到后重新拉菜单，不带内容。原有的桌面流同时转发。
 
@@ -40,16 +45,24 @@
 | 场景 | 来源、触发 | 单号字段 | 必印提示 |
 |---|---|---|---|
 | `KITCHEN_HOLD` | `KITCHEN_HOLD`、`KITCHEN_HELD` | `holdNo` | 等叫单 · 先不要制作 |
-| `KITCHEN_FIRE` | `KITCHEN_FIRE`、`KITCHEN_FIRED` | `fireNo` | 叫起单 · 请开始制作 |
+| `KITCHEN_FIRE` | `KITCHEN_FIRE`、`KITCHEN_FIRED` | `fireNo` | 叫起单 · 请开始制作（12-24 起改用厨房票版式，不再有这行提示） |
 
-其余字段与催菜单相同，也带原制作票的出纸状态。场景名三语。
+其余字段与催菜单相同，也带原制作票的出纸状态。叫起单、换台单另有厨房票版式的字段（`placeTitle`、`locale` 等），都带 `stationNo`，厨房单的分站规则可以直接用。场景名三语。
+
+**几道菜一次叫起**（12-24 新增）：`POST /biz/x/food/task/batch/fire`
+
+- 请求 `{"tasks":[{"taskNo","version"}]}`，1–100 道，带 `Idempotency-Key`；权限与单道叫起相同。返回 `{"events":[…]}`，每道一条，内容同单道叫起。
+- 全部叫起，或都不动。有一道已被别人改过回冲突。任务号重复，或不在同一桌、同一张外带单，回参数错误。
+- 店员点选几道菜叫起要用它，厨房每站才只收到一张。逐道调 `/biz/x/food/task/fire` 仍是一道一张。
+- 整轮叫起用原来的 `/biz/x/food/course/status/update`，请求不变，也合成一张。
 
 **返回字段**：`TaskVO` 末尾加 `title`、`specText`、`optionText`、`tableLabel`。`BatchRef` 末尾加 `amountMinor`、`currency`，只有先付批次有值。查不到就是空，不报错。
 
 **内部接口**（POST、固定路径、只给独立部署用）
 
 - `/internal/food/table/table-of-batch`、`/internal/food/table/prepay-dining-tables`
-- `/internal/food/print/transfer-batches`
+- `/internal/food/print/transfer-batches`、`/internal/food/print/fire`
+- `/internal/food/kitchen/fire`
 - `/internal/food/notice/` 下：`rules`、`rule-save`、`claim`、`acknowledge`、`ingest`、`expire`、`call`
 
 **定时任务**：`food-notice-expiry`，每 10 分钟一次，把过了时效还没播完的提醒标成 `EXPIRED`，一次最多 1000 条。设备本来就领不到过期的，所以不必更勤。
@@ -62,6 +75,11 @@
 - 先付加菜：同桌还在用餐的批次里，最早受理的是原单，其余打加菜单。离开的客人不算，用 `PrepayDiningBatches`，与桌台图同一口径。
 - 下单时就在等叫的菜，在制作单的备注里标「等叫」。
 - 先付换桌按批次号冻结换台单，与后付共用同一段代码。
+- **叫起单**（用户 12-24 定「兩種都印」）：一次叫起，每个出品站一张，列出这次叫起的菜。来源单号是这次叫起的第一条事件号，重送不会多一张。数量是叫起时还没退的；出票前整道退掉的不列，全退了就不出票。
+- **换台单**：一次换台，每个出品站一张，列出还没上桌的菜，做好没端走的也在内，因为要改送新桌；还在等叫的，备注写「等叫」。
+- 换台单认「已上菜」这一步。店里不按「已上菜」，客人吃完的菜也会列出来。
+- 只有换台出票。加桌、两桌帐单合一、拆菜到另一桌、移批次首店先不出票（用户 12-24 定）；后三种菜要改送别桌时，由店员口头告诉厨房。
+- **等叫单不印**：制作单的备注已经写了「等叫」，不打开它的自动出单就不会印。
 
 ### 2.2 提醒
 
@@ -97,9 +115,7 @@
 
 ## 6 限制与偏差
 
-- 整道叫起时，每条任务出一张单，不合并。
 - 限量被订单卖完时不发沽清推送：那一步在下单里，不在沽清操作里。
-- 先付换桌只有接口，没有发布方，端到端没验证。
 - `prepay-dining-tables` 独立部署补上后，桌台图会开始标出先付桌，以前那里总是空的。
 - 打印策略仍要逐店打开；两个新场景也要。
 - 套餐里的部件，厨显菜名显示整份套餐的名字，与打印一致。

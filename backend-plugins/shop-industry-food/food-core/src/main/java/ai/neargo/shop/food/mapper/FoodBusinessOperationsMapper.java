@@ -277,6 +277,7 @@ public class FoodBusinessOperationsMapper {
                         line));
     }
 
+    /** 这桌现在的菜，不加锁：放台已锁住帐单行，下单、退菜、移菜都要先过那一行。 */
     public List<FoodBusinessOperationRow> checkCollaborationSelectOrderLine3(
             String e, String store, String check) {
         return rows(
@@ -289,7 +290,7 @@ public class FoodBusinessOperationsMapper {
                             + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
                             + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
                             + " b.deleted=0 AND " + DishOwnership.HELD_BY
-                            + " ORDER BY l.food_line_no FOR UPDATE",
+                            + " ORDER BY l.food_line_no",
                         e,
                         store,
                         check,

@@ -376,15 +376,6 @@ public class FoodIndustryOperationsMapper {
 
     // 以下原在 FoodBusinessOperationsMapper：占台、时段与容量、订位、制作任务都归行业库（ADR-068 修订一、修订二）。
 
-    public Long checkCollaborationCountKitchenTask(String e, String line) {
-        return db.queryForObject(
-                "SELECT COUNT(*) FROM fnb_kitchen_task WHERE entity_no=? AND food_line_no=? AND"
-                        + " deleted=0 AND status NOT IN ('SERVED','VOIDED')",
-                Long.class,
-                e,
-                line);
-    }
-
     public Long checkCollaborationCountTableOccupancy(String e, String check) {
         return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_table_occupancy WHERE entity_no=? AND check_no=? AND"

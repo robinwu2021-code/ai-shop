@@ -33,6 +33,7 @@ import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.CashSteps;
@@ -794,13 +795,20 @@ public class FoodAutoConfiguration {
                 .withChecks(() -> checks.getIfAvailable() instanceof EmptyPrepayChecks local ? local : null);
     }
 
+    /** 这桌的菜厨房做完了没有：放台、取消开台、付清后转待清共用。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    UnfinishedDishes unfinishedDishes(CheckMapper checks, FoodIndustryOperationsMapper industry,
+            ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions) {
+        return new UnfinishedDishes(checks, industry, returns, portions, exceptions);
+    }
+
     /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
-    PaidCheckTables paidCheckTables(CheckMapper checks, OrderLineMapper lines, FoodIndustryOperationsMapper industry,
-            ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions,
+    PaidCheckTables paidCheckTables(CheckMapper checks, OrderLineMapper lines, UnfinishedDishes unfinished,
             TableOccupancyOperations tables) {
-        return new PaidCheckTables(checks, lines, industry, returns, portions, exceptions, tables);
+        return new PaidCheckTables(checks, lines, unfinished, tables);
     }
 
     /** 先付桌换到空桌（TDD-餐饮先付换桌与完成 §2）。 */

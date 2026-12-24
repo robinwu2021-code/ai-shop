@@ -13,7 +13,7 @@
 | AC1 | 先吃后付的桌，菜全退光或整批撤光后能取消开台；桌台回到待清，占用历史原因 `CLEARED` | `clearCheck` 改为按「还有没有没收的钱」判断 |
 | AC2 | 空购物车不挡取消开台；车里还有没送厨的菜、正在提交的车仍然挡 | `CheckMapper#cartFacts` |
 | AC3 | 还有应收、收过钱、有批次没落定、有退菜没批完的桌，取消开台照旧被拒 | `DiningPostpayCheckout#outstanding` |
-| AC9 | 厨房还有没上完、没退完的菜时不能取消开台，菜全部赠送也一样（用户 2026-12-24 定） | `UnfinishedDishes`，放台用的同一个判断 |
+| AC9 | 厨房还有没上完、没退完的菜时不能取消开台、不能放台，菜全部赠送、单子刚受理还没进厨房也一样（用户 2026-12-24 定） | `UnfinishedDishes`，取消开台、放台、付清后转待清共用 |
 | AC4 | 退菜批完的桌能放台；退菜还没定案的不能 | 放台检查放过 `APPROVED`、`CANCELLED` |
 | AC5 | 放台后的帐单能作废，留原因、操作人；没收的金额一起记下来 | 新接口 `check/cancel` |
 | AC6 | 有欠款时必须明说「按坏帐作废」才作废；没有权限的人不能作废 | `writeOff`；`biz:aftersale` |
@@ -72,9 +72,20 @@
 3. 有零售订单的批次取零售应收（扣过退菜，含服务费等批次级费用）；没有的取批次行减已批退菜。单独付清过的拒绝。
 4. 有退菜没定案、有没取消的结帐单，拒绝。
 
-取消开台要求合计为零，并且厨房每个任务都上了或退了（`UnfinishedDishes`，与放台同一个判断，赠送的菜也算）；
-没做完的回 `FOOD_DISHES_UNFINISHED`（80146，「这桌还有没上完或没退完的菜，请先上菜或退菜，再取消开台。」），只退其中几张桌时也一样。放台仍回 10409。
-还没生成厨房任务的菜两处都看不到（X50，待定）。
+取消开台要求合计为零，并且厨房每个任务都上了或退了（`UnfinishedDishes`，赠送的菜也算）；
+没做完的回 `FOOD_DISHES_UNFINISHED`（80146，「这桌还有没上完或没退完的菜，请先上菜或退菜。」），只退其中几张桌时也一样。
+
+放台、付清后转待清用的是同一个判断（[TDD-餐饮付清后等菜上完再清台](TDD-餐饮付清后等菜上完再清台.md) §1），放台被拒也回 80146：
+
+- 批次已受理、还没有厨房任务的，算没做完（X50）。从受理到进厨房通常很短，厨房投递失败时会拖长；这段时间放了台，菜照样会进厨房，却没有桌了。
+- 整道已退的、店员已把「没进厨房」处理成退菜或已用别的方式送厨的，不算。
+- 被拒、已取消的批次没有菜要做，不算；放台时还有批次没落定，照旧回 10409。
+- 一道菜分给几桌的，自己那几份都退了就不算，不必等别桌那几份做完（放台原来要等整道）。
+
+**放台途中又送来一批菜**：靠帐单那一行排队，不锁菜品行。放台先锁帐单行再读批次和菜；送单先提交「准备中」的批次，再锁同一行问帐单还收不收（`admitPlacement`）。
+批次先提交的，放台数得到，回 10409；放台先锁到的，那批被拒并作废，不进厨房。退菜、移菜也都先锁帐单行。
+菜品行原来那把锁什么都没防住，已去掉：等到锁也只是把菜列出来，不会因此拒绝。
+取消开台在锁帐单之前先判断一次，锁住之后再判断一次，同样不需要锁菜品行；只退其中几张桌时不关帐单，不涉及。
 
 返回值带一份「当时的批次、退菜状态」；帐单行锁住之后再比一次，变了就拒绝。
 零售应收在锁外读，不在餐饮事务里调零售。
@@ -114,7 +125,7 @@
 | AC1 | `CheckClosingTest#aTableWhoseDishesWereAllReturnedCanBeClosed`；真零售 `FoodPostpayFlowNativeIT#tableWithEveryDishReturnedCanBeCleared`（桌台待清、占用原因 `CLEARED`、不留结帐单） |
 | AC2 | `CheckClosingTest#onlyCartsWithSomethingInThemBlockClosing`、`CheckServiceTest#unknownDraftStatusIsNotProofOfNoWork` |
 | AC3 | `CheckClosingTest#moneyOrUnsettledWorkKeepsTheTableOpen`、`#aBatchMovedInCountsAsMoneyOwed`、`#aBatchAcceptedWhileReadingTheBillStopsTheClose` |
-| AC9 | `CheckClosingTest#dishesTheKitchenHasNotFinishedKeepTheTableOpen`；真零售 `FoodPostpayFlowNativeIT#aTableOfGiftsIsClearedOnlyAfterTheKitchenIsDone` |
+| AC9 | `CheckClosingTest#dishesTheKitchenHasNotFinishedKeepTheTableOpen`、`#dishesNotYetSentToTheKitchenKeepTheTableOpen`；`OrderOperationsAcceptanceTest#serviceReleaseWaitsForTheKitchen`；整链 `FoodReleaseGapNativeIT`（含放台与送单同时发生的两种先后）；真零售 `FoodPostpayFlowNativeIT#aTableOfGiftsIsClearedOnlyAfterTheKitchenIsDone` |
 | AC4 | `OrderOperationsAcceptanceTest#serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes` |
 | AC5 | `CheckClosingTest#writingOffAReleasedCheckKeepsTheUnpaidAmount`、`#aReleasedCheckOwingNothingIsCancelledWithoutWriteOff` |
 | AC6 | 同上、`#writeOffNeverCoversMoneyTakenOrAnOpenReturn`、`CheckApiTest#cancellingACheckNeedsTheAftersalePermissionAndAReason` |

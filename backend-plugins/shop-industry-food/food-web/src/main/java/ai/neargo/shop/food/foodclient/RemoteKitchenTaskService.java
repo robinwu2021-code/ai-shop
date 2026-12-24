@@ -2,6 +2,8 @@ package ai.neargo.shop.food.foodclient;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
@@ -50,6 +52,9 @@ public class RemoteKitchenTaskService implements KitchenTaskService {
     }
     @Override public List<CourseVO> courses(String entity,String store,String check) {
         return invoke(() -> api.courses(new KitchenInternalApi.CourseQuery(entity,store,check)));
+    }
+    @Override public BatchFireVO fire(String entity,String store,String actor,BatchFireReq req,String key) {
+        return invoke(() -> api.fire(new KitchenInternalApi.FireCommand(entity,store,actor,key,req)));
     }
     @Override public CourseVO actCourse(String entity,String store,String actor,String course,CourseActionReq req,String key) {
         return invoke(() -> api.actCourse(new KitchenInternalApi.CourseCommand(entity,store,actor,course,key,req)));

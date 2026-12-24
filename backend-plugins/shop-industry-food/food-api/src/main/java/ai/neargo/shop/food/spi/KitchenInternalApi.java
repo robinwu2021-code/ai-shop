@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.spi;
 
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
@@ -41,6 +43,10 @@ public interface KitchenInternalApi {
     @PostExchange(QUEUE_PATH) List<TaskVO> queue(@RequestBody QueueQuery command);
     String ACT_PATH="/internal/food/kitchen/act";
     @PostExchange(ACT_PATH) EventVO act(@RequestBody TaskCommand command);
+    String FIRE_PATH="/internal/food/kitchen/fire";
+    @PostExchange(FIRE_PATH) BatchFireVO fire(@RequestBody FireCommand command);
+    record FireCommand(@NotBlank String entityNo,@NotBlank String storeNo,@NotBlank String actorNo,
+            @NotBlank String idempotencyKey,@Valid @NotNull BatchFireReq definition) { }
     String REMAKE_PATH="/internal/food/kitchen/remake";
     @PostExchange(REMAKE_PATH) TicketVO remake(@RequestBody RemakeCommand command);
     String EVENTS_PATH="/internal/food/kitchen/events";
