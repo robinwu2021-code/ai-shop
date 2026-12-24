@@ -39,6 +39,8 @@
 | AC6 | 送厨几次都只在结帐时收一次，不管「后付不建零售订单」开没开 |
 | AC7 | 并桌只收留下那桌的一份，茶位照合并后的人数；拆桌两桌各收一次 |
 | AC8 | 附加费算不出来（规则没了、币种不对）：不能结帐，桌还开着；顾客照样看得到菜钱，帐单标明还没算附加费 |
+| AC9 | 附加费算不出来时，照样能并桌、能「作废不收」；作废只记菜钱，并标明附加费未知 |
+| AC10 | 门店订单上的附加费行名用词条，有中、英、阿三种 |
 
 ## 2 开关怎么拆
 
@@ -112,6 +114,19 @@
 
 - 错误码 `80144 FOOD_TABLE_FEE_INVALID`：附加费规则不能用了，去检查设置。
 - 顾客帐单多一个可空的 `feesUnknown`：为 `true` 时 `payableMinor` 不含附加费，页面要写明「附加费结帐时算」。不为真时不返回。
+- 作废帐单的结果与帐单操作记录也多一个可空的 `feesUnknown`：为 `true` 时没收的金额只有菜钱。
+
+**算不出来时**（规则没了、对不上、零售没接上）：
+
+| 动作 | 怎么做 |
+|---|---|
+| 结帐、试算 | 拒绝 |
+| 并桌 | 不算附加费，照并；并完按新的一桌算 |
+| 作废不收 | 只记菜钱，标明附加费未知；菜钱是 0 也要店员选「不收」 |
+| 取消开台 | 拒绝，改用放台再作废 |
+| 帐单列表、日结未收 | 不显示欠多少，不把少算的数当真 |
+
+零售一时连不上不算这种情况，照旧报错，重来即可。
 
 付清后退菜，只退菜钱，附加费不自动退。已经单独付清的批次不进附加费的基数。
 
@@ -128,6 +143,8 @@
 | AC5 | `FoodFeeSourceServiceTest#theBindingAndItsReceiptStandOrFallTogether`：绑定没存成，防重记录也没留下，同一个键能再存 | 过 |
 | AC7 | `DiningPostpayCheckoutTest#aMergedTablePaysOneSetOfFees`、`#eachTableOfASplitPaysItsOwnFees`；`FoodPostpayFeeNativeIT#mergedTablesPayOneSetOfFees` | 过 |
 | AC8 | `DiningPostpayCheckoutTest#feesThatCannotBeWorkedOutStopCheckoutButNotTheBill` | 过 |
+| AC9 | `DiningPostpayCheckoutTest#tablesStillMergeWhenFeesCannotBeWorkedOut`、`CheckClosingTest#writingOffWithoutKnowingTheFeesSaysSo` | 过 |
+| AC10 | `BackendI18nParityTest`；`FoodPostpayFeeNativeIT` 核对门店订单上的行名 | 过 |
 | 各处金额一致 | `DiningPostpayCheckoutTest#tableFeesAreChargedOnceWithTheSameTotalEverywhere`；赠菜、折扣、单桌停用另有两条 | 过 |
 | 服务费单独一行，折扣与退菜不动它 | `FoodMenuPricePostpayNativeIT` 九条，改用真的附加费 | 过 |
 

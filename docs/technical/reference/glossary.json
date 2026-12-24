@@ -36753,6 +36753,24 @@
           "ar": "الملف المضغوط كبير جدًا. أبقه دون 200 صورة."
         },
         {
+          "key": "food.fee.minimum",
+          "zh-CN": "低消补差",
+          "en": "Minimum spend top-up",
+          "ar": "تكملة الحد الأدنى للإنفاق"
+        },
+        {
+          "key": "food.fee.service",
+          "zh-CN": "服务费",
+          "en": "Service charge",
+          "ar": "رسوم الخدمة"
+        },
+        {
+          "key": "food.fee.tea",
+          "zh-CN": "茶位费",
+          "en": "Cover charge",
+          "ar": "رسوم الجلوس"
+        },
+        {
           "key": "invoice.attention.body",
           "zh-CN": "主体 {0}；对象 {1}；{2}。请到运营端发票页处理。",
           "en": "Entity {0}; subject {1}; {2}. Please review on the ops invoice page.",

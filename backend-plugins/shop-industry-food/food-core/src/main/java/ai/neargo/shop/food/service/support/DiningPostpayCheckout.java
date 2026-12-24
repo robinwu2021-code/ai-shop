@@ -258,6 +258,8 @@ public class DiningPostpayCheckout {
                 : portions.load(entity, rows.stream().map(FnbOrderBatch::getBatchNo).toList());
     }
 
+    private static final Set<ErrorCode> FEES_UNUSABLE =
+            Set.of(ErrorCode.FOOD_TABLE_FEE_INVALID, ErrorCode.PRICING_OWNER_UNSUPPORTED);
     private TableFees tableFees;
 
     /** 装上后，整桌结帐时算附加费；{@code null} = 没开这个功能 */
@@ -794,9 +796,10 @@ public class DiningPostpayCheckout {
     /**
      * 这张帐单还有多少钱没收。
      *
-     * @param facts 读的时候各批次、退菜的状态摘要；锁住帐单后用 {@link #facts} 再比一次，变了就要重来
+     * @param facts       读的时候各批次、退菜的状态摘要；锁住帐单后用 {@link #facts} 再比一次，变了就要重来
+     * @param feesUnknown 整桌附加费的设置有误、算不出来，{@code owedMinor} 只有菜钱
      */
-    public record Outstanding(String facts, long owedMinor, String currency) { }
+    public record Outstanding(String facts, long owedMinor, String currency, boolean feesUnknown) { }
 
     /**
      * 还有多少钱没收（TDD-餐饮关台放台作废与改人数 §2），口径与结帐冻结一致：只算现在归这张帐单的菜，移走的不算
@@ -805,7 +808,13 @@ public class DiningPostpayCheckout {
      */
     public Outstanding outstanding(String entity, String store, String actor, String checkNo) {
         outside();
-        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))));
+        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))), true);
+    }
+
+    /** 只看菜钱，不算整桌附加费；其余同 {@link #outstanding}。并桌用：附加费并完再按新的一桌算。 */
+    public Outstanding outstandingDishes(String entity, String store, String actor, String checkNo) {
+        outside();
+        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))), false);
     }
 
     /**
@@ -830,9 +839,10 @@ public class DiningPostpayCheckout {
         for (String checkNo : checkNos) {
             try {
                 var bill = collecting.get(QUOTE_PREFIX + checkNo);
-                out.put(checkNo, bill == null ? owed(entity, store, actor, checkNo, loaded)
+                var owed = bill == null ? owed(entity, store, actor, checkNo, loaded, true)
                         : new Outstanding(loaded.sources().get(checkNo).facts(), uncollected(bill),
-                                postpay(bill).currency()));
+                                postpay(bill).currency(), false);
+                if (!owed.feesUnknown()) out.put(checkNo, owed);
             } catch (BizException unclear) {
                 // 退菜没批完、批次没落定之类：说不出欠多少，不放进结果
             } catch (RuntimeException down) {
@@ -851,7 +861,8 @@ public class DiningPostpayCheckout {
         return Math.max(0, order.totalMinor() - order.paidMinor() + order.refundedMinor());
     }
 
-    private Outstanding owed(String entity, String store, String actor, String checkNo, Bills loaded) {
+    private Outstanding owed(String entity, String store, String actor, String checkNo, Bills loaded,
+            boolean withFees) {
         var source = loaded.sources().get(checkNo);
         if (source.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
         if (loaded.settled().contains(checkNo)) throw conflict();
@@ -894,8 +905,16 @@ public class DiningPostpayCheckout {
             currency = unit;
             owed = Math.addExact(owed, amount);
         }
-        owed = Math.addExact(owed, sum(tableFees(entity, store, checkNo, currency, charged, gifts)));
-        return new Outstanding(source.facts(), collectable(owed, currency), currency);
+        boolean unknown = false;
+        try {
+            if (withFees) owed = Math.addExact(owed, sum(tableFees(entity, store, checkNo, currency, charged, gifts)));
+        } catch (BizException misconfigured) {
+            // 规则没了、对不上、零售没接上：重试没有用。一时连不上的照样报错，让人重来
+            if (!FEES_UNUSABLE.contains(misconfigured.errorCode())) throw misconfigured;
+            LOG.warn("[food] 整桌附加费算不出来，欠款只算菜钱：{}", checkNo, misconfigured);
+            unknown = true;
+        }
+        return new Outstanding(source.facts(), collectable(owed, currency), currency, unknown);
     }
 
     private static List<FnbOrderBatch> live(Source source) {

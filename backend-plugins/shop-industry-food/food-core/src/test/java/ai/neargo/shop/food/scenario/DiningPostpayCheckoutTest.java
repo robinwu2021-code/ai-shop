@@ -2516,9 +2516,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
             verify(c.storeOrders()).create(command.capture());
             assertThat(command.getValue().lines()).filteredOn(l -> l.skuNo() == null).containsExactly(
-                    new IndustryStoreOrderPort.Line(null, null, "低消补差", 1, 1200, TaxClass.STANDARD),
-                    new IndustryStoreOrderPort.Line(null, null, "服务费", 1, 480, TaxClass.STANDARD),
-                    new IndustryStoreOrderPort.Line(null, null, "茶位费", 1, 300, TaxClass.STANDARD));
+                    new IndustryStoreOrderPort.Line(null, null, "food.fee.minimum", 1, 1200, TaxClass.STANDARD),
+                    new IndustryStoreOrderPort.Line(null, null, "food.fee.service", 1, 480, TaxClass.STANDARD),
+                    new IndustryStoreOrderPort.Line(null, null, "food.fee.tea", 1, 300, TaxClass.STANDARD));
         });
     }
 
@@ -2629,6 +2629,21 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 附加费的设置坏了，两桌照样能并；并完还是结不了帐，要先去改设置 */
+    @Test void tablesStillMergeWhenFeesCannotBeWorkedOut() {
+        gifting(g -> {
+            var c = g.c();
+            g.twoTables();
+            withFees(c, query -> { throw BizException.of(ErrorCode.NOT_FOUND); });
+            bindFee(c, "FIX", Kind.SERVICE, null, true);
+            g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌"), "k");
+            var owed = c.service().outstanding("E", "A", "STAFF", "C1");
+            assertThat(owed.owedMinor()).isEqualTo(3500);
+            assertThat(owed.feesUnknown()).isTrue();
+            assertThat(code(() -> g.due("C1"))).isEqualTo(ErrorCode.FOOD_TABLE_FEE_INVALID);
+        });
+    }
+
     /** 拆成两桌各付各的：固定费两桌各收一次（用户 2026-12-23） */
     @Test void eachTableOfASplitPaysItsOwnFees() {
         shared(0, true, g -> {
@@ -2644,7 +2659,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         for (var example : Map.of(ErrorCode.NOT_FOUND, ErrorCode.FOOD_TABLE_FEE_INVALID,
                 ErrorCode.CONFLICT, ErrorCode.FOOD_TABLE_FEE_INVALID,
                 ErrorCode.PRICING_OWNER_UNSUPPORTED, ErrorCode.PRICING_OWNER_UNSUPPORTED).entrySet()) run(c -> {
+            returnTables(c);
             withFees(c, query -> { throw BizException.of(example.getKey()); });
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
             bindFee(c, "SVC", Kind.SERVICE, null, true);
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(example.getValue());
             assertThat(checkStatus(c)).isEqualTo("OPEN");
@@ -2652,6 +2669,19 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var bill = bill(c);
             assertThat(bill.feesUnknown()).isTrue();
             assertThat(bill.payableMinor()).isEqualTo(4500);
+            var owed = c.service().outstanding("E", "A", "STAFF", "C1");
+            assertThat(owed.owedMinor()).isEqualTo(4500);
+            assertThat(owed.feesUnknown()).isTrue();
+            assertThat(c.service().outstandings("E", "A", "STAFF", List.of("C1"))).as("列表不显示少算的数").isEmpty();
+        });
+        // 一时连不上：重来就好，不当成设置有误
+        run(c -> {
+            returnTables(c);
+            withFees(c, query -> { throw new IllegalStateException("down"); });
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            assertThatThrownBy(() -> c.service().outstanding("E", "A", "STAFF", "C1"))
+                    .isInstanceOf(IllegalStateException.class);
         });
         run(c -> {
             withFees(c, null);

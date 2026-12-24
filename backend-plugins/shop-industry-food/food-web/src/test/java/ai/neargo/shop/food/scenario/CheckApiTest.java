@@ -340,10 +340,10 @@ class CheckApiTest {
                 var op=new OperationVO("OP1","SUCCEEDED",1L,"C1");
                 return switch(m.getName()) {
                     case "listChecks" -> PageData.of(List.of(check),1,1,20);
-                    case "listActions" -> PageData.of(List.of(new ActionLogVO("OP1","CLEAR","staff",Instant.EPOCH,"离店",null,null)),1,1,20);
+                    case "listActions" -> PageData.of(List.of(new ActionLogVO("OP1","CLEAR","staff",Instant.EPOCH,"离店",null,null,null)),1,1,20);
                     case "getCheck" -> new CheckDetailVO(check,List.of(),List.of());
                     case "clearCheck" -> op;
-                    case "cancelCheck" -> new CheckCancelVO("C1",1L,"OP1",1500L,"CNY");
+                    case "cancelCheck" -> new CheckCancelVO("C1",1L,"OP1",1500L,"CNY",null);
                     case "transferCheck","combineTables","getTableOperation" -> new OperationResultVO(op);
                     default -> new CheckResultVO(check);
                 };

@@ -208,7 +208,7 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         if (row.getVersion() != asked.version() || !CheckSettlementState.OPEN.equals(row.getStatus())
                 || !"OPEN".equals(row.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
         try {
-            return checkout.outstanding(entity, store, actor, asked.checkNo());
+            return checkout.outstandingDishes(entity, store, actor, asked.checkNo());
         } catch (BizException unclear) {
             if (unclear.errorCode() != ErrorCode.CONFLICT) throw unclear;
             throw BizException.of(ErrorCode.FOOD_CHECK_NOT_MERGEABLE);

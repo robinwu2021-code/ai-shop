@@ -102,7 +102,7 @@ class InternalCheckApiTest {
                     case "listActions" -> PageData.of(List.of(),0,1,20);
                     case "getCheck" -> new CheckDetailVO(check,List.of(),List.of());
                     case "clearCheck" -> op;
-                    case "cancelCheck" -> new CheckCancelVO("C1",1L,"OP1",1500L,"CNY");
+                    case "cancelCheck" -> new CheckCancelVO("C1",1L,"OP1",1500L,"CNY",null);
                     case "transferCheck","combineTables","getTableOperation" -> new OperationResultVO(op);
                     default -> new CheckResultVO(check);
                 };

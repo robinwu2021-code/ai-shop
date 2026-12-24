@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.support;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbFeeSourceBinding;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -103,11 +104,12 @@ public class TableFees {
         }
     }
 
+    /** 照结帐那位店员的语言写进门店订单，之后不变 */
     private static String name(Kind kind) {
         return switch (kind) {
-            case SERVICE -> "服务费";
-            case TEA -> "茶位费";
-            case MINIMUM -> "低消补差";
+            case SERVICE -> Messages.get("food.fee.service");
+            case TEA -> Messages.get("food.fee.tea");
+            case MINIMUM -> Messages.get("food.fee.minimum");
             default -> throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         };
     }
