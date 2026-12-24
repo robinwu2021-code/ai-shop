@@ -55,7 +55,7 @@
         },
         "responses": {
           "200": {
-            "description": "StoreTask{taskNo,storeOrderNo,courierNo,courierName,status,assignedBy,assignedAt,deliveredAt}"
+            "description": "StoreTask{taskNo,storeOrderNo,courierNo,courierName,status,assignedBy,assignedAt,deliveredAt,receiver?{name,phone,address,salutation}}"
           }
         }
       }
@@ -212,7 +212,7 @@
         ],
         "responses": {
           "200": {
-            "description": "PageData<StoreTask{taskNo,storeOrderNo,courierNo,courierName,status,assignedBy,assignedAt,deliveredAt}>{records,total,page,size}"
+            "description": "PageData<StoreTask{taskNo,storeOrderNo,courierNo,courierName,status,assignedBy,assignedAt,deliveredAt,receiver?{name,phone,address,salutation}}>{records,total,page,size}"
           }
         }
       }

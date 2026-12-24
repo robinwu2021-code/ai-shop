@@ -15,7 +15,9 @@ import ai.neargo.shop.trade.mapper.CashShiftMapper.CountRow;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.DayRow;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.EntryRow;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.Ledger;
+import ai.neargo.shop.trade.mapper.CashShiftMapper.Sales;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.ShiftRow;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.service.CashShiftCodes;
 import ai.neargo.shop.trade.service.CashShiftCodes.CountPurpose;
 import ai.neargo.shop.trade.service.CashShiftCodes.DayStatus;
@@ -32,6 +34,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -44,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 public class CashShiftServiceImpl implements CashShiftService {
     /** 当班中的班没有交班时间，按规则归现金时用它当上界。 */
     static final LocalDateTime OPEN_END = LocalDateTime.of(9999, 12, 31, 0, 0);
+    private static final MethodMoney NO_EXTERNAL_CARD = new MethodMoney("CARD", 0, 0, 0, 0, 0);
     /** 收银机给的发生时间最多早这么久（与离线补单的下单时间同一个界）。 */
     private static final Duration BACKDATE = Duration.ofDays(30);
     /** 收银机时钟比服务器快的容忍量。 */
@@ -159,9 +163,8 @@ public class CashShiftServiceImpl implements CashShiftService {
 
     @Override
     public ShiftView close(Counter c, CloseCmd cmd) {
-        ZoneId zone = zone(c);
         ShiftRow shift = owned(c, shifts.lockShift(c, cmd.shiftNo()));
-        if (ShiftStatus.CLOSED.equals(shift.status())) return view(c, shift, zone);
+        if (ShiftStatus.CLOSED.equals(shift.status())) return detailed(c, shift);
         LocalDateTime closedAt = at(cmd.closedAt());
         if (closedAt.isBefore(shift.openedAt())) throw BizException.of(ErrorCode.BAD_REQUEST);
         // 先把班次号写到规则命中的现金行上，再合计：定格的数字就是写了班次号的那些行
@@ -179,7 +182,7 @@ public class CashShiftServiceImpl implements CashShiftService {
         if (shifts.closeShift(c, shift.shiftNo(), closedAt, count.countNo(), cash) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        return view(c, shifts.findShift(c, shift.shiftNo()), zone);
+        return detailed(c, shifts.findShift(c, shift.shiftNo()));
     }
 
     @Override
@@ -227,10 +230,13 @@ public class CashShiftServiceImpl implements CashShiftService {
         return row;
     }
 
-    /** 带上各种方式的收退与优惠；一天的清单不带，免得每个班多查两次 */
+    /** 带上各种方式的收退、订单数与优惠；一天的清单不带，免得每个班多查几次 */
     private ShiftView detailed(Counter c, ShiftRow s) {
         LocalDateTime until = until(s);
-        return view(c, s, zone(c)).withMoney(shifts.moneyByMethod(c, s, until), shifts.discount(c, s, until));
+        MethodMoney external = Objects.requireNonNullElse(shifts.externalCard(c, s, until), NO_EXTERNAL_CARD);
+        Sales sales = shifts.sales(c, s, until);
+        return view(c, s, zone(c)).withMoney(shifts.moneyByMethod(c, s, until), sales.discountMinor(),
+                sales.orderCount(), external.as(OfflineReceiptCodes.shownMethod(external.method())));
     }
 
     private static LocalDateTime until(ShiftRow s) {
@@ -244,14 +250,16 @@ public class CashShiftServiceImpl implements CashShiftService {
         if (open) {
             return new ShiftView(s.shiftNo(), s.status(), s.businessDate().toString(), s.deviceNo(), s.cashierNo(),
                     s.currency(), iso(s.openedAt(), zone), null, null, ledger.opening(), ledger.payIn(),
-                    ledger.payOut(), live.sale(), live.refund(), ledger.net() + live.net(), null, null, null, 0, null, null);
+                    ledger.payOut(), live.sale(), live.refund(), ledger.net() + live.net(), null, null, null, 0,
+                    null, null, null, null);
         }
         CountRow count = shifts.findCount(c, s.closeCountNo());
         long frozen = s.cashSaleAmount() - s.cashRefundAmount();
         return new ShiftView(s.shiftNo(), s.status(), s.businessDate().toString(), s.deviceNo(), s.cashierNo(),
                 s.currency(), iso(s.openedAt(), zone), iso(s.closedAt(), zone), s.closedBy(), ledger.opening(),
                 ledger.payIn(), ledger.payOut(), s.cashSaleAmount(), s.cashRefundAmount(), count.expectedAmount(),
-                count.countedAmount(), count.varianceAmount(), count.reason(), live.net() - frozen, null, null);
+                count.countedAmount(), count.varianceAmount(), count.reason(), live.net() - frozen, null, null,
+                null, null);
     }
 
     private EntryView entry(EntryRow e, ZoneId zone) {

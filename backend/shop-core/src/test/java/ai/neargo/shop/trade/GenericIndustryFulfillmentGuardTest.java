@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade;
 
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.OutboxEventBus;
@@ -18,6 +19,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.trade.api.biz.BizOrderController;
 import ai.neargo.shop.trade.service.FulfillmentChangeService;
+import java.util.List;
 import java.util.Set;
 import ai.neargo.shop.trade.order.service.receipt.MybatisReceiptReadStore;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
@@ -87,6 +89,18 @@ class GenericIndustryFulfillmentGuardTest {
         }
         sub.setCaller(Caller.RETAIL); sub.setFulfillment(Fulfillments.EXPRESS);
         assertThat(service.findByVerifyCode("246810").orElseThrow().serviceStoreNo()).isNull();
+    }
+    /** 自提台、分拣看到的件数是还要交的；交完以后再看，是当时交的 */
+    @Test void pickupCountsOnlyWhatIsStillOwed() {
+        var partly=new OrdItem(); partly.setSkuNo("K1"); partly.setQty(3); partly.setRefundedQty(1);
+        var gone=new OrdItem(); gone.setSkuNo("K2"); gone.setQty(1); gone.setRefundedQty(1);
+        var items=mock(OrderItemMapper.class); when(items.selectList(any())).thenReturn(List.of(partly,gone));
+        var service=new FulfillmentQueryPortImpl(subs,items,mock(OrderStatusLogMapper.class),mock(UserQueryPort.class),bus);
+        var sub=child(); when(subs.selectOne(any())).thenReturn(sub);
+        assertThat(service.findByVerifyCode("246810").orElseThrow().items())
+                .singleElement().satisfies(i -> assertThat(i.qty()).isEqualTo(2));
+        sub.setStatus(OrdSubOrder.COMPLETED);
+        assertThat(service.findByVerifyCode("246810").orElseThrow().items()).hasSize(2);
     }
     @Test void legacyPickupWithoutSourceKeepsExistingCompletionBehavior() {
         var sub=child(); sub.setInventoryLifecycleVersion(2); sub.setRequireBuyerConfirm(0);

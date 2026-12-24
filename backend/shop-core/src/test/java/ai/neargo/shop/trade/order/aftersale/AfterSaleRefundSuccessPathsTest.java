@@ -252,6 +252,7 @@ class AfterSaleRefundSuccessPathsTest {
     @Test
     void onlyAStaffDecisionNamesWhoHandsBackTheCash() {
         var unified = mock(AfterSaleStoreRefunds.class);
+        when(unified.takes(any())).thenReturn(true);
         when(unified.accept(any(), any(), any())).thenReturn(true);
         var service = build(AfterSaleServiceImpl.class);
         service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3

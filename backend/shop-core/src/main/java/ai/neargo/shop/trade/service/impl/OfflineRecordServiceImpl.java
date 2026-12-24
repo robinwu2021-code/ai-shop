@@ -99,7 +99,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     private static final int WINDOW_DAYS = 31;
 
     /** 与 /biz/payment/orders 同一条：to − from ≤ 93。 */
-    private static final int MAX_RANGE_DAYS = 93;
+    static final int MAX_RANGE_DAYS = 93;
     /** 业务单号：插件单据号的字符集，与路径变量同一规则 */
     public static final String BIZ_NO = "[A-Za-z0-9_.:-]{1,64}";
 
@@ -287,7 +287,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             current.setMethod(cmd.method());
             current.setReceivedAt(toAt);
             current.setCorrected(true);
-            return afterChange(scope, update(current, event));
+            return afterChange(update(current, event));
         });
         return views(List.of(row), market).getFirst();
     }
@@ -302,7 +302,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             OfflineReceiptEvent event = event(recordNo, OfflineReceiptEvent.VOID, scope.actorNo(), now);
             event.setReason(cmd.reason());
             current.setStatus(OfflineReceipt.VOIDED);
-            return afterChange(scope, update(current, event));
+            return afterChange(update(current, event));
         });
         return views(List.of(row), market).getFirst();
     }
@@ -387,9 +387,9 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /** 作废 / 更正后，挂的若是门店零售单就重算付清（更正成更大的金额可能就此付清）。 */
-    private OfflineReceipt afterChange(Scope scope, OfflineReceipt changed) {
+    private OfflineReceipt afterChange(OfflineReceipt changed) {
         if (changed.getOrderNo() != null) {
-            storeSettlements.afterOfflineChanged(scope.entityNo(), scope.storeNo(), changed.getOrderNo());
+            storeSettlements.afterOfflineChanged(changed);
         }
         return changed;
     }
@@ -404,8 +404,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         if (!OfflineReceipt.RECORDED.equals(row.getStatus()) || row.getVersion() != expectedVersion) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        Instant recordedAt = row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant();
-        if (recordedAt.isBefore(windowStart(now, market))) {
+        if (!changeable(row.getCreatedAt(), now, StoreCalendars.of(market))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return row;
@@ -437,13 +436,17 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     private static void requireReceivedAt(Instant receivedAt, Instant now, MarketBrief market) {
-        if (receivedAt.isAfter(now.plus(FUTURE_SKEW)) || receivedAt.isBefore(windowStart(now, market))) {
+        if (receivedAt.isAfter(now.plus(FUTURE_SKEW)) || receivedAt.isBefore(windowStart(now, StoreCalendars.of(market)))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
 
-    private static Instant windowStart(Instant now, MarketBrief market) {
-        BusinessCalendar calendar = StoreCalendars.of(market);
+    /** 记下的时间还在可更正、可作废的期限里。订单详情的「能不能作废」也用它 */
+    static boolean changeable(LocalDateTime createdAt, Instant now, BusinessCalendar calendar) {
+        return !createdAt.atZone(ZoneId.systemDefault()).toInstant().isBefore(windowStart(now, calendar));
+    }
+
+    private static Instant windowStart(Instant now, BusinessCalendar calendar) {
         return calendar.startOf(calendar.dateOf(now).minusDays(WINDOW_DAYS));
     }
 

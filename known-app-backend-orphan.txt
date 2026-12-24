@@ -168,6 +168,8 @@ b-app POST /biz/store-orders/split-plans/create
 b-app POST /biz/store-orders/split-plans/get
 # 2026-12-14：Pocket 离线号段（22 号 D1 §2.6），只有 Pocket 调用；出口同上。
 b-app POST /biz/number/segment/allocate
+# 2026-12-24：门店退款单列表（TDD-Pocket只读数据补充 §7.2），给 Pocket 用，后端先行；Pocket 接上并同步出口清单后删本行。
+b-app GET /biz/store-order/refund/list
 b-app POST /biz/auth/verify-password
 
 # 2026-12-13：Pocket 19 号方案「员工门店代码登录」v3 的员工管理端点（A9 建议编号、A12 重发临时密码、A13 门店型补手机或 Email；

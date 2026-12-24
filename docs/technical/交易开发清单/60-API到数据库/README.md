@@ -6,8 +6,8 @@
 
 ## 1 统计
 
-- 端点 **2752** 个，触达库表 **1850** 个；触达门店交易库 **809** 个，其中交易库表全走生成 Mapper **217** 个、仍有旧 Mapper **592** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
-- 被触达的表 **350** 张；其中设计表（n_trade_full）**47** / 64 张。
+- 端点 **2776** 个，触达库表 **1865** 个；触达门店交易库 **823** 个，其中交易库表全走生成 Mapper **212** 个、仍有旧 Mapper **611** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 被触达的表 **351** 张；其中设计表（n_trade_full）**48** / 64 张。
 - 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **6** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
@@ -15,10 +15,10 @@
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1340 | 401 | 106 | 295 |
-| 运营端 | 595 | 121 | 54 | 67 |
-| 内部 | 577 | 182 | 45 | 137 |
-| C端 | 212 | 100 | 12 | 88 |
+| B端 | 1357 | 411 | 102 | 309 |
+| 运营端 | 595 | 122 | 54 | 68 |
+| 内部 | 583 | 185 | 45 | 140 |
+| C端 | 213 | 100 | 11 | 89 |
 | device | 6 | 0 | 0 | 0 |
 | 回调 | 5 | 3 | 0 | 3 |
 | public | 5 | 2 | 0 | 2 |
@@ -48,17 +48,17 @@
 | `ord_cart` |  |  | 0 |
 | `ord_cart_item` |  | ✓ | 11 |
 | `ord_execution` |  |  | 0 |
-| `ord_fulfillment` |  |  | 4 |
-| `ord_fulfillment_unit` | ✓ |  | 14 |
+| `ord_fulfillment` |  |  | 8 |
+| `ord_fulfillment_unit` | ✓ |  | 23 |
 | `ord_item` |  | ✓ | 137 |
 | `ord_item_component` |  |  | 0 |
 | `ord_offline_draft` | ✓ |  | 12 |
 | `ord_pay_group` |  | ✓ | 96 |
 | `ord_payment` |  |  | 48 |
 | `ord_payment_redemption_item` |  |  | 0 |
-| `ord_price_quote` |  | ✓ | 12 |
-| `ord_price_quote_allocation` |  |  | 10 |
-| `ord_price_quote_line` |  |  | 0 |
+| `ord_price_quote` |  | ✓ | 21 |
+| `ord_price_quote_allocation` |  |  | 31 |
+| `ord_price_quote_line` |  |  | 2 |
 | `ord_pricing_definition` |  |  | 0 |
 | `ord_refund_obligation` |  |  | 38 |
 | `ord_split_plan` | ✓ |  | 5 |
@@ -71,26 +71,26 @@
 | `ord_visit_line` |  |  | 0 |
 | `prd_bundle_choice` |  |  | 0 |
 | `prd_bundle_group` |  |  | 0 |
-| `prd_catalog_item` | ✓ |  | 52 |
-| `prd_catalog_item_sku` | ✓ |  | 20 |
+| `prd_catalog_item` | ✓ |  | 101 |
+| `prd_catalog_item_sku` | ✓ |  | 82 |
 | `prd_catalog_schedule` | ✓ |  | 16 |
 | `prd_category` | ✓ |  | 79 |
 | `prd_fulfillment_requirement` | ✓ |  | 16 |
-| `prd_goods` | ✓ |  | 211 |
+| `prd_goods` | ✓ |  | 250 |
 | `prd_goods_revision` | ✓ |  | 29 |
 | `prd_sales_quota` | ✓ |  | 27 |
 | `prd_sellable_rule` | ✓ |  | 9 |
 | `prd_service_definition` | ✓ | ✓ | 25 |
-| `prd_sku` | ✓ | ✓ | 174 |
+| `prd_sku` | ✓ | ✓ | 208 |
 | `prd_sku_barcode` | ✓ |  | 25 |
 | `prd_spec_dim` | ✓ |  | 68 |
 | `prd_spec_usage` | ✓ |  | 42 |
 | `prd_spec_value` | ✓ |  | 52 |
 | `prd_standard_goods` | ✓ |  | 10 |
 | `prd_stock_lock` | ✓ | ✓ | 50 |
-| `prd_store_catalog` | ✓ | ✓ | 67 |
+| `prd_store_catalog` | ✓ | ✓ | 127 |
 | `prd_store_category` | ✓ |  | 43 |
-| `prd_store_sku` | ✓ | ✓ | 111 |
+| `prd_store_sku` | ✓ | ✓ | 161 |
 | `prd_topic` | ✓ |  | 12 |
 | `prd_topic_goods` | ✓ |  | 9 |
 | `rfq_quote` |  | ✓ | 17 |

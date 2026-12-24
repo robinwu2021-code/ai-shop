@@ -113,6 +113,11 @@ public class OrdItem extends BaseEntity {
     @TableField(select = false)
     private String sourceBatchNo;
 
+    /** 还要交给顾客几件：买的减去已退的。备货、发货、取货都按它算，只写这一处 */
+    public int remainingQty() {
+        return Math.max(0, (qty == null ? 0 : qty) - (refundedQty == null ? 0 : refundedQty));
+    }
+
     public static final String LINE_SKU = "SKU";
     public static final String LINE_CUSTOM = "CUSTOM";
 }

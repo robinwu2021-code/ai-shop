@@ -7,6 +7,11 @@ import { toTraditional } from "@/lib/i18n/zh-tw";
 
 const REASONS: Record<string, [zh: string, en: string]> = {
   STORE_NOT_BEAUTY: ["这家门店不是美业门店，不能使用美业功能", "This store is not a beauty store, so beauty features are not available"],
+  NO_PERMISSION: ["账号没有处理自己服务任务的权限，请联系店长", "This account cannot handle its own service tasks. Please contact the store manager"],
+  ACCOUNT_NOT_LINKED: ["登录账号还没有绑定技师，请联系店长", "This account is not linked to a technician yet. Please contact the store manager"],
+  NOT_IN_STORE: ["技师不在这家门店任职，请切换门店或联系店长", "The technician does not work at this store. Switch stores or contact the store manager"],
+  ASSIGNMENT_NOT_EFFECTIVE: ["技师在这家门店的任职还没生效或已过期，请联系店长", "The technician's assignment at this store has not started or has ended. Please contact the store manager"],
+  STORE_PAUSED: ["技师在这家门店已暂停，请联系店长", "The technician is paused at this store. Please contact the store manager"],
   HOLD_NOT_LIVE: ["预留的时间已失效，请重新选时间", "The held time has expired. Please choose a time again"],
   HOLD_NOT_EXPIRED: ["预留还没到期，请稍后再试", "The held time has not expired yet. Please try again later"],
   ACTUAL_OUTSIDE_BOOKING: ["还没到预约时间，不能提前开始", "It is before the booked time, so the service cannot start yet"],

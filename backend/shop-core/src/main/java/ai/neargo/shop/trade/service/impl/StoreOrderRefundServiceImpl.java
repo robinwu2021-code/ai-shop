@@ -26,6 +26,7 @@ import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
+import ai.neargo.shop.trade.payment.StoreRefundCodes;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
@@ -66,7 +67,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             FAILED = "FAILED";
     private static final Set<String> OPEN = Set.of(PENDING, PROCESSING);
     /** 待人工确认：near-pay 给的处理中子原因，记在 {@code error_code} 上 */
-    static final String MANUAL_CONFIRM = "MANUAL_CONFIRM";
+    static final String MANUAL_CONFIRM = StoreRefundCodes.MANUAL_CONFIRM;
     /** 首次执行的宽限：这段时间内补偿任务不来抢 */
     private static final long FIRST_CHECK_MILLIS = 60_000;
     private static final Set<String> PAID_STATES = Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING,
@@ -237,7 +238,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 var returnable = new ArrayList<>(sources(sub).stream()
                         .filter(StoreOrderRefundServiceImpl::returnsItself).toList());
                 // 线上单当面收的现金：由点退款的店员退，没有店员在场就不动
-                if (refund.cashierNo() != null) returnable.addAll(remaining(payments.groupCashSource(sub.getStoreOrderNo())));
+                var cash = remaining(payments.groupCashSource(sub.getStoreOrderNo()));
+                if (refund.cashierNo() != null) {
+                    returnable.addAll(cash);
+                } else if (refund.amountMinor() > left(returnable)
+                        && refund.amountMinor() <= left(returnable) + left(cash)) {
+                    throw BizException.of(ErrorCode.AFTERSALE_CASH_RETURN_REQUIRED);
+                }
                 for (var take : allocate(sub, returnable, refund.amountMinor())) {
                     plans.insertLeg(refund.refundNo(), sub.getStoreOrderNo(), take.kind(),
                             (String) col(take.row(), "record_no"), sub.getCurrency(), take.amount(),
@@ -450,10 +457,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     /** 钱包、扫码的付款方式在渠道列，其余在方式列；店里自己收的换成对外的词 */
-    private static String methodOf(Map<String, Object> row, String kind) {
-        String method = (String) col(row, "method");
+    static String methodOf(String kind, String method, String payChannel) {
         if (EXTERNAL.equals(kind)) return OfflineReceiptCodes.shownMethod(method);
-        return method != null ? method : (String) col(row, "pay_channel");
+        return method != null ? method : payChannel;
+    }
+
+    private static String methodOf(Map<String, Object> row, String kind) {
+        return methodOf(kind, (String) col(row, "method"), (String) col(row, "pay_channel"));
     }
 
     // 在计划事务中核对每笔，任一渠道未授权时整笔回滚，不启动外部退款。

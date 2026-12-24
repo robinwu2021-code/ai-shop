@@ -102,7 +102,7 @@ class OwnerTechnicianLinkFlowTest {
         assertThat(accountStatus(shop.account)).isEqualTo(MchAccount.ACTIVE);
         assertThat(perms(shop.token)).as("停用前的会话还在").isEqualTo(before);
         assertThat(perms(TestLogin.merchantOwner(mvc(), json, otpStore, shop.phone))).isEqualTo(before);
-        assertThat(operator(shop).state()).isEqualTo(LinkState.UNLINKED);
+        assertThat(operator(shop).state()).isEqualTo(LinkState.SUSPENDED);
 
         ok(status(shop, stopped, MchPersonnel.ACTIVE));
         assertThat(operator(shop).personnel().personnelNo()).isEqualTo(no(linked));

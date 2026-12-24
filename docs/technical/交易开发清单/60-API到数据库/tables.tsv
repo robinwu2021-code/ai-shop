@@ -45,51 +45,53 @@ cnt_post	主库（旧表）		是		3	PostMapper
 cnt_question	主库（旧表）		是		5	QuestionMapper
 cnt_ranking	主库（旧表）		是		3	RankingMapper
 ent_grant	会员营销库（旧表）		是	是	9	EntGrantMapper, EntUsageMapper
-ent_instance	会员营销库（旧表）		是	是	64	EntInstanceMapper, EntUsageMapper
+ent_instance	会员营销库（旧表）		是	是	53	EntInstanceMapper, EntUsageMapper
 ent_issue_batch	会员营销库（旧表）		是		5	EntIssueBatchMapper
-ent_ledger	会员营销库（旧表）		是		19	EntLedgerMapper
+ent_ledger	会员营销库（旧表）		是		4	EntLedgerMapper
 ent_template	会员营销库（旧表）		是	是	41	EntTemplateMapper, EntUsageMapper, PlanMapper
-ent_usage	会员营销库（旧表）		是	是	49	EntUsageMapper, UsageMapper
+ent_usage	会员营销库（旧表）		是	是	47	EntUsageMapper, UsageMapper
 ent_use_intent	会员营销库（旧表）		是		40	EntUseIntentMapper, UseIntentMapper
 file_export	主库（旧表）		是		17	FileExportMapper
 fnb_bundle	门店交易库（旧表）		是		22	BundleMapper
 fnb_bundle_choice	门店交易库（旧表）		是	是	20	BundleChoiceMapper
 fnb_bundle_group	门店交易库（旧表）		是	是	20	BundleChoiceMapper, BundleGroupMapper
-fnb_business_day	其他		是		18	BusinessDayMapper
+fnb_business_day	其他		是		20	BusinessDayMapper
 fnb_business_share_plan	门店交易库（旧表）		是		8	BusinessSharePlanMapper
 fnb_cart_delivery	主库（旧表）		是		21	DiningDeliveryMapper
 fnb_channel_import_guard	主库（旧表）		是		4	ChannelImportGuardMapper
 fnb_channel_order_source	主库（旧表）		是		5	ChannelOrderSourceMapper
 fnb_channel_party	主库（旧表）		是		1	ChannelPartyMapper
 fnb_charge_intent	门店交易库（旧表）		是		10	ChargeIntentMapper
-fnb_check	其他		是	是	149	CheckMapper
-fnb_check_batch_membership	其他			是	38	CheckMapper, OrderLineMapper
+fnb_check	其他		是	是	157	CheckMapper
+fnb_check_batch_membership	其他			是	18	CheckMapper
 fnb_check_cart	其他		是	是	86	CheckCartMapper, CheckMapper
 fnb_check_cart_item	其他		是	是	33	CheckCartItemMapper, CheckMapper
-fnb_check_line_membership	其他			是	38	CheckMapper, OrderLineMapper
+fnb_check_line_membership	其他			是	18	CheckMapper
 fnb_close_adjustment	其他		是		2	CloseAdjustmentMapper
 fnb_close_balance	其他		是		2	CloseBalanceMapper
 fnb_close_exception	其他		是		10	CloseExceptionMapper
-fnb_close_run	其他		是		16	CloseRunMapper
+fnb_close_run	其他		是		18	CloseRunMapper
 fnb_core_line_allocation	其他		是		38	CoreLineAllocationMapper
-fnb_core_order_binding	其他		是	是	106	CheckCartMapper, CoreOrderBindingMapper
+fnb_core_order_binding	其他		是	是	110	CheckCartMapper, CoreOrderBindingMapper
 fnb_course	其他		是		18	CourseMapper
 fnb_custody	其他		是		10	CustodyMapper
 fnb_custody_movement	其他		是		6	MovementMapper
-fnb_guest_session	其他		是		84	GuestSessionMapper
-fnb_kitchen_event	其他		是	是	46	KitchenEventMapper
-fnb_kitchen_task	其他		是	是	63	KitchenEventMapper, KitchenTaskMapper
-fnb_kitchen_ticket	其他		是	是	69	KitchenEventMapper, KitchenTaskMapper, KitchenTicketMapper, OrderBatchMapper
+fnb_guest_session	其他		是		83	GuestSessionMapper
+fnb_kitchen_event	其他		是	是	48	KitchenEventMapper
+fnb_kitchen_task	其他		是	是	64	KitchenEventMapper, KitchenTaskMapper
+fnb_kitchen_ticket	其他		是	是	70	KitchenEventMapper, KitchenTaskMapper, KitchenTicketMapper, OrderBatchMapper
+fnb_line_gift	其他		是		12	LineGiftMapper
 fnb_menu_channel_binding	门店交易库（旧表）		是		16	MenuChannelBindingMapper
 fnb_modifier	门店交易库（旧表）		是		24	ModifierMapper
 fnb_modifier_component	门店交易库（旧表）		是	是	20	ModifierComponentMapper
 fnb_notice_delivery	其他		是		4	NoticeDeliveryMapper
 fnb_notice_rule	其他		是		3	NoticeRuleMapper
-fnb_operation_receipt	其他		是	是	192	OperationReceiptMapper
-fnb_order_batch	其他		是	是	198	CheckCartMapper, CheckMapper, OrderBatchMapper, OrderLineMapper
-fnb_order_component	其他		是		48	OrderComponentMapper
+fnb_operation_receipt	其他		是	是	202	OperationReceiptMapper
+fnb_order_batch	其他		是	是	205	CheckCartMapper, CheckMapper, OrderBatchMapper, OrderLineMapper
+fnb_order_component	其他		是		55	OrderComponentMapper
 fnb_order_exception	其他		是	是	15	OrderBatchMapper, OrderExceptionMapper
-fnb_order_line	其他		是	是	120	CheckMapper, OrderLineMapper
+fnb_order_line	其他		是	是	129	CheckMapper, OrderLineMapper
+fnb_order_line_portion	其他		是	是	17	CheckMapper, OrderLinePortionMapper
 fnb_print_fact	其他		是		6	PrintFactMapper
 fnb_queue_ticket	其他		是		19	QueueTicketMapper
 fnb_recipe	其他		是		26	RecipeMapper
@@ -97,14 +99,14 @@ fnb_recipe_adjustment	其他		是	是	22	RecipeAdjustmentMapper
 fnb_recipe_line	其他		是	是	22	RecipeLineMapper
 fnb_reservation	其他		是	是	42	ReservationMapper, ReservationTableMapper
 fnb_reservation_table	其他		是	是	34	ReservationTableMapper
-fnb_return	门店交易库（旧表）		是	是	91	ReturnItemMapper, ReturnMapper, SettlementMapper
-fnb_return_action	门店交易库（旧表）		是		14	ReturnActionMapper
-fnb_return_amendment	门店交易库（旧表）		是	是	25	FoodReturnAmendmentMapper, ReturnMapper
-fnb_return_item	门店交易库（旧表）		是	是	78	ReturnItemMapper
+fnb_return	门店交易库（旧表）		是	是	97	ReturnItemMapper, ReturnMapper, SettlementMapper
+fnb_return_action	门店交易库（旧表）		是		12	ReturnActionMapper
+fnb_return_amendment	门店交易库（旧表）		是	是	31	FoodReturnAmendmentMapper, ReturnMapper
+fnb_return_item	门店交易库（旧表）		是	是	82	ReturnItemMapper
 fnb_seat	其他		是	是	25	SeatMapper
 fnb_service_calendar	其他		是		32	ServiceCalendarMapper
-fnb_settlement	门店交易库（旧表）		是	是	53	SettlementItemMapper, SettlementMapper
-fnb_settlement_item	门店交易库（旧表）		是	是	34	SettlementItemMapper, SettlementMapper
+fnb_settlement	门店交易库（旧表）		是	是	55	SettlementItemMapper, SettlementMapper
+fnb_settlement_item	门店交易库（旧表）		是	是	40	SettlementItemMapper, SettlementMapper
 fnb_station	其他		是		16	StationMapper
 fnb_table	其他		是	是	75	TableAreaMapper, TableMapper
 fnb_table_area	其他		是		55	TableAreaMapper
@@ -119,8 +121,8 @@ ful_verify_log	门店交易库（旧表）		是		2	VerifyLogMapper
 geo_place	主库（旧表）		是		5	GeoPlaceMapper
 geo_poi_cache	主库（旧表）		是		2	GeoPoiCacheMapper
 id	主库（旧表）			是	1	ApplicationMapper
-ind_store_device	其他		是		16	DeviceMapper
-ind_store_policy	其他		是	是	90	StationMapper, StorePolicyMapper
+ind_store_device	其他		是		24	DeviceMapper
+ind_store_policy	其他		是	是	105	ReservationTableMapper, StationMapper, StorePolicyMapper
 ivc_allowance	主库（旧表）		是		23	AllowanceMapper
 ivc_buyer_preference	主库（旧表）		是		3	BuyerPreferenceMapper
 ivc_invoice	主库（旧表）		是	是	27	InvoiceMapper
@@ -143,17 +145,17 @@ lgs_waybill	主库（旧表）		是		31	ShipmentMapper, WaybillMapper
 lgs_waybill_node	主库（旧表）		是		25	ShipmentTraceMapper, WaybillNodeMapper
 lnk_short	主库（旧表）		是	是	1	ShortLinkMapper
 mbr_favorite	会员营销库（旧表）		是	是	11	GoodsFavoriteMapper, StoreFavoriteMapper
-mbr_level_rule	会员营销库（旧表）		是	是	8	MemberGradeMapper
-mbr_member	会员营销库（旧表）		是	是	30	MemberGradeMapper, MemberMapper
+mbr_level_rule	会员营销库（旧表）		是	是	11	MemberGradeMapper
+mbr_member	会员营销库（旧表）		是	是	27	MemberGradeMapper, MemberMapper
 mbr_member_source	会员营销库（旧表）		是		4	MemberSourceMapper
-mbr_member_tag	会员营销库（旧表）		是		16	MemberTagMapper
+mbr_member_tag	会员营销库（旧表）		是		13	MemberTagMapper
 mbr_reach_log	会员营销库（旧表）		是		13	ReachLogMapper
 mbr_reach_task	会员营销库（旧表）		是		4	ReachTaskMapper
-mbr_segment	会员营销库（旧表）		是	是	18	SegmentMapper
+mbr_segment	会员营销库（旧表）		是		15	SegmentMapper
 mbr_setting	会员营销库（旧表）		是		3	SettingMapper
 mbr_store_profile	会员营销库（旧表）		是		6	MemberStoreMapper
-mbr_tag	会员营销库（旧表）		是		17	TagMapper
-mch_account	平台基础库（旧表）		是	是	142	MchAccountMapper, OperatorAccessMapper
+mbr_tag	会员营销库（旧表）		是		14	TagMapper
+mch_account	平台基础库（旧表）		是	是	182	MchAccountMapper, OperatorAccessMapper
 mch_admission_policy	主库（旧表）		是		13	AdmissionPolicyMapper
 mch_appointment_slot	主库（旧表）		是	是	9	AppointmentSlotMapper
 mch_brand	平台基础库（旧表）			是	1	OpsChainMapper
@@ -164,7 +166,7 @@ mch_debt_txn	主库（旧表）		是		4	DebtTxnMapper
 mch_deposit	主库（旧表）		是		10	DepositMapper
 mch_deposit_txn	主库（旧表）		是		4	DepositTxnMapper
 mch_device_binding	平台基础库（旧表）		是		6	DeviceBindingMapper
-mch_entity	平台基础库（旧表）		是	是	375	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper
+mch_entity	平台基础库（旧表）		是	是	376	MchEntityMapper, MchStoreMapper, OperatorAccessMapper, OpsChainMapper, PersonnelMapper, PersonnelStoreMapper
 mch_entity_apply	主库（旧表）		是		25	MerchantApplyMapper
 mch_entity_plan	主库（旧表）		是		18	EntityPlanMapper
 mch_grant	平台基础库（旧表）			是	4	OperatorAccessMapper
@@ -175,7 +177,7 @@ mch_notify_pref	主库（旧表）		是		6	MchNotifyPrefMapper
 mch_notify_recipient	主库（旧表）		是		8	MchNotifyRecipientMapper
 mch_payment_merchant	主库（旧表）		是		1	MchPaymentMapper
 mch_payout_account	主库（旧表）		是		4	PayoutAccountMapper
-mch_personnel	平台基础库（旧表）		是	是	10	PersonnelMapper, PersonnelStoreMapper
+mch_personnel	平台基础库（旧表）		是	是	13	PersonnelMapper, PersonnelStoreMapper
 mch_personnel_position	平台基础库（旧表）		是	是	5	PersonnelPositionMapper
 mch_personnel_store	平台基础库（旧表）		是	是	6	PersonnelMapper, PersonnelPositionMapper, PersonnelStoreMapper
 mch_qualification	平台基础库（旧表）		是		30	QualificationMapper
@@ -218,7 +220,7 @@ ord_channel_import	门店交易库（旧表）		是		14	ChannelImportMapper
 ord_channel_policy	门店交易库（旧表）		是		15	ChannelPolicyMapper
 ord_channel_preparation	主库（旧表）		是		12	ChannelPreparationMapper
 ord_channel_quote	门店交易库（旧表）		是		11	ChannelQuoteMapper
-ord_create_intent	门店交易库（旧表）		是	是	50	CreateIntentMapper, StoreOrderProjectionMapper
+ord_create_intent	门店交易库（旧表）		是	是	21	CreateIntentMapper, DineBatchMapper
 ord_day_close	门店交易库（旧表）			是	1	CashShiftMapper
 ord_ent_authorization	门店交易库（旧表）		是		1	EntitlementAuthorizationMapper
 ord_ent_order_use	门店交易库（旧表）		是		6	EntitlementOrderUseMapper
@@ -226,13 +228,12 @@ ord_ent_payment_seal	门店交易库（旧表）		是		1	EntitlementPaymentSealM
 ord_ent_source_decision	门店交易库（旧表）		是		7	EntitlementSourceDecisionMapper
 ord_express_pickup	主库（旧表）		是		6	ExpressPickupMapper
 ord_external_certificate_use	主库（旧表）		是		5	ExternalCertificateUseMapper
-ord_fulfillment	设计（n_trade_full）			是	4	CourierTaskMapper
-ord_fulfillment_unit	设计（n_trade_full）	是			14	FulfillmentUnitMapper
-ord_industry_fulfillment	门店交易库（旧表）			是	4	StoreOrderMapper
+ord_fulfillment	设计（n_trade_full）			是	8	CourierTaskMapper, StoreOrderMapper
+ord_fulfillment_unit	设计（n_trade_full）	是			23	FulfillmentUnitMapper
 ord_industry_order_source	门店交易库（旧表）		是	是	37	IndustryOrderSourceMapper, StoreOrderMapper
 ord_invoice_data_fill	主库（旧表）		是		1	InvoiceDataFillMapper
 ord_invoice_request	主库（旧表）		是		7	InvoiceRequestMapper
-ord_item	设计（n_trade_full）		是	是	137	OpsStoreOrderMapper, OrderItemMapper, RefundExecutionMapper, RefundLedgerMapper, RefundObligationMapper, StoreOrderProjectionMapper, StoreOrderRefundMapper
+ord_item	设计（n_trade_full）		是	是	137	DineBatchMapper, OpsStoreOrderMapper, OrderItemMapper, PosActivitySaleMapper, RefundExecutionMapper, RefundLedgerMapper, RefundObligationMapper, StoreOrderRefundMapper
 ord_manual_service_admission	门店交易库（旧表）		是		15	HistoricalManualReceiptMapper
 ord_offline_draft	设计（n_trade_full）	是			12	OfflineDraftMapper
 ord_pay_group	设计（n_trade_full）		是	是	96	HistoricalManualReceiptMapper, OrderMapper, PaymentMapper, RefundObligationMapper, StatusCasMapper
@@ -242,8 +243,9 @@ ord_payment_resolution	门店交易库（旧表）		是		24	PaymentResolutionMap
 ord_points_refund_binding	门店交易库（旧表）			是	32	OrderPointsRefundBindingMapper, RefundObligationMapper
 ord_points_refund_execution	门店交易库（旧表）			是	19	RefundExecutionMapper, RefundLedgerMapper, RefundObligationMapper
 ord_pos_hold	门店交易库（旧表）			是	3	PosHoldMapper
-ord_price_quote	设计（n_trade_full）		是	是	12	PosActivitySaleMapper, PriceQuoteMapper
-ord_price_quote_allocation	设计（n_trade_full）			是	10	PosActivitySaleMapper
+ord_price_quote	设计（n_trade_full）		是	是	21	PosActivitySaleMapper, PriceQuoteMapper
+ord_price_quote_allocation	设计（n_trade_full）			是	31	PosActivitySaleMapper
+ord_price_quote_line	设计（n_trade_full）			是	2	PosActivitySaleMapper
 ord_pricing_template	主库（旧表）		是		16	PricingTemplateMapper
 ord_pricing_template_revision	主库（旧表）		是		12	PricingTemplateRevisionMapper
 ord_refund_coupon_scope	门店交易库（旧表）			是	15	RefundObligationMapper
@@ -257,28 +259,27 @@ ord_store_pricing_config	主库（旧表）		是		15	StorePricingConfigMapper
 ord_store_pricing_revision	主库（旧表）		是		8	StorePricingRevisionMapper
 ord_terminal_payment	设计（n_trade_full）	是		是	47	OfflinePaymentMapper, OpsStoreOrderMapper, TerminalPaymentMapper
 ord_terminal_refund	设计（n_trade_full）	是		是	13	OpsStoreOrderMapper, StoreOrderRefundMapper, TerminalRefundMapper
-pmt_activity	会员营销库（旧表）		是	是	73	ActivityMapper, PmtActivityScopeMapper, UnifiedActivityManagementMapper
-pmt_activity_scope	会员营销库（旧表）		是	是	60	PmtActivityScopeMapper
-pmt_activity_version	会员营销库（旧表）		是		10	PmtActivityVersionMapper
+pmt_activity	会员营销库（旧表）		是	是	68	ActivityMapper, PmtActivityScopeMapper, UnifiedActivityManagementMapper
+pmt_activity_scope	会员营销库（旧表）		是	是	57	PmtActivityScopeMapper
+pmt_activity_version	会员营销库（旧表）		是		7	PmtActivityVersionMapper
 pmt_auto_coupon_rule	会员营销库（旧表）		是		2	PmtAutoCouponRuleMapper
-pmt_enrollment	会员营销库（旧表）		是		9	EnrollmentMapper
+pmt_enrollment	会员营销库（旧表）		是		7	EnrollmentMapper
 pmt_group	会员营销库（旧表）		是		24	GroupBuyMapper
 pmt_group_member	会员营销库（旧表）		是		21	GroupMemberMapper
 pmt_invite	会员营销库（旧表）		是		6	InviteMapper
 pmt_platform_subsidy	会员营销库（旧表）		是		3	PmtPlatformSubsidyMapper
-pmt_quota	会员营销库（旧表）		是	是	28	PmtActivityBudgetMapper, PmtActivityParticipantMapper, UnifiedOrderActivityAccountingMapper
-pmt_reservation	会员营销库（旧表）		是	是	2	PmtActivityReservationMapper
-prd_catalog_item	设计（n_trade_full）	是		是	52	CatalogItemMapper, CatalogPriceSqlMapper, StoreMenuSqlMapper
-prd_catalog_item_sku	设计（n_trade_full）	是		是	20	CatalogItemSkuMapper, CatalogPriceSqlMapper
+pmt_quota	会员营销库（旧表）		是	是	23	PmtActivityBudgetMapper
+prd_catalog_item	设计（n_trade_full）	是		是	101	CatalogItemMapper, CatalogPriceSqlMapper, StoreMenuSqlMapper
+prd_catalog_item_sku	设计（n_trade_full）	是		是	82	CatalogItemSkuMapper, CatalogPriceSqlMapper
 prd_catalog_schedule	设计（n_trade_full）	是		是	16	CatalogScheduleMapper, StoreMenuSqlMapper
 prd_category	设计（n_trade_full）	是			79	CategoryMapper
 prd_fulfillment_requirement	设计（n_trade_full）	是		是	16	FulfillmentRequirementMapper, StationRouteSqlMapper
-prd_goods	设计（n_trade_full）	是		是	211	GoodsMapper, SkuBarcodeSqlMapper
+prd_goods	设计（n_trade_full）	是		是	250	GoodsMapper, SkuBarcodeSqlMapper
 prd_goods_revision	设计（n_trade_full）	是		是	29	GoodsRevisionMapper, GoodsRevisionSqlMapper
 prd_sales_quota	设计（n_trade_full）	是			27	SalesQuotaMapper
 prd_sellable_rule	设计（n_trade_full）	是			9	SellableRuleMapper
 prd_service_definition	设计（n_trade_full）	是	是	是	25	ServiceDefinitionMapper, ServiceDefinitionSqlMapper
-prd_sku	设计（n_trade_full）	是	是	是	174	SkuBarcodeSqlMapper, SkuMapper, SkuSqlMapper
+prd_sku	设计（n_trade_full）	是	是	是	208	SkuBarcodeSqlMapper, SkuMapper, SkuSqlMapper
 prd_sku_barcode	设计（n_trade_full）	是		是	25	SkuBarcodeMapper, SkuBarcodeSqlMapper
 prd_spec_dim	设计（n_trade_full）	是			68	SpecDimMapper
 prd_spec_usage	设计（n_trade_full）	是		是	42	IndustryCatalogSqlMapper, SpecUsageMapper, SpecUsageSqlMapper
@@ -286,9 +287,9 @@ prd_spec_value	设计（n_trade_full）	是		是	52	IndustryCatalogSqlMapper, Sp
 prd_standard_goods	设计（n_trade_full）	是			10	StandardGoodsMapper
 prd_stock_lock	设计（n_trade_full）	是	是	是	50	SalesQuotaSqlMapper, StockLockMapper, StockLockSqlMapper
 prd_stock_sync_log	主库（旧表）		是		5	StockSyncLogMapper
-prd_store_catalog	设计（n_trade_full）	是	是	是	67	CatalogPriceSqlMapper, StoreCatalogMapper, StoreCatalogSqlMapper, StoreMenuSqlMapper
+prd_store_catalog	设计（n_trade_full）	是	是	是	127	CatalogPriceSqlMapper, StoreCatalogMapper, StoreCatalogSqlMapper, StoreMenuSqlMapper
 prd_store_category	设计（n_trade_full）	是		是	43	StoreCategoryMapper, StoreCategorySqlMapper, StoreMenuSqlMapper
-prd_store_sku	设计（n_trade_full）	是	是	是	111	SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
+prd_store_sku	设计（n_trade_full）	是	是	是	161	SkuSqlMapper, StoreSkuMapper, StoreSkuSqlMapper
 prd_store_stock_sync	主库（旧表）		是		9	StoreStockSyncMapper
 prd_topic	设计（n_trade_full）	是			12	TopicMapper
 prd_topic_goods	设计（n_trade_full）	是		是	9	TopicGoodsMapper, TopicGoodsSqlMapper
@@ -346,6 +347,6 @@ usr_account	平台基础库（旧表）		是	是	95	UserMapper
 usr_address	主库（旧表）		是		18	AddressMapper
 usr_identity	平台基础库（旧表）		是		12	IdentityMapper
 usr_otp_test_phone	主库（旧表）		是		4	OtpTestPhoneMapper
-usr_person	平台基础库（旧表）		是		44	PersonMapper
+usr_person	平台基础库（旧表）		是		41	PersonMapper
 usr_store_view	主库（旧表）		是		3	StoreViewMapper
 usr_test_identity	主库（旧表）		是		12	TestIdentityMapper

@@ -31,10 +31,16 @@ public final class PayBizFacade {
     /**
      * @param pendingReason 处理中的子原因：{@code MANUAL_CONFIRM} 自动补查已停、待人工确认（扫码篇 AS-15 / Q4）；其余为空
      * @param failCode      失败时渠道给的原因码（如 {@code REFUND:1163}）；其余为空
+     * @param storeOrderNo  所属门店订单号，由商城补；没挂门店订单的为空
+     * @param payOrderNo    被退的支付单号。支付服务现在只给数字 id，由商城按门店订单补；没挂门店订单的为空
      */
     public record RefundView(String payRefundNo, Long payOrderId, long amountMinor, String currency, String status,
                              String reason, String requestedBy, Long createdAt, Long succeededAt, String pendingReason,
-                             String failCode) {
+                             String failCode, String storeOrderNo, String payOrderNo) {
+        public RefundView from(String order, String payment) {
+            return new RefundView(payRefundNo, payOrderId, amountMinor, currency, status, reason, requestedBy, createdAt,
+                    succeededAt, pendingReason, failCode, order, payment);
+        }
     }
 
     // ---- 业务单收款汇总（TDD-业务单收款汇总）：收款域只给原始行，加减由宿主做 ----

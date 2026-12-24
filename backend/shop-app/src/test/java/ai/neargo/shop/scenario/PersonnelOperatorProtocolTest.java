@@ -177,6 +177,7 @@ class PersonnelOperatorProtocolTest {
         // substituted.
         var accessMapper = mock(MerchantMappers.OperatorAccessMapper.class);
         var links = mock(MerchantMappers.PersonnelMapper.class);
+        var assignments = mock(MerchantMappers.PersonnelStoreMapper.class);
         for (String mode :
                 new String[] {"default-retail", "beauty-embedded", "beauty-disabled", "ops"}) {
             new ApplicationContextRunner()
@@ -186,6 +187,7 @@ class PersonnelOperatorProtocolTest {
                             () -> new MerchantOperatorAccessPortImpl(accessMapper))
                     .withBean(MerchantMappers.OperatorAccessMapper.class, () -> accessMapper)
                     .withBean(MerchantMappers.PersonnelMapper.class, () -> links)
+                    .withBean(MerchantMappers.PersonnelStoreMapper.class, () -> assignments)
                     .withBean(
                             ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER,
                             PlatformTransactionManager.class,

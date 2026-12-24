@@ -13,12 +13,14 @@ import ai.neargo.shop.trade.service.StoreOrderRefundService.Preview;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
+import ai.neargo.shop.trade.service.StoreRefundListService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -39,10 +42,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizStoreOrderRefundController {
 
     private final StoreOrderRefundService refunds;
+    private final StoreRefundListService list;
     private final StaffOperatorPort operators;
 
-    public BizStoreOrderRefundController(StoreOrderRefundService refunds, StaffOperatorPort operators) {
+    public BizStoreOrderRefundController(StoreOrderRefundService refunds, StoreRefundListService list,
+            StaffOperatorPort operators) {
         this.refunds = refunds;
+        this.list = list;
         this.operators = operators;
     }
 
@@ -77,6 +83,19 @@ public class BizStoreOrderRefundController {
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
         return find(body);
+    }
+
+    /**
+     * 本店的退款单，按发起时间倒序（TDD-Pocket只读数据补充 §7.2）。{@code state} 可给多个，取值 TO_CONFIRM、TERMINAL_REQUIRED、
+     * PROCESSING、FAILED、SUCCEEDED；{@code from}、{@code to} 是门店的日期（含当天），不传 = 今天，最多跨 93 天。
+     */
+    @PreAuthorize("@perm.merchantAccount()")
+    @GetMapping("/biz/store-order/refund/list")
+    public StoreRefundListService.Page list(@RequestParam(required = false) List<String> state,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "20") int size) {
+        var scope = scope(false);
+        return list.page(scope.entityNo(), scope.storeNo(), new StoreRefundListService.Query(state, from, to, cursor, size));
     }
 
     private static List<LineQty> lines(List<LineBody> body) {
