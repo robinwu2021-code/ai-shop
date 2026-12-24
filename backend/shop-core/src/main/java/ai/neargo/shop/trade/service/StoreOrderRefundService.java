@@ -12,6 +12,9 @@ import java.util.Locale;
  */
 public interface StoreOrderRefundService {
 
+    /** 退款分笔的种类：终端刷卡（{@link Leg#kind}），与付款方式、商品种类同字不同义 */
+    String LEG_CARD = "CARD";
+
     /** @param externalRefund 能不能退店里自己收的转账、外接刷卡机、其他；没给就是不能 */
     record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund,
                  boolean storedValueRefund, boolean externalRefund) {
@@ -27,7 +30,7 @@ public interface StoreOrderRefundService {
         public boolean allows(String kind) {
             return switch (kind) {
                 case "CASH" -> cashRefund;
-                case "CARD", "COLLECT" -> channelRefund;
+                case LEG_CARD, "COLLECT" -> channelRefund;
                 case "STORED_VALUE" -> storedValueRefund;
                 case "EXTERNAL" -> externalRefund;
                 default -> false;
