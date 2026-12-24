@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service;
 
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
@@ -29,6 +31,9 @@ public interface KitchenTaskService {
     }
     List<TaskVO> queue(String entity, String store, String station, String batch);
     EventVO act(String entity, String store, String actor, String task, TaskActionReq req, String key);
+
+    /** 一次叫起几道还在等叫的菜，全部叫起或都不动；不在同一桌（同一张外带单）的拒绝。 */
+    BatchFireVO fire(String entity, String store, String actor, BatchFireReq req, String key);
 
     /**
      * 退菜单要的停做、报损。在调用方已开的行业事务里做（调用方拿着批次锁）；同一个键只做一次，重放回原来那条。

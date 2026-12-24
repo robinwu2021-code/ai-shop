@@ -36,6 +36,7 @@ import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintHashes;
+import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -59,6 +60,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
@@ -244,7 +246,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     /**
-     * 后厨对一条制作任务退菜、催菜、等叫或叫起：冻结一张对应的单，一张单就这一条任务的这次数量。
+     * 后厨对一条制作任务退菜、催菜或等叫：冻结一张对应的单，一张单就这一条任务的这次数量。
+     * 叫起走 {@link #fire}；没带菜单的旧叫起事件按这一条任务出一张。
      * 原票号（{@code fields.originalTicketNo}）填同一批次同一工位出品单的打印事实号，打印中心据此查原票出纸状态；
      * 原出品单没冻结过（打印开得晚）时退回出品单号，打印中心查不到就记「原票结果待核实」照出。
      */
@@ -258,6 +261,11 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 .eq(FnbKitchenTask::getEntityNo, entity)
                 .eq(FnbKitchenTask::getTaskNo, taskNo));
         if (task == null || !"MAKE".equals(task.getTaskRole())) return List.of();
+        if (KITCHEN_FIRE.equals(type)) {
+            var left = task.getQty().subtract(task.getVoidQty());
+            return fire(entity, store, eventNo,
+                    List.of(new DiningServiceEvent.Fired(taskNo, qty == null ? left : qty.min(left))));
+        }
         var head = kitchen.tickets().selectOne(Wrappers.<FnbKitchenTicket>lambdaQuery()
                 .eq(FnbKitchenTicket::getEntityNo, entity)
                 .eq(FnbKitchenTicket::getTicketNo, task.getTicketNo()));
@@ -289,8 +297,49 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     /**
-     * 换台：这桌已受理的各批里，每个工位还没出完的制作任务（目标量减出品量减撤销量大于零）合成一张换台单，
-     * 告诉档口菜改送新桌。没有剩菜的工位不出单；整桌都出完了就一张都不出。
+     * 一次叫起：每个工位一张，列出这次要做的菜和份数（叫起那一刻的，先退的已扣掉）。冻结前又整道退掉的不列，
+     * 它另有退菜单。跨几批的不写第几批，原票取第一道菜那张。
+     */
+    public List<PrintFactRef> fire(String entity, String store, String eventNo, List<DiningServiceEvent.Fired> fired) {
+        if (eventNo == null || fired == null || fired.isEmpty()) return List.of();
+        var existing = saved(entity, List.of(KITCHEN_FIRE), eventNo);
+        if (!existing.isEmpty()) return announce(existing);
+        var quantities = new HashMap<String, BigDecimal>();
+        fired.forEach(dish -> quantities.put(dish.taskNo(), dish.qty()));
+        var tasks = kitchen.tasks().selectList(Wrappers.<FnbKitchenTask>lambdaQuery()
+                .eq(FnbKitchenTask::getEntityNo, entity)
+                .in(FnbKitchenTask::getTaskNo, quantities.keySet())
+                .eq(FnbKitchenTask::getTaskRole, "MAKE")
+                .ne(FnbKitchenTask::getStatus, "VOIDED")
+                .orderByAsc(FnbKitchenTask::getId)).stream()
+                .filter(task -> quantities.get(task.getTaskNo()).signum() > 0).toList();
+        if (tasks.isEmpty()) return List.of();
+        var batchOf = batchNos(entity, tasks);
+        var words = words(entity, store);
+        Instant at = Instant.now();
+        return announce(save(entity, byStation(entity, store, tasks, batchOf.values(), (task, item) ->
+                item.put("quantity", quantity(quantities.get(task.getTaskNo()))), (fields, station, dishes, printed) -> {
+            var first = dishes.getFirst();
+            String batchNo = batchOf.get(first.getTicketNo());
+            var batch = batch(entity, store, batchNo);
+            if (batch == null) return null;
+            String table = tableLabel(entity, batch);
+            fields.put("tableLabel", table);
+            fields.put("fireNo", eventNo);
+            fields.put("originalReleaseNo", first.getTicketNo());
+            fields.put("originalTicketNo", originalFact(entity, batchNo, station, first.getTicketNo()));
+            ticketFields(fields, table, batch, round(entity, store, batch), words);
+            if (dishes.stream().map(task -> batchOf.get(task.getTicketNo())).distinct().count() > 1) {
+                fields.remove("batchNo");
+                fields.remove("batchSeq");
+            }
+            return fact(entity, store, KITCHEN_FIRE, eventNo, station, at, fields, Map.of("lines", printed));
+        })));
+    }
+
+    /**
+     * 换台：这桌已受理的各批里，每个工位还没上桌的菜（目标量减上菜量减撤销量大于零，做好没端走的也算）合成一张换台单，
+     * 告诉档口菜改送新桌。菜都上完的工位不出单；整桌都上完了就一张都不出。
      */
     public List<PrintFactRef> transfer(String entity, String store, String checkNo, String transferNo,
             List<String> fromTableNos, List<String> toTableNos) {
@@ -326,47 +375,84 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 .eq(FnbKitchenTask::getEntityNo, entity)
                 .in(FnbKitchenTask::getTicketNo, ticketNos)
                 .eq(FnbKitchenTask::getTaskRole, "MAKE")
+                .notIn(FnbKitchenTask::getStatus, List.of("SERVED", "VOIDED"))
                 .orderByAsc(FnbKitchenTask::getId)).stream()
                 .filter(t -> remaining(t).signum() > 0).toList();
         if (open.isEmpty()) return List.of();
-        var lines = new HashMap<String, FnbOrderLine>();
-        orderLines(entity, batchNos).forEach(line -> lines.put(line.getFoodLineNo(), line));
-        var titles = titles(entity, store, lines.values().stream().map(FnbOrderLine::getGoodsNo).toList());
-        var stationNames = stationNames(entity, open.stream().map(FnbKitchenTask::getStationNo).toList());
-        var byStation = new TreeMap<String, List<FnbKitchenTask>>();
-        open.forEach(task -> byStation.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
         String from = tableLabels(entity, fromTableNos);
         String to = tableLabels(entity, toTableNos);
-        var rows = new ArrayList<FnbPrintFact>();
+        var words = words(entity, store);
         Instant at = Instant.now();
-        byStation.forEach((station, tasks) -> {
-            var fields = new TreeMap<String, Object>();
+        return announce(save(entity, byStation(entity, store, open, batchNos, (task, item) -> {
+            item.put("quantity", quantity(remaining(task)));
+            if ("HELD".equals(task.getStatus())) prependNote(item, "等叫");
+        }, (fields, station, dishes, printed) -> {
             fields.put("transferNo", transferNo);
             fields.put("fromTableLabel", from);
             fields.put("toTableLabel", to);
-            fields.put("stationNo", station);
-            fields.put("stationName", stationNames.getOrDefault(station, station));
+            fields.put("placeTitle", words.move(from, to));
+            fields.put("diningMode", words.dineIn());
+            if (words.traditional()) fields.put("locale", "zh-Hant");
+            return fact(entity, store, FOOD_TABLE_TRANSFER, transferNo, station, at, fields, Map.of("lines", printed));
+        })));
+    }
+
+    /** 一个工位的一张票：写票头各栏；返回空就不出这张。 */
+    private interface StationTicket {
+        FnbPrintFact of(TreeMap<String, Object> fields, String station, List<FnbKitchenTask> tasks,
+                List<Map<String, Object>> printed);
+    }
+
+    /** 任务按工位分开，各列出菜名、选项、备注，再由 {@code ticket} 写成一张票；{@code each} 填份数和提醒字。 */
+    private List<FnbPrintFact> byStation(String entity, String store, List<FnbKitchenTask> tasks,
+            Collection<String> batchNos, BiConsumer<FnbKitchenTask, Map<String, Object>> each, StationTicket ticket) {
+        var lines = new HashMap<String, FnbOrderLine>();
+        orderLines(entity, batchNos.stream().distinct().toList()).forEach(line -> lines.put(line.getFoodLineNo(), line));
+        var titles = titles(entity, store, lines.values().stream().map(FnbOrderLine::getGoodsNo).toList());
+        var stationNames = stationNames(entity, tasks.stream().map(FnbKitchenTask::getStationNo).toList());
+        var grouped = new TreeMap<String, List<FnbKitchenTask>>();
+        tasks.forEach(task -> grouped.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
+        var rows = new ArrayList<FnbPrintFact>();
+        grouped.forEach((station, dishes) -> {
             var printed = new ArrayList<Map<String, Object>>();
-            for (var task : tasks) {
+            for (var task : dishes) {
                 var line = lines.get(task.getFoodLineNo());
                 var item = new TreeMap<String, Object>();
                 item.put("lineRef", task.getTaskNo());
                 item.put("title", title(line, titles));
-                item.put("quantity", quantity(remaining(task)));
                 item.put("unit", unit(line));
                 describe(item, line);
+                each.accept(task, item);
                 printed.add(item);
             }
-            rows.add(fact(entity, store, FOOD_TABLE_TRANSFER, transferNo, station, at, fields,
-                    Map.of("lines", printed)));
+            var fields = new TreeMap<String, Object>();
+            fields.put("stationNo", station);
+            fields.put("stationName", stationNames.getOrDefault(station, station));
+            var row = ticket.of(fields, station, dishes, printed);
+            if (row != null) rows.add(row);
         });
-        return announce(save(entity, rows));
+        return rows;
+    }
+
+    /** 这些任务各自的出品单属于哪一批。 */
+    private Map<String, String> batchNos(String entity, List<FnbKitchenTask> tasks) {
+        var result = new HashMap<String, String>();
+        kitchen.tickets().selectList(Wrappers.<FnbKitchenTicket>lambdaQuery()
+                .eq(FnbKitchenTicket::getEntityNo, entity)
+                .in(FnbKitchenTicket::getTicketNo, tasks.stream().map(FnbKitchenTask::getTicketNo).distinct().toList()))
+                .forEach(ticket -> result.put(ticket.getTicketNo(), ticket.getBatchNo()));
+        return result;
     }
 
     @Override
     public void freezeTaskEvent(String entity, String store, String eventNo, String taskNo, String action,
             BigDecimal qty, String reason) {
         taskEvent(entity, store, eventNo, taskNo, action, qty, reason);
+    }
+
+    @Override
+    public void freezeFire(String entity, String store, String eventNo, List<DiningServiceEvent.Fired> fired) {
+        fire(entity, store, eventNo, fired);
     }
 
     @Override
@@ -382,8 +468,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     /**
-     * 厨房四种票的版式要的几样：最大的那行字（几号桌、外带几号）、称呼、用餐方式、是哪一批、第几批。
-     * 完整批次号留在快照里，票上只印末四码。等叫、叫起、换台单还是通用版式，不写这些。
+     * 厨房票的版式要的几样：最大的那行字（几号桌、外带几号）、称呼、用餐方式、是哪一批、第几批。
+     * 完整批次号留在快照里，票上只印末四码。等叫单还是通用版式，不写这些；换台单自己写新旧桌号。
      */
     private static void ticketFields(Map<String, Object> fields, String table, FnbOrderBatch batch, List<String> round,
             KitchenTicketWords words) {
@@ -404,9 +490,9 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         return KitchenTicketWords.of(NoticeTexts.traditional(markets, entity, store));
     }
 
-    /** 还没出完的量：目标量减出品量减撤销量。 */
+    /** 还没上桌的量：目标量减上菜量减撤销量。 */
     private static BigDecimal remaining(FnbKitchenTask task) {
-        return task.getQty().subtract(task.getReadyQty()).subtract(task.getVoidQty());
+        return task.getQty().subtract(task.getServedQty()).subtract(task.getVoidQty());
     }
 
     /** 同一批次同一工位出品单（制作单或加菜单）的打印事实号；没冻结过时退回出品单号。 */

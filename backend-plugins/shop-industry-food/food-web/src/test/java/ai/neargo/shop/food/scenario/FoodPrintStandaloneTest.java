@@ -100,6 +100,16 @@ class FoodPrintStandaloneTest {
         verify(prints).freezeTaskEvent("E", "A", "KE-VOID", "TK1", "VOID", BigDecimal.ONE, "R");
         for (String action : List.of("URGE", "HOLD", "FIRE"))
             verify(prints).freezeTaskEvent("E", "A", "KE-" + action, "TK1", action, BigDecimal.ONE, "R");
+        // 叫起带着菜单的走叫起单；同一次叫起里其余几条是空的，不再出票
+        var fired = List.of(new DiningServiceEvent.Fired("TK1", BigDecimal.ONE),
+                new DiningServiceEvent.Fired("TK2", BigDecimal.TWO));
+        consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KF1", "E", "A", "B1", "K1", "TK1",
+                "FL1", null, "ST1", "MAKE", 1, "FIRE", BigDecimal.ONE, null, "U1", at, fired)));
+        consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KF2", "E", "A", "B1", "K1", "TK2",
+                "FL2", null, "ST1", "MAKE", 1, "FIRE", BigDecimal.TWO, null, "U1", at, List.of())));
+        verify(prints).freezeFire("E", "A", "KF1", fired);
+        verify(prints, never()).freezeFire(any(), any(), eq("KF2"), any());
+        verify(prints, never()).freezeTaskEvent(any(), any(), eq("KF2"), any(), any(), any(), any());
         verify(prints, never()).freezeTaskEvent(eq("E"), eq("A"), eq("KE-START"), any(), any(), any(), any());
         var before = new CheckVO("C1", "A", null, "OPEN", "POSTPAY", 2, List.of("T1"), 3);
         var after = new CheckVO("C1", "A", null, "OPEN", "POSTPAY", 2, List.of("T2"), 4);

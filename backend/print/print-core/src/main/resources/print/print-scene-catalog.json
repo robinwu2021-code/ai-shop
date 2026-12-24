@@ -1696,6 +1696,44 @@
           "generatedBy": "SERVER"
         }
       ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "桌号或外带号（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.callName",
+          "label": "外带称呼",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.batchNo",
+          "label": "批次号",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.batchSeq",
+          "label": "第几批",
+          "type": "Integer",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
       "defaultVariants": {
         "58": "STANDARD_58",
         "80": "STANDARD_80"
@@ -1799,6 +1837,26 @@
           "required": true,
           "minItems": 1,
           "maxItems": 500
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "从哪桌到哪桌（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
         }
       ],
       "defaultVariants": {
