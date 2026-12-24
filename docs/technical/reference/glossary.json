@@ -36351,6 +36351,12 @@
           "ar": "مبلغ الاسترداد غير صحيح (يجب أن يكون أكبر من 0 ولا يتجاوز المبلغ المدفوع)"
         },
         {
+          "key": "err.trade.aftersale_cash_return_required",
+          "zh-CN": "这笔款里有当面收的现金，要由店员在售后单上确认退款，把现金退给顾客",
+          "en": "Part of this payment was taken in cash. A staff member must confirm the refund on the after-sale case and hand the cash back.",
+          "ar": "جزء من هذه الدفعة حُصِّل نقدًا. يجب أن يؤكد أحد الموظفين الاسترداد في طلب ما بعد البيع ويعيد النقد إلى العميل."
+        },
+        {
           "key": "err.trade.aftersale_channel_partial_unsupported",
           "zh-CN": "这笔订单的付款方式不支持部分退款，可改用积分补偿或线下退款",
           "en": "This payment method does not support partial refunds; use points compensation or an offline refund instead",
@@ -49178,6 +49184,15 @@
         "module": "shop-base"
       },
       {
+        "name": "CashReturnStatus",
+        "values": [
+          "PENDING",
+          "RETURNED"
+        ],
+        "zh": "售后要退的当面现金退了没有",
+        "module": "shop-core"
+      },
+      {
         "name": "Cell",
         "values": [
           "ALLOW",
@@ -49668,6 +49683,7 @@
           "PAYMENT_COVERS_OTHER_STORES",
           "STORE_ONLINE_PAY_NOT_OPEN",
           "STORE_ORDER_REFUND_REQUIRED",
+          "AFTERSALE_CASH_RETURN_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -51473,6 +51489,17 @@
         "module": "shop-core"
       },
       {
+        "name": "RefundRoute",
+        "values": [
+          "POINTS",
+          "FORMER_STARTED",
+          "STORE_REFUND",
+          "FORMER"
+        ],
+        "zh": "这张售后的钱走哪条路退",
+        "module": "shop-core"
+      },
+      {
         "name": "RejectReason",
         "values": [
           "UNKNOWN_BIZ",
@@ -51803,6 +51830,22 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "StaffRefundBlock",
+        "values": [
+          "REFUND_OFF",
+          "REFUND_IN_PROGRESS",
+          "FORMER_REFUND_FAILED",
+          "WAITING_RETURN",
+          "PLATFORM_DECIDING",
+          "NOT_STAFF_STEP",
+          "EXCHANGE",
+          "TIMES_CARD_USED",
+          "ENDED"
+        ],
+        "zh": "店员现在为什么不能同意或确认这张售后的退款。",
+        "module": "shop-core"
       },
       {
         "name": "Stage",

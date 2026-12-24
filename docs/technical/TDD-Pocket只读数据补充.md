@@ -1,7 +1,7 @@
 # TDD Pocket 只读数据补充
 
-状态：已实现（2026-12-23 已合入 v2，未部署；Pocket 未接；带真库的测试没跑）
-档位：1（返回里加可空字段与一个待办取数条件；不加端点、权限码、库表、配置）
+状态：已实现（§2.1–2.6 2026-12-23 已合入 v2，未部署；§2.7、§2.8 2026-12-24 在分支上，未合入；Pocket 未接；带真库的测试没跑）
+档位：1（返回里加可空字段、一个待办取数条件，§2.7 收紧备货与发货；不加端点、权限码、库表、配置）
 关联：[零售-任务清单](零售-任务清单.md) §57.2、§57.3、§57.7、§58.3 #5、§60；[TDD-售后退款走统一退款单](TDD-售后退款走统一退款单.md) §2.8、§2.9；[TDD-试算与报价统一](TDD-试算与报价统一.md) §6.10；[TDD-班次钱箱日结上服务端](TDD-班次钱箱日结上服务端.md) §2.4
 创建：2026-12-23 · 基线 v2@6434190d2c
 
@@ -20,12 +20,14 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC7 | 按日汇总有退款笔数与优惠合计 | `money-summary` 的 `refundedCount`、`discountMinor` |
 | AC8 | 订单详情有付款状态 | `MerchantOrderFullVO.payState` |
 | AC9 | 挂单清单有挂单人、时间、短号 | `PosHoldService.Ticket` |
+| AC10 | 线上单退过一部分后，备货、发货、取货只算没退的件；都退完了不能再发 | `OrdItem#remainingQty`、`TradeStatusWriter#requireGoodsLeft`，§2.7 |
+| AC11 | 配送待办有收货人、电话、地址，看得到的人不比订单详情多 | `CourierTaskService.Task`、`StoreTask` 的 `receiver`，§2.8 |
 
 没有落点的要求：离线快照带等级折扣（已定先不带，§2.4）；待办改轻量行（只评估，§2.2）。
 
 ## 1 约束
 
-- 只加字段，旧字段不改名、不改含义。旧版 Pocket、b-app 不认得新字段时忽略即可。
+- 除 §2.7 外只加字段，旧字段不改名、不改含义。旧版 Pocket、b-app 不认得新字段时忽略即可。
 - `OrderVO` 与顾客端共用，新字段只在商家端填，没填就不出现在 JSON 里。
 - 不加迁移：要用的列都已存在。
 
@@ -130,6 +132,8 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC7 | `MoneySummaryDayBoundaryTest` |
 | AC8 | `StoreSaleFullDetailTest` |
 | AC9 | `PosHoldOrderTest` |
+| AC10 | `ShipHandlerTest`、`VerifyBlockedByOpenAfterSaleTest`、`OrderPrintFactRecorderTest`、`GenericIndustryFulfillmentGuardTest`、`CourierOrderViewTest` |
+| AC11 | `CourierTaskTest`、`OnlineOrderDeskTest` |
 
 ## 6 对账
 
