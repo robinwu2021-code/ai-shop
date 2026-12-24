@@ -198,7 +198,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
 
     /**
      * 服务员发起的结帐：他自己取消不了，收银员取消后桌台回到用餐中，能加菜再结。操作记录从开台到收款都在，
-     * 发起结帐的人有姓名；取消、收款的人在零售，拿到之前留空（清单 X19）。
+     * 发起结帐的是服务员，取消、收款的是收银员，各有姓名。
      */
     @Test
     void aWaitersCheckoutIsHandedToTheCashierAndTheRecordRunsFromOpenToPaid() throws Exception {
@@ -207,7 +207,8 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
         String waiterRole = role("biz:order:view", "biz:verify", "biz:receive", "mch:pay:collect"); // 同 FNB_WAITER 模板
         var waiter = colleague(waiterRole, STORE);
-        var cashier = colleague(clerkRole(), STORE);
+        var cashier = colleague(role("biz:order:view", "biz:receive", "biz:verify", "biz:order:create",
+                "mch:pay:collect", "pay:cash:receive"), STORE); // 同 FNB_CASHIER 模板
 
         var first = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), waiter.token(), host.key());
         String cancel = "/biz/store-orders/" + first.path("storeOrderNo").asString() + "/cancel";
