@@ -47,6 +47,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -203,6 +204,14 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     @Autowired(required = false)
     public void setPortions(ai.neargo.shop.food.service.support.LinePortions portions) {
         this.portions = portions;
+    }
+
+    private KitchenEventMapper kitchenEvents;
+
+    /** 装上后，菜品行的制作任务带上催过几次 */
+    @Autowired(required = false)
+    public void setKitchenEvents(KitchenEventMapper kitchenEvents) {
+        this.kitchenEvents = kitchenEvents;
     }
 
     @Autowired(required = false)
@@ -748,7 +757,12 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         var lineNos = rows.stream().map(CheckMapper.LineRow::foodLineNo).toList();
         // 制作任务在行业库：另读一次，按行归组（已按任务号排）。
         var tasks = new LinkedHashMap<String, List<ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO>>();
-        for (var task : industry.kitchenTasks(entity, lineNos))
+        var kitchen = industry.kitchenTasks(entity, lineNos);
+        var urges = kitchenEvents == null || kitchen.isEmpty() ? Map.<String, KitchenEventMapper.Urged>of()
+                : kitchenEvents.urged(entity, kitchen.stream().map(task -> task.text("task_no")).toList()).stream()
+                        .collect(Collectors.toMap(KitchenEventMapper.Urged::taskNo, u -> u));
+        for (var task : kitchen) {
+            var urge = urges.get(task.text("task_no"));
             tasks.computeIfAbsent(task.text("food_line_no"), k -> new java.util.ArrayList<>())
                     .add(
                             new ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO(
@@ -756,7 +770,10 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                     task.text("station_no"),
                                     task.text("task_role"),
                                     task.text("status"),
-                                    task.number("version")));
+                                    task.number("version"),
+                                    urge == null ? 0 : urge.times(),
+                                    urge == null ? null : urge.lastUrgedAt().toInstant(ZoneOffset.UTC)));
+        }
         var cancelled = UncookedReturns.fully(returnItems, entity, rows.stream()
                 .filter(row -> !tasks.containsKey(row.foodLineNo()))
                 .collect(Collectors.toMap(CheckMapper.LineRow::foodLineNo, CheckMapper.LineRow::qty)));

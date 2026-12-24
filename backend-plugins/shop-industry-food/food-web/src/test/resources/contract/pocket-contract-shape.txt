@@ -9,7 +9,7 @@ GET /biz/x/food/checks/{checkNo}
   -> CheckDetailVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String,releasedTableNos:[String],releasedAt:Instant,releaseReason:String,owedMinor:Long,owedCurrency:String},seats:[SeatReq{seatNo:String,label:String,guestRef:String}],occupancies:[OccupancyVO{occupancyNo:String,tableNo:String,checkNo:String,seats:int,startedAt:Instant}]}
 GET /biz/x/food/checks/{checkNo}/lines
   path String
-  -> CheckLinesVO{checkNo:String,checkVersion:long,lines:[CheckLineVO{foodLineNo:String,batchNo:String,batchStatus:String,goodsNo:String,skuNo:String,name:String,qty:BigDecimal,unit:String,seatNo:String,courseNo:String,kitchenStatus:String,orderedAt:Instant,tasks:[KitchenTaskVO{taskNo:String,stationNo:String,taskRole:String,status:String,version:long}],options:[String],note:String,orderNote:String,portions:[PortionVO{portionNo:String,qty:BigDecimal,returnedQty:BigDecimal,giftNo:String}]}]}
+  -> CheckLinesVO{checkNo:String,checkVersion:long,lines:[CheckLineVO{foodLineNo:String,batchNo:String,batchStatus:String,goodsNo:String,skuNo:String,name:String,qty:BigDecimal,unit:String,seatNo:String,courseNo:String,kitchenStatus:String,orderedAt:Instant,tasks:[KitchenTaskVO{taskNo:String,stationNo:String,taskRole:String,status:String,version:long,urgeCount:int,lastUrgedAt:Instant}],options:[String],note:String,orderNote:String,portions:[PortionVO{portionNo:String,qty:BigDecimal,returnedQty:BigDecimal,giftNo:String}]}]}
 GET /biz/x/food/reservations/{reservationNo}
   path String
   -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long},tableNos:[String]}
@@ -31,7 +31,7 @@ GET /biz/x/food/stores/{storeNo}/kitchen/tasks
   query ?:String
   query :int
   query :int
-  -> PageData{records:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String,title:String,specText:String,optionText:String,tableLabel:String}],total:long,page:long,size:long}
+  -> PageData{records:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String,title:String,specText:String,optionText:String,tableLabel:String,urgeCount:int,lastUrgedAt:Instant}],total:long,page:long,size:long}
 GET /biz/x/food/stores/{storeNo}/policy
   path String
   query GetPolicyQuery{at:Instant}
@@ -192,7 +192,7 @@ POST /biz/x/food/tasks/{taskNo}:remake
   path String
   body RemakeReq{version:Long,qty:BigDecimal,reason:String}
   header Idempotency-Key:String
-  -> TicketVO{ticketNo:String,batchNo:String,kind:String,originalTicketNo:String,status:String,tasks:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String,title:String,specText:String,optionText:String,tableLabel:String}]}
+  -> TicketVO{ticketNo:String,batchNo:String,kind:String,originalTicketNo:String,status:String,tasks:[TaskVO{taskNo:String,ticketNo:String,batchNo:String,foodLineNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,qty:BigDecimal,makingQty:BigDecimal,readyQty:BigDecimal,servedQty:BigDecimal,voidQty:BigDecimal,status:String,seatNo:String,courseNo:String,version:long,ticketKind:String,originalTicketNo:String,title:String,specText:String,optionText:String,tableLabel:String,urgeCount:int,lastUrgedAt:Instant}]}
 PUT /biz/x/food/carts/{cartNo}/lines/{sourceLineRef}
   path String
   path String
