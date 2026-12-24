@@ -217,8 +217,6 @@ final class FoodSplitDatabases {
                 + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,created_by VARCHAR(32),"
                 + "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
                 + "updated_by VARCHAR(32))");
-        // 收费功能正式环境关着，建表脚本不含它的两张表（代码经主库句柄读写）；整套放三库跑时有打开收费的类，这里补建
-        if (requested()) new ResourceDatabasePopulator(new ClassPathResource(FEE_SCRIPT)).execute(source(""));
     }
 
     static boolean likeProduction() {
