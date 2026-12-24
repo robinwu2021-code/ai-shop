@@ -162,6 +162,16 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
                 .containsExactly(refund.path("amountMinor").asLong());
     }
 
+    @Test
+    void takeawayPaidUpFrontIsInvoicedAutomatically() throws Exception {
+        timing("ON_PAID");
+        var placed = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "王小姐"));
+        String order = placed.path("subOrderNo").asString();
+        payCash(order, placed.path("amountMinor").asLong());
+        host.deliver(event(order, "ORDER_PAID"), "invoice-auto-issue");
+        assertThat(invoices(order)).hasSize(1);
+    }
+
     /** 后付外带自动开票只开结帐单那一张，点菜单不再开 */
     @Test
     void postpaidTakeawayIsInvoicedByItsBillOnly() throws Exception {
