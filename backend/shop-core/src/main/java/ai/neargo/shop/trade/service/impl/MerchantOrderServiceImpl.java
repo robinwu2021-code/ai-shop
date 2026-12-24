@@ -252,6 +252,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private InvoiceRequestMapper invoiceRequests;
 
     private StoreSaleDetail storeSaleDetail;
+    private StoreOrderReceipts storeReceipts;
     private StoreSaleDiscounts storeSaleDiscounts;
     private OrderLineDelivery lineDelivery;
     private PaymentExceptionNotices paymentExceptions;
@@ -269,6 +270,12 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Autowired
     public void setStoreSaleDetail(StoreSaleDetail detail) {
         this.storeSaleDetail = detail;
+    }
+
+    /** 手工构造的测试里没有它，那时不给逐笔收款 */
+    @Autowired(required = false)
+    public void setStoreReceipts(StoreOrderReceipts receipts) {
+        this.storeReceipts = receipts;
     }
 
     @Autowired
@@ -305,14 +312,16 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
                     storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
                     lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
-                    sub.getPayState());
+                    sub.getPayState(), receiptsOf(sub));
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
+        List<MerchantOrderFullVO.Receipt> receipts = null;
         if (StoreOrderGate.servicePrepay(sub) && main != null && main.getPayTradeNo() != null
                 && main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) {
             // 当面收的到店服务单可以分几笔收，明细在收款流水里；合并支付单上只有一个汇总渠道
             payments.addAll(storeSaleDetail.payments(sub));
+            receipts = receiptsOf(sub);
         } else if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
                     main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(),
@@ -346,7 +355,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
                 payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
-                sub.getPayState());
+                sub.getPayState(), receipts);
+    }
+
+    private List<MerchantOrderFullVO.Receipt> receiptsOf(OrdSubOrder sub) {
+        return storeReceipts == null ? null : storeReceipts.of(sub);
     }
 
     /** 物流页（TDD-物流模块 B2）。setter 注入：存量手工构造本类的地方不用跟着改 */

@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper;
 import ai.neargo.shop.trade.mapper.StoreRefundListMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
@@ -36,6 +37,7 @@ public final class QuotedSaleTables {
     final PosActivitySaleMapper facts;
     final OfflinePaymentMapper payments;
     final StoreRefundListMapper refunds;
+    final StoreOrderReceiptMapper receipts;
 
     QuotedSaleTables() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:quoted_sale_" + UUID.randomUUID()
@@ -50,7 +52,7 @@ public final class QuotedSaleTables {
             var configuration = new MybatisConfiguration();
             configuration.setMapUnderscoreToCamelCase(true);
             List.of(SubOrderMapper.class, OrderItemMapper.class, PriceQuoteMapper.class, PosActivitySaleMapper.class,
-                            OfflinePaymentMapper.class, StoreRefundListMapper.class)
+                            OfflinePaymentMapper.class, StoreRefundListMapper.class, StoreOrderReceiptMapper.class)
                     .forEach(configuration::addMapper);
             var factory = new MybatisSqlSessionFactoryBean();
             factory.setGlobalConfig(new GlobalConfig().setBanner(false));
@@ -63,6 +65,7 @@ public final class QuotedSaleTables {
             facts = session.getMapper(PosActivitySaleMapper.class);
             payments = session.getMapper(OfflinePaymentMapper.class);
             refunds = session.getMapper(StoreRefundListMapper.class);
+            receipts = session.getMapper(StoreOrderReceiptMapper.class);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -76,6 +79,8 @@ public final class QuotedSaleTables {
                 .filter(l -> l.startsWith("`") || l.startsWith("PRIMARY KEY"))
                 .map(l -> l.replaceAll(" COMMENT '.*'(,?)$", "$1").replaceAll(" COLLATE \\w+", "").replace("`", "")
                         .replace("bigint unsigned", "bigint").replace(") STORED", ")").replaceAll(",$", "")
+                        // 生成列里的 IN 在内存库会引用已关掉的建表连接，写不进行；测试用不上这一列的值
+                        .replaceAll("^(active_key \\S+) GENERATED .*", "$1")
                         // 时间由框架填，这里没装那个填充器
                         .replaceAll("^(created_at|updated_at) datetime\\(3\\) NOT NULL", "$1 datetime(3)"))
                 .collect(Collectors.joining(",")) + ")";

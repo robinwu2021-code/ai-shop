@@ -115,6 +115,7 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC11 | 店员查得到本店的退款单：新的在前，可按状态、日期筛，能翻页，每笔有金额、方式、失败原因、经手人、订单号与支付单号 | `GET /biz/store-order/refund/list` |
 | AC12 | 支付退款列表带订单号与支付单号 | `GET /biz/payment/refund` 的 `storeOrderNo`、`payOrderNo` |
 | AC13 | 门店成员调得到退款进度的新地址 | `GET /biz/store-orders/refund`（查证后本来就通，补一条用例守住） |
+| AC14 | 一张门店订单收过的每一笔都看得到：方式、金额、状态、时间、收款人、能不能作废 | `GET /biz/order/full` 的 `receipts` |
 
 ### 7.1 拒绝超额（AC10）
 
@@ -174,6 +175,26 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 
 **`GET /biz/store-orders/refund` 的登记。** 查证：`ShopStoreMemberRoutes` 从 2026-12-22 的 `38a572420b` 起就有它，写成 `/biz/store-orders/(?:refund|split-plan)`，按整串搜不到，所以清单写成了「没登记」。不用改，也没有动权限数据。
 
+### 7.3 整单的全部收款（AC14）
+
+不开新端点，`GET /biz/order/full` 加一个可空的 `receipts`。原有的 `payments` 不变：它只列算数的收款，端上拿它算已收与退款路径，往里加作废的、异常的会算错。
+
+`receipts` 按收款时间排。不是在门店收款的单（顾客线上付的商城单）为空，仍看 `payments`；门店单还没收过钱时是空数组。
+
+| 字段 | 说明 |
+|---|---|
+| `recordNo` | 收款记录号，作废、更正时用。核对不过、没记进订单的刷卡为空 |
+| `source` | `OFFLINE` 店员记的；`STORE_COLLECT` 收款码、付款链接、收款终端、储值；`ONLINE` 顾客线上付 |
+| `paymentMethod`、`payChannel`、`payEntry`、`payOrderNo` | 方式、渠道、入口、支付单号。店员记的外接刷卡机是 `EXTERNAL_POS`，收款终端刷卡是 `CARD` |
+| `amountMinor`、`currency` | 这一笔收了多少 |
+| `status` | `RECEIVED` 已收、`PARTIAL_REFUNDED` 退了一部分、`REFUNDED` 已退完、`VOIDED` 已作废、`ABNORMAL` 异常收款待退回、`RETURNED` 异常收款已退回 |
+| `exceptionReason` | 异常收款的原因。多收（`AMOUNT_MISMATCH`）只有超出的部分不算这张单的，所以状态仍按已收算 |
+| `refundedMinor`、`returnedMinor` | 从这一笔退掉多少；当异常收款退回多少 |
+| `at`、`operatorNo`、`operatorName` | 收款时间（毫秒）、收款人；顾客自己付的没有收款人 |
+| `voidable`、`version` | 现在能不能作废，作废与更正时原样带回的版本号 |
+
+`voidable` 与作废接口同一个条件：店员记的、还没作废或退掉、订单没付清、没过更正期限。期限的判断两处调同一个方法。它只看单据，不看当前这个人有没有作废的权限；订单付清后要还钱走退款。
+
 ### 7.6 验证
 
 | AC | 测试 |
@@ -182,5 +203,6 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC11 | `StoreRefundListTest`（直接跑 SQL）、`BizStoreRefundReadsTest`（参数、权限、准入） |
 | AC12 | `StoreRefundListTest`、`BizStoreRefundReadsTest` |
 | AC13 | `BizStoreRefundReadsTest` |
+| AC14 | `StoreOrderReceiptsTest`（直接跑 SQL） |
 
 带真库或整个 Spring 的留到统一完整测试：`StoreOrderMysqlTest`、`StoreOrderSplitCollectionTest`、`BizOfflineRecordFlowTest`（前两个的预期已按新规则改）。

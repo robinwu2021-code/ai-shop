@@ -404,8 +404,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         if (!OfflineReceipt.RECORDED.equals(row.getStatus()) || row.getVersion() != expectedVersion) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        Instant recordedAt = row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant();
-        if (recordedAt.isBefore(windowStart(now, market))) {
+        if (!changeable(row.getCreatedAt(), now, StoreCalendars.of(market))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return row;
@@ -437,13 +436,17 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     private static void requireReceivedAt(Instant receivedAt, Instant now, MarketBrief market) {
-        if (receivedAt.isAfter(now.plus(FUTURE_SKEW)) || receivedAt.isBefore(windowStart(now, market))) {
+        if (receivedAt.isAfter(now.plus(FUTURE_SKEW)) || receivedAt.isBefore(windowStart(now, StoreCalendars.of(market)))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
 
-    private static Instant windowStart(Instant now, MarketBrief market) {
-        BusinessCalendar calendar = StoreCalendars.of(market);
+    /** 记下的时间还在可更正、可作废的期限里。订单详情的「能不能作废」也用它 */
+    static boolean changeable(LocalDateTime createdAt, Instant now, BusinessCalendar calendar) {
+        return !createdAt.atZone(ZoneId.systemDefault()).toInstant().isBefore(windowStart(now, calendar));
+    }
+
+    private static Instant windowStart(Instant now, BusinessCalendar calendar) {
         return calendar.startOf(calendar.dateOf(now).minusDays(WINDOW_DAYS));
     }
 
