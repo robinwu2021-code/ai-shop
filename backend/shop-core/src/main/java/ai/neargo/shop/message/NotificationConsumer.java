@@ -15,6 +15,7 @@ import ai.neargo.shop.message.entity.SysNotifyLog;
 import ai.neargo.shop.spi.notify.BusinessNotice;
 import ai.neargo.shop.spi.notify.NotifyBizType;
 import ai.neargo.shop.message.entity.MsgSceneChannel;
+import ai.neargo.shop.message.notify.NewOrderTexts;
 import ai.neargo.shop.message.notify.SceneChannelRouting;
 import ai.neargo.shop.message.notify.WxSubscribeSender;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
@@ -323,6 +324,11 @@ public class NotificationConsumer implements OutboxConsumer {
             case NotifyScene.SUB_ORDER_PAID -> {
                 // 断网时卖的单事后补传：货早给了，不提醒「来新单」
                 if (payload.path("offline").asBoolean(false)) return;
+                var placement = buyerPort.placementOf(nz(text(payload, "subOrderNo"), ""));
+                // 餐饮后付的结帐单：受理时已经出过厨房单、提醒过，付清不再当新单提醒
+                if (placement.map(SubOrderBuyerPort.Placement::foodBill).orElse(false)) return;
+                var notice = NewOrderTexts.of(placement,
+                        merchants == null ? null : merchants.marketOf(text(payload, "entityNo")));
                 /*
                  * 深链落到**订单详情页**（通知就是针对这一单），带上 storeNo 与 src=notify：
                  * 详情按当前门店过滤，而点通知的人当前选的店多半不是这单的店 ——
@@ -335,7 +341,7 @@ public class NotificationConsumer implements OutboxConsumer {
                         + (paidStore == null || paidStore.isBlank() ? "" : "&store=" + paidStore)
                         + "&src=notify";
                 fanOutToStaff(event, text(payload, "entityNo"), paidStore, ORDER_ROLES,
-                        "新订单", "有新的订单待备货，记得按时送到自提点",
+                        notice.title(), notice.body(),
                         detailLink,
                         // 来单：App 响铃与微信**都发**（wxFirst=false）—— 厂商通道没报备，App 在后台收不到（通知 TDD §13.3②）
                         new WxStaff(WxSubscribePort.SCENE_MCH_NEW_ORDER, Map.of(
