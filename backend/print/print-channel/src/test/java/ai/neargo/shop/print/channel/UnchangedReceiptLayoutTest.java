@@ -16,11 +16,12 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * 厨房四种票有自己的版式；其余的票（零售、美业、结帐单、预结单……）逐字逐坐标不变，首印和补打都看。
+ * 厨房六种票有自己的版式；其余的票（零售、美业、结帐单、预结单……）逐字逐坐标不变，首印和补打都看。
  * 哪张票是有意改的，把 {@code target/receipt-layout-actual.tsv} 里那几行抄进基准文件。
  */
 class UnchangedReceiptLayoutTest {
-    private static final Set<String> KITCHEN = Set.of("KITCHEN", "KITCHEN_ADD", "KITCHEN_VOID", "URGE");
+    private static final Set<String> KITCHEN = Set.of("KITCHEN", "KITCHEN_ADD", "KITCHEN_VOID", "URGE",
+            "KITCHEN_FIRE", "TABLE_TRANSFER");
     private static final Instant TIME = Instant.parse("2026-10-23T02:30:00Z");
 
     @Test

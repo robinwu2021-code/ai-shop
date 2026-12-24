@@ -8,6 +8,7 @@ import ai.neargo.shop.print.api.PrintFactPage;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
+import ai.neargo.shop.spi.food.DiningServiceEvent;
 
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.PostExchange;
@@ -32,6 +33,8 @@ public interface FoodPrintFactsInternalApi {
 
     record TaskEvent(String entityNo, String storeNo, String eventNo, String taskNo, String action, BigDecimal qty,
             String reason) {}
+
+    record Fire(String entityNo, String storeNo, String eventNo, List<DiningServiceEvent.Fired> fired) {}
 
     record Transfer(String entityNo, String storeNo, String checkNo, String transferNo, List<String> fromTableNos,
             List<String> toTableNos) {}
@@ -61,6 +64,9 @@ public interface FoodPrintFactsInternalApi {
 
     @PostExchange(ROOT + "/task-event")
     Frozen taskEvent(@RequestBody TaskEvent request);
+
+    @PostExchange(ROOT + "/fire")
+    Frozen fire(@RequestBody Fire request);
 
     @PostExchange(ROOT + "/transfer")
     Frozen transfer(@RequestBody Transfer request);
