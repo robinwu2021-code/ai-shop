@@ -164,6 +164,9 @@ public class PmtActivity extends BaseEntity {
     public static final String PLATFORM_ENTITY = "PLATFORM";
 
     private String owner;
+    /** 连锁活动所属的商户集团与品牌；商家、平台活动为空 */
+    private String managementNo;
+    private String brandNo;
     /** 平台出资占优惠额的万分比（10000 全额 / 5000 一半 / 0 不出）；商家活动为空 */
     private Integer platformShareBp;
     /** 报名截止（毫秒） */

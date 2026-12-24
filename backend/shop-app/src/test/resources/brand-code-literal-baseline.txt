@@ -5,7 +5,6 @@ backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueReport
 backend/shop-base/src/main/java/ai/neargo/shop/spi/storedvalue/StoredValueSettlements.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/StoredValueActivityReportOwnership.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityVersionServiceImpl.java 4
-backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/BrandActivityOwnershipServiceImpl.java 2
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/UnifiedOrderActivityPricingServiceImpl.java 2
 backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/BrandPromotionAuthority.java 3
 backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/StoredValueFinanceContext.java 3

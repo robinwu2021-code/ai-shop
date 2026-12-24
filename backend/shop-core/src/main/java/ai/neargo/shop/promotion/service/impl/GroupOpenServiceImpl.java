@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs;
@@ -56,7 +57,7 @@ public class GroupOpenServiceImpl implements GroupOpenService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public GroupBuyVO createGroupBuy(CreateGroupBuyCommand cmd) {
         String userNo = SecurityUtils.currentUserNo();
         /*
@@ -81,7 +82,7 @@ public class GroupOpenServiceImpl implements GroupOpenService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public GroupBuyVO createMerchantGroup(String merchantNo, String goodsNo, String activityNo, String pickupNo) {
         var snap = goodsPort.snapshotOfGoods(goodsNo)
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
