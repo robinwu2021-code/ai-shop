@@ -7,6 +7,7 @@ import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
@@ -516,13 +517,14 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings,
             ObjectProvider<CheckCartService> carts, ObjectProvider<SalesQuotaClaimService> quotas,
             ObjectProvider<KitchenTaskService> kitchen, OrderExceptionService exceptions,
+            WrittenOffKitchenStop writtenOff,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
                 afterSales, Clock.systemUTC(), manager, orderManager).withPaidLookup(items)
                 .withCartSettlement(carts.getIfAvailable()).withQuotaSettlement(quotas.getIfAvailable())
                 .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings)
-                .withOrderExceptions(exceptions);
+                .withOrderExceptions(exceptions).withWrittenOffStops(writtenOff);
     }
 
     /** 要店员处理的点单异常：厨房受理与缺货退菜都看它的处理结果。 */
@@ -640,8 +642,18 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     UnpaidPickupServiceImpl unpaidPickupService(OrderBatchMapper batches, PickupReceipts receipts,
-            DiningPostpayCheckout checkout, ObjectProvider<FoodPickupCallService> calls) {
-        return new UnpaidPickupServiceImpl(batches, receipts, checkout).withCalls(calls::getIfAvailable);
+            DiningPostpayCheckout checkout, ObjectProvider<FoodPickupCallService> calls,
+            WrittenOffKitchenStop stops) {
+        return new UnpaidPickupServiceImpl(batches, receipts, checkout).withCalls(calls::getIfAvailable)
+                .withKitchenStop(() -> stops);
+    }
+
+    /** 作废的外带把没开始做的菜停掉 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    WrittenOffKitchenStop writtenOffKitchenStop(PickupReceipts receipts, DiningPostpayCheckout checkout,
+            ObjectProvider<BusinessReturnService> returns, ObjectProvider<BusinessReturnApprovalService> approvals) {
+        return new WrittenOffKitchenStop(receipts, checkout, returns::getObject, approvals::getObject);
     }
 
     @Bean

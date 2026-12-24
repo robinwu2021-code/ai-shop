@@ -34587,6 +34587,12 @@
           "ar": "الصنف {0} يُخصم من المخزون، وهذا غير متاح للبيع في هذا المتجر بعد. لم يُنشأ الطلب. اختر طبقًا آخر، ويمكن للمتجر إيقاف تتبع مخزونه وإلغاء وصفته."
         },
         {
+          "key": "err.food.dishes_unfinished",
+          "zh-CN": "这桌还有没上完或没退完的菜，请先上菜或退菜，再取消开台。",
+          "en": "This table still has dishes that have not been served or returned. Serve or return them before cancelling the table.",
+          "ar": "لا تزال على هذه الطاولة أطباق لم تُقدَّم ولم تُرجَع. قدّمها أو أرجعها قبل إلغاء فتح الطاولة."
+        },
+        {
           "key": "err.food.line_gifted",
           "zh-CN": "这道菜已经赠送了，请刷新后再看。",
           "en": "This dish is already complimentary. Refresh and check again.",
@@ -50142,6 +50148,7 @@
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
           "FOOD_DISH_STOCK_UNSUPPORTED",
+          "FOOD_DISHES_UNFINISHED",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",

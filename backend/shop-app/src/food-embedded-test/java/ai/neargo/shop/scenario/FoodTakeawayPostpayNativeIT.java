@@ -3,6 +3,7 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh.Signal;
+import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
@@ -18,8 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 店员后付外带的整链。开关缺省关着（shop.food.takeaway-postpay-enabled），只在这个类里打开 */
-@TestPropertySource(properties = "shop.food.takeaway-postpay-enabled=true")
+/** 店员后付外带的整链。开关缺省关着（shop.food.takeaway-postpay-enabled），只在这个类里打开；退菜单要打印开着才有 */
+@TestPropertySource(properties = {"shop.food.takeaway-postpay-enabled=true", "shop.print.enabled=true"})
 class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
     @Override
     String payPolicy() { return "POSTPAY"; }
@@ -136,6 +137,80 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
             assertThat(seen).as(event).filteredOn(s -> FoodDeviceRefresh.TABLE.equals(s.kind())).isNotEmpty()
                     .allSatisfy(s -> assertThat(s.refs()).isEmpty());
         }
+    }
+
+    /** 进了厨房再作废：没做的那道连打包一起停，店员端刷新、厨房出一张退菜单；在做的那道不动；重送不停两次 */
+    @Test
+    void writingOffAPickupStopsTheDishNotYetStarted() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "吴小姐"))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        String cooked = foodLines(batch).getFirst(), waiting = foodLines(batch).getLast();
+        var request = Map.of("batchNo", batch, "version", owed(batch).path("version").asLong(), "reason", "客人没来");
+        String key = host.key(), path = "/biz/x/food/batch/unpaid-pickup/cancel";
+        var cancelled = host.post(path, request, staff, key);
+
+        assertThat(voided(waiting)).as("菜和打包").hasSizeGreaterThan(1).allMatch(qty -> qty == 1);
+        assertThat(voided(cooked)).as("做好的那道").containsOnly(0L);
+        String stop = "SELECT event_no FROM sys_outbox WHERE event_type='DINING_SERVICE_EVENT' AND payload LIKE ?"
+                + " AND payload LIKE '%\"action\":\"VOID\"%' AND payload LIKE '%\"taskRole\":\"MAKE\"%'";
+        var stops = sql.queryForList(stop, String.class, "%" + batch + "%");
+        assertThat(stops).hasSize(1);
+        var seen = new CopyOnWriteArrayList<Signal>();
+        try (var ignored = context.getBean(FoodDeviceRefresh.class).listen(seen::add)) {
+            host.deliver(stops.getFirst(), FoodOutboxRouting.TABLE_SYNC_HANDLER);
+            host.deliver(stops.getFirst(), "food-kds-business-events-v1");
+        }
+        // 停做也会走「缺货停做」那一路：已经有退菜对应，不能再生成一张
+        host.deliver(stops.getFirst(), FoodOutboxRouting.SHORTAGE_RETURN_HANDLER);
+        assertThat(seen).extracting(Signal::kind).contains(FoodDeviceRefresh.TABLE, FoodDeviceRefresh.KITCHEN);
+        host.deliver(stops.getFirst(), "food-print-v1");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_print_fact")
+                + " WHERE source_type='KITCHEN_VOID' AND source_no=(SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,"
+                + "'$.eventNo')) FROM sys_outbox WHERE event_no=?)", Long.class, stops.getFirst())).isOne();
+
+        String stock = givenBack(batch);
+        assertThat(stock).as("放回/用掉/总数：停掉的一份放回，做好的那份不放").isEqualTo("1/1/2");
+        assertThat(host.post(path, request, staff, key)).isEqualTo(cancelled);
+        assertThat(context.getBean(WrittenOffKitchenStop.class).recover(200)).as("停完了不用补").isZero();
+        assertThat(givenBack(batch)).isEqualTo(stock);
+        assertThat(voided(waiting)).allMatch(qty -> qty == 1);
+        assertThat(sql.queryForList(stop, String.class, "%" + batch + "%")).isEqualTo(stops);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_return WHERE batch_no=?", Long.class, batch)).isOne();
+    }
+
+    /** 先退过一道再作废：两次一共放回两份，不多不少 */
+    @Test
+    void writingOffAfterReturningADishGivesBackOnlyTheRest() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "陈小姐"))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        stopAndReturn(batch, foodLines(batch).getFirst());
+        assertThat(givenBack(batch)).isEqualTo("1/0/2");
+        host.post("/biz/x/food/batch/unpaid-pickup/cancel", Map.of("batchNo", batch, "version",
+                owed(batch).path("version").asLong(), "reason", "客人没来"), staff, host.key());
+        assertThat(givenBack(batch)).isEqualTo("2/0/2");
+        for (String dish : foodLines(batch)) assertThat(voided(dish)).allMatch(qty -> qty == 1);
+    }
+
+    /** 这张单占的库存：放回/用掉/总数 */
+    private String givenBack(String batch) throws Exception {
+        String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
+                + " WHERE batch_no=?", String.class, batch);
+        return FoodInventoryService.get().sql().queryForObject("SELECT CONCAT(CAST(SUM(l.released_qty) AS SIGNED),'/',"
+                + "CAST(SUM(l.issued_qty) AS SIGNED),'/',CAST(SUM(l.qty) AS SIGNED)) FROM inv_demand_leaf l JOIN "
+                + "inv_demand_plan p ON p.owner_id=l.owner_id AND p.plan_no=l.plan_no WHERE p.external_ref=?",
+                String.class, root);
+    }
+
+    private List<Long> voided(String dish) {
+        return sql.queryForList("SELECT CAST(void_qty AS SIGNED) FROM " + ind("fnb_kitchen_task")
+                + " WHERE food_line_no=?", Long.class, dish);
     }
 
     /** 没收款的作废：不能再收，也不再列为待收 */

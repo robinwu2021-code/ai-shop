@@ -13,6 +13,7 @@
 | AC1 | 先吃后付的桌，菜全退光或整批撤光后能取消开台；桌台回到待清，占用历史原因 `CLEARED` | `clearCheck` 改为按「还有没有没收的钱」判断 |
 | AC2 | 空购物车不挡取消开台；车里还有没送厨的菜、正在提交的车仍然挡 | `CheckMapper#cartFacts` |
 | AC3 | 还有应收、收过钱、有批次没落定、有退菜没批完的桌，取消开台照旧被拒 | `DiningPostpayCheckout#outstanding` |
+| AC9 | 厨房还有没上完、没退完的菜时不能取消开台，菜全部赠送也一样（用户 2026-12-24 定） | `UnfinishedDishes`，放台用的同一个判断 |
 | AC4 | 退菜批完的桌能放台；退菜还没定案的不能 | 放台检查放过 `APPROVED`、`CANCELLED` |
 | AC5 | 放台后的帐单能作废，留原因、操作人；没收的金额一起记下来 | 新接口 `check/cancel` |
 | AC6 | 有欠款时必须明说「按坏帐作废」才作废；没有权限的人不能作废 | `writeOff`；`biz:aftersale` |
@@ -60,7 +61,7 @@
 餐饮自己的表几张帐单一次查好；有零售订单的批次零售没有批量读，仍逐批问，零售不通时问到第一次失败就停。
 
 **库表**：不加列。欠款写在 `fnb_operation_receipt.result_json`，与帐单作废同一个事务。
-权限码、i18n、配置项：无新增。
+权限码、配置项：无新增。i18n：`err.food.dishes_unfinished`（2026-12-24 加）。
 
 ### 「还有没有没收的钱」
 
@@ -71,7 +72,11 @@
 3. 有零售订单的批次取零售应收（扣过退菜，含服务费等批次级费用）；没有的取批次行减已批退菜。单独付清过的拒绝。
 4. 有退菜没定案、有没取消的结帐单，拒绝。
 
-取消开台要求合计为零。返回值带一份「当时的批次、退菜状态」；帐单行锁住之后再比一次，变了就拒绝。
+取消开台要求合计为零，并且厨房每个任务都上了或退了（`UnfinishedDishes`，与放台同一个判断，赠送的菜也算）；
+没做完的回 `FOOD_DISHES_UNFINISHED`（80146，「这桌还有没上完或没退完的菜，请先上菜或退菜，再取消开台。」），只退其中几张桌时也一样。放台仍回 10409。
+还没生成厨房任务的菜两处都看不到（X50，待定）。
+
+返回值带一份「当时的批次、退菜状态」；帐单行锁住之后再比一次，变了就拒绝。
 零售应收在锁外读，不在餐饮事务里调零售。
 
 全退光但还有服务费的桌，应收不为零，走结帐收掉，不能取消开台。
@@ -109,6 +114,7 @@
 | AC1 | `CheckClosingTest#aTableWhoseDishesWereAllReturnedCanBeClosed`；真零售 `FoodPostpayFlowNativeIT#tableWithEveryDishReturnedCanBeCleared`（桌台待清、占用原因 `CLEARED`、不留结帐单） |
 | AC2 | `CheckClosingTest#onlyCartsWithSomethingInThemBlockClosing`、`CheckServiceTest#unknownDraftStatusIsNotProofOfNoWork` |
 | AC3 | `CheckClosingTest#moneyOrUnsettledWorkKeepsTheTableOpen`、`#aBatchMovedInCountsAsMoneyOwed`、`#aBatchAcceptedWhileReadingTheBillStopsTheClose` |
+| AC9 | `CheckClosingTest#dishesTheKitchenHasNotFinishedKeepTheTableOpen`；真零售 `FoodPostpayFlowNativeIT#aTableOfGiftsIsClearedOnlyAfterTheKitchenIsDone` |
 | AC4 | `OrderOperationsAcceptanceTest#serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes` |
 | AC5 | `CheckClosingTest#writingOffAReleasedCheckKeepsTheUnpaidAmount`、`#aReleasedCheckOwingNothingIsCancelledWithoutWriteOff` |
 | AC6 | 同上、`#writeOffNeverCoversMoneyTakenOrAnOpenReturn`、`CheckApiTest#cancellingACheckNeedsTheAftersalePermissionAndAReason` |

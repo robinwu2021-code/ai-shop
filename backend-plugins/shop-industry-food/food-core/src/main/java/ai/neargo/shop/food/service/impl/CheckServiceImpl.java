@@ -65,6 +65,7 @@ import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
@@ -1502,7 +1503,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     }
 
     /**
-     * 能不能取消开台（事务外）：没点过菜，或者后付的菜全退光、撤光，一分钱都不欠。
+     * 能不能取消开台（事务外）：没点过菜，或者后付的一分钱都不欠、厨房也没有没做完的菜（{@link UnfinishedDishes}）。
      * 返回当时的交易状态摘要，没点过菜为空；锁住帐单后用 {@link #stillClosable} 再比一次。
      */
     private String closable(FnbCheck row, String actor) {
@@ -1511,13 +1512,22 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         if (tradeFacts(row) == 0) return null;
         var owed = owed(row, actor);
         if (owed.owedMinor() != 0) throw BizException.of(ErrorCode.CONFLICT);
+        dishesFinished(row);
         return owed.facts();
+    }
+
+    /** 不欠钱不等于没有菜：全部赠送的桌，厨房可能还在做。 */
+    private void dishesFinished(FnbCheck row) {
+        if (serviceForms == null) throw BizException.of(ErrorCode.CONFLICT);
+        if (new UnfinishedDishes(serviceForms, industry).any(row.getEntityNo(), row.getStoreNo(), row.getCheckNo()))
+            throw BizException.of(ErrorCode.FOOD_DISHES_UNFINISHED);
     }
 
     private void stillClosable(FnbCheck row, String facts) {
         partyChangeable(row);
         if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
         unchanged(row, facts);
+        if (facts != null) dishesFinished(row);
     }
 
     /** 交易状态与事务外算欠款时一样（{@code facts} 空 = 那时没有交易）。 */
