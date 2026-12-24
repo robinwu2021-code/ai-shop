@@ -995,6 +995,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setPointsDeduct(0);
         sub.setPointsDeductMinor(0L);
         sub.setPayAmount(order.getPayAmount());
+        // 占用优惠紧接着就读它，不能等数据库的默认值
+        sub.setCurrency(order.getCurrency());
         sub.setStatus(OrdSubOrder.WAIT_PAY);
         sub.setCaller(order.getCaller());
         // 后付点菜单的钱由结账单收，统计不能再算一次

@@ -1250,7 +1250,7 @@ class IndustryServiceOrderMysqlTest {
         when(context.getBean(OrderActivityService.class).evaluate(any(), any(), any(), any(), any(), eq(no), anyList()))
                 .thenAnswer(call -> new OrderActivityService.Offer(no, "滿額折", minor,
                         weights(call.getArgument(6)), true));
-        when(activities.apply(any(), any(), any(), any(), any(), any(), any(), eq(no), eq(minor), anyList()))
+        when(activities.apply(any(), any(), any(), any(), any(), any(), eq("TWD"), eq(no), eq(minor), anyList()))
                 .thenAnswer(call -> new OrderActivityService.Use("USE-" + no, "AV-1",
                         weights(call.getArgument(9)), true));
     }
