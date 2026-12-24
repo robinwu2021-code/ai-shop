@@ -1094,7 +1094,8 @@ class IndustryServiceOrderMysqlTest {
         service.setOwnershipWrites(context.getBean(ai.neargo.shop.spi.user.StoreOwnershipWritePort.class));
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         service.setProjection(context.getBean(ai.neargo.shop.trade.order.projection.StoreOrderProjection.class));
-        ReflectionTestUtils.setField(service, "stockAuthority", "INVENTORY");
+        // 正式环境现在是这样：库存归商城。到店服务不占库存，照收（归库存服务的一侧由 IndustryOrderServiceTest 覆盖）
+        ReflectionTestUtils.setField(service, "stockAuthority", "PLATFORM");
         // 下单返回、订单查询都要读改单，正式环境装配着这两个
         service.amendmentProjection(amendmentRows());
         service.amendmentSourceProjection(amendments());

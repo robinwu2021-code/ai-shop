@@ -267,7 +267,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
     private SettlePort.PaymentOpen paymentRequest(Bound bound, String requested) {
         var identity = bound.identity(); var order = bound.order();
-        if (!"INVENTORY".equals(stockAuthority)) throw unsupported();
+        // 库存不归库存服务管时，只收建单时没扣库存的单（首店-库存归谁管 §3 C1）
+        if (!"INVENTORY".equals(stockAuthority) && !holds.nothing(bound.binding())) throw unsupported();
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus()) || order.getPayDeadlineAt() == null
                 || order.getPayDeadlineAt() <= System.currentTimeMillis()
                 || resolutions.view(order.getPayGroupNo(), identity.buyerNo()) != null) throw conflict();

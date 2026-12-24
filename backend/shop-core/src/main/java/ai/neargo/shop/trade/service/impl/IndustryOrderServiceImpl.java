@@ -365,9 +365,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : result(binding);
             if (!OrdCreateIntent.PREPARED.equals(prior.getStatus())) throw conflict();
         }
-        if (!"INVENTORY".equals(stockAuthority)) throw unsupported();
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
+        if (!inventoryOwnsStock() && stocked(fulfillment)) requireNothingToDeduct(command, prepared.source());
         var quote = revalidate(command, staff);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
         // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
@@ -439,6 +439,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private void reserve(
             Command command, OrdCreateIntent intent, OrdIndustryOrderSource binding, Snapshot source, Guard guard) {
         Plan exactPlan = frozenPlan(command, binding, source);
+        // 核对过之后菜才改成记库存的：也不能去占
+        if (!inventoryOwnsStock() && (exactPlan != null || !needs(intent).isEmpty())) throw unsupported();
         if (exactPlan != null) {
             var held =
                     demands(binding,exactPlan)
@@ -1736,15 +1738,47 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 });
     }
 
+    private boolean inventoryOwnsStock() {
+        return "INVENTORY".equals(stockAuthority);
+    }
+
+    /** 只用来问「有没有要扣的」，不会建单，清单也不留 */
+    private static final String STOCK_CHECK = "STOCK_CHECK";
+
+    /**
+     * 库存不归库存服务管时，只收整单都不扣库存的：没有记库存的菜，也没有扣料清单（首店-库存归谁管 §3 C1）。
+     * 在写建单意图之前判，被拒就没有意图、占用要收。
+     */
+    private void requireNothingToDeduct(Command command, Snapshot source) {
+        var deducted = tracked(source, Set.of());
+        if (deducted.isEmpty()) {
+            var plan = sources.demandPlan(command, STOCK_CHECK, STOCK_CHECK);
+            if (plan == null) return;
+            var planned = plan.branches().stream().map(b -> b.sourceComponentRef()).collect(Collectors.toSet());
+            deducted = source.composition().stream().map(part -> part.unit())
+                    .filter(unit -> planned.contains(unit.componentRef()))
+                    .map(unit -> unit.skuNo()).collect(Collectors.toSet());
+        }
+        var scope = command.identity();
+        var titles = goods.snapshot(deducted.stream().sorted().toList(), Map.of(scope.entityNo(), scope.storeNo()))
+                .values().stream().map(SkuSnapshot::title).distinct().sorted().collect(Collectors.joining(", "));
+        throw BizException.of(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED, titles);
+    }
+
     /** 清单里没有的，只能是套餐外壳或不记库存的菜；记库存的少一道都不收 */
     private void requireUntracked(Snapshot source, Set<String> planned) {
+        if (!tracked(source, planned).isEmpty()) throw unsupported();
+    }
+
+    /** 不在清单里、也不是套餐外壳的，哪几个规格记库存 */
+    private Set<String> tracked(Snapshot source, Set<String> planned) {
         var left = source.composition().stream()
                 .filter(part -> !planned.contains(part.unit().componentRef()))
                 .filter(part -> part.kind() != Kind.MAIN || source.composition().stream().noneMatch(
                         c -> c.unit().sourceLineNo().equals(part.unit().sourceLineNo())
                                 && c.kind().name().startsWith("BUNDLE_")))
                 .map(part -> part.unit().skuNo()).distinct().toList();
-        if (!left.isEmpty() && !managed.managedSkus(left).isEmpty()) throw unsupported();
+        return left.isEmpty() ? Set.of() : managed.managedSkus(left);
     }
 
     private InventoryDemandPlanPort demands(OrdIndustryOrderSource source,Plan plan) {

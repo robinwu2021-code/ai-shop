@@ -34569,6 +34569,12 @@
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
         },
         {
+          "key": "err.food.dish_stock_unsupported",
+          "zh-CN": "{0} 要扣库存，这家店暂时还不能卖，没有下单。请换一道菜；店家可以把它改成不记库存、不用配方。",
+          "en": "{0} deducts stock, which this store cannot sell yet. The order was not placed. Choose another dish; the store can turn off stock tracking and remove its recipe.",
+          "ar": "الصنف {0} يُخصم من المخزون، وهذا غير متاح للبيع في هذا المتجر بعد. لم يُنشأ الطلب. اختر طبقًا آخر، ويمكن للمتجر إيقاف تتبع مخزونه وإلغاء وصفته."
+        },
+        {
           "key": "err.food.line_gifted",
           "zh-CN": "这道菜已经赠送了，请刷新后再看。",
           "en": "This dish is already complimentary. Refresh and check again.",
@@ -50081,6 +50087,7 @@
           "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_DISH_STOCK_UNSUPPORTED",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
