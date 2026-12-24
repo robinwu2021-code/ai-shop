@@ -109,7 +109,10 @@ class OrderDetailProgressTest {
         when(subs.selectOne(any())).thenReturn(order);
         var service = new OrderPageQueryServiceImpl(subs, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), mock(OpsStoreOrderMapper.class),
-                mock(ai.neargo.shop.trade.support.StoreCalendars.class), delivery, exceptions);
+                mock(ai.neargo.shop.trade.support.StoreCalendars.class), delivery, exceptions,
+                new StaticListableBeanFactory(java.util.Map.of("directory",
+                        mock(ai.neargo.shop.spi.user.OpsCustomerDirectoryPort.class)))
+                        .getBeanProvider(ai.neargo.shop.spi.user.OpsCustomerDirectoryPort.class));
 
         var detail = service.opsDetail("OS1");
         assertSame(progress, detail.deliveries());

@@ -3,7 +3,7 @@
   "info": {
     "title": "订单页列表",
     "version": "1.0.0",
-    "description": "真源：docs/technical/TDD-订单改造Q1Q3Q4-订单页查询.md、docs/technical/TDD-线下非现金收款的退款.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。只写带 orderChannel 的新查询；不带的是旧分页，形状不同，不在这里。运营端 GET /ops/store-orders 的 items[].order 是同一种行。"
+    "description": "真源：docs/technical/TDD-订单改造Q1Q3Q4-订单页查询.md、docs/technical/TDD-线下非现金收款的退款.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。只写带 orderChannel 的新查询；不带的是旧分页，形状不同，不在这里。运营端 GET /ops/store-orders 的 items[].order 是同一种行，只有 entry 口径不同（建失败、被换掉的收款不算，见 docs/technical/TDD-运营端门店订单与异常收款页面.md §9）。"
   },
   "paths": {
     "/biz/order": {

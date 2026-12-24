@@ -158,7 +158,7 @@ class OrderListPaymentMethodsTest {
         var service = new OrderPageQueryServiceImpl(orders, items,
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class),
                 session.getMapper(OpsStoreOrderMapper.class), mock(StoreCalendars.class),
-                mock(OrderLineDelivery.class), mock(PaymentExceptionNotices.class));
+                mock(OrderLineDelivery.class), mock(PaymentExceptionNotices.class), null);
         var page = service.page("E1", null, new Query(List.of("STORE"), null, null, null, null, null, null, 20, null,
                 null, null));
         assertThat(page.items()).hasSize(1);

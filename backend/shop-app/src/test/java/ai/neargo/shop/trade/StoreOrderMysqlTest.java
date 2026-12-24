@@ -5715,7 +5715,10 @@ class StoreOrderMysqlTest {
                 ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details,
                 ai.neargo.shop.trade.support.StoreCalendars calendars, OrderLineDelivery lineDelivery) {
             return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans,
-                    details, calendars, lineDelivery, org.mockito.Mockito.mock(PaymentExceptionNotices.class));
+                    details, calendars, lineDelivery, org.mockito.Mockito.mock(PaymentExceptionNotices.class),
+                    new org.springframework.beans.factory.support.StaticListableBeanFactory(Map.of("directory",
+                            mock(ai.neargo.shop.spi.user.OpsCustomerDirectoryPort.class)))
+                            .getBeanProvider(ai.neargo.shop.spi.user.OpsCustomerDirectoryPort.class));
         }
 
         @Bean
