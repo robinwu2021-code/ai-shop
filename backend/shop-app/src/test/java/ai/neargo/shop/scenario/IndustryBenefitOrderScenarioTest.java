@@ -233,6 +233,34 @@ class IndustryBenefitOrderScenarioTest {
         assertThat(used(activity)).containsExactly(0L, 0L);
     }
 
+    @Test
+    @DisplayName("服务费不打折：只传整单优惠、活动加券加整单优惠，费用行的实付都是原价")
+    void theFeeLineIsPaidInFull() throws Exception {
+        assertThat(paidShares(industry.create(withFee(1_600, null, null)).storeOrderNo()))
+                .containsExactly(3_200L, 3_200L, 3_000L);
+
+        String token = TestLogin.consumer(mvc, json, otp, "13000330004");
+        var benefit = new Benefit(null, List.of(activity(200L, 5)), coupon(token), null);
+        String order = industry.create(withFee(300, memberOf("13000330004"), benefit)).storeOrderNo();
+        assertThat(paidShares(order)).containsExactly(3_500L, 3_500L, 3_000L);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_price_quote_allocation a JOIN ord_price_quote_line l"
+                + " ON l.quote_line_no=a.quote_line_no WHERE a.store_order_no=? AND l.goods_minor=3000",
+                Long.class, order))
+                .as("费用行没有一笔优惠").isZero();
+    }
+
+    private CreateCommand withFee(long discount, String memberNo, Benefit benefit) {
+        String no = key();
+        return new CreateCommand(MERCHANT, store(), "CLERK", "FOOD", "DINE_IN", no, no, currency(),
+                List.of(new Line("B1", "SK0003", "菜", 1, 4_000), new Line("B1", "SK0003", "菜", 1, 4_000),
+                        new Line("B1", null, "其他费用", 1, 3_000)), discount, memberNo, null, benefit);
+    }
+
+    private List<Long> paidShares(String order) {
+        return db.queryForList("SELECT paid_share_minor FROM ord_item WHERE store_order_no=? ORDER BY id", Long.class,
+                order);
+    }
+
     private CreateCommand food(String no, long amount, String memberNo, Benefit benefit) {
         return new CreateCommand(MERCHANT, store(), "CLERK", "FOOD", "DINE_IN", no, no, currency(),
                 List.of(new Line("B1", "SK0003", "菜", 1, amount)), 0, memberNo, null, benefit);

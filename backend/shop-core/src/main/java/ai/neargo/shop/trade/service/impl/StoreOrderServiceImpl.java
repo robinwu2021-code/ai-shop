@@ -520,9 +520,17 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         long total = goodsMinor - discountMinor;
         if (total < 0) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         long[] shares = LineShares.allocate(total, lines.stream().mapToLong(OrdItem::getAmount).toArray(),
-                cashSteps.of(cmd.currency()));
+                fees(cmd, lines), cashSteps.of(cmd.currency()));
         for (int i = 0; i < lines.size(); i++) lines.get(i).setPaidShareMinor(shares[i]);
         return new Plan(lines, goodsMinor, discountMinor, total);
+    }
+
+    /** 哪几行是费用（{@link StoreOrderIndustryPolicy#fee}）：不参加整单优惠 */
+    private static boolean[] fees(CreateCmd cmd, List<OrdItem> lines) {
+        boolean[] out = new boolean[lines.size()];
+        for (int i = 0; i < out.length; i++)
+            out[i] = StoreOrderIndustryPolicy.fee(cmd.source().caller(), lines.get(i).getLineKind());
+        return out;
     }
 
     /**
@@ -629,12 +637,14 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var used = picks.isEmpty() ? List.<OrderBenefitPort.Occupied>of() : benefits.occupy(subNo.value(),
                 new OrderBenefitPort.Cart(TENANT, scope.entityNo(), scope.storeNo(), sub.getUserNo(), cmd.currency(),
                         plan.lines().stream().map(l -> new OrderBenefitPort.Line(l.getGoodsNo(), l.getCategoryNo(),
-                                l.getQty(), l.getAmount())).toList()), picks);
+                                l.getQty(), l.getAmount(), false, false,
+                                StoreOrderIndustryPolicy.fee(cmd.source().caller(), l.getLineKind()))).toList()),
+                picks);
         if (used.stream().anyMatch(u -> u.kind().beforeCoupon())) {
             long[] activityTotals = PosSaleQuote.activityTotals(used, plan.lines().size());
             long[] remaining = new long[plan.lines().size()];
             for (int i=0;i<remaining.length;i++) remaining[i]=plan.lines().get(i).getAmount()-activityTotals[i];
-            long[] paid = LineShares.allocate(plan.totalMinor(), remaining, cashStep);
+            long[] paid = LineShares.allocate(plan.totalMinor(), remaining, fees(cmd, plan.lines()), cashStep);
             for (int i = 0; i < paid.length; i++) {
                 var item = plan.lines().get(i);
                 item.setPaidShareMinor(paid[i]);
