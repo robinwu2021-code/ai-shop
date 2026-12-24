@@ -537,6 +537,19 @@ class ProductionConsumptionTest {
         verifyNoInteractions(fixture.inventory, fixture.revisions);
     }
 
+    /** 库存把一件记成 PIECE，菜品按 EA 卖，是同一件：开工不能当成对不上 */
+    @Test
+    void pieceCountedByInventoryMatchesADishSoldByEach() {
+        var withoutRecipe = new NewEventFixture();
+        withoutRecipe.line.setUnit("PIECE");
+        assertThat(withoutRecipe.service.consume("E", "S", "A", "EVENT").quantityEvidence())
+                .isEqualTo("THEORY_UNAVAILABLE:FROZEN_RECIPE_MISSING");
+        var withoutPlan = new NewEventFixture();
+        withoutPlan.line.setUnit("PIECE");
+        withoutPlan.batch.setPayMode("POSTPAY");
+        assertThat(withoutPlan.service.consume("E", "S", "A", "EVENT").status()).isEqualTo("NOT_REQUIRED");
+    }
+
     @Test
     void damagedStoredSaleUnitCannotBeDowngradedToBlocked() {
         var fixture = new NewEventFixture();
