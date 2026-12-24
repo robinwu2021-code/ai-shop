@@ -119,4 +119,3 @@
 v2 上原本就红、与这次无关的两处：`CommonTableAccessTest`（`InvoiceRefundAdjustConsumer` 没登记）；`FoodPrepayChargeNativeIT` 接在附加费那一组后面跑会红一条，单独跑全过，原样的 v2 也这样。
 
 **没验到的**：没有连正式库；没有通过运营端接口走过「导入、预览、发布」三步，测试里是直接调同一套服务；台湾以外的市场只有单元测试。
-
