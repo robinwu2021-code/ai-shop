@@ -23,8 +23,8 @@ import java.util.List;
 /**
  * 商家端 · 门店库存同步（TDD-商品纳入进销存开关 §18）：开关、期初对齐、线上可售规则。
  *
- * <p>读用 {@code biz:stock}；改用 {@code biz:store:admin} —— 打开同步、以商城为准调实存、
- * 定线上放多少货，都是店主级的经营决定，店员不该一键改掉。
+ * <p>读用 {@code biz:stock}。对齐的预览与确认用 {@code biz:stock:align}：店长盘点后自己就能对齐，
+ * 理货员只有 {@code biz:stock}，不行。打开同步、定线上放多少货、单品对账仍是店主级的 {@code biz:store:admin}。
  *
  * <p>内嵌与远程形态都装配（TDD-进销存独立服务与多业态 §2.29 AC-73）：取数经 {@code StockFacts}；
  * 远程下「以商城为准」对齐回 403（要在本地开盘点）。
@@ -75,21 +75,21 @@ public class BizStockSyncController {
         return service.alignment(entity(storeNo), storeNo);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK_ALIGN + "')")
     @PostMapping("/biz/store/{storeNo}/stock-alignment/confirm")
     public AlignResult confirm(@PathVariable String storeNo, @RequestBody AlignReq req) {
         return new AlignResult(service.confirmAlignment(entity(storeNo), storeNo, req.mode(),
                 SecurityUtils.currentUserNo()));
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK_ALIGN + "')")
     @PostMapping("/biz/store/{storeNo}/stock-alignment/preview")
     public StockAlignmentService.BatchView previewAlignment(@PathVariable String storeNo,
                                                              @RequestBody AlignPreviewReq req) {
         return alignment.preview(entity(storeNo), storeNo, req.mode(), SecurityUtils.currentUserNo());
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK_ALIGN + "')")
     @PostMapping("/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm")
     public StockAlignmentService.BatchView confirmAlignmentBatch(@PathVariable String storeNo,
                                                                   @PathVariable String batchNo,

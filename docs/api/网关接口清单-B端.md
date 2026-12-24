@@ -1307,9 +1307,9 @@
 | GET | `/biz/store/{storeNo}/ship-setting` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreShipController |
 | GET | `/biz/store/{storeNo}/stock-alignment` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | GET | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
-| POST | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
-| POST | `/biz/store/{storeNo}/stock-alignment/confirm` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
-| POST | `/biz/store/{storeNo}/stock-alignment/preview` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
+| POST | `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm` | `@perm.canBiz('biz:stock:align')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
+| POST | `/biz/store/{storeNo}/stock-alignment/confirm` | `@perm.canBiz('biz:stock:align')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
+| POST | `/biz/store/{storeNo}/stock-alignment/preview` | `@perm.canBiz('biz:stock:align')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | GET | `/biz/store/{storeNo}/stock-overview` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | POST | `/biz/store/{storeNo}/stock-overview/batch` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | POST | `/biz/store/{storeNo}/stock-reconcile` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |

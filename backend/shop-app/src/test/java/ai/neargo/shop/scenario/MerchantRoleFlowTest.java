@@ -292,7 +292,7 @@ class MerchantRoleFlowTest {
                 "pos:dine:gift","pos:dine:void","pos:dine:merge","pos:terminal:activate","pos:device",
                 "pos:device:update","pos:offline:large","pos:refund:noreceipt",
                 "biz:service:task:self","biz:delivery:self",
-                "biz:receive","biz:verify","biz:ship","biz:order:view","biz:stock","biz:goods",
+                "biz:receive","biz:verify","biz:ship","biz:order:view","biz:stock","biz:stock:align","biz:goods",
                 "biz:campaign","biz:review","biz:aftersale","biz:customer","biz:store","biz:finance",
                 "pay:sv:recharge:create","pay:sv:recharge:receive","pay:sv:recharge:read","pay:sv:account:read",
                 "pay:sv:plan:read","pay:sv:plan:manage","pay:sv:consume:create",
