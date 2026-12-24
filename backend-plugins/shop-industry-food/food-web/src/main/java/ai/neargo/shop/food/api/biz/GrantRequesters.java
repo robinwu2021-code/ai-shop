@@ -12,11 +12,17 @@ import java.util.function.Supplier;
 final class GrantRequesters {
     private GrantRequesters() { }
 
-    static String staffNo(BizContext context, Supplier<StaffOperatorPort> operators) {
+    /** 查不到时回空，由用到的地方拒 */
+    static String staffNoOrNull(BizContext context, Supplier<StaffOperatorPort> operators) {
         var user = SecurityUtils.requireUser();
         var port = operators.get();
-        if (port == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
-        String staffNo = port.staffNo(context.merchantNo(), user.userNo(), user.subjectKind() == SubjectKind.MCH);
+        return port == null ? null
+                : port.staffNo(context.merchantNo(), user.userNo(), user.subjectKind() == SubjectKind.MCH);
+    }
+
+    static String staffNo(BizContext context, Supplier<StaffOperatorPort> operators) {
+        if (operators.get() == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        String staffNo = staffNoOrNull(context, operators);
         if (staffNo == null) throw BizException.of(ErrorCode.FORBIDDEN);
         return staffNo;
     }

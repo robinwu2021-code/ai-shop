@@ -443,7 +443,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             @JsonInclude(JsonInclude.Include.NON_NULL) String note,
             @JsonInclude(JsonInclude.Include.NON_NULL) String partyName,
             @JsonInclude(JsonInclude.Include.NON_NULL) ManagerGrantPort.Approval discountApproval) {
-        /** 店长授权了这单的人工折扣；操作人自己能改价时没有 */
+        /** 这单的人工折扣是谁授权的；操作人自己能改价时就是他，没有授权单号 */
         Frozen withDiscountApproval(ManagerGrantPort.Approval approval) {
             return new Frozen(schema, facts, quote, policy, kitchenRoutes, inventoryPlan, tableNo, note, partyName,
                     approval);
@@ -610,7 +610,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         batch.getQuoteRef(),
                         batch.getQuoteHash(),
                         IndustryOrderPort.Mode.valueOf(batch.getPayMode()),
-                        null);
+                        null)
+                        .withManualApprovedBy(discountApprover(batch));
         if (deferred(batch)) {
             if (!"ACCEPTED".equals(batch.getStatus())) {
                 holdStock(batch, command);
@@ -641,6 +642,12 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }
         bind(batch, result);
         return view(reload(batch), result);
+    }
+
+    /** 从批次里读，重送和补做填的都是第一次授权的那个人 */
+    private String discountApprover(FnbOrderBatch batch) {
+        var approval = json.readValue(batch.getFrozenRequest(), Frozen.class).discountApproval();
+        return approval == null ? null : approval.approverNo();
     }
 
     @Override

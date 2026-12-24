@@ -281,11 +281,17 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 报价，回送单要的内容 */
     Map<String, Object> quoted(String cartNo, Map<String, Object> place) throws Exception {
+        return quoted(cartNo, place, Map.of());
+    }
+
+    /** 同上，报价带上选的优惠 */
+    Map<String, Object> quoted(String cartNo, Map<String, Object> place, Map<String, Object> pick) throws Exception {
         long version = sql.queryForObject("SELECT version FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
                 Long.class, cartNo);
         clearOfQuoteCutoff();
-        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
-                Map.of("cartNo", cartNo, "version", version), staff, host.key());
+        var asked = new HashMap<String, Object>(Map.of("cartNo", cartNo, "version", version));
+        asked.putAll(pick);
+        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes", asked, staff, host.key());
         var body = new HashMap<String, Object>(Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
                 "quoteNo", quote.path("quoteNo").asString(),
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
