@@ -27,7 +27,9 @@ import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -53,9 +55,11 @@ public class StoreMenuPortImpl implements StoreMenuPort {
     private final CatalogScheduleMapper schedules;
     private final StoreMenuSqlMapper sql;
     private final ObjectMapper json;
+    private final CallerTransaction caller;
 
     public StoreMenuPortImpl(StoreCatalogMapper catalogs, StoreCategoryMapper categories, CatalogItemMapper items,
-            CatalogItemSkuMapper skus, CatalogScheduleMapper schedules, StoreMenuSqlMapper sql, ObjectMapper json) {
+            CatalogItemSkuMapper skus, CatalogScheduleMapper schedules, StoreMenuSqlMapper sql, ObjectMapper json,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager products) {
         this.catalogs = catalogs;
         this.categories = categories;
         this.items = items;
@@ -63,16 +67,15 @@ public class StoreMenuPortImpl implements StoreMenuPort {
         this.schedules = schedules;
         this.sql = sql;
         this.json = json;
+        this.caller = new CallerTransaction(products);
     }
 
     @Override
     public Head menu(String entityNo, String storeNo, String menuNo, boolean lock) {
         var query = drafts(entityNo).eq(PrdStoreCatalog::getStoreNo, storeNo)
                 .eq(PrdStoreCatalog::getCatalogNo, menuNo);
-        if (lock) {
-            query.last("FOR UPDATE");
-        }
-        var row = DataScopeContext.executeWithoutScope(() -> catalogs.selectOne(query));
+        query.last(lock, "FOR UPDATE");
+        var row = caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> catalogs.selectOne(query)));
         return row == null ? null : head(row);
     }
 

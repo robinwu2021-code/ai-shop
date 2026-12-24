@@ -5,19 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
-/** 没有套餐、加料、渠道餐牌绑定这几张表时，先付主流程照常：建菜单、发布、报价、下单、收款、进厨房。 */
+/** 没有渠道餐牌绑定这张表时，先付主流程照常：建菜单、发布、报价、下单、收款、进厨房。 */
 class FoodPrepayWithoutAddOnTablesNativeIT extends FoodPayFlowNativeSupport {
     @Override String payPolicy() { return "PREPAY"; }
 
     @Override
     @BeforeEach
     void openStore() throws Exception {
-        for (String table : List.of("fnb_bundle_choice", "fnb_bundle_group", "fnb_bundle", "fnb_modifier_component",
-                "fnb_modifier", "fnb_menu_channel_binding")) {
-            sql.execute("DROP TABLE IF EXISTS " + table);
-        }
+        sql.execute("DROP TABLE IF EXISTS fnb_menu_channel_binding");
         super.openStore();
     }
 

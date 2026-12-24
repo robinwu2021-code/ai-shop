@@ -10,8 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /** FW-1：空库从 V1 建起并跑完后续迁移；已有表、没有历史表的存量库只记基线、不执行 V1，只跑 V2 起的迁移。 */
 class TradeSchemaMysqlTest {
@@ -95,6 +97,10 @@ class TradeSchemaMysqlTest {
             // V23：存量库的建单记录表由部署脚本建过、还是没放宽的约束，里面有数据
             old.execute(deployedTable("ord_create_intent"));
             old.update(INTENT, "P1", "U1", null);
+            // V24：存量库已按批准的建表稿建过餐饮 8 张表，里面有数据
+            new ResourceDatabasePopulator(false, false, "UTF-8", new FileSystemResource(FOOD_SCRIPT)).execute(oldDs);
+            old.update("INSERT INTO fnb_settlement (entity_no, store_no, settlement_no, status, currency, due_amount,"
+                    + " quote_ref, scope_hash, expires_at) VALUES ('E1', 'S1', 'ST1', 'DRAFT', 'TWD', 100, 'Q1', 'H', NOW(3))");
             // V11：存量库里集单、求团的表是 V1 的结构，各放一行
             for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote"}) {
                 old.execute(baselineTable(table));
@@ -158,6 +164,14 @@ class TradeSchemaMysqlTest {
             assertThat(created.update(INTENT, "P2", "", "FOOD")).as("V23：餐饮散客单").isEqualTo(1);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> created.update(INTENT, "P3", "", "RETAIL"))
                     .as("只放宽餐饮").hasMessageContaining("ck_counter_intent_party");
+            // V24：空库建出的 8 张与建表稿建的完全相同（含注释、检查约束）；已有的不动，数据还在
+            var food = old.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
+                    + " AND table_name LIKE 'fnb\\_%'", String.class);
+            assertThat(food).as("V24").hasSize(8);
+            for (String table : food) {
+                assertThat(definition(created, table)).as("V24 " + table).isEqualTo(definition(old, table));
+            }
+            assertThat(old.queryForList("SELECT settlement_no FROM fnb_settlement", String.class)).containsExactly("ST1");
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -205,6 +219,14 @@ class TradeSchemaMysqlTest {
     private static final String INTENT = "INSERT INTO ord_create_intent (pay_no, user_no, caller, entity_no, store_no, endpoint,"
             + " request_hash, stock_authority, stock_needs_json, status, next_attempt_at, created_at, updated_at)"
             + " VALUES (?, ?, ?, 'E1', 'S1', 'E', 'H', 'A', '[]', 'PREPARED', 0, NOW(), NOW())";
+
+    private static final String FOOD_SCRIPT = "../../deploy/ume/food-tables/03-n_trade_full-create.sql";
+
+    /** 完整的建表语句，不含自增的当前值 */
+    private static String definition(JdbcTemplate db, String table) {
+        return db.queryForObject("SHOW CREATE TABLE `" + table + "`", (row, n) -> row.getString(2))
+                .replaceFirst(" AUTO_INCREMENT=\\d+", "");
+    }
 
     /** 现场手工执行的 41 号脚本里一张表的建表语句 */
     private static String deployedTable(String table) throws IOException {

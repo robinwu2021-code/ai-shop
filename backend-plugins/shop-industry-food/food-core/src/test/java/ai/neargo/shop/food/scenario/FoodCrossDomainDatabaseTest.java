@@ -809,13 +809,13 @@ class FoodCrossDomainDatabaseTest {
     private static Draft draft(AssertableApplicationContext c, String kind) {
         switch (kind) {
             case "MODIFIER" -> {
-                return new Draft("fnb_modifier", "modifier_no", modifier(c, "new"), 0);
+                return new Draft("prd_spec_dim", "dim_no", modifier(c, "new"), 0);
             }
             case "BUNDLE" -> {
                 var bundles = c.getBean(BundleService.class);
                 bundles.createBundle("E", "A", "actor", new CreateBundleReq("MEAL"), "new");
                 bundles.replaceDefinition("E", "A", "MEAL", "actor", bundle(0, "配餐"), "define");
-                return new Draft("fnb_bundle", "sku_no", "MEAL", 1);
+                return new Draft("prd_spec_dim", "dim_no", "MEAL", 1);
             }
             case "STATION" -> {
                 return new Draft("fnb_station", "station_no", c.getBean(StationService.class).createStation("E", "A",
@@ -927,9 +927,9 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
-    /** 套餐、加料的草稿在交易库：编辑到最后一步失败，主表与明细一起退回，同一请求重试能做成。 */
+    /** 套餐、加料的草稿在商品表：编辑到最后一步失败，主表与明细一起退回，同一请求重试能做成。 */
     @Test
-    void aFailedBundleOrModifierEditRollsBackInTheTradeDatabase() {
+    void aFailedBundleOrModifierEditRollsBackInTheProductTables() {
         var split = splitTrade();
         splitRunner().run(c -> {
             store(c);
@@ -944,16 +944,16 @@ class FoodCrossDomainDatabaseTest {
             assertThatThrownBy(() -> bundles.replaceDefinition("E", "A", "MEAL", "actor", bundle(1, "改名"), "edit"));
             assertThatThrownBy(() -> modifiers.createModifier("E", "A", "actor", combo, "combo"));
             healCheckStep();
-            assertThat(split.queryForObject("SELECT version FROM fnb_bundle", Long.class)).isOne();
-            assertThat(split.queryForObject("SELECT name FROM fnb_bundle_group", String.class)).isEqualTo("配餐");
-            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_bundle_choice", Long.class)).isOne();
-            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_modifier", Long.class)).isOne();
-            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_modifier_component", Long.class)).isZero();
+            assertThat(split.queryForObject("SELECT version FROM prd_spec_dim WHERE scope='MCH_BUNDLE'", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT name FROM prd_bundle_group", String.class)).isEqualTo("配餐");
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM prd_bundle_choice", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM prd_spec_dim WHERE scope='MCH_MODIFIER'", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM prd_spec_value", Long.class)).isZero();
 
             bundles.replaceDefinition("E", "A", "MEAL", "actor", bundle(1, "改名"), "edit");
             modifiers.createModifier("E", "A", "actor", combo, "combo");
-            assertThat(split.queryForObject("SELECT name FROM fnb_bundle_group", String.class)).isEqualTo("改名");
-            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_modifier_component", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT name FROM prd_bundle_group", String.class)).isEqualTo("改名");
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM prd_spec_value", Long.class)).isOne();
         });
     }
 
@@ -984,13 +984,22 @@ class FoodCrossDomainDatabaseTest {
 
         @Bean ai.neargo.shop.spi.product.industry.StationRoutePort stationRoutePort(
                 @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template) {
-            return new ai.neargo.shop.product.port.industry.StationRoutePortImpl(ProductTables.mapper(template,
-                    ai.neargo.shop.product.mapper.StationRouteSqlMapper.class));
+            return ProductTables.routes(template);
         }
 
         @Bean ai.neargo.shop.spi.product.industry.StoreMenuPort storeMenuPort(
                 @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template, ObjectMapper json) {
             return ProductTables.menus(template, json);
+        }
+
+        @Bean ai.neargo.shop.spi.product.industry.BundlePort bundlePort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template, ObjectMapper json) {
+            return ProductTables.bundles(template, json);
+        }
+
+        @Bean ai.neargo.shop.spi.product.industry.ModifierPort modifierPort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template, ObjectMapper json) {
+            return ProductTables.modifiers(template, json);
         }
     }
 

@@ -9,7 +9,7 @@
 |---|---|---|---|
 | `01-n_industry-create.sql` | `n_industry` | 建 15 张：先付 9、先吃后付再加 5、操作防重 1 | 餐饮切库时 |
 | `02-n_industry-later.sql` | `n_industry` | 建 4 张：外送地址 1、外卖平台 3 | 开外送或接外卖平台时 |
-| `03-n_trade_full-create.sql` | `n_trade_full` | 建 8 张：结账 3、退菜 3、分开付 1、退菜操作记录 1 | [审查单](../../../docs/technical/审查单-交易库-餐饮结账与退菜8张表-2026-12-22.md)批准后 |
+| `03-n_trade_full-create.sql` | `n_trade_full` | 建 8 张：结账 3、退菜 3、分开付 1、退菜操作记录 1。代码迁移 `V24` 是同一份条文，两边一起改 | [审查单](../../../docs/technical/审查单-交易库-餐饮结账与退菜8张表-2026-12-22.md)批准后 |
 | `04-n_industry-drop-banquet-plan.sql` | `n_industry` | 删 `fnb_banquet_plan` | 见 §4，换包之后 |
 | `05-n_industry-occupancy-history.sql` | `n_industry` | `fnb_table_occupancy` 加列：先付的桌也留占用历史 | 换包之前；旧代码照样能写 |
 | `06-n_trade_full-menu-columns.sql` | `n_trade_full` | `prd_stock_lock` 加一列 `claim_qty`（[审查单](06-审查单.md)，结构 12-23 已批准，执行另批） | **换包之前**；新包按实体查这张表时带这一列 |
@@ -20,6 +20,8 @@
 | `11-n_industry-queue-short-no.sql` | `n_industry` | `fnb_queue_ticket` 加 2 列（叫号次数、最近叫号时间）和短号的唯一键（12-23 新增，本机建、回退、重建过） | 换包之前；启动校验要求有这 2 列和唯一键 |
 | `13-n_industry-line-portion.sql` | `n_industry` | 建 2 张：菜品行分出的份 `fnb_order_line_portion`、赠菜记录 `fnb_line_gift`（12-23 新增） | 换包之前；启动校验要求有这两张表 |
 | `15-n_industry-reservation-preorder.sql` | `n_industry` | 建 1 张：预约单预点的菜 `fnb_reservation_preorder`（12-23 新增，本机建、重复建、回退、重建、有数据回退都试过） | 打开 `reservation-preorders` 之前；不开就不用建 |
+
+**还没有脚本的一张**：`fnb_menu_channel_binding`（菜单绑定外卖平台的店）。接外卖平台之前要补，放哪个库先定，见 [02-food-trade.sql](../industry-release/02-food-trade.sql) 开头；不接平台用不到，服务照常启动。
 
 每份都有同名的 `-rollback.sql`。改过任何一份，先在本机跑 `verify-local.sh`：从零建库、全部执行、逐份回退、重建，每步比对结构。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 

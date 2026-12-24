@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,7 +12,6 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -166,14 +166,10 @@ class OptionGroupServiceTest extends FoodWriteGuardFixture {
     @Import(ProductTables.Ports.class)
     static class Groups {
         @Bean Sources optionSources() { return new Sources(); }
-        @Bean MapperFactoryBean<ModifierMapper> optionModifiers(
-                @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
-            var f = new MapperFactoryBean<>(ModifierMapper.class); f.setSqlSessionTemplate(t); return f;
-        }
         @Bean Failure optionGroupFailure() { return new Failure(); }
         @Bean OptionGroupService optionGroupService(OptionSpecPort options, OperationReceiptMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
                 PlatformTransactionManager manager, Failure failure, DishProfiles dishes,
-                ModifierMapper modifiers, Sources sources) {
+                ModifierPort modifiers, Sources sources) {
             var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions, failure.enabled::get,
                     "after-group-audit"), manager);
             return new OptionGroupServiceImpl(options, checked, idem, json, manager,

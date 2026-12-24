@@ -20,15 +20,10 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 class OptionGroupItemsTest extends FoodWriteGuardFixture {
     private Fixture fixture(AssertableApplicationContext c) {
         var f = new OptionGroupServiceTest().fixture(c);
-        String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),tenant_no VARCHAR(32),"
-                + "created_at DATETIME,created_by VARCHAR(32),updated_at DATETIME,updated_by VARCHAR(32),"
-                + "version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-        f.sql().execute("CREATE TABLE fnb_modifier(" + common + "modifier_no VARCHAR(32),name VARCHAR(64),"
-                + "kind VARCHAR(16),sales_sku_no VARCHAR(32),inventory_mode VARCHAR(16),published_revision_no VARCHAR(32),status VARCHAR(16))");
         ProductTables.dish(f.sql(), "E", "G", "SINGLE");
         ProductTables.dish(f.sql(), "E", "X", "SINGLE");
-        f.sql().update("INSERT INTO fnb_modifier(entity_no,modifier_no,name,kind,status) "
-                + "VALUES('E','M','珍珠','ADDON','DRAFT'),('OTHER','FOREIGN','外主体','ADDON','ACTIVE')");
+        ProductTables.addon(f.sql(), "E", "M", "珍珠", "DRAFT");
+        ProductTables.addon(f.sql(), "OTHER", "FOREIGN", "外主体", "ACTIVE");
         return f;
     }
     private String create(OptionGroupService s) {
@@ -87,7 +82,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> s.replaceOptionGroupItems("E", "A", group, "actor",
                     req(1, List.of(SelectionRuleTest.item("A", "V", "0", "1", "0")), List.of()), "identity"))
                     .isInstanceOf(BizException.class);
-            f.sql().update("UPDATE fnb_modifier SET status='DISABLED' WHERE modifier_no='M'");
+            f.sql().update("UPDATE prd_spec_dim SET status='DISABLED' WHERE dim_no='M'");
             assertThatThrownBy(() -> s.replaceOptionGroupItems("E", "A", group, "actor",
                     req(1, List.of(addon), List.of()), "disabled")).isInstanceOf(BizException.class);
             var foreign = new OptionItemInput("B", "MODIFIER", null, "FOREIGN", BigDecimal.ZERO,

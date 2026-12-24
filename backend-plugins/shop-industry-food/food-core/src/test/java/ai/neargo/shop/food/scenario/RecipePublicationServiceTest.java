@@ -15,18 +15,18 @@ import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
 import ai.neargo.shop.food.policy.RecipePublicationSource;
 import ai.neargo.shop.food.service.RecipeService;
 import ai.neargo.shop.food.service.impl.ConfigRevisionServiceImpl;
+import ai.neargo.shop.food.service.impl.RecipeServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -37,12 +37,17 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import javax.sql.DataSource;
+import org.apache.ibatis.plugin.Interceptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Uses the existing draft write path, real primary Mappers, idempotency and Outbox with controllable authorities. */
@@ -54,13 +59,16 @@ class RecipePublicationServiceTest {
             AtomicBoolean enabled, AtomicBoolean outage, AtomicBoolean fail, AtomicBoolean changed,
             Runnable[] during) { }
     void run(Consumer<Case> test) {
+        run(false, test);
+    }
+    /** @param split 选项走另一条连接，像正式环境那样商品库、行业库分开 */
+    void run(boolean split, Consumer<Case> test) {
         var fixture = new RecipeServiceTest();
         try {
             fixture.run((c, f) -> {
             IndustrySchema.create(f.sql().getDataSource(), "ind_config_revision");
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var mapper : List.of(ConfigRevisionMapper.class,
-                    ModifierMapper.class, ModifierComponentMapper.class)) {
+            for (var mapper : List.of(ConfigRevisionMapper.class)) {
                 if (!template.getConfiguration().hasMapper(mapper)) template.getConfiguration().addMapper(mapper);
             }
             var enabled = new AtomicBoolean(true);
@@ -83,20 +91,35 @@ class RecipePublicationServiceTest {
                                 "MILK", entity, name, "KG", 1, "OWN")));
             };
             var outbox = c.getBean("foodOutboxPublisher", OutboxPublisher.class);
+            var platform = new TransactionTemplate(c.getBean(PlatformTransactionManager.class));
             OutboxPublisher checked = (event, options) -> {
-                var result = outbox.publish(event, options);
+                // 分库发布选项组时手上只有商品事务，事件要写进平台库自己的事务
+                var result = split ? platform.execute(tx -> outbox.publish(event, options))
+                        : outbox.publish(event, options);
                 if (fail.get()) throw new IllegalStateException("after-publication");
                 return result;
             };
+            var json = c.getBean(ObjectMapper.class);
+            var manager = c.getBean(PlatformTransactionManager.class);
+            var products = split ? new DelegatingDataSource(f.source()) : f.source();
+            var productManager = new DataSourceTransactionManager(products);
+            var options = split ? ProductTables.options(template(products, template), json) : c.getBean(OptionSpecPort.class);
             var publisher = new ConfigRevisionServiceImpl(template.getMapper(ConfigRevisionMapper.class),
-                    template.getMapper(ModifierMapper.class), template.getMapper(ModifierComponentMapper.class),
-                    c.getBean(OptionSpecPort.class), c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), checked,
+                    ProductTables.modifiers(template, c.getBean(ObjectMapper.class)),
+                    options, c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), checked,
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), goods,
                     new OptionGroupServiceTest.Sources(), Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), null,
                     new RecipePublicationSource(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
-                            c.getBean(RecipeAdjustmentMapper.class), c.getBean(OptionSpecPort.class),
+                            c.getBean(RecipeAdjustmentMapper.class), options,
                             enabled::get, c.getBean(ObjectMapper.class)), materials);
             var drafts = c.getBean(RecipeService.class);
+            if (split) {
+                publisher.withProductTransactions(productManager).withIndustryTransactions(manager);
+                drafts = new RecipeServiceImpl(c.getBean(RecipeMapper.class), c.getBean(RecipeLineMapper.class),
+                        c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), json, manager,
+                        goods, materials, c.getBean(RecipeAdjustmentMapper.class), options)
+                        .withProductTransactions(productManager);
+            }
             String number = drafts.createRecipe("E", "A", "actor", RecipeServiceTest.create("TEA", "DEFAULT"),
                     "create").recipe().recipeNo();
             drafts.replaceDefinition("E", "A", number, "actor", RecipeServiceTest.definition(0,
@@ -104,6 +127,16 @@ class RecipePublicationServiceTest {
             test.accept(new Case(publisher, drafts, number, f, c, enabled, outage, fail, changed, during));
             });
         } finally { fixture.cleanupFixture(); }
+    }
+    private static SqlSessionTemplate template(DataSource source, SqlSessionTemplate like) {
+        try {
+            var factory = new MybatisSqlSessionFactoryBean();
+            factory.setDataSource(source);
+            factory.setPlugins(like.getConfiguration().getInterceptors().toArray(Interceptor[]::new));
+            return new SqlSessionTemplate(factory.getObject());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
     static PublishConfigReq req(long version) { return new PublishConfigReq(version, NOW, null); }
     static void code(Runnable run, ErrorCode code) {
@@ -193,7 +226,14 @@ class RecipePublicationServiceTest {
         });
     }
     @Test void adjustmentsRequirePublishedGroupAndActualRootProductBinding() {
-        run(t -> {
+        adjustmentsRequirePublishedGroupAndActualRootProductBinding(false);
+    }
+    /** 配方在行业库、选项在商品库：存、发布、再发布都要另开商品事务才锁得住选项 */
+    @Test void adjustmentsWorkWhenOptionsLiveInAnotherDatabase() {
+        adjustmentsRequirePublishedGroupAndActualRootProductBinding(true);
+    }
+    private void adjustmentsRequirePublishedGroupAndActualRootProductBinding(boolean split) {
+        run(split, t -> {
             RecipeServiceTest.options(t.f());
             var head = t.drafts().getRecipe("E", "A", t.recipe()).recipe();
             var base = head.lines().getFirst();

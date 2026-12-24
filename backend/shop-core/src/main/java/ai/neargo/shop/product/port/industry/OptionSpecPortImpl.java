@@ -17,7 +17,9 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -35,14 +37,17 @@ public class OptionSpecPortImpl implements OptionSpecPort {
     private final SpecUsageMapper usages;
     private final IndustryCatalogSqlMapper sql;
     private final ObjectMapper json;
+    private final CallerTransaction caller;
 
     public OptionSpecPortImpl(SpecDimMapper dims, SpecValueMapper values, SpecUsageMapper usages,
-            IndustryCatalogSqlMapper sql, ObjectMapper json) {
+            IndustryCatalogSqlMapper sql, ObjectMapper json,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager products) {
         this.dims = dims;
         this.values = values;
         this.usages = usages;
         this.sql = sql;
         this.json = json;
+        this.caller = new CallerTransaction(products);
     }
 
     @Override
@@ -107,10 +112,8 @@ public class OptionSpecPortImpl implements OptionSpecPort {
     @Override
     public Item item(String entityNo, String itemNo, boolean lock) {
         var query = valueQuery(entityNo).eq(PrdSpecValue::getValueNo, itemNo);
-        if (lock) {
-            query.last("FOR UPDATE");
-        }
-        var row = DataScopeContext.executeWithoutScope(() -> values.selectOne(query));
+        query.last(lock, "FOR UPDATE");
+        var row = caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> values.selectOne(query)));
         return row == null ? null : item(row);
     }
 
@@ -173,10 +176,8 @@ public class OptionSpecPortImpl implements OptionSpecPort {
 
     private PrdSpecDim dim(String entityNo, String groupNo, boolean lock) {
         var query = dimQuery(entityNo).eq(PrdSpecDim::getDimNo, groupNo);
-        if (lock) {
-            query.last("FOR UPDATE");
-        }
-        return DataScopeContext.executeWithoutScope(() -> dims.selectOne(query));
+        query.last(lock, "FOR UPDATE");
+        return caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> dims.selectOne(query)));
     }
 
     private static LambdaQueryWrapper<PrdSpecDim> dimQuery(String entityNo) {
@@ -197,10 +198,8 @@ public class OptionSpecPortImpl implements OptionSpecPort {
     }
 
     private List<Link> links(LambdaQueryWrapper<PrdSpecUsage> query, boolean lock) {
-        if (lock) {
-            query.last("FOR UPDATE");
-        }
-        return DataScopeContext.executeWithoutScope(() -> usages.selectList(query)).stream()
+        query.last(lock, "FOR UPDATE");
+        return caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> usages.selectList(query))).stream()
                 .map(row -> new Link(row.getScopeRef(), row.getDimNo(), row.getSort())).toList();
     }
 

@@ -316,18 +316,24 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 同上，用已经扫开的会话；店员放进帐单的会话要带 {@code checkNo} */
     CustomerOrder customerPlace(JsonNode session, Buyer buyer) throws Exception {
+        assertThat(guestMenus(session.path("sessionNo").asString(), session.path("accessToken").asString(), buyer))
+                .as("登录了的顾客也看得到菜单").containsExactly(menu.number());
+        return customerPlace(session, buyer, List.of(line("A"), line("B")));
+    }
+
+    /** 同上，点这几行 */
+    CustomerOrder customerPlace(JsonNode session, Buyer buyer, List<Map<String, Object>> lines) throws Exception {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
-        assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
         var opened = new HashMap<String, Object>(Map.of("storeNo", STORE, "sessionNo", sessionNo,
                 "fulfillment", "DINE_IN"));
         if (session.hasNonNull("checkNo")) opened.put("checkNo", session.path("checkNo").asString());
         var cart = mp("/mp/x/food/cart/create", opened, buyer, access).path("cart");
         String cartNo = cart.path("cartNo").asString();
         long version = cart.path("version").asLong();
-        for (String ref : List.of("A", "B"))
+        for (var line : lines)
             version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sessionNo", sessionNo,
-                    "sourceLineRef", ref, "version", version, "line", line(ref)), buyer, access)
+                    "sourceLineRef", line.get("sourceLineRef"), "version", version, "line", line), buyer, access)
                     .path("version").asLong();
         clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes?sessionNo=" + sessionNo,
@@ -341,14 +347,18 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 登录顾客自己下外带先付单，不扫桌码 */
     CustomerOrder customerPickup() throws Exception {
-        var buyer = buyer();
+        return customerPickup(buyer(), List.of(line("A"), line("B")));
+    }
+
+    CustomerOrder customerPickup(Buyer buyer, List<Map<String, Object>> lines) throws Exception {
         var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "fulfillment", "PICKUP"), buyer, null)
                 .path("cart");
         String cartNo = cart.path("cartNo").asString();
         long version = cart.path("version").asLong();
-        for (String ref : List.of("A", "B"))
-            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
-                    "version", version, "line", line(ref)), buyer, null).path("version").asLong();
+        for (var line : lines)
+            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef",
+                    line.get("sourceLineRef"), "version", version, "line", line), buyer, null)
+                    .path("version").asLong();
         clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes", Map.of("cartNo", cartNo, "version", version),
                 buyer, null);

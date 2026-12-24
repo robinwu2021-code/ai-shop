@@ -1,6 +1,6 @@
 # TDD-餐饮先付单卖套餐与收费加料
 
-状态：草稿（餐饮侧已写完、默认关着；等零售放行、用户决定才开）
+状态：已写完、测试通过（2026-12-24），开关默认关着；开之前要满足什么见[上线开关清单](餐饮-上线开关清单.md)
 关联需求：餐饮任务清单 3.2
 创建：2026-12-23
 
@@ -55,9 +55,9 @@
 | 修改 | `food-core/…/DiningOrderServiceImpl` | `saleableUnits` 看开关 |
 | 修改 | `food-core/…/DiningOrderAuthorityServiceImpl` | 有套餐或加料的先付单也给清单 |
 | 修改 | `food-core/…/FoodAutoConfiguration` | 读开关 |
-| 新增 | `shop-app/…/FoodPrepayCompositionNativeIT` | 真零售、真库存的整链；零售没放行时只核对「被拒且不留单」 |
+| 新增 | `shop-app/…/FoodPrepayCompositionNativeIT` | 真零售、真库存的整链 |
 
-### 要零售改的一处
+### 要零售改的一处（已合入）
 `backend/shop-base/…/spi/trade/IndustryOrderCompositionFacts.java#require`：
 - 现在：`mode != POSTPAY && kind != MAIN` 就拒。改成先付也收 `ADDON` 与 `BUNDLE_*`。
 - 其余规则留着：先付数量必须是整数、每行恰好一个主菜、组成必须挂在主菜下。
@@ -76,13 +76,17 @@
 | AC1、AC5 | `CatalogServiceTest#prepaidStoreAndTakeawayShowAddonsOnceTheSwitchIsOn`、`#bundleKeepsPublicChoiceConstraintsAndBasePriceButRequiresActualComponentQuote`；关着的两条旧测试没改 | 通过 |
 | AC1、AC5 | `DiningOrderServiceTest#prepaidOrderWithAnAddonIsStoppedHereUntilTheSwitchIsOn` | 通过 |
 | AC3 | `DiningOrderAuthorityTest#prepaidBundleWithoutAnyRecipeStillCarriesOneBranchPerChosenDish` | 通过 |
-| AC1–AC4 | `FoodPrepayCompositionNativeIT`（MySQL、真零售、真库存） | 零售没放行时：被拒且不留零售单，其余跳过 |
+| AC1–AC4 | `FoodPrepayCompositionNativeIT`（MySQL、真零售、真库存、三个库分开） | 2026-12-24 四条都通过 |
 
-**零售放行后会怎样**：2026-12-23 在本机临时去掉零售那一个条件（没有提交）跑过，两条都通过。
-- 堂食：两套 32 元付清，三道菜各到自己的工位，开工一份扣一份，退一套退 16 元。
-- 外带：两套付清，全部开工，原料各扣一次。
+**四条各测了什么**（支付渠道是假的，其余都是真的）：
+- 店员点堂食、当面收：两套 32 元付清，三道菜各到自己的工位，开工一份扣一份，退一套退 16 元。
+- 店员点外带、当面收：两套付清，全部开工，原料各扣一次。
+- 顾客扫桌码、线上付：付清才进厨房；退一套退 16 元，剩下一套做完上桌，订单走到完成。
+- 顾客自己下外带、线上付：付清后三道菜各到自己的工位。
 
-没验的：顾客线上付款买套餐（两条都是店员当面收款）；三个库分开跑。
+**外带线上付比堂食多等一步**：要等库存确认占料，餐饮才受理。顾客点餐页付款后会再问一次结果（`:finalize`），那时就受理；没人问的，由每 2 分钟一次的 `food-transaction-recovery` 补上。单点一道菜也是这样，不是套餐带来的。
+
+没验的：真的支付渠道；真机操作；人工折扣与套餐一起用。
 
 ## §6 设计 → 实现
 

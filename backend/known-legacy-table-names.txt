@@ -59,9 +59,6 @@ cnt_post
 cnt_question
 cnt_ranking
 commerce_event_inbox
-fnb_bundle
-fnb_bundle_choice
-fnb_bundle_group
 fnb_business_day
 fnb_business_organization
 fnb_business_share_plan
@@ -92,8 +89,6 @@ fnb_kds_voice_command
 fnb_kitchen_event
 fnb_kitchen_task
 fnb_menu_channel_binding
-fnb_modifier
-fnb_modifier_component
 fnb_offline_
 fnb_offline_audit
 fnb_offline_challenge
