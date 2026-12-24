@@ -900,9 +900,8 @@ public class DiningPostpayCheckout {
                 charged.addAll(share.dishes());
                 gifts.addAll(share.gifts());
             }
-            if (amount == 0) continue;
-            if (unit == null || currency != null && !currency.equals(unit)) throw conflict();
-            currency = unit;
+            if (unit == null ? amount != 0 : currency != null && !currency.equals(unit)) throw conflict();
+            if (unit != null) currency = unit;
             owed = Math.addExact(owed, amount);
         }
         boolean unknown = false;

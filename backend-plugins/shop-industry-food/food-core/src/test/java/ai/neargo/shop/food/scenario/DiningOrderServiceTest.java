@@ -3435,6 +3435,24 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 车锁住了才核销授权单：车被别人动过时先被挡下，店长不用再来授权一次；核销没过，车照样能改 */
+    @Test
+    void theGrantIsUsedOnlyAfterTheCartIsLocked() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            var seen = new ArrayList<String>();
+            doAnswer(call -> {
+                seen.add(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class));
+                throw BizException.of(ErrorCode.MANAGER_GRANT_INVALID);
+            }).when(grants).consume(any(), any(), any(), any(), any(), any());
+            refusedBeforeAnyBatch(c, ErrorCode.MANAGER_GRANT_INVALID, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffPrepay(null), "OFF-4", new DiningPlaceAuthority(false, "G1", "CLERK")));
+            assertThat(seen).containsExactly("SUBMITTING");
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                    .isEqualTo("OPEN");
+        });
+    }
+
     @Test
     void staffWhoMayRepriceDiscountWithoutAGrant() {
         run(false, true, c -> {
