@@ -1071,21 +1071,25 @@ class PrintDatabaseAcceptanceTest {
         e.setCreatedAt(PrintSupport.now());
         e.setUpdatedAt(PrintSupport.now());
         rows.insert(e);
+        try {
+            var report = context.getBean(PrintExportRecoveryJob.class)
+                    .recover(new PrintWorkerBudget(50, Duration.ofSeconds(5), "fence"));
+            assertTrue(report.succeeded() >= 1);
+            var back = rows.selectById(e.getId());
+            assertEquals("PENDING", back.getStatus());
+            assertEquals(1, back.getRetryCount());
 
-        var report = context.getBean(PrintExportRecoveryJob.class)
-                .recover(new PrintWorkerBudget(50, Duration.ofSeconds(5), "fence"));
-        assertTrue(report.succeeded() >= 1);
-        var back = rows.selectById(e.getId());
-        assertEquals("PENDING", back.getStatus());
-        assertEquals(1, back.getRetryCount());
-
-        // 超时前认领的生成者（看到的是 retry_count = 0）回写落空
-        int stale = rows.update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<
-                        ai.neargo.shop.file.export.FileExport>()
-                .eq("id", e.getId()).eq("status", "GENERATING").eq("retry_count", 0)
-                .set("status", "READY"));
-        assertEquals(0, stale);
-        assertEquals("PENDING", rows.selectById(e.getId()).getStatus());
+            // 超时前认领的生成者（看到的是 retry_count = 0）回写落空
+            int stale = rows.update(null, new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<
+                            ai.neargo.shop.file.export.FileExport>()
+                    .eq("id", e.getId()).eq("status", "GENERATING").eq("retry_count", 0)
+                    .set("status", "READY"));
+            assertEquals(0, stale);
+            assertEquals("PENDING", rows.selectById(e.getId()).getStatus());
+        } finally {
+            // 这一行没有内容，生成必失败，留着会按时重试，抢掉别的用例的生成名额
+            rows.deleteById(e.getId());
+        }
     }
 
     @Test
