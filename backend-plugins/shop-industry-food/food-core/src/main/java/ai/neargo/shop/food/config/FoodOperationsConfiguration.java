@@ -92,7 +92,8 @@ public class FoodOperationsConfiguration {
                 orderExceptions,tickets,tasks,events,returns,settlements,settlementItems,operations.getObject(),
                 industryOperations.getObject(),
                 new UnbilledBatchReceivable(lines,components,returns,returnItems,json),
-                new IndustryBatchCollectionPortImpl(batches,lines,checks,receipts,settlements,settlementItems,json),
+                new IndustryBatchCollectionPortImpl(batches,lines,checks,receipts,settlements,settlementItems,
+                        new UnbilledBatchReceivable(lines,components,returns,returnItems,json),json),
                 postpay.getObject(),storeOrders::getIfUnique,coreOrders::getIfUnique,json)
                 .withRefunds(new ReturnRefundRecords(amendments,json)).withGifts(gifts,portions);
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,facts,operations.getObject(),

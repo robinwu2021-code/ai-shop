@@ -167,6 +167,23 @@
 - 作废过的不能取，不论作废前退没退过。
 - 收款之后才退的：能取，但点菜单停在待履约，要零售配合，见[交接](零售-后付外带收款后退菜走不到完成.md)。
 
+### 零售那张点菜单的付款状态（X54，2026-12-24）
+原来餐饮不告诉零售后付外带的收款情况，造成两件事：
+
+| 情况 | 原来 | 现在 |
+|---|---|---|
+| 收清了 | 点菜单记已付，但经营报表的成交额、成交笔数是 0 | 报表成交等于实收 |
+| 没收款作废、没收款全退光 | 点菜单一直记未付 | 零售下一轮补扫（每分钟）记成已取消 |
+
+- 不挡日结：日结看餐饮自己的作废记录。不挡交班：交班只看现金流水。报表没有多出应收：应收取的是下单额加改单，不看付没付，和堂食一样。
+- 一直记未付会挡住的：带会员的顾客注销、门店或主体关店注销的在途单检查；补扫每轮也白问一次。
+- 只改餐饮的 `IndustryBatchCollectionPortImpl`，不改表、不改零售代码。
+
+**旧数据**：不用写脚本。
+- 点菜单：升级后零售的 `store-order-projection` 自己补，7 天内下的直接改；更早的只统计张数，写在任务结果里，
+  看过数再开 `shop.job.store-order-projection.fix-old-dine-batches=true`（对先吃后付的旧点菜单一起生效），改完可以关掉。
+- 报表：已经算好的日子不会自己变，用过后付外带的那几天要重算一次。首店还没开业，没有这种日子。
+
 ## §3 不做
 - 外带后付不能挂到堂食的桌上一起结。
 - 不做超时自动作废：菜可能已经做了，由店员决定。
@@ -194,11 +211,12 @@
 | AC6 | `DiningPostpayCheckoutTest#oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid`、`DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
 | 作废后停菜、放库存 | `PaidReturnRefundTest#writingOffATakeawayStopsWhatTheKitchenHasNotStarted`、`#writingOffATakeawayLeavesWhatIsBeingCookedToTheStaff`、`#writingOffATakeawayNeverStopsCookedOrHandedOverFood`、`#writtenOffTakeawayIsStoppedLaterWhenTheKitchenWasDown`、`#stockOfAWrittenOffTakeawayIsGivenBackLaterWhenInventoryWasDown`、`#stopWithdrawnByTheStaffIsNotTriedAgain`；`FoodTakeawayPostpayNativeIT#writingOffAPickupStopsTheDishNotYetStarted`、`#writingOffAfterReturningADishGivesBackOnlyTheRest` |
 | 退过菜再交餐（X53） | `DiningPickupVerificationServiceTest`；`FoodPartialPickupNativeIT`（有用料清单：先付、收款前退、收款后退、缺货停做）、`FoodPlatformStockPostpayNativeIT#takeawayWithOneDishReturnedIsStillPickedUp`（不记库存：先付、后付） |
+| 点菜单付款状态、报表成交（X54） | `DiningPostpayCheckoutTest#aTakeawayAnswersWhetherItWasCollectedOrWrittenOff`；`FoodTakeawayPostpayNativeIT#checkoutCollectsThePickupAndTheCodeHandsItOver`、`#aWrittenOffPickupCanNoLongerBeCollected`、`#aPickupReturnedInFullIsNoLongerUnpaid` |
 
 **零售放行后已验**（X7、X10）：建收款单、收清、点菜单记为已付、凭取餐码取走，见
 `FoodTakeawayPostpayNativeIT#checkoutCollectsThePickupAndTheCodeHandsItOver`。
 
 **还没验**
 - 扫码、刷卡收外带收款单；真机。
-- 营业额只算收款单，是零售那边的做法（见[零售-餐饮外带收款与取餐码](零售-餐饮外带收款与取餐码.md)），整链里没有核对报表数字。
+- 营业额只算收款单，是零售那边的做法（见[零售-餐饮外带收款与取餐码](零售-餐饮外带收款与取餐码.md)）。整链核对了零售给经营报表的成交额，没有跑报表页面。
 - 单独部署餐饮服务时的内部接口只编译过，没跑过。

@@ -847,7 +847,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     session.getMapper(KitchenEventMapper.class), returns, settlements, items, operations,
                     new FoodIndustryOperationsMapper(f.source()),
                     new UnbilledBatchReceivable(lines, components, returns, returnItems, json),
-                    new IndustryBatchCollectionPortImpl(batches, lines, checks, receipts, settlements, items, json),
+                    new IndustryBatchCollectionPortImpl(batches, lines, checks, receipts, settlements, items,
+                            new UnbilledBatchReceivable(lines, components, returns, returnItems, json), json),
                     new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items, () -> roots,
                             () -> storeOrders, json, Clock.systemUTC(), manager)
                             .withReturns(components, returns, returnItems)

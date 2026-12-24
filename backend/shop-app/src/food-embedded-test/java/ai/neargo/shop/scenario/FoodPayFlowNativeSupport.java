@@ -16,9 +16,14 @@ import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
+import ai.neargo.shop.spi.report.ReportContracts.Partition;
+import ai.neargo.shop.spi.report.ReportContracts.Scope;
+import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.FakeNearPayCatalog;
+import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -863,6 +868,19 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(signDay(preview, false).path("data")).as("再签一次").isEqualTo(signed.path("data"));
         assertThat(previewDay(day)).as("关了再预览").isEqualTo(signed.path("data"));
         return signed.path("data").path("report");
+    }
+
+    /** 零售给经营报表的成交额；报表没开时这个来源没有装配，这里单独建一个 */
+    long retailTraded(String batch) {
+        String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
+                + " WHERE batch_no=?", String.class, batch);
+        var start = Instant.parse("2026-01-01T00:00:00Z");
+        var facts = context.getAutowireCapableBeanFactory().createBean(IndustryReportFactsPortAdapter.class)
+                .readSnapshot(new SourceQuery(new Partition(new Scope("MAIN", "M0001", STORE),
+                        LocalDate.of(2026, 1, 1), 1), new DayEvidence("D1", "P1", 0, "UTC", 0, start,
+                        start.plusSeconds(86400)), "ACTOR", List.of(root), 100)).facts();
+        return facts.stream().filter(f -> "ORDER_TRANSACTED_AMOUNT".equals(f.metricCode()))
+                .mapToLong(f -> f.value().amountMinor()).sum();
     }
 
     record Seated(String check, String sessionNo, String access, Buyer buyer) { }
