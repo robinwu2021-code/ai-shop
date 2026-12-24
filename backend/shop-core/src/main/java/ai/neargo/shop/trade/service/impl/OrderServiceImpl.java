@@ -5113,6 +5113,9 @@ public class OrderServiceImpl implements OrderService {
     /**
      * 买家选的自提点这家店送不送（P1）：点 ∈ 门店引用的取货点 ∪ 门店自己的点。
      *
+     * <p>点没启用（待审、驳回、暂停、迁移中）先拒：店员只能核销启用中的点，收下的单到点取不了货。
+     * 必须在下面那条空集放行之前 —— 店里唯一的自建点被驳回时，许可点正是空集。
+     *
      * <p>空集 = 这家店没配过取货点，按兼容期放行 —— 与 {@link #requireFulfillmentSupported}
      * 同一约定。否则存量商家（只开了自提、从没进过取货点配置）在发布当天一单都下不了。
      */
@@ -5120,6 +5123,9 @@ public class OrderServiceImpl implements OrderService {
         if (cmd.fulfillment() == null || !Fulfillments.isPickup(cmd.fulfillment())
                 || cmd.pickupNo() == null || cmd.pickupNo().isBlank()) {
             return;
+        }
+        if (!pickupPort.find(cmd.pickupNo()).map(PickupQueryPort.PickupBrief::active).orElse(false)) {
+            throw BizException.of(ErrorCode.PICKUP_POINT_NOT_SERVED);
         }
         for (Group g : split.groups) {
             java.util.Set<String> allowed = merchantPort.allowedPickupNos(g.merchantNo);
