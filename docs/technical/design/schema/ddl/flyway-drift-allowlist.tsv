@@ -276,3 +276,8 @@ n_service	迁移独有表	ivc_channel_route	迁移建了，设计 DDL 没有	待
 n_service	迁移独有表	ivc_channel_route_event	迁移建了，设计 DDL 没有	待定	
 n_service	迁移独有表	ivc_invoice_application_event	迁移建了，设计 DDL 没有	待定	
 n_service	迁移独有表	ivc_invoice_delivery	迁移建了，设计 DDL 没有	待定	
+n_trade	迁移独有表	ful_verify_log	迁移建了，设计 DDL 没有	尚未实施	V23 照现行结构补建；等并入 ord_fulfillment（TDD-交易库迁移补齐在用表 §2.4）
+n_trade	迁移独有表	ord_create_intent	迁移建了，设计 DDL 没有	改设计	V23 照现行结构补建；用户 2026-12-24 定长期留交易库，设计待补（TDD-交易库迁移补齐在用表 §6 第 6 项）
+n_trade	迁移独有表	ord_industry_order_source	迁移建了，设计 DDL 没有	尚未实施	V23 照现行结构补建；等并入 ord_store_order（TDD-行业订单来源并入商家订单）
+n_trade	迁移独有表	ord_payment_resolution	迁移建了，设计 DDL 没有	尚未实施	V23 过渡补建；等并入 ord_payment 与 ord_refund_obligation 后删（TDD-收款事实与异常收款统一）
+n_trade	迁移独有表	ord_status_log	迁移建了，设计 DDL 没有	改设计	V23 照现行结构补建；用户 2026-12-24 定长期留交易库，设计待补（TDD-交易库迁移补齐在用表 §6 第 6 项）

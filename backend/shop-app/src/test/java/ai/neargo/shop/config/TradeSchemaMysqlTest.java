@@ -92,6 +92,9 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
+            // V23：存量库的建单记录表由部署脚本建过、还是没放宽的约束，里面有数据
+            old.execute(deployedTable("ord_create_intent"));
+            old.update(INTENT, "P1", "U1", null);
             // V11：存量库里集单、求团的表是 V1 的结构，各放一行
             for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote"}) {
                 old.execute(baselineTable(table));
@@ -145,6 +148,16 @@ class TradeSchemaMysqlTest {
             assertThat(shape(root, existing, "ord_pricing_definition")).as("V22").isNotEmpty()
                     .isEqualTo(shape(root, fresh, "ord_pricing_definition"));
             assertOneActiveDefinition(old);
+            // V23：空库建出五张在用的表；已有的不动，列、键与部署脚本建的相同；空库收得下没有会员号的餐饮散客单
+            for (String table : new String[]{"ord_create_intent", "ord_status_log", "ord_industry_order_source",
+                    "ord_payment_resolution", "ful_verify_log"}) {
+                assertThat(shape(root, fresh, table)).as("V23 " + table).isNotEmpty().isEqualTo(shape(root, existing, table));
+            }
+            assertThat(old.queryForList("SELECT pay_no FROM ord_create_intent", String.class)).containsExactly("P1");
+            var created = new JdbcTemplate(freshDs);
+            assertThat(created.update(INTENT, "P2", "", "FOOD")).as("V23：餐饮散客单").isEqualTo(1);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> created.update(INTENT, "P3", "", "RETAIL"))
+                    .as("只放宽餐饮").hasMessageContaining("ck_counter_intent_party");
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -187,6 +200,19 @@ class TradeSchemaMysqlTest {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
         }
+    }
+
+    private static final String INTENT = "INSERT INTO ord_create_intent (pay_no, user_no, caller, entity_no, store_no, endpoint,"
+            + " request_hash, stock_authority, stock_needs_json, status, next_attempt_at, created_at, updated_at)"
+            + " VALUES (?, ?, ?, 'E1', 'S1', 'E', 'H', 'A', '[]', 'PREPARED', 0, NOW(), NOW())";
+
+    /** 现场手工执行的 41 号脚本里一张表的建表语句 */
+    private static String deployedTable(String table) throws IOException {
+        String script = Files.readString(Path.of("../../deploy/ume/v2-166-release/41-trade-missing-order-tables.sql"));
+        var m = java.util.regex.Pattern.compile("CREATE TABLE IF NOT EXISTS `" + table + "` \\(.*?\\) ENGINE[^;]*;",
+                java.util.regex.Pattern.DOTALL).matcher(script);
+        assertThat(m.find()).as("41 号脚本里没有 %s", table).isTrue();
+        return m.group();
     }
 
     /** V22：同一定义存得下多版；同一家店同一行业至多一版生效，换一个定义编号也不行 */
