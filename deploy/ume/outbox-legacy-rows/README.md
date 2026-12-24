@@ -1,6 +1,6 @@
 # 发件箱旧格式行的核对与处置
 
-**没有在任何环境执行过，语法也没有在真 MySQL 上试过。执行要用户批准。**
+**没有在正式库执行过，执行要用户批准。** 2026-12-24 在本机 MySQL 9.7、正式库结构上试过：没填条数、条数填错都会中止，一行不改；填对就归档；回退能还原。首店换包时用 [`db.sh outbox`](../food-release/README.md) 执行，它调的就是这两份脚本。
 
 统一模式（`SHOP_OUTBOX_PLATFORM_MODE=unified`）启动时，发件箱里只要有一行「没有来源标记、状态是待发或失败」，整个服务就起不来，报 `Outbox source requires reviewed legacy adoption: PLATFORM`。线上单取消、售后退款成功都会写进这种行（D33，原因与代码修复见 [TDD-Outbox统一投递与封装](../../../docs/technical/TDD-Outbox统一投递与封装.md) §8）。
 
@@ -46,6 +46,8 @@ UPDATE sys_outbox o
    SET o.status = p.before_status
  WHERE o.status = 'ARCHIVED' AND o.source_system IS NULL;
 ```
+
+还原之后想再归档，要先删掉这几条留痕，否则 `02` 会因留痕重复而中止（一行不改）。
 
 ## 执行记录
 
