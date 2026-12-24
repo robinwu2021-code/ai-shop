@@ -323,7 +323,7 @@
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
-| 修改 | `T/order/aftersale/AfterSaleStoreRefunds.java` | `refundsLines`：哪些单能退一部分；定方案时写明放掉几件 |
+| 修改 | `T/order/aftersale/AfterSaleStoreRefunds.java` | `refundsLines`（§2.12 起叫 `lineRefundBlock`）：哪些单能退一部分；定方案时写明放掉几件 |
 | 修改 | `T/order/aftersale/AfterSaleRestock.java` | `releaseTargets`：每个 SKU 累计放掉几件 |
 | 修改 | `T/order/refund/service/BasicRefundPolicy.java`、`AfterSaleRequestPlanner.java` | 能退一部分的单只认行实付，不再要求逐行券额 |
 | 修改 | `T/service/impl/AfterSaleServiceImpl.java` | 申请时问一次 `refundsLines` |
@@ -412,6 +412,28 @@
 - **读的时候认，不改数据**：失败的行与原因留在库里，已经留下的旧行不用处理。没有改成 `SKIPPED`，因为按 near-pay 退款单号找订单（`payRefunds`）要认失败的行。
 - **没有做**：店员在柜台自己发起的退款，失败后换一次新的退款再退成，前一条照旧列着。两次之间没有关联，分不清是重退还是另一笔。
 
+### 2.12 不能只退一部分时，说清是哪一种原因（D39）
+
+2026-12-24。档位 1：加五个错误码与三语文案；没有动端点、字段、库表、权限码、配置。来源：[零售-核心链路验证](零售-核心链路验证-2026-12-23.md) §10.4。
+
+**原因。** 与验证文档说的一致，而且不止那两种。§2.9 只有一个「能不能」的判断，不能时与「金额对不上」共用 `AFTERSALE_AMOUNT_INVALID`（20011），买家看到的是「退款金额不正确」，照着改金额也没有用。
+
+**现在。** `POST /mp/order/{orderNo}/after-sale` 只退一部分被拒时：
+
+| 错误码 | 什么时候 | 买家能怎么办 |
+|---|---|---|
+| `AFTERSALE_LINES_NOT_OPEN`（20046） | 统一退款开关关着，或不是零售的线上单 | 整单退 |
+| `AFTERSALE_LINES_FREE_ITEM`（20047） | 有实付为 0 的行（赠品） | 整单退 |
+| `AFTERSALE_LINES_POINTS_USED`（20048） | 用了积分 | 整单退 |
+| `AFTERSALE_LINES_STOCK_RESERVED`（20049） | 占着货没出库，库存又在本地 | 整单退 |
+| `AFTERSALE_LINES_REFUND_ONLY`（20050） | 能按商品退，但选的是退货退款，而货还没发 | 改选「仅退款」 |
+
+- **判断没有变**：原来受理的还受理，原来拒的还拒，只是说清原因。几种同时成立时只报一种：先积分，再按上表从上到下。
+- **判断仍只有一处**：`AfterSaleStoreRefunds#lineRefundBlock`（原 `refundsLines`），不能时给出原因。积分与退货退款两种是申请时才知道的，在 `AfterSaleServiceImpl#lineRefundBlock` 加上。
+- **照旧的几种**：金额或件数对不上仍是 20011；已发货 20004；过了售后期 20012；渠道不支持部分退 20013（比 20046 先判）；上一张没了结 10409。
+- **店员在柜台按商品退不受影响**，仍按 [TDD-柜台按商品退](TDD-柜台按商品退.md) 回 20011。
+- 旧版的端不认得新码时，显示服务端给的文案即可。
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |
@@ -470,6 +492,8 @@
 **给店员看的几项（§2.10）**：`AfterSaleDeskReadsTest` 加 15 条（含参数化）、`AfterSaleStoreRefundFlowTest` 加 3 条并改 2 条断言、`StoreSaleFullDetailTest`、`RefundFailMessagesTest` 各加断言；`AfterSaleRefundSuccessPathsTest`、`AfterSaleCashShiftTest`、`IndustryAfterSaleServiceTest` 照旧全过。用例与实现一起写，没有先单独看它红。没有在 MySQL 上跑过，没有在应用里点过。
 
 **前一次的失败不再列（§2.11）**：`StoreRefundListTest` 加 1 条，先红（列出 `SRX-2`、`SRX-1` 两条）后绿。只在内存库上跑过。
+
+**不能只退一部分的原因（§2.12）**：`AfterSaleLineApplyTest` 改到 8 条，每种原因一条，另有一条钉住金额真的不对时仍是 20011；`AfterSaleStoreRefundFlowTest#lineRefundsAreOpenOnlyForRetailOnlineOrders` 逐种断言原因。先让新方法一律回 20011 看着变红，再填实现。三语键集与错误码不重复由 `BackendI18nParityTest`、`ErrorCodeUniqueTest` 守着，全过。
 
 除「记账没成」、现金进班次与按商品行退，§5.2 的新测试是与实现一起写的，没有逐条看着它先红。
 
