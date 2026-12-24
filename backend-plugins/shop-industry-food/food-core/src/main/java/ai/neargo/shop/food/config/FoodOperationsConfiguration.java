@@ -92,7 +92,8 @@ public class FoodOperationsConfiguration {
                 orderExceptions,tickets,tasks,events,returns,settlements,settlementItems,operations.getObject(),
                 industryOperations.getObject(),
                 new UnbilledBatchReceivable(lines,components,returns,returnItems,json),
-                new IndustryBatchCollectionPortImpl(batches,lines,checks,receipts,settlements,settlementItems,json),
+                new IndustryBatchCollectionPortImpl(batches,lines,checks,receipts,settlements,settlementItems,
+                        new UnbilledBatchReceivable(lines,components,returns,returnItems,json),json),
                 postpay.getObject(),storeOrders::getIfUnique,coreOrders::getIfUnique,json)
                 .withRefunds(new ReturnRefundRecords(amendments,json)).withGifts(gifts,portions);
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,facts,operations.getObject(),
@@ -133,8 +134,9 @@ public class FoodOperationsConfiguration {
     DiningPickupVerificationService diningPickupVerificationService(FoodMappers.OrderBatchMapper batches,
             FoodMappers.CoreOrderBindingMapper bindings,KitchenTaskService kitchen,
             ObjectProvider<IndustryFulfillmentPort> fulfillment,FoodMappers.OrderLineMapper lines,
-            FoodMappers.OrderComponentMapper components,ObjectProvider<UnpaidPickupServiceImpl> unpaid) {
+            FoodMappers.OrderComponentMapper components,FoodMappers.ReturnItemMapper returns,
+            ObjectProvider<UnpaidPickupServiceImpl> unpaid) {
         return new DiningPickupVerificationServiceImpl(batches,bindings,kitchen,fulfillment::getIfUnique,lines,components)
-                .withUnpaid(unpaid.getIfAvailable());
+                .withUnpaid(unpaid.getIfAvailable()).withReturns(returns);
     }
 }
