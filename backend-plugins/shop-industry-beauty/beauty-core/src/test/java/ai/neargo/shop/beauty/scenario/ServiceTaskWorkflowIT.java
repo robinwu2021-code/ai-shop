@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
@@ -13,6 +14,7 @@ import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
@@ -196,8 +198,14 @@ class ServiceTaskWorkflowIT extends StoreSaleFixture {
             refused(() -> flow.startTask("E", "S", "A", opened.workOrderNo(), task, taskRevision(task), "K1"),
                     ErrorCode.FORBIDDEN);
             linkedPersonnel = null;
-            refused(() -> flow.startTask("E", "S", "A", opened.workOrderNo(), task, taskRevision(task), "K1"),
-                    ErrorCode.FORBIDDEN);
+            for (ThrowingCallable call : List.<ThrowingCallable>of(() -> flow.myTasks("E", "S", "A"),
+                    () -> flow.startTask("E", "S", "A", opened.workOrderNo(), task, taskRevision(task), "K1"),
+                    () -> flow.completeTask("E", "S", "A", opened.workOrderNo(), task, taskRevision(task), "K1"))) {
+                assertThatThrownBy(call).isInstanceOfSatisfying(BizDetailedException.class, failure -> {
+                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+                    assertThat(failure.details()).isEqualTo(Map.of("reason", BeautyReasons.ACCOUNT_NOT_LINKED));
+                });
+            }
             linkedPersonnel = "P1";
             login(LoginUser.consumer("A", "customer"));
             refused(() -> flow.startTask("E", "S", "A", opened.workOrderNo(), task, taskRevision(task), "K1"),

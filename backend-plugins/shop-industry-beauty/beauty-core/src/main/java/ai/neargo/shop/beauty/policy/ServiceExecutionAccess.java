@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
+import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort.Observation;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort.OperatorPersonnelFact;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
@@ -34,14 +35,32 @@ public final class ServiceExecutionAccess {
         if (owner == null) throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         var query = new MerchantOperatorAccessPort.Query(BeautyTenant.NO, entityNo, storeNo,
                 identity.actorNo(), identity.realm(), identity.subjectKind(), "biz:service:task:self");
-        var observed = owner.current(new PersonnelOperatorFactsPort.Query(query));
-        var now = clock.instant();
-        if (observed == null || observed.state() != PersonnelOperatorFactsPort.LinkState.LINKED
-                || observed.personnel() == null || now.isBefore(observed.personnel().validFrom())
-                || observed.personnel().validTo() != null && !now.isBefore(observed.personnel().validTo())) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
+        var observed = observe(owner, new PersonnelOperatorFactsPort.Query(query));
+        String refusal = switch (observed.state()) {
+            case LINKED -> effective(observed.personnel()) ? null : BeautyReasons.ASSIGNMENT_NOT_EFFECTIVE;
+            case UNLINKED -> BeautyReasons.ACCOUNT_NOT_LINKED;
+            case NOT_IN_STORE -> BeautyReasons.NOT_IN_STORE;
+            case SUSPENDED -> BeautyReasons.STORE_PAUSED;
+            case NOT_EFFECTIVE -> BeautyReasons.ASSIGNMENT_NOT_EFFECTIVE;
+        };
+        if (refusal != null) throw BeautyReasons.of(ErrorCode.FORBIDDEN, refusal);
         return new Current(identity, observed.personnel(), namespace(identity, entityNo, storeNo));
+    }
+
+    /** 人员归属方拒绝就是没有「做自己的服务任务」权限，补上原因；其余错误原样抛出。 */
+    private static Observation observe(PersonnelOperatorFactsPort owner, PersonnelOperatorFactsPort.Query query) {
+        try {
+            return owner.current(query);
+        } catch (BizException failure) {
+            if (failure.errorCode() != ErrorCode.FORBIDDEN) throw failure;
+            throw BeautyReasons.of(ErrorCode.FORBIDDEN, BeautyReasons.NO_PERMISSION);
+        }
+    }
+
+    private boolean effective(OperatorPersonnelFact personnel) {
+        var now = clock.instant();
+        return !now.isBefore(personnel.validFrom())
+                && (personnel.validTo() == null || now.isBefore(personnel.validTo()));
     }
 
     /** 请求键按操作人与门店分开：别人拿到同一个键也重放不了。 */

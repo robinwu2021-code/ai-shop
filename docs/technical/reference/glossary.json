@@ -47746,6 +47746,13 @@
         "module": "shop-merchant"
       },
       {
+        "host": "MchPersonnelStore",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "在用。",
+        "module": "shop-merchant"
+      },
+      {
         "host": "MchQualification",
         "name": "BUSINESS_LICENSE",
         "value": "BUSINESS_LICENSE",
@@ -50448,9 +50455,12 @@
         "name": "LinkState",
         "values": [
           "LINKED",
-          "UNLINKED"
+          "UNLINKED",
+          "NOT_IN_STORE",
+          "SUSPENDED",
+          "NOT_EFFECTIVE"
         ],
-        "zh": "",
+        "zh": "只有 LINKED 带人员。",
         "module": "shop-base"
       },
       {
