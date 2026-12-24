@@ -2,6 +2,10 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import org.springframework.core.env.Environment;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.food.service.support.TableFees;
+import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
 import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
@@ -614,7 +618,8 @@ public class FoodAutoConfiguration {
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
             PickupReceipts pickups, OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<CashSteps> cashSteps, LinePortions portions) {
+            ObjectProvider<CashSteps> cashSteps, LinePortions portions, FeeSourceBindingMapper feeSources,
+            ObjectProvider<IndustryTableFeePort> tableFees, Environment environment) {
         var steps = cashSteps.getIfAvailable();
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
                 roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
@@ -623,6 +628,8 @@ public class FoodAutoConfiguration {
                 .withCashStep(steps == null ? currency -> 1 : steps::of)
                 .withPickups(pickups)
                 .withPortions(portions)
+                .withTableFees(FoodFeatures.of(environment).fees()
+                        ? new TableFees(feeSources, checks, tableFees::getIfUnique) : null)
                 .withManualDiscounts(new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC()));
     }
 

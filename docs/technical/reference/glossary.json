@@ -34647,6 +34647,12 @@
           "ar": "رمز هذه الطاولة لم يعد صالحًا. يُرجى طلب رمز جديد من الموظفين."
         },
         {
+          "key": "err.food.table_fee_invalid",
+          "zh-CN": "附加费的设置有问题，算不出该收多少。请让店长检查附加费设置，或先停用它再结帐。",
+          "en": "The surcharge settings are not valid, so the bill cannot be worked out. Ask the manager to check them, or turn the surcharge off, then check out again.",
+          "ar": "إعدادات الرسوم الإضافية غير صحيحة، لذا لا يمكن حساب الفاتورة. اطلب من المدير مراجعتها أو إيقافها، ثم أعد المحاولة."
+        },
+        {
           "key": "err.food.table_moving",
           "zh-CN": "这张桌正在换桌，请稍后再试。",
           "en": "This table is still being moved. Try again shortly.",
@@ -50065,6 +50071,7 @@
           "FOOD_LINE_SPLIT",
           "FOOD_PORTION_QTY_INVALID",
           "FOOD_CHECK_NOT_MERGEABLE",
+          "FOOD_TABLE_FEE_INVALID",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
           "FOOD_TABLE_RESERVED",

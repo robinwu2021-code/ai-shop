@@ -10,7 +10,6 @@ import ai.neargo.shop.common.config.AbsentTables;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import org.springframework.context.ApplicationContext;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.AbstractDataSource;
@@ -77,7 +76,6 @@ final class FoodSplitDatabases {
     private static final List<String> REQUIRED_JOBS = List.of("food-transaction-recovery", "food-table-recovery",
             "food-production-recovery", "food-return-amendment-recovery", "industry-non-payment-recovery",
             "industry-transaction-recovery", "order-auto-close", "print-lifecycle");
-    private static final String FEE_SCRIPT = "db/industry/food/V21__food_fee_source_bindings.sql";
     /** 正式环境在服务库、任务库、密钥库的表：清单里没有这几个库，核对不了，留在主库照旧跑。 */
     private static final Predicate<String> NOT_LISTED = Pattern.compile(
             "(?:prn|notify|ivc|risk|lgs|msg|rt|job|sec|mch_notify)_.+|sys_notify_log").asMatchPredicate();
@@ -165,8 +163,6 @@ final class FoodSplitDatabases {
         if (real())
             for (String table : tables(new JdbcTemplate(base())))
                 main.execute("CREATE TABLE IF NOT EXISTS `" + table + "` LIKE `n_base`.`" + table + "`");
-        // 收费功能正式环境关着，建表脚本不含它的两张表（代码经主库句柄读写）；整套放三库跑时有打开收费的类，这里补建
-        if (requested()) new ResourceDatabasePopulator(new ClassPathResource(FEE_SCRIPT)).execute(source(""));
     }
 
     static boolean likeProduction() {
@@ -346,9 +342,7 @@ final class FoodSplitDatabases {
     static void verify(ApplicationContext context) {
         assertThat(context.getBean(ModuleDataSources.TRADE_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
         assertThat(context.getBean(ModuleDataSources.INDUSTRY_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
-        var fees = List.of("fnb_fee_contract_claim", "fnb_fee_source_binding");
-        if (likeProduction() && absent.isEmpty()) fees = fees.stream().filter(extra()::contains).toList();
-        assertThat(food("")).isEqualTo(requested() ? fees : List.of());
+        assertThat(food("")).isEmpty();
         assertThat(food("_trd")).containsExactlyInAnyOrderElementsOf(FOOD_ON_TRADE);
     }
 

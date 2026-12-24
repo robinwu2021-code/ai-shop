@@ -1,5 +1,5 @@
 -- 目标库 n_industry：门店或某张桌收哪些附加费（TDD-餐饮附加费开关与两张表）。打开 shop.food.fees.enabled 之前执行。
--- 用法与核对见同目录 README.md。方案稿，待审查；没有在任何共享库执行过，不得自行执行。
+-- 用法与核对见同目录 README.md。没有在任何共享库执行过，不得自行执行。
 SET NAMES utf8mb4;
 
 CREATE TABLE `fnb_fee_source_binding` (

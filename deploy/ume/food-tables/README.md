@@ -20,8 +20,8 @@
 | `11-n_industry-queue-short-no.sql` | `n_industry` | `fnb_queue_ticket` 加 2 列（叫号次数、最近叫号时间）和短号的唯一键（12-23 新增，本机建、回退、重建过） | 换包之前；启动校验要求有这 2 列和唯一键 |
 | `13-n_industry-line-portion.sql` | `n_industry` | 建 2 张：菜品行分出的份 `fnb_order_line_portion`、赠菜记录 `fnb_line_gift`（12-23 新增） | 换包之前；启动校验要求有这两张表 |
 | `15-n_industry-reservation-preorder.sql` | `n_industry` | 建 1 张：预约单预点的菜 `fnb_reservation_preorder`（12-23 新增，本机建、重复建、回退、重建、有数据回退都试过） | 打开 `reservation-preorders` 之前；不开就不用建 |
-| `17-n_industry-fee-source-binding.sql` | `n_industry` | 建 1 张：收哪些附加费 `fnb_fee_source_binding`（12-24 新增，**方案稿，待审查**，[方案](../../../docs/technical/TDD-餐饮附加费开关与两张表.md)） | 打开 `fees` 之前；不开就不用建 |
-| `18-n_industry-fee-contract-claim.sql` | `n_industry` | 建 1 张：购物车挂的附加费 `fnb_fee_contract_claim`（12-24 新增，**方案稿，建议不建**，同上 §4） | 见方案 §4 |
+| `17-n_industry-fee-source-binding.sql` | `n_industry` | 建 1 张：收哪些附加费 `fnb_fee_source_binding`（12-24 新增，方案已定、代码已写，[方案](../../../docs/technical/TDD-餐饮附加费开关与两张表.md)） | 打开 `fees` 之前；不开就不用建 |
+| `18-n_industry-fee-contract-claim.sql` | `n_industry` | 建 1 张：购物车挂的附加费 `fnb_fee_contract_claim`（12-24 新增，**不建、不执行**，同上 §4） | 不执行 |
 
 每份都有同名的 `-rollback.sql`。改过任何一份，先在本机跑 `verify-local.sh`：从零建库、全部执行、逐份回退、重建，每步比对结构。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 

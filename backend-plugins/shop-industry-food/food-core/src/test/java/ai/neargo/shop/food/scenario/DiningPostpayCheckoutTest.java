@@ -89,6 +89,12 @@ import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Status;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.food.service.support.TableFees;
+import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort.PaidTable;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
@@ -2311,7 +2317,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         var service = g.c().service();
         assertThat(g.due(check)).as("试算").isEqualTo(amount);
         assertThat(service.bill("E", "A", check, goods -> Map.of()).payableMinor()).as("帐单").isEqualTo(amount);
-        assertThat(service.ownedBatches("E", "A", "STAFF", check).stream()
+        assertThat(service.ownedBatches("E", "A", "STAFF", check).batches().stream()
                 .mapToLong(DiningPostpayCheckout.OwnedBatch::dueMinor).sum()).as("待收").isEqualTo(amount);
         assertThat(service.outstanding("E", "A", "STAFF", check).owedMinor()).as("欠款").isEqualTo(amount);
     }
@@ -2443,6 +2449,153 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     List.of("B2"), "换座"), "m2");
             assertThat(g.due()).isEqualTo(1000);
             assertThat(c.service().quote("E", "A", "STAFF", "C2", null).dueMinor()).isEqualTo(2500);
+        });
+    }
+
+    // ------------------------------------------------------------------ 整桌附加费（TDD-餐饮附加费开关与两张表）
+
+    /** 零售的算法替身：服务费一成，茶位每人 100，低消 6000，固定收费 FIX 是 500 */
+    private static final IndustryTableFeePort RETAIL_FEES = query -> {
+        long base = query.lines().stream().mapToLong(IndustryTableFeePort.Line::baseMinor).sum();
+        long minimum = query.lines().stream().mapToLong(l -> l.minimumBaseMinor() == null ? l.baseMinor()
+                : l.minimumBaseMinor()).sum();
+        var fees = query.fees().stream().map(fee -> {
+            assertThat(fee.revisionNo()).as("按现行版本算").isNull();
+            long amount = "FIX".equals(fee.ruleNo()) ? 500 : switch (fee.kind()) {
+                case SERVICE -> base / 10;
+                case TEA -> fee.quantity().longValueExact() * 100;
+                default -> Math.max(0, 6000 - minimum);
+            };
+            return new IndustryTableFeePort.FeeResult(fee.ruleNo(), "3", fee.kind(), Method.FIXED, base, amount,
+                    TaxClass.STANDARD);
+        }).toList();
+        return new IndustryTableFeePort.Quote(query.currency(), 0, fees);
+    };
+
+    private static void withFees(Context c, IndustryTableFeePort port) {
+        IndustrySchema.create(c.f().source(), "fnb_fee_source_binding");
+        if (!c.sql().getConfiguration().hasMapper(FeeSourceBindingMapper.class))
+            c.sql().getConfiguration().addMapper(FeeSourceBindingMapper.class);
+        c.f().sql().update("UPDATE fnb_check SET party_size=3 WHERE party_size IS NULL");
+        c.service().withTableFees(new TableFees(c.sql().getMapper(FeeSourceBindingMapper.class), c.checks(),
+                () -> port));
+    }
+
+    /** {@code check} 空 = 全店 */
+    private static void bindFee(Context c, String rule, Kind kind, String check, boolean enabled) {
+        c.f().sql().update("INSERT INTO fnb_fee_source_binding(entity_no,store_no,binding_no,binding_scope,check_no,"
+                + "rule_no,kind,unit,package_quantity,enabled) VALUES('E','A',?,?,?,?,?,'TABLE',?,?)",
+                "B-" + rule + check, check == null ? "*" : check, check, rule, kind.name(),
+                kind == Kind.PACKAGING ? 1 : null, enabled);
+    }
+
+    /** 一桌两批只收一次，一项一行；试算、顾客帐单、待收、欠款与结帐是同一个数。0 元的不列 */
+    @Test void tableFeesAreChargedOnceWithTheSameTotalEverywhere() {
+        run(c -> {
+            returnTables(c);
+            withFees(c, RETAIL_FEES);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            bindFee(c, "TEA", Kind.TEA, null, true);
+            bindFee(c, "MIN", Kind.MINIMUM, null, true);
+            bindFee(c, "PACK", Kind.PACKAGING, null, true);
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no='B3'");
+            // 菜 4800：服务费 480、茶位 300、低消差 1200；优惠 300
+            long due = 4500 + 480 + 300 + 1200;
+            var quote = c.service().quote("E", "A", "STAFF", "C1", null);
+            assertThat(List.of(quote.goodsMinor(), quote.feeMinor(), quote.dueMinor()))
+                    .containsExactly(4800L, 1980L, due);
+            var bill = bill(c);
+            assertThat(List.of(bill.goodsMinor(), bill.feeMinor(), bill.payableMinor()))
+                    .containsExactly(4800L, 1980L, due);
+            assertThat(bill.feesUnknown()).isNull();
+            assertThat(new DiningTenderServiceImpl(c.service()).staffTender("E", "A", "STAFF", "C1").dueMinor())
+                    .isEqualTo(due);
+            assertThat(c.service().outstanding("E", "A", "STAFF", "C1").owedMinor()).isEqualTo(due);
+
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1").dueMinor()).isEqualTo(due);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().lines()).filteredOn(l -> l.skuNo() == null).containsExactly(
+                    new IndustryStoreOrderPort.Line(null, null, "低消补差", 1, 1200, TaxClass.STANDARD),
+                    new IndustryStoreOrderPort.Line(null, null, "服务费", 1, 480, TaxClass.STANDARD),
+                    new IndustryStoreOrderPort.Line(null, null, "茶位费", 1, 300, TaxClass.STANDARD));
+        });
+    }
+
+    /** 人工折扣只减菜钱；这桌单独停掉的那一项不收，全店的其他项照收 */
+    @Test void aDiscountLeavesFeesWholeAndATableCanOptOut() {
+        run(c -> {
+            withFees(c, RETAIL_FEES);
+            discounts(c);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            bindFee(c, "TEA", Kind.TEA, null, true);
+            bindFee(c, "SVC", Kind.SERVICE, "C1", false);
+            assertThat(c.service().quote("E", "A", "STAFF", "C1", rate(8000)).dueMinor()).isEqualTo(3600 + 300);
+        });
+    }
+
+    /** 赠菜不收服务费，但算进低消；要收钱的菜都赠掉了，就什么都不收 */
+    @Test void giftsCountTowardsTheMinimumOnly() {
+        gifting(g -> {
+            var c = g.c();
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no IN ('B2','B3')");
+            withFees(c, RETAIL_FEES);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            bindFee(c, "MIN", Kind.MINIMUM, null, true);
+            assertThat(g.due()).isEqualTo(3000 + 300 + 3000);
+            g.give("g1", "FL1", "1");
+            assertThat(g.due()).as("服务费少 100，低消差不变").isEqualTo(2000 + 200 + 3000);
+            g.give("g2", "FL1", null);
+            g.give("g3", "FL2", null);
+            assertThat(g.due()).isZero();
+        });
+    }
+
+    /** 并桌后固定费只收一份、按人收的照合并后的人数，被并那桌单独挂的不带过来（用户 2026-12-24） */
+    @Test void aMergedTablePaysOneSetOfFees() {
+        gifting(g -> {
+            var c = g.c();
+            g.twoTables();
+            withFees(c, RETAIL_FEES);
+            bindFee(c, "FIX", Kind.SERVICE, null, true);
+            bindFee(c, "TEA", Kind.TEA, null, true);
+            bindFee(c, "SVC", Kind.SERVICE, "C2", true);
+            assertThat(g.due("C1")).isEqualTo(1000 + 500 + 200);
+            assertThat(g.due("C2")).isGreaterThan(2500 + 500 + 300);
+            g.regroup().merge("E", "A", "STAFF", new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌"), "k");
+            assertThat(g.due("C1")).isEqualTo(3500 + 500 + 500);
+        });
+    }
+
+    /** 拆成两桌各付各的：固定费两桌各收一次（用户 2026-12-23） */
+    @Test void eachTableOfASplitPaysItsOwnFees() {
+        shared(0, true, g -> {
+            withFees(g.c(), RETAIL_FEES);
+            bindFee(g.c(), "FIX", Kind.SERVICE, null, true);
+            assertThat(g.due("C1")).isEqualTo(2000 + 500);
+            assertThat(g.due("C2")).isEqualTo(1000 + 500);
+        });
+    }
+
+    /** 规则没了就不能结帐，桌还开着；顾客照样看得到帐单，标明没算附加费。零售没接上也不能当成不收 */
+    @Test void feesThatCannotBeWorkedOutStopCheckoutButNotTheBill() {
+        for (var example : Map.of(ErrorCode.NOT_FOUND, ErrorCode.FOOD_TABLE_FEE_INVALID,
+                ErrorCode.CONFLICT, ErrorCode.FOOD_TABLE_FEE_INVALID,
+                ErrorCode.PRICING_OWNER_UNSUPPORTED, ErrorCode.PRICING_OWNER_UNSUPPORTED).entrySet()) run(c -> {
+            withFees(c, query -> { throw BizException.of(example.getKey()); });
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(example.getValue());
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            assertThat(c.settlements().selectCount(null)).isZero();
+            var bill = bill(c);
+            assertThat(bill.feesUnknown()).isTrue();
+            assertThat(bill.payableMinor()).isEqualTo(4500);
+        });
+        run(c -> {
+            withFees(c, null);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", null)))
+                    .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         });
     }
 }

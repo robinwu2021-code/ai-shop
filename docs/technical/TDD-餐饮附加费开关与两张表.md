@@ -1,6 +1,6 @@
 # TDD · 餐饮附加费：开关拆开，绑定表放行业库
 
-> 状态：草稿，待审查 · 2026-12-24 · 只有方案和建表稿，没有写代码 · 前置：零售的[整桌附加费接口](零售-整桌附加费只读接口.md)（X9）
+> 状态：已实现，两个开关都关着，表没有在共享库建过 · 2026-12-24 · 前置：零售的[整桌附加费接口](零售-整桌附加费只读接口.md)（X9）
 
 附加费在餐饮这边只记「哪家店、哪张桌收哪一条」，金额、比例、税别都在零售。
 
@@ -24,6 +24,8 @@
 - 停用的附加费按不收算（用户 12-24）。
 - 整桌都赠掉时不收；赠菜不收服务费，但照算进低消（用户 12-24）。
 - 先付单的附加费先不开。
+- 服务费、茶位费、低消按整桌算，不支持只收某几道菜；锅底照旧能指定菜（用户 12-24）。
+- 并桌后「一桌收多少」的固定费只收一份，按人收的照合并后的人数，被并那桌单独挂的不带过来（用户 12-24）。
 
 验收：
 
@@ -35,6 +37,8 @@
 | AC4 | 只开 `fees` 时只要求有绑定表；缺了，启动时写明缺哪个库的哪张 |
 | AC5 | 保存绑定与它的防重记录同成同败，都在行业库 |
 | AC6 | 送厨几次都只在结帐时收一次，不管「后付不建零售订单」开没开 |
+| AC7 | 并桌只收留下那桌的一份，茶位照合并后的人数；拆桌两桌各收一次 |
+| AC8 | 附加费算不出来（规则没了、币种不对）：不能结帐，桌还开着；顾客照样看得到菜钱，帐单标明还没算附加费 |
 
 ## 2 开关怎么拆
 
@@ -81,7 +85,7 @@
 
 查一张桌要收什么：按主体、门店、范围 `IN ('*', 预点单号)` 查，走唯一键，不另加索引。
 
-## 4 第二张表为什么建议不建
+## 4 第二张表为什么不建
 
 它现在有三个用处，后两个改完就没了，第一个有别的保证：
 
@@ -90,43 +94,48 @@
 3. 并桌后茶位沿用原来的人数。结帐时直接用这张桌现在的人数。
 
 留着还会造成 §0 第 5 条。所以写代码时删掉读写它的几处，`18` 不执行；将来要逐单收，只需要零售的累计表。
-不同意的话，执行 `18`，并把第 5 条单独修。
+已按此实现，`18` 不执行。
 
-## 5 怎么改代码（批准后）
+## 5 做成了什么样
 
-| 顺序 | 改什么 | 等谁 |
-|---|---|---|
-| 1 | `FoodFeatures` 加 `orderFees`；绑定表归进 `FoodIndustryTables` 与启动校验；私有迁移 `V50` 建同样的表 | 本方案审查 |
-| 2 | 新实体与 MyBatis-Plus Mapper 换掉 `FoodBusinessOperationsMapper` 里的附加费 SQL；`bind` 只写行业库 | 同上 |
-| 3 | `attach` 按 §2 分开；删掉购物车附加费的读写 | 同上 |
-| 4 | `DiningPostpayCheckout#receivables` 结帐时向零售要整桌附加费，一项一行；顾客帐单、店员应收预览同一段；菜全赠或全退光就不问 | 零售 X9 |
-| 5 | 独立部署的远程实现、[上线开关清单](餐饮-上线开关清单.md)、启动日志里的说明 | 第 4 步 |
-
-1–3 可以先合入，两个开关都关着，不影响现在。第 4 步没做完不能打开 `fees`。
-
-接口形状不变：`contractScopeNo` 收到就忽略、返回空，Pocket 不用改；`revisionNo` 仍然要带，只作记录。
-
-## 6 测试（计划）
-
-| 验收 | 测试 |
+| 部分 | 现在的做法 |
 |---|---|
-| AC1、AC6 | `FoodPostpayFeeNativeIT`：两种模式送厨三次都只收一次（现在「收三次」那条改掉） |
-| AC1 | `FoodPrepayChargeNativeIT` 加一条：只开 `fees`，先付单不收、累计表没有新行；现有那条改开 `order-fees` |
-| AC2 | `FoodFeeSourceServiceTest`（新） |
-| AC3、AC4 | `FoodPrimaryDatabaseTest`、`FoodSwitchCheckTest` 各加一条 |
-| AC5 | `FoodFeeSourceServiceTest`：写防重时出错，绑定也没留下 |
-| 旧附加费混在菜钱里 | `FoodMenuPricePostpayNativeIT#theOldPerBatchFeeIsHiddenInsideTheDishes` 改成单独一行 |
+| 开关 | `FoodFeatures` 有 `fees`、`orderFees`；任一打开就要求有绑定表，都关着不查 |
+| 保存绑定 | `FoodFeeSourceServiceImpl#bind`，绑定与防重记录同在行业库、同一个事务。停用总是可以 |
+| 逐单算 | `attach` 只在 `order-fees` 打开时挂；堂食后付的车不挂服务费、茶位、低消 |
+| 整桌算 | `TableFees` 向零售要，`DiningPostpayCheckout` 每项一行加进应收；试算、结帐、顾客帐单、待收、欠款走同一段 |
+| 不收的情况 | 要收钱的菜一道都没有（全赠、全退光）；金额为 0 的不列 |
+| 独立部署 | `CoreIndustryTableFeePortImpl` 远程调零售 |
+| 私有迁移 | `V50` 把旧绑定表改到与 `17` 一致；旧的购物车附加费表留着不读不写 |
 
-建表稿已在本机试过（2026-12-24，MySQL 9.7，`verify-local.sh`）：
+接口形状不变：`contractScopeNo` 收到就忽略、返回空，Pocket 不用改；`revisionNo` 仍然要带，只作记录。新增两处：
 
-- 全部餐饮脚本从零建、逐份退回、再建，每一步结构一致。
-- 全店与单桌各绑同一条规则都成功；全店重复、范围与桌号不符、打包费没数量、茶位带打包数量、不认识的种类都被拒。
-- 有数据时退回会跳过，不删表。
+- 错误码 `80144 FOOD_TABLE_FEE_INVALID`：附加费规则不能用了，去检查设置。
+- 顾客帐单多一个可空的 `feesUnknown`：为 `true` 时 `payableMinor` 不含附加费，页面要写明「附加费结帐时算」。不为真时不返回。
 
-没试：接上代码跑；数据量大时的查询。
+付清后退菜，只退菜钱，附加费不自动退。已经单独付清的批次不进附加费的基数。
 
-## 7 要审查方确认的
+**上线顺序**：零售 X9（`3edb5f011b`）与规则换表先上，再执行 `17`，最后开 `fees`。`order-fees` 继续关。
 
-1. 第二张表不建（§4）。
-2. 建点菜单的批次也改到结帐时算（§2），C 方案 §3.5 跟着改。
-3. 服务费、茶位、低消不支持「只对某几道菜收」（§3）。
+## 6 测试
+
+| 验收 | 测试 | 结果 |
+|---|---|---|
+| AC1、AC6 | `FoodPostpayFeeNativeIT`：建不建点菜单，送厨三次都只收一次固定费、茶位、低消差；付清后退菜只退菜钱 | 过 |
+| AC1 | `FoodPrepayTableFeeNativeIT`（新）：只开 `fees`，先付的店绑不上，以前绑过的也不收；`FoodPrepayChargeNativeIT` 改开 `order-fees` | 过 |
+| AC2 | `FoodFeeSourceServiceTest#onlyFeesThatWillBeCollectedCanBeBound`（新） | 过 |
+| AC3、AC4 | `FoodPrimaryDatabaseTest`：都关着不要求；任一打开，缺表时写明 `industry:fnb_fee_source_binding` | 过 |
+| AC5 | `FoodFeeSourceServiceTest#theBindingAndItsReceiptStandOrFallTogether`：绑定没存成，防重记录也没留下，同一个键能再存 | 过 |
+| AC7 | `DiningPostpayCheckoutTest#aMergedTablePaysOneSetOfFees`、`#eachTableOfASplitPaysItsOwnFees`；`FoodPostpayFeeNativeIT#mergedTablesPayOneSetOfFees` | 过 |
+| AC8 | `DiningPostpayCheckoutTest#feesThatCannotBeWorkedOutStopCheckoutButNotTheBill` | 过 |
+| 各处金额一致 | `DiningPostpayCheckoutTest#tableFeesAreChargedOnceWithTheSameTotalEverywhere`；赠菜、折扣、单桌停用另有两条 | 过 |
+| 服务费单独一行，折扣与退菜不动它 | `FoodMenuPricePostpayNativeIT` 九条，改用真的附加费 | 过 |
+
+整链用一次性 MySQL 9.7，主库、交易库、行业库分开。`V50` 改出来的表与 `17` 建的表比对过，结构相同。
+
+没做：在正式结构上跑；独立部署的远程调用实际连一次；数据量大时的查询。测试库沿用旧建表脚本，现金收款的退款在那里会报错（正式库那一列可空），所以退菜那条用线上收款。
+
+与原方案的差别：
+
+- AC8 与 `feesUnknown` 是照零售接口文档补的：结帐拒绝，顾客看帐单要另外提示，不能整页失败。
+- `V50` 用改表，不用删了重建：本机旧库里可能有绑定。
