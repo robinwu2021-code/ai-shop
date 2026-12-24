@@ -18,6 +18,7 @@ import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -69,8 +70,14 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
         this.json = json;
     }
 
-    /** 结帐单快照里用得到的部分：结帐时这桌有哪几批，没有应收的也在里面 */
-    private record Snapshot(List<String> seenBatchNos) { }
+    /** 结帐单快照里用得到的部分：结帐时这桌有哪几批，没有应收的也在里面；{@code lines} 是门店订单的行 */
+    private record Snapshot(List<String> seenBatchNos, List<IndustryStoreOrderPort.Line> lines) {
+        /** 整桌附加费：没有来源批次的行 */
+        long tableFeeMinor() {
+            return lines == null ? 0 : lines.stream().filter(line -> line.sourceBatchNo() == null)
+                    .mapToLong(IndustryStoreOrderPort.Line::amountMinor).reduce(0, Math::addExact);
+        }
+    }
 
     private record Unpaid(long unpaidMinor) { }
 
@@ -192,22 +199,26 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
                 .collect(Collectors.groupingBy(FnbSettlementItem::getSettlementNo));
         var result = new HashMap<String, List<Bill>>();
         for (var row : rows) {
-            var seen = json.readValue(row.getRequestSnapshot(), Snapshot.class).seenBatchNos();
+            var frozen = json.readValue(row.getRequestSnapshot(), Snapshot.class);
             result.computeIfAbsent(row.getQuoteRef().substring(CHECK.length()), k -> new ArrayList<>())
-                    .add(new Bill(row, Set.copyOf(seen), amounts(row, scopes.getOrDefault(row.getSettlementNo(),
-                            List.of()))));
+                    .add(new Bill(row, Set.copyOf(frozen.seenBatchNos()), amounts(row.getDueAmount() - frozen.tableFeeMinor(),
+                            scopes.getOrDefault(row.getSettlementNo(), List.of()))));
         }
         return result;
     }
 
-    /** 明细记的是优惠前的应收：整单优惠按各批应收分摊，先乘后除、累计取整，加起来正好等于结帐单的应收。 */
-    private static Map<String, Long> amounts(FnbSettlement bill, List<FnbSettlementItem> scopes) {
+    /**
+     * 明细记的是优惠前的应收：整单优惠按各批应收分摊，先乘后除、累计取整。
+     *
+     * @param due 结帐单的应收减掉整桌附加费；附加费不属于哪一批，各批加起来正好等于它
+     */
+    private static Map<String, Long> amounts(long due, List<FnbSettlementItem> scopes) {
         long listed = scopes.stream().mapToLong(FnbSettlementItem::getDueAmount).reduce(0, Math::addExact);
         var result = new HashMap<String, Long>();
         long seen = 0, given = 0;
         for (var scope : scopes) {
             seen = Math.addExact(seen, scope.getDueAmount());
-            long upTo = listed == 0 ? 0 : BigDecimal.valueOf(bill.getDueAmount()).multiply(BigDecimal.valueOf(seen))
+            long upTo = listed == 0 ? 0 : BigDecimal.valueOf(due).multiply(BigDecimal.valueOf(seen))
                     .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
             result.put(scope.getScopeKey().substring((CHECK + scope.getCheckNo() + ":").length()), upTo - given);
             given = upTo;

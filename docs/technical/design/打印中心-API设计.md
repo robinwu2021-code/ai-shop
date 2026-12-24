@@ -89,7 +89,7 @@ status=ACTIVE/PAUSED/RETIRED；暂停仅阻止新投递，不默认清空队列�
 | A01 | GET /biz/print/agents | storeNo,status?,page,size | PageData<AgentVO>；device |
 | A02 | POST /biz/print/agents | storeNo,name,platform（`WINDOWS`＝电脑代理，`ANDROID`＝Pocket；其他值回 `print.invalidAgent`） | Operation→agentNo、配对材料；device |
 | A03 | GET /biz/print/agents/{agentNo} | — | AgentDetailVO；device |
-| A04 | POST /biz/print/agents/{agentNo}/enrollments | expectedRevision,clientPublicKey | Operation→加密配对码；device |
+| A04 | POST /biz/print/agents/{agentNo}/enrollments | expectedRevision,clientPublicKey,name?（换机接手时报新机器的名字，1～64 字；不带时电脑代理沿用原名，`ANDROID` 再次配对则清空，因为原名是上一台手机的） | Operation→加密配对码；device |
 | A05 | POST /biz/print/agents/{agentNo}/revocations | expectedRevision,reason | Operation；device＋resolve |
 | A06 | POST /biz/print/agents/{agentNo}/credential-rotations | expectedRevision,clientPublicKey,reason | Operation→加密新凭据；device＋resolve |
 

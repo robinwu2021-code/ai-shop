@@ -17372,6 +17372,30 @@
           "ar": "رسالة ويتشات"
         },
         {
+          "key": "notifySetting.customerHint.PUSH",
+          "zh-CN": "装了 App 的顾客收到",
+          "en": "Customers with the app",
+          "ar": "للعملاء الذين لديهم التطبيق"
+        },
+        {
+          "key": "notifySetting.customerHint.WXSUB",
+          "zh-CN": "顾客在小程序里同意过才收得到",
+          "en": "Only customers who opted in",
+          "ar": "للعملاء الذين وافقوا فقط"
+        },
+        {
+          "key": "notifySetting.customerNote",
+          "zh-CN": "顾客的站内消息照发，这里只管额外的提醒",
+          "en": "Customers always get the in-app message. These are the extra alerts.",
+          "ar": "تصل الرسالة داخل التطبيق دائمًا، وهذه تنبيهات إضافية."
+        },
+        {
+          "key": "notifySetting.customerTitle",
+          "zh-CN": "发给顾客的消息",
+          "en": "Messages to customers",
+          "ar": "رسائل العملاء"
+        },
+        {
           "key": "notifySetting.emailBad",
           "zh-CN": "邮箱格式不对",
           "en": "Not a valid email",
@@ -17418,6 +17442,12 @@
           "zh-CN": "要在小程序里授权，一次授权一条",
           "en": "Needs opt-in in the mini program; one message per opt-in",
           "ar": "يتطلب الموافقة في البرنامج المصغر؛ رسالة واحدة لكل موافقة"
+        },
+        {
+          "key": "notifySetting.inboxAlways",
+          "zh-CN": "以上每件事都会留在 App 的消息里，这里只管另外怎么提醒。",
+          "en": "Every item above is always kept in the app inbox. This page only controls the extra alerts.",
+          "ar": "كل ما سبق يبقى دائمًا في رسائل التطبيق. هذه الصفحة تتحكم في التنبيهات الإضافية فقط."
         },
         {
           "key": "notifySetting.mail",
@@ -17492,16 +17522,130 @@
           "ar": "طلب إرجاع"
         },
         {
+          "key": "notifySetting.scene.AFTER_SALE_REFUNDED",
+          "zh-CN": "退款结果",
+          "en": "Refund result",
+          "ar": "نتيجة الاسترداد"
+        },
+        {
+          "key": "notifySetting.scene.AFTER_SALE_REJECTED",
+          "zh-CN": "售后没通过",
+          "en": "Return request declined",
+          "ar": "رُفض طلب الإرجاع"
+        },
+        {
+          "key": "notifySetting.scene.AFTER_SALE_RETURN_WAIT",
+          "zh-CN": "请顾客寄回商品",
+          "en": "Please send the item back",
+          "ar": "يُرجى إعادة المنتج"
+        },
+        {
+          "key": "notifySetting.scene.ENTITLEMENT_USED",
+          "zh-CN": "核销成功",
+          "en": "Voucher or card used",
+          "ar": "تم استخدام القسيمة أو البطاقة"
+        },
+        {
+          "key": "notifySetting.scene.GROUP_FAILED",
+          "zh-CN": "拼团没成",
+          "en": "Group buy failed",
+          "ar": "لم يكتمل الشراء الجماعي"
+        },
+        {
+          "key": "notifySetting.scene.GROUP_FORMED",
+          "zh-CN": "拼团成功",
+          "en": "Group buy succeeded",
+          "ar": "نجح الشراء الجماعي"
+        },
+        {
+          "key": "notifySetting.scene.MERCHANT_COLLECTION_RECEIVED",
+          "zh-CN": "收款成功",
+          "en": "Payment received",
+          "ar": "تم استلام الدفعة"
+        },
+        {
+          "key": "notifySetting.scene.ORDER_ARRIVED",
+          "zh-CN": "到货了",
+          "en": "Ready for pickup",
+          "ar": "الطلب جاهز للاستلام"
+        },
+        {
+          "key": "notifySetting.scene.ORDER_PAID",
+          "zh-CN": "支付成功",
+          "en": "Payment successful",
+          "ar": "تم الدفع"
+        },
+        {
           "key": "notifySetting.scene.REVIEW_CREATED",
           "zh-CN": "新评价",
           "en": "New review",
           "ar": "تقييم جديد"
         },
         {
+          "key": "notifySetting.scene.SERVICE_APPOINTMENT_NOTICE",
+          "zh-CN": "预约确认与提醒",
+          "en": "Appointment updates",
+          "ar": "تحديثات الموعد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_PAYMENT_NOTICE",
+          "zh-CN": "服务收款与退款",
+          "en": "Service payments and refunds",
+          "ar": "مدفوعات الخدمة واستردادها"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_SCHEDULE_NOTICE",
+          "zh-CN": "排班与改约",
+          "en": "Schedule changes",
+          "ar": "تغييرات المواعيد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_TASK_NOTICE",
+          "zh-CN": "派工与换人",
+          "en": "Assignments and handovers",
+          "ar": "إسناد المهام وتبديل الموظف"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_TRADE_EXCEPTION",
+          "zh-CN": "服务收退款异常",
+          "en": "Service payment exceptions",
+          "ar": "مشكلات دفع الخدمات"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_COMPLETED",
+          "zh-CN": "订单完成",
+          "en": "Order completed",
+          "ar": "اكتمل الطلب"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_FULFILLMENT_CHANGED",
+          "zh-CN": "配送方式改了",
+          "en": "Delivery method changed",
+          "ar": "تغيّرت طريقة التوصيل"
+        },
+        {
           "key": "notifySetting.scene.SUB_ORDER_PAID",
           "zh-CN": "新订单",
           "en": "New order",
           "ar": "طلب جديد"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_SHIPPED",
+          "zh-CN": "发货与开始配送",
+          "en": "Shipped or out for delivery",
+          "ar": "تم الشحن أو بدأ التوصيل"
+        },
+        {
+          "key": "notifySetting.scene.WAYBILL_PROGRESSED",
+          "zh-CN": "快递派件",
+          "en": "Parcel out for delivery",
+          "ar": "الطرد قيد التوصيل"
+        },
+        {
+          "key": "notifySetting.scene.WAYBILL_SIGNED",
+          "zh-CN": "快递签收",
+          "en": "Parcel delivered",
+          "ar": "تم تسليم الطرد"
         },
         {
           "key": "notifySetting.sms",
@@ -20810,6 +20954,30 @@
           "ar": "Local agents"
         },
         {
+          "key": "printCenter.alertClerk",
+          "zh-CN": "也通知店员",
+          "en": "Also tell clerks",
+          "ar": "إبلاغ الموظفين أيضًا"
+        },
+        {
+          "key": "printCenter.alertHint",
+          "zh-CN": "站内信一定会发，老板也会收到",
+          "en": "Always sent to the inbox. The owner gets it too",
+          "ar": "يصل دائمًا إلى رسائل التطبيق، ويصل المالك أيضًا"
+        },
+        {
+          "key": "printCenter.alertOn",
+          "zh-CN": "印不出来时通知店长",
+          "en": "Tell the manager when printing fails",
+          "ar": "إبلاغ مدير المتجر عند فشل الطباعة"
+        },
+        {
+          "key": "printCenter.alertPush",
+          "zh-CN": "也推送到手机",
+          "en": "Also push to phones",
+          "ar": "إرسال إشعار إلى الهاتف أيضًا"
+        },
+        {
           "key": "printCenter.autoPrint",
           "zh-CN": "自动打印本场景",
           "en": "Automatically print this scene",
@@ -20946,6 +21114,12 @@
           "zh-CN": "这类单据不能加印（如发票证明联只有一张正本），需要时请改用补印。",
           "en": "Extra copies aren't allowed for this document (an invoice proof has only one original). Use reprint instead.",
           "ar": "لا يُسمح بنسخ إضافية لهذا المستند (لإثبات الفاتورة نسخة أصلية واحدة فقط). استخدم إعادة الطباعة بدلًا من ذلك."
+        },
+        {
+          "key": "printCenter.failure.kitchenAlertRequired",
+          "zh-CN": "厨房单和加菜单开着时一定要通知店长。",
+          "en": "Kitchen tickets must alert the store manager while they are on.",
+          "ar": "يجب إبلاغ مدير المتجر عند تشغيل تذاكر المطبخ."
         },
         {
           "key": "printCenter.failure.paperMismatch",
@@ -21266,6 +21440,12 @@
           "ar": "تأكيد الموعد"
         },
         {
+          "key": "printCenter.scene.BATCH_MOVE",
+          "zh-CN": "移批次单",
+          "en": "Moved batch slip",
+          "ar": "قسيمة نقل الدفعة"
+        },
+        {
           "key": "printCenter.scene.CARD_BALANCE",
           "zh-CN": "权益使用凭证",
           "en": "Benefit usage receipt",
@@ -21284,6 +21464,12 @@
           "ar": "إيصال الدفع للمطعم"
         },
         {
+          "key": "printCenter.scene.CHECK_MERGE",
+          "zh-CN": "并桌单",
+          "en": "Merged checks slip",
+          "ar": "قسيمة دمج الحسابات"
+        },
+        {
           "key": "printCenter.scene.DAY_END",
           "zh-CN": "日结汇总",
           "en": "Day-end summary",
@@ -21294,6 +21480,12 @@
           "zh-CN": "配送交接单",
           "en": "Delivery handover slip",
           "ar": "قسيمة تسليم التوصيل"
+        },
+        {
+          "key": "printCenter.scene.DISH_MOVE",
+          "zh-CN": "移菜单",
+          "en": "Moved dishes slip",
+          "ar": "قسيمة نقل الأصناف"
         },
         {
           "key": "printCenter.scene.HANDOVER",
@@ -21342,6 +21534,18 @@
           "zh-CN": "等叫单",
           "en": "Hold ticket",
           "ar": "تذكرة تعليق التحضير"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_LOSS",
+          "zh-CN": "后厨报损单",
+          "en": "Loss ticket",
+          "ar": "تذكرة الأصناف التالفة"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_REMAKE",
+          "zh-CN": "后厨重做单",
+          "en": "Remake ticket",
+          "ar": "تذكرة إعادة التحضير"
         },
         {
           "key": "printCenter.scene.KITCHEN_VOID",
@@ -21396,6 +21600,12 @@
           "zh-CN": "服务执行单",
           "en": "Service work order",
           "ar": "أمر تنفيذ الخدمة"
+        },
+        {
+          "key": "printCenter.scene.TABLE_COMBINE",
+          "zh-CN": "加桌单",
+          "en": "Added table slip",
+          "ar": "قسيمة إضافة طاولة"
         },
         {
           "key": "printCenter.scene.TABLE_TRANSFER",
@@ -34671,6 +34881,12 @@
           "ar": "رمز هذه الطاولة لم يعد صالحًا. يُرجى طلب رمز جديد من الموظفين."
         },
         {
+          "key": "err.food.table_fee_invalid",
+          "zh-CN": "附加费的设置有问题，算不出该收多少。请让店长检查附加费设置，或先停用它再结帐。",
+          "en": "The surcharge settings are not valid, so the bill cannot be worked out. Ask the manager to check them, or turn the surcharge off, then check out again.",
+          "ar": "إعدادات الرسوم الإضافية غير صحيحة، لذا لا يمكن حساب الفاتورة. اطلب من المدير مراجعتها أو إيقافها، ثم أعد المحاولة."
+        },
+        {
           "key": "err.food.table_moving",
           "zh-CN": "这张桌正在换桌，请稍后再试。",
           "en": "This table is still being moved. Try again shortly.",
@@ -36775,6 +36991,24 @@
           "zh-CN": "压缩包太大了，图片控制在 200 张以内再试",
           "en": "The archive is too large. Keep it under 200 images and try again.",
           "ar": "الملف المضغوط كبير جدًا. أبقه دون 200 صورة."
+        },
+        {
+          "key": "food.fee.minimum",
+          "zh-CN": "低消补差",
+          "en": "Minimum spend top-up",
+          "ar": "تكملة الحد الأدنى للإنفاق"
+        },
+        {
+          "key": "food.fee.service",
+          "zh-CN": "服务费",
+          "en": "Service charge",
+          "ar": "رسوم الخدمة"
+        },
+        {
+          "key": "food.fee.tea",
+          "zh-CN": "茶位费",
+          "en": "Cover charge",
+          "ar": "رسوم الجلوس"
         },
         {
           "key": "invoice.attention.body",
@@ -42572,6 +42806,27 @@
         "name": "WAYBILL_SIGNED",
         "value": "WAYBILL_SIGNED",
         "zh": "快递已签收（C 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "COLLECTION_RECEIVED",
+        "value": "MERCHANT_COLLECTION_RECEIVED",
+        "zh": "收款成功（B 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "ENTITLEMENT_GRANTED",
+        "value": "ENTITLEMENT_GRANTED",
+        "zh": "权益到账、核销成功（C 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "ENTITLEMENT_USED",
+        "value": "ENTITLEMENT_USED",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -50145,6 +50400,7 @@
           "FOOD_LINE_SPLIT",
           "FOOD_PORTION_QTY_INVALID",
           "FOOD_CHECK_NOT_MERGEABLE",
+          "FOOD_TABLE_FEE_INVALID",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
           "FOOD_DISH_STOCK_UNSUPPORTED",
@@ -60966,6 +61222,14 @@
       "type": "String",
       "value": "BusinessNotice.SERVICE_TRADE_EXCEPTION",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "OPT_IN",
+      "type": "Set<String>",
+      "value": "Set.of(COLLECTION_RECEIVED, ENTITLEMENT_USED)",
+      "zh": "门店没设过时不外发的场景：上线前只有站内信，默认打开会让手机突然开始响。",
       "module": "shop-core"
     },
     {

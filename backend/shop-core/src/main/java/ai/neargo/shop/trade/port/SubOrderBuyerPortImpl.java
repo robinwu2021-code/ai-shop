@@ -11,8 +11,12 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
@@ -85,6 +89,20 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
                         .select(OrdSubOrder::getReceiverSalutation)
                         .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         return sub == null ? Optional.empty() : Optional.ofNullable(sub.getReceiverSalutation());
+    }
+
+    /** ⚠️ 同样绕过数据域（理由见 {@link #buyerOf}） */
+    @Override
+    public Set<String> storesOf(Collection<String> orderNos) {
+        if (orderNos.isEmpty()) {
+            return Set.of();
+        }
+        return DataScopeContext.executeWithoutScope(() ->
+                subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+                        .select(OrdSubOrder::getStoreNo)
+                        .in(OrdSubOrder::getStoreOrderNo, orderNos).or().in(OrdSubOrder::getPayGroupNo, orderNos)))
+                .stream().filter(Objects::nonNull).map(OrdSubOrder::getStoreNo).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     /** ⚠️ 同样绕过数据域（理由见 {@link #buyerOf}） */

@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -54,6 +55,30 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(newOrderNotices(storeOrder)).containsExactly("有新的內用單，請備餐");
         cookFirstLine(batch);
         refundOneDish(batch, storeOrder, amount);
+    }
+
+    /** 有改价权限的人自己打折，不用授权单：零售要收到他的员工号才建单 */
+    @Test
+    void whoeverMayRepriceDiscountsAPrepaidOrderHimself() throws Exception {
+        // 人工折扣没有权益编号；旧迁移链的分摊表这一列不许空，正式库许
+        assumeTrue(FoodSplitDatabases.real(), "要在正式结构上跑（FOOD_CHAIN_REAL_STRUCTURE=true）");
+        var place = Map.<String, Object>of("buyerNo", buyer().userNo(),
+                "tableNo", host.table(staff).path("tableNo").asString());
+        long full = staffPlace(Map.of(), place).path("amountMinor").asLong();
+
+        var body = quoted(staffCart(Map.of()), Map.of("buyerNo", buyer().userNo(),
+                "tableNo", host.table(staff).path("tableNo").asString()), Map.of("selection",
+                Map.of("manual", Map.of("kind", "AMOUNT", "amountMinor", 500, "reason", "等太久"))));
+        var placed = host.post("/biz/x/food/batch/place", body, staff, host.key());
+        String storeOrder = placed.path("subOrderNo").asString();
+        long due = placed.path("amountMinor").asLong();
+        assertThat(due).isEqualTo(full - 500);
+        assertThat(sql.queryForList("SELECT JSON_UNQUOTE(JSON_EXTRACT(evidence_snapshot,'$.approvedBy'))"
+                + " FROM ord_price_quote_allocation WHERE quote_no=? AND"
+                + " JSON_EXTRACT(evidence_snapshot,'$.approvedBy') IS NOT NULL", String.class, body.get("quoteNo")))
+                .as("零售记下是哪位员工").isNotEmpty().containsOnly("SF-M0001");
+        collect(storeOrder, due);
+        acceptPaid(placed.path("batchNo").asString(), storeOrder);
     }
 
     @Test
@@ -501,9 +526,22 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
                 "tableNo", host.table(staff).path("tableNo").asString()));
         String batch = placed.path("batchNo").asString();
+        // 下单的是店主，撤单的是另一位店员
+        var other = colleague(role("biz:order:view", "biz:verify", "biz:aftersale"), STORE);
         var cancelled = host.post("/biz/x/food/batch/cancel", Map.of("batchNo", batch,
-                "version", batchVersion(batch), "reason", "native cancel"), staff, host.key());
+                "version", batchVersion(batch), "reason", "native cancel"), other.token(), host.key());
         assertThat(cancelled.path("status").asString()).isEqualTo("CANCELLED");
+        assertThat(sql.queryForMap("SELECT operator_type,operator_no,label FROM ord_status_log"
+                + " WHERE sub_order_no=? AND event='CANCEL'", placed.path("subOrderNo").asString()))
+                .containsEntry("operator_type", "MERCHANT").containsEntry("operator_no", other.no())
+                .containsEntry("label", "native cancel");
+        assertThat(sql.queryForObject("SELECT updated_by FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
+                String.class, batch)).as("餐饮这边记的人").isEqualTo(other.no());
+        var record = host.post("/biz/x/food/table/record/list", Map.of("batchNo", batch, "size", 100), staff, host.key())
+                .path("records").valueStream().filter(r -> "CANCEL_PLACEMENT".equals(r.path("action").asString()))
+                .findFirst().orElseThrow();
+        assertThat(record.path("actorNo").asString()).as("操作记录写得出谁撤的").isEqualTo(other.no());
+        assertThat(record.path("reason").asString()).isEqualTo("native cancel");
         assertThat(turnover(placed.path("tableNo").asString())).as("没付就撤，桌直接空闲").isEqualTo("IDLE");
         assertThat(storeOrderStatus(placed.path("subOrderNo").asString())).isEqualTo("CANCELLED");
         assertThat(dishesInKitchen(batch)).isZero();

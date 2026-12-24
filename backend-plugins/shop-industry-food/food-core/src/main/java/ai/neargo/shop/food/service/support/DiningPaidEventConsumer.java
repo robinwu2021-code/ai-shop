@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.event.PayloadOutboxConsumer;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.food.service.impl.DiningOrderServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.databind.ObjectMapper;
@@ -51,7 +52,9 @@ public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
         }
         local.recoverPaid(entity, storeOrder);
         // 先付堂食待付批次：零售已付（当面收、扫店员的码，没有结帐单）就受理；没付就被关单就作废，不等下一轮轮询
-        local.reconcileStoreOrder(entity, storeOrder,
-                STORE_ORDER_CANCELLED.equals(eventType) ? payload.path("reason").asString(null) : null);
+        // 店员撤单的原因是店员自己填的，看零售写明的「取消」；到期关单写的是 TIMEOUT
+        local.reconcileStoreOrder(entity, storeOrder, !STORE_ORDER_CANCELLED.equals(eventType) ? null
+                : "CANCEL".equals(payload.path("event").asString(null)) ? DiningOrderServiceImpl.STAFF_CANCEL_REASON
+                : payload.path("reason").asString(null));
     }
 }

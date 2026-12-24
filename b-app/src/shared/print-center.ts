@@ -45,3 +45,32 @@ export function operationFailureText(op:Pick<PrintOperation,'status'|'error'>,t:
  if(op.status!=='FAILED')return null;
  return printFailureText(printFailureKey(op),t,te)??String(t('printCenter.failed'));
 }
+
+/** 印不出来时怎么通知；站内信与店长（含老板）固定，能选的是要不要通知、要不要推送、要不要也给店员。 */
+export interface PrintAlert {on:boolean;push:boolean;clerk:boolean}
+/** 厨房单没印出来会漏做菜，开着时不能关通知；与后端 PrintScenePolicyServiceImpl.MUST_ALERT 一致 */
+export const MUST_ALERT_SCENES:readonly string[]=['KITCHEN','KITCHEN_ADD'];
+type PolicyBody=Record<string,unknown>;
+/** 服务端回的是库里那一行：几栏是 JSON 字串。没有策略时回 null */
+export function storedPolicy(row:{policy:{canonicalJson:string}}|undefined):PolicyBody|null{
+ if(!row)return null;
+ const raw=JSON.parse(row.policy.canonicalJson) as PolicyBody;
+ for(const k of ['triggerTypes','notificationPolicy','outputOptions'])if(typeof raw[k]==='string')raw[k]=JSON.parse(raw[k] as string);
+ return raw;
+}
+export function printAlert(stored:PolicyBody|null):PrintAlert{
+ const n=(stored?.notificationPolicy??{}) as {onIncident?:boolean;channels?:string[];recipientRoleKeys?:string[]};
+ return {on:n.onIncident??true,push:n.channels?.includes('PUSH')??false,clerk:n.recipientRoleKeys?.includes('CLERK')??false};
+}
+/** 存策略：只改页面上看得到的，其余（在 Pocket 或别处设的）原样带回去 */
+export function policyBody(stored:PolicyBody|null,scene:string,triggers:string[],enabled:boolean,alert:PrintAlert):PolicyBody{
+ const keep=<T>(k:string,fallback:T)=>(stored?.[k] as T|undefined)??fallback;
+ const old=keep<{onBatchResolved?:boolean}>('notificationPolicy',{});
+ const fired=keep<string[]>('triggerTypes',[]);
+ return {enabled,critical:Boolean(stored?.critical),triggerTypes:fired.length?fired:triggers,fallbackPrinterNo:keep('fallbackPrinterNo',null),
+  submitTimeoutSeconds:keep('submitTimeoutSeconds',15),resultTimeoutSeconds:keep('resultTimeoutSeconds',120),maxRetryCount:keep('maxRetryCount',5),
+  backlogAlertSeconds:keep('backlogAlertSeconds',60),staleAfterSeconds:keep('staleAfterSeconds',600),
+  notificationPolicy:{onBatchResolved:old.onBatchResolved??true,onIncident:alert.on||MUST_ALERT_SCENES.includes(scene),
+   recipientRoleKeys:['STORE_MANAGER',...(alert.clerk?['CLERK']:[])],channels:['IN_APP',...(alert.push?['PUSH']:[])]},
+  outputOptions:keep('outputOptions',{pdfEnabled:true,pdfProfile:'ORIGINAL_ROLL'})};
+}

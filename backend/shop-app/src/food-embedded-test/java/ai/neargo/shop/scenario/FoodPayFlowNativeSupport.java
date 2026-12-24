@@ -10,6 +10,7 @@ import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
@@ -21,9 +22,14 @@ import ai.neargo.shop.spi.report.ReportContracts.Partition;
 import ai.neargo.shop.spi.report.ReportContracts.Scope;
 import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
 import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.trade.PricingFeeFacts;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.FakeNearPayCatalog;
 import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
+import ai.neargo.shop.trade.service.PricingFeeRuleService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -82,6 +88,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     static FoodChannelVerticalMenuFixture.Menu menu;
 
     @LocalServerPort int port;
+    @Autowired PricingFeeRuleService fees;
     @Autowired ObjectMapper json;
     @Autowired TokenStore tokens;
     @MockitoSpyBean FakeNearPay nearPay;
@@ -279,11 +286,17 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 报价，回送单要的内容 */
     Map<String, Object> quoted(String cartNo, Map<String, Object> place) throws Exception {
+        return quoted(cartNo, place, Map.of());
+    }
+
+    /** 同上，报价带上选的优惠 */
+    Map<String, Object> quoted(String cartNo, Map<String, Object> place, Map<String, Object> pick) throws Exception {
         long version = sql.queryForObject("SELECT version FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
                 Long.class, cartNo);
         clearOfQuoteCutoff();
-        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
-                Map.of("cartNo", cartNo, "version", version), staff, host.key());
+        var asked = new HashMap<String, Object>(Map.of("cartNo", cartNo, "version", version));
+        asked.putAll(pick);
+        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes", asked, staff, host.key());
         var body = new HashMap<String, Object>(Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
                 "quoteNo", quote.path("quoteNo").asString(),
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
@@ -930,6 +943,40 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     JsonNode bill(Seated table) throws Exception {
         return mp("/mp/x/food/table/bill/get", Map.of("sessionNo", table.sessionNo()), table.buyer(), table.access());
+    }
+
+    void serveAll(String batch) throws Exception {
+        if (dishesInKitchen(batch) == 0) toKitchen(batch);
+        for (String dish : foodLines(batch)) cook(dish, batch);
+        serve(batch, foodLines(batch).toArray(String[]::new));
+    }
+
+    void assertClosed(String check) throws Exception {
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
+                .isEqualTo("CLOSED");
+    }
+
+    /** 老板在零售设一条附加费规则、再在餐饮绑上；{@code check} 空 = 全店 */
+    void chargeFee(String check, Kind kind, Method method, String unit, long amountMinor, Integer rateBp)
+            throws Exception {
+        var rule = feeRule(kind, method, unit, amountMinor, rateBp);
+        host.post("/biz/x/food/business-operations/foodFeeSource/bind", feeBinding(check, rule, kind, unit), staff,
+                host.key());
+    }
+
+    PricingFeeFacts.Rule feeRule(Kind kind, Method method, String unit, long amountMinor, Integer rateBp) {
+        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
+        return fees.save(new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
+                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(kind, method, unit, "TWD",
+                        amountMinor, rateBp, TaxClass.STANDARD), "ACTIVE", "native fee"), host.key());
+    }
+
+    static Map<String, Object> feeBinding(String check, PricingFeeFacts.Rule rule, Kind kind, String unit) {
+        var request = new HashMap<String, Object>(Map.of("expectedVersion", -1, "ruleNo", rule.ruleNo(),
+                "revisionNo", rule.revisionNo(),
+                "kind", kind.name(), "unit", unit, "reason", "native fee", "enabled", true));
+        if (check != null) request.put("checkNo", check);
+        return Map.of("request", request);
     }
 
     long dishPrice() {

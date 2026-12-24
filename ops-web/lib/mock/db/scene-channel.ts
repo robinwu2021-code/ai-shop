@@ -1,7 +1,7 @@
 import type { SceneChannelCell } from "@/lib/types";
 
 /**
- * 场景×通道矩阵。**这 16 格是照 `schema-test.sql` 的真实种子抄的**，不是编的 ——
+ * 场景×通道矩阵。**这些格是照 `schema-test.sql` 的真实种子抄的**，不是编的 ——
  * 场景码、受众（`C_USER` / `B_STAFF`，不是 BUYER/MERCHANT）、默认开关、
  * 推送等级（`SUB_ORDER_PAID` 对商家是 `RING`，其余 `NORMAL`）都与后端一致。
  *
@@ -22,10 +22,16 @@ export const sceneChannels: SceneChannelCell[] = [
   { scene: "AFTER_SALE_REFUNDED", audience: "C_USER", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
   { scene: "AFTER_SALE_REFUNDED", audience: "C_USER", channel: "WXSUB", enabled: true, pushLevel: "NORMAL", locked: false },
   { scene: "AFTER_SALE_REFUNDED", audience: "C_USER", channel: "PUSH", enabled: false, pushLevel: "NORMAL", locked: false },
+  { scene: "ENTITLEMENT_USED", audience: "C_USER", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
+  { scene: "ENTITLEMENT_USED", audience: "C_USER", channel: "PUSH", enabled: true, pushLevel: "NORMAL", locked: false },
+  { scene: "ENTITLEMENT_GRANTED", audience: "C_USER", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
+  { scene: "ENTITLEMENT_GRANTED", audience: "C_USER", channel: "PUSH", enabled: false, pushLevel: "NORMAL", locked: false },
   { scene: "SUB_ORDER_PAID", audience: "B_STAFF", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
   { scene: "SUB_ORDER_PAID", audience: "B_STAFF", channel: "PUSH", enabled: true, pushLevel: "RING", locked: false },
   { scene: "AFTER_SALE_APPLIED", audience: "B_STAFF", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
   { scene: "AFTER_SALE_APPLIED", audience: "B_STAFF", channel: "PUSH", enabled: true, pushLevel: "NORMAL", locked: false },
   { scene: "REVIEW_CREATED", audience: "B_STAFF", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
   { scene: "REVIEW_CREATED", audience: "B_STAFF", channel: "PUSH", enabled: true, pushLevel: "NORMAL", locked: false },
+  { scene: "MERCHANT_COLLECTION_RECEIVED", audience: "B_STAFF", channel: "INAPP", enabled: true, pushLevel: "NORMAL", locked: true },
+  { scene: "MERCHANT_COLLECTION_RECEIVED", audience: "B_STAFF", channel: "PUSH", enabled: true, pushLevel: "NORMAL", locked: false },
 ];

@@ -21,6 +21,9 @@ public interface MerchantStaffPort {
     String ROLE_MANAGER = "MANAGER";
     String ROLE_CLERK = "CLERK";
     String ROLE_CS = "CS";
+    /** 餐饮的店长、收银员是平台模板角色，码与上面三个不同；只能分配在餐饮门店（TDD-餐饮角色权限与待授权入桌） */
+    String ROLE_FOOD_MANAGER = "SYS_FNB_MANAGER";
+    String ROLE_FOOD_CASHIER = "SYS_FNB_CASHIER";
 
     /**
      * 店主 + 在该商家任一门店持有给定角色之一的员工，去重后的 userNo 列表。
@@ -30,6 +33,14 @@ public interface MerchantStaffPort {
      * @return 商家不存在时给空列表 —— 通知的受众解析失败不该抛错拖住事件消费
      */
     List<String> staffUserNos(String entityNo, Set<String> roles);
+
+    /**
+     * 只在 <b>这一家门店</b> 持有给定角色之一的员工，不含店主。
+     * 与 {@link #staffUserNos}（主体下任一门店）不同：同一主体既有餐饮店又有零售店时，零售店的事不该通知到餐饮店长。
+     *
+     * @return 没有门店号、没人持有时给空列表
+     */
+    List<String> storeStaffUserNos(String entityNo, String storeNo, Set<String> roles);
 
     /**
      * 点名的人员 → 投递用的主体号，口径同 {@link #staffUserNos}（店主是登录号，员工是账号号）。

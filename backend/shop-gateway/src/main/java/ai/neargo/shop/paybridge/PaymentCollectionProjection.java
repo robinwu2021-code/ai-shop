@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -80,49 +81,18 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
                                             + " FOR UPDATE",
                                     receipt);
                     if (row.get("projected_at") != null) return;
-                    PaymentCollectionFact fact =
-                            json.readValue(
-                                    (String) row.get("payload"), PaymentCollectionFact.class);
-                    String entity = (String) row.get("entity_no"),
-                            store = (String) row.get("store_no");
-                    var market = markets.find(fact.market()).orElseThrow();
-                    if (!market.currency().equals(fact.currency()))
-                        throw new IllegalStateException("payment currency mismatch");
-                    String amount =
-                            BigDecimal.valueOf(fact.paidMinor(), market.currencyScale())
-                                    .toPlainString();
-                    var recipients = new TreeMap<String, LoginUser>();
-                    facts.activeAccounts(entity)
-                            .forEach(
-                                    account -> {
-                                        String mch = account.mchAccountNo(),
-                                                usr = account.userNo();
-                                        if (mch != null)
-                                            add(
-                                                    recipients,
-                                                    LoginUser.merchant(mch, ""),
-                                                    entity,
-                                                    store);
-                                        if (usr != null)
-                                            add(
-                                                    recipients,
-                                                    LoginUser.merchantByUser(usr, ""),
-                                                    entity,
-                                                    store);
-                                    });
-                    for (var entry : recipients.entrySet()) {
-                        LoginUser user = entry.getValue();
+                    Notice notice = notice(row);
+                    PaymentCollectionFact fact = notice.fact();
+                    String entity = notice.entity(), store = notice.store();
+                    for (LoginUser user : recipients(notice)) {
                         // 站内信归通知模块（它自己的库与事务），按 dedup 键幂等；这里不再碰站内信表
                         messages.pushTo(
                                 MsgMessage.RECEIVER_STAFF,
                                 user.userNo(),
                                 MessageService.TRADE,
-                                "收款成功",
-                                fact.currency() + " " + amount,
-                                "/pages/payment-order/index?payOrderNo="
-                                        + fact.payOrderNo()
-                                        + "&store="
-                                        + store,
+                                Notice.TITLE,
+                                notice.body(),
+                                notice.link(),
                                 "COLLECT:"
                                         + fact.eventId()
                                         + ":"
@@ -137,6 +107,40 @@ public final class PaymentCollectionProjection implements OutboxConsumer {
                             clock.millis(),
                             receipt);
                 });
+    }
+
+    /** 一笔收款要说的话；站内信与推送用同一份。 */
+    record Notice(PaymentCollectionFact fact, String entity, String store, String body) {
+        static final String TITLE = "收款成功";
+
+        String link() {
+            return "/pages/payment-order/index?payOrderNo=" + fact.payOrderNo() + "&store=" + store;
+        }
+    }
+
+    Notice notice(String receiptNo) {
+        return notice(jdbc.queryForMap("SELECT * FROM payment_collection_receipt WHERE receipt_no=?", receiptNo));
+    }
+
+    private Notice notice(Map<String, Object> row) {
+        var fact = json.readValue((String) row.get("payload"), PaymentCollectionFact.class);
+        var market = markets.find(fact.market()).orElseThrow();
+        if (!market.currency().equals(fact.currency()))
+            throw new IllegalStateException("payment currency mismatch");
+        return new Notice(fact, (String) row.get("entity_no"), (String) row.get("store_no"), fact.currency() + " "
+                + BigDecimal.valueOf(fact.paidMinor(), market.currencyScale()).toPlainString());
+    }
+
+    /** 主体下在这家店有 PAY_ORDER_VIEW 的账号。 */
+    Collection<LoginUser> recipients(Notice notice) {
+        var out = new TreeMap<String, LoginUser>();
+        facts.activeAccounts(notice.entity()).forEach(account -> {
+            if (account.mchAccountNo() != null)
+                add(out, LoginUser.merchant(account.mchAccountNo(), ""), notice.entity(), notice.store());
+            if (account.userNo() != null)
+                add(out, LoginUser.merchantByUser(account.userNo(), ""), notice.entity(), notice.store());
+        });
+        return out.values();
     }
 
     private void add(Map<String, LoginUser> out, LoginUser user, String entity, String store) {

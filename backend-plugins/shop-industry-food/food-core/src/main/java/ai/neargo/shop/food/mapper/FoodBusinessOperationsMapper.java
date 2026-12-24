@@ -3,7 +3,6 @@ package ai.neargo.shop.food.mapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodFeatures;
-import java.util.stream.Collectors;
 import java.util.Collections;
 import java.util.Collection;
 import java.util.Arrays;
@@ -1129,115 +1128,6 @@ public class FoodBusinessOperationsMapper {
                 version);
     }
 
-    public List<FoodBusinessOperationRow> feeBindings(String e, String store, String check) {
-        if (!features.fees()) return List.of();
-        return rows(
-                main.queryForList(
-                        "SELECT * FROM fnb_fee_source_binding WHERE entity_no=? AND store_no=? AND"
-                                + " (check_no IS NULL OR check_no=?) ORDER BY rule_no,check_no",
-                        e,
-                        store,
-                        check));
-    }
-
-    public List<FoodBusinessOperationRow> feeBinding(
-            String e, String store, String rule, String scope, boolean lock) {
-        require(features.fees());
-        return rows(
-                main.queryForList(
-                        "SELECT * FROM fnb_fee_source_binding WHERE entity_no=? AND store_no=? AND"
-                                + " rule_no=? AND binding_scope=?"
-                                + (lock ? " FOR UPDATE" : ""),
-                        e,
-                        store,
-                        rule,
-                        scope));
-    }
-
-    public int insertFeeBinding(
-            String e,
-            String store,
-            String no,
-            String check,
-            String rule,
-            String revision,
-            String scope,
-            String kind,
-            String unit,
-            BigDecimal quantity,
-            String refs,
-            String waiver,
-            boolean enabled,
-            String actor) {
-        require(features.fees());
-        return main.update(
-                "INSERT INTO fnb_fee_source_binding"
-                    + " (entity_no,store_no,binding_no,check_no,rule_no,revision_no,binding_scope,kind,unit,package_quantity,basis_source_refs,waiver_evidence,enabled,version,created_at,updated_at,created_by,updated_by)"
-                    + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)",
-                e,
-                store,
-                no,
-                check,
-                rule,
-                revision,
-                scope,
-                kind,
-                unit,
-                quantity,
-                refs,
-                waiver,
-                enabled,
-                actor,
-                actor);
-    }
-
-    public int updateFeeBinding(
-            String e,
-            String store,
-            String rule,
-            String scope,
-            String revision,
-            String kind,
-            String unit,
-            BigDecimal quantity,
-            String refs,
-            String waiver,
-            boolean enabled,
-            long version,
-            String actor) {
-        require(features.fees());
-        return main.update(
-                "UPDATE fnb_fee_source_binding SET"
-                    + " revision_no=?,kind=?,unit=?,package_quantity=?,basis_source_refs=?,waiver_evidence=?,enabled=?,version=version+1,updated_at=UTC_TIMESTAMP(3),updated_by=?"
-                    + " WHERE entity_no=? AND store_no=? AND rule_no=? AND binding_scope=? AND"
-                    + " version=?",
-                revision,
-                kind,
-                unit,
-                quantity,
-                refs,
-                waiver,
-                enabled,
-                actor,
-                e,
-                store,
-                rule,
-                scope,
-                version);
-    }
-
-    public List<FoodBusinessOperationRow> feeCheck(String e, String store, String check) {
-        return rows(
-                db.queryForList(
-                        "SELECT party_size FROM fnb_check WHERE entity_no=? AND store_no=? AND"
-                                // 结帐中也要取得到人数：整桌结帐先把预点单置为结帐中，再试算服务费。
-                                + " check_no=? AND deleted=0 AND status IN ('OPEN','SETTLING') AND"
-                                + " service_state='OPEN'",
-                        e,
-                        store,
-                        check));
-    }
-
     public Long activeServiceForms(String entity, String store, String check) {
         if (!features.serviceForms()) return 0L;
         return main.queryForObject(
@@ -1295,73 +1185,6 @@ public class FoodBusinessOperationsMapper {
                         e,
                         store,
                         check));
-    }
-
-    public List<FoodBusinessOperationRow> inheritedFeeContracts(
-            String e, String store, String check, String rule) {
-        if (!features.fees()) return List.of();
-        var carts = rows(db.queryForList("SELECT DISTINCT b.cart_no,b.cart_version" + OWNED_BY_CHECK + OWNED_WHERE
-                + " AND l.id IS NOT NULL AND b.status='ACCEPTED'", e, store, check));
-        if (carts.isEmpty()) return List.of();
-        var numbers = carts.stream().map(row -> row.text("cart_no")).distinct().toList();
-        var versions = carts.stream().map(row -> row.text("cart_no") + ":" + row.get("cart_version"))
-                .collect(Collectors.toSet());
-        return rows(main.queryForList("SELECT scope_no,quantity,kind,revision_no,id,cart_no,cart_version FROM"
-                + " fnb_fee_contract_claim WHERE entity_no=? AND store_no=? AND rule_no=? AND cart_no IN "
-                + marks(numbers) + " ORDER BY id DESC", args(numbers, e, store, rule))).stream()
-                .filter(row -> versions.contains(row.text("cart_no") + ":" + row.get("cart_version"))).toList();
-    }
-
-    public List<FoodBusinessOperationRow> cartFeeContract(
-            String e, String store, String cart, long version, String rule) {
-        if (!features.fees()) return List.of();
-        return rows(
-                main.queryForList(
-                        "SELECT * FROM fnb_fee_contract_claim WHERE entity_no=? AND store_no=? AND"
-                                + " cart_no=? AND cart_version=? AND rule_no=?",
-                        e,
-                        store,
-                        cart,
-                        version,
-                        rule));
-    }
-
-    public int cartFeeContract(
-            String e,
-            String store,
-            String cart,
-            long version,
-            String rule,
-            String revision,
-            String scope,
-            String kind,
-            BigDecimal quantity,
-            String hash) {
-        return main.update(
-                "INSERT INTO"
-                    + " fnb_fee_contract_claim(entity_no,store_no,cart_no,cart_version,rule_no,revision_no,scope_no,kind,quantity,source_hash)"
-                    + " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                e,
-                store,
-                cart,
-                version,
-                rule,
-                revision,
-                scope,
-                kind,
-                quantity,
-                hash);
-    }
-
-    public int bindingContract(String e, String store, String rule, String check, String contract) {
-        return main.update(
-                "UPDATE fnb_fee_source_binding SET contract_scope_no=? WHERE entity_no=? AND"
-                        + " store_no=? AND rule_no=? AND binding_scope=?",
-                contract,
-                e,
-                store,
-                rule,
-                check);
     }
 
     /** 来源（购物车）已接单的批次：容量绑定补做用。 */

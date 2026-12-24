@@ -7,6 +7,8 @@ import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.PostExchange;
 
@@ -23,7 +25,9 @@ public interface DiningOrderInternalApi {
             CancelDiningOrderReq request, String key) {
         @Override public String toString() { return "DiningStaffOrderCancel[REDACTED]"; }
     }
-    record StaffPlace(String entity, String store, String actor, CreateStaffDiningOrderReq request, String key) {
+    /** {@code authority} 为空（旧版调用方）当作不能给折扣 */
+    record StaffPlace(String entity, String store, String actor, CreateStaffDiningOrderReq request, String key,
+            @JsonInclude(JsonInclude.Include.NON_NULL) DiningPlaceAuthority authority) {
         @Override public String toString() { return "DiningStaffOrderPlace[REDACTED]"; }
     }
     @PostExchange(ROOT + "/place") DiningOrderBatchVO customerPlace(@RequestBody Place request);

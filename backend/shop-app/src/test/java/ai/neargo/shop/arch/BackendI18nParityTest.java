@@ -190,6 +190,15 @@ class BackendI18nParityTest {
         assertThat(keysOf(BASE)).containsAll(blockerKeys);
         referenced.addAll(blockerKeys);
 
+        // 餐饮整桌附加费在门店订单上的行名
+        Set<String> feeKeys = new LinkedHashSet<>();
+        var feeMatcher = Pattern.compile("Messages\\.get\\(\"(food\\.fee\\.[a-z]+)\"").matcher(java.nio.file.Files.readString(
+                java.nio.file.Path.of("../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/"
+                        + "service/support/TableFees.java")));
+        while (feeMatcher.find()) feeKeys.add(feeMatcher.group(1));
+        assertThat(keysOf(BASE)).containsAll(feeKeys);
+        referenced.addAll(feeKeys);
+
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {
             if (!referenced.contains(key)) {

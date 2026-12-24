@@ -258,6 +258,30 @@ public class DiningPostpayCheckout {
                 : portions.load(entity, rows.stream().map(FnbOrderBatch::getBatchNo).toList());
     }
 
+    private static final Set<ErrorCode> FEES_UNUSABLE =
+            Set.of(ErrorCode.FOOD_TABLE_FEE_INVALID, ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    private TableFees tableFees;
+
+    /** 装上后，整桌结帐时算附加费；{@code null} = 没开这个功能 */
+    public DiningPostpayCheckout withTableFees(TableFees tableFees) {
+        this.tableFees = tableFees;
+        return this;
+    }
+
+    /** 这桌该收的附加费，一项一行；没有菜号，不参加优惠，也不随退菜退 */
+    private List<Dish> tableFees(String entity, String store, String checkNo, String currency, List<Dish> charged,
+            List<Gift> gifts) {
+        if (tableFees == null) return List.of();
+        return tableFees.of(entity, store, checkNo, currency,
+                        charged.stream().map(d -> d.line().amountMinor()).toList(),
+                        gifts.stream().map(Gift::amountMinor).toList()).stream()
+                .map(line -> new Dish("", line)).toList();
+    }
+
+    private static long sum(List<Dish> dishes) {
+        return dishes.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
+    }
+
     /** 装上后，结帐时可以人工打折。 */
     public DiningPostpayCheckout withManualDiscounts(ManualDiscounts manuals) {
         this.manuals = manuals;
@@ -464,7 +488,7 @@ public class DiningPostpayCheckout {
     /** 这批外带现在该收多少：批次应收，再减店员选的优惠。试算与结帐都只走这里；能不能结由调用方先核（{@link #settleable}）。 */
     private Postpay pricedBatch(FnbOrderBatch batch, String actor, DiningCheckoutBenefit chosen) {
         String entity = batch.getEntityNo(), store = batch.getStoreNo();
-        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null, null,
+        var sum = receivables(entity, store, actor, null, List.of(new Root(batch, sql(() -> binding(batch)), null, null,
                 List.of())), true);
         if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
         return promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
@@ -772,9 +796,10 @@ public class DiningPostpayCheckout {
     /**
      * 这张帐单还有多少钱没收。
      *
-     * @param facts 读的时候各批次、退菜的状态摘要；锁住帐单后用 {@link #facts} 再比一次，变了就要重来
+     * @param facts       读的时候各批次、退菜的状态摘要；锁住帐单后用 {@link #facts} 再比一次，变了就要重来
+     * @param feesUnknown 整桌附加费的设置有误、算不出来，{@code owedMinor} 只有菜钱
      */
-    public record Outstanding(String facts, long owedMinor, String currency) { }
+    public record Outstanding(String facts, long owedMinor, String currency, boolean feesUnknown) { }
 
     /**
      * 还有多少钱没收（TDD-餐饮关台放台作废与改人数 §2），口径与结帐冻结一致：只算现在归这张帐单的菜，移走的不算
@@ -783,7 +808,13 @@ public class DiningPostpayCheckout {
      */
     public Outstanding outstanding(String entity, String store, String actor, String checkNo) {
         outside();
-        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))));
+        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))), true);
+    }
+
+    /** 只看菜钱，不算整桌附加费；其余同 {@link #outstanding}。并桌用：附加费并完再按新的一桌算。 */
+    public Outstanding outstandingDishes(String entity, String store, String actor, String checkNo) {
+        outside();
+        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))), false);
     }
 
     /**
@@ -808,9 +839,10 @@ public class DiningPostpayCheckout {
         for (String checkNo : checkNos) {
             try {
                 var bill = collecting.get(QUOTE_PREFIX + checkNo);
-                out.put(checkNo, bill == null ? owed(entity, store, actor, checkNo, loaded)
+                var owed = bill == null ? owed(entity, store, actor, checkNo, loaded, true)
                         : new Outstanding(loaded.sources().get(checkNo).facts(), uncollected(bill),
-                                postpay(bill).currency()));
+                                postpay(bill).currency(), false);
+                if (!owed.feesUnknown()) out.put(checkNo, owed);
             } catch (BizException unclear) {
                 // 退菜没批完、批次没落定之类：说不出欠多少，不放进结果
             } catch (RuntimeException down) {
@@ -829,7 +861,8 @@ public class DiningPostpayCheckout {
         return Math.max(0, order.totalMinor() - order.paidMinor() + order.refundedMinor());
     }
 
-    private Outstanding owed(String entity, String store, String actor, String checkNo, Bills loaded) {
+    private Outstanding owed(String entity, String store, String actor, String checkNo, Bills loaded,
+            boolean withFees) {
         var source = loaded.sources().get(checkNo);
         if (source.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
         if (loaded.settled().contains(checkNo)) throw conflict();
@@ -838,6 +871,8 @@ public class DiningPostpayCheckout {
             throw conflict();
         long owed = 0;
         String currency = null;
+        var charged = new ArrayList<Dish>();
+        var gifts = new ArrayList<Gift>();
         for (var root : bound(live, source.owned(), loaded.dishes(), loaded.bindings(), checkNo, loaded.portions())) {
             long amount;
             String unit;
@@ -845,8 +880,10 @@ public class DiningPostpayCheckout {
                 if (loaded.unbilled() == null) throw conflict();
                 var own = loaded.unbilled().read(root.batch());
                 if (root.whole() && own.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
-                amount = pieces(root, dishes(root.batch(), own)).stream().filter(Piece::charged)
-                        .mapToLong(Piece::amountMinor).reduce(0, Math::addExact);
+                var mine = mine(root, own);
+                amount = sum(mine.lines());
+                charged.addAll(mine.lines());
+                gifts.addAll(mine.gifts());
                 unit = own.currency();
             } else {
                 var actual = roots().getForStore(new Scope("MAIN", entity, store), actor,
@@ -855,17 +892,28 @@ public class DiningPostpayCheckout {
                         || !root.binding().getPaymentRootNo().equals(actual.orderNo())
                         || !root.binding().getStoreOrderNo().equals(actual.subOrderNo())) throw conflict();
                 if ("CANCELLED".equals(actual.status())) continue;
-                amount = share(root, actual).dueMinor();
+                var share = share(root, actual);
+                amount = share.dueMinor();
                 unit = actual.currency();
                 // 单独付清过：收过钱的帐单不能当没发生
                 if ("PAID".equals(actual.status()) && amount > 0) throw conflict();
+                charged.addAll(share.dishes());
+                gifts.addAll(share.gifts());
             }
-            if (amount == 0) continue;
-            if (unit == null || currency != null && !currency.equals(unit)) throw conflict();
-            currency = unit;
+            if (unit == null ? amount != 0 : currency != null && !currency.equals(unit)) throw conflict();
+            if (unit != null) currency = unit;
             owed = Math.addExact(owed, amount);
         }
-        return new Outstanding(source.facts(), collectable(owed, currency), currency);
+        boolean unknown = false;
+        try {
+            if (withFees) owed = Math.addExact(owed, sum(tableFees(entity, store, checkNo, currency, charged, gifts)));
+        } catch (BizException misconfigured) {
+            // 规则没了、对不上、零售没接上：重试没有用。一时连不上的照样报错，让人重来
+            if (!FEES_UNUSABLE.contains(misconfigured.errorCode())) throw misconfigured;
+            LOG.warn("[food] 整桌附加费算不出来，欠款只算菜钱：{}", checkNo, misconfigured);
+            unknown = true;
+        }
+        return new Outstanding(source.facts(), collectable(owed, currency), currency, unknown);
     }
 
     private static List<FnbOrderBatch> live(Source source) {
@@ -1040,7 +1088,7 @@ public class DiningPostpayCheckout {
             }
             return roots;
         });
-        var sum = receivables(entity, store, actor, accepted, true);
+        var sum = receivables(entity, store, actor, checkNo, accepted, true);
         var gifts = sum.gifts().isEmpty() ? null : sum.gifts();
         // 整桌全赠（或剩下的收不到一元）：没有门店订单可建，结帐单直接付清
         if (gifts != null && sum.dueMinor() == 0)
@@ -1057,11 +1105,12 @@ public class DiningPostpayCheckout {
     /**
      * 几批的应收合计与逐行金额。
      *
-     * @param feeMinor 已列成行的批次级费用（在 {@code dishes} 里，菜品行号为空）
-     * @param gifts    归这桌、赠掉不收的份
+     * @param feeMinor     已列成行的费用（在 {@code dishes} 里，菜品行号为空）：整桌附加费，和早先批次自带的
+     * @param gifts        归这桌、赠掉不收的份
+     * @param feesUnknown  整桌附加费这时算不出来，没算进来；只有看帐单时会有
      */
     private record Receivables(String currency, long dueMinor, long discountMinor, long feeMinor, List<Part> parts,
-            List<Dish> dishes, List<Gift> gifts) {
+            List<Dish> dishes, List<Gift> gifts, boolean feesUnknown) {
         /** 存进快照的费用；没有就不带，没费用的快照与从前一样 */
         Long fee() {
             return feeMinor == 0 ? null : feeMinor;
@@ -1071,9 +1120,11 @@ public class DiningPostpayCheckout {
     /**
      * 店员结帐与顾客看的整桌帐单（{@link #bill}）共用的一段计算。要问零售，只能在事务外调。
      *
-     * @param settling 结帐用：没有零售订单的批次还有退菜没定案就拒绝；看帐单时先按没退的算
+     * @param checkNo  整桌结帐的预点单，附加费按它收；按批次结的外带为空，不收
+     * @param settling 结帐用：没有零售订单的批次还有退菜没定案就拒绝、附加费算不出来也拒绝；看帐单时先按没退的、
+     *                 没有附加费的算
      */
-    private Receivables receivables(String entity, String store, String actor, List<Root> accepted,
+    private Receivables receivables(String entity, String store, String actor, String checkNo, List<Root> accepted,
             boolean settling) {
         var owner = accepted.stream().allMatch(root -> root.binding() == null) ? null : roots();
         var scope = new Scope("MAIN", entity, store);
@@ -1081,6 +1132,7 @@ public class DiningPostpayCheckout {
         long due = 0, discount = 0, fee = 0;
         var parts = new ArrayList<Part>();
         var out = new ArrayList<Dish>();
+        var charged = new ArrayList<Dish>();
         var gifts = new ArrayList<Gift>();
         for (var root : accepted) {
             if (root.binding() == null) {
@@ -1094,6 +1146,7 @@ public class DiningPostpayCheckout {
                         root.batch().getCartVersion()));
                 due = Math.addExact(due, receivable);
                 out.addAll(own.lines());
+                charged.addAll(own.lines());
                 continue;
             }
             var actual = owner.getForStore(scope, actor, root.binding().getPaymentRootNo());
@@ -1113,6 +1166,7 @@ public class DiningPostpayCheckout {
                     actual.sourceVersion()));
             due = Math.addExact(due, share.dueMinor());
             out.addAll(share.dishes());
+            charged.addAll(share.dishes());
             // 行合计与应收的差：多出的是批次级费用（服务费等），少的是批次级优惠，统一记整单优惠
             if (share.diffMinor() > 0) {
                 out.add(new Dish("", new IndustryStoreOrderPort.Line(root.batch().getBatchNo(), null, "其他费用", 1,
@@ -1120,9 +1174,22 @@ public class DiningPostpayCheckout {
                 fee = Math.addExact(fee, share.diffMinor());
             } else discount = Math.addExact(discount, -share.diffMinor());
         }
+        boolean unknown = false;
+        try {
+            var fees = checkNo == null ? List.<Dish>of()
+                    : tableFees(entity, store, checkNo, currency, charged, gifts);
+            out.addAll(fees);
+            due = Math.addExact(due, sum(fees));
+            fee = Math.addExact(fee, sum(fees));
+        } catch (RuntimeException unavailable) {
+            if (settling) throw unavailable;
+            LOG.warn("[food] 整桌附加费算不出来：{}", checkNo, unavailable);
+            unknown = true;
+        }
         // 台币收不了角分：零头当整单优惠减掉；各批的应收（parts）不动
         long payable = collectable(due, currency);
-        return new Receivables(currency, payable, Math.addExact(discount, due - payable), fee, parts, out, gifts);
+        return new Receivables(currency, payable, Math.addExact(discount, due - payable), fee, parts, out, gifts,
+                unknown);
     }
 
     /**
@@ -1137,7 +1204,7 @@ public class DiningPostpayCheckout {
         if (check == null || !CheckSettlementState.live(check.getStatus())) throw missing();
         var accepted = sql(() -> accepted(entity, store, checkNo));
         long pending = sql(() -> pendingBatches(entity, checkNo));
-        var sum = receivables(entity, store, "SYSTEM", accepted, false);
+        var sum = receivables(entity, store, "SYSTEM", checkNo, accepted, false);
         // 单独付清、取消的批次不在结帐里，这里也不列
         var counted = Stream.concat(sum.parts().stream().map(Part::batchNo), sum.gifts().stream().map(Gift::batchNo))
                 .distinct().toList();
@@ -1177,6 +1244,7 @@ public class DiningPostpayCheckout {
         var settlement = CheckSettlementState.SETTLING.equals(check.getStatus())
                 ? sql(() -> collecting(entity, store, checkNo)) : null;
         long payable = sum.dueMinor(), paid = 0, fee = sum.feeMinor();
+        boolean unknown = sum.feesUnknown();
         if (settlement != null && settlement.getCoreCashierRef() != null) {
             var order = storeOrders().get(entity, store, settlement.getCoreCashierRef());
             var frozen = postpay(settlement);
@@ -1184,10 +1252,11 @@ public class DiningPostpayCheckout {
             listed = frozen.listedMinor();
             fee = Objects.requireNonNullElse(frozen.feeMinor(), fee);
             paid = Math.subtractExact(order.paidMinor(), order.refundedMinor());
+            unknown = false;
         }
         return new TableBillVO(settlement == null ? "OPEN" : settlement.getStatus(), sum.currency(), clock.instant(),
                 settlement == null, out, Math.toIntExact(pending), listed - fee, listed - payable,
-                fee, payable, paid, Math.max(0, payable - paid));
+                fee, payable, paid, Math.max(0, payable - paid), unknown ? true : null);
     }
 
     private long pendingBatches(String entity, String checkNo) {
@@ -1319,10 +1388,13 @@ public class DiningPostpayCheckout {
                 .map(FnbOrderLine::getFoodLineNo).min(Comparator.naturalOrder()).orElseThrow();
     }
 
-    /** 店员看的待收帐单：每批归这桌的应收。没有零售订单的批次拒绝。 */
-    public List<OwnedBatch> ownedBatches(String entity, String store, String actor, String checkNo) {
+    /** 店员看的待收帐单：每批归这桌的应收，和还没付的菜该收的整桌附加费。没有零售订单的批次拒绝。 */
+    public Owned ownedBatches(String entity, String store, String actor, String checkNo) {
         outside();
         var result = new ArrayList<OwnedBatch>();
+        var charged = new ArrayList<Dish>();
+        var gifts = new ArrayList<Gift>();
+        String currency = null;
         for (var root : sql(() -> accepted(entity, store, checkNo))) {
             if (root.binding() == null) throw conflict();
             var actual = roots().getForStore(new Scope("MAIN", entity, store), actor,
@@ -1331,10 +1403,18 @@ public class DiningPostpayCheckout {
                     || !root.binding().getPaymentRootNo().equals(actual.orderNo())
                     || !root.binding().getStoreOrderNo().equals(actual.subOrderNo())
                     || actual.currency() == null) throw conflict();
-            result.add(new OwnedBatch(root.batch().getBatchNo(), actual, share(root, actual).dueMinor()));
+            var share = share(root, actual);
+            result.add(new OwnedBatch(root.batch().getBatchNo(), actual, share.dueMinor()));
+            if (Set.of("PAID", "CANCELLED").contains(actual.status())) continue;
+            currency = actual.currency();
+            charged.addAll(share.dishes());
+            gifts.addAll(share.gifts());
         }
-        return result;
+        return new Owned(result, sum(tableFees(entity, store, checkNo, currency, charged, gifts)));
     }
+
+    /** @param feeMinor 整桌附加费，不属于哪一批 */
+    public record Owned(List<OwnedBatch> batches, long feeMinor) { }
 
     public record OwnedBatch(String batchNo, IndustryOrderPort.Result order, long dueMinor) { }
 
@@ -1693,7 +1773,12 @@ public class DiningPostpayCheckout {
         var read = sql(() -> unbilled.read(batch));
         // 拆开的批次：退的是不是自己的菜，前面已逐张看过
         if (settling && root.whole() && read.returnsPending()) throw conflict();
-        var pieces = pieces(root, dishes(batch, read));
+        return mine(root, read);
+    }
+
+    /** 没有零售订单的一批里归这桌的 */
+    private static Unbilled mine(Root root, UnbilledBatchReceivable.Batch read) {
+        var pieces = pieces(root, dishes(root.batch(), read));
         return new Unbilled(read.currency(), pieces.stream().filter(Piece::charged).map(Piece::dish).toList(),
                 pieces.stream().filter(p -> p.mine() && p.gifted()).map(Piece::gift).toList());
     }
