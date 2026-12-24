@@ -246,6 +246,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             PrdSpecDim dim = DataScopeContext.executeWithoutScope(() ->
                     dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
                             .eq(PrdSpecDim::getDimNo, dimNo)
+                            .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES)
                             .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE).last("limit 1")));
             if (dim == null || !wantUsage.equals(dim.getUsageType())) {
                 continue;   // 归档了或不是这一类用途：跳过而不是抛，理由同上面那条悬空绑定
@@ -676,10 +677,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         if (BANNED_DIM_NAMES.contains(name)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        PrdSpecDim row = cmd.dimNo() == null || cmd.dimNo().isBlank() ? null
-                : DataScopeContext.executeWithoutScope(() ->
-                        dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                                .eq(PrdSpecDim::getDimNo, cmd.dimNo()).last("limit 1")));
+        PrdSpecDim row = notBlank(cmd.dimNo()) ? mustDim(cmd.dimNo()) : null;
         final String selfNo = row == null ? "" : row.getDimNo();
         Long dup = DataScopeContext.executeWithoutScope(() ->
                 dimMapper.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
@@ -712,12 +710,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public SpecDimVO archiveDim(String dimNo, boolean archived) {
-        PrdSpecDim row = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getDimNo, dimNo).last("limit 1")));
-        if (row == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
+        PrdSpecDim row = mustDim(dimNo);
         if (archived) {
             specReader.requireDimNotInUse(dimNo);
         }
@@ -729,12 +722,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public SpecValueVO saveValue(SaveValueCommand cmd) {
-        PrdSpecDim dim = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getDimNo, cmd.dimNo()).last("limit 1")));
-        if (dim == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
+        PrdSpecDim dim = mustDim(cmd.dimNo());
         String label = SpecNormalizer.label(cmd.label());
         if (label == null || label.isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -747,10 +735,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
                 && (cmd.numericValue() == null || cmd.numericValue().signum() <= 0)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        PrdSpecValue row = cmd.valueNo() == null || cmd.valueNo().isBlank() ? null
-                : DataScopeContext.executeWithoutScope(() ->
-                        valueMapper.selectOne(Wrappers.<PrdSpecValue>lambdaQuery()
-                                .eq(PrdSpecValue::getValueNo, cmd.valueNo()).last("limit 1")));
+        PrdSpecValue row = notBlank(cmd.valueNo()) ? mustValue(cmd.valueNo()) : null;
         boolean fresh = row == null;
         if (fresh) {
             row = new PrdSpecValue();
@@ -806,7 +791,12 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         }
         List<PrdSpecValue> losers = DataScopeContext.executeWithoutScope(() ->
                 valueMapper.selectList(Wrappers.<PrdSpecValue>lambdaQuery()
-                        .in(PrdSpecValue::getValueNo, from)));
+                        .in(PrdSpecValue::getValueNo, from)
+                        .in(PrdSpecValue::getScope, SpecDimRules.LIBRARY_SCOPES)));
+        // 有一个找不到就整次不做：下面按提交的编号改写商品快照，缺行照改会把别的编号也换掉
+        if (losers.size() != from.size()) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
         /*
          * **只在同一个维度内合并。**跨维度合并（把一个颜色并进一个重量）没有任何合理解释，
          * 而它造成的错位不会报错：那批商品的重量从此显示成「黑色」。
@@ -1038,9 +1028,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         if (dimNo == null || dimNo.isBlank()) {
             return List.of();
         }
-        PrdSpecDim dim = DataScopeContext.executeWithoutScope(() ->
-                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                        .eq(PrdSpecDim::getDimNo, dimNo).last("limit 1")));
+        PrdSpecDim dim = dimByNo(dimNo);
         // 子集传空 = 不裁剪，拿这个维度的全量（含他自己在该维度下加的那几档）
         return dim == null ? List.of() : optionsOf(merchantNo, dim, List.of());
     }
@@ -1096,9 +1084,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
             i += 10;
             // 这一圈里有两处要它：判「改没改名」（平台原名）与算「默认可见」的档位。
             // 取一次传下去 —— 取两次的话，两处对「这个维度是什么」可能给出不同答案
-            PrdSpecDim dimOf = DataScopeContext.executeWithoutScope(() ->
-                    dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
-                            .eq(PrdSpecDim::getDimNo, d.dimNo()).last("limit 1")));
+            PrdSpecDim dimOf = dimByNo(d.dimNo());
             /*
              * **只写与平台不同的那些。**顺序永远写（它整体是一份排列，
              * 少写一条就乱），但「启用且没改名」的维度不落行 ——
@@ -1240,6 +1226,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         Long n = DataScopeContext.executeWithoutScope(() ->
                 dimMapper.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
                         .eq(PrdSpecDim::getDimNo, dimNo)
+                        .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES)
                         .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)));
         return n != null && n > 0;
     }
@@ -1315,10 +1302,26 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
     }
 
 
+    private PrdSpecDim dimByNo(String dimNo) {
+        return DataScopeContext.executeWithoutScope(() ->
+                dimMapper.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
+                        .eq(PrdSpecDim::getDimNo, dimNo)
+                        .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES).last("limit 1")));
+    }
+
+    private PrdSpecDim mustDim(String dimNo) {
+        PrdSpecDim row = dimByNo(dimNo);
+        if (row == null) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return row;
+    }
+
     private PrdSpecValue mustValue(String valueNo) {
         PrdSpecValue row = DataScopeContext.executeWithoutScope(() ->
                 valueMapper.selectOne(Wrappers.<PrdSpecValue>lambdaQuery()
-                        .eq(PrdSpecValue::getValueNo, valueNo).last("limit 1")));
+                        .eq(PrdSpecValue::getValueNo, valueNo)
+                        .in(PrdSpecValue::getScope, SpecDimRules.LIBRARY_SCOPES).last("limit 1")));
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -1444,6 +1447,7 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
         return DataScopeContext.executeWithoutScope(() ->
                         dimMapper.selectList(Wrappers.<PrdSpecDim>lambdaQuery()
                                 .in(PrdSpecDim::getDimNo, Set.copyOf(dimNos))
+                                .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES)
                                 .eq(PrdSpecDim::getStatus, SpecDimRules.ACTIVE)))
                 .stream().collect(Collectors.toMap(PrdSpecDim::getDimNo, d -> d, (a, b) -> a));
     }

@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.policy;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -14,6 +15,8 @@ public final class SpecDimRules {
 
     public static final String PLATFORM = "PLATFORM";
     public static final String MERCHANT = "MERCHANT";
+    /** 规格库的归属范围。同一张表里还有餐饮的选项组、加料、套餐（{@code MCH_*}），规格库按编号取行时当它们不存在 */
+    public static final List<String> LIBRARY_SCOPES = List.of(PLATFORM, MERCHANT);
     public static final String ENUM = "ENUM";
     public static final String QUANT = "QUANT";
     public static final String SALE = "SALE";
