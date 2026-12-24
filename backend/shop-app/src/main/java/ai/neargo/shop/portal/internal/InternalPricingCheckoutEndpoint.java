@@ -26,12 +26,14 @@ public class InternalPricingCheckoutEndpoint {
     @PostMapping(PricingCheckoutInternalApi.ROOT + "/staff/quote")
     public ResponseEntity<?> quoteStaff(@RequestBody PricingCheckoutInternalApi.StaffQuote r,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> port.quoteStaff(r.scope(), r.actorNo(), r.source(), r.selection(), r.key()));
+        return InternalServiceResponses.invokeCoded(token, given,
+                () -> port.quoteStaff(r.scope(), r.actorNo(), r.source(), r.selection(), r.key()));
     }
     @PostMapping(PricingCheckoutInternalApi.ROOT + "/customer/quote")
     public ResponseEntity<?> quoteCustomer(@RequestBody PricingCheckoutInternalApi.CustomerQuote r,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> port.quoteCustomer(r.source(), r.credentials(), r.selection(), r.key()));
+        return InternalServiceResponses.invokeCoded(token, given,
+                () -> port.quoteCustomer(r.source(), r.credentials(), r.selection(), r.key()));
     }
     @PostMapping(PricingCheckoutInternalApi.ROOT + "/staff/get")
     public ResponseEntity<?> getStaff(@RequestBody PricingCheckoutInternalApi.StaffRead r,

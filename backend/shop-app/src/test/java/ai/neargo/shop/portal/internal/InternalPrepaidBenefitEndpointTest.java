@@ -1,0 +1,47 @@
+package ai.neargo.shop.portal.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryOrderInternalApi;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.PricingCheckoutInternalApi;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import ai.neargo.shop.svc.InternalServiceResponses;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
+
+/** 先付单的报价与下单被拒时带上错误码名，状态码不变（零售-先付单用活动券与整单折扣 §3） */
+class InternalPrepaidBenefitEndpointTest {
+    private final PricingCheckoutPort pricing = mock(PricingCheckoutPort.class);
+    private final IndustryOrderPort orders = mock(IndustryOrderPort.class);
+
+    @Test
+    void bothQuotesAndAllThreePlacementsSayWhyTheyRefused() {
+        var refusal = BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
+        when(pricing.quoteStaff(any(), any(), any(), any(), any())).thenThrow(refusal);
+        when(pricing.quoteCustomer(any(), any(), any(), any())).thenThrow(refusal);
+        when(orders.place(any(), any())).thenThrow(refusal);
+        when(orders.placeForStore(any(), any())).thenThrow(refusal);
+        when(orders.placeForService(any(), any(), any(), anyBoolean())).thenThrow(refusal);
+        var quote = new InternalPricingCheckoutEndpoint(pricing, "wire");
+        var place = new InternalIndustryOrderEndpoint(orders, "wire");
+
+        for (ResponseEntity<?> response : List.<ResponseEntity<?>>of(
+                quote.quoteStaff(new PricingCheckoutInternalApi.StaffQuote(null, null, null, null, null), "wire"),
+                quote.quoteCustomer(new PricingCheckoutInternalApi.CustomerQuote(null, null, null, null), "wire"),
+                place.place(new IndustryOrderInternalApi.Place(null, null), "wire"),
+                place.placeForStore(new IndustryOrderInternalApi.Place(null, null), "wire"),
+                place.placeForService(new IndustryOrderInternalApi.ServicePlace(null, null, null, true), "wire"))) {
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
+            assertThat(response.getHeaders().getFirst(InternalServiceResponses.ERROR_CODE_HEADER))
+                    .isEqualTo("COUPON_NOT_APPLICABLE");
+        }
+    }
+}

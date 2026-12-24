@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +43,10 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustrySourceDeclaration;
+import ai.neargo.shop.promotion.service.OrderActivityService;
+import ai.neargo.shop.spi.member.PosSaleMemberPort;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort.Activities;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort.Manual;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.Selection;
 import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
@@ -216,7 +221,9 @@ class IndustryServiceOrderMysqlTest {
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteAllocationMapper.class),
                 new PricingDefinitions(mapper(PricingDefinitionMapper.class)), new Receipts(),
                 new PricingQuoteAssembler(), tx);
-        checkout = new PricingCheckoutServiceImpl(preparations, quotes, new PricingQuoteAssembler());
+        checkout = new PricingCheckoutServiceImpl(preparations, quotes, new PricingQuoteAssembler(), goods(),
+                context.getBean(OrderBenefitPort.class), context.getBean(PosSaleMemberPort.class),
+                context.getBean(CashSteps.class));
         orders = placement(quotes);
         fulfillments = fulfillment();
         mall = mall();
@@ -911,6 +918,44 @@ class IndustryServiceOrderMysqlTest {
 
     // ------------------------------------------------------------------ 步骤
 
+    /** 报价带活动与折扣：三列、每行、分摊都落库，读回来与给出去的一样 */
+    @Test
+    void aQuoteKeepsWhatEachBenefitTookOffEachLine() {
+        var source = source("W-BENEFIT-QUOTE");
+        var prepared = prepared(source);
+        when(preparations.staff(SCOPE, source)).thenReturn(prepared);
+        when(preparations.confirmStaff(SCOPE, source, prepared.preparationHash())).thenReturn(prepared);
+        activity("ACT-PRE", 5_000);
+
+        var quote = checkout.quoteStaff(SCOPE, "STAFF", source, new Selection(List.of(), null, null,
+                new Activities(null, List.of("ACT-PRE")), null, new Manual("PERCENT", null, 9_000, "熟客")), "Q-BENEFIT");
+
+        // 301 − 50 = 251，九折减 25 元，剩 226
+        assertEquals(22_600, quote.totals().receivableMinor());
+        assertEquals("30100|5000|0|2500|22600", jdbc.queryForObject("SELECT CONCAT_WS('|',goods_minor,"
+                + "activity_discount_minor,coupon_discount_minor,manual_discount_minor,receivable_minor)"
+                + " FROM ord_price_quote WHERE quote_no=?", String.class, quote.quoteNo()));
+        assertEquals(List.of("5000", "2500"), jdbc.queryForList("SELECT CAST(SUM(amount_minor) AS CHAR)"
+                + " FROM ord_price_quote_allocation WHERE quote_no=? GROUP BY step_order ORDER BY step_order",
+                String.class, quote.quoteNo()));
+        assertEquals(22_600L, jdbc.queryForObject("SELECT SUM(receivable_minor) FROM ord_price_quote_line"
+                + " WHERE quote_no=?", Long.class, quote.quoteNo()));
+        assertEquals(quote, checkout.getStaff(SCOPE, "STAFF", source, quote.quoteNo()));
+        assertEquals(quote, checkout.revalidateStaff(SCOPE, "STAFF", source, quote.quoteNo(),
+                quote.confirmationDigest()));
+    }
+
+    /** 整单活动，按每行金额摊 */
+    private void activity(String no, long minor) {
+        when(context.getBean(OrderActivityService.class).evaluate(any(), any(), any(), any(), any(), eq(no), anyList()))
+                .thenAnswer(call -> new OrderActivityService.Offer(no, "滿額折", minor,
+                        weights(call.getArgument(6)), true));
+    }
+
+    private static long[] weights(List<OrderActivityService.Line> lines) {
+        return lines.stream().mapToLong(l -> l.goodsNo().isEmpty() ? 0 : l.quantity() * l.unitPriceMinor()).toArray();
+    }
+
     private IndustryOrderPort.Result place(String workOrder) {
         var source = source(workOrder);
         var prepared = prepared(source);
@@ -1133,10 +1178,15 @@ class IndustryServiceOrderMysqlTest {
         return owners;
     }
 
-    private IndustryOrderServiceImpl placement(PriceQuoteServiceImpl quotes) {
+    private static GoodsQueryPort goods() {
         var goods = mock(GoodsQueryPort.class);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-S1", sku("SKU-S1", "G-S1", 3_350),
                 "SKU-S2", sku("SKU-S2", "G-S2", 20_050)));
+        return goods;
+    }
+
+    private IndustryOrderServiceImpl placement(PriceQuoteServiceImpl quotes) {
+        var goods = goods();
         var stores = mock(StoreDirectoryPort.class);
         when(stores.cards(List.of("S1"))).thenReturn(Map.of("S1", new StoreDirectoryPort.StoreCard("S1", "Store", "E1",
                 null, "ACTIVE", true, null, null, null, null, 0, 0)));
