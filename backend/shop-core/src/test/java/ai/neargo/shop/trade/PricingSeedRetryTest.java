@@ -17,7 +17,8 @@ import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.Context;
-import ai.neargo.shop.trade.mapper.TradeMappers.PricingTemplateMapper;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.service.PricingSeedService.ImportMode;
 import ai.neargo.shop.trade.service.PricingSeedService.ImportReport;
 import ai.neargo.shop.trade.service.impl.PricingSeedServiceImpl;
@@ -36,7 +37,7 @@ class PricingSeedRetryTest {
     }
 
     private static void run(int failures, boolean exhausted, int expectedAttempts) throws Exception {
-        var mapper = mock(PricingTemplateMapper.class);
+        var mapper = mock(PricingDefinitionMapper.class);
         when(mapper.selectList(any())).thenReturn(List.of());
         var attempts = new AtomicInteger();
         var report = new ImportReport(ImportMode.DRAFT, "TEST", "hash", 20, 3, 2, List.of());
@@ -51,7 +52,7 @@ class PricingSeedRetryTest {
             }
         };
         var manager = new CountingTransactions();
-        var service = new PricingSeedServiceImpl(mapper, idempotency, manager);
+        var service = new PricingSeedServiceImpl(new PricingDefinitions(mapper), idempotency, manager);
         var identity = new Context("MAIN", "OPS", true, null, null,
                 new PricingCapabilities(0, 0, false, false, false), "DRAFT_ONLY", Instant.EPOCH, Set.of());
         var seed = Files.readString(Path.of("../../docs/technical/design/schema/pricing-initial-data.example.json"));

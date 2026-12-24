@@ -1,0 +1,25 @@
+-- 计价定义换键与加列（审查单-交易库-计价定义换键与加列-2026-12-23 §3，用户 2026-12-24 批准）。
+-- 语句与审查单逐字相同，改一个字都要重新审查、重新批准。表里有数据时不要执行：见审查单 §5。
+ALTER TABLE `ord_pricing_definition`
+  MODIFY COLUMN `template_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '定义编号：系统生成，同一定义的各版共用',
+  MODIFY COLUMN `version_no` bigint NOT NULL COMMENT '版本号，同一定义内从 1 递增',
+  MODIFY COLUMN `status` varchar(10) COLLATE utf8mb4_bin NOT NULL COMMENT '版本状态：DRAFT 草稿、ACTIVE 生效、DISABLED 停用；同一范围至多一版 ACTIVE',
+  MODIFY COLUMN `definition_kind` varchar(24) COLLATE utf8mb4_bin NOT NULL COMMENT '定义类型：TEMPLATE 行业计价模板、STORE_CONFIG 门店计价配置、FEE_RULE 费用规则（服务费、餐位费、包装费）、FREIGHT 运费模板、MANUAL_PRICE 人工改价权限',
+  MODIFY COLUMN `scope_type` varchar(16) NOT NULL COMMENT '适用范围：PLATFORM 平台、INDUSTRY 行业、ENTITY 商家主体、STORE 门店',
+  MODIFY COLUMN `industry_code` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '适用行业：RETAIL 零售、FOOD 餐饮、BEAUTY 美业；不分行业为空串',
+  MODIFY COLUMN `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '适用商家主体编号；范围不到主体为空串',
+  MODIFY COLUMN `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '适用门店编号；范围不到门店为空串',
+  MODIFY COLUMN `template_code` varchar(64) COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '范围内的业务码：模板编码、费用规则号；门店配置为空串',
+  MODIFY COLUMN `content` json NOT NULL COMMENT '定义内容：模板规则、门店覆盖项与生效结果、费用规则、改价额度等，按类型各有结构',
+  MODIFY COLUMN `engine_spec_version` varchar(64) DEFAULT NULL COMMENT '计价引擎规格版本',
+  MODIFY COLUMN `rule_catalog_version` varchar(64) DEFAULT NULL COMMENT '规则目录版本（64 位摘要）',
+  MODIFY COLUMN `seed_version` varchar(64) DEFAULT NULL COMMENT '平台初始种子版本（行业模板首次下发时）',
+  ADD COLUMN `revision_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '这一版的编号，报价头的 store_revision_no、template_revision_no 存的就是它' AFTER `version_no`,
+  ADD COLUMN `active_flag` tinyint GENERATED ALWAYS AS (CASE WHEN `status` = 'ACTIVE' AND `deleted` = 0 THEN 1 END) STORED COMMENT '生效的那一版 = 1，其余为空；配合唯一键保证同一范围至多一版生效' AFTER `status`,
+  DROP INDEX `uk_ord_pricing_template_no`,
+  DROP INDEX `uk_ord_pricing_template_code`,
+  ADD UNIQUE KEY `uk_ord_pricing_definition_version` (`tenant_no`, `template_no`, `version_no`),
+  ADD UNIQUE KEY `uk_ord_pricing_definition_revision` (`tenant_no`, `revision_no`),
+  ADD UNIQUE KEY `uk_ord_pricing_definition_scope` (`tenant_no`, `definition_kind`, `industry_code`, `entity_no`, `store_no`, `template_code`, `version_no`),
+  ADD UNIQUE KEY `uk_ord_pricing_definition_active` (`tenant_no`, `definition_kind`, `industry_code`, `entity_no`, `store_no`, `template_code`, `active_flag`),
+  ADD CONSTRAINT `ck_ord_pricing_definition_status` CHECK (`status` IN ('DRAFT', 'ACTIVE', 'DISABLED'));

@@ -4,9 +4,8 @@ import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingConfigCompiler;
 import ai.neargo.shop.common.pricing.PricingRuleCatalog;
 import ai.neargo.shop.common.pricing.SystemConstraints;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
-import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
-import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
+import ai.neargo.shop.trade.policy.PricingDefinitions.StoreRevision;
+import ai.neargo.shop.trade.policy.PricingDefinitions.TemplateRevision;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,31 +15,34 @@ import tools.jackson.databind.json.JsonMapper;
 final class PricingRuntimeFixture {
     private PricingRuntimeFixture() { }
     static final PricingCapabilities CAPS = new PricingCapabilities(8, 4, true, true, true);
-    record Rows(OrdStorePricingConfig head, OrdStorePricingRevision revision, OrdPricingTemplateRevision template) { }
-    static Rows rows() throws Exception {
+    static StoreRevision revision() throws Exception {
+        return revision("FOOD");
+    }
+
+    static StoreRevision revision(String industry) throws Exception {
         var json = JsonMapper.builder().build();
         String definition = json.readTree(Files.readString(Path.of("../../docs/technical/design/schema/"
                 + "pricing-merchant-tax-initial-data.example.json"))).path("industryTemplates").get(0)
                 .path("definition").toString();
         var config = new PricingConfigCompiler().compile(definition, "{}", SystemConstraints.standard(), CAPS).config();
-        var head = new OrdStorePricingConfig();
-        head.setTenantNo("MAIN"); head.setEntityNo("E"); head.setStoreNo("A"); head.setIndustryCode("FOOD");
-        head.setConfigNo("CONF"); head.setTemplateNo("TEMPLATE"); head.setActiveRevisionNo("R"); head.setStatus("ACTIVE");
-        head.setDeleted(0);
-        var template = new OrdPricingTemplateRevision();
-        template.setTenantNo("MAIN"); template.setTemplateNo("TEMPLATE"); template.setRevisionNo("TR");
-        template.setIndustryCode("FOOD"); template.setSchemaVersion(3); template.setRevision(1L); template.setDeleted(0);
-        template.setDefinitionSnapshot(config.canonicalJson());
-        template.setDefinitionHash(PricingRuntimeConfigPolicy.sha256(config.canonicalJson()));
-        template.setEngineSpecVersion(PricingRuleCatalog.registryVersion(3));
-        template.setRuleCatalogVersion(PricingRuntimeConfigPolicy.catalogHash(config));
-        var revision = new OrdStorePricingRevision();
-        revision.setTenantNo("MAIN"); revision.setEntityNo("E"); revision.setStoreNo("A");
-        revision.setConfigNo("CONF"); revision.setRevisionNo("R"); revision.setRevision(1L); revision.setIndustryCode("FOOD");
-        revision.setTemplateRevisionNo("TR"); revision.setSchemaVersion(3); revision.setOverrideSnapshot("{}");
-        revision.setEffectiveSnapshot(config.canonicalJson()); revision.setEffectiveHash(config.configHash());
-        revision.setEngineSpecVersion(template.getEngineSpecVersion());
-        revision.setRuleCatalogVersion(template.getRuleCatalogVersion()); revision.setDeleted(0);
-        return new Rows(head, revision, template);
+        String engine = PricingRuleCatalog.registryVersion(3);
+        String catalog = PricingRuntimeConfigPolicy.catalogHash(config);
+        var template = new TemplateRevision("TEMPLATE", "TR", 1, industry, 3, config.canonicalJson(),
+                PricingRuntimeConfigPolicy.sha256(config.canonicalJson()), engine, catalog, null);
+        return new StoreRevision("CONF", "R", 1, industry, 3, "{}", config.canonicalJson(), config.configHash(), engine,
+                catalog, null, null, template);
+    }
+
+    static StoreRevision with(StoreRevision r, Integer schema, String effective, String hash, String catalog) {
+        return new StoreRevision(r.configNo(), r.revisionNo(), r.revision(), r.industryCode(), schema, r.override(),
+                effective, hash, r.engineSpecVersion(), catalog, null, null, r.template());
+    }
+
+    static StoreRevision withTemplateHash(StoreRevision r, String hash) {
+        var t = r.template();
+        return new StoreRevision(r.configNo(), r.revisionNo(), r.revision(), r.industryCode(), r.schemaVersion(),
+                r.override(), r.effective(), r.effectiveHash(), r.engineSpecVersion(), r.ruleCatalogVersion(),
+                null, null, new TemplateRevision(t.templateNo(), t.revisionNo(), t.revision(), t.industryCode(),
+                        t.schemaVersion(), t.definition(), hash, t.engineSpecVersion(), t.ruleCatalogVersion(), null));
     }
 }
