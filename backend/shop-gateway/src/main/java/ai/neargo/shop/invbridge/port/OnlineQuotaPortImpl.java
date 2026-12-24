@@ -20,7 +20,7 @@ import java.util.TreeMap;
 /**
  * 「改库存」→ 线上额度（TDD-商品纳入进销存开关 §8 / §18.6）。
  *
- * <p>只有<b>同时满足</b>三条才接住：这家店开了库存同步、这件商品接入进销存、进销存里有它的账。
+ * <p>只有<b>同时满足</b>三条才接住：写回开着且这家店开了库存同步、这件商品接入进销存、进销存里有它的账。
  * 接住之后存的是本店本品的「手动」规则，随即按规则重算一次 —— 于是线上可卖变成
  * {@code min(店主填的数, 可用)}，而实存一个数都不动。
  *
@@ -51,7 +51,7 @@ public class OnlineQuotaPortImpl implements OnlineQuotaPort {
     @Override
     public boolean setOnlineQuota(String entityNo, String storeNo, String goodsNo, String skuNo, int qty) {
         String store = resolveStore(entityNo, storeNo);
-        if (store == null || !stockSync.enabled(store) || invManaged.managedSkus(List.of(skuNo)).isEmpty()) {
+        if (store == null || !limits(entityNo, store) || invManaged.managedSkus(List.of(skuNo)).isEmpty()) {
             return false;
         }
         // 先把数写下去；写不成（进销存里没这件货的账）就把这次「改库存」还给调用方按老路走
@@ -94,7 +94,7 @@ public class OnlineQuotaPortImpl implements OnlineQuotaPort {
         return store != null && limits(entityNo, store) && !invManaged.managedSkus(List.of(skuNo)).isEmpty();
     }
 
-    /** 这家店的线上可卖由写回维护着；没维护的数是旧的，不能拿来拦单 */
+    /** 这家店的线上可卖由写回维护着；没维护的数是旧的，不能拿来拦单。先看写回开关：没开写回的环境没有同步表 */
     private boolean limits(String entityNo, String storeNo) {
         return facts.writebackAllowed(entityNo) && stockSync.enabled(storeNo);
     }

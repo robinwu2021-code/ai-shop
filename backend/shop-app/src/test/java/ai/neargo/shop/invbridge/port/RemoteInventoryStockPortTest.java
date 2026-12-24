@@ -114,7 +114,7 @@ class RemoteInventoryStockPortTest {
     }
 
     @Test
-    @DisplayName("★★★ 改库存：服务上没有这件货要报错，不能回成功；建商品时的初始库存不挡建商品；不记库存的货不发")
+    @DisplayName("★★★ 改库存：服务上没有这件货要报错，不能回成功；建商品时不连服务，初始库存跟着事件走；不记库存的货不发")
     void onHandReportsWhatDidNotHappen() {
         managed(true);
         doThrow(InventoryException.of(InventoryError.NOT_FOUND, "itemRef"))
@@ -122,11 +122,11 @@ class RemoteInventoryStockPortTest {
         assertThatThrownBy(() -> port.setOnHand("SKU-A", "S1", 5, "OTHER"))
                 .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
         port.seedOnHand("SKU-A", "S1", 5, "OTHER");
-        verify(reservations, times(2)).setOnHand(eq("M1"), anyString(), any());
+        verify(reservations, times(1)).setOnHand(eq("M1"), anyString(), any());
 
         managed(false);
         port.setOnHand("SKU-A", "S1", 5, "OTHER");
-        verify(reservations, times(2)).setOnHand(eq("M1"), anyString(), any());
+        verify(reservations, times(1)).setOnHand(eq("M1"), anyString(), any());
     }
 
     @Test

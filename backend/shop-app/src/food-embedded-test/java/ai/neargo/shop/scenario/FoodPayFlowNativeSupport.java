@@ -418,6 +418,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 payment, STORE, storeOrder, "TWD", amount, "LINEPAY"))).isTrue();
     }
 
+    /** 店员收到的「新訂單」提醒写了什么：每位店员一条，正文都一样 */
+    java.util.List<String> newOrderNotices(String storeOrder) {
+        return sql.queryForList("SELECT DISTINCT body FROM notify_message WHERE title='新訂單' AND link LIKE ?",
+                String.class, "%orderNo=" + storeOrder + "&%");
+    }
+
     String await(String expected, String query, Object... args) throws InterruptedException {
         String actual = null;
         for (int i = 0; i < 50 && !expected.equals(actual); i++) {
