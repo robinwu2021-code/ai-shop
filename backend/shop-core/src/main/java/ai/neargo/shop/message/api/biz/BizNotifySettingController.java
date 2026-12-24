@@ -85,6 +85,7 @@ public class BizNotifySettingController {
     /**
      * @param scenes      三个场景各一组开关，旧端用；每件事都列五条通道，有的开了也没用
      * @param items       这家店能设的全部店员消息，顺序即页面顺序，只列真的会发的通道
+     * @param customerItems 这家店能设的顾客消息，口径同 items；站内信照发
      * @param extraPhones 这家店自填的额外短信号（**原值回显** —— 店主要能核对填对没有）。
      *                    店主自己的登录手机号恒发、不在这里，由 {@code ownerPhone} 单独给
      * @param ownerPhone  店主的登录手机号，只读。页面上标成「登录手机号」且不可删
@@ -93,8 +94,8 @@ public class BizNotifySettingController {
      *                    库里存的是明文（2026-10-10 的决定），但下发是另一回事：
      *                    它是凭据，回显只给「配过没有」
      */
-    public record SettingVO(List<SceneSwitchesVO> scenes, List<SceneSwitchesVO> items, List<String> extraPhones,
-                            String ownerPhone, String email, boolean wecomReady) {
+    public record SettingVO(List<SceneSwitchesVO> scenes, List<SceneSwitchesVO> items,
+                            List<SceneSwitchesVO> customerItems, List<String> extraPhones, String ownerPhone, String email, boolean wecomReady) {
     }
 
     @GetMapping("/biz/notify/setting")
@@ -106,13 +107,16 @@ public class BizNotifySettingController {
                 SCENES.stream()
                         .map(sc -> new SceneSwitchesVO(sc, prefs.switchesOf(storeNo, sc)))
                         .toList(),
-                prefs.settable(storeNo, service).entrySet().stream()
-                        .map(e -> new SceneSwitchesVO(e.getKey(), e.getValue()))
-                        .toList(),
+                views(prefs.settable(storeNo, service)),
+                views(prefs.customerSettable(storeNo, service)),
                 MerchantNotifyRecipients.splitPhones(r == null ? null : r.getSmsPhones()),
                 staffPort.ownerPhone(BizContext.current().merchantNo()).orElse(null),
                 r == null ? null : r.getEmail(),
                 recipients.wecomWebhook(storeNo).isPresent());
+    }
+
+    private static List<SceneSwitchesVO> views(Map<String, Map<String, Boolean>> items) {
+        return items.entrySet().stream().map(e -> new SceneSwitchesVO(e.getKey(), e.getValue())).toList();
     }
 
     /**
@@ -159,7 +163,7 @@ public class BizNotifySettingController {
     }
 
     /**
-     * @param scene   场景码。在 {@link #SCENES} 里，或者是代码真的会在 {@code channel} 上发的店员消息
+     * @param scene   场景码。在 {@link #SCENES} 里，或者是代码真的会在 {@code channel} 上发的消息
      *                （{@link MerchantNotifyPrefs#sends}）；别的存进去没人读，而店主会以为自己关掉了
      * @param channel {@link MchNotifyPref#SWITCHABLE} 之一。INAPP 会被拒 —— 站内信不可关
      */

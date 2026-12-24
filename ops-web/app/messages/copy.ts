@@ -357,6 +357,8 @@ const zh = {
   scene_SERVICE_SCHEDULE_NOTICE: "顾客改约、时段冲突（前台与店长）",
   scene_SERVICE_TRADE_EXCEPTION: "服务收退款异常（店长）",
   scene_MERCHANT_COLLECTION_RECEIVED: "收款成功（能看收款单的店员）",
+  scene_ENTITLEMENT_USED: "核销成功",
+  scene_ENTITLEMENT_GRANTED: "权益已到账",
 
 };
 
@@ -704,6 +706,8 @@ const en: typeof zh = {
   scene_SERVICE_SCHEDULE_NOTICE: "Customer rescheduling and slot conflicts (front desk)",
   scene_SERVICE_TRADE_EXCEPTION: "Service payment exceptions (store manager)",
   scene_MERCHANT_COLLECTION_RECEIVED: "Payment received (staff who can view payments)",
+  scene_ENTITLEMENT_USED: "Voucher or card used",
+  scene_ENTITLEMENT_GRANTED: "Benefit received",
 
 };
 

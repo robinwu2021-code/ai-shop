@@ -257,7 +257,7 @@
         "line-height": "1.5"
       },
       "usage": {
-        "b-app": 641,
+        "b-app": 642,
         "c-app": 116
       }
     },
@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 499,
+        "b-app": 500,
         "c-app": 327
       }
     },
@@ -535,7 +535,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 148,
+        "b-app": 149,
         "c-app": 38
       }
     },
@@ -4684,9 +4684,9 @@
         "sh-scaffold",
         "biz-store-tag"
       ],
-      "libClassHits": 61,
-      "localSelectors": 2,
-      "localCssLines": 8,
+      "libClassHits": 64,
+      "localSelectors": 3,
+      "localCssLines": 13,
       "rolled": []
     },
     {

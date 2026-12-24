@@ -52,11 +52,22 @@ class BusinessNoticeDeliveryTest {
         consumer.setMerchants(merchants);
         when(routing.enabled(BusinessNotice.SERVICE_APPOINTMENT, MsgSceneChannel.AUD_C_USER, MsgSceneChannel.CH_PUSH))
                 .thenReturn(true);
+        when(prefs.onCustomer(Set.of("S"), BusinessNotice.SERVICE_APPOINTMENT, MsgSceneChannel.CH_PUSH)).thenReturn(true);
         consume(new BusinessNotice(BusinessNotice.SERVICE_APPOINTMENT, "E", "S", "U1", null, null, "預約已確認", "明天見",
                 "APPOINTMENT", "A1"));
         verify(messages).pushTo(eq(MsgMessage.RECEIVER_USER), eq("U1"), anyString(), eq("預約已確認"),
                 eq("【小林美髮】明天見"), isNull(), eq("BTNO1"), eq(new BizRef("APPOINTMENT", "A1", "S", "E")));
         verify(push).notify(MsgMessage.RECEIVER_USER, "U1", "預約已確認", "【小林美髮】明天見", null);
+    }
+
+    /** 没有门店号的通知照平台，不能因此发不出去。 */
+    @Test
+    void customerNoticeWithoutAStoreFollowsThePlatform() {
+        when(routing.enabled(any(), any(), any())).thenReturn(true);
+        when(prefs.onCustomer(Set.of(), BusinessNotice.SERVICE_PAYMENT, MsgSceneChannel.CH_PUSH)).thenReturn(true);
+        consume(new BusinessNotice(BusinessNotice.SERVICE_PAYMENT, "E", null, "U1", null, null, "已退款", "原路退回",
+                "PAYMENT", "P1"));
+        verify(push).notify(MsgMessage.RECEIVER_USER, "U1", "已退款", "原路退回", null);
     }
 
     @Test

@@ -26,6 +26,11 @@ const merchant = useMerchantStore();
 const setting = ref<NotifySetting | null>(null);
 /** 旧后端没有 items */
 const items = computed(() => setting.value?.items ?? setting.value?.scenes ?? []);
+/** 店员的在前，顾客的在后；旧后端没有顾客那一组 */
+const groups = computed(() => [
+  { customer: false, hint: "hint", items: items.value },
+  { customer: true, hint: "customerHint", items: setting.value?.customerItems ?? [] },
+].filter((g) => !g.customer || g.items.length > 0));
 const failed = ref(false);
 const busy = ref(false);
 
@@ -177,26 +182,31 @@ async function testWecom() {
       一个场景一张卡，一条通道一行。来单那张在最前面 —— 它是最要紧的一条。
       开关用 switch 而不是药丸：这里是「开/关」而不是「选一个」。
     -->
-    <view v-for="sc in items" :key="sc.scene" class="sh-card">
-      <view class="sh-card__head">
-        <text class="txt-title">{{ $t(`notifySetting.scene.${sc.scene}`) }}</text>
+    <template v-for="g in groups" :key="g.hint">
+      <view v-if="g.customer" class="part">
+        <text class="txt-title">{{ $t("notifySetting.customerTitle") }}</text>
+        <text class="txt-caption sh-muted">{{ $t("notifySetting.customerNote") }}</text>
       </view>
-      <view v-for="(on, ch) in sc.switches" :key="ch" class="sh-row sh-row--between sh-row--divided">
-        <view class="chan">
-          <text class="txt-body">{{ $t(`notifySetting.channel.${ch}`) }}</text>
-          <!-- 四条都写一句：不写的话店主不知道短信到底发给谁、群是不是全店共用 -->
-          <text class="txt-caption sh-muted chan__hint">{{ $t(`notifySetting.hint.${ch}`) }}</text>
+      <view v-for="sc in g.items" :key="sc.scene" class="sh-card">
+        <view class="sh-card__head">
+          <text class="txt-title">{{ $t(`notifySetting.scene.${sc.scene}`) }}</text>
         </view>
-        <!--
-          值取事件里那个，不是 `!on`：连点两下时 `on` 已经过期，
-          取反会把第二下算成「回到原状」而后端收到的是同一个值。
-        -->
-        <switch :checked="on" :disabled="!editable || busy" color="var(--sh-primary)"
-          @change="(e: any) => toggle(sc.scene, String(ch), !!e.detail.value)"></switch>
+        <view v-for="(on, ch) in sc.switches" :key="ch" class="sh-row sh-row--between sh-row--divided">
+          <view class="chan">
+            <text class="txt-body">{{ $t(`notifySetting.channel.${ch}`) }}</text>
+            <!-- 每条都写一句：不写的话店主不知道短信到底发给谁、群是不是全店共用 -->
+            <text class="txt-caption sh-muted chan__hint">{{ $t(`notifySetting.${g.hint}.${ch}`) }}</text>
+          </view>
+          <!--
+            值取事件里那个，不是 `!on`：连点两下时 `on` 已经过期，
+            取反会把第二下算成「回到原状」而后端收到的是同一个值。
+          -->
+          <switch :checked="on" :disabled="!editable || busy" color="var(--sh-primary)"
+            @change="(e: any) => toggle(sc.scene, String(ch), !!e.detail.value)"></switch>
+        </view>
       </view>
-    </view>
-
-    <text class="txt-caption sh-hint">{{ $t("notifySetting.inboxAlways") }}</text>
+      <text v-if="!g.customer" class="txt-caption sh-hint">{{ $t("notifySetting.inboxAlways") }}</text>
+    </template>
 
     <!--
       收件地址。三条通道各自一段：短信的号可以有几个（店主那一个置顶且删不掉），
@@ -265,6 +275,12 @@ async function testWecom() {
 </template>
 
 <style scoped>
+.part {
+  display: flex;
+  flex-direction: column;
+  padding: 24rpx 8rpx 8rpx;
+}
+
 .chan {
   display: flex;
   flex-direction: column;

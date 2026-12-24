@@ -237,6 +237,8 @@ export interface NotifySetting {
   scenes: NotifySceneSwitches[];
   /** 这家店能设的全部店员消息，顺序即页面顺序，只列真的会发的通道。旧后端没有这一栏 */
   items?: NotifySceneSwitches[];
+  /** 这家店能设的顾客消息，口径同 `items`；站内消息照发。旧后端没有这一栏 */
+  customerItems?: NotifySceneSwitches[];
   /**
    * 本店自填的额外短信号，**原值回显** —— 店主要能核对填对没有。
    * 最多两个；店主自己的登录手机号恒发、不在这里。
@@ -2152,7 +2154,7 @@ export interface MerchantApi extends SalesInvoiceApi,ManagementApi,IssuerApi,Sto
   /**
    * 改一个开关。**后端会拒掉 INAPP** —— 站内信是事实记录，不给开关。
    *
-   * @param scene `NotifySetting.items` 里的一件；开关也只能是那件事列出来的通道
+   * @param scene `NotifySetting.items` 或 `customerItems` 里的一件；开关也只能是那件事列出来的通道
    */
   mSaveNotifySwitch(scene: string, channel: NotifyChannelCode,
                     enabled: boolean): Promise<NotifySetting>;

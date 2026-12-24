@@ -199,6 +199,15 @@ class RetailMethodPairsFlowTest {
                 "MERCHANT_COLLECTION_RECEIVED").path("PUSH").asBoolean());
         assertNotEquals(0, json.readTree(mvc.perform(as(o, body(post("/biz/notify/setting/update"),
                 on.formatted("MAIL")))).andReturn().getResponse().getContentAsString()).path("code").asInt());
+        // 顾客消息：没设过照平台，关掉读得到；不属于哪家店的不列
+        JsonNode customer = ok(o, get("/biz/notify/setting")).path("customerItems");
+        assertTrue(item(customer, "ORDER_ARRIVED").path("PUSH").asBoolean());
+        assertFalse(item(customer, "ENTITLEMENT_USED").path("PUSH").asBoolean(true));
+        assertTrue(item(customer, "NEW_GOODS_ON_SALE").isMissingNode());
+        customer = ok(o, body(post("/biz/notify/setting/update"),
+                "{\"scene\":\"ORDER_ARRIVED\",\"channel\":\"PUSH\",\"enabled\":false}")).path("customerItems");
+        assertFalse(item(customer, "ORDER_ARRIVED").path("PUSH").asBoolean(true));
+        assertTrue(item(customer, "ORDER_ARRIVED").path("WXSUB").asBoolean());
         jdbc.update("update mch_store set industry_code='SERVICE' where store_no=?", o[1]);
         items = ok(o, get("/biz/notify/setting")).path("items");
         assertTrue(item(items, "SERVICE_TASK_NOTICE").path("PUSH").asBoolean());

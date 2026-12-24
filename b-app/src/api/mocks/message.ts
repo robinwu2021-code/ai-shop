@@ -161,6 +161,22 @@ const NOTIFY_ITEMS: Record<string, string[]> = {
   REVIEW_CREATED: ["WXSUB", "PUSH"],
 };
 
+/** 与后端 MerchantNotifyPrefs.CUSTOMER_SCENES 一致，只留平台默认开着的（演示店不是服务业） */
+const NOTIFY_CUSTOMER_ITEMS: Record<string, string[]> = {
+  ORDER_ARRIVED: ["WXSUB", "PUSH"],
+  SUB_ORDER_SHIPPED: ["WXSUB", "PUSH"],
+  SUB_ORDER_FULFILLMENT_CHANGED: ["PUSH"],
+  WAYBILL_PROGRESSED: ["WXSUB", "PUSH"],
+  WAYBILL_SIGNED: ["WXSUB", "PUSH"],
+  AFTER_SALE_REJECTED: ["WXSUB", "PUSH"],
+  AFTER_SALE_RETURN_WAIT: ["WXSUB", "PUSH"],
+  GROUP_FORMED: ["WXSUB", "PUSH"],
+  GROUP_FAILED: ["WXSUB", "PUSH"],
+  ENTITLEMENT_USED: ["PUSH"],
+};
+/** 没设过时关着的，与后端 NotifyScene.OPT_IN 一致 */
+const NOTIFY_OPT_IN = ["MERCHANT_COLLECTION_RECEIVED", "ENTITLEMENT_USED"];
+
 /** 门店号 → 场景 → 通道 → 开关 */
 const notifySwitches: Record<string, Record<string, Record<string, boolean>>> = {};
 /** 门店号 → 企微群配过没有 */
@@ -177,16 +193,18 @@ const emailByStore: Record<string, string | null> = {};
  */
 function notifySettingSnapshot(at: string) {
   const store = notifySwitches[at] ?? {};
+  const listed = (all: Record<string, string[]>) => Object.entries(all).map(([scene, channels]) => ({
+    scene,
+    switches: Object.fromEntries(channels.map((ch) =>
+      [ch, store[scene]?.[ch] ?? !NOTIFY_OPT_IN.includes(scene)])),
+  }));
   return {
     scenes: NOTIFY_SCENES.map((scene) => ({
       scene,
       switches: { ...DEFAULT_SWITCHES, ...(store[scene] ?? {}) },
     })),
-    items: Object.entries(NOTIFY_ITEMS).map(([scene, channels]) => ({
-      scene,
-      switches: Object.fromEntries(channels.map((ch) =>
-        [ch, store[scene]?.[ch] ?? scene !== "MERCHANT_COLLECTION_RECEIVED"])),
-    })),
+    items: listed(NOTIFY_ITEMS),
+    customerItems: listed(NOTIFY_CUSTOMER_ITEMS),
     extraPhones: phonesByStore[at] ?? [],
     // 替身世界里的「店主登录手机号」—— 真后端取的是 mch_account.login_phone
     ownerPhone: "13800000000",

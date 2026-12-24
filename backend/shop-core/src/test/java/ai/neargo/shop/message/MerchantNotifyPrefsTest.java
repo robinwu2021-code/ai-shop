@@ -103,9 +103,43 @@ class MerchantNotifyPrefsTest {
     }
 
     @Test
+    void customerMessagesListOnlyWhatThisStoreCanTurnOff() {
+        for (String scene : List.of(NotifyScene.ORDER_PAID, NotifyScene.ORDER_ARRIVED, NotifyScene.ENTITLEMENT_USED,
+                NotifyScene.ENTITLEMENT_GRANTED, NotifyScene.NEW_GOODS_ON_SALE, NotifyScene.SERVICE_PAYMENT_NOTICE))
+            for (String channel : MchNotifyPref.SWITCHABLE) {
+                var row = cell(scene, channel);
+                row.setAudience(MsgSceneChannel.AUD_C_USER);
+                platform.add(row);
+            }
+        var items = prefs.customerSettable("S", false);
+        assertEquals(List.of(NotifyScene.ORDER_PAID, NotifyScene.ORDER_ARRIVED, NotifyScene.ENTITLEMENT_USED),
+                List.copyOf(items.keySet()));
+        assertEquals(Map.of("PUSH", true), items.get(NotifyScene.ORDER_PAID));
+        assertEquals(Map.of("WXSUB", true, "PUSH", true), items.get(NotifyScene.ORDER_ARRIVED));
+        assertEquals(Map.of("PUSH", false), items.get(NotifyScene.ENTITLEMENT_USED));
+        assertTrue(prefs.customerSettable("S", true).containsKey(NotifyScene.SERVICE_PAYMENT_NOTICE));
+        assertFalse(prefs.settable("S", true).containsKey(NotifyScene.ORDER_PAID), "顾客的不混进店员的");
+    }
+
+    @Test
+    void aStoreCanOnlyBeStricterThanThePlatformForCustomers() {
+        assertTrue(prefs.onCustomer(Set.of("S"), NotifyScene.ORDER_ARRIVED, "PUSH"));
+        assertTrue(prefs.onCustomer(Set.of(), NotifyScene.ORDER_ARRIVED, "PUSH"), "查不出门店照平台");
+        assertFalse(prefs.onCustomer(Set.of("S"), NotifyScene.ENTITLEMENT_USED, "PUSH"), "没设过不推");
+        when(mapper.selectOne(any())).thenReturn(saved(NotifyScene.ORDER_ARRIVED, "PUSH", false));
+        assertFalse(prefs.onCustomer(Set.of("S"), NotifyScene.ORDER_ARRIVED, "PUSH"));
+        when(mapper.selectOne(any())).thenReturn(saved(NotifyScene.ORDER_ARRIVED, "PUSH", false), (MchNotifyPref) null);
+        assertTrue(prefs.onCustomer(List.of("S", "S2"), NotifyScene.ORDER_ARRIVED, "PUSH"), "合并付款里有一家没关就发");
+        when(mapper.selectOne(any())).thenReturn(saved(NotifyScene.ORDER_ARRIVED, "PUSH", true));
+        when(routing.enabled(any(), any(), any())).thenReturn(false);
+        assertFalse(prefs.onCustomer(Set.of("S"), NotifyScene.ORDER_ARRIVED, "PUSH"), "平台关了，门店开也不发");
+    }
+
+    @Test
     void afterSaleHasNoMailOrGroupMessage() {
         assertFalse(MerchantNotifyPrefs.sends(NotifyScene.AFTER_SALE_APPLIED, "MAIL"));
-        assertFalse(MerchantNotifyPrefs.sends(NotifyScene.ORDER_PAID, "PUSH"));
+        assertFalse(MerchantNotifyPrefs.sends(NotifyScene.ORDER_PAID, "SMS"));
+        assertFalse(MerchantNotifyPrefs.sends(NotifyScene.NEW_GOODS_ON_SALE, "WXSUB"), "不属于哪家店");
         assertTrue(MerchantNotifyPrefs.sends(NotifyScene.SERVICE_TASK_NOTICE, "PUSH"));
     }
 }

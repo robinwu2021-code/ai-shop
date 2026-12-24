@@ -17372,6 +17372,30 @@
           "ar": "رسالة ويتشات"
         },
         {
+          "key": "notifySetting.customerHint.PUSH",
+          "zh-CN": "装了 App 的顾客收到",
+          "en": "Customers with the app",
+          "ar": "للعملاء الذين لديهم التطبيق"
+        },
+        {
+          "key": "notifySetting.customerHint.WXSUB",
+          "zh-CN": "顾客在小程序里同意过才收得到",
+          "en": "Only customers who opted in",
+          "ar": "للعملاء الذين وافقوا فقط"
+        },
+        {
+          "key": "notifySetting.customerNote",
+          "zh-CN": "顾客的站内消息照发，这里只管额外的提醒",
+          "en": "Customers always get the in-app message. These are the extra alerts.",
+          "ar": "تصل الرسالة داخل التطبيق دائمًا، وهذه تنبيهات إضافية."
+        },
+        {
+          "key": "notifySetting.customerTitle",
+          "zh-CN": "发给顾客的消息",
+          "en": "Messages to customers",
+          "ar": "رسائل العملاء"
+        },
+        {
           "key": "notifySetting.emailBad",
           "zh-CN": "邮箱格式不对",
           "en": "Not a valid email",
@@ -17498,16 +17522,76 @@
           "ar": "طلب إرجاع"
         },
         {
+          "key": "notifySetting.scene.AFTER_SALE_REFUNDED",
+          "zh-CN": "退款结果",
+          "en": "Refund result",
+          "ar": "نتيجة الاسترداد"
+        },
+        {
+          "key": "notifySetting.scene.AFTER_SALE_REJECTED",
+          "zh-CN": "售后没通过",
+          "en": "Return request declined",
+          "ar": "رُفض طلب الإرجاع"
+        },
+        {
+          "key": "notifySetting.scene.AFTER_SALE_RETURN_WAIT",
+          "zh-CN": "请顾客寄回商品",
+          "en": "Please send the item back",
+          "ar": "يُرجى إعادة المنتج"
+        },
+        {
+          "key": "notifySetting.scene.ENTITLEMENT_USED",
+          "zh-CN": "核销成功",
+          "en": "Voucher or card used",
+          "ar": "تم استخدام القسيمة أو البطاقة"
+        },
+        {
+          "key": "notifySetting.scene.GROUP_FAILED",
+          "zh-CN": "拼团没成",
+          "en": "Group buy failed",
+          "ar": "لم يكتمل الشراء الجماعي"
+        },
+        {
+          "key": "notifySetting.scene.GROUP_FORMED",
+          "zh-CN": "拼团成功",
+          "en": "Group buy succeeded",
+          "ar": "نجح الشراء الجماعي"
+        },
+        {
           "key": "notifySetting.scene.MERCHANT_COLLECTION_RECEIVED",
           "zh-CN": "收款成功",
           "en": "Payment received",
           "ar": "تم استلام الدفعة"
         },
         {
+          "key": "notifySetting.scene.ORDER_ARRIVED",
+          "zh-CN": "到货了",
+          "en": "Ready for pickup",
+          "ar": "الطلب جاهز للاستلام"
+        },
+        {
+          "key": "notifySetting.scene.ORDER_PAID",
+          "zh-CN": "支付成功",
+          "en": "Payment successful",
+          "ar": "تم الدفع"
+        },
+        {
           "key": "notifySetting.scene.REVIEW_CREATED",
           "zh-CN": "新评价",
           "en": "New review",
           "ar": "تقييم جديد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_APPOINTMENT_NOTICE",
+          "zh-CN": "预约确认与提醒",
+          "en": "Appointment updates",
+          "ar": "تحديثات الموعد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_PAYMENT_NOTICE",
+          "zh-CN": "服务收款与退款",
+          "en": "Service payments and refunds",
+          "ar": "مدفوعات الخدمة واستردادها"
         },
         {
           "key": "notifySetting.scene.SERVICE_SCHEDULE_NOTICE",
@@ -17528,10 +17612,40 @@
           "ar": "مشكلات دفع الخدمات"
         },
         {
+          "key": "notifySetting.scene.SUB_ORDER_COMPLETED",
+          "zh-CN": "订单完成",
+          "en": "Order completed",
+          "ar": "اكتمل الطلب"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_FULFILLMENT_CHANGED",
+          "zh-CN": "配送方式改了",
+          "en": "Delivery method changed",
+          "ar": "تغيّرت طريقة التوصيل"
+        },
+        {
           "key": "notifySetting.scene.SUB_ORDER_PAID",
           "zh-CN": "新订单",
           "en": "New order",
           "ar": "طلب جديد"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_SHIPPED",
+          "zh-CN": "发货与开始配送",
+          "en": "Shipped or out for delivery",
+          "ar": "تم الشحن أو بدأ التوصيل"
+        },
+        {
+          "key": "notifySetting.scene.WAYBILL_PROGRESSED",
+          "zh-CN": "快递派件",
+          "en": "Parcel out for delivery",
+          "ar": "الطرد قيد التوصيل"
+        },
+        {
+          "key": "notifySetting.scene.WAYBILL_SIGNED",
+          "zh-CN": "快递签收",
+          "en": "Parcel delivered",
+          "ar": "تم تسليم الطرد"
         },
         {
           "key": "notifySetting.sms",
@@ -42678,6 +42792,20 @@
         "module": "shop-core"
       },
       {
+        "host": "NotifyScene",
+        "name": "ENTITLEMENT_GRANTED",
+        "value": "ENTITLEMENT_GRANTED",
+        "zh": "权益到账、核销成功（C 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "ENTITLEMENT_USED",
+        "value": "ENTITLEMENT_USED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "MsgMessage",
         "name": "TRADE",
         "value": "TRADE",
@@ -61075,8 +61203,8 @@
       "host": "NotifyScene",
       "name": "OPT_IN",
       "type": "Set<String>",
-      "value": "Set.of(COLLECTION_RECEIVED)",
-      "zh": "门店没设过时不外发的场景：上线前只有站内信，默认打开会让每家店的手机突然开始响。",
+      "value": "Set.of(COLLECTION_RECEIVED, ENTITLEMENT_USED)",
+      "zh": "门店没设过时不外发的场景：上线前只有站内信，默认打开会让手机突然开始响。",
       "module": "shop-core"
     },
     {

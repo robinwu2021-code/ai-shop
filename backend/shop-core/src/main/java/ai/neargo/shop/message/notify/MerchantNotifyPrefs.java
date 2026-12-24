@@ -12,11 +12,13 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 门店自己的通知开关，与平台总闸**串联**
@@ -37,23 +39,45 @@ import java.util.stream.Collectors;
 @Service
 public class MerchantNotifyPrefs {
 
-    /** 一件店员消息，和代码里真的会发的通道。 */
-    private record StaffScene(String scene, List<String> channels) {
+    /** 一件消息，和代码里真的会发的通道。 */
+    private record Item(String scene, List<String> channels) {
     }
 
     /** 门店能设的店员消息，顺序即页面顺序。加一条通道的发送代码，就在这里加上，页面才会列出来。 */
-    private static final List<StaffScene> STAFF_SCENES = List.of(
-            new StaffScene(NotifyScene.SUB_ORDER_PAID, MchNotifyPref.SWITCHABLE),
-            new StaffScene(NotifyScene.COLLECTION_RECEIVED, List.of(MchNotifyPref.CH_PUSH)),
-            new StaffScene(NotifyScene.AFTER_SALE_APPLIED,
+    private static final List<Item> STAFF_SCENES = List.of(
+            new Item(NotifyScene.SUB_ORDER_PAID, MchNotifyPref.SWITCHABLE),
+            new Item(NotifyScene.COLLECTION_RECEIVED, List.of(MchNotifyPref.CH_PUSH)),
+            new Item(NotifyScene.AFTER_SALE_APPLIED,
                     List.of(MchNotifyPref.CH_WXSUB, MchNotifyPref.CH_SMS, MchNotifyPref.CH_PUSH)),
-            new StaffScene(NotifyScene.REVIEW_CREATED, List.of(MchNotifyPref.CH_WXSUB, MchNotifyPref.CH_PUSH)),
-            new StaffScene(NotifyScene.SERVICE_TASK_NOTICE, List.of(MchNotifyPref.CH_PUSH)),
-            new StaffScene(NotifyScene.SERVICE_SCHEDULE_NOTICE, List.of(MchNotifyPref.CH_PUSH)),
-            new StaffScene(NotifyScene.SERVICE_TRADE_EXCEPTION, List.of(MchNotifyPref.CH_PUSH)));
+            new Item(NotifyScene.REVIEW_CREATED, List.of(MchNotifyPref.CH_WXSUB, MchNotifyPref.CH_PUSH)),
+            new Item(NotifyScene.SERVICE_TASK_NOTICE, List.of(MchNotifyPref.CH_PUSH)),
+            new Item(NotifyScene.SERVICE_SCHEDULE_NOTICE, List.of(MchNotifyPref.CH_PUSH)),
+            new Item(NotifyScene.SERVICE_TRADE_EXCEPTION, List.of(MchNotifyPref.CH_PUSH)));
+
+    private static final List<String> WX_AND_PUSH = List.of(MchNotifyPref.CH_WXSUB, MchNotifyPref.CH_PUSH);
+    private static final List<String> PUSH_ONLY = List.of(MchNotifyPref.CH_PUSH);
+
+    /** 门店能设的顾客消息，顺序即页面顺序。上新提醒、权益到账不属于哪一家店，只有平台能开关，不列。 */
+    private static final List<Item> CUSTOMER_SCENES = List.of(
+            new Item(NotifyScene.ORDER_PAID, PUSH_ONLY),
+            new Item(NotifyScene.ORDER_ARRIVED, WX_AND_PUSH),
+            new Item(NotifyScene.SUB_ORDER_SHIPPED, WX_AND_PUSH),
+            new Item(NotifyScene.SUB_ORDER_FULFILLMENT_CHANGED, PUSH_ONLY),
+            new Item(NotifyScene.WAYBILL_PROGRESSED, WX_AND_PUSH),
+            new Item(NotifyScene.WAYBILL_SIGNED, WX_AND_PUSH),
+            new Item(NotifyScene.SUB_ORDER_COMPLETED, PUSH_ONLY),
+            new Item(NotifyScene.AFTER_SALE_REFUNDED, WX_AND_PUSH),
+            new Item(NotifyScene.AFTER_SALE_REJECTED, WX_AND_PUSH),
+            new Item(NotifyScene.AFTER_SALE_RETURN_WAIT, WX_AND_PUSH),
+            new Item(NotifyScene.GROUP_FORMED, WX_AND_PUSH),
+            new Item(NotifyScene.GROUP_FAILED, WX_AND_PUSH),
+            new Item(NotifyScene.ENTITLEMENT_USED, PUSH_ONLY),
+            new Item(NotifyScene.SERVICE_APPOINTMENT_NOTICE, PUSH_ONLY),
+            new Item(NotifyScene.SERVICE_PAYMENT_NOTICE, PUSH_ONLY));
 
     /** 只有服务业的门店会发生的事。 */
-    private static final Set<String> SERVICE_ONLY = Set.of(NotifyScene.SERVICE_TASK_NOTICE,
+    private static final Set<String> SERVICE_ONLY = Set.of(NotifyScene.SERVICE_APPOINTMENT_NOTICE,
+            NotifyScene.SERVICE_PAYMENT_NOTICE, NotifyScene.SERVICE_TASK_NOTICE,
             NotifyScene.SERVICE_SCHEDULE_NOTICE, NotifyScene.SERVICE_TRADE_EXCEPTION);
 
     private final MchNotifyPrefMapper mapper;
@@ -82,6 +106,19 @@ public class MerchantNotifyPrefs {
         return merchantSwitch(storeNo, scene, channel);
     }
 
+    /**
+     * 这条顾客消息发不发。站内信不问这里。
+     *
+     * @param storeNos 这件事是哪几家店的。合并付款跨几家店时只发一条，有一家没关就发；查不出门店时只看平台
+     */
+    public boolean onCustomer(Collection<String> storeNos, String scene, String channel) {
+        if (!routing.enabled(scene, MsgSceneChannel.AUD_C_USER, channel)) {
+            return false;
+        }
+        return storeNos.isEmpty() ? merchantSwitch(null, scene, channel)
+                : storeNos.stream().anyMatch(s -> merchantSwitch(s, scene, channel));
+    }
+
     /** 只看门店那一层（给设置页回显用 —— 页面要显示店主自己的选择，不是串联结果） */
     public boolean merchantSwitch(String storeNo, String scene, String channel) {
         if (storeNo == null || storeNo.isBlank()) {
@@ -101,9 +138,9 @@ public class MerchantNotifyPrefs {
         return row == null ? !NotifyScene.OPT_IN.contains(scene) : Boolean.TRUE.equals(row.getEnabled());
     }
 
-    /** 代码里会不会在这条通道上发这件店员消息。 */
+    /** 代码里会不会在这条通道上发这件消息（店员、顾客的都算）。 */
     public static boolean sends(String scene, String channel) {
-        return STAFF_SCENES.stream().anyMatch(s -> s.scene().equals(scene) && s.channels().contains(channel));
+        return Stream.concat(STAFF_SCENES.stream(), CUSTOMER_SCENES.stream()).anyMatch(s -> s.scene().equals(scene) && s.channels().contains(channel));
     }
 
     /**
@@ -113,15 +150,25 @@ public class MerchantNotifyPrefs {
      * @param service 这家店是不是服务业
      */
     public Map<String, Map<String, Boolean>> settable(String storeNo, boolean service) {
+        return settable(STAFF_SCENES, MsgSceneChannel.AUD_B_STAFF, storeNo, service);
+    }
+
+    /** 这家店能设的顾客消息，口径同 {@link #settable(String, boolean)}。 */
+    public Map<String, Map<String, Boolean>> customerSettable(String storeNo, boolean service) {
+        return settable(CUSTOMER_SCENES, MsgSceneChannel.AUD_C_USER, storeNo, service);
+    }
+
+    private Map<String, Map<String, Boolean>> settable(List<Item> scenes, String audience, String storeNo,
+                                                       boolean service) {
         var open = routing.list().stream()
-                .filter(r -> MsgSceneChannel.AUD_B_STAFF.equals(r.getAudience()) && Boolean.TRUE.equals(r.getEnabled()))
+                .filter(r -> audience.equals(r.getAudience()) && Boolean.TRUE.equals(r.getEnabled()))
                 .map(r -> r.getSceneCode() + ":" + r.getChannel()).collect(Collectors.toSet());
         var saved = DataScopeContext.executeWithoutScope(() -> mapper.selectList(
                         Wrappers.<MchNotifyPref>lambdaQuery().eq(MchNotifyPref::getStoreNo, storeNo))).stream()
                 .collect(Collectors.toMap(r -> r.getScene() + ":" + r.getChannel(),
                         r -> Boolean.TRUE.equals(r.getEnabled()), (x, y) -> x));
         var out = new LinkedHashMap<String, Map<String, Boolean>>();
-        for (var item : STAFF_SCENES) {
+        for (var item : scenes) {
             if (!service && SERVICE_ONLY.contains(item.scene())) continue;
             var switches = new LinkedHashMap<String, Boolean>();
             for (String channel : item.channels()) {
