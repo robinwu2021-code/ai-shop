@@ -197,6 +197,15 @@ class IndustryOrderAmendmentServiceTest {
         assertCode(twice, ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
+    /** 能带活动、券、折扣的只有先付单，而先付单不能改单：付之前要改就撤掉重下，付了走退款；不会有优惠按旧金额留着的单 */
+    @Test
+    void aPrepaidOrderIsNeverAmended() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        f.bound.setOrderMode("PREPAY");
+        assertCode(f, ErrorCode.CONFLICT);
+        verifyNoInteractions(f.inventory);
+    }
+
     private static void assertCode(Fixture f, ErrorCode code) {
         assertThatThrownBy(() -> f.service.amend(f.command(), "KEY")).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));

@@ -1105,6 +1105,45 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(third.order().subOrderNo(), coupons.usedBy.get("CP-P5"));
     }
 
+    /** 带优惠的单取消、优惠已放回，钱才到：收款码与线上付款都按实付全额原路退；券已被下一张单用掉也不受影响 */
+    @Test
+    void moneyArrivingAfterTheBenefitsWentBackIsReturnedInFull() {
+        activity("ACT-GONE", 5_000);
+        coupons.amounts.put("CP-GONE", 3_000L);
+        var order = placeWith("W-GONE", chosen("CP-GONE", "M-U", null, "ACT-GONE")).order();
+        long paid = TOTAL - 8_000;
+        assertEquals(paid, jdbc.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?",
+                Long.class, order.subOrderNo()));
+        cancel(order, false);
+        deliverCancellation(order);
+        var next = placeWith("W-GONE-NEXT", chosen("CP-GONE", "M-U", null)).order();
+
+        assertTrue(settlements.attachCollection(link(order, "PYO-GONE-CODE", paid)));
+        assertTrue(settlements.recordLateOnline(order.orderNo(), "PYO-GONE-ONLINE", "PAY_GROUP", paid, "TWD",
+                "LINEPAY"));
+        var online = mock(ai.neargo.shop.trade.payment.OnlinePaymentService.class);
+        when(online.refundLate(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+                .thenReturn(new ai.neargo.shop.spi.pay.PaymentPort.RefundHandle("PRF-GONE", "SUCCEEDED", null));
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(context.getBean(
+                ai.neargo.shop.trade.mapper.OfflinePaymentMapper.class), settlements, collectionRefunds,
+                java.time.Clock.systemUTC());
+        job.setOnline(online);
+        job.run(null);
+        job.run(null);
+
+        assertEquals(List.of("PYO-GONE-CODE/" + paid + "/"
+                + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-GONE-CODE", 0)),
+                collectionRefunds.calls);
+        verify(online, org.mockito.Mockito.times(1)).refundLate(eq("PAY_GROUP"), eq("PYO-GONE-ONLINE"), eq(paid), any(),
+                any(), any());
+        assertEquals(0L, jdbc.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_order_no=?",
+                Long.class, order.subOrderNo()), "收到多少退回多少");
+        assertEquals("CANCELLED|0", state(order));
+        assertTrue(eventsOf(order, "STORE_ORDER_PAID").isEmpty());
+        assertTrue(eventsOf(order, "STORE_ORDER_REFUNDED").isEmpty());
+        assertEquals(next.subOrderNo(), coupons.usedBy.get("CP-GONE"));
+    }
+
     /** 取消没提交成：券仍被这张单占着，不会被别的单用掉 */
     @Test
     void aCancellationThatRollsBackKeepsTheCoupon() {

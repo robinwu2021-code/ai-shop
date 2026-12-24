@@ -29,6 +29,8 @@ public class IndustryTableFeePortImpl implements IndustryTableFeePort {
 
     @Override
     public Quote quote(Query query) {
+        // 菜全退光的桌不收附加费，由行业侧不调用；照算会收到茶位、固定费和整份低消
+        require(!query.lines().isEmpty());
         long base = 0;
         long minimumBase = 0;
         var lineRefs = new HashSet<String>();

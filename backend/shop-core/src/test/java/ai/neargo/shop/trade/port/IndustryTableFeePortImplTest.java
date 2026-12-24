@@ -94,6 +94,8 @@ class IndustryTableFeePortImplTest {
     @Test
     void whatDoesNotMatchTheRuleIsRefused() {
         refused(ErrorCode.NOT_FOUND, fee("NONE", Kind.SERVICE));
+        assertThatThrownBy(() -> quote(List.of(), fee("FIXED", Kind.SERVICE)))
+                .satisfies(e -> code(e, ErrorCode.BAD_REQUEST));
         refused(ErrorCode.CONFLICT, new Fee("TEA", null, Kind.TEA, BigDecimal.ONE, "TABLE", null));
         refused(ErrorCode.CONFLICT, fee("MIN", Kind.SERVICE));
         assertThatThrownBy(() -> port.quote(new Query(SCOPE, "CNY", TWO_DISHES, List.of(fee("FIXED", Kind.SERVICE)))))

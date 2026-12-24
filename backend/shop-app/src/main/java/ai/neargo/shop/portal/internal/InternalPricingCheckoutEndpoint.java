@@ -48,11 +48,13 @@ public class InternalPricingCheckoutEndpoint {
     @PostMapping(PricingCheckoutInternalApi.ROOT + "/staff/revalidate")
     public ResponseEntity<?> revalidateStaff(@RequestBody PricingCheckoutInternalApi.StaffRead r,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> port.revalidateStaff(r.scope(), r.actorNo(), r.source(), r.quoteNo(), r.digest()));
+        return InternalServiceResponses.invokeCoded(token, given,
+                () -> port.revalidateStaff(r.scope(), r.actorNo(), r.source(), r.quoteNo(), r.digest()));
     }
     @PostMapping(PricingCheckoutInternalApi.ROOT + "/customer/revalidate")
     public ResponseEntity<?> revalidateCustomer(@RequestBody PricingCheckoutInternalApi.CustomerRead r,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> port.revalidateCustomer(r.source(), r.credentials(), r.quoteNo(), r.digest()));
+        return InternalServiceResponses.invokeCoded(token, given,
+                () -> port.revalidateCustomer(r.source(), r.credentials(), r.quoteNo(), r.digest()));
     }
 }

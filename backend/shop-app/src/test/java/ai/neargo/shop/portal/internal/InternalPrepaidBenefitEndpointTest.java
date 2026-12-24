@@ -17,16 +17,18 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-/** 先付单的报价与下单被拒时带上错误码名，状态码不变（零售-先付单用活动券与整单折扣 §3） */
+/** 先付单的报价、复核与下单被拒时带上错误码名，状态码不变（零售-先付单用活动券与整单折扣 §3） */
 class InternalPrepaidBenefitEndpointTest {
     private final PricingCheckoutPort pricing = mock(PricingCheckoutPort.class);
     private final IndustryOrderPort orders = mock(IndustryOrderPort.class);
 
     @Test
-    void bothQuotesAndAllThreePlacementsSayWhyTheyRefused() {
+    void quotesRevalidationsAndPlacementsSayWhyTheyRefused() {
         var refusal = BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
         when(pricing.quoteStaff(any(), any(), any(), any(), any())).thenThrow(refusal);
         when(pricing.quoteCustomer(any(), any(), any(), any())).thenThrow(refusal);
+        when(pricing.revalidateStaff(any(), any(), any(), any(), any())).thenThrow(refusal);
+        when(pricing.revalidateCustomer(any(), any(), any(), any())).thenThrow(refusal);
         when(orders.place(any(), any())).thenThrow(refusal);
         when(orders.placeForStore(any(), any())).thenThrow(refusal);
         when(orders.placeForService(any(), any(), any(), anyBoolean())).thenThrow(refusal);
@@ -36,6 +38,8 @@ class InternalPrepaidBenefitEndpointTest {
         for (ResponseEntity<?> response : List.<ResponseEntity<?>>of(
                 quote.quoteStaff(new PricingCheckoutInternalApi.StaffQuote(null, null, null, null, null), "wire"),
                 quote.quoteCustomer(new PricingCheckoutInternalApi.CustomerQuote(null, null, null, null), "wire"),
+                quote.revalidateStaff(new PricingCheckoutInternalApi.StaffRead(null, null, null, null, null), "wire"),
+                quote.revalidateCustomer(new PricingCheckoutInternalApi.CustomerRead(null, null, null, null), "wire"),
                 place.place(new IndustryOrderInternalApi.Place(null, null), "wire"),
                 place.placeForStore(new IndustryOrderInternalApi.Place(null, null), "wire"),
                 place.placeForService(new IndustryOrderInternalApi.ServicePlace(null, null, null, true), "wire"))) {
