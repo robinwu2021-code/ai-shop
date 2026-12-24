@@ -517,7 +517,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(dishes.valueStream().map(dish -> dish.path("foodLineNo").asString()).toList())
                 .as("店员从批次详情取得菜品行号").isEqualTo(foodLines(batch)).contains(line);
         assertThat(dishes.valueStream().map(dish -> dish.path("kitchenStatus").asString()).toList())
-                .as("开了工的那道（还要传菜）与没做的看得出来").startsWith("MAKING").doesNotContain("NOT_SENT", "");
+                .as("开了工的那道与没做的看得出来；内用不打包，做好就是 READY")
+                .doesNotContain("NOT_SENT", "").first().isIn("MAKING", "READY");
         return returnLine(batch, line, kitchenDecision());
     }
 
