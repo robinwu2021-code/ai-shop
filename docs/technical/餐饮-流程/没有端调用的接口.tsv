@@ -1,0 +1,150 @@
+group	endpoint	method	fixed
+业务分账	GET /biz/x/food/checks/{}/business-share-plans/{}	BizBusinessShareController#get	GET /biz/x/food/check/business-share-plan
+业务分账	POST /biz/x/food/checks/{}/business-share-plans/{}:cancel	BizBusinessShareController#cancel	POST /biz/x/food/check/business-share-plan/cancel
+业务分账	POST /biz/x/food/checks/{}/business-share-plans/{}:confirm	BizBusinessShareController#confirm	POST /biz/x/food/check/business-share-plan/confirm
+候位通知	POST /biz/x/food/business-operations/queueNotification/list	BizBusinessOperationsController#queueNotificationList	
+候位通知	POST /biz/x/food/business-operations/queueNotification/recover	BizBusinessOperationsController#queueNotificationRecover	
+其他	POST /biz/x/food/recipe/status/update	BizRecipeController#setStatusRecipe	
+其他	POST /biz/x/food/table-operation/get	BizTableOperationController#getTableOperation	
+其他	POST /biz/x/food/table/get	BizTableController#getTable	
+其他	POST /biz/x/food/table/share	BizTableSharingController#openSharedCheck	
+其他	POST /mp/x/food/cart/get	MpCartController#customerGetCart	
+其他	POST /mp/x/food/session/end	MpDiningSessionController#endSession	
+厨显屏	GET /biz/x/food/stations/{}/runtime	BizFoodStationRuntimeController#state	GET /biz/x/food/station/runtime
+厨显屏	POST /biz/x/food/devices/{}/voice:acknowledge	BizFoodStationRuntimeController#acknowledge	POST /biz/x/food/device/voice/acknowledge
+厨显屏	POST /biz/x/food/devices/{}/voice:claim	BizFoodStationRuntimeController#claim	POST /biz/x/food/device/voice/claim
+厨显屏	POST /biz/x/food/devices/{}:status	BizFoodKdsController#changeStatus	POST /biz/x/food/device/status
+厨显屏	POST /biz/x/food/stations/{}/runtime	BizFoodStationRuntimeController#control	POST /biz/x/food/station/runtime
+厨显屏	PUT /biz/x/food/devices/{}/stations	BizFoodKdsController#assignStations	POST /biz/x/food/device/station/update
+外卖渠道绑定	GET /biz/x/food/menu-channel-bindings/{}	BizMenuChannelBindingController#getBinding	GET /biz/x/food/menu-channel-binding
+外卖渠道绑定	GET /biz/x/food/stores/{}/menu-channel-bindings	BizMenuChannelBindingController#listBindings	GET /biz/x/food/store/menu-channel-bindings
+外卖渠道绑定	POST /biz/x/food/stores/{}/menu-channel-bindings	BizMenuChannelBindingController#createBinding	POST /biz/x/food/menu-channel-binding/create
+外卖渠道绑定	PUT /biz/x/food/menu-channel-bindings/{}	BizMenuChannelBindingController#updateBinding	POST /biz/x/food/menu-channel-binding/update
+外送地址	POST /biz/x/food/cart-delivery/get	BizDiningDeliveryController#get	
+外送地址	POST /mp/x/food/cart-delivery/get	MpDiningDeliveryController#get	
+外送地址	POST /mp/x/food/cart-delivery/save	MpDiningDeliveryController#save	
+宴席与次卡权益	POST /biz/x/food/service-entitlements/banquet-plan	BizServiceEntitlementController#revisePlan	
+宴席与次卡权益	POST /biz/x/food/service-entitlements/confirm-attendance	BizServiceEntitlementController#confirmAttendance	
+宴席与次卡权益	POST /biz/x/food/service-entitlements/consume	BizServiceEntitlementController#consume	
+宴席与次卡权益	POST /biz/x/food/service-entitlements/extend	BizServiceEntitlementController#extend	
+宴席与次卡权益	POST /biz/x/food/service-entitlements/grant	BizServiceEntitlementController#grant	
+宴席与次卡权益	POST /biz/x/food/service-entitlements/list	BizServiceEntitlementController#list	
+寄存	GET /biz/x/food/bottle-custody	BizBottleCustodyController#list	POST /biz/x/food/bottle-custody/list
+寄存	GET /biz/x/food/bottle-custody/{}	BizBottleCustodyController#get	GET /biz/x/food/bottle-custody/detail
+寄存	GET /biz/x/food/bottle-custody/{}/movements	BizBottleCustodyController#movements	GET /biz/x/food/bottle-custody/movements
+寄存	POST /biz/x/food/bottle-custody	BizBottleCustodyController#deposit	
+寄存	POST /biz/x/food/bottle-custody/{}/withdrawals	BizBottleCustodyController#withdraw	POST /biz/x/food/bottle-custody/withdraw
+帐单冻结与应收预览	POST /biz/x/food/business-operations/checkCollaboration/currentLineOwner	BizBusinessOperationsController#checkCollaborationCurrentLineOwner	
+帐单冻结与应收预览	POST /biz/x/food/business-operations/checkCollaboration/freeze	BizBusinessOperationsController#checkCollaborationFreeze	
+帐单冻结与应收预览	POST /biz/x/food/business-operations/checkCollaboration/previewReceivable	BizBusinessOperationsController#checkCollaborationPreviewReceivable	
+帐单冻结与应收预览	POST /biz/x/food/business-operations/checkCollaboration/release	BizBusinessOperationsController#checkCollaborationRelease	
+帐单冻结与应收预览	POST /biz/x/food/business-operations/checkCollaboration/sourceHash	BizBusinessOperationsController#checkCollaborationSourceHash	
+扣料查询与更正	GET /biz/x/food/production-events/{}	BizProductionConsumptionController#get	GET /biz/x/food/production-event
+扣料查询与更正	GET /biz/x/food/stores/{}/production-consumptions	BizProductionConsumptionController#list	GET /biz/x/food/store/production-consumptions
+扣料查询与更正	GET /biz/x/food/stores/{}/production-pending	BizProductionConsumptionController#pending	GET /biz/x/food/store/production-pending
+扣料查询与更正	POST /biz/x/food/production-events/{}:consume	BizProductionConsumptionController#consume	POST /biz/x/food/production-event/consume
+扣料查询与更正	POST /biz/x/food/production-events/{}:reverse	BizProductionConsumptionController#reverse	POST /biz/x/food/production-event/reverse
+扣料查询与更正	POST /biz/x/food/production-tasks/{}:adjust	BizProductionConsumptionController#adjust	POST /biz/x/food/production-task/adjust
+日结补充	POST /biz/x/food/business-day/carry/approve	BizBusinessCloseController#approveCarry	
+日结补充	POST /biz/x/food/business-day/carry/create	BizBusinessCloseController#proposeCarry	
+日结补充	POST /biz/x/food/business-day/close/adjust	BizBusinessCloseController#adjust	
+日结补充	POST /biz/x/food/business-day/close/get	BizBusinessCloseController#get	
+日结补充	POST /biz/x/food/business-day/exception/list	BizBusinessCloseController#exceptions	
+日结补充	POST /biz/x/food/business-day/list	BizBusinessCloseController#days	
+日结补充	POST /biz/x/food/business-day/open	BizBusinessCloseController#open	
+旧写法或详情	GET /biz/x/food/batches/{}	BizOrderBatchController#getByPath	GET /biz/x/food/batch
+旧写法或详情	GET /biz/x/food/batches/{}/custody-receipts	BizDiningHandoverController#custodyReceiptsByPath	GET /biz/x/food/batch/custody-receipts
+旧写法或详情	GET /biz/x/food/checks/{}	BizCheckController#getCheck	GET /biz/x/food/check
+旧写法或详情	GET /biz/x/food/checks/{}/courses	BizCourseController#courses	GET /biz/x/food/check/courses
+旧写法或详情	GET /biz/x/food/checks/{}/lines	BizCheckController#listLines	GET /biz/x/food/check/lines
+旧写法或详情	GET /biz/x/food/checks/{}/tender	BizTenderController#tender	GET /biz/x/food/check/tender
+旧写法或详情	GET /biz/x/food/quotes/{}	BizDiningPricingController#get	GET /biz/x/food/quote
+旧写法或详情	GET /biz/x/food/recipes/{}	BizRecipeController#getRecipe	GET /biz/x/food/recipe
+旧写法或详情	GET /biz/x/food/returns/{}	BizDiningReturnController#get	GET /biz/x/food/return
+旧写法或详情	GET /biz/x/food/returns/{}/kitchen	BizKitchenReturnController#get	GET /biz/x/food/return/kitchen
+旧写法或详情	GET /biz/x/food/stores/{}/batches	BizDiningBatchQueryController#listByPath	GET /biz/x/food/store/batches
+旧写法或详情	GET /biz/x/food/stores/{}/bundles/{}	BizBundleController#getBundle	GET /biz/x/food/store/bundle
+旧写法或详情	GET /biz/x/food/stores/{}/checks	BizCheckController#listChecks	GET /biz/x/food/store/checks
+旧写法或详情	GET /biz/x/food/stores/{}/policy	BizStoreOperationPolicyController#getPolicyByPath	GET /biz/x/food/store/policy
+旧写法或详情	GET /biz/x/food/stores/{}/sku-routes/{}	BizStationController#getRoutes	GET /biz/x/food/store/sku-route
+旧写法或详情	GET /biz/x/food/stores/{}/table-areas	BizTableAreaController#listTableAreasByPath	GET /biz/x/food/store/table-areas
+旧写法或详情	GET /biz/x/food/stores/{}/tables	BizTableController#listTablesByPath	GET /biz/x/food/store/tables
+旧写法或详情	GET /biz/x/food/tasks/{}/events	BizKitchenTaskController#events	GET /biz/x/food/task/events
+旧写法或详情	GET /mp/x/food/quotes/{}	MpDiningPricingController#get	GET /mp/x/food/quote
+旧写法或详情	GET /mp/x/food/returns/{}	MpDiningReturnController#get	GET /mp/x/food/return
+旧写法或详情	POST /biz/x/food/batches/{}:handover	BizDiningHandoverController#handoverByPath	
+旧写法或详情	POST /biz/x/food/business-returns/{}:link-replacement	BizBusinessReturnApprovalController#link	POST /biz/x/food/business-return/link-replacement
+旧写法或详情	POST /biz/x/food/carts/{}:archive	BizCartController#archiveCartByPath	
+旧写法或详情	POST /biz/x/food/checks/{}/courses	BizCourseController#create	POST /biz/x/food/check/courses
+旧写法或详情	POST /biz/x/food/checks/{}:clear	BizCheckController#clearCheck	
+旧写法或详情	POST /biz/x/food/checks/{}:transfer	BizCheckController#transferCheck	
+旧写法或详情	POST /biz/x/food/config-revisions/{}:republish	BizConfigRevisionController#republishRevision	POST /biz/x/food/config-revision/republish
+旧写法或详情	POST /biz/x/food/courses/{}:act	BizCourseController#act	POST /biz/x/food/course/act
+旧写法或详情	POST /biz/x/food/courses/{}:fire	BizCourseController#fire	POST /biz/x/food/course/fire
+旧写法或详情	POST /biz/x/food/recipes/{}:publish	BizConfigRevisionController#publishRecipe	POST /biz/x/food/recipe/publish
+旧写法或详情	POST /biz/x/food/stores/{}/batches	BizOrderBatchController#placeByPath	
+旧写法或详情	POST /biz/x/food/stores/{}/carts	BizCartController#createCartByPath	
+旧写法或详情	POST /biz/x/food/stores/{}/checks	BizCheckController#openCheck	
+旧写法或详情	POST /biz/x/food/stores/{}/recipes	BizRecipeController#createRecipe	POST /biz/x/food/recipe/create
+旧写法或详情	POST /biz/x/food/stores/{}/tables	BizTableController#createTableByPath	
+旧写法或详情	POST /biz/x/food/tasks/{}:serve	BizKitchenTaskController#serve	POST /biz/x/food/task/serve
+旧写法或详情	POST /mp/x/food/returns/{}:cancel	MpDiningReturnController#cancel	POST /mp/x/food/after-sale/cancel
+旧写法或详情	POST /mp/x/food/settlements/{}:cancel	MpSettlementController#cancel	POST /mp/x/food/settlement/cancel
+旧写法或详情	POST /mp/x/food/stores/{}/returns	MpDiningReturnController#apply	POST /mp/x/food/store/returns
+旧写法或详情	PUT /biz/x/food/carts/{}/lines/{}	BizCartController#replaceLineByPath	
+旧写法或详情	PUT /biz/x/food/checks/{}/seats	BizCheckSeatController#saveSeats	
+旧写法或详情	PUT /biz/x/food/recipes/{}/definition	BizRecipeController#replaceDefinition	POST /biz/x/food/recipe/definition
+旧推送流	GET /biz/x/food/kitchen-stream	BizFoodKdsController#stream	POST /biz/x/food/kitchen/stream
+旧推送流	POST /biz/x/food/check/stream	BizCheckStreamController#stream	
+旧推送流	POST /mp/x/food/table/stream	MpTableController#stream	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/admit	BizBusinessOperationsController#serviceFormAdmit	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/attendees	BizBusinessOperationsController#serviceFormAttendees	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/bindBatch	BizBusinessOperationsController#serviceFormBindBatch	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/book	BizBusinessOperationsController#serviceFormBook	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/cancel	BizBusinessOperationsController#serviceFormCancel	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/enter	BizBusinessOperationsController#serviceFormEnter	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/exit	BizBusinessOperationsController#serviceFormExit	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/get	BizBusinessOperationsController#serviceFormGet	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/leave	BizBusinessOperationsController#serviceFormLeave	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/noShow	BizBusinessOperationsController#serviceFormNoShow	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/registerOrganization	BizBusinessOperationsController#serviceFormRegisterOrganization	
+服务单与场次	POST /biz/x/food/business-operations/serviceForm/revise	BizBusinessOperationsController#serviceFormRevise	
+服务单与场次	POST /biz/x/food/business-operations/serviceSlot/create	BizBusinessOperationsController#serviceSlotCreate	
+服务单与场次	POST /biz/x/food/business-operations/serviceSlot/dispatchDue	BizBusinessOperationsController#serviceSlotDispatchDue	
+服务单与场次	POST /biz/x/food/business-operations/serviceSlot/get	BizBusinessOperationsController#serviceSlotGet	
+服务单与场次	POST /biz/x/food/business-operations/serviceSlot/reserve	BizBusinessOperationsController#serviceSlotReserve	
+服务单与场次	POST /biz/x/food/business-operations/serviceSlot/transition	BizBusinessOperationsController#serviceSlotTransition	
+点餐设备登记	POST /biz/x/food/dining-device/get	BizDiningIdentityController#device	
+点餐设备登记	POST /biz/x/food/dining-device/register	BizDiningIdentityController#register	
+点餐设备登记	POST /biz/x/food/dining-device/revoke	BizDiningIdentityController#revokeDevice	
+点餐设备登记	POST /mp/x/food/dining-device-session/create	MpDiningDeviceSessionController#create	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/accept	BizBusinessOperationsController#businessOperationsAccept	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/cancel	BizBusinessOperationsController#businessOperationsCancel	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/cases	BizBusinessOperationsController#businessOperationsCases	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/evidence	BizBusinessOperationsController#businessOperationsEvidence	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/handover	BizBusinessOperationsController#businessOperationsHandover	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/openCase	BizBusinessOperationsController#businessOperationsOpenCase	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/propose	BizBusinessOperationsController#businessOperationsPropose	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/recoverCase	BizBusinessOperationsController#businessOperationsRecoverCase	
+现场问题单	POST /biz/x/food/business-operations/businessOperations/resolveCase	BizBusinessOperationsController#businessOperationsResolveCase	
+离线点餐	POST /mp/x/food/stores/{}/offline-drafts/capture	MpOfflineDraftController#capture	POST /mp/x/food/store/offline-drafts/capture
+离线点餐	POST /mp/x/food/stores/{}/offline-drafts/challenge	MpOfflineDraftController#challenge	POST /mp/x/food/store/offline-drafts/challenge
+离线点餐	POST /mp/x/food/stores/{}/offline-drafts/enroll	MpOfflineDraftController#enroll	POST /mp/x/food/store/offline-drafts/enroll
+离线点餐	POST /mp/x/food/stores/{}/offline-drafts/lease	MpOfflineDraftController#acquire	POST /mp/x/food/store/offline-drafts/lease
+离线点餐	POST /mp/x/food/stores/{}/offline-drafts/replay	MpOfflineDraftController#replay	POST /mp/x/food/store/offline-drafts/replay
+离线点餐	POST /mp/x/food/stores/{}/offline-drafts/state	MpOfflineDraftController#state	POST /mp/x/food/store/offline-drafts/state
+经营报表	GET /biz/x/food/operating-reports/exports/{}	BizDiningReportExportController#get	GET /biz/x/food/operating-reports/export
+经营报表	GET /biz/x/food/operating-reports/exports/{}/download	BizDiningReportExportController#download	GET /biz/x/food/operating-reports/export/download
+经营报表	GET /biz/x/food/operating-reports/inventory/realtime	BizDiningReportController#inventoryRealtime	POST /biz/x/food/operating-report/inventory-realtime/get
+经营报表	GET /biz/x/food/operating-reports/metrics	BizDiningReportController#metrics	POST /biz/x/food/operating-report/metric/list
+经营报表	GET /biz/x/food/operating-reports/realtime	BizDiningReportController#realtime	POST /biz/x/food/operating-report/realtime/get
+经营报表	GET /biz/x/food/operating-reports/{}	BizDiningReportController#query	GET /biz/x/food/operating-report
+经营报表	POST /biz/x/food/operating-reports/exports	BizDiningReportExportController#create	
+运营端排查	GET /ops/x/food/support/cases	OpsFoodSupportController#cases	
+运营端排查	GET /ops/x/food/support/readiness	OpsFoodSupportController#readiness	
+运营端排查	GET /ops/x/food/support/source	OpsFoodSupportController#evidence	
+预约预点菜	POST /biz/x/food/business-operations/reservationPreorder/cancel	BizBusinessOperationsController#reservationPreorderCancel	
+预约预点菜	POST /biz/x/food/business-operations/reservationPreorder/convert	BizBusinessOperationsController#reservationPreorderConvert	
+预约预点菜	POST /biz/x/food/business-operations/reservationPreorder/get	BizBusinessOperationsController#reservationPreorderGet	
+预约预点菜	POST /biz/x/food/business-operations/reservationPreorder/prepareCart	BizBusinessOperationsController#reservationPreorderPrepareCart	
+预约预点菜	POST /biz/x/food/business-operations/reservationPreorder/save	BizBusinessOperationsController#reservationPreorderSave	
