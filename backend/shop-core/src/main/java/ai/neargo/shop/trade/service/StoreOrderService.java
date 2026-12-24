@@ -237,7 +237,8 @@ public interface StoreOrderService {
     /**
      * @param taxType       TAXABLE / ZERO_RATED / EXEMPT；null = 待补
      * @param discountMinor 这一行分到的优惠合计；{@code payableMinor = amountMinor - discountMinor}
-     * @param payableMinor  这一行优惠后要付的，各行之和是 {@code totalMinor}，退款不减；没存过行实付的旧单两个都为空
+     * @param payableMinor  这一行优惠后要付的，各行之和是 {@code totalMinor}，退款不减；没存过行实付的旧单、行业先付单两个都为空
+     * @param name          开票品名，没填时是菜名、服务名；都没有为空。{@code frozen} 只看开票品名
      */
     record LineView(int lineNo, String kind, String skuNo, String name, String taxType, int quantity,
             long unitPriceMinor, long amountMinor, boolean frozen, Long discountMinor, Long payableMinor) {}

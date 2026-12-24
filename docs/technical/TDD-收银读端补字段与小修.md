@@ -300,6 +300,18 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 餐饮渠道单（跨服务） | 内部接口只传错误码的名字，原因过不去 |
 | 券用不上（40002） | 仍不带原因 |
 
+### 2.12 行业先付单的应付、行名与付款明细（X41，2026-12-24）
+
+行业先付单指餐饮堂食 / 自取先付、美业到店服务先付：由行业端口建，不是门店销售单（`STORE_SALE`）。
+
+| 接口 | 以前 | 现在 |
+|---|---|---|
+| `/biz/order/full` 等商家详情的 `amount.payableMinor` | 商品 + 运费 − 优惠 − 积分，漏了服务费 | 直接取单上记的应收 `pay_amount`；旧单没记的照旧相加 |
+| 同上的 `payments[]`、`receipts[]` | 只有到店服务先付、且收齐后才读收款流水；堂食 / 自取当面收的只有一行汇总，方式与入口为空 | 行业先付单当面收的都读流水，每笔一行；还没收齐时也读，已收的部分看得到 |
+| `/biz/store-orders` 详情的 `lines[].name` | 只给开票品名，先付单没填就是空 | 开票品名没填时给菜名、服务名；`frozen` 与「待补开票资料」仍只看开票品名 |
+
+**不改的，口径如此**：先付单的行 `payableMinor` 为空（没有柜台报价给它分摊优惠）；线下收款的 `payEntry` 为空（没有入口可言）。顾客线上付的 `paymentMethod`、`payEntry` 仍为空：付款结果里没有带到交易库，要另立项。
+
 ### 契约变更
 
 - **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
@@ -357,6 +369,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC17 | `ActivityRefusalTest` 七条（每条都核对给原因时求值为空）；`OrderBenefitPortTest#everyNamedActivityThatFailsSaysWhy`、`#theSmallerOrderActivityIsExclusive`、`#linesTakenByAnItemOffer`、`#repricedLinesAreNamedAsTheReason` | ✅ |
 | AC18 | `OrderBenefitPortTest#occupyingSaysWhyToo`、`StoreOrderOneQuoteTest#theLastPieceGoneBetweenQuoteAndOrderIsRefused` | ✅ |
 | AC19 | `OrderBenefitPortTest#theSmallerOrderActivityIsExclusive` | ✅ |
+| §2.12 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
 
 ## §6 对账二 · 设计 → 实现
 
