@@ -231,10 +231,11 @@ def overview(T, src):
             for e in r["endpoint"].split("；"):
                 seen.setdefault(e.strip(), []).append(r)
         for e, g in sorted(seen.items(), key=lambda x: not re.match(r"[A-Z]+ /", x[0])):
-            r = next((x for x in g if src.method(e) in parts(x["chain"])), None) or next((x for x in g if parts(x["chain"])), g[0])
-            ui = "、".join(dict.fromkeys(x["ui"] for x in g if x["ui"]))
-            ch, writes = parts(r["chain"]), r["writes"]
             own = src.method(e)
+            r = next((x for x in g if own in parts(x["chain"])), None) or next((x for x in g if parts(x["chain"])), g[0])
+            ui = "、".join(dict.fromkeys(x["ui"] for x in g if x["ui"]))
+            # 一格几条链时只取这个接口自己的那条
+            ch, writes = next((c for c in map(parts, r["chain"].split("；")) if own in c), parts(r["chain"])), r["writes"]
             if own and own not in ch:  # 一步调几个接口时，步骤里的方法链与写表只属于其中一个
                 ch, writes = [own], ""
             elif own:
@@ -266,7 +267,13 @@ def overview(T, src):
     for k, c in src.food.items():
         if k not in used:
             left.setdefault(c, []).append(k)
-    o += ["", "## 6 没有进任何场景的餐饮接口", "", f"餐饮对外接口共 {len(src.food)} 个（带编号与不带编号两种写法算一个），{len(src.food) - sum(map(len, left.values()))} 个在上面的场景里。剩下的多半是同一动作的旧写法、列表与详情读取、配置维护，或还没排进流程的功能。", "", "| 控制器 | 个数 | 接口 |", "|---|---:|---|"]
+    with (SRC / "没有端调用的接口.tsv").open(encoding="utf-8", newline="") as f:
+        idle = {re.sub(r"\{[^}]*\}", "{}", r["endpoint"]) for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)}
+    rest = [k for v in left.values() for k in v]
+    unknown = [k for k in rest if k not in idle]
+    o += ["", "## 6 没有进任何场景的餐饮接口", "",
+          f"餐饮对外接口共 {len(src.food)} 个（带编号与不带编号两种写法算一个），{len(src.food) - len(rest)} 个在上面的场景里，剩下 {len(rest)} 个。其中 {len(rest) - len(unknown)} 个查过没有端调用，按功能分组与固定写法看[没有端调用的接口.tsv](餐饮-流程/没有端调用的接口.tsv)；"
+          + (f"{len(unknown)} 个还没查有没有端在用：" + "、".join(f"`{k}`" for k in sorted(unknown)) + "。" if unknown else "没有漏掉的在用接口。"), "", "| 控制器 | 个数 | 接口 |", "|---|---:|---|"]
     o += [f"| `{c}` | {len(v)} | {'<br>'.join(f'`{x}`' for x in sorted(v))} |" for c, v in sorted(left.items())]
     return "\n".join(o + ["", END])
 
