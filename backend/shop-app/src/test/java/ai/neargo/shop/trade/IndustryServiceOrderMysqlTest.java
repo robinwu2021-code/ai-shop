@@ -699,7 +699,7 @@ class IndustryServiceOrderMysqlTest {
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
                 new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class),
-                stock, null, JsonMapper.builder().build());
+                stock, null, JsonMapper.builder().build(), amendments());
         assertEquals(List.of(0, 0), port.items("E1", "S1", no).stream().map(i -> i.refundedQuantity()).toList());
 
         assertEquals(2_500, refunds.refund(REFUND, new RefundCmd(no, null, "只做一项", "RF-SP-2",
