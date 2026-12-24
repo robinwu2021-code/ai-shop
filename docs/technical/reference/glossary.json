@@ -35163,6 +35163,12 @@
           "ar": "يجب أن يكون العدد الإجمالي أكبر من 0"
         },
         {
+          "key": "err.marketing.coupon_user_limit",
+          "zh-CN": "这个人已领满这张券",
+          "en": "This person has already reached the limit for this coupon",
+          "ar": "بلغ هذا الشخص الحد الأقصى من هذه القسيمة"
+        },
+        {
           "key": "err.marketing.enrollment_closed",
           "zh-CN": "报名已截止或不满足报名门槛",
           "en": "Enrollment has closed, or the store does not meet the requirements",
@@ -49923,6 +49929,7 @@
           "TIMES_CARD_SOLD_OUT",
           "TIMES_CARD_USER_LIMIT",
           "TIMES_CARD_NOT_DEFINED",
+          "COUPON_USER_LIMIT",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",

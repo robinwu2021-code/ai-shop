@@ -685,6 +685,8 @@ public enum ErrorCode {
     TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
     /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
     TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
+    /** 券还有，但这个人已经领到每人上限。与 {@link #COUPON_SOLD_OUT} 分开：那个是谁都发不出去了 */
+    COUPON_USER_LIMIT(40050, "err.marketing.coupon_user_limit"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),

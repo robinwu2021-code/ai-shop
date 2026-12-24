@@ -562,7 +562,7 @@ class MerchantCouponTemplateFlowTest {
         });
         assertThat(count("ent_grant")).isEqualTo(1);
         assertThat(grants.issues(CouponFixture.PLATFORM, no)).isEmpty();
-        fails(ErrorCode.COUPON_SOLD_OUT, () -> grants.reward("U1", no, 1, "ACT1", "K1"));
+        fails(ErrorCode.COUPON_USER_LIMIT, () -> grants.reward("U1", no, 1, "ACT1", "K1"));
 
         var held = wallet.held("U1");
         assertThat(held).hasSize(2);

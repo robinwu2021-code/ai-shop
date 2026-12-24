@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.promotion.service.CouponGrantService;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.member.service.MemberService;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,11 +37,12 @@ class AutoCouponFlowTest {
 
     @Autowired private AutoCouponService auto;
     @Autowired private CouponTemplateService templates;
+    @Autowired private CouponGrantService coupons;
     @Autowired private MemberService members;
     @Autowired private PersonService persons;
     @Autowired private JdbcTemplate db;
 
-    private final Instant now = Instant.now();
+    private final Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     private String entity;
     private String coupon;
 
@@ -189,5 +192,38 @@ class AutoCouponFlowTest {
 
         assertThat(held(due)).isZero();
         assertThat(auto.list(entity).getFirst().lastError()).isEqualTo("COUPON_NOT_ACTIVE");
+    }
+
+    @Test
+    @DisplayName("这个人领满了和券发完了是两个原因；带出错时间，发得出去之后都清空")
+    void userLimitAndSoldOutAreDifferentReasons() {
+        LocalDate today = now.atZone(ZONE).toLocalDate();
+        String full = born(today);
+        coupon = new CouponFixture(templates).cash(entity, "每人一张" + seq, 1_000, 0, 2, 1);
+        coupons.reward(full, coupon, 1, "OTHER", "K");
+        rule(AutoCouponTrigger.BIRTHDAY, null, 10, true);
+
+        run(now);
+        assertThat(auto.list(entity).getFirst()).satisfies(r -> {
+            assertThat(r.lastError()).isEqualTo("COUPON_USER_LIMIT");
+            assertThat(r.lastErrorAt()).isEqualTo(now.toEpochMilli());
+        });
+
+        born(today);
+        born(today);
+        Instant later = now.plus(Duration.ofHours(1));
+        run(later);
+        assertThat(auto.list(entity).getFirst()).satisfies(r -> {
+            assertThat(r.lastError()).isEqualTo("COUPON_SOLD_OUT");
+            assertThat(r.lastErrorAt()).isEqualTo(later.toEpochMilli());
+        });
+
+        coupon = new CouponFixture(templates).cash(entity, "够发" + seq, 1_000, 0, 50, 5);
+        rule(AutoCouponTrigger.BIRTHDAY, null, 10, true);
+        run(later);
+        assertThat(auto.list(entity).getFirst()).satisfies(r -> {
+            assertThat(r.lastError()).isNull();
+            assertThat(r.lastErrorAt()).isNull();
+        });
     }
 }
