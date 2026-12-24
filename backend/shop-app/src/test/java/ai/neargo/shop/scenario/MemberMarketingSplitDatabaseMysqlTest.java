@@ -28,16 +28,6 @@ class MemberMarketingSplitDatabaseMysqlTest extends MemberMarketingWithoutLegacy
     private static final String MEMBER = "shopt_c14m_" + SUFFIX;
     private static final String TRADE = "shopt_c14t_" + SUFFIX;
 
-    /**
-     * 代码在写、交易库正式迁移却没有建的表：建单意图、状态日志（零售-任务清单 D42、D10），
-     * 退款时券的范围（审查单-顾客地址与券范围-2026-12-24，等用户定），
-     * 收款异常处置（v2评审优化方案-2026-12-10，等决策）。归零售处理，这里照主库的结构补上才走得下去。
-     * 迁移补上以后从这里删掉。
-     */
-    private static final List<String> NOT_IN_TRADE_MIGRATIONS = List.of("ord_create_intent", "ord_status_log",
-            "ord_refund_coupon_scope", "ord_payment_resolution",
-            "ord_industry_order_source", "ord_ent_order_use", "ord_ent_payment_seal");
-
     @DynamicPropertySource
     static void split(DynamicPropertyRegistry registry) {
         for (String name : List.of(MEMBER, TRADE)) {
@@ -61,9 +51,6 @@ class MemberMarketingSplitDatabaseMysqlTest extends MemberMarketingWithoutLegacy
     /** 库已经是正式结构；只要主库里没有别人的表 */
     @Override
     void likeTheLiveDatabase() {
-        for (String table : NOT_IN_TRADE_MIGRATIONS) {
-            if (!tables(trade).contains(table)) db.execute("CREATE TABLE " + TRADE + "." + table + " LIKE " + table);
-        }
         for (JdbcTemplate owner : List.of(member, trade)) {
             for (String table : tables(owner)) db.execute("DROP TABLE IF EXISTS `" + table + "`");
         }
@@ -74,7 +61,7 @@ class MemberMarketingSplitDatabaseMysqlTest extends MemberMarketingWithoutLegacy
         assertThat(member.queryForObject("SELECT DATABASE()", String.class)).isEqualTo(MEMBER);
         assertThat(trade.queryForObject("SELECT DATABASE()", String.class)).isEqualTo(TRADE);
         assertThat(applied(member, "mbr_flyway_history")).contains("1", "14", "15", "16");
-        assertThat(applied(trade, "ord_flyway_history")).contains("1", "22");
+        assertThat(applied(trade, "ord_flyway_history")).contains("1", "23");
         assertThat(tables(db)).doesNotContainAnyElementsOf(tables(member)).doesNotContainAnyElementsOf(tables(trade));
     }
 
