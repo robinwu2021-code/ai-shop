@@ -1081,11 +1081,37 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var lines=s.listLines("E","A",check.checkNo()).lines();
             assertThat(lines.getFirst().kitchenStatus()).isEqualTo("SERVED");
             assertThat(lines.getFirst().tasks()).containsExactly(
-                    new CheckLinesVO.KitchenTaskVO("KT1","HOT","MAKE","SERVED",3),
-                    new CheckLinesVO.KitchenTaskVO("KT2","PASS","PACK","VOIDED",1));
+                    new CheckLinesVO.KitchenTaskVO("KT1","HOT","MAKE","SERVED",3,0,null),
+                    new CheckLinesVO.KitchenTaskVO("KT2","PASS","PACK","VOIDED",1,0,null));
             assertThat(lines.get(1).tasks()).isEmpty();
             assertThat(lines.get(1).kitchenStatus()).isEqualTo("NOT_SENT");
         });
+    }
+    /** 桌台明细的任务带催菜次数与最近时间；别的动作、别的商家的同号任务不算 */
+    @Test void linesCarryHowOftenAndWhenTheKitchenWasUrged() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            KitchenLifecycleAcceptanceTest.table(f.sql(),ai.neargo.shop.food.entity.FnbKitchenEvent.class,"fnb_kitchen_event");
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","1");line(f,"L2","B1","G1","1");
+            task(f,"KT1","L1","HOT","MAKE","MAKING",1);task(f,"KT2","L2","HOT","MAKE","QUEUED",0);
+            kitchenEvent(f,"E","KT1","URGE","2026-12-24T04:01:00");kitchenEvent(f,"E","KT1","URGE","2026-12-24T04:06:00");
+            kitchenEvent(f,"E","KT1","START","2026-12-24T04:09:00");kitchenEvent(f,"OTHER","KT2","URGE","2026-12-24T04:09:00");
+            var template=c.getBean("foodSqlSessionTemplate",org.mybatis.spring.SqlSessionTemplate.class);
+            if(!template.getConfiguration().hasMapper(ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper.class))
+                template.getConfiguration().addMapper(ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper.class);
+            ((CheckServiceImpl)org.springframework.test.util.AopTestUtils.getTargetObject(s))
+                    .setKitchenEvents(template.getMapper(ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper.class));
+            var lines=s.listLines("E","A",check.checkNo()).lines();
+            assertThat(lines.getFirst().tasks()).containsExactly(new CheckLinesVO.KitchenTaskVO(
+                    "KT1","HOT","MAKE","MAKING",1,2,java.time.Instant.parse("2026-12-24T04:06:00Z")));
+            assertThat(lines.get(1).tasks()).containsExactly(
+                    new CheckLinesVO.KitchenTaskVO("KT2","HOT","MAKE","QUEUED",0,0,null));
+        });
+    }
+    private static void kitchenEvent(Fixture f,String entity,String task,String action,String utc) {
+        f.sql().update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,created_at,version,deleted)"
+                +" VALUES('MAIN',?,?,?,?,1,?,0,0)",entity,"EV"+System.nanoTime(),task,action,java.time.LocalDateTime.parse(utc));
     }
     /** 分过份的菜：这桌只列这桌的份与份数，带赠菜编号；没分过为空 */
     @Test void linesListThePortionsOnThisTable() {

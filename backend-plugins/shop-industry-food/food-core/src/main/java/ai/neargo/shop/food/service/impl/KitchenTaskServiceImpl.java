@@ -597,8 +597,19 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 result.add(view(task, batch.getBatchNo()));
                         }
                     // 按批次查的是退菜、核销在事务里用，不需要给人看的内容
-                    return active ? labelled(entity, store, heads, result) : List.copyOf(result);
+                    return active ? urged(entity, labelled(entity, store, heads, result)) : List.copyOf(result);
                 });
+    }
+
+    /** 队列补上催过几次、最近一次：整份只汇总一次。 */
+    private List<TaskVO> urged(String entity, List<TaskVO> queue) {
+        if (queue.isEmpty()) return queue;
+        var urges = events.urged(entity, queue.stream().map(TaskVO::taskNo).toList()).stream()
+                .collect(Collectors.toMap(KitchenEventMapper.Urged::taskNo, u -> u));
+        return queue.stream().map(t -> {
+            var urge = urges.get(t.taskNo());
+            return urge == null ? t : t.urged(urge.times(), urge.lastUrgedAt().toInstant(ZoneOffset.UTC));
+        }).toList();
     }
 
     /** 队列补上菜名、规格、选项、桌号。 */

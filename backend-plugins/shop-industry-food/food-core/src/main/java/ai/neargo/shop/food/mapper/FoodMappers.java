@@ -639,6 +639,16 @@ public final class FoodMappers {
                 + "<foreach collection='lines' item='l' open='(' separator=',' close=')'>#{l}</foreach>"
                 + "</script>")
         List<String> eventNosForLines(@Param("entity") String entity, @Param("lines") Collection<String> lines);
+
+        /** @param lastUrgedAt 最近一次催菜，按 UTC 存 */
+        record Urged(String taskNo, int times, LocalDateTime lastUrgedAt) {}
+
+        /** 这些任务各催过几次、最近一次；没催过的不在结果里。同一个防重键只有一条事件，重送不会多算。 */
+        @Select("<script>SELECT task_no,COUNT(*) AS times,MAX(created_at) AS last_urged_at FROM fnb_kitchen_event "
+                + "WHERE tenant_no='MAIN' AND entity_no=#{entity} AND deleted=0 AND event_type='URGE' AND task_no IN "
+                + "<foreach collection='tasks' item='t' open='(' separator=',' close=')'>#{t}</foreach> "
+                + "GROUP BY task_no</script>")
+        List<Urged> urged(@Param("entity") String entity, @Param("tasks") Collection<String> tasks);
     }
 
     /** 餐饮打印事实在行业库（TDD-餐饮点餐事件与旁路 P2a），与出品单同库。 */

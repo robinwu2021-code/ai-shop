@@ -102,6 +102,47 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 催菜只数不改任务：重送不多算，别的门店、商家的不算，上完就不在队列里 */
+    @Test
+    void theQueueTellsHowOftenAndWhenEachTaskWasUrged() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
+            f.line("L1", "B1", "SEAT1", null); f.line("L2", "B1", "SEAT1", null);
+            f.task("URGED", "TICKET", "L1", "MAKE", "QUEUED", "1", "0", "0", "0");
+            f.task("CALM", "TICKET", "L2", "MAKE", "QUEUED", "1", "0", "0", "0");
+            f.batch("BX", "C2", "OTHER", "ACCEPTED"); f.ticket("TX", "BX"); f.line("LX", "BX", "SEAT1", null);
+            f.task("ELSEWHERE", "TX", "LX", "MAKE", "QUEUED", "1", "0", "0", "0");
+            f.service.act("E", "OTHER", "A", "ELSEWHERE", urge(0), "elsewhere");
+            f.sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,created_at,version,deleted)"
+                    + " VALUES('MAIN','FOREIGN','EVF','CALM','URGE',1,CURRENT_TIMESTAMP,0,0)");
+
+            var before = java.time.Instant.now().minusSeconds(2);
+            f.service.act("E", "S", "A", "URGED", urge(0), "first");
+            f.service.act("E", "S", "A", "URGED", urge(0), "first");
+            f.sql.update("UPDATE fnb_kitchen_event SET created_at=? WHERE task_no='URGED'", LocalDateTime.of(2026, 10, 25, 4, 1));
+            assertThat(f.queued("URGED").urgeCount()).as("重送不多算").isEqualTo(1);
+            assertThat(f.queued("URGED").lastUrgedAt()).isEqualTo("2026-10-25T04:01:00Z");
+            f.service.act("E", "S", "A", "URGED", urge(1), "second");
+            assertThat(f.queued("URGED").urgeCount()).isEqualTo(2);
+            assertThat(f.queued("URGED").lastUrgedAt()).isBetween(before, java.time.Instant.now().plusSeconds(2));
+            assertThat(f.queued("CALM").urgeCount()).as("别的商家的同号任务不算").isZero();
+            assertThat(f.queued("CALM").lastUrgedAt()).isNull();
+            assertThat(f.service.queue("E", "S", "STATION", null)).extracting(t -> t.taskNo())
+                    .containsExactly("CALM", "URGED");
+
+            f.service.act("E", "S", "A", "URGED", new TaskActionReq(2L, "START", BigDecimal.ONE, null), "start");
+            assertThat(f.queued("URGED").urgeCount()).as("开始做不算催").isEqualTo(2);
+            f.service.act("E", "S", "A", "URGED", new TaskActionReq(3L, "READY", BigDecimal.ONE, null), "ready");
+            f.service.act("E", "S", "A", "URGED", new TaskActionReq(4L, "SERVE", BigDecimal.ONE, null), "serve");
+            assertThat(f.service.queue("E", "S", "STATION", null)).extracting(t -> t.taskNo()).containsExactly("CALM");
+        });
+    }
+
+    private static TaskActionReq urge(long version) {
+        return new TaskActionReq(version, "URGE", BigDecimal.ONE, "guest waiting");
+    }
+
     @Test
     void courseFailureOnLaterTaskRollsBackEarlierTaskEventsOutboxAndIdempotency() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
@@ -484,6 +525,9 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         }
         void loss(String no,String task,String qty,String readyLoss) {
             sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,ready_loss_qty,version,deleted) VALUES ('MAIN','E',?,?,'LOSS',?,?,0,0)",no,task,new BigDecimal(qty),new BigDecimal(readyLoss));
+        }
+        ai.neargo.shop.food.dto.KitchenContracts.TaskVO queued(String task) {
+            return service.queue("E", "S", null, null).stream().filter(t -> t.taskNo().equals(task)).findFirst().orElseThrow();
         }
         long count(String table) { return sql.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }
         String text(String query) { return sql.queryForObject(query,String.class); }
