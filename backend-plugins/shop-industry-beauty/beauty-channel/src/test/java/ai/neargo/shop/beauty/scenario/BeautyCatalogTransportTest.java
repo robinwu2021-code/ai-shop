@@ -12,12 +12,14 @@ import ai.neargo.shop.beauty.spi.BeautyCatalogInternalApi;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsInternalApi;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
+import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceLocator;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -60,12 +62,14 @@ class BeautyCatalogTransportTest {
     void listsServicesAcrossBothHops() throws Exception {
         answer(BeautyCatalogInternalApi.PUBLIC_SERVICES_PATH, "{\"store\":{\"storeNo\":\"S\",\"status\":\"ACTIVE\","
                 + "\"currency\":\"TWD\",\"timezone\":\"Asia/Taipei\"},\"services\":[{\"skuNo\":\"SKU\",\"goodsNo\":\"G\","
-                + "\"title\":\"T\",\"priceMinor\":9900,\"durationMin\":60,\"saleableNow\":true}]}");
+                + "\"title\":\"T\",\"priceMinor\":9900,\"durationMin\":60,"
+                + "\"windows\":[{\"daysMask\":\"1111100\",\"startMin\":600,\"endMin\":720}]}]}");
         var listed = new RemoteServiceCatalogQueryService(http().client("BEAUTY", BeautyCatalogInternalApi.class,
                 Duration.ofSeconds(2))).listPublicServices("S");
         assertThat(listed.store().timezone()).isEqualTo("Asia/Taipei");
         assertThat(listed.services()).containsExactly(
-                new PublicServiceBriefVO("SKU", "G", "T", null, null, 9900, 60, null, true));
+                new PublicServiceBriefVO("SKU", "G", "T", null, null, 9900, 60, null,
+                        List.of(new StoreSalesCatalogPort.Window("1111100", 600, 720))));
         close();
 
         answer(ServiceCatalogFactsInternalApi.SERVICES_PATH, "{\"store\":{\"entityNo\":\"E\",\"storeNo\":\"S\","

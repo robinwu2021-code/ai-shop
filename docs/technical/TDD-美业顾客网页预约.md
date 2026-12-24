@@ -1,14 +1,14 @@
 # TDD-美业顾客网页预约
 
 状态：用户 2026-12-24 已确认，§6 的 Q1–Q7 按建议；后端缺口在补，页面还没开工
-档位：1（点餐网站新增页面与站内接口；后端 G1、G2、G8 见 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md)）
+档位：1（点餐网站新增页面与站内接口；后端 见 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md) 与 [TDD-美业顾客预约原因与到店时段](TDD-美业顾客预约原因与到店时段.md)）
 关联：[原型](../../prototypes/beauty-booking-h5.html) · [美业-任务清单](美业-任务清单.md) 1.21 · [美业-节点清单与流程](美业-节点清单与流程.md) F03、F04 · [美业-场景清单](美业-场景清单.md) S05、S07、S08、S13 · [TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md) §3 · [TDD-免登录查询按IP限流](TDD-免登录查询按IP限流.md)
 代码基线：ai-shop `a86e3ee525`；ai-shop-fnb-h5 `40f9f87`（分支 `claude/food-h5`，只在本机）
 创建：2026-12-24 · 最后更新：2026-12-24
 
 顾客预约的后端已经写好，但没有任何页面在用。本文在现有点餐网站 `ai-shop-fnb-h5` 里加一个预约区：看门店和项目、选技师和时间、手机号登录、约上、到店付款，之后能看、能改时间、能取消。原型 27 屏，下文用「01」到「27」指原型的屏号。
 
-**结论**：页面这边没有走不通的地方。开工前要先补的两处后端，可约项目清单（G1）、币种与时区（G2），已补上，还没部署。其余缺口见 §4。
+**结论**：页面这边没有走不通的地方。开工前要先补的两处后端，可约项目清单（G1）、币种与时区（G2），已补上，还没部署。剩下没补的是门店电话（G6）和付完跳回（G10），见 §4。
 
 用户 2026-12-24 已定：放在点餐网站；手机短信验证码登录；首版只做到店付；先原型和设计。点餐网站的餐饮部分仍暂停，不因此恢复。
 
@@ -87,14 +87,14 @@
 | 步骤 | 站内接口 | 后端接口 | 送什么 | 用哪些返回字段 |
 |---|---|---|---|---|
 | 门店页 | `GET /api/booking/store` | `GET /service/list` | `storeNo` | `store` 里的 `name / logo / openHours / address / currency / timezone`；`policy.bookingAheadDays`、`policy.cancelRule`；`catalog.groups[]` |
-| 项目清单 | 同上，一次返回 | 同上 | — | `services[]` 的 `skuNo / title / spec / cover / priceMinor / durationMin / groupKey / saleableNow`，已排好序 |
-| 项目详情 | `GET /api/booking/service` | `GET /service/get` | `skuNo`、`storeNo` | `title / cover / priceMinor / duration.minutes / notes / sales.saleableNow` |
+| 项目清单 | 同上，一次返回 | 同上 | — | `services[]` 的 `skuNo / title / spec / cover / priceMinor / durationMin / groupKey / windows`，已排好序。有 `windows` 的写出时段，时区用 `store.catalog.timezone` |
+| 项目详情 | `GET /api/booking/service` | `GET /service/get` | `skuNo`、`storeNo` | `title / cover / priceMinor / duration.minutes / notes / sales.windows` |
 | 技师 | `GET /api/booking/staff` | `GET /staff/list` | `storeNo` | `personnelNo / name / services[]`。留下 `goodsNo` 相同、且 `skuNo` 为空或相同的 |
-| 查时段 | `POST /api/booking/slots` | `POST /availability/list` | `storeNo`、`items[{skuNo, qty: 1}]`、`from`、`to`、`stepMinutes: 30`，指定了再加 `requestedPersonnelNo` | `candidates[].startAt / endAt`、`complete` |
+| 查时段 | `POST /api/booking/slots` | `POST /availability/list` | `storeNo`、`items[{skuNo, qty: 1}]`、`from`、`to`、`stepMinutes: 30`，指定了再加 `requestedPersonnelNo` | `candidates[].startAt / endAt`、`complete`、`reason` |
 | 试排 | `POST /api/booking/preview` | `POST /appointment/preview` | 同上，`from / to` 换成 `startAt` | `previewNo / expiresAt / startAt / endAt / priceMinor / assignments[].personnelNo` |
 | 约 | `POST /api/booking/create` | `POST /appointment/create` | `previewNo`、`payTiming: "AT_STORE"`；请求头 `Idempotency-Key`。**不送 `sourceRefs`、`consentRef`，非空会回 10400** | `appointmentNo / operationState / failureCode` |
-| 清单 | `GET /api/booking/mine` | `GET /appointment/list` | `page / size / from / to / status` | 每行 `status` 与 `booking` |
-| 详情 | `GET /api/booking/mine/[no]` | `GET /appointment/get` | `appointmentNo` | `appointment.status / revision`、`booking` |
+| 清单 | `GET /api/booking/mine` | `GET /appointment/list` | `page / size / from / to / status`；「即將到來」加 `sort=START_ASC` | 每行 `status` 与 `booking` |
+| 详情 | `GET /api/booking/mine/[no]` | `GET /appointment/get` | `appointmentNo` | `appointment.status / revision`、`booking`（含 `address / cancelUntil / cancelBlockedReason`） |
 | 改时间查时段 | `POST /api/booking/slots` | `POST /availability/list` | 加 `appointmentNo`，要登录 | 同查时段 |
 | 改时间试排 | `POST /api/booking/change/preview` | `POST /appointment/change/preview` | `appointmentNo`、`expectedRevision`、`startAt`、`items` | `previewNo`、`preview` |
 | 改时间 | `POST /api/booking/change/create` | `POST /appointment/change/create` | `appointmentNo`、`previewNo`、`expectedRevision`；`Idempotency-Key` | `operationState / failureCode` |
@@ -156,16 +156,17 @@
 | 后端回什么 | 页面怎么做 | 屏 |
 |---|---|---|
 | `service/list` 10404 | 「這家店還沒有開放網上預約」 | 16 |
-| `service/get` 10404，或 `saleableNow=false`，或 `GOODS_SALE_PAUSED` | 项目停售，去看其他项目 | 21 |
+| `service/get` 或试排 10404 | 项目已下架，去看其他项目 | 21 |
+| 查时段空表带 `reason=OUTSIDE_SALE_HOURS`，或试排回 `OUTSIDE_SALE_HOURS` | 「這天不提供這個項目，請選其他日期」 | 17 |
 | `GOODS_SALE_LIMIT_SHORT` | 「選的項目今天已經售完，請換一個項目或聯絡門店」 | 21 |
-| 查时段回空表，`complete=true` | **先再查一次 `service/get`**：停售走 21，否则才说约满 | 17 |
+| 查时段回空表，`complete=true`，没有 `reason` | 约满 | 17 |
 | 查时段 `complete=false` | 列出查到的，提示没查全，不说约满 | 18 |
 | `operationState=REJECTED`，或 `RESOURCE_REJECTED`、`CAPACITY_UNAVAILABLE`、`RESOURCE_UNAVAILABLE` | 回到选时间，重新查一次 | 19 |
 | `PLAN_START_IN_PAST` | 「選的時間已經過了，請重新選時間」，回到选时间 | 19 |
 | `HOLD_NOT_LIVE`，或试排过了 `expiresAt` | 自动重排；价格、时长、技师没变就继续，变了弹窗 | 20 |
-| 下单回 10409、没有原因码 | 同上，先重排再比对 | 20 |
+| `SERVICE_CHANGED` | 同上，先重排再比对 | 20 |
 | `APPOINTMENT_CHANGED` | 重新取详情，提示「預約剛有變動」 | 10 |
-| `SELF_CANCEL_CLOSED`，或 `availableActions` 没有 `CANCEL` | 不放取消按钮，请顾客联系门店 | 22 |
+| `SELF_CANCEL_CLOSED`，或 `availableActions` 没有 `CANCEL` | 不放取消按钮，请顾客联系门店。有 `cancelUntil` 的写出截止时间 | 22 |
 | `APPOINTMENT_PAID_CONTACT_STORE`、`PAYMENT_IN_PROGRESS` | 用词条原文。首版没有线上付，只有别处付过才会遇到 | 22 |
 | 预约相关接口 10404 | 「找不到這筆預約」 | 26 |
 | 查询 10429 | 倒数一分钟后再查 | 23 |
@@ -174,7 +175,7 @@
 
 原因码的繁体文案已在 `checkout-h5/src/beauty-reason.ts` 备好（码表真源 `BeautyReasons.CUSTOMER`）。两个仓库不共用包，把繁体那一列抄进预约区；加一条测试，遇到不认得的码必须走兜底句，不能把英文码显示出来。
 
-**取消规则怎么写**：确认页按 `policy.cancelRule`。`allowCustomerCancel=false` 写「要取消請聯絡門店」；`freeCancelBeforeMinutes=0` 写「開始前都可以自己取消」；其余写「開始前 N 小時以上可以自己取消；之後請聯絡門店」。详情页不写截止时间：预约按下单时的规则算，而能查到的是门店现在的规则（G5）。
+**取消规则怎么写**：确认页按 `policy.cancelRule`。`allowCustomerCancel=false` 写「要取消請聯絡門店」；`freeCancelBeforeMinutes=0` 写「開始前都可以自己取消」；其余写「開始前 N 小時以上可以自己取消；之後請聯絡門店」。详情页的截止时间用 `cancelUntil`，它按下单时的规则算。
 
 ### §2.5 散客身份约的预约
 
@@ -229,7 +230,7 @@
 
 | 步 | 做什么 | 依赖 | 做完的样子 |
 |---|---|---|---|
-| 0 | 后端补 G1、G2、G8（**已完成，未部署**） | 用户确认 | 一个请求拿到一家店可约的项目、币种、时区 |
+| 0 | 后端补 G1–G5、G7–G9、G11（**已完成，未部署**） | 用户确认 | 一个请求拿到一家店可约的项目、币种、时区 |
 | 1 | 共用三处改动：发码地址、`reason`、繁体 | — | 点餐原有测试全过 |
 | 2 | `beauty-api.ts` 与模拟后端 | 0 定下返回结构 | 每种拒绝都能在模拟里造出来 |
 | 3 | 01–04 与 15–18、21、23 | 2 | 不登录能选到时间 |
@@ -241,21 +242,21 @@
 
 ## §4 后端缺口
 
-G1、G2、G8 已补，见 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md)；其余只列出。路径省略 `backend-plugins/shop-industry-beauty/`，`impl/` 指 `beauty-core/…/service/impl/`，`dto/` 指 `beauty-api/…/dto/`。
+G1、G2、G8 见 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md)，G3–G5、G7、G9、G11 见 [TDD-美业顾客预约原因与到店时段](TDD-美业顾客预约原因与到店时段.md)。没补的是 G6、G10。路径省略 `backend-plugins/shop-industry-beauty/`，`impl/` 指 `beauty-core/…/service/impl/`，`dto/` 指 `beauty-api/…/dto/`。
 
 | 号 | 缺什么 | 代码位置 | 影响 | 建议 |
 |---|---|---|---|---|
 | **G1（已补）** | **没有「这家店能约哪些项目」的顾客接口**。`store/get` 只回分组标题，`service/get` 要先知道 `skuNo` | `impl/ServiceCatalogQueryServiceImpl.java:130`；`dto/PublicSalesCatalogVO.java:8` | **01 屏做不出来** | **开工前补** `GET service/list?storeNo=`，回分组、名称、规格名、图、时长、价格、`saleableNow` |
 | **G2（已补）** | 价格没有币种；时区只在 `catalog` 里，没配售卖目录的店是空的；我的预约也没有时区 | `dto/PublicServiceVO.java:6`、`dto/MyBookingVO.java:18` | 金额写不出单位；顾客手机时区和门店不同会显示错时间 | **开工前补**，跟 G1 一起：门店和预约都回 `currency`、`timezone`。后端内部已有每个主体的时区（`impl/AppointmentPreparation.java:121` 的 `market.timeZone`），只是没给顾客 |
-| G3 | 项目停售时，查时段回空表加 `complete=true`，和约满一样 | `impl/AppointmentAvailabilityServiceImpl.java:66` | 顾客以为约满，一天天往后翻 | 回停售原因。补之前页面多查一次 `service/get` |
-| G4 | 按「现在能不能卖」判断，不是按预约的那个时间 | `impl/AppointmentMatching.java:170` | 设了售卖时段的项目，时段外连以后的日子也约不了 | 先和用户确认售卖时段管的是下单时间还是到店时间 |
-| G5 | 详情没有门店地址、自己取消的截止时间、不能取消的原因 | `dto/MyBookingVO.java:18`；规则在 `impl/AppointmentMatching.java:531` | 22 屏只能说「現在不能自己取消」 | 补 `address` 和截止时间（新字段，暂名 `cancelUntil`） |
-| G6 | 门店信息没有电话 | `dto/PublicStoreVO.java:6` | 多处写「請聯絡門店」，页面却给不出电话 | 补 `phone`，由门店决定公不公开 |
-| G7 | 商品改了价格或时长，下单回 10409，没有原因码 | `impl/AppointmentPreparation.java:286` | 只能重排后自己比对 | 加原因码 |
+| G3（已补） | 项目停售时，查时段回空表加 `complete=true`，和约满一样 | `impl/AppointmentAvailabilityServiceImpl.java:66` | 顾客以为约满，一天天往后翻 | 回停售原因。补之前页面多查一次 `service/get` |
+| G4（已补） | 按「现在能不能卖」判断，不是按预约的那个时间 | `impl/AppointmentMatching.java:170` | 设了售卖时段的项目，时段外连以后的日子也约不了 | 先和用户确认售卖时段管的是下单时间还是到店时间 |
+| G5（已补） | 详情没有门店地址、自己取消的截止时间、不能取消的原因 | `dto/MyBookingVO.java:18`；规则在 `impl/AppointmentMatching.java:531` | 22 屏只能说「現在不能自己取消」 | 补 `address` 和截止时间（新字段，暂名 `cancelUntil`） |
+| G6 | 门店信息没有电话 | `dto/PublicStoreVO.java:6` | 多处写「請聯絡門店」，页面却给不出电话 | **还没做**：现有的门店号码是日常联系人的，可能是私人手机。建议加一个单独的对外电话，等用户定 |
+| G7（已补） | 商品改了价格或时长，下单回 10409，没有原因码 | `impl/AppointmentPreparation.java:286` | 只能重排后自己比对 | 加原因码 |
 | G8（已补） | `service/get` 没有规格名 | `dto/PublicServiceVO.java:6` | 同一项目几种规格分不清 | 随 G1 补 |
-| G9 | 取消的回应没有 `failureCode` | `dto/CancellationVO.java:5`；`impl/AppointmentServiceImpl.java:457` | 取消被拒时说不出原因 | 与下单、改约一致，补上 |
+| G9（已补） | 取消的回应没有 `failureCode` | `dto/CancellationVO.java:5`；`impl/AppointmentServiceImpl.java:457` | 取消被拒时说不出原因 | 与下单、改约一致，补上 |
 | G10 | 付款接口没有付完跳回的地址参数 | `MpAppointmentController.java:116` 的 `PayMyAppointmentReq` | 第二版付完回不到网站 | 第二版前补，做法照餐饮的登记来源名单 |
-| G11 | 我的预约只能按时间倒序 | `impl/AppointmentServiceImpl.java:397` | 「即將到來」超过 100 笔时，最近的反而取不到 | 不急，补一个排序参数 |
+| G11（已补） | 我的预约只能按时间倒序 | `impl/AppointmentServiceImpl.java:397` | 「即將到來」超过 100 笔时，最近的反而取不到 | 不急，补一个排序参数 |
 
 **G1 能不能先凑合**：商城有 `GET /mp/store/{no}/goods`（`MpStoreController.java:202`），会带出服务类商品和规格。但它不看服务定义发布没有、售卖目录里可不可见、有没有停售，要对每个规格再查一次 `service/get`，项目一多就很慢，分组也对不上。不建议用。
 
@@ -271,7 +272,7 @@ G1、G2、G8 已补，见 [TDD-美业顾客可约项目清单](TDD-美业顾客�
 | AC5 | 模拟第一次超时，再送时键和内容都一样，后端只有一笔 |
 | AC6、AC7 | 改约被拒后，详情还是原来的时间；指定过的技师每次请求都带着 |
 | AC8 | 四种规则各一例：允许、过了时间、门店不许、停在页面上过期 |
-| AC9 | 空表三例：约满、没查全、停售，各出各的屏 |
+| AC9 | 空表三例：约满、没查全、这天不提供，各出各的屏 |
 | AC10 | 两个来源 IP 各自计数；去掉 `X-Real-IP` 时后端日志有 `gateway.rate_limit_skipped` |
 | AC11、AC12 | 逐屏看文案；搜预约区代码，没有付款、签到、会员码的入口 |
 
@@ -299,4 +300,4 @@ Q8 仍等用户提供。
 | 日期 | 事件 |
 |---|---|
 | 2026-12-24 | 原型 27 屏与本文初稿完成，等用户确认 |
-| 2026-12-24 | 用户确认：Q1–Q7 按建议，先补后端；G1、G2、G8 已补 |
+| 2026-12-24 | 用户确认：Q1–Q7 按建议，先补后端；除 G6、G10 外都已补 |

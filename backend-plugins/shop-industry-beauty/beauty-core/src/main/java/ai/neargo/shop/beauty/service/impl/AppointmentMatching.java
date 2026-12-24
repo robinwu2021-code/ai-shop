@@ -13,6 +13,7 @@ import ai.neargo.shop.beauty.dto.PublicStoreVO;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.ServiceDetailQuery;
+import ai.neargo.shop.beauty.dto.ServiceSalesVO;
 import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
@@ -161,24 +162,21 @@ public final class AppointmentMatching {
             if (item == null || item.qty() < 1 || item.qty() > 10 || (count += item.qty()) > 10) { bad(); }
             var product = catalog.getPublicService(item.skuNo(), new ServiceDetailQuery(scope.storeNo()));
             var observed = stores.getObject().service(scope.storeNo(), item.skuNo());
-            AppointmentPersistence.require(observed.goodsRevision() != null && observed.skuRevision() != null
+            requireUnchanged(observed.goodsRevision() != null && observed.skuRevision() != null
                     && observed.goodsRevision() >= 0 && observed.skuRevision() >= 0
                     && scope.entityNo().equals(observed.store().entityNo())
                     && scope.storeNo().equals(observed.store().storeNo()) && item.skuNo().equals(observed.skuNo())
                     && product.goodsNo().equals(observed.goodsNo()) && product.priceMinor() == observed.priceMinor()
                     && product.duration().minutes() == observed.durationMin());
-            if (!product.sales().saleableNow()) {
-                throw BeautyReasons.conflict(ErrorCode.GOODS_SALE_PAUSED.name());
-            }
             var definition = definitions.byVersion(scope.entityNo(), scope.storeNo(), item.skuNo(),
                     product.definitionVersionNo());
-            AppointmentPersistence.require(definition != null);
+            requireUnchanged(definition != null);
             var rules = definition.requirements();
             if (rules.isEmpty() || rules.size() > 30) { bad(); }
             inputs.add(new MatchItem(item, product.goodsNo(), product.definitionVersionNo(), product.priceMinor(),
                     new PublishServiceDefinitionVersionReq.Duration(product.duration().minutes(),
                             product.duration().bufferBeforeMin(), product.duration().bufferAfterMin()),
-                    observed.goodsRevision(), observed.skuRevision(), rules));
+                    observed.goodsRevision(), observed.skuRevision(), rules, product.sales()));
         }
         return inputs;
     }
@@ -260,14 +258,13 @@ public final class AppointmentMatching {
             var item = frozen.items().get(i); var definition = frozen.definitions().get(i);
             var current = catalog.getPublicService(item.skuNo(), new ServiceDetailQuery(scope.storeNo()));
             var observed = stores.getObject().service(scope.storeNo(), item.skuNo());
-            AppointmentPersistence.require(current.sales().saleableNow()
-                    && item.goodsNo().equals(current.goodsNo()) && item.goodsNo().equals(observed.goodsNo())
+            AppointmentPersistence.require(item.goodsNo().equals(current.goodsNo()) && item.goodsNo().equals(observed.goodsNo())
                     && scope.entityNo().equals(observed.store().entityNo())
                     && scope.storeNo().equals(observed.store().storeNo()) && item.skuNo().equals(observed.skuNo()));
             inputs.add(new MatchItem(new AppointmentItemReq(item.skuNo(), item.qty()), item.goodsNo(),
                     item.definitionVersionNo(), item.priceMinor(), new PublishServiceDefinitionVersionReq.Duration(
                             definition.durationMin(), definition.bufferBeforeMin(), definition.bufferAfterMin()),
-                    observed.goodsRevision(), observed.skuRevision(), definition.requirements()));
+                    observed.goodsRevision(), observed.skuRevision(), definition.requirements(), current.sales()));
         }
         try { return allocatePlan(scope, false, inputs, List.copyOf(specified), null, startAt, replacement,
                 frozen.policyVersionNo(), frozen.cancelRule(), true, true); }
@@ -277,6 +274,10 @@ public final class AppointmentMatching {
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement, String policyVersion,
             PublishStorePolicyVersionReq.CancellationRule cancelRule, boolean frozen, boolean strictFuture) {
+        // 售卖时段管的是到店时间；新约、改约、现场开单、加项、到店后重排都经过这里
+        if (inputs.stream().anyMatch(input -> !input.sales().saleableAt(startAt.toInstant()))) {
+            throw BeautyReasons.conflict(BeautyReasons.OUTSIDE_SALE_HOURS);
+        }
         var local = new BeautyBooking.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo());
         // STAFF 在本店有多条有效任职时引擎各给一行：同一资源只留一行
         Set<String> seen = new HashSet<>();
@@ -500,7 +501,7 @@ public final class AppointmentMatching {
 
     private record MatchItem(AppointmentItemReq request, String goodsNo, String definitionVersionNo,
             long priceMinor, PublishServiceDefinitionVersionReq.Duration duration, Long goodsRevision,
-            Long skuRevision, List<WorkOrderRequirementVO> rules) { }
+            Long skuRevision, List<WorkOrderRequirementVO> rules, ServiceSalesVO sales) { }
     private record Bucket(String key, int remaining) { }
     private record Choice(BeautyBooking.Fact resource, List<Bucket> buckets) { }
     private record Slot(String line, String requirement, String goods, String sku, int unit, Instant from, Instant to,
@@ -508,6 +509,10 @@ public final class AppointmentMatching {
     private static long floor(Instant value) { return Math.floorDiv(value.getEpochSecond(), 300) * 300; }
     private static Instant ceil(Instant value) {
         return Instant.ofEpochSecond(Math.floorDiv(value.getEpochSecond() + 299, 300) * 300);
+    }
+    /** 同一个项目前后读到的对不上：读的途中改过，重来一次就好。 */
+    private static void requireUnchanged(boolean same) {
+        if (!same) { throw BeautyReasons.conflict(BeautyReasons.SERVICE_CHANGED); }
     }
     private void past() { throw BeautyReasons.of(ErrorCode.BAD_REQUEST, BeautyReasons.PLAN_START_IN_PAST); }
     private void bad() { throw BizException.of(ErrorCode.BAD_REQUEST); }
@@ -529,8 +534,12 @@ public final class AppointmentMatching {
 
         /** 门店让不让顾客自己取消，现在过没过免费取消的时间。 */
         boolean customerMayCancel(LocalDateTime startAt, LocalDateTime now) {
-            return cancelRule.allowCustomerCancel()
-                    && now.isBefore(startAt.minusMinutes(cancelRule.freeCancelBeforeMinutes()));
+            return cancelRule.allowCustomerCancel() && now.isBefore(cancelUntil(startAt));
+        }
+
+        /** 免费取消到什么时候为止，不含这一刻。 */
+        LocalDateTime cancelUntil(LocalDateTime startAt) {
+            return startAt.minusMinutes(cancelRule.freeCancelBeforeMinutes());
         }
     }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,

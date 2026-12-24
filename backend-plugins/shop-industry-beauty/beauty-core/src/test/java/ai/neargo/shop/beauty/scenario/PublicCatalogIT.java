@@ -168,8 +168,8 @@ class PublicCatalogIT extends BeautyExecutionFixture {
             assertThat(found.store().currency()).isEqualTo("TWD");
             assertThat(found.store().timezone()).isEqualTo("Asia/Taipei");
             assertThat(found.services()).containsExactly(
-                    new PublicServiceBriefVO("SKU2", "G2", "护理G2", "规格SKU2", "cover", 12000, 90, null, true),
-                    new PublicServiceBriefVO("SKU", "G", "护理G", "规格SKU", "cover", 9900, 60, null, true));
+                    new PublicServiceBriefVO("SKU2", "G2", "护理G2", "规格SKU2", "cover", 12000, 90, null, List.of()),
+                    new PublicServiceBriefVO("SKU", "G", "护理G", "规格SKU", "cover", 9900, 60, null, List.of()));
         });
     }
 
@@ -184,28 +184,25 @@ class PublicCatalogIT extends BeautyExecutionFixture {
                 .containsExactly(60, 120));
     }
 
-    /** 有售卖目录：先按分组、再按组内顺序，没分组的在最后（藏起来的由商品域滤掉）；时段外的照列，标明现在不能约。 */
+    /** 有售卖目录：先按分组、再按组内顺序，没分组的在最后（藏起来的由商品域滤掉）；有售卖时段的照列，时段原样带出。 */
     @Test
-    void salesCatalogDecidesOrderAndWhetherItCanBeBookedNow() {
+    void salesCatalogDecidesOrderAndCarriesSaleHours() {
         for (String goods : List.of("G2", "G3")) definitionOf(goods, 30);
-        int today = OffsetDateTime.now(ZoneOffset.UTC).getDayOfWeek().getValue() - 1;
-        // 只在三天后那个星期几开卖，跑到半夜也不会变成开卖中
-        var mask = new StringBuilder("0000000");
-        mask.setCharAt((today + 3) % 7, '1');
+        var weekdays = new StoreSalesCatalogPort.Window("1111100", 600, 720);
         sales = new StoreSalesCatalogPort.Definition("UTC", List.of(
                 new StoreSalesCatalogPort.Group("LATER", "身体", 2, true),
                 new StoreSalesCatalogPort.Group("FIRST", "脸部", 1, true),
                 new StoreSalesCatalogPort.Group("HIDDEN", "员工", 0, false)), List.of(
                 entry("SKU", null, 0, List.of()), entry("SKU2", "LATER", 1, List.of()),
-                entry("SKU3", "FIRST", 9, List.of(new StoreSalesCatalogPort.Window(mask.toString(), 0, 1440)))));
+                entry("SKU3", "FIRST", 9, List.of(weekdays))));
         items = List.of(item("G", "SKU", 1), item("G2", "SKU2", 1), item("G3", "SKU3", 1));
         catalog().run(context -> {
             var found = context.getBean(ServiceCatalogQueryService.class).listPublicServices("S");
             assertThat(found.services()).extracting(PublicServiceBriefVO::skuNo).containsExactly("SKU3", "SKU2", "SKU");
             assertThat(found.services()).extracting(PublicServiceBriefVO::groupKey)
                     .containsExactly("FIRST", "LATER", null);
-            assertThat(found.services()).extracting(PublicServiceBriefVO::saleableNow)
-                    .containsExactly(false, true, true);
+            assertThat(found.services()).extracting(PublicServiceBriefVO::windows)
+                    .containsExactly(List.of(weekdays), List.of(), List.of());
             assertThat(found.store().catalog().groups()).extracting(StoreSalesCatalogPort.Group::key)
                     .containsExactly("FIRST", "LATER");
         });

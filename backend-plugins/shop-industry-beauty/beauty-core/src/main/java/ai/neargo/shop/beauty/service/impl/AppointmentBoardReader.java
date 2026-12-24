@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
@@ -17,6 +18,7 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -127,16 +129,22 @@ public final class AppointmentBoardReader {
         return result;
     }
 
-    private MyBookingVO mine(BtyAppointment root, Rows rows, String storeName, String currency,
+    private MyBookingVO mine(BtyAppointment root, Rows rows, StoreDirectoryPort.StoreCard store, String currency,
             Map<String, String> services, Map<String, String> people, boolean online) {
         var plan = rows.arrangements.get(root.getAppointmentNo());
         var order = rows.orders.get(root.getAppointmentNo());
         var work = rows.work(order);
-        return new MyBookingVO(root.getStoreNo(), storeName, root.getStartAt().atOffset(ZoneOffset.UTC),
+        boolean confirmed = BtyAppointment.CONFIRMED.equals(root.getStatus()) && plan != null;
+        String blocked = confirmed ? cancelBlocked(root, plan, rows) : null;
+        return new MyBookingVO(root.getStoreNo(), store == null ? null : store.storeName(),
+                store == null || store.address() == null || store.address().isBlank() ? null : store.address(), root.getStartAt().atOffset(ZoneOffset.UTC),
                 root.getEndAt().atOffset(ZoneOffset.UTC), items(plan, work, services, people, rows.requested),
                 plan == null ? null : price(plan, work, rows.redos.get(root.getAppointmentNo())), currency,
                 root.getTimezone(),
-                order == null ? prepaid(root, rows) : settled(order, work, rows), actions(root, plan, order, rows, online));
+                order == null ? prepaid(root, rows) : settled(order, work, rows),
+                actions(root, confirmed, blocked, order, rows, online),
+                confirmed && plan.cancelRule().allowCustomerCancel()
+                        ? plan.cancelUntil(root.getStartAt()).atOffset(ZoneOffset.UTC) : null, blocked);
     }
 
     /** 各项价格合计；免费补做的那一项不算，到店后加的照算。 */
@@ -150,17 +158,21 @@ public final class AppointmentBoardReader {
         }).mapToLong(AppointmentPlanItemVO::priceMinor).sum();
     }
 
+    /** 顾客现在为什么不能自己取消，先后与真的去取消时相同；能取消为空。 */
+    private static String cancelBlocked(BtyAppointment root, AppointmentMatching.Snapshot plan, Rows rows) {
+        if (!plan.customerMayCancel(root.getStartAt(), AppointmentPersistence.now())) {
+            return BeautyReasons.SELF_CANCEL_CLOSED;
+        }
+        return TradeState.PAID.equals(online(root, rows.trades)) ? BeautyReasons.APPOINTMENT_PAID_CONTACT_STORE : null;
+    }
+
     /** 顾客现在能做的，条件与真正执行时相同。 */
-    private static List<String> actions(BtyAppointment root, AppointmentMatching.Snapshot plan, BtyWorkOrder order,
-            Rows rows, boolean online) {
+    private static List<String> actions(BtyAppointment root, boolean confirmed, String cancelBlocked,
+            BtyWorkOrder order, Rows rows, boolean online) {
         var actions = new ArrayList<String>();
-        boolean confirmed = BtyAppointment.CONFIRMED.equals(root.getStatus()) && plan != null;
         String trade = online(root, rows.trades);
         if (confirmed) actions.add(MyBookingVO.CHANGE);
-        if (confirmed && !TradeState.PAID.equals(trade)
-                && plan.customerMayCancel(root.getStartAt(), AppointmentPersistence.now())) {
-            actions.add(MyBookingVO.CANCEL);
-        }
+        if (confirmed && cancelBlocked == null) actions.add(MyBookingVO.CANCEL);
         if (online && !rows.redos.containsKey(root.getAppointmentNo()) && EXPECTED.contains(root.getStatus())
                 && (TradeState.ACTIVE.contains(trade == null ? "" : trade) ? PAYABLE.contains(trade)
                 : confirmed && order == null)) {

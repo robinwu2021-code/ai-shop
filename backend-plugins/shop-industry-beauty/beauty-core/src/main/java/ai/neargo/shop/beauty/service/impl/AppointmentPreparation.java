@@ -283,13 +283,14 @@ public final class AppointmentPreparation {
             var frozen = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
             for (var item : frozen.items()) {
                 var observed = products.getObject().service(preview.getStoreNo(), item.skuNo());
-                AppointmentPersistence.require(observed.goodsRevision() != null && observed.skuRevision() != null
+                boolean same = observed.goodsRevision() != null && observed.skuRevision() != null
                         && observed.goodsRevision().equals(item.goodsRevision())
                         && observed.skuRevision().equals(item.skuRevision())
                         && observed.priceMinor() == item.priceMinor() && observed.durationMin() == item.durationMin()
                         && preview.getEntityNo().equals(observed.store().entityNo())
                         && preview.getStoreNo().equals(observed.store().storeNo())
-                        && item.skuNo().equals(observed.skuNo()) && item.goodsNo().equals(observed.goodsNo()));
+                        && item.skuNo().equals(observed.skuNo()) && item.goodsNo().equals(observed.goodsNo());
+                if (!same) { throw BeautyReasons.conflict(BeautyReasons.SERVICE_CHANGED); }
             }
         }
         if (!release && !preview.getExpiresAt().isAfter(AppointmentPersistence.now())) {
@@ -342,13 +343,16 @@ public final class AppointmentPreparation {
      */
     void requireChangeable(BtyAppointment root, String action) {
         if (!BtyAppointment.ARRIVED.equals(root.getStatus())) {
-            AppointmentPersistence.require(!"RECEPTION_CHANGE".equals(action)
-                    && (BtyAppointment.HELD.equals(root.getStatus())
-                            || BtyAppointment.CONFIRMED.equals(root.getStatus())));
+            if ("RECEPTION_CHANGE".equals(action) || !BtyAppointment.HELD.equals(root.getStatus())
+                    && !BtyAppointment.CONFIRMED.equals(root.getStatus())) {
+                throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+            }
             return;
         }
         boolean storeCancels = "CANCEL".equals(action) && MERCHANT.equals(access.actor().realm());
-        AppointmentPersistence.require(storeCancels || "RECEPTION_CHANGE".equals(action));
+        if (!storeCancels && !"RECEPTION_CHANGE".equals(action)) {
+            throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+        }
         if (root.getWorkOrderNo() == null) return;
         throw storeCancels ? BeautyReasons.conflict(BeautyReasons.WORK_ORDER_OPENED)
                 : BizException.of(ErrorCode.CONFLICT);

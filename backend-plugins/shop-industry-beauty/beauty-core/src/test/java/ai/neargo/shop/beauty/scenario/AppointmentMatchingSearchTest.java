@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.PublicAvailabilityQuery;
@@ -47,6 +48,7 @@ class AppointmentMatchingSearchTest {
     private final List<AppointmentItemReq> items = List.of(new AppointmentItemReq("SKU", 1));
     private final BeautyBooking.Scope scope = new BeautyBooking.Scope("MAIN", "E", "S");
     private final AtomicInteger reads = new AtomicInteger();
+    private ServiceSalesVO sales = sales();
 
     @Test
     void flexibleShortRoleIsReassignedSoAutomaticPreviewAndPublicSlotRemainAvailable() {
@@ -215,6 +217,57 @@ class AppointmentMatchingSearchTest {
         assertThat(instead.items().getFirst().requestedPersonnelNo()).isEqualTo("P2");
     }
 
+    /** 售卖时段管到店时间：此刻不在时段内也能约时段内的；时段外的拒绝并说明。含开始、不含结束。 */
+    @Test
+    void saleHoursFollowTheVisitNotTheMomentOfBooking() {
+        int minute = at.getHour() * 60 + at.getMinute();
+        var day = new StringBuilder("0000000");
+        day.setCharAt(at.getDayOfWeek().getValue() - 1, '1');
+        sales = sales(new StoreSalesCatalogPort.Window(day.toString(), minute, minute + 5));
+        var open = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 1, 60)), List.of(60));
+        assertThat(open.match(scope, false, items, List.of(), null, at).startAt()).isEqualTo(at);
+
+        sales = sales(new StoreSalesCatalogPort.Window(day.toString(), minute - 5, minute));
+        var closed = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 1, 60)), List.of(60));
+        reads.set(0);
+        assertThatThrownBy(() -> closed.match(scope, false, items, List.of(), null, at))
+                .isInstanceOfSatisfying(BizException.class, failure -> {
+                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(BeautyReasons.reasonOf(failure)).isEqualTo(BeautyReasons.OUTSIDE_SALE_HOURS);
+                });
+        assertThat(reads).as("时段外不必再去查技师和占用").hasValue(0);
+    }
+
+    /** 查时段：整段都不提供的说明原因，只是没人有空的不说。 */
+    @Test
+    void emptyAvailabilityTellsNotOfferedFromFullyBooked() {
+        var query = new PublicAvailabilityQuery("S", items, at, at.plusMinutes(10));
+        // 除了这一天，每天都卖
+        var day = new StringBuilder("1111111");
+        day.setCharAt(at.getDayOfWeek().getValue() - 1, '0');
+        sales = sales(new StoreSalesCatalogPort.Window(day.toString(), 0, 1440));
+        var notOffered = new AppointmentAvailabilityServiceImpl(null, fixture(List.of(staff("R1", "P1")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(60)), null, null).queryPublicAvailability(query);
+        assertThat(notOffered.candidates()).isEmpty();
+        assertThat(notOffered.complete()).isTrue();
+        assertThat(notOffered.reason()).isEqualTo(BeautyReasons.OUTSIDE_SALE_HOURS);
+
+        sales = sales();
+        // 班只排十分钟，做不完一小时的项目
+        var full = new AppointmentAvailabilityServiceImpl(null, fixture(List.of(staff("R1", "P1")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(10)), null, null).queryPublicAvailability(query);
+        assertThat(full.candidates()).isEmpty();
+        assertThat(full.complete()).isTrue();
+        assertThat(full.reason()).isNull();
+    }
+
+    private static ServiceSalesVO sales(StoreSalesCatalogPort.Window... windows) {
+        // saleableNow 固定给 false：不该再有人看它
+        return new ServiceSalesVO("C", "GROUP", 0, "UTC", windows.length == 0
+                ? StoreSalesCatalogPort.SalesMode.UNRESTRICTED : StoreSalesCatalogPort.SalesMode.WINDOWED,
+                List.of(windows), false);
+    }
+
     private AppointmentMatching asymmetric() {
         // The actual DTO validates this supported single-step, same-item 15/60-minute definition.
         new PublishServiceDefinitionVersionReq("SKU", 0L, new PublishServiceDefinitionVersionReq.Duration(60, 0, 0),
@@ -259,8 +312,7 @@ class AppointmentMatchingSearchTest {
                 "Asia/Taipei");
         var product = new PublicServiceVO("S", "SKU", "G", "service", null, 1000, "D",
                 new PublishServiceDefinitionVersionReq.Duration(60, 0, 0), List.of(), store,
-                new ServiceSalesVO("C", "GROUP", 0, "UTC", StoreSalesCatalogPort.SalesMode.UNRESTRICTED,
-                        List.of(), true), null);
+                sales, null);
         var catalog = mock(ServiceCatalogQueryService.class);
         when(catalog.getPublicStore("S")).thenReturn(store);
         when(catalog.getPublicService(any(), any())).thenReturn(product);

@@ -56,12 +56,9 @@ public final class DisplayNames {
         this.clock = clock;
     }
 
-    /** 门店号 → 门店名，不分主体。 */
-    Map<String, String> stores(Collection<String> storeNos) {
-        return inBatches(storeNos, batch -> stores.getObject().cards(batch).values().stream()
-                .filter(card -> card.storeName() != null)
-                .collect(Collectors.toMap(StoreDirectoryPort.StoreCard::storeNo,
-                        StoreDirectoryPort.StoreCard::storeName)));
+    /** 门店号 → 门店名片（名称、地址），不分主体。 */
+    Map<String, StoreDirectoryPort.StoreCard> stores(Collection<String> storeNos) {
+        return inBatches(storeNos, batch -> stores.getObject().cards(batch));
     }
 
     /** 商品号 → 项目名。 */
@@ -137,12 +134,12 @@ public final class DisplayNames {
 
     private static boolean present(String text) { return text != null && !text.isBlank(); }
 
-    private static Map<String, String> inBatches(Collection<String> keys, Function<List<String>, Map<String, String>> read) {
+    private static <T> Map<String, T> inBatches(Collection<String> keys, Function<List<String>, Map<String, T>> read) {
         var distinct = keys.stream().filter(Objects::nonNull).distinct().toList();
-        var result = new HashMap<String, String>();
+        var result = new HashMap<String, T>();
         for (int i = 0; i < distinct.size(); i += BATCH) {
             var batch = new ArrayList<>(distinct.subList(i, Math.min(distinct.size(), i + BATCH)));
-            result.putAll(quietly("名称", Map.<String, String>of(), () -> read.apply(batch)));
+            result.putAll(quietly("名称", Map.<String, T>of(), () -> read.apply(batch)));
         }
         return result;
     }

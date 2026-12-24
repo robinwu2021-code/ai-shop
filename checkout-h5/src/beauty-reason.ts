@@ -40,6 +40,18 @@ const REASONS: Record<string, Copy> = {
     "en": "That time has already passed. Please choose another time",
     "ar": "لقد مضى هذا الوقت، يرجى اختيار وقت آخر",
   },
+  OUTSIDE_SALE_HOURS: {
+    "zh-CN": "这个时间不提供选的项目，请换一个时间",
+    "zh-TW": "這個時間不提供選的項目，請換一個時間",
+    "en": "A selected service is not offered at that time. Please choose another time",
+    "ar": "إحدى الخدمات المختارة غير متاحة في هذا الوقت، يرجى اختيار وقت آخر",
+  },
+  SERVICE_CHANGED: {
+    "zh-CN": "项目的价格或内容刚改过，请重新选时间",
+    "zh-TW": "項目的價格或內容剛改過，請重新選時間",
+    "en": "The service was just updated. Please choose the time again",
+    "ar": "تم تحديث الخدمة للتو، يرجى اختيار الوقت من جديد",
+  },
   CURRENT_HOLD_EXISTS: {
     "zh-CN": "这笔预约已经占着一个时段，请刷新后再试",
     "zh-TW": "這筆預約已經佔著一個時段，請重新整理後再試",

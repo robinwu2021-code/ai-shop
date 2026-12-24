@@ -99,7 +99,7 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
             var entry = places.get(item.skuNo());
             rows.add(new PublicServiceBriefVO(item.skuNo(), item.goodsNo(), item.title(), item.spec(), item.cover(),
                     item.priceMinor(), definition.duration().minutes(), entry == null ? null : entry.groupKey(),
-                    entry == null || entry.saleableAt(now, catalog.definition().timezone())));
+                    entry == null ? List.of() : entry.windows()));
         }
         if (catalog.configured()) {
             var groups = catalog.definition().groups().stream().map(StoreSalesCatalogPort.Group::key).toList();

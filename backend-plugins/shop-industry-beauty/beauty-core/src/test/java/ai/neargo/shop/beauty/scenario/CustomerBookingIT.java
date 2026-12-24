@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
@@ -57,7 +58,7 @@ class CustomerBookingIT extends StoreSaleFixture {
         });
         when(stores.cards(any())).thenAnswer(call -> {
             outside();
-            return Map.of("S", new StoreDirectoryPort.StoreCard("S", "信義店", "E", null, "ACTIVE", true, "", "", null,
+            return Map.of("S", new StoreDirectoryPort.StoreCard("S", "信義店", "E", null, "ACTIVE", true, "", "信義路 1 號", null,
                     null, 0, 0));
         });
         return super.business().withBean(GoodsCatalogQueryPort.class, () -> goods)
@@ -87,7 +88,7 @@ class CustomerBookingIT extends StoreSaleFixture {
 
     private static List<MyAppointmentVO> mine(ApplicationContext context, int page, int size) {
         return context.getBean(AppointmentService.class)
-                .listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, page, size)).records();
+                .listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, page, size, null)).records();
     }
 
     /** AC1：不登录也查得到；整单指定、按项指定都算，按项的优先；不公开的技师约不到。 */
@@ -176,7 +177,7 @@ class CustomerBookingIT extends StoreSaleFixture {
                 fails(ErrorCode.NOT_FOUND, null, () -> service.createMyAppointment("USR2",
                         new CreateMyAppointmentReq(number, List.of(), null), "CREATE"));
             }
-            assertThat(service.listMyAppointments("USR2", new MyAppointmentQuery(null, null, null, 1, 20)).records())
+            assertThat(service.listMyAppointments("USR2", new MyAppointmentQuery(null, null, null, 1, 20, null)).records())
                     .isEmpty();
             assertThat(appointmentRevision(theirs)).isEqualTo(revision);
             assertThat(appointmentStatus(theirs)).isEqualTo("CONFIRMED");
@@ -207,8 +208,17 @@ class CustomerBookingIT extends StoreSaleFixture {
                 assertThat(detail.availableActions()).isEqualTo(row.booking().availableActions());
             });
 
+            // 不给排序是倒序，给了是正序
+            var ascending = service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20,
+                    AppointmentQuery.START_ASC)).records();
+            assertThat(ascending).extracting(MyAppointmentVO::appointmentNo).containsExactlyElementsOf(
+                    all.reversed().stream().map(MyAppointmentVO::appointmentNo).toList());
+
             assertThat(row(all, unpaid)).satisfies(found -> {
                 assertThat(found.storeName()).isEqualTo("信義店");
+                assertThat(found.address()).isEqualTo("信義路 1 號");
+                assertThat(found.cancelUntil()).isBefore(start);
+                assertThat(found.cancelBlockedReason()).isNull();
                 assertThat(found.startAt()).isEqualTo(start);
                 assertThat(found.endAt()).isAfter(start);
                 assertThat(found.items()).hasSize(2).allSatisfy(item -> {
@@ -225,12 +235,15 @@ class CustomerBookingIT extends StoreSaleFixture {
             assertThat(row(all, paid)).satisfies(found -> {
                 assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
                 assertThat(found.availableActions()).containsExactly(MyBookingVO.CHANGE);
+                assertThat(found.cancelBlockedReason()).isEqualTo(BeautyReasons.APPOINTMENT_PAID_CONTACT_STORE);
             });
             assertThat(row(all, atStore).availableActions())
                     .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL, MyBookingVO.PAY);
             assertThat(row(all, gone)).satisfies(found -> {
                 assertThat(found.paymentState()).isNull();
                 assertThat(found.availableActions()).isEmpty();
+                assertThat(found.cancelUntil()).isNull();
+                assertThat(found.cancelBlockedReason()).isNull();
             });
         });
     }
@@ -247,10 +260,21 @@ class CustomerBookingIT extends StoreSaleFixture {
             var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
             var service = context.getBean(AppointmentService.class);
             freeCancelBefore(10080);
-            assertThat(mine(context, 1, 20).getFirst().booking().availableActions())
-                    .containsExactly(MyBookingVO.CHANGE, MyBookingVO.PAY);
+            assertThat(mine(context, 1, 20).getFirst().booking()).satisfies(found -> {
+                assertThat(found.availableActions()).containsExactly(MyBookingVO.CHANGE, MyBookingVO.PAY);
+                assertThat(found.cancelUntil()).isEqualTo(start.minusMinutes(10080));
+                assertThat(found.cancelBlockedReason()).isEqualTo(BeautyReasons.SELF_CANCEL_CLOSED);
+            });
             fails(ErrorCode.CONFLICT, BeautyReasons.SELF_CANCEL_CLOSED, () -> service.cancelMyAppointment("USR1",
                     booked.appointmentNo(), new CancelAppointmentReq(booked.revision(), "x"), "CANCEL"));
+
+            // 门店不让顾客自己取消：没有截止时间
+            allowSelfCancel(false);
+            assertThat(mine(context, 1, 20).getFirst().booking()).satisfies(found -> {
+                assertThat(found.cancelUntil()).isNull();
+                assertThat(found.cancelBlockedReason()).isEqualTo(BeautyReasons.SELF_CANCEL_CLOSED);
+            });
+            allowSelfCancel(true);
 
             // 开单要核对规则没变，改回来
             freeCancelBefore(60);
@@ -272,6 +296,42 @@ class CustomerBookingIT extends StoreSaleFixture {
     private void freeCancelBefore(int minutes) {
         sql.update("UPDATE bty_appointment_revision SET snapshot=JSON_SET(snapshot,"
                 + "'$.cancelRule.freeCancelBeforeMinutes',?)", minutes);
+    }
+
+    private void allowSelfCancel(boolean allowed) {
+        sql.update("UPDATE bty_appointment_revision SET snapshot=JSON_SET(snapshot,"
+                + "'$.cancelRule.allowCustomerCancel',CAST(? AS JSON))", Boolean.toString(allowed));
+    }
+
+    /** 看好时间后项目改了价：提交时说是项目改过，不说成约满。 */
+    @Test
+    void changedServiceIsNamedWhenBooking() {
+        business().run(context -> {
+            customer("USR1");
+            var service = context.getBean(AppointmentService.class);
+            var seen = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S", List.of(SKU), start, "P1"));
+            sql.update("UPDATE bty_appointment_revision SET snapshot=JSON_SET(snapshot,'$.items[0].priceMinor',1)"
+                    + " WHERE preview_no=?", seen.previewNo());
+            fails(ErrorCode.CONFLICT, BeautyReasons.SERVICE_CHANGED, () -> service.createMyAppointment("USR1",
+                    new CreateMyAppointmentReq(seen.previewNo(), List.of(), null), "CHANGED"));
+            assertThat(count("SELECT COUNT(*) FROM bty_appointment")).isZero();
+        });
+    }
+
+    /** 已经取消的、已经到店的再去取消：说是预约有变动，不是一句没有原因的冲突。 */
+    @Test
+    void cancellingWhatCanNoLongerBeCancelledSaysWhy() {
+        business().run(context -> {
+            String gone = bookWith(context, "P1", start, "GONE").appointmentNo();
+            String arrived = bookWith(context, "P2", start, "ARRIVED").appointmentNo();
+            var service = context.getBean(AppointmentService.class);
+            service.cancelMyAppointment("USR1", gone, new CancelAppointmentReq(appointmentRevision(gone), "改天"), "ONE");
+            sql.update("UPDATE bty_appointment SET status='ARRIVED' WHERE appointment_no=?", arrived);
+            for (String number : List.of(gone, arrived)) {
+                fails(ErrorCode.CONFLICT, BeautyReasons.APPOINTMENT_CHANGED, () -> service.cancelMyAppointment("USR1",
+                        number, new CancelAppointmentReq(appointmentRevision(number), "再取消"), "TWO"));
+            }
+        });
     }
 
     /** AC7：约不到、时间过了、预览过期、被人抢先，都说得出原因。 */

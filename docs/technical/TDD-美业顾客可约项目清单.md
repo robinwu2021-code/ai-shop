@@ -11,9 +11,9 @@
 
 | AC | 要求 | 落点 |
 |---|---|---|
-| AC1 | 不登录，一次请求拿到门店、分组、可约项目（名称、规格、图、时长、价格、现在能不能约） | `GET /mp/x/beauty/service/list` |
+| AC1 | 不登录，一次请求拿到门店、分组、可约项目（名称、规格、图、时长、价格、售卖时段） | `GET /mp/x/beauty/service/list` |
 | AC2 | 清单里有的，单查 `service/get` 也查得到，价格与时长一致；查不到的不列：下架、没发布服务定义、定义停用、售卖目录里隐藏 | 价格同走 `GoodsQueryPort` 的预约报价；定义与目录的判断同一套 |
-| AC3 | 时段外停售的项目照样列出，标明现在不能约 | `saleableNow=false` |
+| AC3 | 有售卖时段的项目照样列出，带上时段（原为 `saleableNow`，随 [TDD-美业顾客预约原因与到店时段](TDD-美业顾客预约原因与到店时段.md) 改） | `windows` |
 | AC4 | 顺序照售卖目录：先分组，再组内顺序；没分组的排最后；没配目录的照商品建立顺序 | `ServiceCatalogQueryServiceImpl` |
 | AC5 | 门店带币种与时区，没配售卖目录也有 | `PublicStoreVO.currency / timezone` |
 | AC6 | 我的预约带门店时区 | `MyBookingVO.timezone`，取下单时记在预约上的时区 |
@@ -41,7 +41,8 @@
   "store": { "storeNo": "…", "name": "…", "currency": "TWD", "timezone": "Asia/Taipei",
              "catalog": { "groups": [ { "key": "FACE", "title": "臉部", "position": 0, "visible": true } ] }, "…": "同 store/get" },
   "services": [ { "skuNo": "…", "goodsNo": "…", "title": "…", "spec": "60 分鐘", "cover": "…",
-                  "priceMinor": 120000, "durationMin": 60, "groupKey": "FACE", "saleableNow": true } ]
+                  "priceMinor": 120000, "durationMin": 60, "groupKey": "FACE",
+                  "windows": [ { "daysMask": "1111100", "startMin": 600, "endMin": 1020 } ] } ]
 }
 ```
 
@@ -90,7 +91,7 @@
 |---|---|
 | AC1 | `BeautyPublicCatalogControllerTest#anonymousPublicRoutesDoNotRequireOrAcceptMerchantScope`、`PublicCatalogIT#listedServicesNeedAPublishedDefinition`、`#storesThatCannotBeBookedHaveNoList` |
 | AC2 | `ServiceCatalogFactsPortTest#listedServicesQuoteTheSameAsTheSingleLookup`、`#unsellableServicesAreNotListed`、`#configuredHiddenGroupCannotLeakThroughDirectSkuLookup`；`PublicCatalogIT#listedServicesNeedAPublishedDefinition`、`#eachVariantShowsItsOwnDuration` |
-| AC3、AC4 | `PublicCatalogIT#salesCatalogDecidesOrderAndWhetherItCanBeBookedNow` |
+| AC3、AC4 | `PublicCatalogIT#salesCatalogDecidesOrderAndCarriesSaleHours` |
 | AC5 | `PublicCatalogIT#publicStoreSelectsEffectivePolicyAndExcludesInternalEvidence` |
 | AC6 | `CustomerBookingIT#listTellsWhatWasBookedAndWhatCanBeDone` |
 | AC7 | 没有专门计数的测试；看代码，`services` 只调一次 `bookingSnapshots` |
