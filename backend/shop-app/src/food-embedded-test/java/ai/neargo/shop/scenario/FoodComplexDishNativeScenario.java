@@ -34,6 +34,10 @@ final class FoodComplexDishNativeScenario {
     private final String token;
     private final JdbcTemplate inv;
     private final FoodInventoryService inventory = FoodInventoryService.get();
+    /** 餐牌开给哪些下单入口；顾客自己点的用例另加 */
+    List<Map<String, String>> menuContexts = List.of(
+            Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+            Map.of("orderSource", "POS", "fulfillment", "PICKUP"));
 
     record Product(String goods, String sku) {}
 
@@ -256,9 +260,7 @@ final class FoodComplexDishNativeScenario {
                                 "version",
                                 definition.path("menu").path("version").asLong(),
                                 "contexts",
-                                List.of(
-                                        Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
-                                        Map.of("orderSource", "POS", "fulfillment", "PICKUP"))));
+                                menuContexts));
         var schedules =
                 put(
                         "/biz/x/food/menus/" + menu + "/definition",
