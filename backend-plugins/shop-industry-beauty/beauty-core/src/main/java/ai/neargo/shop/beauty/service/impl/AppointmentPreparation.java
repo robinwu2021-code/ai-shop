@@ -54,13 +54,15 @@ public final class AppointmentPreparation {
     private final ReceptionSteps steps;
     private final WorkOrderPreparation workOrders;
     private final AppointmentCoordinator coordinator;
+    private final StorePrices market;
     private final Clock clock;
     public AppointmentPreparation(AppointmentPersistence db, AppointmentAccess access,
             ObjectProvider<CustomerIdentityPort> customers, ObjectProvider<ServiceCatalogFactsPort> products,
             ReceptionIdentity identities, BeautyMappers.ReceptionOperationMapper receptions,
-            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator, Clock clock) {
+            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator, StorePrices market, Clock clock) {
         this.db = db;
         this.coordinator = coordinator;
+        this.market = market;
         this.access = access;
         this.customers = customers;
         this.products = products;
@@ -116,7 +118,7 @@ public final class AppointmentPreparation {
                 : target == null ? BizKey.next("BTG") : target.getGuestRef() : null);
         p.setAppointmentNo(target == null ? null : target.getAppointmentNo()); p.setBasedOnRevision(expected);
         p.setPolicyVersionNo(match.policyVersionNo()); p.setStartAt(match.startAt().toLocalDateTime());
-        p.setEndAt(match.endAt().toLocalDateTime()); p.setTimezone("UTC");
+        p.setEndAt(match.endAt().toLocalDateTime()); p.setTimezone(market.timeZone(p.getEntityNo()));
         p.setFrozenPlan(match.plan()); p.setPlanHash(ResourcePlanContract.hash(match.plan()));
         p.setSnapshot(db.json.writeValueAsString(match.snapshot()));
         p.setExpiresAt(AppointmentPersistence.now().plusMinutes(5));
@@ -448,7 +450,7 @@ public final class AppointmentPreparation {
         preview.setGuestRef("GUEST".equals(observed.getIdentityKind()) ? observed.getIdentityRef() : null);
         preview.setBasedOnRevision(0L); preview.setPolicyVersionNo(match.policyVersionNo());
         preview.setStartAt(match.startAt().toLocalDateTime()); preview.setEndAt(match.endAt().toLocalDateTime());
-        preview.setTimezone("UTC"); preview.setFrozenPlan(match.plan());
+        preview.setTimezone(market.timeZone(entity)); preview.setFrozenPlan(match.plan());
         preview.setPlanHash(ResourcePlanContract.hash(match.plan()));
         preview.setSnapshot(db.json.writeValueAsString(match.snapshot()));
         preview.setExpiresAt(AppointmentPersistence.now().plusMinutes(5));

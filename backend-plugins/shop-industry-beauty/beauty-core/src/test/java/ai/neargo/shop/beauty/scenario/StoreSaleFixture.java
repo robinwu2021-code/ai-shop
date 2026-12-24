@@ -26,7 +26,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
@@ -39,7 +38,6 @@ import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
-import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.plugin.Interceptor;
@@ -61,7 +59,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -145,20 +142,7 @@ abstract class StoreSaleFixture extends SourceFixture {
                     if (!goodsPrices.containsKey(sku)) throw BizException.of(ErrorCode.NOT_FOUND);
                     return new StoreGoodsQuotePort.Quote(sku, "G-" + sku, "名-" + sku, goodsPrices.get(sku),
                             pausedGoods.contains(sku));
-                })
-                .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
-                        MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
-                        (proxy, method, args) -> {
-                            if (!"marketOf".equals(method.getName())) throw new AssertionError(method.getName());
-                            return "E".equals(args[0]) ? "TW" : null;
-                        }))
-                .withBean(MarketPort.class, () -> (MarketPort) Proxy.newProxyInstance(
-                        MarketPort.class.getClassLoader(), new Class<?>[] {MarketPort.class},
-                        (proxy, method, args) -> {
-                            if (!"find".equals(method.getName())) throw new AssertionError(method.getName());
-                            return Optional.of(new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true))
-                                    .filter(m -> m.market().equals(args[0]));
-                        }));
+                });
     }
 
     /** 跑一段代码，数它在行业库上发了几条查询。 */

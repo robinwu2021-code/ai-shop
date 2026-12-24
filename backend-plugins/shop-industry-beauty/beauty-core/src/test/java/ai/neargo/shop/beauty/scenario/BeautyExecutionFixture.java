@@ -6,6 +6,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
@@ -20,11 +22,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /** Every suite owns a disposable database; fixture seeds do not masquerade as a business or resource service. */
@@ -47,6 +51,7 @@ abstract class BeautyExecutionFixture {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 LoginUser.merchant("ACTOR", "operator"), null, List.of()));
     }
+    /** 门店 S 归主体 E，在台湾市场（币种 TWD、时区台北）。 */
     ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
                 .withUserConfiguration(
@@ -55,6 +60,19 @@ abstract class BeautyExecutionFixture {
                 .withBean(AuditMetaObjectHandler.class)
                 .withBean(ai.neargo.shop.spi.product.ServiceDefinitionPort.class,
                         () -> new TestServiceDefinitionPort(sql))
+                .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
+                        MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
+                        (proxy, method, args) -> {
+                            if (!"marketOf".equals(method.getName())) throw new AssertionError(method.getName());
+                            return "E".equals(args[0]) ? "TW" : null;
+                        }))
+                .withBean(MarketPort.class, () -> (MarketPort) Proxy.newProxyInstance(
+                        MarketPort.class.getClassLoader(), new Class<?>[] {MarketPort.class},
+                        (proxy, method, args) -> {
+                            if (!"find".equals(method.getName())) throw new AssertionError(method.getName());
+                            return Optional.of(new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true))
+                                    .filter(m -> m.market().equals(args[0]));
+                        }))
                 .withPropertyValues(database.dataSourceProperties())
                 .withPropertyValues("shop.beauty.enabled=true");
     }
