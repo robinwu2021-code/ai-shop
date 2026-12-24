@@ -2,7 +2,9 @@ package ai.neargo.shop.food.scenario;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
@@ -13,14 +15,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 商品端口的内存替身。独立餐饮服务的类路径上不能有零售实现，这里只验它的装配与接口；
- * 端口落到商品表的真实读写、事务退回由 food-core 的用例验证。替身不随事务退回。
+ * 端口落到商品表的真实读写由 food-core 的用例验证。套餐、加料的替身带锁且随事务退回，其余不退回。
  */
 @Configuration(proxyBeanMethods = false)
 class ProductPortStubs {
@@ -32,6 +37,10 @@ class ProductPortStubs {
 
     @Bean Menus storeMenuPort() { return new Menus(); }
 
+    @Bean Bundles bundlePort() { return new Bundles(); }
+
+    @Bean Modifiers modifierPort() { return new Modifiers(); }
+
     /** 与真实端口一致：写方法必须在调用方已开的事务里。 */
     private static void requireTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -41,6 +50,153 @@ class ProductPortStubs {
 
     private static <T> List<T> slice(List<T> rows, int page, int size) {
         return rows.stream().skip((page - 1L) * size).limit(size).toList();
+    }
+
+    /** 写入与带锁的读占住整个替身到事务结束；事务没提交就还原，与真实行锁和退回的效果一致。 */
+    private abstract static class Locked {
+        private final ReentrantLock lock = new ReentrantLock();
+
+        abstract Runnable snapshot();
+
+        final void enter() {
+            requireTransaction();
+            if (lock.isHeldByCurrentThread()) return;
+            lock.lock();
+            var restore = snapshot();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) restore.run();
+                    lock.unlock();
+                }
+            });
+        }
+    }
+
+    private static <K, V> Runnable restoring(Map<K, V> rows) {
+        var before = Map.copyOf(rows);
+        return () -> {
+            rows.clear();
+            rows.putAll(before);
+        };
+    }
+
+    static final class Bundles extends Locked implements BundlePort {
+        private final Map<String, Head> heads = new ConcurrentSkipListMap<>();
+        private final Map<String, Definition> definitions = new ConcurrentSkipListMap<>();
+
+        void seed(Head head) { heads.put(key(head.entityNo(), head.skuNo()), head); }
+
+        private static String key(String entity, String sku) { return entity + "/" + sku; }
+
+        @Override Runnable snapshot() {
+            var first = restoring(heads);
+            var second = restoring(definitions);
+            return () -> {
+                first.run();
+                second.run();
+            };
+        }
+
+        @Override public Head head(String entity, String sku, boolean lock) {
+            if (lock) enter();
+            return heads.get(key(entity, sku));
+        }
+
+        @Override public List<Head> heads(String entity, Collection<String> skus, boolean lock) {
+            if (lock) enter();
+            return heads.values().stream().filter(h -> h.entityNo().equals(entity) && skus.contains(h.skuNo())).toList();
+        }
+
+        @Override public HeadPage page(String entity, int page, int size) {
+            var rows = heads.values().stream().filter(h -> h.entityNo().equals(entity)).toList();
+            return new HeadPage(slice(rows, page, size), rows.size());
+        }
+
+        @Override public void insertHead(Head head) {
+            enter();
+            if (heads.values().stream().anyMatch(h -> h.skuNo().equals(head.skuNo()))) {
+                throw new DuplicateKeyException(head.skuNo());
+            }
+            seed(head);
+        }
+
+        @Override public boolean updateHead(Head head) {
+            var stored = head(head.entityNo(), head.skuNo(), true);
+            if (stored == null || stored.version() != head.version()) return false;
+            seed(new Head(head.entityNo(), head.skuNo(), head.configVersion(), head.status(),
+                    head.publishedRevisionNo(), head.version() + 1));
+            return true;
+        }
+
+        @Override public Definition definition(String entity, String sku) {
+            return definitions.getOrDefault(key(entity, sku), new Definition(List.of(), List.of()));
+        }
+
+        @Override public void replaceDefinition(String entity, String sku, Definition definition) {
+            enter();
+            definitions.put(key(entity, sku), definition);
+        }
+
+        @Override public boolean usedAsMember(String entity, String sku) {
+            enter();
+            return definitions.entrySet().stream().filter(e -> e.getKey().startsWith(entity + "/"))
+                    .map(Map.Entry::getValue)
+                    .anyMatch(d -> d.choices().stream().anyMatch(c -> sku.equals(c.skuNo()))
+                            || d.groups().stream().anyMatch(g -> sku.equals(g.baseSkuNo())));
+        }
+    }
+
+    static final class Modifiers extends Locked implements ModifierPort {
+        private final Map<String, Modifier> heads = new ConcurrentSkipListMap<>();
+        private final Map<String, List<Member>> combos = new ConcurrentSkipListMap<>();
+
+        private static String key(String entity, String number) { return entity + "/" + number; }
+
+        @Override Runnable snapshot() {
+            var first = restoring(heads);
+            var second = restoring(combos);
+            return () -> {
+                first.run();
+                second.run();
+            };
+        }
+
+        @Override public Modifier modifier(String entity, String number, boolean lock) {
+            if (lock) enter();
+            return heads.get(key(entity, number));
+        }
+
+        @Override public ModifierPage page(String entity, int page, int size) {
+            var rows = heads.values().stream().filter(m -> m.entityNo().equals(entity)).toList();
+            return new ModifierPage(slice(rows, page, size), rows.size());
+        }
+
+        @Override public void insert(Modifier modifier) {
+            enter();
+            if (heads.putIfAbsent(key(modifier.entityNo(), modifier.modifierNo()), modifier) != null) {
+                throw new DuplicateKeyException(modifier.modifierNo());
+            }
+        }
+
+        @Override public boolean update(Modifier modifier) {
+            var stored = modifier(modifier.entityNo(), modifier.modifierNo(), true);
+            if (stored == null || stored.version() != modifier.version()) return false;
+            heads.put(key(modifier.entityNo(), modifier.modifierNo()), new Modifier(modifier.entityNo(),
+                    modifier.modifierNo(), modifier.name(), modifier.kind(), modifier.salesSkuNo(),
+                    modifier.inventoryMode(), modifier.status(), modifier.publishedRevisionNo(),
+                    modifier.version() + 1));
+            return true;
+        }
+
+        @Override public List<Member> members(String entity, Collection<String> numbers) {
+            return numbers.stream().flatMap(n -> combos.getOrDefault(key(entity, n), List.of()).stream())
+                    .sorted(Comparator.comparing(Member::memberNo)).toList();
+        }
+
+        @Override public void replaceMembers(String entity, String combo, List<Member> members) {
+            enter();
+            combos.put(key(entity, combo), List.copyOf(members));
+        }
     }
 
     static final class Goods implements IndustryGoodsPort {

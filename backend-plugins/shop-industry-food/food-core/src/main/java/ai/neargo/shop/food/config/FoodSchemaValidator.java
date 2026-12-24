@@ -439,7 +439,6 @@ public final class FoodSchemaValidator {
             expected.get("fnb_table_occupancy")
                     .addAll(List.of("sharing_mode", "source_kind", "source_no", "end_reason",
                             "open_prepay_table_no"));
-            expected.get("fnb_modifier").add("inventory_mode");
             var common =
                     List.of(
                             "id",

@@ -61,7 +61,7 @@ class FoodBundlePrimaryDatabaseTest {
         server.start();
         try {
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
                     .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
@@ -137,9 +137,10 @@ class FoodBundlePrimaryDatabaseTest {
                                 .isInstanceOfSatisfying(ServiceCallException.class,
                                         e -> assertThat(e.statusCode()).isEqualTo(400));
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
-                        for (String table : List.of("fnb_bundle", "fnb_bundle_group", "fnb_bundle_choice")) {
-                            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isOne();
-                        }
+                        var saved = c.getBean(ProductPortStubs.Bundles.class);
+                        assertThat(saved.page("E", 1, 20).total()).isOne();
+                        assertThat(saved.definition("E", "MEAL").groups()).hasSize(1);
+                        assertThat(saved.definition("E", "MEAL").choices()).hasSize(1);
                         for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }

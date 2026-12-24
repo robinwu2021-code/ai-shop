@@ -111,6 +111,22 @@ public final class ProductTables {
                 + "VALUES(?,'GOODS',?,?,'OPTION','',?)", entity, goods, group, sort);
     }
 
+    /** 直接塞一个单项加料，绕过命令。 */
+    public static void addon(JdbcTemplate sql, String entity, String number, String name, String status) {
+        sql.update("INSERT INTO prd_spec_dim(entity_no,dim_no,code,name,scope,usage_type,status,selection_rules) "
+                + "VALUES(?,?,?,?,'MCH_MODIFIER','MODIFIER',?,'{\"kind\":\"ADDON\"}')",
+                entity, number, number, name, status);
+    }
+
+    /** 直接改规格头附加内容里的一项（套餐、加料的已发布版本与库存方式都在里面），绕过命令。 */
+    public static void rule(JdbcTemplate sql, String number, String field, String value) {
+        var json = new ObjectMapper();
+        var rules = (tools.jackson.databind.node.ObjectNode) json.readTree(sql.queryForObject(
+                "SELECT selection_rules FROM prd_spec_dim WHERE dim_no=?", String.class, number));
+        sql.update("UPDATE prd_spec_dim SET selection_rules=? WHERE dim_no=?",
+                json.writeValueAsString(rules.put(field, value)), number);
+    }
+
     /** 直接塞一份餐牌草稿；status 取 DRAFT、PUBLISHED、DISABLED。 */
     public static void menu(JdbcTemplate sql, String entity, String store, String menu, String status) {
         sql.update("INSERT INTO prd_store_catalog(entity_no,store_no,catalog_no,catalog_version_no,stage,name,"

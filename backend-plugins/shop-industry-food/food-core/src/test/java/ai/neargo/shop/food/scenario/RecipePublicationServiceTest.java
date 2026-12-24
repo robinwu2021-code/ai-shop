@@ -15,8 +15,6 @@ import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -59,8 +57,7 @@ class RecipePublicationServiceTest {
             fixture.run((c, f) -> {
             IndustrySchema.create(f.sql().getDataSource(), "ind_config_revision");
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var mapper : List.of(ConfigRevisionMapper.class,
-                    ModifierMapper.class, ModifierComponentMapper.class)) {
+            for (var mapper : List.of(ConfigRevisionMapper.class)) {
                 if (!template.getConfiguration().hasMapper(mapper)) template.getConfiguration().addMapper(mapper);
             }
             var enabled = new AtomicBoolean(true);
@@ -89,7 +86,7 @@ class RecipePublicationServiceTest {
                 return result;
             };
             var publisher = new ConfigRevisionServiceImpl(template.getMapper(ConfigRevisionMapper.class),
-                    template.getMapper(ModifierMapper.class), template.getMapper(ModifierComponentMapper.class),
+                    ProductTables.modifiers(template, c.getBean(ObjectMapper.class)),
                     c.getBean(OptionSpecPort.class), c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class), checked,
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), goods,
                     new OptionGroupServiceTest.Sources(), Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), null,

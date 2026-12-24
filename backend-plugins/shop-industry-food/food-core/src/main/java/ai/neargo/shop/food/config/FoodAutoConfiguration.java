@@ -51,14 +51,9 @@ import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -251,9 +246,7 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(ConfigRevisionService.class)
-    ConfigRevisionService configRevisionService(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, ProductPorts ports,
-            BundleMapper bundles, BundleGroupMapper bundleGroups, BundleChoiceMapper bundleChoices,
+    ConfigRevisionService configRevisionService(ConfigRevisionMapper revisions, ProductPorts ports,
             ConfigReceipts actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
@@ -269,13 +262,11 @@ public class FoodAutoConfiguration {
             @Value("${shop.food.station-publication-enabled:false}") boolean stationPublicationEnabled,
             CatalogCurrencyService currencies,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager,
-            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(goods);
-        return new ConfigRevisionServiceImpl(revisions, modifiers, components, ports.options(), actions, idem,
+        return new ConfigRevisionServiceImpl(revisions, ports.modifiers(), ports.options(), actions, idem,
                 publisher, json, manager, catalog, (entity, numbers) -> specs.getObject().getValues(entity, numbers),
-                Clock.systemUTC(), new BundlePublicationSource(bundles, bundleGroups, bundleChoices,
-                        () -> bundlePublicationEnabled),
+                Clock.systemUTC(), new BundlePublicationSource(ports.bundles(), () -> bundlePublicationEnabled),
                 new RecipePublicationSource(recipeHeads, recipeLines, recipeAdjustments, ports.options(),
                         () -> recipePublicationEnabled, json),
                 materialCatalog.port(),
@@ -295,8 +286,7 @@ public class FoodAutoConfiguration {
                 stationPublicationEnabled
                         ? new StationPublicationSource(stationHeads, ports.routes(), () -> true) : null,
                 channelAuthority::getIfAvailable, channelBindings, currencies).withStoreMenus(ports.menus())
-                .withProductTransactions(productManager).withIndustryTransactions(industryManager)
-                .withTradeTransactions(tradeManager);
+                .withProductTransactions(productManager).withIndustryTransactions(industryManager);
     }
 
     @Bean
@@ -395,28 +385,25 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(BundleService.class)
-    BundleService bundleService(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
-            ConfigReceipts actions, RequestIdempotencyPort idem,
+    BundleService bundleService(ProductPorts ports, ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
-        return new BundleServiceImpl(heads, groups, choices, actions, idem, json, manager,
-                catalog, currencies);
+        return new BundleServiceImpl(ports.bundles(), actions, idem, json, manager, catalog, currencies);
     }
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(ModifierService.class)
-    ModifierService modifierService(ModifierMapper heads, ModifierComponentMapper components,
-            ConfigReceipts actions, RequestIdempotencyPort idem,
+    ModifierService modifierService(ProductPorts ports, ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
-        return new ModifierServiceImpl(heads, components, actions, idem, json, manager, catalog, currencies);
+        return new ModifierServiceImpl(ports.modifiers(), actions, idem, json, manager, catalog, currencies);
     }
 
     @Bean
@@ -424,12 +411,12 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(OptionGroupService.class)
     OptionGroupService optionGroupService(ProductPorts ports, ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json, @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            DishProfiles dishes, ModifierMapper modifiers, ObjectProvider<GoodsCatalogQueryPort> catalogs,
+            DishProfiles dishes, ObjectProvider<GoodsCatalogQueryPort> catalogs,
             ObjectProvider<SpecValueCatalogQueryPort> specs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(catalogs);
         return new OptionGroupServiceImpl(ports.options(), actions, ReleasingIdempotency.wrap(idem), json, manager,
-                dishes, modifiers, catalog,
+                dishes, ports.modifiers(), catalog,
                 (entity, numbers) -> specs.getObject().getValues(entity, numbers), currencies);
     }
 

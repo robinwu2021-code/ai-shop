@@ -720,13 +720,13 @@ class FoodPrimaryDatabaseTest {
     }
 
     @Test
-    void addOnTablesMayBeAbsentButAreStillCheckedWhenPresent() {
+    void channelTableMayBeAbsentButIsStillCheckedWhenPresent() {
         appliedFood();
-        sql.execute("DROP TABLE fnb_bundle");
-        assertThat(initialize(FoodProperties.MigrationMode.VALIDATE).validated()).isTrue();
-        sql.execute("ALTER TABLE fnb_bundle_group DROP COLUMN group_no");
+        sql.execute("ALTER TABLE fnb_menu_channel_binding DROP COLUMN menu_no");
         assertThatThrownBy(() -> initialize(FoodProperties.MigrationMode.VALIDATE))
-                .hasMessageContaining("fnb_bundle_group.group_no");
+                .hasMessageContaining("fnb_menu_channel_binding.menu_no");
+        sql.execute("DROP TABLE fnb_menu_channel_binding");
+        assertThat(initialize(FoodProperties.MigrationMode.VALIDATE).validated()).isTrue();
     }
 
     /** 外卖平台打开后，它留在主库的表唯一键在主库上查；交易库只要结账与退菜那 8 张。 */
