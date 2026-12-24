@@ -164,7 +164,8 @@ class OrderShipWiringFlowTest {
     }
 
     private String seed(String paid, String storeNo) {
-        String sub = "SW" + UUID.randomUUID().toString().replace("-", "");
+        // 发货会写交接单打印事实，它的单号列只有 32 位
+        String sub = "SW" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,created_at,updated_at) "
                 + "VALUES (?,? ,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub, "SHIP-BUYER", paid);
         jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"

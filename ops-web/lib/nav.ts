@@ -380,7 +380,7 @@ export const NAV: NavSection[] = [
 
   // ── P-12 结算与资金 ─────────────────────────────────────────────────────
   {
-    key: "finance", label: "经营财务", icon: "Wallet", modules: ["finance", "pay", "sec", "merchant"], href: "/finance", match: ["/finance", "/e-invoices"],
+    key: "finance", label: "经营财务", icon: "Wallet", modules: ["finance", "pay", "sec", "merchant"], href: "/finance", match: ["/finance", "/e-invoices", "/store-orders"],
     children: [
       // 分账指令/重试/报备状态都是结算单**行上的动作与列**，不单独成页
       { href: "/finance", label: "结算分账", perm: "finance:settle:read", group: "分账结算", matrix: "P-12.1", ready: true },
@@ -420,6 +420,13 @@ export const NAV: NavSection[] = [
        * 却打不通接口（接口要的是 finance:recon:read），于是变成一个死按钮。
        */
       { href: "/finance?tab=channel-messages", label: "渠道报文", perm: "finance:recon:read", group: "费率对账", matrix: "P-12.1", ready: true },
+      /*
+       * 门店订单三页（TDD-运营端门店订单与异常收款页面）：接口在 ai-shop 的 /ops/store-orders 等，只读，权限与接口同码。
+       * 挂在财务这个功能下，是因为权限码是 pay:*（本功能的 modules 里有 pay）；一级菜单里它排在「订单中心」（platform-nav.ts）。
+       */
+      { href: "/store-orders", label: "门店订单", perm: "pay:order:view", group: "门店订单", matrix: "P-4.1", ready: true },
+      { href: "/store-orders?tab=terminal", label: "终端收款", perm: "pay:order:view", group: "门店订单", matrix: "P-4.2", ready: true },
+      { href: "/store-orders?tab=abnormal", label: "异常收款", perm: "pay:order:view", group: "门店订单", matrix: "P-4.2", ready: true },
       // 准入与保证金：只有财务持有 merchant:admission:read，2026-11-11 自商户中心迁入（深链与 point_code 不变）
       { href: "/merchants?tab=admission", label: "准入押金", perm: "merchant:admission:read", group: "保证金", matrix: "P-11.1" , ready: true },
     ],

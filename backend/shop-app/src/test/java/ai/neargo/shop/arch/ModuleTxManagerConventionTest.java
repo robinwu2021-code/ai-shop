@@ -99,11 +99,9 @@ class ModuleTxManagerConventionTest {
      * 开票申请归发票、序号段归基础能力库。新加的类默认算门店交易库的。
      * 订单打印事实（biz_print_fact）在交易库（Print M2 起走交易句柄），调用方都在交易事务里：不豁免 ——
      * 曾整包豁免，MANDATORY 没点名句柄，交易库单独成源的 .81 上门店单付清全部回滚（2026-12-11 C1）。
-     * 业务小票事实（BusinessPrintFactServiceImpl）调用方的事务各不相同，暂留豁免，另行对齐。
      */
     private static final java.util.Set<String> TRADE_NOT_TRADE = java.util.Set.of(
             "/shop/trade/order/points/",
-            "/shop/trade/order/printing/service/impl/BusinessPrintFactServiceImpl.java",
             "/shop/trade/order/refund/service/impl/PointsRefundResourceServiceImpl.java",
             "/shop/trade/service/impl/InvoiceRequestServiceImpl.java",
             "/shop/trade/support/SeqSegmentSource.java",

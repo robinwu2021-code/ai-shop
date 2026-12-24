@@ -45,7 +45,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
     }
 
     /** Called only after the owner has completed cash and all benefit obligations, in its transaction. */
-    @Transactional(propagation=Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordRefund(OrdAfterSale sale, OrdSubOrder sub, OrdRefundExecution execution) {
         if (!OrdAfterSale.REFUNDED.equals(sale.getStatus()) || execution==null
                 || !OrdRefundExecution.SUCCEEDED.equals(execution.getStatus())
@@ -61,7 +61,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
     }
 
     /** Points owner supplies its original confirmed decision and plan, including zero-cash outcomes. */
-    @Transactional(propagation=Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordPointsRefund(OrdAfterSale sale,OrdSubOrder sub,RefundPlan plan,
             ai.neargo.shop.trade.order.points.OrderPointsRefundCoordinator.Binding binding) {
         if (!OrdAfterSale.REFUNDED.equals(sale.getStatus()) || binding==null || binding.command()==null
@@ -139,7 +139,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
      * <p>只读事件和已落帐的流水行，不回头读订单当前状态。统一退款按金额退、不分摊到商品行，
      * 所以票面只有一行「整单退款 / 部分退款」；流水上没有店员填的退款原因，原因栏放落帐类别。
      */
-    @Transactional(propagation=Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordStoreRefund(StoreOrderRefunded e, Instant recordedAt) {
         var sub=storeOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no",e.storeOrderNo())
                 .eq("entity_no",e.entityNo()).eq("store_no",e.storeNo()));
