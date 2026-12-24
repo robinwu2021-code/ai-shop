@@ -85,7 +85,7 @@
 | 5a | .81 | 先换库存服务：备份 `/data0/app/inventory-shop` 的 `inventory-svc.jar`、`release-ref`，换上新包，`release-ref` 写 `inventory@9b42c5a`，`run.sh restart` | `run.sh health` 是 UP、`SHOP`；没有新库表 |
 | 6 | .81 | `bash swap.sh 66755bacf-beauty 663754729a6ab9057a7d83b8e11940cdf4224d0e5f628568dda428cd62ccb784 f830faff9-beauty` | 「已起」和新标签 |
 | 7 | 外网 | 冒烟，见下 | |
-| 8 | 真机 | 装新 Pocket，走回归清单 | |
+| 8 | 真机 | 装 Pocket `daa7f13c`，走回归清单。**不要用更新的 `main`**：它的退款页要后端的 `staffRefund`、`cashReturnStatus`，这个包里没有 | 12-24 已交验证会话 |
 
 第 5 步用到的核对，也可以手工跑：
 
