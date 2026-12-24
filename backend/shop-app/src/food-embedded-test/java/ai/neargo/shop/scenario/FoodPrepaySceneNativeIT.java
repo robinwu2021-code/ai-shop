@@ -6,6 +6,8 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
+import ai.neargo.shop.food.job.DiningTransactionRecoveryJob;
+import ai.neargo.shop.paybridge.LateCollectionReturnJob;
 import ai.neargo.shop.paybridge.impl.OrderPaymentResultServiceImpl;
 import ai.neargo.shop.spi.pay.PaymentPort;
 
@@ -31,10 +33,10 @@ class FoodPrepaySceneNativeIT extends FoodPayFlowNativeSupport {
                 + "updated_at=? WHERE cart_no=?";
         // 这一栏存的是本机时区
         sql.update(stuck, LocalDateTime.now().minusMinutes(1), cart);
-        run("food-transaction-recovery");
+        run(DiningTransactionRecoveryJob.class);
         assertThat(sql.queryForObject(status, String.class, cart)).as("可能还在下，先不动").isEqualTo("SUBMITTING");
         sql.update(stuck, LocalDateTime.now().minusMinutes(6), cart);
-        run("food-transaction-recovery");
+        run(DiningTransactionRecoveryJob.class);
         assertThat(sql.queryForObject(status, String.class, cart)).isEqualTo("OPEN");
 
         var placed = submit(cart, Map.of("buyerNo", buyer().userNo(),
@@ -67,7 +69,7 @@ class FoodPrepaySceneNativeIT extends FoodPayFlowNativeSupport {
         assertThat(tradeSql().queryForObject(back, Long.class, storeOrder)).isEqualTo(amount);
 
         for (int round = 0; round < 2; round++) {
-            run("store-order-late-collection-return");
+            run(LateCollectionReturnJob.class);
             assertThat(tradeSql().queryForObject(back, Long.class, storeOrder)).as("全额退回").isZero();
         }
         assertThat(storeOrderStatus(storeOrder)).isEqualTo("CANCELLED");
@@ -111,11 +113,12 @@ class FoodPrepaySceneNativeIT extends FoodPayFlowNativeSupport {
                 "reason", "native return"), order.buyer(), null);
     }
 
-    private void run(String job) {
-        var handler = context.getBeansOfType(JobHandler.class).values().stream()
-                .filter(each -> job.equals(each.name())).findFirst().orElseThrow();
-        var result = handler.run(new JobInvocation("scene-" + job, TriggerType.MANUAL, LocalDate.now(ZoneOffset.UTC),
-                Map.of()));
+    /** 单库跑时任务开关关着，任务没装进应用：照它原样建一个再跑；三库跑时用装好的那个 */
+    private void run(Class<? extends JobHandler> job) {
+        JobHandler handler = context.getBeansOfType(job).values().stream().findFirst().map(JobHandler.class::cast)
+                .orElseGet(() -> context.getAutowireCapableBeanFactory().createBean(job));
+        var result = handler.run(new JobInvocation("scene-" + handler.name(), TriggerType.MANUAL,
+                LocalDate.now(ZoneOffset.UTC), Map.of()));
         assertThat(result.status()).as(result.toString()).isEqualTo(JobStatus.SUCCESS);
     }
 }
