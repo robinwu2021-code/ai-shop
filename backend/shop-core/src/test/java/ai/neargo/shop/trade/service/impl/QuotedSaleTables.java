@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.StoreRefundListMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
@@ -20,12 +21,12 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 内存库里的门店订单、订单行与报价三张表（另有收款、收款尝试、售后），接真的映射器；不起 Spring。列照现行结构建。 */
+/** 内存库里的门店订单、订单行与报价三张表（另有收款、收款尝试、售后、退款），接真的映射器；不起 Spring。列照现行结构建。 */
 public final class QuotedSaleTables {
     private static final Path DDL = Path.of("../../docs/technical/design/schema/ddl/05-n_trade.sql");
     private static final List<String> TABLES = List.of("ord_store_order", "ord_item", "ord_price_quote",
             "ord_price_quote_line", "ord_price_quote_allocation", "ord_payment", "ord_after_sale", "ord_after_sale_item",
-            "ord_terminal_payment");
+            "ord_terminal_payment", "ord_refund_obligation", "ord_terminal_refund");
 
     final JdbcTemplate sql;
     final DataSourceTransactionManager tx;
@@ -34,6 +35,7 @@ public final class QuotedSaleTables {
     final PriceQuoteMapper quotes;
     final PosActivitySaleMapper facts;
     final OfflinePaymentMapper payments;
+    final StoreRefundListMapper refunds;
 
     QuotedSaleTables() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:quoted_sale_" + UUID.randomUUID()
@@ -48,7 +50,7 @@ public final class QuotedSaleTables {
             var configuration = new MybatisConfiguration();
             configuration.setMapUnderscoreToCamelCase(true);
             List.of(SubOrderMapper.class, OrderItemMapper.class, PriceQuoteMapper.class, PosActivitySaleMapper.class,
-                            OfflinePaymentMapper.class)
+                            OfflinePaymentMapper.class, StoreRefundListMapper.class)
                     .forEach(configuration::addMapper);
             var factory = new MybatisSqlSessionFactoryBean();
             factory.setGlobalConfig(new GlobalConfig().setBanner(false));
@@ -60,6 +62,7 @@ public final class QuotedSaleTables {
             quotes = session.getMapper(PriceQuoteMapper.class);
             facts = session.getMapper(PosActivitySaleMapper.class);
             payments = session.getMapper(OfflinePaymentMapper.class);
+            refunds = session.getMapper(StoreRefundListMapper.class);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

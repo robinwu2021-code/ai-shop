@@ -80,6 +80,8 @@ class BizEndpointPermTest {
                     "/biz/store-orders/refunds/preview",
                     // /refunds/get 的 GET 写法（TDD-零售接口方法合规）
                     "/biz/store-orders/refund",
+                    // 本店退款单列表：看的是同一批退款，权限同上（控制器内判）
+                    "/biz/store-order/refund/list",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 退出登录：作用对象是当前会话本身

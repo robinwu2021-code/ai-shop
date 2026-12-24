@@ -112,6 +112,9 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC | 要求 | 落点 |
 |---|---|---|
 | AC10 | 记付款时，加上已收的超过应收就拒绝，说清还差多少；两台机器同时收也不多收；同一把幂等键重送仍只记一笔 | `POST /biz/payment/offline-records` 与它的更正，错误码 `20044` |
+| AC11 | 店员查得到本店的退款单：新的在前，可按状态、日期筛，能翻页，每笔有金额、方式、失败原因、经手人、订单号与支付单号 | `GET /biz/store-order/refund/list` |
+| AC12 | 支付退款列表带订单号与支付单号 | `GET /biz/payment/refund` 的 `storeOrderNo`、`payOrderNo` |
+| AC13 | 门店成员调得到退款进度的新地址 | `GET /biz/store-orders/refund`（查证后本来就通，补一条用例守住） |
 
 ### 7.1 拒绝超额（AC10）
 
@@ -126,10 +129,58 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 
 **还差多少。** 错误返回没有 `data`，差额写在提示语里（如「TWD 400」）。端上要数字时重读订单，用 `totalMinor − paidMinor`。
 
+### 7.2 门店退款单列表（AC11–AC13）
+
+**为什么加一个端点。** 现有两个都补不成列表：
+
+| 现有的 | 为什么不行 |
+|---|---|
+| `GET /biz/store-orders/refund` | 必须给订单号，回一次退款的进度，还会顺便向渠道回查。改成回列表会破坏已接的端 |
+| `GET /biz/payment/refund` | 数据在 near-pay，只有渠道退款、最近 50 笔；没有现金、转账、储值，也不能筛 |
+
+所以加 `GET /biz/store-order/refund/list`。查询参数：
+
+| 参数 | 说明 |
+|---|---|
+| `state` | 可给多个；不传 = 全部。取值见下 |
+| `from`、`to` | 发起日期，门店当地的日子，含当天；不传 = 今天；最多跨 93 天，与收款列表相同 |
+| `cursor`、`size` | 游标翻页，`size` 默认 20、最多 50；返回 `items`、`nextCursor`，不给总数 |
+
+**一行是一次退款**，按发起时间倒序。一次退款可能退到几笔收款，逐笔放在 `legs`：
+
+| 字段 | 说明 |
+|---|---|
+| `refundNo`、`origin` | 退款单号；从哪来，决定去哪查进度：`ORDER` 用 `GET /biz/store-orders/refund`，`TERMINAL` 用 `GET /biz/store-order/terminal-refund`，`RECORD` 已退完、没有进度 |
+| `storeOrderNo`、`afterSaleNo` | 订单号，没挂订单的收款退回时为空；替售后退的才有售后单号 |
+| `amountMinor`、`currency` | 各笔合计，失败的也算在内 |
+| `state` | `TO_CONFIRM` 待确认、`TERMINAL_REQUIRED` 待到收款终端操作、`PROCESSING` 处理中、`FAILED` 失败、`SUCCEEDED` 已退。有几笔时取排在前面的那个；词与订单列表的 `refundState` 相同 |
+| `operatorNo`、`operatorName` | 经手人的员工号与店里的显示名 |
+| `requestedAt`、`finishedAt` | 毫秒；还没结束时 `finishedAt` 为空 |
+| `legs[]` | `kind`、`paymentMethod`（与退款进度同一口径，外接刷卡机是 `EXTERNAL_POS`）、`payOrderNo`、`amountMinor`、`state`、`failCode`、`failMessage` |
+
+当面退的（现金、转账）退完就是 `SUCCEEDED`，不像退款进度那样一直回 `CASH_TO_RETURN`。
+
+**数据来源。** 一家店退出去的钱记在三处，拼成一份，同一笔只出现一次：统一退款单（含售后走统一退款的）；直接在收款终端发起的；只有退款流水的（线下收款整笔退、在支付那边退的）。
+
+不列的：异常收款的退回（有自己的待办）；不用再付钱的按行退；线上售后走旧执行的（钱只记在售后单上）；没挂门店订单的渠道退款（只在 near-pay，仍看 `GET /biz/payment/refund`）。
+
+**只读本库**，不向渠道回查，整页拉不会触发一串渠道请求。
+
+**权限**与退款进度相同：能退任何一种，或能收款。在控制器里判。
+
+**索引。** 退款单表没有按时间的索引，要从门店的订单找过去；数据多了会慢。建议以后加 `ord_refund_obligation(created_at)`，属改表结构，这次不做。
+
+**`GET /biz/payment/refund` 的两个字段。** near-pay 只给支付单的数字 id。商城按退款单号从自己的流水、终端退款、退款单里查回 `storeOrderNo` 与 `payOrderNo`；没挂门店订单的两个都为空，要补得 near-pay 自己给。
+
+**`GET /biz/store-orders/refund` 的登记。** 查证：`ShopStoreMemberRoutes` 从 2026-12-22 的 `38a572420b` 起就有它，写成 `/biz/store-orders/(?:refund|split-plan)`，按整串搜不到，所以清单写成了「没登记」。不用改，也没有动权限数据。
+
 ### 7.6 验证
 
 | AC | 测试 |
 |---|---|
 | AC10 | `OfflineOverpaymentTest` |
+| AC11 | `StoreRefundListTest`（直接跑 SQL）、`BizStoreRefundReadsTest`（参数、权限、准入） |
+| AC12 | `StoreRefundListTest`、`BizStoreRefundReadsTest` |
+| AC13 | `BizStoreRefundReadsTest` |
 
 带真库或整个 Spring 的留到统一完整测试：`StoreOrderMysqlTest`、`StoreOrderSplitCollectionTest`、`BizOfflineRecordFlowTest`（前两个的预期已按新规则改）。

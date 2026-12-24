@@ -99,7 +99,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     private static final int WINDOW_DAYS = 31;
 
     /** 与 /biz/payment/orders 同一条：to − from ≤ 93。 */
-    private static final int MAX_RANGE_DAYS = 93;
+    static final int MAX_RANGE_DAYS = 93;
     /** 业务单号：插件单据号的字符集，与路径变量同一规则 */
     public static final String BIZ_NO = "[A-Za-z0-9_.:-]{1,64}";
 
