@@ -162,6 +162,8 @@ const entities = existsSync(BACKEND) ? scanEntities(BACKEND) : new Map();
  * 求团询价（mkt_request / mkt_quote）、集单期（pmt_period）、内容位（mkt_content_slot）不是会员营销的，照旧在这里报。
  */
 for (const table of readSchema(ROOT, [MEMBER_MIGRATION_DIR]).keys()) {
+  // 专题的 mapper 走商品库，会员营销库里那份只是副本，仍归本文件
+  if (table.startsWith("prd_topic")) continue;
   schema.delete(table);
   entities.delete(table);
 }
