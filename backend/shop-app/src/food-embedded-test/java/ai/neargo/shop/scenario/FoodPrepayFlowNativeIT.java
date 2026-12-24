@@ -537,6 +537,11 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .containsEntry("label", "native cancel");
         assertThat(sql.queryForObject("SELECT updated_by FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                 String.class, batch)).as("餐饮这边记的人").isEqualTo(other.no());
+        var record = host.post("/biz/x/food/table/record/list", Map.of("batchNo", batch, "size", 100), staff, host.key())
+                .path("records").valueStream().filter(r -> "CANCEL_PLACEMENT".equals(r.path("action").asString()))
+                .findFirst().orElseThrow();
+        assertThat(record.path("actorNo").asString()).as("操作记录写得出谁撤的").isEqualTo(other.no());
+        assertThat(record.path("reason").asString()).isEqualTo("native cancel");
         assertThat(turnover(placed.path("tableNo").asString())).as("没付就撤，桌直接空闲").isEqualTo("IDLE");
         assertThat(storeOrderStatus(placed.path("subOrderNo").asString())).isEqualTo("CANCELLED");
         assertThat(dishesInKitchen(batch)).isZero();

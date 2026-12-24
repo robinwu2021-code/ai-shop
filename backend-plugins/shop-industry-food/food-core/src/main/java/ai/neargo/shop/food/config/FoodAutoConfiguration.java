@@ -471,10 +471,10 @@ public class FoodAutoConfiguration {
             OrderLineMapper lines, CoreOrderBindingMapper bindings, CheckCartMapper carts, GuestSessionMapper sessions,
             KitchenTaskMapper tasks, KitchenEventMapper events, ReturnMapper returns, ReturnItemMapper returnItems,
             ReturnActionMapper returnActions, FoodReturnAmendmentMapper approvals, SettlementMapper settlements,
-            TableOccupancyOperations tableOps, ObjectMapper json) {
+            TableOccupancyOperations tableOps, ObjectMapper json, ObjectProvider<IndustryStoreOrderPort> storeOrders) {
         return new TableRecords(new TableRecords.Orders(checks, tables, occupancies, operations, receipts, batches,
                 lines, bindings, carts, sessions), new TableRecords.Followups(tasks, events, returns, returnItems,
-                returnActions, approvals, settlements), tableOps, json);
+                returnActions, approvals, settlements), tableOps, json).withStoreOrders(storeOrders::getIfAvailable);
     }
 
     @Bean

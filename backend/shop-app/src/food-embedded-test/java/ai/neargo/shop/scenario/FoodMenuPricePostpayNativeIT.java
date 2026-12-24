@@ -221,7 +221,8 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
         var second = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), waiter.token(), host.key());
         assertThat(second.path("dueMinor").asLong()).as("两轮菜一起结").isEqualTo(16000);
-        collect(second.path("storeOrderNo").asString(), 16000);
+        host.post("/biz/payment/offline-records", Map.of("amountMinor", 16000, "currency", "TWD", "method", "CASH",
+                "orderNo", second.path("storeOrderNo").asString()), cashier.token(), host.key());
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
                 .isEqualTo("CLOSED");
 
@@ -237,6 +238,12 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 assertThat(row.path("actorName").asString()).isEqualTo("native " + waiterRole);
             }
             if ("PAID".equals(action)) assertThat(row.path("amountMinor").asLong()).isEqualTo(16000);
+            // 发起结帐的是服务员；取消、收款的是收银员
+            if ("PAID".equals(action) || "CHECKOUT_CANCEL".equals(action)) {
+                assertThat(row.path("actorNo").asString()).as(action).isEqualTo(cashier.no());
+                assertThat(row.path("actorName").asString()).as(action).startsWith("native ");
+                assertThat(row.path("reason").asString("")).as(action).isEqualTo("PAID".equals(action) ? "" : "加菜");
+            }
         }
     }
 
