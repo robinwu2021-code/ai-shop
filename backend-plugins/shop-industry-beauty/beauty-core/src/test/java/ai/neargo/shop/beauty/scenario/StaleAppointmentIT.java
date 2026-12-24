@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.BeautyReasons;
+import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
@@ -12,6 +13,7 @@ import ai.neargo.shop.beauty.dto.CancellationVO;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
@@ -34,6 +36,7 @@ import ai.neargo.shop.spi.notify.BusinessNotice;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -265,17 +268,7 @@ class StaleAppointmentIT extends StoreSaleFixture {
     @Test
     void cancellingAfterArrivalNotifiesTheCustomerOnce() {
         var sent = new CopyOnWriteArrayList<BusinessNotice>();
-        business().withBean(EventPublisher.class, () -> new EventPublisher() {
-            @Override
-            public void publish(DomainEvent event) {
-                throw new AssertionError("通知要带稳定的通知号");
-            }
-
-            @Override
-            public void publish(String eventNo, DomainEvent event) {
-                sent.add((BusinessNotice) event);
-            }
-        }).run(context -> {
+        noticed(sent).run(context -> {
             String booked = arrivedOnly(context, "BOOK", start);
             long revision = appointmentRevision(booked);
             sent.clear();
@@ -294,6 +287,63 @@ class StaleAppointmentIT extends StoreSaleFixture {
                 assertThat(notice.personnelNos()).containsExactly("P1");
             });
         });
+    }
+
+    /** 6.15：现场开单的人就在店里，不发预约通知，只在开好单时告诉技师；单没开成就取消，谁都不通知。 */
+    @Test
+    void walkInsGetNoAppointmentNotices() {
+        var sent = new CopyOnWriteArrayList<BusinessNotice>();
+        noticed(sent).run(context -> {
+            login(LoginUser.merchant("A", "operator"));
+            walkIn(context, start, "OPENED");
+            assertThat(sent).singleElement().satisfies(notice -> {
+                assertThat(notice.title()).isEqualTo("顧客已到店，可以開始服務");
+                assertThat(notice.personnelNos()).containsExactly("P1");
+            });
+
+            sent.clear();
+            String number = walkInWithoutWorkOrder(context);
+            cancel(context, number, appointmentRevision(number), "CANCEL");
+            assertThat(appointmentStatus(number)).isEqualTo(BtyAppointment.CANCELLED);
+            assertThat(sent).isEmpty();
+        });
+    }
+
+    private ApplicationContextRunner noticed(List<BusinessNotice> sent) {
+        return business().withBean(EventPublisher.class, () -> new EventPublisher() {
+            @Override
+            public void publish(DomainEvent event) {
+                throw new AssertionError("通知要带稳定的通知号");
+            }
+
+            @Override
+            public void publish(String eventNo, DomainEvent event) {
+                sent.add((BusinessNotice) event);
+            }
+        });
+    }
+
+    private void walkIn(ApplicationContext context, OffsetDateTime at, String key) {
+        context.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", new ReceiveWalkInReq("S",
+                customerReference, null, List.of(new AppointmentItemReq("SKU", 1)), List.of(), at), key);
+    }
+
+    /** 现场开单停在「已到店、服务单号还没写上」：认得出顾客，只是单没开成。 */
+    private String walkInWithoutWorkOrder(ApplicationContext context) {
+        sql.execute("CREATE TRIGGER fail_open BEFORE UPDATE ON bty_appointment FOR EACH ROW "
+                + "BEGIN IF NEW.work_order_no IS NOT NULL THEN SIGNAL SQLSTATE '45000' "
+                + "SET MESSAGE_TEXT='controlled open rollback'; END IF; END");
+        try {
+            assertThatThrownBy(() -> walkIn(context, start.plusHours(2), "BROKEN"))
+                    .isInstanceOf(RuntimeException.class);
+        } finally {
+            sql.execute("DROP TRIGGER fail_open");
+        }
+        var row = sql.queryForMap("SELECT appointment_no, status, customer_ref, work_order_no FROM bty_appointment "
+                + "ORDER BY id DESC LIMIT 1");
+        assertThat(row).containsEntry("status", BtyAppointment.ARRIVED).containsEntry("customer_ref", "USR1")
+                .containsEntry("work_order_no", null);
+        return (String) row.get("appointment_no");
     }
 
     /** AC9：开了单的照旧拒绝，说得出原因，顾客还没付的那张单也不动；没付的预约取消时一起取消，付过的留着、进待办。 */

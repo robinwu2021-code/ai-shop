@@ -496,7 +496,7 @@ public final class AppointmentPreparation {
                         && entity.equals(built.getEntityNo()) && store.equals(built.getStoreNo()));
                 return op;
             }
-            var root = createRoot(preview, payload.appointmentNo());
+            var root = createRoot(preview, payload.appointmentNo(), "WALK_IN");
             workOrders.verifyCreateLocked(match);
             if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, preview.getEntityNo(), preview.getStoreNo());
             // 锁等待之后才看时间：计划已开始就整体回滚，交给重新排期（不把「已过开始时间」记成资源拒绝）
@@ -558,15 +558,15 @@ public final class AppointmentPreparation {
     }
 
     private BtyAppointment createRoot(BtyAppointmentArrangement p) {
-        return createRoot(p, BizKey.next("BTA"));
+        return createRoot(p, BizKey.next("BTA"), "CONSUMER".equals(p.getActorRealm()) ? "ONLINE" : "STAFF");
     }
-    private BtyAppointment createRoot(BtyAppointmentArrangement p, String number) {
+    private BtyAppointment createRoot(BtyAppointmentArrangement p, String number, String source) {
         if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, p.getEntityNo(), p.getStoreNo());
         var root = new BtyAppointment();
         root.setEntityNo(p.getEntityNo()); root.setStoreNo(p.getStoreNo());
         root.setAppointmentNo(number); root.setCustomerRef(p.getCustomerRef());
                 root.setGuestRef(p.getGuestRef());
-        root.setSource("CONSUMER".equals(p.getActorRealm()) ? "ONLINE" : "STAFF"); root.setStatus(BtyAppointment.HELD);
+        root.setSource(source); root.setStatus(BtyAppointment.HELD);
         root.setStartAt(p.getStartAt()); root.setEndAt(p.getEndAt()); root.setTimezone(p.getTimezone());
         root.setPolicyVersionNo(p.getPolicyVersionNo()); root.setVersion(1L); root.setCurrentRevision(0L);
         db.roots.insert(root);

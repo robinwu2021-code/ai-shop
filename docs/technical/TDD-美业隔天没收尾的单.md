@@ -89,7 +89,7 @@
 | 事情 | 怎么处理 |
 |---|---|
 | 时段 | 整笔放掉，同一技师同一时间能再约 |
-| 顾客 | 收到「預約已取消」和时间、项目，与取消没到店的一样；原来派到的技师收到「這個預約不用你做了」。现场开单的本来不该通知，实际两边都会收到：建预约时来源没写成 `WALK_IN`，判断不成立（6.15 查出，待修） |
+| 顾客 | 收到「預約已取消」和时间、项目，与取消没到店的一样；原来派到的技师收到「這個預約不用你做了」。现场开单的，两边都不通知；修正（6.15）之前建的现场单来源仍是 `STAFF`，取消时照旧会发 |
 | 线上没付的 | 门店订单一起取消；正在付款的先拒绝，回 `PAYMENT_IN_PROGRESS` |
 | 线上付过的 | 不自动退。进「待處理」的「收了款沒用上」，由店里退款 |
 | 免费补做 | 售后回到可以重排，再排一次 |
@@ -124,7 +124,7 @@
 | AC8 | Pocket `ScheduleExceptionsTest#missingStaleEndpointDoesNotBlockTheOthers`、`RemoteBeautyTest#staleVisitsAreRead` |
 | AC9、AC10 | `StaleAppointmentIT#arrivedWithoutWorkOrderIsSettledByCancelling`：过了时段，开单、爽约、顾客取消被拒，商家取消成功并从列表消失，同键重放、换键再送、操作纪录一笔、接待异常另外了结；`#cancelledAfterArrivalFreesTheSlotAndStillCountsAsVisited`：当天取消、同一时间再约、报表算到店；`#openedIsRefusedAndMoneyFollowsTheUsualCancellation`：开了单的拒绝且不动未付的单、未付的一起取消、付过的进待办；`RedoAppointmentIT#oneRedoAtATime`：补做能重排 |
 | AC11 | `StaleAppointmentIT#cancellingAndOpeningTogetherOnlyOneWins`：两边都停在同一把锁上再放开，正好一个成功，服务单数与预约状态对得上 |
-| §3 取消时的通知 | `StaleAppointmentIT#cancellingAfterArrivalNotifiesTheCustomerOnce`（6.15 补）：预约过的，顾客与原来派到的技师各收一条，重复提交不再发 |
+| §3 取消时的通知 | `StaleAppointmentIT#cancellingAfterArrivalNotifiesTheCustomerOnce`（6.15 补）：预约过的，顾客与原来派到的技师各收一条，重复提交不再发；`#walkInsGetNoAppointmentNotices`：现场开单只在开好单时告诉技师，单没开成就取消，谁都不通知 |
 | AC12 | Pocket `ReceptionUiTest#arrivedAppointmentShowsCancelByPermission`、`BeautyControllersTest#arrivedAppointmentCanBeCancelled`、`#arrivedCancellationSucceeds` |
 
 结果（2026-12-24，本机，合上 ai-shop v2 `58866da127`、Pocket main `640fd32c` 之后）：
@@ -144,5 +144,5 @@
 |---|---|---|
 | 2026-12-24 | 建档 | 任务 6.9 |
 | 2026-12-24 | 实现；§5、§6 按结果填写 | — |
-| 2026-12-24 | 补取消通知的用例；更正现场开单的通知（实际会发） | 任务 6.15 |
+| 2026-12-24 | 补取消通知的用例；现场开单原来会误发预约通知（建预约时来源没写成 `WALK_IN`），已修 | 任务 6.15 |
 | 2026-12-24 | §1 的提案改成 §3 并实现：允许商家取消已到店、没开单的预约 | 用户定，任务 6.12 |
