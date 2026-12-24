@@ -13062,6 +13062,60 @@ _无字段_
 | `version` | `number` | 是 | 营业设定的版本，保存时带回；商家或别人先改过就 10409 |
 
 
+### store-order
+
+#### GET `/ops/abnormal-payments`
+
+listAbnormalPayments
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### POST `/ops/store-order/detail`
+
+getStoreOrder
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/store-orders`
+
+listStoreOrders
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/terminal-payments`
+
+listTerminalPaymentExceptions
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
 ### system
 
 #### POST `/ops/api-resource/rule`
