@@ -1692,7 +1692,7 @@ public enum ErrorCode {
     FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
     /** 下单被拒：这道菜要扣库存，这个环境还没有启用库存服务，参数是菜名。不复用 FOOD_DISH_STOCK_SHORT：补库存没有用 */
     FOOD_DISH_STOCK_UNSUPPORTED(80145, "err.food.dish_stock_unsupported"),
-    /** 取消开台被拒：厨房还有没上完、没退完的菜（赠送的也算）。不复用 CONFLICT：下一步是上菜或退菜，不是重试 */
+    /** 取消开台、放台被拒：厨房还有没上完、没退完的菜（赠送的、还没进厨房的也算）。不复用 CONFLICT：下一步是上菜或退菜，不是重试 */
     FOOD_DISHES_UNFINISHED(80146, "err.food.dishes_unfinished"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),

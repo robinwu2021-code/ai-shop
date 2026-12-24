@@ -34588,9 +34588,9 @@
         },
         {
           "key": "err.food.dishes_unfinished",
-          "zh-CN": "这桌还有没上完或没退完的菜，请先上菜或退菜，再取消开台。",
-          "en": "This table still has dishes that have not been served or returned. Serve or return them before cancelling the table.",
-          "ar": "لا تزال على هذه الطاولة أطباق لم تُقدَّم ولم تُرجَع. قدّمها أو أرجعها قبل إلغاء فتح الطاولة."
+          "zh-CN": "这桌还有没上完或没退完的菜，请先上菜或退菜。",
+          "en": "This table still has dishes that have not been served or returned. Serve or return them first.",
+          "ar": "لا تزال على هذه الطاولة أطباق لم تُقدَّم ولم تُرجَع. قدّمها أو أرجعها أولًا."
         },
         {
           "key": "err.food.line_gifted",

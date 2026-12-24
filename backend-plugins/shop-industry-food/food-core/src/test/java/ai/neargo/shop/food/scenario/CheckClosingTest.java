@@ -18,19 +18,25 @@ import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbLineGift;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
+import ai.neargo.shop.food.entity.FnbOrderException;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
@@ -39,6 +45,9 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -147,20 +156,25 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             var f = base.fixture(c, "POSTPAY");
             var db = f.sql();
             var sql = c.getBean("foodSqlSessionTemplate", SqlSessionTemplate.class);
-            for (var mapper : List.of(OrderBatchMapper.class, OrderLineMapper.class, OrderComponentMapper.class,
+            for (var mapper : List.of(OrderExceptionMapper.class, OrderLinePortionMapper.class, LineGiftMapper.class,
+                    OrderBatchMapper.class, OrderLineMapper.class, OrderComponentMapper.class,
                     CoreOrderBindingMapper.class, ReturnMapper.class, ReturnItemMapper.class, SettlementItemMapper.class))
                 if (!sql.getConfiguration().hasMapper(mapper)) sql.getConfiguration().addMapper(mapper);
             for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbOrderComponent.class,
                     FnbCoreOrderBinding.class, FnbReturn.class, FnbReturnItem.class, FnbSettlement.class,
-                    FnbSettlementItem.class)) {
+                    FnbSettlementItem.class, FnbOrderException.class, FnbLineGift.class)) {
                 db.execute("DROP TABLE IF EXISTS " + TableInfoHelper.getTableInfo(type).getTableName());
                 CartServiceTest.create(db, type);
             }
             for (String table : List.of("fnb_check_batch_membership", "fnb_check_line_membership")) db.execute("DROP TABLE " + table);
-            db.execute("CREATE TABLE fnb_check_batch_membership (entity_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),"
+            db.execute("CREATE TABLE fnb_check_batch_membership ("
+                    + "tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "detached_at DATETIME(3),deleted INT DEFAULT 0)");
             PortionTable.create(db);
-            db.execute("CREATE TABLE fnb_check_line_membership (entity_no VARCHAR(32),store_no VARCHAR(32) DEFAULT 'A',"
+            db.execute("CREATE TABLE fnb_check_line_membership ("
+                    + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
+                    + "store_no VARCHAR(32) DEFAULT 'A',"
                     + "check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
 
@@ -189,6 +203,15 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             CheckServiceImpl impl = AopTestUtils.getUltimateTargetObject(service);
             impl.setPostpay(beans.getBeanProvider(DiningPostpayCheckout.class));
             impl.setCarts(beans.getBeanProvider(CheckCartService.class));
+            var json = new ObjectMapper();
+            var manager = c.getBean("transactionManager", PlatformTransactionManager.class);
+            impl.setUnfinished(new UnfinishedDishes(sql.getMapper(CheckMapper.class),
+                    new FoodIndustryOperationsMapper(db.getDataSource()), sql.getMapper(ReturnItemMapper.class),
+                    new LinePortions(sql.getMapper(OrderLinePortionMapper.class), sql.getMapper(LineGiftMapper.class),
+                            sql.getMapper(ReturnMapper.class), json),
+                    new OrderExceptionRecords(sql.getMapper(OrderExceptionMapper.class),
+                            sql.getMapper(OrderBatchMapper.class), (event, options) -> null, json, Clock.systemUTC(),
+                            manager)));
             impl.setServiceForms(new FoodBusinessOperationsMapper(db.getDataSource(), db.getDataSource(),
                     db.getDataSource(), FoodFeatures.of(new MockEnvironment())));
             db.execute("CREATE TABLE IF NOT EXISTS fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
@@ -238,6 +261,30 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             DiningSessionTest.code(() -> t.clear("race"), ErrorCode.FOOD_DISHES_UNFINISHED);
             t.untouched("OPEN");
         });
+    }
+
+    /** 受理了、还没进厨房的也没做完；整道退了、店员处理成不用做、单子没受理的不算。 */
+    @Test void dishesNotYetSentToTheKitchenKeepTheTableOpen() {
+        Map<String, Consumer<Context>> settled = Map.of(
+                "整道退了", t -> {
+                    t.returned("R1", "B1", "APPROVED");
+                    t.db().update("UPDATE fnb_return SET kitchen_status='HANDLED'");
+                    t.db().update("INSERT INTO fnb_return_item(tenant_no,entity_no,return_no,food_line_no,qty,"
+                            + "kitchen_disposition) VALUES('MAIN','E','R1','FL1',1,'CANCEL')");
+                },
+                "已口头通知厨房", t -> t.db().update("INSERT INTO fnb_order_exception(tenant_no,entity_no,store_no,"
+                        + "exception_no,kind,source_no,batch_no,status,resolution) VALUES('MAIN','E','A','EX1',"
+                        + "'KITCHEN_OVERDUE','B1','B1','HANDLED','COOKED')"),
+                "被拒的单", t -> t.db().update("UPDATE fnb_order_batch SET status='FAILED'"));
+        settled.forEach((name, settle) -> run(t -> {
+            t.dish("MAKE", "QUEUED");
+            t.db().update("DELETE FROM fnb_kitchen_task");
+            DiningSessionTest.code(() -> t.clear(name), ErrorCode.FOOD_DISHES_UNFINISHED);
+            t.untouched("OPEN");
+            settle.accept(t);
+            t.clear("done");
+            t.finished("CLEARED");
+        }));
     }
 
     /** 空车、关了的车不挡；车里有菜、正在提交、状态不明的挡。 */

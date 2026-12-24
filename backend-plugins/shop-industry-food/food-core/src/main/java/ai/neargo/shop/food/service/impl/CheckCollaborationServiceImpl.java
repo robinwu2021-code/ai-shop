@@ -91,6 +91,14 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
         this.carts = carts::getIfAvailable;
     }
 
+    private UnfinishedDishes unfinished;
+
+    /** 厨房还有没有没做完的菜；没装配时一律不能放台。 */
+    @Autowired(required = false)
+    public void setUnfinished(UnfinishedDishes unfinished) {
+        this.unfinished = unfinished;
+    }
+
     private Supplier<TableOccupancyOperations> tableOps;
 
     /** 结束占台、改桌台状态、通知空桌都归桌台模块，经它的写入口做。 */
@@ -369,7 +377,9 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                     e, store, check);
                                     if (mapper.checkCollaborationCountOrderBatch(e, store, check)
                                             > 0) conflict();
-                                    if (new UnfinishedDishes(mapper, industry).any(e, store, check)) conflict();
+                                    if (unfinished == null) conflict();
+                                    if (unfinished.any(e, store, check))
+                                        throw BizException.of(ErrorCode.FOOD_DISHES_UNFINISHED);
                                     for (var row : lines) {
                                         String line = (String) row.get("food_line_no");
                                         if (mapper.checkCollaborationCountReturnItem(e, line) > 0)

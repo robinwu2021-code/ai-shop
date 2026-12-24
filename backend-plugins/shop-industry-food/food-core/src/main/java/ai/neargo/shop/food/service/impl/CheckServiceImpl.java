@@ -158,6 +158,14 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         this.postpay = provider::getIfAvailable;
     }
 
+    /** 厨房还有没有没做完的菜；没装配时，点过菜的帐单一律不能取消开台。 */
+    private UnfinishedDishes unfinished;
+
+    @Autowired(required = false)
+    public void setUnfinished(UnfinishedDishes unfinished) {
+        this.unfinished = unfinished;
+    }
+
     /** 帐单关掉后关它名下的购物车，经购物车服务去写。 */
     private Supplier<CheckCartService> carts = () -> null;
 
@@ -1518,9 +1526,8 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
 
     /** 不欠钱不等于没有菜：全部赠送的桌，厨房可能还在做。 */
     private void dishesFinished(FnbCheck row) {
-        if (serviceForms == null) throw BizException.of(ErrorCode.CONFLICT);
-        if (new UnfinishedDishes(serviceForms, industry).any(row.getEntityNo(), row.getStoreNo(), row.getCheckNo()))
-            throw BizException.of(ErrorCode.FOOD_DISHES_UNFINISHED);
+        if (unfinished == null) throw BizException.of(ErrorCode.CONFLICT);
+        if (unfinished.any(row)) throw BizException.of(ErrorCode.FOOD_DISHES_UNFINISHED);
     }
 
     private void stillClosable(FnbCheck row, String facts) {
