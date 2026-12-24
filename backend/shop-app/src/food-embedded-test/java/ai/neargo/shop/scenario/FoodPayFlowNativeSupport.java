@@ -522,6 +522,30 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "reason", "native pickup"), staff, host.key());
     }
 
+    /** 外带退掉几道之后：剩下的做好、打包、交到柜台 */
+    void packAndHandOver(String batch, List<String> dishes) throws Exception {
+        for (String role : List.of("MAKE", "PACK"))
+            for (String dish : dishes)
+                for (String task : sql.queryForList("SELECT task_no FROM " + ind("fnb_kitchen_task")
+                        + " WHERE food_line_no=? AND task_role=?", String.class, dish, role)) {
+                    act(task, "start");
+                    act(task, "ready");
+                }
+        var lines = dishes.stream().map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList();
+        host.post("/biz/x/food/batch/confirm-packing", Map.of("batchNo", batch, "lines", lines, "reason", "native pack"),
+                staff, host.key());
+        host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "PICKUP", "lines", lines,
+                "reason", "native pickup"), staff, host.key());
+    }
+
+    /** 顾客报取餐码，店员核对；返回整个应答 */
+    JsonNode takeAway(String batch, String storeOrder) throws Exception {
+        String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
+        return host.request("POST", "/biz/x/food/batch/verify-pickup", Map.of("batchNo", batch, "expectedVersion",
+                sql.queryForObject("SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder),
+                "verifyCode", code), staff, host.key());
+    }
+
     /** 退菜要厨房处理时厨房怎么选：KEEP 照做，CANCEL 停做 */
     String kitchenDecision() { return "KEEP"; }
 

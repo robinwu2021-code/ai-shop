@@ -158,6 +158,15 @@
 - 单独退过加料、套餐里一项的菜，剩下的凑不成整份，停不了，厨房会照做，要店员自己去停。
 - 正在收款或收过钱：10409；退菜没批完：`FOOD_RETURN_PENDING`。
 
+### 退过菜的外带怎么交（X53，2026-12-24）
+- 退掉的不算：停做的、做好又退掉的都减掉，厨房选了照做的仍要给（`KeptDishes`，叫号也用它）。剩下的都交接了就能凭码取。
+- 没有用料清单（菜都不记库存，首店就是这样）又退过菜的，不走整单核销，改用零售现有的 `fulfill`（`PICKUP`，带取餐码）按剩下的逐行回报；
+  没退过的照旧。有用料清单的本来就按交接数回报，不变。零售代码没有改。
+- 库存只出交出去的份数，停做的放回。
+- 缺货停做：退菜单等店员批准，不挡先取走剩下的；批准、退款成功后订单走到完成。
+- 作废过的不能取，不论作废前退没退过。
+- 收款之后才退的：能取，但点菜单停在待履约，要零售配合，见[交接](零售-后付外带收款后退菜走不到完成.md)。
+
 ## §3 不做
 - 外带后付不能挂到堂食的桌上一起结。
 - 不做超时自动作废：菜可能已经做了，由店员决定。
@@ -184,6 +193,7 @@
 | 收清后退菜 | `PaidReturnRefundTest#collectedTakeawayRefundsOnePortionThenTheRest`、`#shortageOnACollectedTakeawayAsksForTheRefund`、`#refundMadeElsewhereOnACollectedTakeawayIsTiedToItsBatch` |
 | AC6 | `DiningPostpayCheckoutTest#oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid`、`DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
 | 作废后停菜、放库存 | `PaidReturnRefundTest#writingOffATakeawayStopsWhatTheKitchenHasNotStarted`、`#writingOffATakeawayLeavesWhatIsBeingCookedToTheStaff`、`#writingOffATakeawayNeverStopsCookedOrHandedOverFood`、`#writtenOffTakeawayIsStoppedLaterWhenTheKitchenWasDown`、`#stockOfAWrittenOffTakeawayIsGivenBackLaterWhenInventoryWasDown`、`#stopWithdrawnByTheStaffIsNotTriedAgain`；`FoodTakeawayPostpayNativeIT#writingOffAPickupStopsTheDishNotYetStarted`、`#writingOffAfterReturningADishGivesBackOnlyTheRest` |
+| 退过菜再交餐（X53） | `DiningPickupVerificationServiceTest`；`FoodPartialPickupNativeIT`（有用料清单：先付、收款前退、收款后退、缺货停做）、`FoodPlatformStockPostpayNativeIT#takeawayWithOneDishReturnedIsStillPickedUp`（不记库存：先付、后付） |
 
 **零售放行后已验**（X7、X10）：建收款单、收清、点菜单记为已付、凭取餐码取走，见
 `FoodTakeawayPostpayNativeIT#checkoutCollectsThePickupAndTheCodeHandsItOver`。

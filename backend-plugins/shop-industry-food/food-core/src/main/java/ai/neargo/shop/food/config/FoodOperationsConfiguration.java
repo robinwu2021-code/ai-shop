@@ -133,8 +133,9 @@ public class FoodOperationsConfiguration {
     DiningPickupVerificationService diningPickupVerificationService(FoodMappers.OrderBatchMapper batches,
             FoodMappers.CoreOrderBindingMapper bindings,KitchenTaskService kitchen,
             ObjectProvider<IndustryFulfillmentPort> fulfillment,FoodMappers.OrderLineMapper lines,
-            FoodMappers.OrderComponentMapper components,ObjectProvider<UnpaidPickupServiceImpl> unpaid) {
+            FoodMappers.OrderComponentMapper components,FoodMappers.ReturnItemMapper returns,
+            ObjectProvider<UnpaidPickupServiceImpl> unpaid) {
         return new DiningPickupVerificationServiceImpl(batches,bindings,kitchen,fulfillment::getIfUnique,lines,components)
-                .withUnpaid(unpaid.getIfAvailable());
+                .withUnpaid(unpaid.getIfAvailable()).withReturns(returns);
     }
 }
