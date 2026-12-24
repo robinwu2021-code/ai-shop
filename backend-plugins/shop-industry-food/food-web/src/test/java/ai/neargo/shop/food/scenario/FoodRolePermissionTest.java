@@ -30,6 +30,7 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
@@ -106,6 +107,7 @@ class FoodRolePermissionTest {
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
     private static final Call QUOTE = post("/biz/x/food/check/quote", "{\"checkNo\":\"C1\"}");
     private static final Call BATCH_QUOTE = post("/biz/x/food/batch/settlement/quote", "{\"batchNo\":\"B1\",\"version\":0}");
+    private static final Call PRE_BILL = post("/biz/x/food/check/print", "{\"checkNo\":\"C1\"}");
     private static final Call SETTLEMENT = get("/biz/x/food/settlements/SET1");
     private static final Call SOLD_OUT = post("/biz/x/food/stores/A/sales-restrictions",
             "{\"skuNo\":\"SKU1\",\"mode\":\"SOLD_OUT\",\"reason\":\"卖完\"}");
@@ -139,40 +141,44 @@ class FoodRolePermissionTest {
             .withPropertyValues("shop.food.enabled=true", "spring.profiles.active=api");
 
     @Test
-    @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜、发起结账都行；批准退菜、改菜单与门店设定不行")
+    @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜、发起结账、打预结单都行；批准退菜、改菜单与门店设定不行")
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
-        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE, BATCH_QUOTE, SETTLEMENT), OK);
+        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
+                BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
         // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
-        assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT).doesNotContain(BizPerms.CASH_RECEIVE);
+        assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT)
+                .doesNotContain(BizPerms.CASH_RECEIVE, BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT);
     }
 
     @Test
-    @DisplayName("收银员：看单看菜单、先付店开单、结账都行；批准退菜、改菜单与门店设定不行")
+    @DisplayName("收银员：看单看菜单、先付店开单、结账、打预结单都行；批准退菜、改菜单与门店设定不行")
     void cashier() {
         verify("FNB_CASHIER", OPENED_READS, OK);
-        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, QUOTE, BATCH_QUOTE, WAITING), OK);
+        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, QUOTE, BATCH_QUOTE, WAITING, PRE_BILL), OK);
         verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
-        assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN);
+        assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN,
+                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT);
     }
 
     @Test
-    @DisplayName("店长：服务员与收银员能做的都行，另加退菜审核、作废未收、门店设定、日结、全店用桌记录；改菜单沽清与更正账不行")
+    @DisplayName("店长：服务员与收银员能做的都行，另加退菜审核、作废未收、门店设定、日结、全店用桌记录、改菜单与标停售；更正账不行")
     void manager() {
         verify("FNB_MANAGER", OPENED_READS, OK);
         verify("FNB_MANAGER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
-                BATCH_QUOTE, SETTLEMENT), OK);
+                BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_MANAGER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CANCEL_CHECK, PUBLISH_POLICY,
-                ONE_TABLE, ALL_TABLES), OK);
+                ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
         verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
-        verify("FNB_MANAGER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, ADJUST_CLOSE), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(ADJUST_CLOSE), NO_PERMISSION);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
-                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS).doesNotContain(BizPerms.FINANCE);
+                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK)
+                .doesNotContain(BizPerms.FINANCE);
     }
 
     @Test
@@ -390,6 +396,11 @@ class FoodRolePermissionTest {
         @Bean
         KitchenTaskService kitchen() {
             return mock(KitchenTaskService.class);
+        }
+
+        @Bean
+        FoodPrintService prints() {
+            return mock(FoodPrintService.class);
         }
 
         @Bean

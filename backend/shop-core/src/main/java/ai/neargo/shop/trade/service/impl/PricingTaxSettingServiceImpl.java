@@ -50,6 +50,7 @@ import java.util.function.Supplier;
 public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
     private static final Logger LOG = LoggerFactory.getLogger(PricingTaxSettingServiceImpl.class);
     private static final String DEFAULT_KEY = "pricing.tax.default";
+    private static final String PLATFORM_OWNER = "PLATFORM";
     private final SettingPort settings;
     private final AuditLogPort audit;
     private final RequestIdempotencyPort idempotency;
@@ -223,29 +224,34 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
                         snapshot(
                                 Source.MERCHANT_CUSTOM,
                                 context.entityNo(),
-                                value.get(),
+                                value.get().version(),
                                 definition));
             }
         }
-        return new SettingVO(version, false, platformSnapshot(read(DEFAULT_KEY)));
+        // 平台默认全平台只有一份、不分市场；台湾有法定税率，不看它，版本写 0
+        var effective =
+                markets.defaultTax(context.entityNo())
+                        .map(tax -> snapshot(Source.PLATFORM_DEFAULT, PLATFORM_OWNER, 0, tax))
+                        .orElseGet(() -> platformSnapshot(read(DEFAULT_KEY)));
+        return new SettingVO(version, false, effective);
     }
 
     private Snapshot platformSnapshot(Optional<VersionedValue> value) {
         if (value.isEmpty()) return null;
         var definition = definition(value.get());
         if (!definition.custom()) throw blocked();
-        return snapshot(Source.PLATFORM_DEFAULT, "PLATFORM", value.get(), definition);
+        return snapshot(Source.PLATFORM_DEFAULT, PLATFORM_OWNER, value.get().version(), definition);
     }
 
     private Snapshot snapshot(
-            Source source, String owner, VersionedValue value, TaxSettingDefinition definition) {
+            Source source, String owner, long version, TaxSettingDefinition definition) {
         return new Snapshot(
                 source,
                 owner,
-                value.version(),
+                version,
                 definition.rateBp(),
                 definition.priceTaxMode(),
-                definition.snapshotHash(source + ":" + owner, value.version()));
+                definition.snapshotHash(source + ":" + owner, version));
     }
 
     private Optional<VersionedValue> read(String key) {

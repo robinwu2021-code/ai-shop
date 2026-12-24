@@ -18,6 +18,7 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.PricingTaxSettingPort;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.policy.DefaultPricingConfig;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingPreparationService;
@@ -53,6 +54,7 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
     private final GoodsPricingPolicyPort goodsPolicies;
     private final IndustrySourceRegistry industries;
     private final PricingMarketPolicy markets;
+    private final DefaultPricingConfig defaults;
 
     @Autowired
     public PricingPreparationServiceImpl(
@@ -61,8 +63,9 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
             PricingTaxSettingPort taxes,
             GoodsPricingPolicyPort goodsPolicies,
             IndustrySourceRegistry industries,
-            PricingMarketPolicy markets) {
-        this(sources, rules, taxes, goodsPolicies, industries, markets, Clock.systemUTC());
+            PricingMarketPolicy markets,
+            DefaultPricingConfig defaults) {
+        this(sources, rules, taxes, goodsPolicies, industries, markets, defaults, Clock.systemUTC());
     }
 
     public PricingPreparationServiceImpl(
@@ -72,6 +75,7 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
             GoodsPricingPolicyPort goodsPolicies,
             IndustrySourceRegistry industries,
             PricingMarketPolicy markets,
+            DefaultPricingConfig defaults,
             Clock clock) {
         this.sources = sources;
         this.rules = rules;
@@ -80,6 +84,7 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
         this.goodsPolicies = goodsPolicies;
         this.industries = industries;
         this.markets = markets;
+        this.defaults = defaults;
     }
 
     @Override
@@ -131,6 +136,7 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
                         .find(requested.sourceSystem())
                         .map(IndustrySourceDeclaration::industryCode)
                         .orElseThrow(PricingPreparationServiceImpl::blocked);
+        defaults.ensure(scope, industry);
         var first = config(scope, industry);
         var tax = tax(scope);
         var catalog = catalog(source);

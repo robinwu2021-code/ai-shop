@@ -307,38 +307,45 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(exceptions(batch, "HANDLED")).hasSize(1);
     }
 
-    /** 订单中心把整单退完：做过的那道不动，没做的停掉、原料放回，不再退钱，也不用店员处理 */
+    /** 订单中心把整单退完：没做的停掉、原料放回；做好的那道留给店员定，报损之后异常自己了结 */
     @Test
     void wholeOrderRefundedInTheOrderCenterStopsTheKitchen() throws Exception {
         var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
                 "tableNo", host.table(staff).path("tableNo").asString()));
-        String batch = placed.path("batchNo").asString();
-        String storeOrder = placed.path("subOrderNo").asString();
-        long amount = placed.path("amountMinor").asLong();
-        collect(storeOrder, amount);
-        acceptPaid(batch, storeOrder);
-        cookFirstLine(batch);
-        host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", storeOrder, "amountMinor", amount,
-                "reason", "native whole", "requestKey", host.key()), staff, host.key());
-        assertThat(storeOrderStatus(storeOrder)).isEqualTo("REFUNDED");
-        String event = event(storeOrder, "STORE_ORDER_REFUNDED");
-        host.deliver(event, "food-direct-refund");
-        assertThat(sql.update("UPDATE sys_outbox_delivery SET status='PENDING',completed_at=NULL WHERE event_no=?"
-                + " AND handler_id='food-direct-refund'", event)).as("同一条消息再送一次").isOne();
-        host.deliver(event, "food-direct-refund");
-
-        assertThat(exceptions(batch, "OPEN")).isEmpty();
-        assertThat(exceptions(batch, "HANDLED")).singleElement().satisfies(row ->
-                assertThat(row.path("resolution").asString()).isEqualTo("AUTO"));
-        assertThat(sql.queryForList("SELECT CAST(t.void_qty AS SIGNED) FROM " + ind("fnb_kitchen_task") + " t JOIN "
-                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=? AND t.task_role='MAKE'",
-                Long.class, batch)).as("只停没做的那道").containsExactlyInAnyOrder(0L, 1L);
+        refundedWhileCooking(placed, this::disposeOf);
         assertThat(FoodInventoryService.get().sql().queryForList("SELECT l.issued_qty+l.released_qty"
                 + " FROM inv_demand_leaf l JOIN inv_demand_plan p ON p.owner_id=l.owner_id AND p.plan_no=l.plan_no"
                 + " WHERE p.external_ref=?", BigDecimal.class, placed.path("orderNo").asString()))
                 .as("做了的扣掉，没做的放回").hasSize(2).allSatisfy(done -> assertThat(done).isEqualByComparingTo("1"));
-        assertThat(sql.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_order_no=? AND deleted=0",
-                Long.class, storeOrder)).as("收多少退多少，没有多退").isZero();
+    }
+
+    /** 同上，堂食照样上给客人 */
+    @Test
+    void wholeOrderRefundedInTheOrderCenterEndsOnceTheDishIsServed() throws Exception {
+        var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
+                "tableNo", host.table(staff).path("tableNo").asString()));
+        refundedWhileCooking(placed, cooking -> act(cooking.path("taskNo").asString(), "serve"));
+    }
+
+    /** 先付外带也一样 */
+    @Test
+    void wholeTakeawayRefundedInTheOrderCenterEndsOnceTheDishIsDisposedOf() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        refundedWhileCooking(staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "王小姐")),
+                this::disposeOf);
+    }
+
+    private interface Ending { void of(JsonNode cooking) throws Exception; }
+
+    private void refundedWhileCooking(JsonNode placed, Ending ending) throws Exception {
+        String batch = placed.path("batchNo").asString(), storeOrder = placed.path("subOrderNo").asString();
+        long amount = placed.path("amountMinor").asLong();
+        collect(storeOrder, amount);
+        acceptPaid(batch, storeOrder);
+        cookFirstLine(batch);
+        ending.of(refundWholeWhileOneDishIsCooking(batch, storeOrder, amount));
+        refundedOrderEndsByItself(storeOrder);
     }
 
     private List<JsonNode> exceptions(String batch, String status) throws Exception {

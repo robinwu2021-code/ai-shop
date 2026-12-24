@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.PriceTaxMode;
+import ai.neargo.shop.common.pricing.TaxSettingDefinition;
 import ai.neargo.shop.common.pricing.TwInvoiceTax;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
@@ -39,6 +40,13 @@ public class PricingMarketPolicy {
     /** 台湾的门店只能设含税、税率 5% 或 0（TDD-试算与报价统一 §3.5）；其他市场不限 */
     public boolean acceptsTax(String entityNo, int rateBp, PriceTaxMode mode) {
         return !TwInvoiceTax.MARKET.equals(merchants.marketOf(entityNo)) || TwInvoiceTax.accepts(rateBp, mode);
+    }
+
+    /** 商家没设过税时用什么：台湾固定含税 5%（X22，用户 2026-12-23 定）；其他市场没有，照平台默认值 */
+    public Optional<TaxSettingDefinition> defaultTax(String entityNo) {
+        return TwInvoiceTax.MARKET.equals(merchants.marketOf(entityNo))
+                ? Optional.of(new TaxSettingDefinition(true, TwInvoiceTax.RATE_BP, PriceTaxMode.INCLUSIVE))
+                : Optional.empty();
     }
 
     /**

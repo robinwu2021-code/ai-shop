@@ -26,8 +26,8 @@ import ai.neargo.shop.spi.trade.PricingTaxSettingPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
-import ai.neargo.shop.trade.mapper.TradeMappers.PricingTemplateRevisionMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingConfigMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
+import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingFundingCapabilityService;
 import ai.neargo.shop.trade.service.impl.PricingConfigEvidenceServiceImpl;
@@ -43,8 +43,7 @@ import org.junit.jupiter.api.Test;
 class PricingConfigEvidenceServiceTest {
     private static final Instant NOW = Instant.parse("2026-10-23T08:01:10Z");
     private final Scope scope = new Scope("MAIN", "E", "A", "CONF", false);
-    private final StorePricingConfigMapper configs = mock(StorePricingConfigMapper.class);
-    private final PricingTemplateRevisionMapper templates = mock(PricingTemplateRevisionMapper.class);
+    private final PricingDefinitions definitions = mock(PricingDefinitions.class);
     private final StoreDirectoryPort stores = mock(StoreDirectoryPort.class);
     private final MerchantScopeFactsPort owners = mock(MerchantScopeFactsPort.class);
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
@@ -52,7 +51,7 @@ class PricingConfigEvidenceServiceTest {
     private final PricingFundingCapabilityService funding = mock(PricingFundingCapabilityService.class);
     private final PricingTaxSettingPort taxes = mock(PricingTaxSettingPort.class);
     private PricingConfigEvidenceServiceImpl service(Instant now) {
-        return new PricingConfigEvidenceServiceImpl(configs, templates, stores, owners,
+        return new PricingConfigEvidenceServiceImpl(definitions, stores, owners,
                 new PricingMarketPolicy(merchants, markets), IndustrySourceFixture.registry(IndustrySourceFixture.DEMO),
                 funding, taxes, Clock.fixed(now, ZoneOffset.UTC));
     }
@@ -69,11 +68,7 @@ class PricingConfigEvidenceServiceTest {
         when(merchants.marketOf("E")).thenReturn("CN");
         when(markets.find("CN")).thenReturn(Optional.of(new MarketPort.MarketBrief("CN", "China", "CNY", 2,
                 "Asia/Shanghai", 1, true)));
-        var rows = PricingRuntimeFixture.rows();
-        rows.head().setDraftSchemaVersion(3); rows.head().setDraftTemplateRevisionNo("TR");
-        rows.head().setDraftOverride("{}"); rows.head().setDraftVersion(1L); rows.head().setVersion(1L);
-        when(configs.selectOne(any())).thenReturn(rows.head());
-        when(templates.selectOne(any())).thenReturn(rows.template());
+        industry("FOOD");
         when(funding.inspect(any(), any())).thenAnswer(invocation -> PricingFundingCapabilities.freeze(
                 invocation.getArgument(0), invocation.getArgument(1), Status.SOURCE_UNSUPPORTED));
         when(taxes.resolve(any())).thenReturn(tax(1));
@@ -91,6 +86,18 @@ class PricingConfigEvidenceServiceTest {
             assertThat(source.sourceVersion()).isEqualTo(1);
             assertThat(source.scopeVersion()).isEqualTo(1);
         });
+    }
+    /** 还没有门店配置时，按要用的那一版模板取证据；内容被改过的不给 */
+    @Test void firstInitializationUsesTheTemplateVersionAndRejectsAlteredContent() throws Exception {
+        ready();
+        var forTemplate = new Scope("MAIN", "E", "A", "TR", false);
+        var row = PricingRuntimeFixture.revision();
+        when(definitions.template("MAIN", "TR")).thenReturn(row.template());
+        assertThat(service(NOW).load(forTemplate).sources())
+                .anySatisfy(source -> assertThat(source.sourceType()).isEqualTo("PRICING_TEMPLATE"));
+        when(definitions.template("MAIN", "TR"))
+                .thenReturn(PricingRuntimeFixture.withTemplateHash(row, "f".repeat(64)).template());
+        assertThatThrownBy(() -> service(NOW).load(forTemplate)).isInstanceOf(BizException.class);
     }
     @Test void taiwanStoreIsAcceptedOnlyOnATaiwanDeploymentWithItsOwnCurrency() throws Exception {
         ready(); when(merchants.marketOf("E")).thenReturn("TW");
@@ -128,7 +135,7 @@ class PricingConfigEvidenceServiceTest {
     @Test void globalTemplatePublicationHasNoFabricatedStoreEvidence() {
         assertThatThrownBy(() -> service(NOW).load(new Scope("MAIN", null, null, "T", true)))
                 .isInstanceOf(BizException.class);
-        verifyNoInteractions(owners, stores, funding, taxes, configs, templates);
+        verifyNoInteractions(owners, stores, funding, taxes, definitions);
     }
     @Test void wrongStoreOwnerAndMissingMarketFailBeforeCapabilityInference() throws Exception {
         ready(); when(owners.storesOwned("MAIN", "E", Set.of("A"))).thenReturn(false);
@@ -181,12 +188,8 @@ class PricingConfigEvidenceServiceTest {
         verifyNoInteractions(funding, taxes);
     }
     private void industry(String code) throws Exception {
-        var rows = PricingRuntimeFixture.rows();
-        rows.head().setDraftSchemaVersion(3); rows.head().setDraftTemplateRevisionNo("TR");
-        rows.head().setDraftOverride("{}"); rows.head().setDraftVersion(1L); rows.head().setVersion(1L);
-        rows.head().setIndustryCode(code); rows.template().setIndustryCode(code);
-        when(configs.selectOne(any())).thenReturn(rows.head());
-        when(templates.selectOne(any())).thenReturn(rows.template());
+        when(definitions.activeStoreByNo(Owner.store("MAIN", "E", "A"), "CONF"))
+                .thenReturn(PricingRuntimeFixture.revision(code));
     }
     private void market(String currency, int scale) {
         when(merchants.marketOf("E")).thenReturn("M");

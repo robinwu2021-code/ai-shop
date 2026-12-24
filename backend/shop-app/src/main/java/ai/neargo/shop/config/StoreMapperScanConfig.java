@@ -10,6 +10,7 @@ import ai.neargo.shop.store.mapper.PaymentMappers.SplitShareMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
 import org.mybatis.spring.mapper.MapperFactoryBean;
@@ -111,6 +112,15 @@ public class StoreMapperScanConfig {
         MapperFactoryBean<SplitShareMapper> splitShareMapper(
                 @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
             var bean = new MapperFactoryBean<>(SplitShareMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 计价定义（{@code ord_pricing_definition}，行业模板与门店配置）：报价与发布在同一交易事务里读写它，表必须在 */
+        @Bean("ai.neargo.shop.store.mapper.QuoteMappers$PricingDefinitionMapper")
+        MapperFactoryBean<PricingDefinitionMapper> pricingDefinitionMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(PricingDefinitionMapper.class);
             bean.setSqlSessionFactory(factory);
             return bean;
         }

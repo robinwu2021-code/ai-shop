@@ -18,24 +18,20 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.PricingTaxSettingPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
-import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
-import ai.neargo.shop.trade.mapper.TradeMappers.PricingTemplateRevisionMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingConfigMapper;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
+import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
+import ai.neargo.shop.trade.policy.PricingDefinitions.TemplateRevision;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingConfigEvidenceService;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.service.PricingFundingCapabilityService;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,8 +41,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Narrow actual negative capability evidence: a missing owner is never interpreted as zero supported benefits. */
 @Service
 public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceService {
-    private final StorePricingConfigMapper configs;
-    private final PricingTemplateRevisionMapper templates;
+    private final PricingDefinitions definitions;
     private final StoreDirectoryPort stores;
     private final MerchantScopeFactsPort owners;
     private final PricingMarketPolicy markets;
@@ -62,16 +57,16 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     }
 
     @Autowired
-    public PricingConfigEvidenceServiceImpl(StorePricingConfigMapper configs, PricingTemplateRevisionMapper templates,
+    public PricingConfigEvidenceServiceImpl(PricingDefinitions definitions,
             StoreDirectoryPort stores, MerchantScopeFactsPort owners, PricingMarketPolicy markets,
             IndustrySourceRegistry industries, PricingFundingCapabilityService funding, PricingTaxSettingPort taxes) {
-        this(configs, templates, stores, owners, markets, industries, funding, taxes, Clock.systemUTC());
+        this(definitions, stores, owners, markets, industries, funding, taxes, Clock.systemUTC());
     }
-    public PricingConfigEvidenceServiceImpl(StorePricingConfigMapper configs, PricingTemplateRevisionMapper templates,
+    public PricingConfigEvidenceServiceImpl(PricingDefinitions definitions,
             StoreDirectoryPort stores, MerchantScopeFactsPort owners, PricingMarketPolicy markets,
             IndustrySourceRegistry industries, PricingFundingCapabilityService funding, PricingTaxSettingPort taxes,
             Clock clock) {
-        this.configs = configs; this.templates = templates; this.stores = stores; this.owners = owners;
+        this.definitions = definitions; this.stores = stores; this.owners = owners;
         this.markets = markets; this.industries = industries;
         this.funding = funding; this.taxes = taxes; this.clock = clock;
     }
@@ -136,47 +131,31 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     }
     private Owned resource(Scope scope) {
         return DataScopeContext.executeWithoutScope(() -> {
-            var config = configs.selectOne(new QueryWrapper<OrdStorePricingConfig>()
-                    .eq("tenant_no", scope.tenantNo()).eq("entity_no", scope.entityNo())
-                    .eq("store_no", scope.storeNo()).eq("config_no", scope.resourceNo()).eq("deleted", 0));
-            if (config != null) {
-                if (!scope.tenantNo().equals(config.getTenantNo()) || !scope.entityNo().equals(config.getEntityNo())
-                        || !scope.storeNo().equals(config.getStoreNo()) || !scope.resourceNo().equals(config.getConfigNo())
-                        || !"ACTIVE".equals(config.getStatus())
-                        || !Integer.valueOf(3).equals(config.getDraftSchemaVersion()) || config.getVersion() == null) {
-                    throw blocked();
-                }
-                var template = template(scope, config.getDraftTemplateRevisionNo());
-                if (!Objects.equals(config.getTemplateNo(), template.getTemplateNo())
-                        || !Objects.equals(config.getIndustryCode(), template.getIndustryCode())) throw blocked();
-                String hash = PricingSnapshotHash.of(Arrays.asList(config.getTemplateNo(), config.getActiveRevisionNo(),
-                        config.getDraftTemplateRevisionNo(), config.getDraftOverride(), config.getDraftVersion(),
-                        template.getDefinitionHash(), template.getRevision()));
-                return new Owned(source(template),
-                        new Resource("PRICING_CONFIG", config.getConfigNo(), config.getVersion(), hash));
+            var config = definitions.activeStoreByNo(
+                    Owner.store(scope.tenantNo(), scope.entityNo(), scope.storeNo()), scope.resourceNo());
+            // 门店配置只看生效那一版：存草稿不影响已经报出去的价，发布才会
+            var template = checked(config == null ? definitions.template(scope.tenantNo(), scope.resourceNo())
+                    : config.template());
+            if (config == null) {
+                return new Owned(source(template), new Resource("PRICING_TEMPLATE", template.revisionNo(),
+                        template.revision(), template.definitionHash()));
             }
-            var template = template(scope, scope.resourceNo());
-            return new Owned(source(template), new Resource("PRICING_TEMPLATE", template.getRevisionNo(),
-                    template.getRevision(), template.getDefinitionHash()));
+            String hash = PricingSnapshotHash.of(List.of(template.templateNo(), config.revisionNo(),
+                    template.revisionNo(), config.override(), template.definitionHash(), template.revision()));
+            return new Owned(source(template),
+                    new Resource("PRICING_CONFIG", config.configNo(), config.revision(), hash));
         });
     }
     /** 模板属于哪个行业，就按那个行业来源的主类型核对能力；没有来源声明的行业拿不到证据 */
-    private IndustrySourceDeclaration source(OrdPricingTemplateRevision template) {
-        return industries.byIndustry(template.getIndustryCode())
+    private IndustrySourceDeclaration source(TemplateRevision template) {
+        return industries.byIndustry(template.industryCode())
                 .orElseThrow(PricingConfigEvidenceServiceImpl::blocked);
     }
-    private OrdPricingTemplateRevision template(Scope scope, String no) {
-        if (no == null) throw blocked();
-        var template = templates.selectOne(new QueryWrapper<OrdPricingTemplateRevision>()
-                .eq("tenant_no", scope.tenantNo()).eq("revision_no", no).eq("deleted", 0));
-        if (template == null || !scope.tenantNo().equals(template.getTenantNo())
-                || !no.equals(template.getRevisionNo())
-                || !Integer.valueOf(3).equals(template.getSchemaVersion()) || template.getRevision() == null
-                || template.getRevision() < 1 || template.getDefinitionHash() == null
-                || !template.getDefinitionHash().matches("[0-9a-f]{64}")
-                || template.getDefinitionSnapshot() == null
-                || !template.getDefinitionHash().equals(PricingRuntimeConfigPolicy.sha256(
-                        template.getDefinitionSnapshot()))) throw blocked();
+    private static TemplateRevision checked(TemplateRevision template) {
+        if (template == null || !Integer.valueOf(3).equals(template.schemaVersion())
+                || !PricingRuntimeConfigPolicy.sha256(template.definition()).equals(template.definitionHash())) {
+            throw blocked();
+        }
         return template;
     }
     private static PricingSourceRef descriptor(Snapshot value) {
