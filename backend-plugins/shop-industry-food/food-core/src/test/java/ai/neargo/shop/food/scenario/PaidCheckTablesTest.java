@@ -32,6 +32,7 @@ import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.PaidCheckTables;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -124,12 +125,12 @@ class PaidCheckTablesTest extends FoodWriteGuardFixture {
                     manager, json, (entity, store, table, actor) -> { });
             OutboxPublisher silent = (event, options) -> null;
             var checks = c.getBean(CheckMapper.class);
-            var paid = new PaidCheckTables(checks, c.getBean(OrderLineMapper.class), industry,
-                    c.getBean(ReturnItemMapper.class),
+            var paid = new PaidCheckTables(checks, c.getBean(OrderLineMapper.class),
+                    new UnfinishedDishes(checks, industry, c.getBean(ReturnItemMapper.class),
                     new LinePortions(mapper(template, OrderLinePortionMapper.class), mapper(template, LineGiftMapper.class),
                             mapper(template, ReturnMapper.class), json),
                     new OrderExceptionRecords(mapper(template, OrderExceptionMapper.class), c.getBean(OrderBatchMapper.class),
-                            silent, json, Clock.systemUTC(), manager), tables);
+                            silent, json, Clock.systemUTC(), manager)), tables);
             var beans = new DefaultListableBeanFactory();
             beans.registerSingleton("paid", paid);
             kitchen.service().configurePaidTables(beans.getBeanProvider(PaidCheckTables.class));
