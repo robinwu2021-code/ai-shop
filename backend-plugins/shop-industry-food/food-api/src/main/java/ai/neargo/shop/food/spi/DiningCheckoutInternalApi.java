@@ -42,6 +42,9 @@ public interface DiningCheckoutInternalApi {
             DiningCheckoutBenefit benefit) { }
     @PostExchange(ROOT + "/staff/batch-quote")
     DiningCheckoutQuoteVO staffBatchQuote(@RequestBody StaffBatchQuote request);
+    /** 店员取消还没收钱的后付结帐 */
+    record StaffCancel(String entity, String store, String actor, String settlementNo, long version, String reason) { }
+    @PostExchange(ROOT + "/staff/cancel") DiningSettlementVO staffCancel(@RequestBody StaffCancel request);
     record Original(String entity, String store, String number) { }
     @PostExchange(ROOT + "/recover-original") DiningSettlementVO recoverOriginal(@RequestBody Original request);
 }

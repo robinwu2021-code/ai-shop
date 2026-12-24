@@ -120,7 +120,7 @@
 
 现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把三个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`、`SYS_FNB_MANAGER`，餐饮门店的角色列表直接出现，分给员工即可。
 
-`checks/checkout` 的条件：有 `biz:order:create`，或同时有 `biz:verify` 和 `mch:pay:collect`；只有其中一样不行。取消结账（`/biz/store-order/cancel`）与零售共用，仍要 `biz:order:create`，服务员发起后要加菜，由收银台取消。
+`checks/checkout` 的条件：有 `biz:order:create`，或同时有 `biz:verify` 和 `mch:pay:collect`；只有其中一样不行。取消结账（`/biz/store-order/cancel`）与零售共用，仍要 `biz:order:create`，服务员不能用；服务员发起后要加菜，一分钱没收过的可以自己取消（`/biz/x/food/settlement/cancel`，条件同发起结帐，见 `TDD-餐饮服务员取消结帐.md`），收过钱的由收银员或店长取消。
 门店的角色列表只列「全部权限在这家店都可用」的角色，少一个码，整个角色就不出现：
 - 判断看的是：码在 `sys_function_point` 里且后端已实现、商家角色可持有、所属功能在这家店可用。目录里的 `ui_ready` 不参与，所以 `mch:pay:order:view`、`mch:pay:offline:manage` 是 0 也不影响；它只影响自定义角色的勾选。
 - 发票的码不挂任何功能，没开通发票的店也看得到角色；`mch:pay:order:view`、`mch:pay:refund` 随收款功能，与 `mch:pay:collect` 同一个条件。

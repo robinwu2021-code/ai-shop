@@ -1525,6 +1525,23 @@ public class DiningPostpayCheckout {
                 number, number, frozen.currency(), frozen.lines(), frozen.discountMinor(), memberNo, null, benefit);
     }
 
+    /**
+     * 店员取消还没收钱的结帐：先让零售取消门店订单（它在订单锁内拦收过钱与进行中的收款，还开着的收款码先作废），
+     * 再走 {@link #recover} 收尾。中断在两步之间，由取消事件或轮询走同一段收尾。
+     */
+    public DiningSettlementVO cancel(FnbSettlement source, String actor, long version, String reason) {
+        outside();
+        if ("CANCELLED".equals(source.getStatus())) return get(source);
+        if (!"COLLECTING".equals(source.getStatus()) || source.getVersion() != version) throw conflict();
+        String entity = source.getEntityNo(), store = source.getStoreNo(), order = source.getCoreCashierRef();
+        var actual = storeOrders().get(entity, store, order);
+        // 零售只看现在挂着的钱；收过又退掉的也留给收银员、店长
+        if (actual.paidMinor() > 0 || actual.refundedMinor() > 0)
+            throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (!"CANCELLED".equals(actual.status())) storeOrders().cancel(entity, store, actor, order, reason);
+        return recover(source);
+    }
+
     /** 门店订单明确没有建成：选的优惠用不上，或者这种单零售不收（{@code BAD_REQUEST}）。其余当结果不明，留给轮询。 */
     private static boolean refusedOutright(BizException refused) {
         return refused.errorCode() == ErrorCode.BAD_REQUEST

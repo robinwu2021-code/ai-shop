@@ -510,6 +510,68 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    private static void cancelsOnAsk(Context c) {
+        when(c.storeOrders().cancel(eq("E"), eq("A"), anyString(), anyString(), anyString())).thenAnswer(call -> {
+            c.orderStatus().put(call.getArgument(3), "CANCELLED");
+            return new IndustryStoreOrderPort.View(call.getArgument(3), null, "CANCELLED", "CNY", 4500, 0);
+        });
+    }
+
+    /** 店员取消没收过钱的结帐：零售记的是这位店员，桌台回到用餐中；重送、版本旧了都不会取消第二张 */
+    @Test void staffCancelsAnUncollectedCheckoutOnce() {
+        run(c -> {
+            cancelsOnAsk(c);
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            assertThat(code(() -> c.service().cancel(row(c, view.settlementNo()), "WAITER", view.version() + 1, "加菜")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            verify(c.storeOrders(), never()).cancel(any(), any(), any(), any(), any());
+
+            assertThat(c.service().cancel(row(c, view.settlementNo()), "WAITER", view.version(), "加菜").status())
+                    .isEqualTo("CANCELLED");
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            var again = c.service().checkout("E", "A", "STAFF", "C1", "k2");
+            assertThat(c.service().cancel(row(c, view.settlementNo()), "WAITER", view.version(), "加菜").status())
+                    .isEqualTo("CANCELLED");
+            verify(c.storeOrders(), times(1)).cancel("E", "A", "WAITER", view.storeOrderNo(), "加菜");
+            assertThat(row(c, again.settlementNo()).getStatus()).isEqualTo("COLLECTING");
+        });
+    }
+
+    /** 收过钱的（退光了也算）不去取消；零售拦下的原样回，结帐单和桌台都不动 */
+    @Test void staffCannotCancelOnceMoneyWasTaken() {
+        run(c -> {
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            for (long[] money : new long[][] {{100, 0}, {100, 100}, {0, 100}}) {
+                doReturn(new IndustryStoreOrderPort.View(view.storeOrderNo(), view.settlementNo(), "AWAITING_PAYMENT",
+                        "CNY", 4500, money[0], money[1])).when(c.storeOrders()).get("E", "A", view.storeOrderNo());
+                assertThat(code(() -> c.service().cancel(row(c, view.settlementNo()), "WAITER", view.version(), "加菜")))
+                        .isEqualTo(ErrorCode.STORE_ORDER_STATE_INVALID);
+            }
+            verify(c.storeOrders(), never()).cancel(any(), any(), any(), any(), any());
+
+            doReturn(new IndustryStoreOrderPort.View(view.storeOrderNo(), view.settlementNo(), "AWAITING_PAYMENT",
+                    "CNY", 4500, 0)).when(c.storeOrders()).get("E", "A", view.storeOrderNo());
+            doThrow(BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS)).when(c.storeOrders())
+                    .cancel(any(), any(), any(), any(), any());
+            assertThat(code(() -> c.service().cancel(row(c, view.settlementNo()), "WAITER", view.version(), "加菜")))
+                    .isEqualTo(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+            assertThat(row(c, view.settlementNo()).getStatus()).isEqualTo("COLLECTING");
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+        });
+    }
+
+    /** 零售已经取消、餐饮还没收尾就断了：店员再点一次补完，恢复任务也走同一段 */
+    @Test void staffCancelFinishesWhatWasInterrupted() {
+        run(c -> {
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            c.orderStatus().put(view.storeOrderNo(), "CANCELLED");
+            assertThat(c.service().cancel(row(c, view.settlementNo()), "WAITER", view.version(), "加菜").status())
+                    .isEqualTo("CANCELLED");
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            verify(c.storeOrders(), never()).cancel(any(), any(), any(), any(), any());
+        });
+    }
+
     /** 门店订单刚取消、取消事件还没处理到：直接再结帐，不会回那张已取消的单 */
     @Test void checkoutRightAfterCancelOpensANewOne() {
         run(c -> {

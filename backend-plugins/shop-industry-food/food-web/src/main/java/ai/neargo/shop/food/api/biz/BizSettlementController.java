@@ -21,6 +21,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -142,5 +143,18 @@ public class BizSettlementController {
                 SecurityUtils.currentUserNo(), body.batchNo(), body.version(), key, DiningCheckoutBenefit.of(
                         body.memberNo(), body.activityMode(), body.activityNos(), body.couponNo(), body.manual()),
                 confirm(context, body.expectedDueMinor(), body.manual(), body.grantNo()));
+    }
+
+    public record CancelBody(@NotBlank @Size(max = 32) String settlementNo, @NotNull @PositiveOrZero Long version,
+            @NotBlank @Size(max = 64) String reason) { }
+
+    /** 取消还没收钱的后付结帐（整桌与外带），权限同结帐；收过钱、正在收款的拒绝。重送已取消的回同一张，不用防重键。 */
+    @PostMapping("/biz/x/food/settlement/cancel")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
+    public DiningSettlementVO cancel(@RequestBody @Valid CancelBody body, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.staffCancel(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                body.settlementNo(), body.version(), body.reason());
     }
 }
