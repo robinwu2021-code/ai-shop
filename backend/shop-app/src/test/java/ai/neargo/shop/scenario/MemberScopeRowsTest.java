@@ -71,6 +71,7 @@ class MemberScopeRowsTest {
     void seed() {
         jdbc.update("DELETE FROM mbr_member");
         jdbc.update("DELETE FROM mbr_member_tag");
+        jdbc.update("DELETE FROM mbr_store_profile WHERE store_no='ST-SECOND'");
         row(ENTITY_MEMBER, MemberRows.ENTITY, ENTITY, PERSON, MbrMember.LEVEL_REGULAR);
         row(BRAND_MEMBER, ScopeCodes.BRAND, BRAND_NO, PERSON, null);
         row(STORE_MEMBER, ScopeType.STORE.name(), STORE, PERSON, null);
@@ -135,6 +136,27 @@ class MemberScopeRowsTest {
                 .extracting(MemberMapper.SnapshotRow::memberNo).containsExactly(ENTITY_MEMBER);
         assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).isEqualTo(PERSON);
         assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, BRAND_MEMBER)).isNull();
+    }
+
+    /** 别的门店加过的会员，在这家店又加了一次、还没在这家店买过：档案只有人档号，名单和柜台都要认得他。 */
+    @Test
+    void memberAddedAgainAtAnotherStoreBelongsToItBeforeBuyingThere() {
+        String other = "ST-SECOND";
+        MemberQuery thatStore = json.readValue("{\"page\":1,\"size\":20,\"storeNo\":\"" + other + "\"}", MemberQuery.class);
+        assertThat(members.list(ENTITY, thatStore).total()).isZero();
+        assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, other, ENTITY_MEMBER)).isNull();
+
+        jdbc.update("INSERT INTO mbr_store_profile(tenant_no,store_profile_no,customer_no,store_no,first_seen_at,"
+                + "created_at,updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                TENANT, "SP-SECOND", PERSON, other);
+
+        assertThat(members.list(ENTITY, thatStore).records()).extracting(MemberVO::memberNo)
+                .containsExactly(ENTITY_MEMBER);
+        assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, other, ENTITY_MEMBER)).isEqualTo(PERSON);
+        assertThat(memberMapper.selectList(MemberRows.ofStore(ENTITY, other)))
+                .extracting(MbrMember::getMemberNo).containsExactly(ENTITY_MEMBER);
+        assertThat(memberMapper.snapshot(TENANT, ENTITY, other, null, null, null, 100))
+                .extracting(MemberMapper.SnapshotRow::memberNo).containsExactly(ENTITY_MEMBER);
     }
 
     @Test

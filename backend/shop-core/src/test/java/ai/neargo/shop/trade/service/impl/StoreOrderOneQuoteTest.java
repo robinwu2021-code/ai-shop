@@ -619,16 +619,65 @@ class StoreOrderOneQuoteTest {
                 .isEqualTo(1);
     }
 
+    /** 柜台退款不建售后单，只留在退款义务上：按行退的、只退金额的都要从活动成效里减掉，退完了整张不算 */
+    @Test
+    void counterRefundsComeOffTheActivityEffect() {
+        when(members.active("MAIN", "E1", "S1", "M1")).thenReturn(true);
+        var no = place(Sale.HOLD_CLAIMED).orderNo();
+        pay(no);
+        var ids = db.sql.queryForList("SELECT id FROM ord_item WHERE store_order_no=? ORDER BY id", Long.class, no);
+
+        counterRefund(no, "SRX1", 500, null);
+        assertThat(effectTotals()).containsExactly(1L, 7367L, 1333L);
+
+        counterRefund(no, "SRX2", 6413, "{\"state\":\"APPLIED\",\"lines\":[{\"orderItemId\":" + ids.getFirst()
+                + ",\"qty\":" + count("SELECT qty FROM ord_item WHERE id=?", ids.getFirst())
+                + ",\"amountMinor\":6413}],\"worthMinor\":6413}");
+        assertThat(effectTotals()).containsExactly(1L, 954L, 246L);
+
+        counterRefund(no, "SRX3", 954, null);
+        db.sql.update("UPDATE ord_store_order SET refund_progress='FULL' WHERE store_order_no=?", no);
+        assertThat(effectTotals()).containsExactly(0L, 0L, 0L);
+    }
+
+    /** 没退成的、替售后单退的（售后单自己会减）不能算 */
+    @Test
+    void refundsThatFailedOrBelongToAnAfterSaleAreNotTakenOffTwice() {
+        when(members.active("MAIN", "E1", "S1", "M1")).thenReturn(true);
+        var no = place(Sale.HOLD_CLAIMED).orderNo();
+        pay(no);
+        counterRefund(no, "SRX1", 500, null);
+        db.sql.update("UPDATE ord_refund_obligation SET state='FAILED'");
+        counterRefund(no, "SRX2", 600, null);
+        db.sql.update("UPDATE ord_refund_obligation SET after_sale_no='AS1' WHERE execution_no='SRX2'");
+        assertThat(effectTotals()).containsExactly(1L, 7867L, 1333L);
+    }
+
+    private void counterRefund(String orderNo, String executionNo, long minor, String linesJson) {
+        db.sql.update("INSERT INTO ord_refund_obligation(id,tenant_no,execution_no,store_order_no,kind,source_no,currency,"
+                        + "amount_minor,state,finished_at,result_json) VALUES (?,'MAIN',?,?,'CASH','OFR1',?,?,'SUCCEEDED',?,"
+                        + "? FORMAT JSON)",
+                count("SELECT COUNT(*) FROM ord_refund_obligation") + 1, executionNo, orderNo, currency, minor,
+                System.currentTimeMillis(), linesJson);
+    }
+
     /** 每张都是 HOLD_CLAIMED：实付 7867、活动减 1333 */
     private void assertEffect(long sales, long memberSales) {
+        assertThat(effectTotals()).containsExactly(sales, sales * 7867, sales * 1333);
+        assertThat(effect().memberPercent()).isEqualByComparingTo(java.math.BigDecimal.valueOf(100 * memberSales / sales));
+    }
+
+    private List<Long> effectTotals() {
+        var total = effect();
+        return java.util.Arrays.asList(total.orders(), total.netPaidMinor(), total.discountMinor());
+    }
+
+    private PosActivityEffectService.Metrics effect() {
         var merchants = mock(MerchantScopeFactsPort.class);
         when(merchants.storesOwned(any(), any(), any())).thenReturn(true);
         var today = LocalDate.now();
-        var total = new PosActivityEffectServiceImpl(db.facts, merchants).effect(new PosActivityEffectService.Scope("MAIN",
+        return new PosActivityEffectServiceImpl(db.facts, merchants).effect(new PosActivityEffectService.Scope("MAIN",
                 "E1", null), "S1", "ORDER-13", today, today, ZoneId.systemDefault()).currencies().getFirst().total();
-        assertThat(List.of(total.orders(), total.netPaidMinor(), total.discountMinor()))
-                .containsExactly(sales, sales * 7867, sales * 1333);
-        assertThat(total.memberPercent()).isEqualByComparingTo(java.math.BigDecimal.valueOf(100 * memberSales / sales));
     }
 
     @Test

@@ -69,6 +69,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
     private final MarketingCurrency currencies;
+    private final CouponBenefitTexts benefitTexts;
     private final TransactionTemplate memberTx;
     private final TransactionTemplate ownTx;
     /** 扣次用：锁住卡之后再读使用意图，要读得到别人刚提交的那一次 */
@@ -76,7 +77,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     public CouponUseServiceImpl(EntInstanceMapper instances, EntUseIntentMapper intents, EntUsageMapper usages,
             EntLedgerMapper ledger, ActivityOrderFactsPort orders, PersonPort people, StoreOwnershipWritePort ownership,
-            ObjectMapper json, MarketingCurrency currencies,
+            ObjectMapper json, MarketingCurrency currencies, CouponBenefitTexts benefitTexts,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.instances = instances;
         this.intents = intents;
@@ -87,6 +88,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         this.ownership = ownership;
         this.json = json;
         this.currencies = currencies;
+        this.benefitTexts = benefitTexts;
         this.memberTx = new TransactionTemplate(memberTx);
         this.ownTx = new TransactionTemplate(memberTx);
         this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -310,7 +312,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         CouponRule r = rule(i);
         String reason = whyNot(i, r, now(), 1, storeNo);
         var owner = people.findByUser(i.getUserNo());
-        return new RedeemView(i.getInstanceNo(), r.templateNo(), r.title(), CouponWalletServiceImpl.benefitText(r),
+        return new RedeemView(i.getInstanceNo(), r.templateNo(), r.title(), benefitTexts.of(r),
                 owner.map(PersonPort.PersonView::phoneTail).orElse(null),
                 owner.map(PersonPort.PersonView::phoneMasked).orElse(null),
                 i.getEffectiveUntil().toInstant(ZoneOffset.UTC).toEpochMilli(), i.getTotalUnits(),
