@@ -66,7 +66,7 @@
 ```yaml
 shop.commerce.mall.accepted-deployments:
   - deploymentNo: ume-biz-fnb
-    displayName: 餐飲功能
+    name: 餐飲功能
     code: END_FNB
     entitlementCode: END_FNB
     allowedBusinessTypes: [FOOD]
@@ -74,6 +74,10 @@ shop.commerce.mall.accepted-deployments:
     routePolicyRef: commerce-route-v1:BIZ
     acceptanceRef: <验收记录>
 ```
+
+> 2026-12-24：内置商城已移除，这份配置现在只给 platstore 回调核对用。首店开通餐饮入口走单独的脚本，见[开通步骤](../../deploy/ume/food-entry/README.md)。
+>
+> **要对 `/biz/x/food` 强制餐饮端凭证，必须先让 `end-sessions` 能签发 `END_FNB`**：现在 `CommerceRoutePolicy` 只认 `BIZ_APP`、`APP_POS`、`END_RETAIL`，餐饮端签不出来，先强制的话 App 的餐饮请求会全部被拒。顺序是：后端能签发、App 带上凭证并发版、旧版 App 停用，最后才强制。
 
 ### 模块
 
