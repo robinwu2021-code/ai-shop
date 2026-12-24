@@ -2445,4 +2445,34 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(c.service().quote("E", "A", "STAFF", "C2", null).dueMinor()).isEqualTo(2500);
         });
     }
+
+    /** B1 改成两道菜 {@code first}、{@code second}（分），{@code left} 是退菜后剩的；桌上只有这一批 */
+    private static void onlyBatch(Context c, long first, long second, List<IndustryOrderPort.Allocation> left) {
+        c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no IN ('B2','B3')");
+        var ordered = List.of(allocation("L1", 2, first), allocation("L2", 1, second));
+        long now = left.stream().mapToLong(IndustryOrderPort.Allocation::amountMinor).sum();
+        doReturn(result("O1", "S1", "WAIT_PAY", first + second, now, ordered, left))
+                .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+    }
+
+    private static IndustryStoreOrderPort.CreateCommand sent(Context c) {
+        var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+        verify(c.storeOrders()).create(command.capture());
+        return command.getValue();
+    }
+
+    /** 零售还按原来的件数、0 元报的菜，整道退掉了就不进门店订单 */
+    @Test void aDishReturnedWholeIsNotOnTheStoreOrder() {
+        run(c -> {
+            returnTables(c);
+            onlyBatch(c, 5000, 12000, List.of(allocation("L1", 2, 0), allocation("L2", 1, 12000)));
+            c.f().sql().update("UPDATE fnb_order_line SET qty=2 WHERE food_line_no='FL1'");
+            c.f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','APPROVED')");
+            c.f().sql().update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL1',2)");
+            c.service().checkout("E", "A", "STAFF", "C1", "pay");
+            assertThat(sent(c).lines()).extracting(IndustryStoreOrderPort.Line::amountMinor).containsExactly(12000L);
+        });
+    }
 }

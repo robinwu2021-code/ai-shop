@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper;
@@ -243,7 +244,7 @@ class ReachEffectFlowTest {
         String older = send(e, MbrReachLog.SCENE_NOTICE);
         // 场景不同才过得了频次闸；把第一次挪到两天前，时间先后才分得清
         reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
-                .set(MbrReachLog::getSentAt, System.currentTimeMillis() - 2 * DAY)
+                .set(MbrReachLog::getSentAt, UtcTime.of(System.currentTimeMillis() - 2 * DAY))
                 .eq(MbrReachLog::getTaskNo, older));
         String latest = send(e, MbrReachLog.SCENE_WAKEUP);
 

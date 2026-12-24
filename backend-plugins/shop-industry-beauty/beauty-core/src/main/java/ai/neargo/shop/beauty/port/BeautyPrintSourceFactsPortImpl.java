@@ -2,7 +2,6 @@ package ai.neargo.shop.beauty.port;
 
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
-import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
@@ -10,6 +9,7 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers.ServiceParticipationMapper;
 import ai.neargo.shop.beauty.mapper.BeautyMappers.ServiceTaskMapper;
 import ai.neargo.shop.beauty.mapper.BeautyMappers.WorkOrderMapper;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator.TaskExecutionSnapshot;
 import ai.neargo.shop.print.api.FrozenJson;
 import ai.neargo.shop.print.api.GuardDecision;
@@ -106,8 +106,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     private record Document(Kind kind, PrintFactRef ref, Instant occurredAt, FrozenJson payload) {
     }
 
-    /** 写单据要用的名字，一张工单只查一次。 */
-    private record Names(String store, String customer, Map<String, String> people,
+    /** 写单据要用的名字与门店时区，一张工单只查一次。 */
+    private record Names(String store, String timeZone, String customer, Map<String, String> people,
             Map<String, String> goods) {
         String people(Collection<String> numbers) {
             var named = numbers.stream().map(no -> people.getOrDefault(no, UNNAMED_PERSON)).distinct()
@@ -118,7 +118,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
 
     /** 平台侧的只读查询。 */
     public record Lookups(ObjectProvider<StoreCardQueryPort> stores, ObjectProvider<UserQueryPort> users,
-            ObjectProvider<PersonnelFactsPort> personnel, ObjectProvider<GoodsCatalogQueryPort> goods) {
+            ObjectProvider<PersonnelFactsPort> personnel, ObjectProvider<GoodsCatalogQueryPort> goods,
+            StorePrices market) {
     }
 
     private final AppointmentPersistence db;
@@ -237,7 +238,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         var whole = fields(names, planned);
         whole.put("appointmentAt", utc(root.getStartAt()).toString());
         whole.put("safetyNotice", notes(snapshots.values()));
-        documents.add(document(Kind.ORDER, order, root, names, utc(order.getCreatedAt()), whole,
+        documents.add(document(Kind.ORDER, order, names, utc(order.getCreatedAt()), whole,
                 lines(live, snapshots, names, BtyServiceTask::getQty)));
         for (var task : live) {
             var snapshot = snapshots.get(task.getTaskNo());
@@ -245,17 +246,17 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
             fields.put("serviceTaskNo", task.getTaskNo());
             fields.put("plannedStartAt", snapshot.plannedStartAt().toInstant().toString());
             fields.put("safetyNotice", notes(List.of(snapshot)));
-            documents.add(document(Kind.TASK, order, root, names, utc(task.getCreatedAt()), fields,
+            documents.add(document(Kind.TASK, order, names, utc(task.getCreatedAt()), fields,
                     lines(List.of(task), snapshots, names, BtyServiceTask::getQty)));
         }
         if (!done.isEmpty()) {
-            documents.add(document(Kind.COMPLETION, order, root, names, utc(order.getFinishedAt()),
+            documents.add(document(Kind.COMPLETION, order, names, utc(order.getFinishedAt()),
                     fields(names, actual), lines(done, snapshots, names, BtyServiceTask::getDoneQty)));
         }
         return documents;
     }
 
-    private Document document(Kind kind, BtyWorkOrder order, BtyAppointment root, Names names, Instant occurredAt,
+    private Document document(Kind kind, BtyWorkOrder order, Names names, Instant occurredAt,
             Map<String, Object> fields, List<Map<String, Object>> lines) {
         var source = new TreeMap<String, Object>();
         source.put("type", kind.sourceType);
@@ -267,7 +268,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         content.put("payloadSchemaVersion", 1);
         var store = new TreeMap<String, Object>();
         store.put("name", names.store);
-        store.put("timezone", root.getTimezone());
+        store.put("timezone", names.timeZone);
         content.put("store", store);
         content.put("source", source);
         content.put("fields", fields);
@@ -336,8 +337,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
                         snapshots.stream().map(BeautyPrintSourceFactsPortImpl::goodsNo).distinct().toList()).stream()
                 .collect(Collectors.toMap(GoodsCatalogQueryPort.GoodsSummary::goodsNo,
                         item -> printable(item.title())));
-        return new Names(card == null ? storeNo : printable(card.storeName()), printable(customer),
-                staff, goods);
+        return new Names(card == null ? storeNo : printable(card.storeName()),
+                lookups.market().timeZone(order.getEntityNo()), printable(customer), staff, goods);
     }
 
     /** 小票上不能有控制字符，打印中心见到会拒绝整张。 */

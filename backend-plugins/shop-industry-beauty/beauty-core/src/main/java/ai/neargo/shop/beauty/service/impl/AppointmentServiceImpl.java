@@ -305,6 +305,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
             // 规则 12：取消前先取消未付的预约单（收款进行中回 PAYMENT_IN_PROGRESS）；已付的 H5 不能取消
             var prepay = prepay(root);
             requireUnpaidForConsumer(prepay);
+            // 先看状态：做不成的取消不能动顾客还没付的那张单；落地时锁住预约再看一次
+            preparations.requireChangeable(root, action);
             if (prepay != null && !prepay.paid()) {
                 storeSales.reverseAppointment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
                         StoreSaleCheckout.APPOINTMENT_CANCELLED, false);
@@ -350,8 +352,14 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private AppointmentDetailVO detail(BtyAppointment root, AppointmentSummaryVO summary, String workOrderNo) {
         var s = snapshot(root);
         return new AppointmentDetailVO(summary, s == null ? List.of() : s.items(),
-                s == null ? List.of() : s.assignments(), s != null && BtyAppointment.CONFIRMED.equals(root.getStatus())
-                        ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo, payment(root));
+                s == null ? List.of() : s.assignments(), s == null ? List.of() : merchantActions(root), workOrderNo,
+                payment(root));
+    }
+    /** 商家现在能做的；签到后没开服务单的只能取消。 */
+    private static List<String> merchantActions(BtyAppointment root) {
+        if (BtyAppointment.CONFIRMED.equals(root.getStatus())) { return List.of("CHANGE", "CANCEL"); }
+        return BtyAppointment.ARRIVED.equals(root.getStatus()) && root.getWorkOrderNo() == null ? List.of("CANCEL")
+                : List.of();
     }
     private AppointmentMatching.Snapshot snapshot(BtyAppointment root) {
         var arrangement = db.currentArrangement(root);

@@ -31,7 +31,10 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -96,8 +99,8 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
         r.setStoreNo(cmd.storeNo());
         r.setStoreName(merchants.storeNames(List.of(cmd.storeNo())).get(cmd.storeNo()));
         r.setCurrency(plan.getCurrency());
-        r.setPrincipalAmount(plan.getPaidAmountMinor());
-        r.setBonusAmount(plan.getBonusAmountMinor());
+        r.setPrincipalAmount(plan.getPaidAmount());
+        r.setBonusAmount(plan.getBonusAmount());
         r.setStatus(SvRecharge.WAIT_COLLECTION);
         r.setOperatorNo(cmd.operatorNo());
         r.setCreatedAt(now);
@@ -155,6 +158,19 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
     @Override
     public RechargeVO get(String entityNo, String storeNo, String rechargeNo) {
         return view(require(entityNo, storeNo, rechargeNo));
+    }
+
+    @Override
+    public List<RechargeVO> list(String entityNo, String storeNo, String memberNo, String status, int limit) {
+        String customerNo = blank(memberNo) ? null : customers.require(entityNo, storeNo, null, null, memberNo);
+        Map<String, Optional<SvAccount>> accounts = new HashMap<>();
+        return recharges.selectList(Wrappers.<SvRecharge>lambdaQuery().eq(SvRecharge::getTenantNo, TENANT)
+                        .eq(SvRecharge::getEntityNo, entityNo).eq(SvRecharge::getStoreNo, storeNo)
+                        .eq(customerNo != null, SvRecharge::getCustomerNo, customerNo)
+                        .eq(!blank(status), SvRecharge::getStatus, status)
+                        .orderByDesc(SvRecharge::getId).last("LIMIT " + limit)).stream()
+                .map(r -> view(r, accounts.computeIfAbsent(r.getCustomerNo() + "|" + r.getCurrency(),
+                        k -> Optional.ofNullable(account(r))).orElse(null))).toList();
     }
 
     @Override
@@ -313,8 +329,19 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
     }
 
     private RechargeVO view(SvRecharge r) {
-        SvAccount account = SvRecharge.WAIT_COLLECTION.equals(r.getStatus()) ? null
-                : ledger.find(r.getCustomerNo(), r.getEntityNo(), r.getStoreNo(), r.getCurrency());
+        return view(r, account(r));
+    }
+
+    private SvAccount account(SvRecharge r) {
+        return ledger.find(r.getCustomerNo(), r.getEntityNo(), r.getStoreNo(), r.getCurrency());
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static RechargeVO view(SvRecharge r, SvAccount found) {
+        SvAccount account = SvRecharge.WAIT_COLLECTION.equals(r.getStatus()) ? null : found;
         return new RechargeVO(r.getRechargeNo(), r.getStatus(), r.getPlanNo(), r.getPlanTitle(),
                 r.getPrincipalAmount(), r.getBonusAmount(), r.getCurrency(), r.getCollectionMethod(),
                 r.getCollectionNote(), r.getPaymentRecordNo(), account == null ? null : account.getAccountNo(),

@@ -37,7 +37,7 @@
 
 ## V3 做了什么：餐饮先付入帐
 
-- 先付下单本来就立即建门店订单（`IndustryOrderServiceImpl.placeOriginal`，`fulfillment=STORE_PICKUP`，`order_channel` 按 S1 为 `ONLINE`），付款经 C7 的 `OnlinePaymentService`；付清后 `markPaid` 发 `StoreOrderPaid(caller=FOOD)`，餐饮 `DiningPaidEventConsumer` → `recoverPaid` → `customerFinalize`：批次 `ACCEPTED`、发 `DiningOrderAccepted` 进厨房。这条链在 K5 / C7 已接上，本次没改。
+- 先付下单本来就立即建门店订单（`IndustryOrderServiceImpl.placeOriginal`，`fulfillment=STORE_PICKUP`，`order_channel` 顾客自己下的为 `ONLINE`，店员代下的为 `STORE`），付款经 C7 的 `OnlinePaymentService`；付清后 `markPaid` 发 `StoreOrderPaid(caller=FOOD)`，餐饮 `DiningPaidEventConsumer` → `recoverPaid` → `customerFinalize`：批次 `ACCEPTED`、发 `DiningOrderAccepted` 进厨房。这条链在 K5 / C7 已接上，本次没改。
 - **补的是结果推送**：`OrderPaymentResultServiceImpl` 原来把 `FOOD_CHECK`（开关 `shop.order.online-pay.unified` 关着时餐饮支付单的业务类型）回 400；现在与 `MALL_ORDER` / `PAY_GROUP` 同一条路——按合并支付单号找订单、回查（订单号 + 下单人）、`markPaid`；单已关再到账同样记晚到。
 - **I11** `idx_fsi_store_order (store_order_no)`：已在发布脚本 `44-trade-order-page-indexes.sql` 第 7 步（D4 时放进去的，可重复执行），本次不再写新脚本。
 

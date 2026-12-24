@@ -62,8 +62,22 @@ class StoredValuePlanServiceTest {
         assertThat(plans.requireActive(entity, store, plan.planNo()).getTitle()).isEqualTo("充一百送十块");
     }
 
+    @Test
+    void same_key_creates_one_plan() {
+        PlanVO first = create(store, "K1", 1000);
+        assertThat(create(store, "K1", 1000).planNo()).as("同键重发").isEqualTo(first.planNo());
+        refused(ErrorCode.CONFLICT, () -> create(store, "K1", 2000));
+        assertThat(create(store, "K2", 1000).planNo()).as("换个键就是另一个").isNotEqualTo(first.planNo());
+        assertThat(create(sibling, "K1", 1000).planNo()).as("别的店用同一个键").isNotEqualTo(first.planNo());
+        assertThat(plans.list(entity, store).plans()).hasSize(2);
+    }
+
+    private PlanVO create(String storeNo, String key, long bonus) {
+        return plans.create(new CreateCmd(entity, storeNo, "U1", "充一百送十块", 10000, bonus, key));
+    }
+
     private PlanVO create() {
-        return plans.create(new CreateCmd(entity, store, "U1", "充一百送十块", 10000, 1000));
+        return create(store, null, 1000);
     }
 
     private static String id() {

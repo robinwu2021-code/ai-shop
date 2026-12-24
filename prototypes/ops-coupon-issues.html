@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会员营销 · 发放记录与收起的菜单（运营端）</title>
+<!-- 真源在仓库 prototypes/ops-coupon-issues.html；发布到 claude.ai 的是它的副本。样式只在 proto.css，本文件不写样式块 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="proto.css">
+
+<div class="wrap">
+<header class="top">
+  <div class="eyebrow">运营端 · 界面原型 · 2026-12-23</div>
+  <h1>会员营销：商户发放记录，和没有后端的页面</h1>
+  <p class="sub">三屏：发放记录里能看到商家批量发的券；直接打开已收起的页面时看到什么；「发放核销」只留有后端的退款人工处理。</p>
+</header>
+
+<section>
+  <div class="sec-head"><span class="sec-num">01 — 03</span><h2>三屏</h2></div>
+  <div class="grid">
+
+    <figure id="s01" class="wide">
+      <div class="desk"><div class="side"><b>会员营销</b><span>券模板</span><span class="on">发放记录</span><span>券敞口</span><span>活动</span></div>
+        <div class="main"><div class="hdr"><b>发放记录</b><span class="chip">按商家：完整商家编号</span><span class="chip">按券：完整券编号</span></div>
+          <div class="note">平台发给单个顾客的、商家按人群批量发的都在这里。顾客自己领的券和活动送的券不在内。</div>
+          <table><thead><tr><th>发放单号</th><th>券</th><th>商家</th><th>发放方式</th><th>发放对象</th><th>已发 / 计划</th><th>跳过</th><th>最多优惠</th><th>操作人</th><th>时间</th></tr></thead><tbody>
+            <tr><td>CI2612220002</td><td>老客回归 · 满 30 减 5</td><td>张记生鲜</td><td>商家批量发放</td><td>沉睡会员、标签 TG-1001</td><td>37 / 60</td><td>23（联系不到 15，已领满 8）</td><td>$185.00</td><td>B-1001</td><td>12-22 10:20</td></tr>
+            <tr><td>CI2612210007</td><td>满 39 减 8</td><td>平台</td><td>平台发给个人</td><td>客诉补偿</td><td>1 / 1</td><td>0</td><td>$8.00</td><td>cs02</td><td>12-21 09:10</td></tr>
+          </tbody></table>
+        </div></div>
+      <figcaption class="cap"><b>01 发放记录</b>一次发放一行，新的在前，只看不改。</figcaption>
+      <p class="why">券和商家下面各带一行编号：筛选要填完整编号，从表里复制就行。标签和人群只显示编号，名字是商家自己的，接口不下发。</p>
+    </figure>
+
+    <figure id="s02" class="wide">
+      <div class="desk"><div class="side"><b>会员营销</b><span>会员名单</span><span>人档</span><span>触达概览</span><span>发放核销</span></div>
+        <div class="main"><div class="hdr"><b>功能尚未开放</b></div>
+          <div class="note">这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。</div>
+          <div class="group"><div class="frow"><span class="k">返回工作台</span><span class="v">›</span></div></div>
+        </div></div>
+      <figcaption class="cap"><b>02 直接打开已收起的页面</b>会员权益、积分设置、赠送规则、平台预算、积分账户都是这一屏。</figcaption>
+      <p class="why">菜单收起后，收藏夹和手输网址仍可能进来。给一句说明，不让页面去调不存在的接口。</p>
+    </figure>
+
+    <figure id="s03" class="wide">
+      <div class="desk"><div class="side"><b>会员营销</b><span>会员名单</span><span>触达概览</span><span class="on">发放核销</span></div>
+        <div class="main"><div class="hdr"><b>退款人工处理</b><span class="chip">门店编号</span></div>
+          <div class="note">积分发放与核销流水尚未开放，这里先处理积分关联的退款。</div>
+          <table><thead><tr><th>售后编号</th><th>关联子单号</th><th>创建时间</th></tr></thead><tbody>
+            <tr><td>AS2612220003</td><td>SO2612200011-1</td><td>12-22 14:02</td></tr>
+          </tbody></table>
+        </div></div>
+      <figcaption class="cap"><b>03 发放核销（只留退款）</b>流水、统计没有后端，先收；退款人工处理有后端，直接放到页面上。</figcaption>
+      <p class="why">这里是退款人工处理唯一的入口，整页收掉的话卡住的退款就没人能处理了。</p>
+    </figure>
+
+  </div>
+</section>
+
+<footer>真源：prototypes/ops-coupon-issues.html · 登记：prototypes/registry.json · 设计：docs/technical/TDD-会员营销-运营端菜单收起与商户发放记录.md</footer>
+</div>
+</html>

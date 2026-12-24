@@ -9,6 +9,7 @@ import ai.neargo.shop.beauty.booking.policy.ItemReplacement;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
+import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
@@ -93,36 +94,52 @@ public final class TaskReassignment {
 
     /**
      * 现在能接手的人，按名字排；{@code from} 是可以换下的人（几位一起做的，能换下其中任何一位就算）。做完、作废的任务没有。
-     * 与提交同一套核对，只是不加锁。必须在事务外。
+     * 与提交同一套核对，只是不加锁。{@code includeUnavailable} 时接不了的也列在后面，带原因。必须在事务外。
      */
-    List<AssigneeCandidateVO> candidates(BtyAppointment appointment, BtyServiceTask task, Set<String> from) {
+    List<AssigneeCandidateVO> candidates(BtyAppointment appointment, BtyServiceTask task, Set<String> from,
+            boolean includeUnavailable) {
         var arrangement = appointment == null ? null : db.currentArrangement(appointment);
         if (arrangement == null || !BtyServiceTask.UNFINISHED.contains(task.getStatus())) return List.of();
         String entity = appointment.getEntityNo(), store = appointment.getStoreNo();
         var assigned = assignments(task);
         var working = assigned.stream().map(AppointmentAssignmentVO::personnelNo).collect(Collectors.toSet());
         var replaceable = assigned.stream().filter(a -> a.personnelNo() != null && from.contains(a.personnelNo()))
-                .map(AppointmentAssignmentVO::resourceNo).collect(Collectors.toSet());
+                .map(AppointmentAssignmentVO::resourceNo).distinct().toList();
+        if (replaceable.isEmpty()) return List.of();
         var staff = db.read(() -> resources.selectCandidateRows(BeautyTenant.NO, entity, store)).stream()
                 .filter(row -> row.getPersonnelNo() != null && !working.contains(row.getPersonnelNo())).toList();
         return employed(entity, store, staff).stream()
-                .filter(person -> replaceable.stream().anyMatch(resource -> available(appointment, arrangement, task,
-                        resource, person.resourceNo())))
-                .map(person -> new AssigneeCandidateVO(person.personnelNo(), person.displayName()))
-                .sorted(Comparator.comparing(AssigneeCandidateVO::displayName)
+                .map(person -> new AssigneeCandidateVO(person.personnelNo(), person.displayName(),
+                        obstacle(appointment, arrangement, task, replaceable, person.resourceNo())))
+                .filter(person -> includeUnavailable || person.unavailableReason() == null)
+                .sorted(Comparator.comparing((AssigneeCandidateVO person) -> person.unavailableReason() != null)
+                        .thenComparing(AssigneeCandidateVO::displayName)
                         .thenComparing(AssigneeCandidateVO::personnelNo)).toList();
     }
 
-    private boolean available(BtyAppointment appointment, BtyAppointmentArrangement arrangement, BtyServiceTask task,
-            String from, String to) {
+    /** 能换下其中任何一位就为空；都不行时说换下第一位时的原因。 */
+    private AssigneeUnavailableReason obstacle(BtyAppointment appointment, BtyAppointmentArrangement arrangement,
+            BtyServiceTask task, List<String> replaceable, String to) {
+        AssigneeUnavailableReason first = null;
+        for (var from : replaceable) {
+            var reason = obstacle(appointment, arrangement, task, from, to);
+            if (reason == null) return null;
+            if (first == null) first = reason;
+        }
+        return first;
+    }
+
+    private AssigneeUnavailableReason obstacle(BtyAppointment appointment, BtyAppointmentArrangement arrangement,
+            BtyServiceTask task, String from, String to) {
         var scope = AppointmentPersistence.scope(appointment);
         String item = task.getAppointmentItemNo(), plan = arrangement.getFrozenPlan();
         if (!BtyServiceTask.PENDING.equals(task.getStatus())) {
-            return db.booking.canHandOver(scope, appointment.getHoldNo(), plan, item,
+            return db.booking.handOverObstacle(scope, appointment.getHoldNo(), plan, item,
                     new BeautyBooking.HandOver(from, to, null));
         }
         var next = ItemReplacement.of(plan, item, from, to, clock.instant());
-        return next != null && db.booking.canReassignItem(scope, appointment.getHoldNo(), plan, next.plan(), item);
+        return next == null ? AssigneeUnavailableReason.OTHER
+                : db.booking.reassignObstacle(scope, appointment.getHoldNo(), plan, next.plan(), item, to);
     }
 
     /**

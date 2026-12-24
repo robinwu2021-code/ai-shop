@@ -85,8 +85,11 @@ class OpsCouponIssueListFlowTest {
         grants.issue(other, foreign, "@ALL", null, "BOSS-2", null, false);
         String staff = "OCI" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         jdbc.update("INSERT INTO ops_staff (staff_no, username, password, real_name, roles, status, merchant_no, created_at,"
-                + " updated_at) SELECT ?, ?, password, 'issue scope', '[\"CAMPAIGN_OPS\"]', 'ACTIVE', ?, NOW(), NOW()"
+                + " updated_at) SELECT ?, ?, password, 'issue scope', '[]', 'ACTIVE', ?, NOW(), NOW()"
                 + " FROM ops_staff WHERE username='admin'", staff, staff, mine);
+        // 判权只看 sys_role_member，ops_staff.roles 已停用
+        jdbc.update("INSERT INTO sys_role_member (end_code, subject_no, role_code, scope_no, created_at, updated_at)"
+                + " VALUES ('OPS', ?, 'CAMPAIGN_OPS', '', NOW(), NOW())", staff);
         String scoped = TestLogin.operator(mvc, json, staff, "admin123");
 
         assertThat(list(scoped, "couponNo", own).path("total").asInt()).isOne();

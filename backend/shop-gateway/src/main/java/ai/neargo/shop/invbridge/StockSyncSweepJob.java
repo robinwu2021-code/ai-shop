@@ -7,9 +7,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.job.JobSupport;
-import ai.neargo.shop.product.legacy.PrdStoreStockSync;
-import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import ai.neargo.shop.product.service.StockSyncService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -34,12 +32,12 @@ import java.util.List;
 public class StockSyncSweepJob implements JobHandler {
 
     private final InventoryWritebackService writeback;
-    private final StoreStockSyncMapper syncMapper;
+    private final StockSyncService stockSync;
     private final JobSupport jobs;
 
-    public StockSyncSweepJob(InventoryWritebackService writeback, StoreStockSyncMapper syncMapper, JobSupport jobs) {
+    public StockSyncSweepJob(InventoryWritebackService writeback, StockSyncService stockSync, JobSupport jobs) {
         this.writeback = writeback;
-        this.syncMapper = syncMapper;
+        this.stockSync = stockSync;
         this.jobs = jobs;
     }
 
@@ -65,13 +63,12 @@ public class StockSyncSweepJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         String ref = "SWEEP:" + BusinessCalendar.current().today().format(DateTimeFormatter.BASIC_ISO_DATE);
-        List<PrdStoreStockSync> stores = syncMapper.selectList(Wrappers.<PrdStoreStockSync>lambdaQuery()
-                .eq(PrdStoreStockSync::getEnabled, 1));
+        List<StockSyncService.EnabledStore> stores = stockSync.enabledStores();
         int skus = 0;
         int failed = 0;
-        for (PrdStoreStockSync s : stores) {
+        for (StockSyncService.EnabledStore s : stores) {
             try {
-                skus += writeback.syncStore(s.getEntityNo(), s.getStoreNo(), ref, true).size();
+                skus += writeback.syncStore(s.entityNo(), s.storeNo(), ref, true).size();
             } catch (RuntimeException e) {
                 // 一家店失败（多半是镜像还没追平）不挡别的店；明晚再来
                 failed++;

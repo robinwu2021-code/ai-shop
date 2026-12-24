@@ -298,8 +298,8 @@ class IndustryBenefitOrderScenarioTest {
         String person = people.findByPhone(phone).orElseThrow().personNo();
         String no = "MB" + key();
         member.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,person_no,status,source,"
-                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,1,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
+                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
         return no;
     }
 
@@ -312,7 +312,7 @@ class IndustryBenefitOrderScenarioTest {
     }
 
     private List<Long> used(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_activity WHERE activity_no=?",
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_activity WHERE activity_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 

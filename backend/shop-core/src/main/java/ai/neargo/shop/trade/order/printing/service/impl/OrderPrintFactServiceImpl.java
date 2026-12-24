@@ -107,8 +107,13 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         var fact = DataScopeContext.executeWithoutScope(capture);
         facts.insert(fact);
         var ref = ref(fact);
-        events.publish(new OrderPrintFactReady(orderNo, subNo, ref));
+        events.publish(new OrderPrintFactReady(rootNo(orderNo, subNo), subNo, ref));
         return ref;
+    }
+
+    /** 单店零售单没有合并支付单（订单改造 K3），对外单号就是门店订单号；事件的归属单号不能为空。 */
+    private static String rootNo(String payGroupNo, String storeOrderNo) {
+        return payGroupNo == null || payGroupNo.isBlank() ? storeOrderNo : payGroupNo;
     }
 
     public List<PrintFactRef> referencesByOrder(PrintScope s, String no) {
@@ -260,7 +265,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                     new OrderPrintControlChanged(
                             new PrintControlFact(
                                     new PrintScope(ref.tenantNo(), ref.entityNo(), ref.storeNo()),
-                                    orderNo,
+                                    rootNo(orderNo, row.getStoreOrderNo()),
                                     row.getStoreOrderNo(),
                                     controlNo,
                                     type,

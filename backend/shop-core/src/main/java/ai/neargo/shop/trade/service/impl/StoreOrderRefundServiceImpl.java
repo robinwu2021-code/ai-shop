@@ -494,8 +494,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         String kind = (String) col(leg, "kind"), source = (String) col(leg, "source_no");
         String payOrderNo = (String) col(leg, "pay_order_no");
         long amount = num(leg, "amount_minor");
-        String legKey = "SRK" + hash((String) col(leg, "execution_no"), source).substring(0, 29)
-                .toUpperCase(java.util.Locale.ROOT);
+        String legKey = StoreOrderRefundService.legKey((String) col(leg, "execution_no"), source);
         try {
             switch (kind) {
                 case CASH, EXTERNAL -> {

@@ -18,6 +18,7 @@ import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.TaipeiMarket;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator.TaskExecutionSnapshot;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
@@ -80,7 +81,7 @@ class BeautyPrintSourceFactsPortImplTest {
         when(tasks.selectForWorkOrder("E", "S", NO)).thenReturn(List.of(cut, dye));
         var root = new BtyAppointment();
         root.setStartAt(TWO_PM.toLocalDateTime());
-        root.setTimezone("Asia/Taipei");
+        root.setTimezone("UTC"); // 以前的预约存成了 UTC，单据照样按店里的时间印（5.48）
         var roots = mock(BeautyMappers.AppointmentMapper.class);
         when(roots.selectOne(any())).thenReturn(root);
 
@@ -101,7 +102,7 @@ class BeautyPrintSourceFactsPortImplTest {
                 mock(BeautyMappers.AppointmentItemMapper.class), mock(BeautyBooking.class), json, null, tx);
         port = new BeautyPrintSourceFactsPortImpl(db, orders, tasks, participations,
                 new BeautyPrintSourceFactsPortImpl.Lookups(provider(stores), provider(users), provider(people),
-                        provider(goods)), json, () -> tx,
+                        provider(goods), TaipeiMarket.prices()), json, () -> tx,
                 Clock.fixed(Instant.parse("2026-12-24T08:00:00Z"), ZoneOffset.UTC));
     }
 

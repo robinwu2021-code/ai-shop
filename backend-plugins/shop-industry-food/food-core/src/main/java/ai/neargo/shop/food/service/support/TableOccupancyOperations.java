@@ -526,6 +526,30 @@ public final class TableOccupancyOperations {
         });
     }
 
+    /** 只坐着一张帐单、那张帐单也只占这一桌时，是哪一段；拼桌、多桌的不算。 */
+    public FnbTableOccupancy soleSeat(String entity, String tableNo) {
+        var seated = occupancies.activeForTable(entity, tableNo);
+        return seated.size() == 1 && FnbTableOccupancy.CHECK.equals(seated.getFirst().getSourceKind())
+                && active(entity, seated.getFirst().getCheckNo()).size() == 1 ? seated.getFirst() : null;
+    }
+
+    /** 帐单坐着的那段占用改由先付单接着占：还是同一桌客人，坐下的时间、座位都照旧。 */
+    public void seatToPrepay(String entity, String store, FnbTableOccupancy seat, String batchNo) {
+        inIndustry(() -> {
+            locks.lock(entity, store, List.of(seat.getTableNo()), null, false);
+            occupancies.update(null, Wrappers.<FnbTableOccupancy>lambdaUpdate()
+                    .eq(FnbTableOccupancy::getEntityNo, entity)
+                    .eq(FnbTableOccupancy::getOccupancyNo, seat.getOccupancyNo())
+                    .eq(FnbTableOccupancy::getCheckNo, seat.getCheckNo())
+                    .isNull(FnbTableOccupancy::getEndedAt)
+                    .set(FnbTableOccupancy::getSourceKind, FnbTableOccupancy.PREPAY)
+                    .set(FnbTableOccupancy::getSourceNo, batchNo)
+                    .set(FnbTableOccupancy::getCheckNo, null)
+                    .set(FnbTableOccupancy::getSharingMode, "EXCLUSIVE")
+                    .setSql("version=version+1"));
+        });
+    }
+
     /**
      * 结束先付占用。{@code verdict} 在锁住桌之后回答：还在用餐为空，否则是结束原因——EXPIRED 客人用过桌，
      * 转待清、撤扫码会话；COMPENSATED 没付成，桌直接空闲、会话留着可以重新下单。返回写下的结束原因。

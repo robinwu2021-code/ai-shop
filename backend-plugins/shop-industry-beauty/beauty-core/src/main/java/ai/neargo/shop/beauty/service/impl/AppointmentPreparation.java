@@ -54,13 +54,15 @@ public final class AppointmentPreparation {
     private final ReceptionSteps steps;
     private final WorkOrderPreparation workOrders;
     private final AppointmentCoordinator coordinator;
+    private final StorePrices market;
     private final Clock clock;
     public AppointmentPreparation(AppointmentPersistence db, AppointmentAccess access,
             ObjectProvider<CustomerIdentityPort> customers, ObjectProvider<ServiceCatalogFactsPort> products,
             ReceptionIdentity identities, BeautyMappers.ReceptionOperationMapper receptions,
-            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator, Clock clock) {
+            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator, StorePrices market, Clock clock) {
         this.db = db;
         this.coordinator = coordinator;
+        this.market = market;
         this.access = access;
         this.customers = customers;
         this.products = products;
@@ -116,7 +118,7 @@ public final class AppointmentPreparation {
                 : target == null ? BizKey.next("BTG") : target.getGuestRef() : null);
         p.setAppointmentNo(target == null ? null : target.getAppointmentNo()); p.setBasedOnRevision(expected);
         p.setPolicyVersionNo(match.policyVersionNo()); p.setStartAt(match.startAt().toLocalDateTime());
-        p.setEndAt(match.endAt().toLocalDateTime()); p.setTimezone("UTC");
+        p.setEndAt(match.endAt().toLocalDateTime()); p.setTimezone(market.timeZone(p.getEntityNo()));
         p.setFrozenPlan(match.plan()); p.setPlanHash(ResourcePlanContract.hash(match.plan()));
         p.setSnapshot(db.json.writeValueAsString(match.snapshot()));
         p.setExpiresAt(AppointmentPersistence.now().plusMinutes(5));
@@ -306,10 +308,7 @@ public final class AppointmentPreparation {
                 var root = target == null ? createRoot(preview) : db.lock(target);
                 AppointmentPersistence.require(root != null
                         && (root.getVersion() == expected || target == null && expected == 0));
-                boolean reception = "RECEPTION_CHANGE".equals(action);
-                AppointmentPersistence.require(reception ? BtyAppointment.ARRIVED.equals(root.getStatus())
-                        && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
-                        : BtyAppointment.HELD.equals(root.getStatus()) || BtyAppointment.CONFIRMED.equals(root.getStatus()));
+                requireChangeable(root, action);
                 if (target != null) {
                     AppointmentPersistence.require(Objects.equals(root.getHoldNo(), target.getHoldNo()));
                 }
@@ -336,6 +335,23 @@ public final class AppointmentPreparation {
             if (winner == null) { throw race; }
             return winner;
         }
+    }
+    /**
+     * 这张预约现在的状态能不能做这种变更。已到店的只有两种：开单时换安排，商家取消；都要还没开服务单。开单与变更都锁着
+     * 预约改，所以锁内看到没有服务单号，就是还没开。
+     */
+    void requireChangeable(BtyAppointment root, String action) {
+        if (!BtyAppointment.ARRIVED.equals(root.getStatus())) {
+            AppointmentPersistence.require(!"RECEPTION_CHANGE".equals(action)
+                    && (BtyAppointment.HELD.equals(root.getStatus())
+                            || BtyAppointment.CONFIRMED.equals(root.getStatus())));
+            return;
+        }
+        boolean storeCancels = "CANCEL".equals(action) && MERCHANT.equals(access.actor().realm());
+        AppointmentPersistence.require(storeCancels || "RECEPTION_CHANGE".equals(action));
+        if (root.getWorkOrderNo() == null) return;
+        throw storeCancels ? BeautyReasons.conflict(BeautyReasons.WORK_ORDER_OPENED)
+                : BizException.of(ErrorCode.CONFLICT);
     }
     /**
      * 取消、爽约的原因与凭证记在预约上（与受理同一个锁住预约的事务、释放成功之后；只改这两列）。
@@ -448,7 +464,7 @@ public final class AppointmentPreparation {
         preview.setGuestRef("GUEST".equals(observed.getIdentityKind()) ? observed.getIdentityRef() : null);
         preview.setBasedOnRevision(0L); preview.setPolicyVersionNo(match.policyVersionNo());
         preview.setStartAt(match.startAt().toLocalDateTime()); preview.setEndAt(match.endAt().toLocalDateTime());
-        preview.setTimezone("UTC"); preview.setFrozenPlan(match.plan());
+        preview.setTimezone(market.timeZone(entity)); preview.setFrozenPlan(match.plan());
         preview.setPlanHash(ResourcePlanContract.hash(match.plan()));
         preview.setSnapshot(db.json.writeValueAsString(match.snapshot()));
         preview.setExpiresAt(AppointmentPersistence.now().plusMinutes(5));

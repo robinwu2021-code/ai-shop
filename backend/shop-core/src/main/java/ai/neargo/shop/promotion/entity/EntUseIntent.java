@@ -31,9 +31,9 @@ public class EntUseIntent extends BaseEntity {
     private String periodKey;
     private Integer units;
     private String currency;
-    private Long discountMinor;
+    private Long discountAmount;
     private Integer reversedUnits;
-    private Long reversedDiscountMinor;
+    private Long reversedDiscountAmount;
     /** 这次扣次的命令，现在只记用在哪个商品 */
     private String commandSnapshot;
     private String status;

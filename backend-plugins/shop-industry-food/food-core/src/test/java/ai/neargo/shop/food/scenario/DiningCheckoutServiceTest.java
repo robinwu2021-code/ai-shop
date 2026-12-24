@@ -3,6 +3,7 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
@@ -64,6 +65,8 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
+import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /** Real persisted FOOD scopes and charge intents; the same tests can use disposable native MariaDB. */
@@ -256,9 +259,13 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             // 第 5 步：员工代下的先付堂食，店员当面收在零售付清，没有结帐单走受理
             c.db.sql().update("UPDATE fnb_order_batch SET source='POS',fulfillment='DINE_IN',operator_no='STAFF',"
                     + "actor_realm='MERCHANT'");
+            var tables = mock(PrepayTableOccupancy.class);
+            ((DiningCheckoutServiceImpl) AopTestUtils.getUltimateTargetObject(c.service)).setPrepayTables(() -> tables);
             c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
             assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
                     .isEqualTo("ACCEPTED");
+            // 付清就核对这张桌，不等后台扫描
+            verify(tables).afterBatchChanged(eq("E"), eq("A"), any());
             verify(c.quotas).consume("E", "A", "B");
             verify(c.carts).closePlaced("E", "A", "C", "STAFF");
             // 重来（事件与轮询都到）：已受理的原样返回

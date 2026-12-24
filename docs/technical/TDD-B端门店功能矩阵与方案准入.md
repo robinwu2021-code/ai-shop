@@ -2,7 +2,7 @@
 
 状态：已实现（待运营发布权益码） · 档位：1（新增 2 个端点；数据迁移 V640 补预置角色授权；不新增表、权限码、i18n 词条与配置项）
 关联需求：[注册开店与行业 Plan 商城-API 清单](../api/门店行业Plan商城-API清单.md) §2–§3、[三端角色权限功能对齐清单](../requirements/三端角色权限功能对齐清单.md)、商户 App 交接文档模块 3/7/11–19
-创建：2026-11-09 · 最后更新：2026-11-09
+创建：2026-11-09 · 最后更新：2026-12-24（加 §8：线上订单功能码）
 
 ## 背景
 
@@ -51,7 +51,7 @@
 |---|---|---|---|
 | `END_BIZ_APP`（已有） | 商户 App 基础：收款、商品、订单、门店、员工、列印、评价、方案 | 全部 | FREE 起（必含） |
 | `END_APP_POS`（已有） | 感应收款 / POS | 全部 | PRO 起 |
-| `END_RETAIL` | 零售进阶：进销存、团购 | 零售 | PRO 起 |
+| `END_RETAIL` | 零售进阶：进销存、团购、线上订单 | 零售 | PRO 起 |
 | `END_FNB` | 餐饮作业：点餐单、菜单、桌台、出品看板、餐饮报表 | 餐饮 | PRO 起 |
 | `END_SERVICE` | 服务业作业：预约、服务项目、排班技师、服务报表 | 服务业 | PRO 起 |
 | `END_MARKETING` | 会员与营销 | 全部 | PRO 起 |
@@ -76,6 +76,7 @@
 | `SOFTPOS` | 感应收款 | POS | END_APP_POS | ✓ | `biz:receive` | — | - | ✓ | ✓ | U | U | U | - | - |
 | `INVENTORY` | 进销存 | RETAIL | END_RETAIL |  | `biz:stock` | `biz:goods` | - | ✓ | ✓ | M | U | U | - | - |
 | `GROUP_BUY` | 团购 | RETAIL | END_RETAIL |  | `biz:campaign` | `biz:campaign` | - | ✓ | ✓ | M | - | - | - | - |
+| `ONLINE_ORDER` | 线上订单、线上售后、配送任务（§8） | RETAIL | END_RETAIL |  | 同 `ORDERS` | 同 `ORDERS` | - | ✓ | ✓ | 同 `ORDERS` | | | | |
 | `FNB_ORDERING` | 点餐单、排队叫号、入座 | FNB | END_FNB |  | `biz:order:view` `biz:verify` | `biz:aftersale` | - | ✓ | ✓ | M | U | - | U | M |
 | `FNB_MENU` | 菜单、沽清、剩余份数 | FNB | END_FNB |  | `biz:order:view` `biz:goods` | `biz:goods` | - | ✓ | ✓ | M | U | - | U | U |
 | `FNB_TABLES` | 桌台与桌码 | FNB | END_FNB |  | `biz:verify` `biz:store` | `biz:store` | - | ✓ | ✓ | M | U | - | - | - |
@@ -287,3 +288,27 @@ Tests run: 10, Failures: 1 | ai.neargo.shop.scenario.MerchantRoleFlowTest ← �
 |---|---|
 | 2026-11-09 | §4 五项定案并执行：预约与收款预置授权（V640）、商品订单归基础、餐饮服务业权限码对齐既有接口；拦截方案与运营发布手册写入 §4-4 / §4-5 |
 | 2026-11-09 | 草稿；实现完成，未提交。闸门：`check-app-backend-orphan` / `check-app-contract` / `check-controller-cohesion` / `check-generated-docs` / `check-i18n-orphan` / `gen-ui-catalog --check` 绿；`check-sql-portability` 红为存量（本次未改 SQL）。后端测试只跑了 shop-app 与 commerce starter 的上述类，没跑全量 |
+
+## §8 线上订单功能码 `ONLINE_ORDER`（D32，2026-12-24）
+
+状态：代码已实现，在分支上、未合入。来源：[零售-核心链路验证](零售-核心链路验证-2026-12-23.md) §10.4 的 D32。
+
+**原因。** App 的功能清单只来自 `GET /biz/store/features`，由 `StoreFeature` 枚举算出，不在库里。枚举里没有 `ONLINE_ORDER`，任何门店都拿不到；Pocket 读到清单后，清单里没有的码一律算没开通，所以线上订单分页、线上售后、配送任务三个入口都不出现。后端没有等价的码：`ORDERS` 是全部订单的基础功能，各行业都有，不能区分有没有线上单。所以该补的是后端，Pocket 不用改。
+
+**做法。** 在枚举里登记一条，其余照现有规则自动生效：
+
+| 项 | 取值 | 为什么 |
+|---|---|---|
+| 权益码 | `END_RETAIL` | 与团购 `GROUP_BUY` 同类；App 只在零售门店显示这几个入口；不用新开业务端、不用重发方案 |
+| 权限 | 与 `ORDERS` 相同 | 就是同一批订单接口；店主有全部，配送员看自己的任务走 `biz:delivery:self`，不经过这个码 |
+| 收款前置 | 不要求 | 线上单有当面付，没开通线上收款也要能接单 |
+
+**哪些门店会有。** 方案里含 `END_RETAIL` 的门店可用（建议发布值是专业版起，实际以运营发布的方案为准）；没买的零售门店返回 `NEED_PLAN` 并带最低档；方案目录里没有 `END_RETAIL` 的行业不返回这个码。旧模型门店照旧不看方案。
+
+**与产品套餐清单的差别（待用户定）。** Pocket 的套餐清单把线上订单列在**成长版**，现在专业版也会有，因为后端分不出这两档：团购同样列在成长版、同样挂 `END_RETAIL`。要按成长版卖，得新开一个业务端权益码，由运营登记、验收并重发零售方案；重发之前所有门店都会没有线上订单。建议先照现在这样放开，和团购、储值等成长版功能一起分档。
+
+**同类缺口。** Pocket 还在等五个码：`STORED_VALUE`、`MEMBER_REACH`、`REPORT_ADV`、`ONLINE_BOOKING`、`SCAN_ORDER`，后端都没有登记，对应入口同样进不去。不在本次范围。
+
+**契约。** 接口结构不变，`features[]` 多一项；没有迁移、配置、权限码的变化。角色模板（`RoleTemplatePolicy`）按功能裁剪可授权限，新码的权限是 `ORDERS` 的同一组，裁剪结果不变。
+
+**测试。** `StoreFeatureMatrixTest#onlineOrderFollowsTheRetailEnd`：登记之前因取不到这个码而失败，登记之后通过。

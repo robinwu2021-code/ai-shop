@@ -193,7 +193,7 @@ final class OnlineCheckout {
 
     PmtActivity flash(String sku, long price) {
         var a = activity("FLASH", PmtActivity.TRIGGER_GOODS, PmtActivity.BENEFIT_PRICE, "G-" + sku);
-        a.setBenefitAmountMinor(price);
+        a.setBenefitAmount(price);
         return a;
     }
 
@@ -207,8 +207,8 @@ final class OnlineCheckout {
     /** 满额减 */
     PmtActivity cut(String no, long threshold, long off) {
         var a = activity(no, PmtActivity.TRIGGER_AMOUNT, PmtActivity.BENEFIT_CUT);
-        a.setTriggerAmountMinor(threshold);
-        a.setBenefitAmountMinor(off);
+        a.setTriggerAmount(threshold);
+        a.setBenefitAmount(off);
         return a;
     }
 

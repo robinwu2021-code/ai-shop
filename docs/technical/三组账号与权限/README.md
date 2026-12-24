@@ -72,7 +72,7 @@
 
 **逐店计算。** 门店成员的有效角色来自 `mch_grant` 中的 ROLE 记录，按角色读取 `mch_role`、`mch_role_point`。同一门店的多个岗位取并集，换店重算。有效的门店或门店组 PERMISSION 授权另按管理范围合入。角色点缺失时，B 端不会从模板补授。收款还要校验可进入该门店及 `mch:pay:collect`，退款另查 `mch:pay:refund`。[身份解析](../../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/BizIdentityResolverImpl.java) · [当前门店判权](../../../backend/shop-base-auth/src/main/java/ai/neargo/shop/auth/BizContext.java) · [角色模板](../../../backend/shop-base-auth/src/main/java/ai/neargo/shop/auth/BizPerms.java)
 
-**账号管理。** 老板用 `biz:store:admin` 管理名册、创建、停复用、逐店授权和日志。老板及有 `biz:staff:pwd-reset` 的店长可通过 `/biz/staff/password`、`/biz/staff/login` 管理登录资料；店长仅限本店非店长员工。员工用 `/biz/staff/me/password` 和 `/biz/staff/me/contact` 修改本人资料，设计要求先验证旧密码或通过验证码确认联系方式。本人改密接口未接收旧密码，见 API 评审。建号使用系统预设密码时要求首登改密。重设密码后撤销原会话，联系方式变更应核对验证状态与脱敏审计。[员工控制器](../../../backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizStaffController.java) · [账号表方案 §12](../方案-B端账号员工门店权限表设计-2026-12-15.md)
+**账号管理。** 老板用 `biz:store:admin` 管理名册、创建、停复用、逐店授权和日志。重设员工密码（`/biz/staff/password`）与改登录资料（`/biz/staff/login`）只有老板能用；有 `biz:staff:pwd-reset` 的店长只能给本店非店长员工重发临时密码（`/biz/staff/temp-password`）。员工用 `/biz/staff/me/password` 和 `/biz/staff/me/contact` 修改本人资料，设计要求先验证旧密码或通过验证码确认联系方式。本人改密接口未接收旧密码，见 API 评审。建号使用系统预设密码时要求首登改密。重设密码后撤销原会话，联系方式变更应核对验证状态与脱敏审计。[员工控制器](../../../backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizStaffController.java) · [账号表方案 §12](../方案-B端账号员工门店权限表设计-2026-12-15.md)
 
 **验收建议。** 同一员工在甲店担任店长、乙店担任店员。验证甲店可退款、乙店仅收款，切店后重新请求同一操作。再停用乙店授权，确认甲店仍可履职。离职停用成员后验证旧会话、POS 操作与重新登录。另单测仅冻结登录人、成员仍为 ACTIVE 时的旧会话行为，员工加载器本身只检查成员状态。[员工会话加载器](../../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/auth/MerchantIdentityLoader.java)
 

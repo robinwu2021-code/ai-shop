@@ -5,6 +5,8 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
+import javax.sql.DataSource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,7 +25,7 @@ public final class CashReceiptFixture {
     private final FakeNearPay nearPay;
 
     public CashReceiptFixture(WebApplicationContext context) {
-        jdbc = context.getBean(JdbcTemplate.class);
+        jdbc = new JdbcTemplate(context.getBean(ModuleDataSources.TRADE_DATA_SOURCE, DataSource.class));
         json = context.getBean(ObjectMapper.class);
         nearPay = context.getBean(FakeNearPay.class);
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

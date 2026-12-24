@@ -7506,26 +7506,6 @@ _无字段_
 | `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
 
 
-#### GET `/ops/coupon-issues`
-
-listCouponIssues
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`CouponIssue`](#couponissue)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
 #### POST `/ops/coupon/archive`
 
 archiveCoupon
@@ -7619,7 +7599,7 @@ archiveCoupon
 | `couponNo` | `string` | 是 | 发放的券模板 |
 | `couponName` | `string` | 是 | 券名快照 |
 | `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `targetDesc` | `string` | 是 | 定向说明：用户昵称或发放原因 |
 | `count` | `number` | 是 | 本次发放张数 |
 | `amount` | `number` | 是 | 本次发放占用的预算（分） |
 | `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
@@ -8051,6 +8031,26 @@ _无字段_
 | `endAt` | `number,null` | 否 | 结束时间（毫秒）。长期、周期活动没有 |
 | `goodsCount` | `number` | 否 | 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 |
 | `categoryCount` | `number` | 否 | 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 |
+
+
+#### GET `/ops/promotion/coupon-issue/list`
+
+发券记录（平台发给个人的 + 商家批量发的），新的在前
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`OpsCouponIssue`](#opscouponissue)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
 
 
 #### GET `/ops/promotion/coupons`
@@ -14714,7 +14714,7 @@ Trusted bank cash, independent of the sales quote.
 | `couponNo` | `string` | 是 | 发放的券模板 |
 | `couponName` | `string` | 是 | 券名快照 |
 | `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `targetDesc` | `string` | 是 | 定向说明：用户昵称或发放原因 |
 | `count` | `number` | 是 | 本次发放张数 |
 | `amount` | `number` | 是 | 本次发放占用的预算（分） |
 | `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
@@ -15901,14 +15901,9 @@ Delivery state of an inventory/order synchronization event.
 
 ### IssueTarget
 
-发放对象类型（P-7.1.2 发放留痕）。
+发放对象类型（P-7.1.2 发放留痕）。后端只支持发给单个用户；全体、新客、社区没有收件人来源，不提供
 
-枚举取值：
-
-- `ALL`
-- `NEW_USER`
-- `COMMUNITY`
-- `SINGLE_USER`
+类型：`string`
 
 ### JobLogRow
 
@@ -17436,6 +17431,45 @@ SKU 版本行；PUBLISHED 之后只读
 - `ACTIVE`
 - `EXPIRED`
 - `REVOKED`
+
+### OpsCouponIssue
+
+运营看到的一次发券：平台发给单个人的、商家按人群批量发的都在
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `issueNo` | `string` | 是 | 发放批次号（内部键，不展示） |
+| `documentNo` | `string,null` | 是 | 展示用单号；历史记录可能没有 |
+| `couponNo` | `string` | 是 | 券模板号 |
+| `title` | `string` | 是 | 发放时那一版的券名 |
+| `entityNo` | `string` | 是 | 券所属商家 |
+| `entityName` | `string,null` | 是 | 商家名；查不到时为空 |
+| `issueMode` | `string` | 是 | `SINGLE_USER` 平台发给一个人 / `TARGETED` 商家按人群批量发 |
+| `targetDesc` | `string,null` | 是 | 发给一个人时填的说明；批量发放为空 |
+| `segmentNo` | `string,null` | 是 | 批量发放选的是一个人群时的人群号 |
+| `audiences` | `object`（见下）\[\] | 是 | 批量发放选的受众项，满足任一即可；发给一个人时为空数组 |
+| `planned` | `number` | 是 | 计划人数 |
+| `issued` | `number` | 是 | 发出张数 |
+| `skipped` | `number` | 是 | 跳过人数 |
+| `skipReasons` | `object`（见下）\[\] | 是 | 跳过原因分项：`UNREACHABLE` / `ALREADY_HAS` / `SOLD_OUT` |
+| `maxExposureAmount` | `number` | 是 | 这一批最多会花掉多少（最小货币单位） |
+| `currency` | `string,null` | 是 | 币种 |
+| `operatorNo` | `string` | 是 | 操作人 |
+| `issuedAt` | `number` | 是 | 发放时间（毫秒） |
+
+`audiences[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `type` | `string` | 是 | — |
+| `value` | `string,null` | 是 | — |
+
+`skipReasons[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `reason` | `string` | 是 | — |
+| `count` | `number` | 是 | — |
 
 ### OpsEnrollment
 

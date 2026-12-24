@@ -25,12 +25,14 @@
 | `54-trade-payment-exception-notice-rollback.sql` | `n_trade_full` | 撤销 54；表里已有通知就跳过 | 是 | 先关 nearpay 的多收通知开关，再退回旧包，最后执行 |
 | `55-trade-pricing-definition-versions.sql` | `n_trade_full` | `ord_pricing_definition` 换键、加列，存得下多版计价配置（[审查单](../../../docs/technical/审查单-交易库-计价定义换键与加列-2026-12-23.md)） | 否：表里有数据、或已执行过会报错停下 | **没有执行过，执行要另外批准。必须先执行再换包**：含 `V22` 的包一读这张表就要新列，美业送审、餐饮报价都会报错 |
 | `55-trade-pricing-definition-versions-rollback.sql` | `n_trade_full` | 撤销 55；表里有一行数据就报错停下 | 否 | 先退回旧包再执行 |
+| `56-platform-user-address.sql` | `n_base` | 新建 `usr_address`：顾客收货地址簿，空表（[审查单](../../../docs/technical/审查单-顾客地址与券范围-2026-12-24.md)） | 是（`IF NOT EXISTS`） | **未执行，等用户定放哪个库**；先备份 `n_base` |
+| `56-platform-user-address-rollback.sql` | `n_base` | 撤销 56；表里已有地址就跳过 | 是 | 没有先后要求 |
 | `61-member-coupon-grant-precheck.sql` | `n_member` | 券迁移上线前核对六张 `ent_*` 表与额度表索引（只读） | 是 | 12-17 已在 .61 跑过，62 之后四段都没有输出 |
 | `62-member-coupon-grant-expand.sql` | `n_member` | `ent_use_intent` 补七列、两个索引，`pmt_quota` 加一个索引（TDD-券迁移 P2～P4） | 否（列已存在会报错） | **.61 已执行，不要重跑**（12-17 09:08Z，见执行记录）；先于含 `ad7333993` 的包 |
 | `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
-| `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
-| `68-ops-pay-funds-settlement-perms.sql` | `n_base` | nearpay 资金结算六页的 3 个权限码和 5 个菜单功能点，恢复「结算记录」菜单，停用旧「资金流水」菜单；等同迁移 V785（TDD-支付运营端经网关转发与权限下沉 §12） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
+| `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **.61 已执行（2026-12-24 04:15Z，用户批准，由 nearpay 会话执行）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-67-68-20261224-121506.sql.gz`；角色授权没变，要在角色页勾选 |
+| `68-ops-pay-funds-settlement-perms.sql` | `n_base` | nearpay 资金结算六页的 3 个权限码和 5 个菜单功能点，恢复「结算记录」菜单，停用旧「资金流水」菜单；等同迁移 V785（TDD-支付运营端经网关转发与权限下沉 §12） | 是 | **.61 已执行（2026-12-24 04:15Z，用户批准，由 nearpay 会话执行）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-67-68-20261224-121506.sql.gz`；角色授权没变，要在角色页勾选 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

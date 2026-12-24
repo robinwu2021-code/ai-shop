@@ -51,6 +51,7 @@ export const zh = {
     deniedTitle: "没有这个页面的权限",
     deniedDesc: "你的角色没有开放这一页。需要的话请联系管理员在「角色权限」里授予。",
     lockedDesc: "「{feature}」将于 {phase} 开放，系统当前处于 {current}。",
+    pendingDesc: "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
     backHome: "返回工作台",
   },
   login: {
@@ -267,7 +268,6 @@ export const zh = {
   platformSlotType: { SECKILL: "秒杀", FLASH: "限时特价", FULL_REDUCE: "满减", GIFT: "买赠", NEWCOMER: "新人礼包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待开始", RUNNING: "进行中", ENDED: "已结束" },
   slotKind: { HOME_FLOOR: "首页楼层", BANNER: "Banner", CHANNEL: "频道位" },
-  issueTarget: { ALL: "全体用户", NEW_USER: "新客", COMMUNITY: "指定社区", SINGLE_USER: "指定用户" },
   reviewStatus: { PENDING: "待审核", PASSED: "已通过", REJECTED: "已下架" },
   appealStatus: { PENDING: "待裁决", UPHELD: "申诉成立", REJECTED: "维持原评价" },
   riskFlag: { SAME_DEVICE: "同设备", SAME_IP: "同 IP", TEXT_DUP: "文案雷同", BURST: "短时集中" },

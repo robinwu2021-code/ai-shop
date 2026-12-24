@@ -19554,11 +19554,6 @@ WHERE point_code IN (
   'OPS_FINANCE__TAB_POINTS','OPS_FINANCE__TAB_POINTS_POLICY','OPS_POINTS__TAB_STORE_ACCESS'
 ) AND deleted=0;
 UPDATE pts_point_type SET name=type_code WHERE name IS NULL OR TRIM(name)='';
-UPDATE sv_account SET customer_no=user_no WHERE customer_no IS NULL;
-UPDATE sv_recharge SET customer_no=user_no WHERE customer_no IS NULL;
-UPDATE sv_statement SET customer_no=user_no WHERE customer_no IS NULL;
-UPDATE sv_user_store_index SET customer_no=user_no WHERE customer_no IS NULL;
-UPDATE mbr_identity_ticket SET customer_no=user_no WHERE customer_no IS NULL;
 INSERT IGNORE INTO sys_function_point
  (point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,sort,created_at,updated_at)
 SELECT 'OPS_POINTS__TAB_EARNING_RULES','OPS_POINTS','赠送规则','积分配置','/points/earning-rules',
@@ -21283,7 +21278,6 @@ SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
-UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL;
 INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:ship','BIZ_ROLE_PERMS','发货与标记送达','biz:ship','IMPLEMENTED',1,'INLINE','ACTION',310,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP

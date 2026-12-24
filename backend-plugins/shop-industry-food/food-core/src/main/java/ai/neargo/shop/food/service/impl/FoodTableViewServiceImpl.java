@@ -144,6 +144,17 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
         });
     }
 
+    @Override
+    public String fulfillmentOfBatch(String entity, String batchNo) {
+        if (entity == null || batchNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return DataScopeContext.executeWithoutScope(() -> {
+            var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                    .eq(FnbOrderBatch::getEntityNo, entity)
+                    .eq(FnbOrderBatch::getBatchNo, batchNo));
+            return batch == null ? null : batch.getFulfillment();
+        });
+    }
+
     private StoreOperationService policies;
 
     /** 装上后先付用餐时长按门店设定（{@code StoreTradingOptions.PREPAY_DINING_MINUTES}）；不装或读不到按预设值。 */

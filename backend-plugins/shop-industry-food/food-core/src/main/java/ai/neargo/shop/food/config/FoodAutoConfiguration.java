@@ -2,6 +2,7 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
 import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
@@ -574,10 +575,12 @@ public class FoodAutoConfiguration {
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager, DiningPostpayCheckout postpay,
+            ObjectProvider<PrepayTableOccupancy> prepayTables,
             @Value("${shop.food.h5.return-origins:}") String returnOrigins) {
         var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager, orderManager);
         service.setPostpay(postpay);
+        service.setPrepayTables(prepayTables::getIfAvailable);
         service.setReturnOrigins(ReturnOrigins.of(List.of(returnOrigins.split(","))));
         return service;
     }
@@ -772,10 +775,11 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(PrepayTableOccupancy.class)
     PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
             TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts,
-            ObjectProvider<PrepayTableTransfer> transfers) {
+            ObjectProvider<PrepayTableTransfer> transfers, ObjectProvider<CheckService> checks) {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
                 .withOccupancies(() -> tables), tables, carts::getIfAvailable)
-                .withTransfers(transfers::getIfAvailable);
+                .withTransfers(transfers::getIfAvailable)
+                .withChecks(() -> checks.getIfAvailable() instanceof EmptyPrepayChecks local ? local : null);
     }
 
     /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */

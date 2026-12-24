@@ -127,7 +127,7 @@ public final class AppointmentCoordinator {
         return new BeautyBooking.Target(hold.holdNo(), hold.version());
     }
 
-    /** 这一版生效：明细按这一版的快照重写，预约单的时间与适用规则跟着这一版。{@code replaced} 是被它取代的明细。 */
+    /** 这一版生效：明细按这一版的快照重写，预约单的时间、时区与适用规则跟着这一版。{@code replaced} 是被它取代的明细。 */
     private void arrange(BtyAppointment root, BtyAppointmentArrangement revision, List<BtyAppointmentItem> replaced) {
         var snapshot = db.json.readValue(revision.getSnapshot(), AppointmentMatching.Snapshot.class);
         // 新约、顾客自己改，按这一次说的算；店里改约只是安排，这一项没说、也没说全按这次的，就沿用顾客原来的指定
@@ -144,6 +144,7 @@ public final class AppointmentCoordinator {
         // 人员安排就在这一版的快照里（snapshot.assignments），不另存安排行
         root.setStartAt(revision.getStartAt());
         root.setEndAt(revision.getEndAt());
+        root.setTimezone(revision.getTimezone());
         root.setPolicyVersionNo(revision.getPolicyVersionNo());
     }
 

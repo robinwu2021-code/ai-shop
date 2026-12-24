@@ -1,6 +1,9 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.spi.FoodDeviceRefresh;
+import ai.neargo.shop.food.spi.FoodDeviceRefresh.Signal;
+import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
@@ -11,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -110,6 +114,28 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
                 .isIn("", bill);
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
                 "BATCH:" + batch)).isOne();
+    }
+
+    /** 外带没有桌也没有预点单：受理、出品进度各让店员端刷新一次，信号不带单号桌号 */
+    @Test
+    void aPickupRefreshesTheStaffScreensOnAcceptanceAndProgress() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "周小姐"))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        // 同一个任务的事件按顺序投递，取最早那条
+        String progress = sql.queryForObject("SELECT event_no FROM sys_outbox WHERE event_type='DINING_SERVICE_EVENT'"
+                + " AND payload LIKE ? ORDER BY id LIMIT 1", String.class, "%" + batch + "%");
+        for (String event : List.of(event(batch, "DINING_ORDER_ACCEPTED"), progress)) {
+            var seen = new CopyOnWriteArrayList<Signal>();
+            try (var ignored = context.getBean(FoodDeviceRefresh.class).listen(seen::add)) {
+                host.deliver(event, FoodOutboxRouting.TABLE_SYNC_HANDLER);
+            }
+            assertThat(seen).as(event).filteredOn(s -> FoodDeviceRefresh.TABLE.equals(s.kind())).isNotEmpty()
+                    .allSatisfy(s -> assertThat(s.refs()).isEmpty());
+        }
     }
 
     /** 没收款的作废：不能再收，也不再列为待收 */

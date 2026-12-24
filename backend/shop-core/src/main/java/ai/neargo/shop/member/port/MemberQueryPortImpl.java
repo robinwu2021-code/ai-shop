@@ -1,5 +1,6 @@
 package ai.neargo.shop.member.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
@@ -63,12 +64,12 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
         return memberMapper.selectList(MemberRows.ofEntity(q.entityNo()).eq(MbrMember::getStatus, MbrMember.ACTIVE)
                         .gt(MbrMember::getId, q.afterId())
                         .in(!q.birthdays().isEmpty(), MbrMember::getBirthday, q.birthdays())
-                        .ge(q.lastOrderFrom() != null, MbrMember::getLastOrderAt, q.lastOrderFrom())
-                        .le(q.lastOrderTo() != null, MbrMember::getLastOrderAt, q.lastOrderTo())
+                        .ge(q.lastOrderFrom() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderFrom()))
+                        .le(q.lastOrderTo() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderTo()))
                         .orderByAsc(MbrMember::getId).last("LIMIT " + q.limit())).stream()
                 .map(m -> new DueMember(m.getId(),
                         personPort.find(m.getPersonNo()).map(PersonPort.PersonView::userNo).orElse(null),
-                        m.getBirthday(), m.getLastOrderAt())).toList();
+                        m.getBirthday(), UtcTime.millis(m.getLastOrderAt()))).toList();
     }
 
     @Override

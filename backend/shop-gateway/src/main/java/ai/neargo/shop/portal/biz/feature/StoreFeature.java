@@ -39,6 +39,8 @@ public enum StoreFeature {
     // ------------------------------------------------ 零售进阶
     INVENTORY(Group.RETAIL, Codes.RETAIL, false, List.of(BizPerms.STOCK), List.of(BizPerms.GOODS)),
     GROUP_BUY(Group.RETAIL, Codes.RETAIL, false, List.of(BizPerms.CAMPAIGN), List.of(BizPerms.CAMPAIGN)),
+    /** 顾客自己下的单：App 的线上订单、线上售后、配送任务三个入口都看它。权限与 {@link #ORDERS} 相同；有当面付，不要求先开通收款 */
+    ONLINE_ORDER(Group.RETAIL, Codes.RETAIL, false, ORDERS.usePerms(), ORDERS.managePerms()),
 
     // ------------------------------------------------ 餐饮：权限码与 /biz/x/food/* 已实现接口一致（food-system-design.json），不另造码
     /** 点餐单、排队叫号与入座：看用 biz:order:view，叫号入座用 biz:verify，退菜重做用 biz:aftersale */
@@ -79,7 +81,7 @@ public enum StoreFeature {
         public static final String BIZ_APP = "END_BIZ_APP";
         /** 感应收款 / POS 端。 */
         public static final String APP_POS = "END_APP_POS";
-        /** 零售进阶：进销存、团购（商品与订单是基础功能）。 */
+        /** 零售进阶：进销存、团购、线上订单（商品与订单是基础功能）。 */
         public static final String RETAIL = "END_RETAIL";
         /** 餐饮作业：点餐单、菜单、桌台、出品看板、报表。 */
         public static final String FNB = "END_FNB";

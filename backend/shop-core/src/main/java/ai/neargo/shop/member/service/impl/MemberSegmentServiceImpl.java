@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.dto.MemberVOs.SegmentPreviewVO;
 import ai.neargo.shop.member.dto.MemberVOs.SegmentVO;
@@ -95,13 +96,13 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
             row.setVersionNo(1);
             row.setIsCurrent(1);
             row.setLastCount(count);
-            row.setCountedAt(now);
+            row.setCountedAt(UtcTime.of(now));
             segmentMapper.insert(row);
         } else if (ruleJson.equals(row.getRuleJson()) && java.util.Objects.equals(scopeStoreNo, row.getScopeStoreNo())) {
             // 规则没变：不新增版本，只更新名称与展示用的人数
             row.setName(name);
             row.setLastCount(count);
-            row.setCountedAt(now);
+            row.setCountedAt(UtcTime.of(now));
             segmentMapper.updateById(row);
         } else {
             row = nextVersion(row, name, scopeStoreNo, ruleJson, count, now);
@@ -289,7 +290,7 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
         next.setVersionNo((old.getVersionNo() == null ? 1 : old.getVersionNo()) + 1);
         next.setIsCurrent(1);
         next.setLastCount(count);
-        next.setCountedAt(now);
+        next.setCountedAt(UtcTime.of(now));
         segmentMapper.insert(next);
         return next;
     }
@@ -319,6 +320,6 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
     private SegmentVO vo(MbrSegment row) {
         return new SegmentVO(row.getSegmentNo(), row.getName(), row.getScopeStoreNo(),
                 parse(row), row.getLastCount() == null ? 0 : row.getLastCount(),
-                row.getCountedAt());
+                UtcTime.millis(row.getCountedAt()));
     }
 }

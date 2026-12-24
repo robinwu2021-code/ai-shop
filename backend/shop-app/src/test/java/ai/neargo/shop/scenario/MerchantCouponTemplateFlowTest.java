@@ -245,7 +245,7 @@ class MerchantCouponTemplateFlowTest {
     @DisplayName("已发出去的张数与敞口算进校验：发行量不能低于已领，预算要兜得住已发加剩余")
     void editRespectsWhatIsAlreadyIssued() {
         String no = controller.save(cmd(null, 1_000, "ALL", null, 10, 20_000L)).couponNo();
-        rights.update("UPDATE pmt_quota SET quota_used=4, budget_used_minor=4000 WHERE target_no=?", no);
+        rights.update("UPDATE pmt_quota SET quota_used=4, budget_used_amount=4000 WHERE target_no=?", no);
 
         CouponVO read = controller.coupon(no);
         assertThat(read.receivedCount()).isEqualTo(4);
@@ -379,7 +379,7 @@ class MerchantCouponTemplateFlowTest {
     void budgetRejectsTheWholeBatch() {
         String no = coupon("TARGETED", "ORDER", 1, 2, 1, 2_000L);
         // 预算建券时就要兜得住总敞口，这里直接把它改小，摆出「快花完了」
-        rights.update("UPDATE pmt_quota SET budget_limit_minor=1500 WHERE target_no=?", no);
+        rights.update("UPDATE pmt_quota SET budget_limit_amount=1500 WHERE target_no=?", no);
         audience(2, "U1", "U2");
         fails(ErrorCode.COUPON_BUDGET_EXCEEDED, () -> issue(no, null));
         assertThat(count("ent_instance") + count("ent_grant") + count("ent_issue_batch")).isZero();
@@ -536,9 +536,9 @@ class MerchantCouponTemplateFlowTest {
         rights.update("UPDATE ent_instance SET used_at='2020-01-01 00:00:00'");
         assertThat(redeem.peek(entity, mine.redeemCode()).reason()).isEqualTo("USED_UP");
         fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)));
-        assertThat(rights.queryForList("SELECT store_no, operator_no, amount_minor FROM ent_usage")).hasSize(2)
+        assertThat(rights.queryForList("SELECT store_no, operator_no, amount FROM ent_usage")).hasSize(2)
                 .allSatisfy(u -> assertThat(u).containsEntry("store_no", store).containsEntry("operator_no", "STAFF")
-                        .containsEntry("amount_minor", 0L));
+                        .containsEntry("amount", 0L));
         assertThat(controller.issues(no).getFirst().usedCount()).isEqualTo(2);
     }
 

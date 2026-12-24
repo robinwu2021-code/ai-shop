@@ -45,7 +45,7 @@ public class MerchantGoodsToggleServiceImpl implements MerchantGoodsToggleServic
             throw BizException.of(ErrorCode.GOODS_NOT_APPROVED);
         }
         if (onSale) {
-            gate.requireListable(merchantNo, storeNo, g.getCategoryNo());
+            gate.requireListable(merchantNo, storeNo, g);
             baker.bakeForPublish(g);
         }
         shelf.toggle(g, storeNo, onSale);

@@ -18,6 +18,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -39,6 +40,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -151,10 +154,14 @@ class OnlineOrderDeskTest {
         second.setRemark("少冰");
         second.setStoreRemark("老客人");
         when(receipts.groupOfflineMethod("E1", "PG1")).thenReturn("TRANSFER");
+        MerchantQueryPort merchants = mock();
+        when(merchants.staffDisplayNames("E1", Set.of(CLERK))).thenReturn(Map.of(CLERK, "小陈"));
+        service.setStoreReceipts(new StoreOrderReceipts(mock(), mock(), merchants));
 
         var full = service.full("E1", "S1", "SO2");
 
         assertThat(full.payments()).singleElement().satisfies(p -> {
+            assertThat(p.confirmedByName()).isEqualTo("小陈");
             assertThat(p.kind()).isEqualTo("OFFLINE");
             assertThat(p.paymentMethod()).isEqualTo("BANK_TRANSFER");
             assertThat(p.amountMinor()).isEqualTo(1000L);

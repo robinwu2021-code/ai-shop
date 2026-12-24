@@ -10,6 +10,7 @@ H2 版是测试世界的唯一来源（各自由 gen-*-test-schema.py 从迁移 
   CHECK ((CASE c WHEN 'A' THEN TRUE …))  → CHECK (c IN ('A', …))（列为空时两边都放行）
   ALTER COLUMN c DROP NOT NULL           → 同一张表的合成一次 CALL t_nullable(表, 列…)，照库里现有定义 MODIFY
   ALTER COLUMN c SET DEFAULT CURRENT_TIMESTAMP → 默认值加括号
+  ALTER COLUMN [IF EXISTS] a RENAME TO b → RENAME COLUMN a TO b
   约束 / 索引名超过 64 字符               → 截断 + 短哈希
   DELETE … WHERE … IN (SELECT … FROM 同表) → 子查询包一层派生表（MySQL 1093）
 H2 版头部登记的「只在真 MySQL 上安装」的原生能力（Native capability absent / unavailable / trigger projection）
@@ -91,6 +92,7 @@ COLUMN_START = re.compile(r"(?:^|,)\s*[`\"]?(\w+)[`\"]?\s+\w", re.M)
 ADD_COLUMN_IF_ABSENT = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+[`\"]?(\w+)", re.I)
 SET_DEFAULT_NOW = re.compile(r"^(ALTER\s+TABLE\s+\w+\s+ALTER\s+COLUMN\s+\w+\s+SET\s+DEFAULT)\s+CURRENT_TIMESTAMP$", re.I)
 DROP_NOT_NULL = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+ALTER\s+COLUMN\s+(\w+)\s+DROP\s+NOT\s+NULL\s*$", re.I)
+RENAME_COLUMN = re.compile(r"^(ALTER\s+TABLE\s+\w+)\s+ALTER\s+COLUMN\s+(?:IF\s+EXISTS\s+)?(\w+)\s+RENAME\s+TO\s+(\w+)$", re.I)
 ALTER_DROP_IF_EXISTS = re.compile(r"^(ALTER\s+TABLE\s+\w+\s+DROP\s+CONSTRAINT)\s+IF\s+EXISTS\b", re.I)
 SELF_DELETE = re.compile(r"^DELETE\s+FROM\s+(\w+)\s+WHERE\s+(.*)$", re.I | re.S)
 
@@ -216,6 +218,7 @@ def translate(stmt):
     # 可重放是 H2 那边要的；MySQL 库每次从空建，也不认这个写法
     s = ALTER_ADD_IF_ABSENT.sub(r"\1", s.lstrip())
     s = ALTER_DROP_IF_EXISTS.sub(r"\1", s)
+    s = RENAME_COLUMN.sub(r"\1 RENAME COLUMN \2 TO \3", s)
     s = SET_DEFAULT_NOW.sub(r"\1 (CURRENT_TIMESTAMP)", s)
     m = SELF_DELETE.match(s)
     if m and re.search(r"\bFROM\s+" + m.group(1) + r"\b", m.group(2), re.I):

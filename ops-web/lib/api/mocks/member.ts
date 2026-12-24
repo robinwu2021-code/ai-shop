@@ -2,7 +2,7 @@
 import * as db from "@/lib/mock/db";
 import { paginate } from "@/lib/mock/db/helpers";
 import { wait } from "./_wait";
-import type { OpsEnrollment, OpsMember, OpsPlatformActivity } from "@/lib/types";
+import type { CouponIssue, OpsCouponIssue, OpsEnrollment, OpsMember, OpsPlatformActivity } from "@/lib/types";
 import type { MemberApi } from "../contracts/member";
 
 // 平台活动与报名（s29 · s30）的替身。校验与后端同一口径：占预算超了拒、只有待审的能审、驳回要理由
@@ -34,7 +34,18 @@ function recount(a: OpsPlatformActivity) {
   a.rejected = es.filter((e) => e.status === "REJECTED").length;
 }
 
+/** 平台发给个人的那几条与「发券」动作共用一份数据：在券模板页发一张，这里就能看到 */
+const platformIssue = (r: CouponIssue): OpsCouponIssue => ({
+  issueNo: r.issueNo, documentNo: r.documentNo ?? r.issueNo, couponNo: r.couponNo, title: r.couponName,
+  entityNo: "PLATFORM", entityName: null, issueMode: "SINGLE_USER", targetDesc: r.targetDesc, segmentNo: null, audiences: [],
+  planned: r.count, issued: r.count, skipped: 0, skipReasons: [], maxExposureAmount: r.amount, currency: "TWD",
+  operatorNo: r.operator, issuedAt: Date.parse(r.createdAt),
+});
+
 export const memberMock: MemberApi = {
+  listOpsCouponIssues: (q = {}) =>
+    wait(paginate([...db.couponIssues.map(platformIssue), ...db.merchantCouponIssues].sort((a, b) => b.issuedAt - a.issuedAt),
+      q.page, q.size, (r) => (!q.entityNo || r.entityNo === q.entityNo) && (!q.couponNo || r.couponNo === q.couponNo))),
   listPlatformActivities: () => wait(platformActivities.map((a) => ({ ...a }))),
   savePlatformActivity: (d) => {
     if (!d.name.trim()) return Promise.reject(new Error("请填写名称"));

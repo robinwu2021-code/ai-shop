@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CustomerCoupon;
@@ -18,8 +19,10 @@ import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.service.CouponWalletService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +95,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         int remain = total.getQuotaLimit() == null ? Integer.MAX_VALUE
                 : (int) Math.max(0L, total.getQuotaLimit() - total.getQuotaUsed() - total.getQuotaHeld());
         return new CustomerCoupon(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
-                nz(t.getBenefitCapMinor()), nz(t.getMinAmountMinor()), t.getEntityNo(), t.getFunder(),
+                nz(t.getBenefitCapAmount()), nz(t.getMinAmount()), t.getEntityNo(), t.getFunder(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), remain,
                 mine >= total.getPerUserLimit(), PmtCoupon.ACTIVE, t.getDocumentNo());
     }
@@ -154,15 +157,22 @@ public class CouponWalletServiceImpl implements CouponWalletService {
                         .orderByDesc(EntInstance::getId)), EntInstance::getInstanceNo, EntInstance::setDocumentNo));
     }
 
-    /** 券面上那句话：折扣要说几折，兑换要说换什么 */
+    /** 券面上那句话，跟请求语言走：折扣要说几折，兑换要说换什么 */
     static String benefitText(CouponRule r) {
         return switch (r.benefitMode()) {
-            case PmtCoupon.GIFT -> "兑换 " + r.benefitRef();
-            case PmtCoupon.PERCENT -> r.benefitValue() / 1000.0 + " 折";
-            case EntTemplate.SERVICE_UNITS -> "次卡";
-            case PmtCoupon.FREE_SHIP -> "免运费";
-            default -> "减 " + r.benefitValue() / 100.0 + " 元";
+            case PmtCoupon.GIFT -> Messages.get("coupon.benefit.gift", r.benefitRef());
+            case PmtCoupon.PERCENT -> Messages.get("coupon.benefit.percent", plain(r.benefitValue(), 3));
+            case EntTemplate.SERVICE_UNITS -> Messages.get("coupon.benefit.times");
+            case PmtCoupon.FREE_SHIP -> Messages.get("coupon.benefit.free_ship");
+            // 早先发出的券没记币别，按两位小数
+            default -> Messages.get("coupon.benefit.cash", plain(r.benefitValue(),
+                    r.currency() == null ? 2 : Currency.getInstance(r.currency()).getDefaultFractionDigits()));
         };
+    }
+
+    /** 去掉多余的 0：2000 分写「20」，不写「20.0」 */
+    private static String plain(long value, int scale) {
+        return BigDecimal.valueOf(value, scale).stripTrailingZeros().toPlainString();
     }
 
     private static long nz(Long v) {

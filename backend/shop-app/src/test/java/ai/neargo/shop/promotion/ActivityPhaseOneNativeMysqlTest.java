@@ -30,7 +30,7 @@ class ActivityPhaseOneNativeMysqlTest {
     @Test void migrationsAndConcurrentMarketingCapacityAreAtomic() throws Exception {
         String url=System.getenv("ACTIVITY_NATIVE_MYSQL_URL");
         assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/activity_native_fixture\\?.*");
-        var ds=new DriverManagerDataSource(url,"root","");
+        var ds=new DriverManagerDataSource(url,"root",System.getenv().getOrDefault("ACTIVITY_NATIVE_MYSQL_PASSWORD",""));
         var jdbc=new JdbcTemplate(ds);
         jdbc.execute("CREATE TABLE pmt_activity (id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) NOT NULL,entity_no VARCHAR(64) NOT NULL,status VARCHAR(24) NOT NULL) ENGINE=InnoDB");
         new ResourceDatabasePopulator(
@@ -53,6 +53,9 @@ class ActivityPhaseOneNativeMysqlTest {
                      REPEAT('b',64),NOW(),'GRANT1',NOW(),NOW(),'TEST','TEST')
                 """);
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V723__activity_quota_reservation.sql")).execute(ds);
+        // 旧主库迁移链停在这里；列名按会员营销库 V14
+        renameToAmount(jdbc,"pmt_quota","budget_limit","budget_held","budget_used");
+        renameToAmount(jdbc,"pmt_reservation","budget");
         assertThat(jdbc.queryForObject("SELECT quota_used FROM pmt_quota WHERE quota_dimension='PER_USER' "
                 + "AND target_no='HISTORY' AND user_no='LEGACY'", Long.class)).isEqualTo(1);
 
@@ -62,7 +65,7 @@ class ActivityPhaseOneNativeMysqlTest {
                 WHERE q.target_no='HISTORY' AND q.quota_dimension='TOTAL' AND r.reservation_type='ACTIVITY'
                   AND r.reservation_no='R1' AND r.source_type='RECHARGE' AND r.source_no='RC1'
                   AND r.source_key=REPEAT('a',64) AND r.payload_hash=REPEAT('b',64)
-                  AND q.quota_used=1 AND q.budget_used_minor=100
+                  AND q.quota_used=1 AND q.budget_used_amount=100
                   AND r.status='COMMITTED' AND r.pay_fact_no='GRANT1'
                 """, Integer.class)).isOne();
         seedBudget(jdbc,"A1",20,2000,2);
@@ -72,7 +75,7 @@ class ActivityPhaseOneNativeMysqlTest {
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->jdbc.update("UPDATE pmt_quota SET quota_used=21 WHERE activity_no='A1'"))
                 .isInstanceOf(DataAccessException.class);
-        assertThatThrownBy(()->jdbc.update("UPDATE pmt_quota SET budget_held_minor=-1 WHERE activity_no='A1'"))
+        assertThatThrownBy(()->jdbc.update("UPDATE pmt_quota SET budget_held_amount=-1 WHERE activity_no='A1'"))
                 .isInstanceOf(DataAccessException.class);
         var config=new MybatisConfiguration(); config.setMapUnderscoreToCamelCase(true);
         var factory=new MybatisSqlSessionFactoryBean(); factory.setDataSource(ds); factory.setConfiguration(config);
@@ -118,14 +121,26 @@ class ActivityPhaseOneNativeMysqlTest {
                 assertThat(succeeded).isEqualTo(20);
             } finally { pool.shutdownNow(); }
             assertThat(jdbc.queryForObject("SELECT quota_used FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no='A1'",Long.class)).isEqualTo(20);
-            assertThat(jdbc.queryForObject("SELECT budget_used_minor FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no='A1'",Long.class)).isEqualTo(2000);
-            assertThat(jdbc.queryForObject("SELECT quota_held+budget_held_minor FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no='A1'",Long.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT budget_used_amount FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no='A1'",Long.class)).isEqualTo(2000);
+            assertThat(jdbc.queryForObject("SELECT quota_held+budget_held_amount FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no='A1'",Long.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_quota WHERE quota_dimension='PER_USER' AND activity_no='A1' AND quota_used=2 AND quota_held=0",Long.class)).isEqualTo(10);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_quota WHERE quota_dimension='PER_USER' AND (quota_held<0 OR quota_used<0)",Long.class)).isZero();
         }
     }
+    /** 检查约束用到的列不能直接改名：先去掉，改完按新列名加回。 */
+    private static void renameToAmount(JdbcTemplate jdbc,String table,String... columns) {
+        var checks=jdbc.queryForList("SELECT c.constraint_name AS name,c.check_clause AS clause"
+                + " FROM information_schema.table_constraints t JOIN information_schema.check_constraints c"
+                + " ON c.constraint_schema=t.constraint_schema AND c.constraint_name=t.constraint_name"
+                + " WHERE t.table_schema=DATABASE() AND t.table_name=? AND c.check_clause LIKE '%\\_minor%'",table);
+        checks.forEach(c->jdbc.execute("ALTER TABLE "+table+" DROP CHECK "+c.get("name")));
+        for(String column:columns)
+            jdbc.execute("ALTER TABLE "+table+" RENAME COLUMN "+column+"_minor TO "+column+"_amount");
+        checks.forEach(c->jdbc.execute("ALTER TABLE "+table+" ADD CONSTRAINT "+c.get("name")+" CHECK ("
+                + c.get("clause").toString().replace("_minor","_amount")+")"));
+    }
     private static void seedBudget(JdbcTemplate jdbc,String activity,int quota,long amount,int personal) {
-        jdbc.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,quota_dimension,activity_no,currency,quota_limit,budget_limit_minor,per_user_limit,created_at,updated_at,created_by,updated_by) VALUES ('MAIN',UUID(),'ACTIVITY',?,'TOTAL',?,'CNY',?,?,?,CURRENT_TIMESTAMP(3),CURRENT_TIMESTAMP(3),'TEST','TEST')",activity,activity,quota,amount,personal);
+        jdbc.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,quota_dimension,activity_no,currency,quota_limit,budget_limit_amount,per_user_limit,created_at,updated_at,created_by,updated_by) VALUES ('MAIN',UUID(),'ACTIVITY',?,'TOTAL',?,'CNY',?,?,?,CURRENT_TIMESTAMP(3),CURRENT_TIMESTAMP(3),'TEST','TEST')",activity,activity,quota,amount,personal);
     }
     private static <T> void registerMapper(AnnotationConfigApplicationContext context,Class<T> type,SqlSessionFactory sessions) {
         context.registerBean(type.getSimpleName(),MapperFactoryBean.class,()->{

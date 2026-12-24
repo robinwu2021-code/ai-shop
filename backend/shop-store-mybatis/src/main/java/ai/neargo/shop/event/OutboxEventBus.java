@@ -142,16 +142,12 @@ public class OutboxEventBus implements EventPublisher {
         if (!persistAfterNotifying(eventNo, event)) {
             return;
         }
-        String payload = toJson(event);
-        SysOutbox row = new SysOutbox();
-        row.setEventNo(eventNo);
-        row.setAggregateType(event.aggregateType());
-        row.setAggregateId(event.aggregateId());
-        row.setEventType(event.eventType());
-        row.setPayload(payload);
-        row.setStatus(PENDING);
-        row.setRetryCount(0);
-        row.setCreatedAt(LocalDateTime.now());
+        if (unified != null && unified.enabled("PLATFORM")) {
+            unified.publish("PLATFORM", eventNo, event);
+            return;
+        }
+        SysOutbox row = legacyRow(eventNo, event);
+        String payload = row.getPayload();
         store(row, () -> {
             if (mapper.insertIfAbsent(row) == 1) {
                 return true;
@@ -200,6 +196,21 @@ public class OutboxEventBus implements EventPublisher {
             unified.publish("PLATFORM", event);
             return;
         }
+        SysOutbox row = legacyRow(eventNo, event);
+        store(row, () -> {
+            mapper.insert(row);
+            return true;
+        });
+    }
+
+    /**
+     * 旧格式的行（没有来源标记）。统一模式下一行都不许写：它不会被投递，下次启动检查还会因此拒绝整个服务（D33）。
+     * 挡在造行这一处，以后再加发布入口也绕不过去。
+     */
+    private SysOutbox legacyRow(String eventNo, DomainEvent event) {
+        if (unified != null && unified.enabled("PLATFORM")) {
+            throw new IllegalStateException("Legacy outbox row is forbidden in unified mode: " + event.eventType());
+        }
         SysOutbox row = new SysOutbox();
         row.setEventNo(eventNo);
         row.setAggregateType(event.aggregateType());
@@ -209,10 +220,7 @@ public class OutboxEventBus implements EventPublisher {
         row.setStatus(PENDING);
         row.setRetryCount(0);
         row.setCreatedAt(LocalDateTime.now());
-        store(row, () -> {
-            mapper.insert(row);
-            return true;
-        });
+        return row;
     }
 
     /**

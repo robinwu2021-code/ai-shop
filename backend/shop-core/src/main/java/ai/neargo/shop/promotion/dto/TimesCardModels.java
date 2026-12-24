@@ -56,4 +56,19 @@ public final class TimesCardModels {
                               Integer perUserLimit, String remark, String status, long soldCount, long heldCount,
                               long usedUnits, String documentNo) {
     }
+
+    /**
+     * 付清了却没发出去的次卡，一个订单行一条。
+     *
+     * @param cardNo   该发哪种次卡；没绑次卡定义的为空
+     * @param title    次卡名；没绑次卡定义的为商品名
+     * @param quantity 该发几张，已退的不算
+     * @param status   EXCEPTION 没发出去 / COMMITTED 已补发 / ABORTED 已退款，不用再发
+     * @param failedAt 第一次没发出去的时间，毫秒
+     * @param triedAt  最近一次尝试的时间，毫秒
+     */
+    public record TimesCardIssueFailureVO(String issueNo, String storeOrderNo, String storeNo, String skuNo,
+                                          String cardNo, String title, int quantity, TimesCardIssueReason reason,
+                                          String status, long failedAt, long triedAt) {
+    }
 }
