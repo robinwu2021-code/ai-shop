@@ -15,9 +15,13 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -38,14 +42,19 @@ public class BundlePortImpl implements BundlePort {
     private final BundleChoiceMapper choices;
     private final IndustryCatalogSqlMapper sql;
     private final ObjectMapper json;
+    /** 加锁的读要在调用方已开的商品事务里，没有就报错：出了事务锁立刻放掉，等于没锁 */
+    private final TransactionTemplate callerTransaction;
 
     public BundlePortImpl(SpecDimMapper dims, BundleGroupMapper groups, BundleChoiceMapper choices,
-            IndustryCatalogSqlMapper sql, ObjectMapper json) {
+            IndustryCatalogSqlMapper sql, ObjectMapper json,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager products) {
         this.dims = dims;
         this.groups = groups;
         this.choices = choices;
         this.sql = sql;
         this.json = json;
+        this.callerTransaction = new TransactionTemplate(products);
+        this.callerTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_MANDATORY);
     }
 
     @Override
@@ -60,10 +69,11 @@ public class BundlePortImpl implements BundlePort {
             return List.of();
         }
         var query = dimQuery(entityNo).in(PrdSpecDim::getDimNo, skuNos).orderByAsc(PrdSpecDim::getDimNo);
-        if (lock) {
-            query.last("FOR UPDATE");
+        if (!lock) {
+            return heads(query);
         }
-        return DataScopeContext.executeWithoutScope(() -> dims.selectList(query)).stream().map(this::head).toList();
+        query.last("FOR UPDATE");
+        return callerTransaction.execute(s -> heads(query));
     }
 
     @Override
@@ -103,11 +113,13 @@ public class BundlePortImpl implements BundlePort {
     public Definition definition(String entityNo, String skuNo) {
         return DataScopeContext.executeWithoutScope(() -> {
             var children = groups.selectList(Wrappers.<PrdBundleGroup>lambdaQuery()
+                    .eq(PrdBundleGroup::getTenantNo, TENANT)
                     .eq(PrdBundleGroup::getEntityNo, entityNo).eq(PrdBundleGroup::getBundleSkuNo, skuNo)
                     .orderByAsc(PrdBundleGroup::getSortNo, PrdBundleGroup::getGroupNo));
             var numbers = children.stream().map(PrdBundleGroup::getGroupNo).toList();
             var options = numbers.isEmpty() ? List.<PrdBundleChoice>of()
                     : choices.selectList(Wrappers.<PrdBundleChoice>lambdaQuery()
+                            .eq(PrdBundleChoice::getTenantNo, TENANT)
                             .eq(PrdBundleChoice::getEntityNo, entityNo).in(PrdBundleChoice::getGroupNo, numbers)
                             .orderByAsc(PrdBundleChoice::getGroupNo, PrdBundleChoice::getSortNo,
                                     PrdBundleChoice::getChoiceNo));
@@ -161,19 +173,26 @@ public class BundlePortImpl implements BundlePort {
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.MANDATORY)
     public boolean usedAsMember(String entityNo, String skuNo) {
         return DataScopeContext.executeWithoutScope(() -> !choices.selectList(Wrappers.<PrdBundleChoice>lambdaQuery()
+                        .eq(PrdBundleChoice::getTenantNo, TENANT)
                         .eq(PrdBundleChoice::getEntityNo, entityNo).eq(PrdBundleChoice::getSkuNo, skuNo)
                         .last("FOR UPDATE")).isEmpty()
                 || !groups.selectList(Wrappers.<PrdBundleGroup>lambdaQuery()
+                        .eq(PrdBundleGroup::getTenantNo, TENANT)
                         .eq(PrdBundleGroup::getEntityNo, entityNo).eq(PrdBundleGroup::getBaseSkuNo, skuNo)
                         .last("FOR UPDATE")).isEmpty());
     }
 
+    private List<Head> heads(LambdaQueryWrapper<PrdSpecDim> query) {
+        return DataScopeContext.executeWithoutScope(() -> dims.selectList(query)).stream().map(this::head).toList();
+    }
+
     private PrdSpecDim row(String entityNo, String skuNo, boolean lock) {
         var query = dimQuery(entityNo).eq(PrdSpecDim::getDimNo, skuNo);
-        if (lock) {
-            query.last("FOR UPDATE");
+        if (!lock) {
+            return DataScopeContext.executeWithoutScope(() -> dims.selectOne(query));
         }
-        return DataScopeContext.executeWithoutScope(() -> dims.selectOne(query));
+        query.last("FOR UPDATE");
+        return callerTransaction.execute(s -> DataScopeContext.executeWithoutScope(() -> dims.selectOne(query)));
     }
 
     private static LambdaQueryWrapper<PrdSpecDim> dimQuery(String entityNo) {

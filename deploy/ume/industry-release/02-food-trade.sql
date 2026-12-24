@@ -1,5 +1,7 @@
 -- Target the verified n_trade_v2 schema. First verify each source table is empty.
 -- Carry the current mapper contract across without copying any records.
+-- 不要整份执行：fnb_bundle、fnb_bundle_choice、fnb_bundle_group、fnb_modifier、fnb_modifier_component 不要建，见下面两处注释。
+-- 不要执行下面 3 张：套餐、加料 2026-12-24 已并入商品表，代码不再用（TDD-餐饮F1商品并入prd §8）。
 CREATE TABLE `fnb_bundle` LIKE `ai_shop_ume`.`fnb_bundle`;
 CREATE TABLE `fnb_bundle_choice` LIKE `ai_shop_ume`.`fnb_bundle_choice`;
 CREATE TABLE `fnb_bundle_group` LIKE `ai_shop_ume`.`fnb_bundle_group`;
@@ -27,6 +29,7 @@ CREATE TABLE `fnb_menu_item_option_group` LIKE `ai_shop_ume`.`fnb_menu_item_opti
 CREATE TABLE `fnb_menu_item_sku` LIKE `ai_shop_ume`.`fnb_menu_item_sku`;
 CREATE TABLE `fnb_menu_schedule` LIKE `ai_shop_ume`.`fnb_menu_schedule`;
 CREATE TABLE `fnb_menu_store` LIKE `ai_shop_ume`.`fnb_menu_store`;
+-- 不要执行下面 2 张：套餐、加料 2026-12-24 已并入商品表，代码不再用（TDD-餐饮F1商品并入prd §8）。
 CREATE TABLE `fnb_modifier` LIKE `ai_shop_ume`.`fnb_modifier`;
 CREATE TABLE `fnb_modifier_component` LIKE `ai_shop_ume`.`fnb_modifier_component`;
 CREATE TABLE `fnb_option_group` LIKE `ai_shop_ume`.`fnb_option_group`;

@@ -44,6 +44,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import tools.jackson.databind.ObjectMapper;
 
@@ -170,12 +171,18 @@ public final class ProductTables {
 
     public static BundlePort bundles(SqlSessionTemplate template, ObjectMapper json) {
         return new BundlePortImpl(mapper(template, SpecDimMapper.class), mapper(template, BundleGroupMapper.class),
-                mapper(template, BundleChoiceMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
+                mapper(template, BundleChoiceMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json,
+                transactions(template));
     }
 
     public static ModifierPort modifiers(SqlSessionTemplate template, ObjectMapper json) {
         return new ModifierPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
-                mapper(template, IndustryCatalogSqlMapper.class), json);
+                mapper(template, IndustryCatalogSqlMapper.class), json, transactions(template));
+    }
+
+    /** 事务按数据源认，另建一个管理器也认得调用方开的那笔 */
+    private static DataSourceTransactionManager transactions(SqlSessionTemplate template) {
+        return new DataSourceTransactionManager(template.getConfiguration().getEnvironment().getDataSource());
     }
 
     static <T> T mapper(SqlSessionTemplate template, Class<T> type) {

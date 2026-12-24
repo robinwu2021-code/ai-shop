@@ -120,12 +120,42 @@ class ProductPortsTest extends FoodWriteGuardFixture {
             }
             assertThatThrownBy(() -> bundles.replaceDefinition("E", "MEAL", definition))
                     .isInstanceOf(IllegalTransactionStateException.class);
+            assertThatThrownBy(() -> bundles.head("E", "MEAL", true)).as("没有事务就锁不住")
+                    .isInstanceOf(IllegalTransactionStateException.class);
+            assertThatThrownBy(() -> bundles.heads("E", List.of("MEAL"), true))
+                    .isInstanceOf(IllegalTransactionStateException.class);
             f.tx().executeWithoutResult(s -> bundles.replaceDefinition("E", "MEAL",
                     new BundlePort.Definition(List.of(), List.of())));
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_bundle_choice", Integer.class))
                     .as("真删，编号能再用").isZero();
             assertThat(ProductTables.mapper(c.getBean(SqlSessionTemplate.class), SpecDimMapper.class)
                     .selectList(null)).extracting(PrdSpecDim::getScope).containsOnly("MCH_BUNDLE");
+        });
+    }
+
+    @Test void bundleDefinitionOfAnotherTenantIsNeitherReadNorDeleted() {
+        runner().withUserConfiguration(ProductTables.Ports.class).run(c -> {
+            var f = prepare(c);
+            ProductTables.create(f.sql());
+            var bundles = c.getBean(BundlePort.class);
+            f.tx().executeWithoutResult(s -> bundles.replaceDefinition("E", "MEAL", new BundlePort.Definition(
+                    List.of(new BundlePort.Group("BG", "主食", BigDecimal.ZERO, BigDecimal.ONE, "BASE", 0)),
+                    List.of(new BundlePort.Choice("BC", "BG", "SIDE", BigDecimal.ONE, "INCLUDED",
+                            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE, 0)))));
+            f.sql().update("UPDATE prd_bundle_group SET tenant_no='OTHER'");
+            f.sql().update("UPDATE prd_bundle_choice SET tenant_no='OTHER'");
+            assertThat(bundles.definition("E", "MEAL").groups()).isEmpty();
+            f.tx().executeWithoutResult(s -> {
+                assertThat(bundles.usedAsMember("E", "SIDE")).isFalse();
+                assertThat(bundles.usedAsMember("E", "BASE")).isFalse();
+                bundles.replaceDefinition("E", "MEAL", new BundlePort.Definition(List.of(), List.of()));
+            });
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_bundle_group", Integer.class)).isOne();
+            f.sql().update("UPDATE prd_bundle_group SET tenant_no='MAIN'");
+            assertThat(bundles.definition("E", "MEAL").choices()).as("组是自己的，可选项不是").isEmpty();
+            f.tx().executeWithoutResult(s -> bundles.replaceDefinition("E", "MEAL",
+                    new BundlePort.Definition(List.of(), List.of())));
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_bundle_choice", Integer.class)).isOne();
         });
     }
 
@@ -157,6 +187,8 @@ class ProductPortsTest extends FoodWriteGuardFixture {
                     new ModifierPort.Member("M2", "P3", "M1", BigDecimal.ONE)))))
                     .isInstanceOf(DuplicateKeyException.class);
             assertThatThrownBy(() -> modifiers.insert(modifiers.modifier("E", "M2", false)))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+            assertThatThrownBy(() -> modifiers.modifier("E", "M2", true)).as("没有事务就锁不住")
                     .isInstanceOf(IllegalTransactionStateException.class);
             var template = c.getBean(SqlSessionTemplate.class);
             var retail = new MerchantSpecReader(ProductTables.mapper(template, SpecDimMapper.class),

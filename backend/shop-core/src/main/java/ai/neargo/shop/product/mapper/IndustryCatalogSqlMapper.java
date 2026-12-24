@@ -18,11 +18,13 @@ public interface IndustryCatalogSqlMapper extends ProductTableMapper<PrdSpecValu
             + "AND scope_ref=#{goods} AND dim_no=#{dim} AND usage_type='OPTION'")
     int deleteOptionUsage(@Param("entity") String entity, @Param("goods") String goods, @Param("dim") String dim);
 
-    @Delete("DELETE FROM prd_bundle_choice WHERE entity_no=#{entity} AND group_no IN "
-            + "(SELECT group_no FROM prd_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku})")
+    @Delete("DELETE FROM prd_bundle_choice WHERE tenant_no='MAIN' AND entity_no=#{entity} AND group_no IN "
+            + "(SELECT group_no FROM prd_bundle_group WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+            + "AND bundle_sku_no=#{sku})")
     int deleteBundleChoices(@Param("entity") String entity, @Param("sku") String sku);
 
-    @Delete("DELETE FROM prd_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku}")
+    @Delete("DELETE FROM prd_bundle_group WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+            + "AND bundle_sku_no=#{sku}")
     int deleteBundleGroups(@Param("entity") String entity, @Param("sku") String sku);
 
     @Select("SELECT goods_no FROM prd_goods WHERE tenant_no='MAIN' AND entity_no=#{entity} "
