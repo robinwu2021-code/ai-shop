@@ -1,5 +1,7 @@
 package ai.neargo.shop.fulfillment.service.impl;
 
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.fulfillment.service.PickupService;
@@ -210,7 +212,7 @@ public class PickupServiceImpl implements PickupService {
         }
 
         boolean ok = orderPort.complete(order.subOrderNo(), SecurityUtils.currentUserNo(),
-                servedInStore(order) ? "已核销" : "已取货");
+                (servedInStore(order) ? OrderLogAction.VERIFIED : OrderLogAction.PICKED_UP).note());
         return ok ? VerifyResultVO.ok(order.subOrderNo())
                 : VerifyResultVO.fail(VerifyResultVO.ALREADY_VERIFIED, order.subOrderNo());
     }
@@ -315,11 +317,9 @@ public class PickupServiceImpl implements PickupService {
          */
         String normalizedKind = "DAMAGE".equals(kind)
                 ? FulShortageReport.KIND_DAMAGE : FulShortageReport.KIND_SHORTAGE;
-        String label = (FulShortageReport.KIND_DAMAGE.equals(normalizedKind)
-                ? "自提点上报破损：" : "自提点上报短少：")
-                // 兜底仍按短少：上报本身只留痕，不该因为一个词不认识就丢掉
-                + (note == null || note.isBlank() ? "无说明" : note.trim());
-        orderPort.reportException(subOrderNo, SecurityUtils.currentUserNo(), label);
+        // 兜底仍按短少：上报本身只留痕，不该因为一个词不认识就丢掉
+        orderPort.reportException(subOrderNo, SecurityUtils.currentUserNo(),
+                exceptionNote(FulShortageReport.KIND_DAMAGE.equals(normalizedKind), note));
 
         /*
          * **结构化留一份**（V131）。此前这里只往订单时间线追加上面那句话，
@@ -413,5 +413,14 @@ public class PickupServiceImpl implements PickupService {
         entry.setTenantNo("MAIN");
         entry.setCreatedAt(LocalDateTime.now());
         logMapper.insert(entry);
+    }
+
+    private static StatusNote exceptionNote(boolean damage, String note) {
+        if (note == null || note.isBlank()) {
+            return (damage ? OrderLogAction.PICKUP_DAMAGE_REPORTED_NO_NOTE
+                    : OrderLogAction.PICKUP_SHORTAGE_REPORTED_NO_NOTE).note();
+        }
+        return (damage ? OrderLogAction.PICKUP_DAMAGE_REPORTED
+                : OrderLogAction.PICKUP_SHORTAGE_REPORTED).note(note.trim());
     }
 }

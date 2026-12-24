@@ -363,6 +363,37 @@
                           }
                         }
                       }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "description": "操作纪录，按时间先后",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "中文原文，不随语言变"
+                          },
+                          "action": {
+                            "type": "string",
+                            "nullable": true,
+                            "maxLength": 40,
+                            "description": "固定代号，端上按它翻译；全表见 TDD-线上单当面收款与备注取消 §2.10。交易库 V25 之前写的旧行为空；空的或不认识的，显示 label"
+                          },
+                          "params": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "代号的可变参数，值一律是字符串；没有就是空对象，没有值的参数不出现"
+                          }
+                        },
+                        "required": [
+                          "params"
+                        ]
+                      }
                     }
                   }
                 }

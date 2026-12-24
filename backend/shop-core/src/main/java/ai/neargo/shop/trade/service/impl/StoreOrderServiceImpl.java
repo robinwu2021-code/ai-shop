@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.auth.BizPerms;
@@ -922,7 +923,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             }
             // P2 店员取消（订单状态机 D3：原来直接写、不看行数）。上面已拦下收过钱、终端收款进行中的单
-            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, scope.operatorNo(), reason,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, scope.operatorNo(),
+                    OrderLogAction.ORDER_CANCELLED_BY_STAFF.note(reason),
                     OrderContext.authorizedOnly().withCollectionPending(false));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId()).set("cancel_reason", reason));

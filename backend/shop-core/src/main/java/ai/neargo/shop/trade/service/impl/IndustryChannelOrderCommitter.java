@@ -14,6 +14,7 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.CollectionFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Data;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.PlatformAcceptance;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
 import ai.neargo.shop.trade.entity.OrdChannelQuote;
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 
 /**
  * Atomic original order creation after independent inventory authorization, without a local payment
@@ -333,16 +335,12 @@ public final class IndustryChannelOrderCommitter {
                                                                             allocations)))
                                                     .setSql("version=version+1"))
                                     == 1);
-                    var log = new OrdStatusLog();
+                    var log = StatusLogStore.row(row.getSubOrderNo(), sub.getStatus(),
+                            OrderLogAction.CHANNEL_ORDER_ACCEPTED.note(), OrdStatusLog.BY_SYSTEM, "SYSTEM");
                     log.setTenantNo(row.getTenantNo());
-                    log.setSubOrderNo(row.getSubOrderNo());
                     log.setAggregateType("ORDER");
                     log.setAggregateNo(row.getSubOrderNo());
                     log.setEvent("CHANNEL_ORDER_ACCEPTED");
-                    log.setStatus(sub.getStatus());
-                    log.setLabel("渠道已接单，待处理");
-                    log.setOperatorType(OrdStatusLog.BY_SYSTEM);
-                    log.setOperatorNo("SYSTEM");
                     log.setAt(store.clock.millis());
                     log.setCreatedAt(store.now());
                     logs.insert(log);

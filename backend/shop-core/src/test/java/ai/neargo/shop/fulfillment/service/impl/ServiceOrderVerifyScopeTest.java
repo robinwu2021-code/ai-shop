@@ -12,6 +12,8 @@ import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.ShortageReportMapper
 import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.VerifyLogMapper;
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort;
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort.PickupOrder;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.spi.user.PickupQueryPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +55,7 @@ class ServiceOrderVerifyScopeTest {
         var user = new LoginUser(Realm.MERCHANT, SubjectKind.MCH, "STAFF", "STAFF", List.of(), List.of(), "MAIN", null);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, "", List.of()));
-        when(orders.complete(anyString(), anyString(), anyString())).thenReturn(true);
+        when(orders.complete(anyString(), anyString(), any(StatusNote.class))).thenReturn(true);
     }
 
     @AfterEach
@@ -69,7 +71,7 @@ class ServiceOrderVerifyScopeTest {
         given(serviceOrder("S1", null));
 
         assertThat(service.verify(CODE, false)).isEqualTo(VerifyResultVO.ok("SO1"));
-        verify(orders).complete("SO1", "STAFF", "已核销");
+        verify(orders).complete("SO1", "STAFF", OrderLogAction.VERIFIED.note());
     }
 
     @Test
@@ -119,7 +121,7 @@ class ServiceOrderVerifyScopeTest {
 
         owner(Set.of("S9"), Set.of("PP9"));
         assertThat(service.verify(CODE, false).success()).isTrue();
-        verify(orders).complete("SO1", "STAFF", "已取货");
+        verify(orders).complete("SO1", "STAFF", OrderLogAction.PICKED_UP.note());
     }
 
     @Test

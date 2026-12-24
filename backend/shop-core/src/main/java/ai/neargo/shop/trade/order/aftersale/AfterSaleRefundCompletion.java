@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.trade.OrderEvents.AfterSaleRefunded;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
@@ -50,7 +51,7 @@ public class AfterSaleRefundCompletion {
      * @param orderNote     订单流水的说明
      */
     public record Refunded(long cashMinor, long refundedAt, boolean fullyRefunded, boolean closeOrder,
-            String afterSaleNote, String orderNote) {
+            StatusNote afterSaleNote, StatusNote orderNote) {
     }
 
     /** @param order 读不到时为 {@code null}：售后照样收尾，事件里不带订单信息 */

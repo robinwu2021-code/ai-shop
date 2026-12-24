@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.transition;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.order.support.MemoryStatusWriter;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
@@ -47,7 +48,7 @@ class OrderTransitionsTest {
     @DisplayName("合法子单迁移：改状态 + 写状态 + 记流水（operatorType/label 对）")
     void legalSubTransitWritesAndLogs() {
         OrdSubOrder s = sub("SUB1", OrdSubOrder.WAIT_FULFILL);
-        tx.applySub(s, OrdSubOrder.FULFILLING, Operator.merchant("M1"), "商家发货");
+        tx.applySub(s, OrdSubOrder.FULFILLING, Operator.merchant("M1"), OrderLogAction.SHIPPED.note("W1"));
 
         assertThat(s.getStatus()).isEqualTo(OrdSubOrder.FULFILLING);
         assertThat(store.subs).hasSize(1);
@@ -55,7 +56,7 @@ class OrderTransitionsTest {
         OrdStatusLog log = store.logs.get(0);
         assertThat(log.getSubOrderNo()).isEqualTo("SUB1");
         assertThat(log.getStatus()).isEqualTo(OrdSubOrder.FULFILLING);
-        assertThat(log.getLabel()).isEqualTo("商家发货");
+        assertThat(log.getLabel()).isEqualTo("商家发货：W1");
         assertThat(log.getOperatorType()).isEqualTo(OrdStatusLog.BY_MERCHANT);
         assertThat(log.getOperatorNo()).isEqualTo("M1");
     }
@@ -64,7 +65,7 @@ class OrderTransitionsTest {
     @DisplayName("非法子单迁移：抛 BizException，且不写任何东西")
     void illegalSubTransitThrowsAndWritesNothing() {
         OrdSubOrder s = sub("SUB1", OrdSubOrder.COMPLETED);
-        assertThatThrownBy(() -> tx.applySub(s, OrdSubOrder.WAIT_FULFILL, Operator.system(), "x"))
+        assertThatThrownBy(() -> tx.applySub(s, OrdSubOrder.WAIT_FULFILL, Operator.system(), OrderLogAction.PAYMENT_CLOSED.note("x")))
                 .isInstanceOf(BizException.class);
         assertThat(store.subs).isEmpty();
         assertThat(store.logs).isEmpty();
@@ -75,7 +76,7 @@ class OrderTransitionsTest {
     @DisplayName("商家闸：不能从未付款直接发货（WAIT_PAY→FULFILLING 拒）")
     void merchantGateRejectsShipBeforePaid() {
         OrdSubOrder s = sub("SUB1", OrdSubOrder.WAIT_PAY);
-        assertThatThrownBy(() -> tx.applyMerchantSub(s, OrdSubOrder.FULFILLING, Operator.merchant("M1"), "发货"))
+        assertThatThrownBy(() -> tx.applyMerchantSub(s, OrdSubOrder.FULFILLING, Operator.merchant("M1"), OrderLogAction.SHIPPED.note("W1")))
                 .isInstanceOf(BizException.class);
         assertThat(store.subs).isEmpty();
     }
@@ -84,7 +85,7 @@ class OrderTransitionsTest {
     @DisplayName("系统侧同一条边可走（WAIT_PAY→FULFILLING，支付回调用）")
     void systemCanFulfillFromWaitPay() {
         OrdSubOrder s = sub("SUB1", OrdSubOrder.WAIT_PAY);
-        assertThatCode(() -> tx.applySub(s, OrdSubOrder.FULFILLING, Operator.system(), "服务类付款即出码"))
+        assertThatCode(() -> tx.applySub(s, OrdSubOrder.FULFILLING, Operator.system(), OrderLogAction.PAID_USE_WITH_CODE.note()))
                 .doesNotThrowAnyException();
         assertThat(s.getStatus()).isEqualTo(OrdSubOrder.FULFILLING);
     }
@@ -93,7 +94,7 @@ class OrderTransitionsTest {
     @DisplayName("幂等：from==to 不写状态、不记流水")
     void idempotentNoop() {
         OrdSubOrder s = sub("SUB1", OrdSubOrder.FULFILLING);
-        tx.applySub(s, OrdSubOrder.FULFILLING, Operator.system(), "重复");
+        tx.applySub(s, OrdSubOrder.FULFILLING, Operator.system(), OrderLogAction.PAID_USE_WITH_CODE.note());
         assertThat(store.subs).isEmpty();
         assertThat(store.logs).isEmpty();
     }
@@ -102,7 +103,7 @@ class OrderTransitionsTest {
     @DisplayName("主单迁移：改状态、写状态、不写子单流水")
     void orderTransitWritesNoLog() {
         OrdOrder o = order(OrdOrder.WAIT_PAY);
-        tx.applyOrder(o, OrdOrder.PAID, Operator.system(), "支付回调");
+        tx.applyOrder(o, OrdOrder.PAID, Operator.system(), OrderLogAction.PAYMENT_SUCCEEDED.note());
         assertThat(o.getStatus()).isEqualTo(OrdOrder.PAID);
         assertThat(store.orders).hasSize(1);
         assertThat(store.logs).hasSize(1);
@@ -113,7 +114,7 @@ class OrderTransitionsTest {
     @DisplayName("主单非法迁移：PAID 是终态，不能再出")
     void orderPaidIsTerminal() {
         OrdOrder o = order(OrdOrder.PAID);
-        assertThatThrownBy(() -> tx.applyOrder(o, OrdOrder.CANCELLED, Operator.system(), "x"))
+        assertThatThrownBy(() -> tx.applyOrder(o, OrdOrder.CANCELLED, Operator.system(), OrderLogAction.PAYMENT_CLOSED.note("x")))
                 .isInstanceOf(BizException.class);
         assertThat(store.orders).isEmpty();
     }

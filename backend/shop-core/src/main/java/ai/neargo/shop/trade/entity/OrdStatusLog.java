@@ -41,7 +41,12 @@ public class OrdStatusLog {
     /** 迁移前状态（V402；创建迁移与存量为空） */
     private String fromStatus;
     private String status;
+    /** 中文原文：一直写、一直返回；端上翻译看 {@link #actionCode} */
     private String label;
+    /** 操作代号，{@code OrderLogAction}（交易库 V25；之前的旧行为空） */
+    private String actionCode;
+    /** 可变参数，JSON 对象（交易库 V25；没有参数为空） */
+    private String actionParams;
     private String operatorType;
     private String operatorNo;
     private Long at;
