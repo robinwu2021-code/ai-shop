@@ -82,8 +82,7 @@ final class FoodSplitDatabases {
             .asMatchPredicate();
     /** 正式代码认得的「没建就当空表读」，照 {@code AbsentTables} 的名单（服务库的除外）。 */
     private static final Set<String> READ_AS_EMPTY = Set.of("ord_points_binding", "ord_points_refund_execution",
-            "ord_points_refund_binding", "ord_store_pricing_config", "trd_shipping_upload", "ord_express_pickup",
-            "ord_invoice_request");
+            "ord_points_refund_binding", "trd_shipping_upload", "ord_express_pickup", "ord_invoice_request");
     private static boolean untrimmed;
     private static final String OPTIONS = FoodEmbeddedStartupIT.OPTIONS;
     private static volatile Map<String, Set<String>> absent = Map.of();
