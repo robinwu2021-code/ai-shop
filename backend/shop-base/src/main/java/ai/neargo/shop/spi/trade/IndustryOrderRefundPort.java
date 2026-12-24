@@ -57,4 +57,18 @@ public interface IndustryOrderRefundPort {
 
     /** 没做的那几份放回库存；{@code orderNo} 是行业单的支付单号。这张单没锁过库存时什么都不做 */
     void releaseStock(String entityNo, String storeNo, String orderNo, String operationNo, List<Release> releases);
+
+    /**
+     * 后付单收款之后又退掉的份数不用再交；剩下的都交过了，单随之完成。不动钱，不动库存。
+     *
+     * <p>单已完成、已取消、已退款时什么都不做。正在记交付或改单时抛 {@code CONFLICT}，稍后原样再报。
+     * 先付单（按已退的份数算）、外送单（等送达）、单上没有的组件抛 {@code BAD_REQUEST}。
+     *
+     * @param orderNo 后付点菜单的支付单号，与 {@link #releaseStock} 同一个
+     * @param waived  每个组件累计不用再交几份：没交就停做的、做好没交就报损的都算，收款前退的也算；
+     *                已经交给顾客又退的不算。重发、乱序都按累计数，不会多减
+     */
+    default void waive(String entityNo, String storeNo, String orderNo, String operatorNo, List<Release> waived) {
+        throw new UnsupportedOperationException("waive");
+    }
 }

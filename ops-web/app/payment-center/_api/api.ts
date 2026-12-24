@@ -356,8 +356,14 @@ export interface PayCenterApi {
     revision(merchantNo: string, revisionNo: string): Promise<Detail<ProfileRevisionDetail>>;
     decide(merchantNo: string, revisionNo: string, decision: "approve" | "reject" | "request-more", c: Cmd): Promise<ActionResult>;
   };
-  /** near-pay /terminals：这里只用列表、详情、挂失；登记、绑定、重置激活在 near-pay 运营端 */
+  /** NearPay terminal lifecycle. */
   terminals: {
+    openWork(no: string): Promise<import("../p3-binding").OpenItem[]>;
+    closePayment(no: string, payOrderNo: string, reason: string): Promise<import("../p3-binding").OpenItem[]>;
+    configs(no: string): Promise<{ testMode: boolean; status: string }[]>;
+    options(merchantNo: string, storeNo: string): Promise<import("../p3-binding").P3Options>;
+    register(body: import("../p3-binding").P3Registration): Promise<TerminalRow>;
+    retire(no: string, reason: string): Promise<TerminalRow>;
     list(q: Q): Promise<PayPage<TerminalRow>>;
     detail(no: string): Promise<TerminalRow>;
     reportLost(no: string): Promise<TerminalRow>;
@@ -808,6 +814,12 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
     terminals: {
       list: (q) => c.page("/terminals", q),
       detail: (no) => c.get(`/terminals/${e(no)}`),
+      closePayment: (no, order, reason) => c.command(`/terminals/${e(no)}/open-work/orders/${e(order)}/close`, { reason }, { idempotent: false }),
+      openWork: no => c.get(`/terminals/${e(no)}/open-work`),
+      configs: no => c.get(`/terminals/${e(no)}/channel-configs`),
+      options: (merchantNo, storeNo) => c.get("/terminals/options", { merchantNo, storeNo }),
+      register: body => c.command("/terminals", { ...body }, { idempotent: false }),
+      retire: (no, reason) => c.command(`/terminals/${e(no)}/retire`, { reason }, { idempotent: false }),
       reportLost: (no) => c.command(`/terminals/${e(no)}/report-lost`, undefined, { idempotent: false }),
     },
     refundReviews: {

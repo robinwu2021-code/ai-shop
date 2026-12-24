@@ -2,12 +2,17 @@ package ai.neargo.shop.food.scenario;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
+import ai.neargo.shop.food.dto.KitchenContracts.CoreLineScope;
+import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
+import ai.neargo.shop.food.dto.KitchenContracts.CustodySourceLine;
+import ai.neargo.shop.food.dto.KitchenContracts.HandoverLine;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
 import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import java.math.BigDecimal;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -16,7 +21,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.DiningPickupVerificationServiceImpl;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.ItemTarget;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,6 +111,58 @@ class DiningPickupVerificationServiceTest {
                 .isInstanceOf(BizException.class);
         verify(owner,never()).verifyPickup(any(),anyString());
     }
+    /** 点两份退一份：交了一份就能取，只报一份；还没交的不能取 */
+    @Test void theRestOfAPartlyReturnedDishIsVerifiedByItsKeptQuantity() {
+        returned("1"); handed();
+        rejected();
+        handed(receipt("H1","1"));
+        assertThat(fulfilled()).containsExactly(new ItemTarget(7L,"C",BigDecimal.ONE,"EA"));
+    }
+    /** 分两次交接、交完又退一份：按剩下的报 */
+    @Test void returnedAfterBothHandoversCountsOnlyWhatIsKept() {
+        returned("1"); handed(receipt("H1","1"),receipt("H2","1"));
+        assertThat(fulfilled()).containsExactly(new ItemTarget(7L,"C",BigDecimal.ONE,"EA"));
+    }
+    @Test void everythingReturnedLeavesNothingToPickUp() {
+        returned("2"); handed(receipt("H1","1"));
+        rejected();
+    }
+    /** 没退过菜的照旧整单核销 */
+    @Test void nothingReturnedStillVerifiesTheWholeOrder() {
+        returned("0"); handed(receipt("H1","2"));
+        when(kitchen.queue("E","S",null,"B")).thenReturn(List.of(task("T","L",null,"2","0","MAKE")));
+        when(kitchen.events("E","S","T")).thenReturn(List.of(event("HANDOVER","2")));
+        acceptsOriginal();
+        verify(owner,never()).fulfill(any(),anyString());
+    }
+    private void returned(String qty) {
+        fixture(); var returns=mock(ReturnItemMapper.class);
+        when(returns.cancelledMainQtys(any(),any())).thenReturn(new BigDecimal(qty).signum()==0 ? List.of()
+                : List.of(new ReturnItemMapper.Cancelled("L",new BigDecimal(qty))));
+        service.withReturns(returns);
+    }
+    private void handed(CustodyReceiptVO... receipts) {
+        when(kitchen.custodyReceipts("E","S","B")).thenReturn(List.of(receipts));
+    }
+    private List<ItemTarget> fulfilled() {
+        var sent=new ArrayList<IndustryFulfillmentPort.Fulfill>();
+        when(owner.fulfill(any(),anyString())).thenAnswer(i -> {
+            IndustryFulfillmentPort.Fulfill command=i.getArgument(0); sent.add(command);
+            return new IndustryFulfillmentPort.Receipt("FULFILL",command.reference(),"VERIFIED","COMPLETED",false,false,
+                    null,null,2,1);
+        });
+        service.verify("E","S","actor","B",new VerifyPickupReq(0L,"123456"),"key");
+        verify(owner,never()).verifyPickup(any(),anyString());
+        assertThat(sent.getLast().kind()).isEqualTo("PICKUP");
+        assertThat(sent.getLast().verifyCode()).isEqualTo("123456");
+        return sent.getLast().lines();
+    }
+    private static CustodyReceiptVO receipt(String number,String qty) {
+        return new CustodyReceiptVO(number,"E","S","B","ORIGINAL_ROOT","ORIGINAL_CHILD","BIND",0L,0L,"HASH",
+                "CUSTODY_HANDOVER","PICKUP",List.of(new HandoverLine("L",new BigDecimal(qty))),
+                List.of(new CustodySourceLine("L","A",List.of(new CoreLineScope("ALLOC",7L,"C",new BigDecimal("2"),"EA",
+                        "HASH",0L)),List.of())),null,null,"actor","2026-12-24T00:00:00Z",false,true);
+    }
     private void rejected() {
         assertThatThrownBy(() -> service.verify("E","S","actor","B",new VerifyPickupReq(0L,"123456"),"key"))
                 .isInstanceOf(BizException.class);
@@ -133,7 +192,7 @@ class DiningPickupVerificationServiceTest {
         when(components.selectList(any())).thenReturn(List.of());
         var batch=new FnbOrderBatch(); batch.setBatchNo("B"); batch.setEntityNo("E"); batch.setStoreNo("S");
         batch.setStatus("ACCEPTED"); batch.setAcceptedAt(LocalDateTime.now()); batch.setFulfillment("PICKUP");
-        batch.setCartNo("ORIGINAL_CART"); batch.setCartVersion(4L); when(batches.selectOne(any())).thenReturn(batch);
+        batch.setCartNo("ORIGINAL_CART"); batch.setCartVersion(4L); batch.setFrozenRequest("{}"); when(batches.selectOne(any())).thenReturn(batch);
         var binding=new FnbCoreOrderBinding(); binding.setStatus("BOUND"); binding.setPaymentRootNo("ORIGINAL_ROOT");
         binding.setStoreOrderNo("ORIGINAL_CHILD"); when(bindings.selectOne(any())).thenReturn(binding);
     }
