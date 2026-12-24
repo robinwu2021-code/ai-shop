@@ -68,6 +68,7 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
         allowWalkInOrders();
         // 测试库照旧迁移建，这列不可空；正式建库脚本 n_trade/V1 可空，现金退款没有支付单号
         sql.execute("ALTER TABLE ord_refund_obligation MODIFY payload_json MEDIUMTEXT NULL");
+        sql.update("UPDATE mch_account SET display_name='小陈' WHERE entity_no='M0001'");
         sql.update("UPDATE mch_entity SET market='TW', pay_registration_no='12345675' WHERE entity_no='M0001'");
         host.ok("PUT", "/biz/invoice-setup/profile", Map.of("regimeCode", "TW_EGUI", "gatewayCode", "STUB"), staff);
         if (invoiceSql().queryForObject("SELECT COUNT(*) FROM ivc_number_range WHERE entity_no='M0001'",
@@ -96,6 +97,7 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
             payCash(order, placed.path("amountMinor").asLong());
             assertThat(facts(order)).isEqualTo(facts);
             assertThat(readiness(order)).isEqualTo("READY");
+            assertThat(cashier(order)).isEqualTo(cashier(bill)).isEqualTo("小陈");
             assertThat(taxed(order)).isEqualTo(taxed(bill));
             var invoice = issue(order);
             assertThat(invoice.path("totalMinor").asLong()).isEqualTo(placed.path("amountMinor").asLong());
@@ -223,6 +225,14 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
     private String readiness(String order) throws Exception {
         return host.ok("GET", "/biz/store-orders/" + order, null, staff).path("invoiceReadiness").path("state")
                 .asString();
+    }
+
+    /** 订单详情里收银员的姓名（X48），与逐笔收款的同一个 */
+    private String cashier(String order) throws Exception {
+        var full = host.ok("GET", "/biz/order/" + order + "/full", null, staff);
+        var name = full.path("payments").path(0).path("confirmedByName").asString();
+        assertThat(name).isEqualTo(full.path("receipts").path(0).path("operatorName").asString());
+        return name;
     }
 
     /** 课税别 → 要开的金额 */

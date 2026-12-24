@@ -98,7 +98,8 @@ public class StoreSaleDetail {
                     boolean offline = p.payOrderNo() == null;
                     return new MerchantOrderFullVO.Payment(offline ? "OFFLINE" : "ONLINE",
                             offline ? ai.neargo.shop.common.PayChannels.OFFLINE : p.payChannel(), p.amountMinor(),
-                            paidAt(p.attemptPaidAt(), p.receivedAt(), p.createdAt()), p.channelTradeNo(), sub.getStoreOrderNo(), offline ? p.actor() : null,
+                            paidAt(p.attemptPaidAt(), p.receivedAt(), p.createdAt()), p.channelTradeNo(),
+                            sub.getStoreOrderNo(), offline ? p.actor() : null, null,
                             offline ? OfflineReceiptCodes.shownMethod(p.paymentMethod()) : p.paymentMethod(), p.payEntry(), p.refundRoute());
                 }).sorted(Comparator.comparing(MerchantOrderFullVO.Payment::at)).toList();
     }

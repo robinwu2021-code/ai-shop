@@ -291,6 +291,11 @@
                             "type": "string",
                             "nullable": true,
                             "description": "确认人：员工号；旧端点确认的是商家号"
+                          },
+                          "confirmedByName": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "确认人在这家店填的姓名；没填过、查不到或不是员工的为空，界面回退显示 confirmedBy"
                           }
                         }
                       }
