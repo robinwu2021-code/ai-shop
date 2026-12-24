@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanCodec;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanCodec.FrozenPlan;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
 import ai.neargo.shop.beauty.booking.policy.ScheduleWindowAssembler;
+import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -260,11 +261,12 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var plan = ResourceDemandNormalizer.normalize(item.demands(), List.copyOf(facts.values()));
             // 准入看这个项目完整的保留安排，即使服务从中途开始
             // 班表取原样：请假、停约不挡已约的客人
-            qualify(scope, item, plan, facts, this::loadRoster,
+            var roster = loadRoster(scope, facts.keySet(),
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::startAt)
                             .min(Instant::compareTo).orElseThrow(),
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                             .max(Instant::compareTo).orElseThrow());
+            qualify(scope, item, plan, facts, new Shifts(roster, roster));
             verifyUnits(scope, hold.getHoldNo(), plan, RsvBookingUnit.CONFIRMED);
             requireFree(scope, hold.getHoldNo(), item, plan, facts, now);
             for (var demand : plan.buckets()) {
@@ -451,35 +453,43 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
     // ---------------------------------------------------------------- 读
 
     @Override
-    public boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo, HandOver change) {
+    public AssigneeUnavailableReason handOverObstacle(Scope scope, String holdNo, String frozenPlan, String itemNo,
+            HandOver change) {
         requireScope(scope);
         var item = itemOf(ResourcePlanCodec.decode(frozenPlan), itemNo);
         var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-        return admissible(scope, now, () -> new Rearrangement(planOf(successors(item, currentSegments(item, holdNo,
-                tables.segments().selectByOccupation(scope.tenantNo(), scope.entityNo(), holdNo)), change, now)),
-                List.of()));
+        return obstacle(scope, now, change.to(), () -> new Rearrangement(planOf(successors(item,
+                currentSegments(item, holdNo, tables.segments().selectByOccupation(scope.tenantNo(), scope.entityNo(),
+                        holdNo)), change, now)), List.of()));
     }
 
     @Override
-    public boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan, String itemNo) {
+    public AssigneeUnavailableReason reassignObstacle(Scope scope, String holdNo, String frozenPlan,
+            String nextPlan, String itemNo, String to) {
         requireScope(scope);
-        return admissible(scope, clock.instant(), () -> rearrangement(scope, holdNo, frozenPlan, nextPlan, itemNo));
+        return obstacle(scope, clock.instant(), to,
+                () -> rearrangement(scope, holdNo, frozenPlan, nextPlan, itemNo));
     }
 
-    private boolean admissible(Scope scope, Instant now, Supplier<Rearrangement> change) {
+    /** 准入哪里不过；不过的不是接手的人 {@code to} 自己时，换谁都一样。 */
+    private AssigneeUnavailableReason obstacle(Scope scope, Instant now, String to, Supplier<Rearrangement> change) {
         return read(() -> {
             var wanted = change.get();
-            var resources = resourcesOf(wanted.added());
-            var facts = loadFacts(scope, resources, now).stream().filter(fact -> !fact.openOccupied())
+            var facts = loadFacts(scope, resourcesOf(wanted.added()), now).stream()
                     .collect(Collectors.toMap(Fact::resourceNo, fact -> fact));
-            if (!facts.keySet().equals(resources)) {
-                return false;
-            }
             try {
+                for (var resource : new TreeSet<>(resourcesOf(wanted.added()))) {
+                    var fact = facts.get(resource);
+                    if (fact == null || fact.openOccupied()) {
+                        throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE, resource,
+                                fact == null ? AssigneeUnavailableReason.OTHER : AssigneeUnavailableReason.BUSY);
+                    }
+                }
                 admitTakeover(scope, wanted.added(), facts, wanted.released(), now);
-                return true;
+                return null;
             } catch (Rejected rejected) {
-                return false;
+                return to.equals(rejected.resource) ? rejected.obstacle
+                        : AssigneeUnavailableReason.SHARED_RESOURCE_UNAVAILABLE;
             }
         });
     }
@@ -600,7 +610,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 .min(Instant::compareTo).orElseThrow();
         var end = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                 .max(Instant::compareTo).orElseThrow();
-        qualify(scope, frozen, plan, facts, this::loadWindows, start, end);
+        qualify(scope, frozen, plan, facts, loadShifts(scope, facts.keySet(), start, end, rule -> true));
         var proofs = slots(capacityUnderLocks(scope, List.copyOf(facts.values()), start, end, creditedHold));
         for (var demand : plan.buckets()) {
             var proof = proofs.get(new Slot(demand.resourceNo(), demand.startAt()));
@@ -630,7 +640,9 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 .min(Instant::compareTo).orElseThrow();
         var end = plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                 .max(Instant::compareTo).orElseThrow();
-        qualify(scope, added, plan, facts, this::loadWithoutLeave, start, end);
+        // 停约是不接新的客人，这位已经在店里了，所以只扣请假
+        qualify(scope, added, plan, facts, loadShifts(scope, facts.keySet(), start, end,
+                rule -> RsvScheduleRule.LEAVE.equals(rule.getRuleType())));
         var at = utc(now);
         var credit = released.stream().collect(Collectors.toMap(
                 unit -> new Slot(unit.getResourceNo(), instant(unit.getStartAt())), RsvBookingUnit::getQty,
@@ -640,7 +652,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var slot = new Slot(demand.resourceNo(), demand.startAt());
             var capacity = used.get(slot);
             if ((long) capacity.used() - credit.getOrDefault(slot, 0) + demand.quantity() > capacity.capacity()) {
-                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE, demand.resourceNo(),
+                        AssigneeUnavailableReason.BUSY);
             }
         }
         return plan;
@@ -702,18 +715,14 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 .filter(q -> groups.contains(new Group(q.resourceNo(), q.sourceLineRef()))).toList()), released);
     }
 
-    private void qualify(Scope scope, FrozenPlan frozen, Plan plan, Map<String, Fact> facts, WindowSource source,
-            Instant start, Instant end) {
-        var windows = source.load(scope, facts.keySet(), start, end);
+    private void qualify(Scope scope, FrozenPlan frozen, Plan plan, Map<String, Fact> facts, Shifts shifts) {
         var requirements = frozen.qualifications().stream().collect(Collectors.groupingBy(
                 fact -> new Group(fact.resourceNo(), fact.sourceLineRef())));
         for (var unit : plan.units()) {
             var fact = facts.get(unit.resourceNo());
-            if (windows.stream().noneMatch(window -> unit.resourceNo().equals(window.resourceNo())
-                    && scope.storeNo().equals(window.storeNo())
-                    && (fact.type() != Type.STAFF || window.assignmentNo() != null)
-                    && !window.startAt().isAfter(unit.startAt()) && !window.endAt().isBefore(unit.endAt()))) {
-                throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE);
+            if (!covers(shifts.open(), scope, fact, unit)) {
+                throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE, unit.resourceNo(),
+                        offShift(shifts.roster(), scope, fact, plan, unit));
             }
             var qualifiers = requirements.getOrDefault(new Group(unit.resourceNo(), unit.sourceLineRef()), List.of());
             // 非人员资源（房间等）只能带豁免（required=false，平台计划契约里的显式证据），不能带项目资质
@@ -728,10 +737,31 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 if (tables.skills().countVerified(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                         fact.personnelNo(), qualifier.goodsNo(), qualifier.skuNo(), utc(unit.startAt()),
                         utc(unit.endAt())) == 0) {
-                    throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE);
+                    throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE, unit.resourceNo(),
+                            AssigneeUnavailableReason.SKILL_MISSING);
                 }
             }
         }
+    }
+
+    private static boolean covers(List<Window> windows, Scope scope, Fact fact, Unit unit) {
+        return windows.stream().anyMatch(window -> unit.resourceNo().equals(window.resourceNo())
+                && scope.storeNo().equals(window.storeNo())
+                && (fact.type() != Type.STAFF || window.assignmentNo() != null)
+                && !window.startAt().isAfter(unit.startAt()) && !window.endAt().isBefore(unit.endAt()));
+    }
+
+    /** {@code unit} 不在可用时段里：班表上有就是请了假；没有就看他要用的第一格在不在班。 */
+    private static AssigneeUnavailableReason offShift(List<Window> roster, Scope scope, Fact fact, Plan plan,
+            Unit unit) {
+        if (covers(roster, scope, fact, unit)) {
+            return AssigneeUnavailableReason.ON_LEAVE;
+        }
+        // 计划里的单元按资源、时间排好了
+        var first = plan.units().stream().filter(u -> u.resourceNo().equals(unit.resourceNo())).findFirst()
+                .orElseThrow();
+        return covers(roster, scope, fact, first) ? AssigneeUnavailableReason.SHIFT_TOO_SHORT
+                : AssigneeUnavailableReason.OFF_DUTY;
     }
 
     private static void rejectPast(FrozenPlan frozen, Instant now) {
@@ -1128,15 +1158,15 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
 
     /** 新的安排用：每周班表扣掉本店的请假与停约。 */
     private List<Window> loadWindows(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
-        return ScheduleWindowAssembler.subtract(loadRoster(scope, resourceNos, from, to),
-                exceptions(scope, from, to), from, to);
+        return loadShifts(scope, resourceNos, from, to, rule -> true).open();
     }
 
-    /** 店里的客人换技师用：只扣请假；停约是不接新的客人，这位已经在店里了。 */
-    private List<Window> loadWithoutLeave(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
-        return ScheduleWindowAssembler.subtract(loadRoster(scope, resourceNos, from, to),
-                exceptions(scope, from, to).stream().filter(rule -> RsvScheduleRule.LEAVE.equals(rule.getRuleType()))
-                        .toList(), from, to);
+    /** {@code blocking}：请假与停约里哪些要扣。 */
+    private Shifts loadShifts(Scope scope, Collection<String> resourceNos, Instant from, Instant to,
+            Predicate<RsvScheduleRule> blocking) {
+        var roster = loadRoster(scope, resourceNos, from, to);
+        return new Shifts(roster, ScheduleWindowAssembler.subtract(roster,
+                exceptions(scope, from, to).stream().filter(blocking).toList(), from, to));
     }
 
     private List<RsvScheduleRule> exceptions(Scope scope, Instant from, Instant to) {
@@ -1298,7 +1328,10 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         return BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
 
-    /** 可用时段取哪一种：{@link #loadWindows}、{@link #loadWithoutLeave} 或 {@link #loadRoster}。 */
+    /** 每周班表原样展开的，和扣掉请假、停约之后还能用的。 */
+    private record Shifts(List<Window> roster, List<Window> open) {}
+
+    /** 可用时段取哪一种：{@link #loadWindows} 或 {@link #loadRoster}。 */
     private interface WindowSource {
         List<Window> load(Scope scope, Collection<String> resourceNos, Instant from, Instant to);
     }
@@ -1322,10 +1355,19 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
     /** 业务拒绝：在第一笔写之前抛出，{@link #write} 转成 {@link Outcome#rejected}。 */
     private static final class Rejected extends RuntimeException {
         private final String code;
+        /** 换人的准入才有：不过的是哪个资源、为什么。 */
+        private final String resource;
+        private final AssigneeUnavailableReason obstacle;
 
         private Rejected(String code) {
+            this(code, null, null);
+        }
+
+        private Rejected(String code, String resource, AssigneeUnavailableReason obstacle) {
             super(code, null, false, false);
             this.code = code;
+            this.resource = resource;
+            this.obstacle = obstacle;
         }
     }
 }
