@@ -3236,6 +3236,7 @@ export default {
     "trade:checkout:prepare": "准备服务购买报价",
     "trade:manual-service:confirm": "人工确认服务收款",
     "biz:stock": "看商品、改库存",
+    "biz:stock:align": "盘点后对齐全店可售量",
     "biz:goods": "建商品、改价、上下架",
     "biz:campaign": "营销活动与报价",
     "biz:review": "回评价、差评申诉",
