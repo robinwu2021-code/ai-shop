@@ -194,6 +194,23 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .contains("SERVE").doesNotContain("CUSTODY_HANDOVER", "HANDOVER");
     }
 
+    /** 已付清的桌在订单页整单退款：结账单收的菜，没做的停掉，做好没上的那道等店员定 */
+    @Test
+    void paidTableRefundedInTheOrderCenterWaitsForTheDishStillCooking() throws Exception {
+        var seated = seat();
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        String order = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", seated.check()), staff, host.key())
+                .path("storeOrderNo").asString();
+        collect(order, 2 * dishPrice());
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+        disposeOf(refundWholeWhileOneDishIsCooking(batch, order, 2 * dishPrice()));
+        refundedOrderEndsByItself(order);
+    }
+
     /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */
     @Test
     void releasedTableWithMoneyOwedIsWrittenOffWithTheAmount() throws Exception {

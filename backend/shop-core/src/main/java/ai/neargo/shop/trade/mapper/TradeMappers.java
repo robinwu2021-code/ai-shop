@@ -21,11 +21,7 @@ import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteAllocation;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
 import ai.neargo.shop.trade.entity.OrdPricingFundingSource;
-import ai.neargo.shop.trade.entity.OrdPricingTemplate;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
-import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
-import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.entity.OrdCartItem;
 
@@ -143,12 +139,4 @@ public final class TradeMappers {
     public interface PriceQuoteLineMapper extends TradeTableMapper<OrdPriceQuoteLine> {}
 
     public interface PriceQuoteAllocationMapper extends TradeTableMapper<OrdPriceQuoteAllocation> {}
-
-    public interface PricingTemplateMapper extends BaseMapper<OrdPricingTemplate> {}
-
-    public interface PricingTemplateRevisionMapper extends BaseMapper<OrdPricingTemplateRevision> {}
-
-    public interface StorePricingConfigMapper extends BaseMapper<OrdStorePricingConfig> {}
-
-    public interface StorePricingRevisionMapper extends BaseMapper<OrdStorePricingRevision> {}
 }

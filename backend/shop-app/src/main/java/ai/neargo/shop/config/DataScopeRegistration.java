@@ -600,7 +600,6 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_manual_price_policy", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ord_price_quote", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ord_pricing_funding_source", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("ord_store_pricing_config", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("ord_store_pricing_revision", Map.of(ScopeDim.MERCHANT, "entity_no"));
+        registry.register("ord_pricing_definition", Map.of(ScopeDim.MERCHANT, "entity_no"));
     }
 }

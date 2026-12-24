@@ -5,8 +5,7 @@ import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingConfigCompiler;
 import ai.neargo.shop.common.pricing.PricingRuleCatalog;
 import ai.neargo.shop.common.pricing.SystemConstraints;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
-import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
+import ai.neargo.shop.trade.policy.PricingDefinitions.StoreRevision;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,36 +20,30 @@ public final class PricingRuntimeConfigPolicy {
     private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .build();
     private PricingRuntimeConfigPolicy() { }
-    public static EffectivePricingConfig verify(OrdStorePricingRevision row, OrdPricingTemplateRevision template,
-            PricingCapabilities capabilities) {
-        require(row != null && template != null && capabilities != null);
-        require(Integer.valueOf(3).equals(row.getSchemaVersion())
-                && Integer.valueOf(3).equals(template.getSchemaVersion())
-                && row.getTemplateRevisionNo().equals(template.getRevisionNo())
-                && row.getIndustryCode().equals(template.getIndustryCode()));
-        bounded(template.getDefinitionSnapshot());
-        bounded(row.getOverrideSnapshot());
-        bounded(row.getEffectiveSnapshot());
-        var templateNode = JSON.readTree(template.getDefinitionSnapshot());
-        JSON.readTree(row.getOverrideSnapshot());
-        var effectiveNode = JSON.readTree(row.getEffectiveSnapshot());
-        require(sha256(canonical(templateNode)).equals(template.getDefinitionHash()));
+    public static EffectivePricingConfig verify(StoreRevision row, PricingCapabilities capabilities) {
+        require(row != null && row.template() != null && capabilities != null);
+        var template = row.template();
+        require(Integer.valueOf(3).equals(row.schemaVersion()) && Integer.valueOf(3).equals(template.schemaVersion())
+                && row.industryCode().equals(template.industryCode()));
+        bounded(template.definition());
+        bounded(row.override());
+        bounded(row.effective());
+        require(sha256(template.definition()).equals(template.definitionHash()));
         var definition = new PricingConfigCompiler().compileDefinition(
-                template.getDefinitionSnapshot(), SystemConstraints.standard());
-        require(definition.valid() && definition.config().canonicalJson().equals(canonical(templateNode))
-                && catalogHash(definition.config()).equals(template.getRuleCatalogVersion()));
+                template.definition(), SystemConstraints.standard());
+        require(definition.valid() && definition.config().canonicalJson().equals(template.definition())
+                && catalogHash(definition.config()).equals(template.ruleCatalogVersion()));
         // A valid platform definition is not executable authority; the store override is always recompiled.
         var compilation = new PricingConfigCompiler().compile(
-                template.getDefinitionSnapshot(), row.getOverrideSnapshot(),
-                SystemConstraints.standard(), capabilities);
+                template.definition(), row.override(), SystemConstraints.standard(), capabilities);
         require(compilation.valid());
         var config = compilation.config();
-        require(config.definition().schemaVersion() == 3 && config.canonicalJson().equals(canonical(effectiveNode))
-                && config.configHash().equals(row.getEffectiveHash()));
+        require(config.definition().schemaVersion() == 3 && config.canonicalJson().equals(row.effective())
+                && config.configHash().equals(row.effectiveHash()));
         String registry = PricingRuleCatalog.registryVersion(3);
-        String catalog = sha256(canonical(JSON.valueToTree(config.rules())));
-        require(registry.equals(row.getEngineSpecVersion()) && registry.equals(template.getEngineSpecVersion())
-                && catalog.equals(row.getRuleCatalogVersion()) && catalog.equals(template.getRuleCatalogVersion()));
+        String catalog = catalogHash(config);
+        require(registry.equals(row.engineSpecVersion()) && registry.equals(template.engineSpecVersion())
+                && catalog.equals(row.ruleCatalogVersion()) && catalog.equals(template.ruleCatalogVersion()));
         return config;
     }
     public static String catalogHash(EffectivePricingConfig config) {
@@ -62,7 +55,7 @@ public final class PricingRuntimeConfigPolicy {
                     .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
-    private static String canonical(JsonNode node) {
+    static String canonical(JsonNode node) {
         if (node.isObject()) {
             var fields = new TreeMap<String, JsonNode>();
             node.properties().forEach(field -> fields.put(field.getKey(), field.getValue()));
