@@ -1,6 +1,6 @@
 # TDD-安卓打印代理
 
-状态：列印主機先用商米 P3（用户 2026-12-24），其余待用户确认，没有写代码。**挡开业**：用户 2026-12-24 定了等厨房纸票做好再开业
+状态：列印主機先用商米 P3（用户 2026-12-24），其余待用户确认。商城 S1–S4 已写好（分支 `claude/print-android-agent`，进首店包；`claude/print-android-agent-v2`，进 `v2`），没有用真手机试过。**挡开业**：用户 2026-12-24 定了等厨房纸票做好再开业
 关联需求：[首店打印方案 §6](./方案-首店打印与放开打印机.md) 的甲；协议 [打印中心-API设计](./design/打印中心-API设计.md) D01–D06；[TDD-本地代理连续打印](./TDD-本地代理连续打印.md)；[TDD-零售小票并入打印任务](./TDD-零售小票并入打印任务.md) §2.4（一台 Pocket 就是一个安卓代理）
 创建：2026-12-24 · 最后更新：2026-12-24
 依据：ai-shop `origin/v2@ecc1dd50e9`、Pocket `origin/main@086dba0b` 与 `claude/dine-1223@38fe200c`，只读代码；没有连正式环境，没有用真手机和真打印机。
@@ -191,10 +191,29 @@ RSA 钥匙不放进系统钥匙库：商城加密用的是 OAEP，两处摘要�
 
 第一版要带上这条路：同一台打印机不能登记两次，不留这条路，代理一坏就印不了。它和第一次配对是同一套代码，只多下面两条规则。
 
-新手机要守两条：
+新手机要守三条：
 
 1. **第一次心跳回来的票，一律报「结果不明」，不打。** 心跳会把旧手机手上还没了结的票续期，接着领票就会原样领到它，而新手机不知道它打过没有。旧手机停了超过 60 秒的，商城不再发那张，约 2 分钟后自己转成「结果不明」。两种都走「這張印出來了嗎？」。这也说明**光等时间没有用**：一边等一边心跳，租约一直不过期。
 2. **第一次心跳就要带上打印机的地址和标识**，先从代理详情取回来。心跳是整份覆盖，空着报会把它们清掉。
+3. **地址向商城要，不靠人重填。** 做法见下。
+
+**新手机怎么知道哪个打印机编号对应哪个地址**（商城不改）：
+
+1. 配对、开会话，**先成功心跳一次**（守上面两条）。
+2. `GET /biz/print/printers` 找出挂在这个代理上的打印机，每台发一次 `POST /biz/print/printers/{no}/probes`，`expectedRevision` 填列表里的版本。要 `biz:print:device`，和配对是同一个权限。
+3. 下一次心跳的 `probes` 带回每台的 `printerNo`、`connectionRevision`、`connection`（`queueName` 就是地址），存进手机。
+4. 连一次打印机，在下一次心跳的 `printers` 里报状态，`connectionRevision` 填刚拿到的，探测就算完成。
+
+**发了 `probes` 不影响领票。** 打印机的健康状态会变成 `UNKNOWN`，但领票只看打印机是否启用、有没有被一张没了结的票占住，不看健康状态；显示离线也照样能领。所以没有「领不到」要恢复。反过来，**商城不会因为缺纸、离线就停发，要由手机自己先查状态，不行就不领**。2026-12-24 用本机测试（H2）实跑过：发 `probes` 后领到并打完一张，报离线后仍能再领一张。
+
+会出错的是下面几处：
+
+| 情况 | 结果 | 怎么办 |
+|---|---|---|
+| 没心跳就先发 `probes`，或发了之后超过 45 秒没心跳 | 维护任务把标记改成「心跳超时」，`probes` 是空的，地址拿不到 | 心跳恢复后再发一次 |
+| 心跳里报的 `connectionRevision` 不对 | 状态不更新，`probes` 每次都还在 | 用 `probes` 里那个版本重报 |
+| 第 2 步回 `print.revisionConflict` | 打印机刚被别人改过 | 重取列表再发 |
+| 之后有人改了地址 | 版本加一，手机存的是旧地址 | 领到的票里也带地址（`connection` 的 `config.queueName`）和版本，**以票上的为准**，并更新手机里存的 |
 
 清除应用数据、重装，凭证和记录一起没了，等于换手机，走同一条路。
 
@@ -219,10 +238,19 @@ RSA 钥匙不放进系统钥匙库：商城加密用的是 OAEP，两处摘要�
 
 | # | 画面 | 要写的 | 权限码 |
 |---|---|---|---|
-| 1 | **設為列印主機**，从「打印設定」（K01）和「廚房列印」（F38）进 | 打印机名称和地址，可加几台；试印一张并问「字清不清楚、有沒有切紙」；省电、自启动两步，每步显示做好没有；已有主机时按钮改成「改由這台列印」，写明旧的那台会停 | `biz:print:device` |
+| 1 | **設為列印主機**，从「打印設定」（K01）和「廚房列印」（F38）进 | 打印机名称和地址，可加几台；试印一张并问「字清不清楚、有沒有切紙」；省电、自启动两步，每步显示做好没有；已有主机时按钮改成「改由這台列印」，写明旧的那台会停 | 见下面「第 1 屏的权限」 |
 | 2 | **列印主機狀態**，在代理那台上看，打开时屏幕常亮 | 每台打印机一行：正常、缺纸、开盖、连不上；连上服务器没有；最近打的 20 张，分「已印」和「已送出，未確認」 | `biz:print:read` |
 | 3 | **沒印出來的單**，**任何一台手机都能看** | 分四组：等着印的、不确定的、过时的、失败的。每张写桌号、菜名、几点。不确定的问「這張印出來了嗎？」，按钮「印出來了」「沒印出來，重印」，提醒先去厨房看；过时的可「補印」「不印」；失败的可「補印」，要填原因。代理停了就在最上面写「列印主機沒在運作」，并给「改由這台列印」 | 看 `biz:print:read`；答和补过时的 `biz:print:resolve`；补失败的 `biz:print:reprint`；不印 `biz:print:submit`；接手 `biz:print:device` |
 | 4 | 点单页的一行提示（不是新画面） | 「廚房打印機沒在出單」，点进第 3 屏；数据来自 `GET /biz/print/monitor/alerts`，每分钟问一次 | `biz:print:read` |
+
+**第 1 屏的权限**：
+
+| 做什么 | 要的权限 |
+|---|---|
+| 登记主机、配对、改由这台列印、加新打印机、改名、停用或启用打印机、试印 | `biz:print:device` |
+| 改打印机地址、换凭证、停用代理 | `biz:print:device` **加** `biz:print:resolve` |
+
+只有 `biz:print:device` 的人进得来，但后一行的按钮不显示；地址不对时写「請老闆修改地址」，不要让人点了才报错。
 
 **代理坏了谁接手**：收银员和餐饮店长看得到提示和没印的单，能照着单子口头通知厨房；接手列印要老板或通用「店长」，因为要 `biz:print:device`。服务员没有 `biz:print:read`，看不到。
 
@@ -300,8 +328,8 @@ RSA 钥匙不放进系统钥匙库：商城加密用的是 OAEP，两处摘要�
 |---|---|---|---|---|---|
 | P0 | **先探路**：真手机、真打印机上试三件事：会不会回话、整页点阵清不清楚、锁屏一晚服务还在不在。**用 P3 做**，另加一件：刷卡、印小票时厨房票还出不出 | 新增 `tools/print-probe`；`settings.gradle.kts` 加一行 | P3 和一台网口打印机 | 四件事各有真机记录 | 小 |
 | P1 | 协议、配对、领票与回报、恢复规则、每台一条线 | 新增 `core/printagent`；`settings.gradle.kts` 加一行 | 没有；先用假服务器，S1 合入后接真后端 | 单测走遍 §2.3、§2.4 每一行；两台打印机一台离线，另一台照打 | 大 |
-| P2 | 投递记录落库 | 新增 `core/storage` 的 `PrintAgentDatabase.kt` | P1 的存储接口 | 在每个存库点杀进程，重开后符合 §2.3 | 小 |
-| P3 | 票面转点阵 | 新增 `core/printing-android` 的 `LayoutRaster.kt` | 从本机后端取四种厨房票的票面 | 单测比对图片；看繁体、长菜名、备注 | 中 |
+| P2 | 投递记录落库 | 新增 `core/storage` 的 `PrintAgentDatabase.kt`；它的 `build.gradle.kts` 加依赖行 | P1 的存储接口 | 在每个存库点杀进程，重开后符合 §2.3 | 小 |
+| P3 | 票面转点阵 | 新增 `core/printing-android` 的 `LayoutRaster.kt`；它的 `build.gradle.kts` 加依赖行 | 从本机后端取四种厨房票的票面 | 单测比对图片；看繁体、长菜名、备注 | 中 |
 
 P4 是乙组的第五个任务，等 P0 有结果：
 
@@ -309,7 +337,7 @@ P4 是乙组的第五个任务，等 P0 有结果：
 |---|---|---|---|---|---|
 | P4 | 一条连接查状态、送票、等回话 | 新增 `core/printing` 的 `TicketLink.kt` | P0 | 假打印机测：缺纸、开盖、断电、不回话、连接被占 | 中 |
 
-乙组只加新文件，唯一要改的旧文件是 `settings.gradle.kts`。`claude/dine-1223` 和两个美业分支都没有改它，也没有改 `core/printing`、`core/printing-android`、`core/storage`。
+乙组只加新文件，要改的旧文件有三个，**都只加行**：`settings.gradle.kts`（登记新模块），`core/storage/build.gradle.kts`、`core/printing-android/build.gradle.kts`（加依赖）。`claude/dine-1223` 和两个美业分支都没有改它们，也没有改 `core/printing`、`core/printing-android`、`core/storage`。
 
 P1 有一处容易错：回报的 `details` 要按商城的规则排好序再算 SHA-256，对不上会被拒。
 
@@ -332,4 +360,13 @@ P1 有一处容易错：回报的 `details` 要按商城的规则排好序再算
 
 ## §5 对账三 · 实现 → 需求
 
-没有开工。做完逐条填：AC、测试、结果。
+商城 S1–S4 已写好，用例都在 `PrintDatabaseAcceptanceTest`，在 H2 和本机 MySQL 9.7 上都通过。Pocket 部分没有开工，做完逐条填：AC、测试、结果。
+
+| # | 用例 |
+|---|---|
+| S1 | `androidAgentPairsClaimsAndReportsLikeTheDesktopOne`、`enrollmentPlatformMustMatchTheRegisteredOne` |
+| S2 | `claimSkipsStaleJobsAndReturnsTheFreshOne`、`claimWithOnlyStaleJobsLeavesThePrinterFree`、`claimSkipsJobsWhoseSourceIsNoLongerPrintable` |
+| S3 | `staleJobIsReleasedWithoutSourceRevisionAndPrintsAgain`、`staleTestPrintOffersNoRelease` |
+| S4 | `androidAgentMayConfirmWhatThePrinterAnswered`、`lateDeviceConfirmationSettlesAnUncertainJob`、`deviceConfirmationIsRefusedFromDesktopAndForOtherStatuses` |
+
+没测：经过 HTTP 的请求、真手机、真打印机。
