@@ -134,6 +134,43 @@ final class FoodSplitDatabases {
             }
             return root() + "_trd" + OPTIONS;
         });
+        if (site()) siteParameters(registry);
+    }
+
+    /**
+     * 照现场的启动参数跑：{@code FOOD_CHAIN_SITE_ARGS=<文件>}，每行一个参数，是现场 {@code run.sh} 经
+     * {@code deploy/ume/food-release/food-switch.sh} 改完后真正交给进程的那一串。它们压过用例自己写的配置；
+     * 只有地址、端口、库连接和注册中心换成本机的。
+     */
+    static boolean site() {
+        return System.getenv("FOOD_CHAIN_SITE_ARGS") != null;
+    }
+
+    private static final Predicate<String> LOCAL_ONLY = Pattern.compile("server\\..+|shop\\.datasources\\..+"
+            + "|shop\\.services\\.targets\\..+|shop\\.nacos\\..+|shop\\.booking\\.rsv-read\\..+-schema")
+            .asMatchPredicate();
+
+    private static void siteParameters(DynamicPropertyRegistry registry) {
+        // 现场的四个库名各指到本机对应的库；服务库的表在本机就在主库里
+        Map.of("industry81", "_ind", "member81", "_mbr", "trade61", "_trd", "service61", "").forEach((name, suffix) -> {
+            String base = "member81".equals(name) ? root().replace("127.0.0.1", "localhost") : root();
+            registry.add("shop.datasources." + name + ".url", () -> base + suffix + OPTIONS);
+            registry.add("shop.datasources." + name + ".username", FoodEmbeddedStartupIT::databaseUser);
+            registry.add("shop.datasources." + name + ".password", FoodEmbeddedStartupIT::databasePassword);
+        });
+        // 口令在现场的 env 文件里，本机随便给一个：对面的支付服务本来就连不上
+        registry.add("shop.services.internal-token", () -> "native-only-not-a-secret");
+        registry.add("shop.nearpay.store-sync.credential", () -> "native-only-not-a-secret");
+        // 任务开关不在 run.sh 里，现场没配任务库就是不开
+        registry.add("shop.job.enabled", () -> "false");
+        try (var lines = Files.lines(Path.of(System.getenv("FOOD_CHAIN_SITE_ARGS")))) {
+            lines.filter(line -> line.startsWith("--") && line.contains("="))
+                    .map(line -> line.substring(2).split("=", 2))
+                    .filter(each -> !LOCAL_ONLY.test(each[0]))
+                    .forEach(each -> registry.add(each[0], () -> each[1]));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static void prepare() {
@@ -165,6 +202,23 @@ final class FoodSplitDatabases {
         if (real())
             for (String table : tables(new JdbcTemplate(base())))
                 main.execute("CREATE TABLE IF NOT EXISTS `" + table + "` LIKE `n_base`.`" + table + "`");
+        // 现场的包带着美业，启动时核对它的表；它和餐饮同在行业库
+        if (site()) {
+            var industry = new JdbcTemplate(source("_ind"));
+            var present = tables(industry);
+            for (String table : main.queryForList("SELECT table_name FROM information_schema.tables"
+                    + " WHERE table_schema='n_industry' AND table_name NOT LIKE 'fnb%'", String.class)) {
+                if (present.contains(table)) industry.execute("DROP TABLE `" + table + "`");
+                industry.execute("CREATE TABLE `" + table + "` LIKE `n_industry`.`" + table + "`");
+            }
+        }
+        // 现场的违禁词表在服务库，叫 risk_banned_word；列照 12-23 只读取回的正式结构
+        if (site()) main.execute("CREATE TABLE risk_banned_word (id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,"
+                + "tenant_no VARCHAR(32) NOT NULL,word VARCHAR(64) NOT NULL,reason VARCHAR(255),"
+                + "enabled TINYINT(1) NOT NULL,deleted TINYINT NOT NULL DEFAULT 0,version INT NOT NULL DEFAULT 0,"
+                + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,created_by VARCHAR(32),"
+                + "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
+                + "updated_by VARCHAR(32))");
         // 收费功能正式环境关着，建表脚本不含它的两张表（代码经主库句柄读写）；整套放三库跑时有打开收费的类，这里补建
         if (requested()) new ResourceDatabasePopulator(new ClassPathResource(FEE_SCRIPT)).execute(source(""));
     }
