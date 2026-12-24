@@ -24,6 +24,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
@@ -32,8 +33,10 @@ import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.StockPort;
@@ -156,6 +159,12 @@ class IndustryOrderServiceTest {
     void authority() {
         service.setOwnershipWrites(ownershipWrites);
         service.setSaleRestrictions(saleRestrictions);
+        // 不用 @Mock：再多一个 ObjectProvider，@InjectMocks 会把它当成库存的那个注入构造器
+        GoodsPricingPolicyPort goodsPolicies = mock();
+        ObjectProvider<InvoicePort> invoices = mock();
+        service.setInvoiceFacts(goodsPolicies, invoices);
+        lenient().when(goodsPolicies.taxClasses(new GoodsPricingPolicyPort.Scope("MAIN", "E", "S"), Set.of("SKU")))
+                .thenReturn(Map.of("SKU", TaxClass.ZERO_RATED));
         service.setStatusWriter(new TradeStatusWriter(statusCas, logs));
         lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
         lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
@@ -724,6 +733,11 @@ class IndustryOrderServiceTest {
         assertThat(writtenItem.get().getQty()).isEqualTo(2);
         assertThat(writtenItem.get().getAmount()).isEqualTo(goodsAmount);
         assertThat(writtenItem.get().getPaidShareMinor()).isEqualTo(due);
+        // 先付单自己开票，建单时冻结开票资料；后付的点菜单不开票（开的是结帐单），留空
+        boolean invoiced = mode == Mode.PREPAY;
+        assertThat(writtenItem.get()).extracting(OrdItem::getLineKind, OrdItem::getInvoiceName, OrdItem::getTaxClass,
+                OrdItem::getInvoiceDataSource).containsExactly(invoiced ? "SKU" : null, invoiced ? "Dish" : null,
+                invoiced ? "ZERO_RATED" : null, invoiced ? "GOODS" : null);
         assertThat(result.allocations())
                 .singleElement()
                 .satisfies(

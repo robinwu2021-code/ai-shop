@@ -850,6 +850,9 @@ class IndustryServiceOrderMysqlTest {
                 + "admission_kind,order_kind,caller,fulfillment,order_channel)"
                 + " FROM ord_store_order WHERE store_order_no=?",
                 String.class, placed.subOrderNo()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ord_item WHERE store_order_no=? AND COALESCE("
+                + "line_kind,invoice_name,tax_class,invoice_data_source) IS NOT NULL", Integer.class,
+                placed.subOrderNo()), "美业先付单不冻结开票资料，开票照旧看报价的课税别（X47）");
         return placed;
     }
 
@@ -1093,6 +1096,8 @@ class IndustryServiceOrderMysqlTest {
                 mock(ai.neargo.shop.trade.service.impl.PurchaseLimitGuard.class), closeRules, tx, registry(), Set::copyOf);
         service.setMarkets(markets);
         service.setOwnershipWrites(context.getBean(ai.neargo.shop.spi.user.StoreOwnershipWritePort.class));
+        service.setInvoiceFacts(mock(ai.neargo.shop.spi.product.GoodsPricingPolicyPort.class),
+                new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.invoice.InvoicePort.class));
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         service.setProjection(context.getBean(ai.neargo.shop.trade.order.projection.StoreOrderProjection.class));
         // 正式环境现在是这样：库存归商城。到店服务不占库存，照收（归库存服务的一侧由 IndustryOrderServiceTest 覆盖）
