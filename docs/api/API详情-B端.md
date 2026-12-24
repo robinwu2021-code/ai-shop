@@ -1185,6 +1185,8 @@ _无字段_
 | `remaining` | `number` | 是 | 还能核几次。次卡看这个数 |
 | `redeemable` | `boolean` | 是 | 此刻能不能核。不能时看 reason |
 | `reason` | `string,null` | 否 | 不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE` |
+| `kind` | `string` | 否 | `PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券 |
+| `goodsNos` | `string`\[\] | 否 | 次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个 |
 
 
 ### coupons
@@ -5850,6 +5852,7 @@ mSvLocalIssuerSummary　🔒
 | `customerRef` | `string` | 是 | 绑定原商家、门店和操作人的短期顾客引用。 |
 | `maskedName` | `string` | 是 | 脱敏顾客显示名称。 |
 | `expiresAt` | `string` | 是 | 凭证失效时间，ISO 8601 UTC。 |
+| `memberNo` | `string,null` | 否 | 他在这家店的会员号，柜台报价直接用；不是这家店的会员（含线索、已拉黑）时为空，当散客收银 |
 
 
 ### member-reach
@@ -6155,6 +6158,7 @@ mSvLocalIssuerSummary　🔒
 | `tagType` | `string` | 是 | `SYS` 系统算的（只读）/ `MCH` 商家自己的 |
 | `status` | `string` | 是 | `ACTIVE` / `DISABLED` 停用（老的还在、新的打不上）/ `MERGED` 已并入别的标签 |
 | `count` | `number` | 是 | 打了多少人。服务端 COUNT 出来的，不是冗余列 |
+| `autoIdleDays` | `number,null` | 否 | 自动打标签：满多少天没来就打上；空 = 不自动 |
 
 
 #### PUT `/biz/member-tags/{tagNo}`
@@ -6174,6 +6178,7 @@ mSvLocalIssuerSummary　🔒
 | `tagType` | `string` | 是 | `SYS` 系统算的（只读）/ `MCH` 商家自己的 |
 | `status` | `string` | 是 | `ACTIVE` / `DISABLED` 停用（老的还在、新的打不上）/ `MERGED` 已并入别的标签 |
 | `count` | `number` | 是 | 打了多少人。服务端 COUNT 出来的，不是冗余列 |
+| `autoIdleDays` | `number,null` | 否 | 自动打标签：满多少天没来就打上；空 = 不自动 |
 
 
 #### POST `/biz/member-tags/{tagNo}/merge`
@@ -6261,6 +6266,9 @@ mSvLocalIssuerSummary　🔒
 | `remark` | `string,null` | 否 | 商家写的备注。**只有商家自己看得到** |
 | `joinedAt` | `number` | 是 | 成为会员的时刻 |
 | `tagNames` | `string`\[\] | 否 | 他身上的商家标签名（名单卡片第二行）。只在名单接口里有 |
+| `gradeCode` | `string` | 否 | 权益等级（金卡、银卡，商家自己定的），与 `level` 是两回事；没定级不给 |
+| `gradeName` | `string` | 否 | 等级名字，取当前生效的规则 |
+| `payableRateBp` | `number` | 否 | 会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给 |
 
 
 #### GET `/biz/members/{memberNo}`
@@ -6277,6 +6285,7 @@ mSvLocalIssuerSummary　🔒
 |---|---|:---:|---|
 | `gradeCode` | `string,null` | 否 | 按当前经营主体规则评定的权益等级。 |
 | `levelRuleVersionNo` | `string,null` | 否 | 评定该会员等级所用的规则版本号。 |
+| `birthday` | `string,null` | 否 | 生日，格式 `MM-DD`（不存年份）；没登记为空 |
 | `member` | [`Member`](#member) | 是 | 会员本身 |
 | `stores` | [`MemberStoreStat`](#memberstorestat)\[\] | 是 | 他在各门店的往来。单店主体没有这一段 |
 | `sources` | [`MemberSourceItem`](#membersourceitem)\[\] | 是 | 来源轨迹：他是怎么来的 |
@@ -6313,6 +6322,9 @@ mSvLocalIssuerSummary　🔒
 | `remark` | `string,null` | 否 | 商家写的备注。**只有商家自己看得到** |
 | `joinedAt` | `number` | 是 | 成为会员的时刻 |
 | `tagNames` | `string`\[\] | 否 | 他身上的商家标签名（名单卡片第二行）。只在名单接口里有 |
+| `gradeCode` | `string` | 否 | 权益等级（金卡、银卡，商家自己定的），与 `level` 是两回事；没定级不给 |
+| `gradeName` | `string` | 否 | 等级名字，取当前生效的规则 |
+| `payableRateBp` | `number` | 否 | 会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给 |
 
 
 #### POST `/biz/members/audience-preview`
@@ -13914,6 +13926,8 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 | `remaining` | `number` | 是 | 还能核几次。次卡看这个数 |
 | `redeemable` | `boolean` | 是 | 此刻能不能核。不能时看 reason |
 | `reason` | `string,null` | 否 | 不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE` |
+| `kind` | `string` | 否 | `PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券 |
+| `goodsNos` | `string`\[\] | 否 | 次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个 |
 
 ### CreateGroupReq
 
@@ -13999,6 +14013,7 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 | `customerRef` | `string` | 是 | 绑定原商家、门店和操作人的短期顾客引用。 |
 | `maskedName` | `string` | 是 | 脱敏顾客显示名称。 |
 | `expiresAt` | `string` | 是 | 凭证失效时间，ISO 8601 UTC。 |
+| `memberNo` | `string,null` | 否 | 他在这家店的会员号，柜台报价直接用；不是这家店的会员（含线索、已拉黑）时为空，当散客收银 |
 
 ### DailyFlow
 
@@ -15645,6 +15660,9 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `remark` | `string,null` | 否 | 商家写的备注。**只有商家自己看得到** |
 | `joinedAt` | `number` | 是 | 成为会员的时刻 |
 | `tagNames` | `string`\[\] | 否 | 他身上的商家标签名（名单卡片第二行）。只在名单接口里有 |
+| `gradeCode` | `string` | 否 | 权益等级（金卡、银卡，商家自己定的），与 `level` 是两回事；没定级不给 |
+| `gradeName` | `string` | 否 | 等级名字，取当前生效的规则 |
+| `payableRateBp` | `number` | 否 | 会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给 |
 
 ### MemberDetail
 
@@ -15652,6 +15670,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 |---|---|:---:|---|
 | `gradeCode` | `string,null` | 否 | 按当前经营主体规则评定的权益等级。 |
 | `levelRuleVersionNo` | `string,null` | 否 | 评定该会员等级所用的规则版本号。 |
+| `birthday` | `string,null` | 否 | 生日，格式 `MM-DD`（不存年份）；没登记为空 |
 | `member` | [`Member`](#member) | 是 | 会员本身 |
 | `stores` | [`MemberStoreStat`](#memberstorestat)\[\] | 是 | 他在各门店的往来。单店主体没有这一段 |
 | `sources` | [`MemberSourceItem`](#membersourceitem)\[\] | 是 | 来源轨迹：他是怎么来的 |
@@ -15664,10 +15683,11 @@ Grant one resource capability; the management space travels in the body (09-API�
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `code` | `string` | 是 | — |
-| `name` | `string,null` | 否 | — |
-| `minOrders` | `number,null` | 否 | — |
-| `minSpentMinor` | `number,null` | 否 | — |
+| `code` | `string` | 是 | 等级编码，同一家商家内不重复；会员的 `gradeCode` 指的就是它 |
+| `name` | `string,null` | 否 | 等级名字，如「金卡」 |
+| `minOrders` | `number,null` | 否 | 达到这一级要的单数；按消费定级时没有 |
+| `minSpentMinor` | `number,null` | 否 | 达到这一级要的累计消费（分）；按单数定级时没有 |
+| `payableRateBp` | `number,null` | 否 | 这一级的会员价：付标价的几成（万分比），95 折 = 9500；空或 10000 = 不打折 |
 
 ### MemberLastReach
 
@@ -15812,6 +15832,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `tagType` | `string` | 是 | `SYS` 系统算的（只读）/ `MCH` 商家自己的 |
 | `status` | `string` | 是 | `ACTIVE` / `DISABLED` 停用（老的还在、新的打不上）/ `MERGED` 已并入别的标签 |
 | `count` | `number` | 是 | 打了多少人。服务端 COUNT 出来的，不是冗余列 |
+| `autoIdleDays` | `number,null` | 否 | 自动打标签：满多少天没来就打上；空 = 不自动 |
 
 ### MemberTagUsage
 
