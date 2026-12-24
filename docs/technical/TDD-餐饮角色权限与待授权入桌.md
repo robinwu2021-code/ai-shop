@@ -2,7 +2,7 @@
 
 状态：已实现（未部署）
 关联需求：`docs/technical/design/餐饮系统-功能清单与代码对齐.md` §6 T04、T05，§7.2 第 2 项（用户已同意按建议做）
-创建：2026-12-22 · 最后更新：2026-12-24（三个角色加打印，店长加商品与库存，用户 12-24 定）
+创建：2026-12-22 · 最后更新：2026-12-24（三个角色加打印，店长加商品、库存与处理打印异常，用户 12-24 定）
 
 ## §0 对账一 · 需求 → 设计
 
@@ -21,6 +21,7 @@
 | AC11 | 店长能关账；服务员、收银员不能；更正与结转仍只给财务 | `BizBusinessCloseController` 三个接口认 `biz:finance` 或 `biz:store` |
 | AC13 | 三个角色都打得出预结单；看打印任务、补打只给收银员与店长 | 模板加 `biz:print:submit`；后两个另加 `biz:print:read`、`biz:print:reprint` |
 | AC14 | 店长能标停售、改菜单、报损、扣料；服务员、收银员不能 | `FNB_MANAGER` 加 `biz:goods`、`biz:stock` |
+| AC15 | 店长能处理打印异常；服务员、收银员不能。配对打印机、改地址三个角色都不能，归老板 | `FNB_MANAGER` 加 `biz:print:resolve`，不加 `biz:print:device` |
 | AC12 | 全店用桌记录只给店长；只查一张桌不变 | `table/occupancy/list` 不带桌号要 `biz:store` |
 
 **孤立项**：无。
@@ -94,6 +95,7 @@
 | | `pos:shift:others` | 看他人交班 |
 | | `biz:goods` | 标停售、设限量；改菜单、口味、加料、套餐、工位、配方。它是整块的商品权限，**也能改价格、上下架**；商品资料按主体保存，连锁时会影响其他门店 |
 | | `biz:stock` | 报损、手工扣料与冲正。同样是整块的：采购入库、出库、盘点、调拨、供应商、成本估值、线下销售登记都能做 |
+| | `biz:print:resolve` | 处理打印异常：查没有结果的单、确认已印出、重试、补打「打没打出来不清楚」的单、看告警与回执 |
 
 店长**不给 `biz:finance`**：它还管结算与收款进件。因此下面这些店长现在做不了，要不要给由用户定，代码没有扩权：
 
@@ -102,8 +104,7 @@
 | 经营报表（日报、趋势、收款、利润等） | `biz:finance` |
 | 报表导出 | `biz:finance` 与 `biz:report:export` |
 | 登记厨房屏与语音设备、改提醒规则 | `biz:store:admin` |
-| 补打「打没打出来不清楚」的单、处理打印异常 | `biz:print:resolve`；收银员也不行，要找老板 |
-| 改打印机、模板、路由 | `biz:print:device`、`biz:print:config` |
+| 配对打印机、改打印机地址、模板、路由；整台打印机解除「结果不明」 | `biz:print:device`、`biz:print:config`；要找老板 |
 | 在订单中心直接退款（退菜审核后的退款不用） | `mch:pay:refund`；现金 `mch:pay:cash:refund`，场外收的 `mch:pay:external:refund` |
 | 日结的更正、结转 | `biz:finance` |
 
@@ -130,7 +131,7 @@ i18n、配置项：无。
 | 修改 | `food-core/…/DiningSessionServiceImpl` | 列表与拒绝 |
 | 修改 | `food-web/…/RemoteDiningSessionService`、`food-server/…/InternalDiningSessionController` | 独立部署的远程调用 |
 | 修改 | `food-web/…/FoodTableSyncConsumer` | 信号带会话号 |
-| 新增 | `db/n_base/V8__food_role_templates.sql` | 三个模板（店长 12-23 加，那时 V8 还没在正式库执行过） |
+| 新增 | `db/n_base/V8__food_role_templates.sql` | 三个模板（店长 12-23 加，处理打印异常 12-24 加，都在 V8 没在正式库执行过的时候） |
 | 修改 | `food-web/…/api/biz/{BizBusinessCloseController,BizTableController}`、`shop-gateway/…/StoreFeature` | 日结三个接口放宽；全店用桌记录收紧；功能矩阵 |
 
 列表只看最近一天更新过的会话（会话最长 30 分钟），让 `(entity_no, store_no, updated_at)` 索引用得上。
@@ -153,7 +154,8 @@ i18n、配置项：无。
 | AC11 | `FoodRolePermissionTest#closingTheDay`、`StoreFeatureMatrixTest` | 通过 |
 | AC13 | `FoodRolePermissionTest#waiter`、`#cashier`、`#manager`：三个角色都过得了 `check/print`；整链 `FoodPostpayBaseCapabilityNativeIT#seededRolesPrintThePreBillAndOnlyTheManagerStopsSales`：照种子建三个员工，各自结账、定单、提交打印，打印任务真的生成；服务员看任务、补打回 70006，另两个补得了 | 通过 |
 | AC14 | 同上两处：店长标停售、再恢复都成功，服务员与收银员回 70006；报损与扣料只核对了权限码 `biz:stock` | 通过 |
-| AC13 AC14 | `scripts/test-role-catalog.sh`：投影后服务员 5 个、收银员 10 个、店长 16 个权限，重跑仍是 31 条；中途失败全部退回，重跑成功 | 通过 |
+| AC13 AC14 | `scripts/test-role-catalog.sh`：投影后服务员 5 个、收银员 10 个、店长 17 个权限，重跑仍是 32 条；中途失败全部退回，重跑成功 | 通过 |
+| AC15 | `FoodRolePermissionTest#manager`、`#cashier`、`#waiter` 核对权限码；`scripts/test-role-catalog.sh`：投影后只有店长有 `biz:print:resolve`，三个角色都没有 `biz:print:device` | 通过 |
 | AC12 | `FoodRolePermissionTest#wholeStoreTableHistoryIsForTheManager` | 通过 |
 
 权限与入桌服务的用例先在实现前跑红；推送与远程调用的用例是与实现一起补的。`DiningSessionTest`、`CartServiceTest` 在 H2 与本机 MySQL 各跑一遍。
@@ -178,7 +180,7 @@ i18n、配置项：无。
 
 由没参与编写的一方审查，在本机一次性 MySQL 9.7 库实跑，没连正式库。
 
-- 权限内容与批准一致：新旧两版实跑比对只多 9 行，服务员 5、收银员 10、店长 16，没有重复，权限码都存在、都可分配。
+- 权限内容与批准一致：新旧两版实跑比对只多 9 行，服务员 5、收银员 10、店长 16，没有重复，权限码都存在、都可分配。审查之后又给店长加了 `biz:print:resolve`（用户 12-24 同意），变成 17，这一行没有再送审，用脚本测试复验。
 - 全新执行、成功后重跑、`25` 先装或后装、运营端已建同码模板，结果都对。运营端已建同码的那个角色不会带上这次的权限。
 - 要改一处：中途失败后不能重跑。已改（见上表），改完用脚本测试复验，没有再请审查方看。
 - 提醒一处：连接字符集不是 utf8mb4 时，角色名会写成乱码。已在脚本里加 `SET NAMES utf8mb4`。
