@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -46,13 +47,13 @@ class PostpayLegacyCancellationGuardTest {
         when(children.selectList(any())).thenReturn(List.of(child));
     }
     @Test void prepaymentTimeoutDoesNotCloseAnAcceptedPostpaidOrderOrReleaseItsStock() {
-        assertThat(service.closeOne(parent,"expired")).isFalse();
+        assertThat(service.closeOne(parent, CloseCause.of("expired"))).isFalse();
         assertThat(parent.getStatus()).isEqualTo(OrdOrder.WAIT_PAY);
         assertThat(parent.getPaidAt()).isNull(); verifyNoInteractions(payments,stock);
     }
     @Test void legacyManualCancellationRejectsBeforeAnyMoneyStatusOrStockMutation() {
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service,"cancelPayment",parent,"cancel",
-                Actor.SYSTEM,"SYSTEM","cancel"))
+                Actor.SYSTEM,"SYSTEM",OrderLogAction.ORDER_CANCELLED_BY_BUYER.note("cancel")))
                 .isInstanceOfSatisfying(BizException.class,
                         failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.ORDER_STATE_ILLEGAL));
         assertThat(parent.getStatus()).isEqualTo(OrdOrder.WAIT_PAY); verifyNoInteractions(payments,stock);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.dto.OpsAfterSaleVO;
@@ -62,7 +63,7 @@ public interface AfterSaleService {
      *
      * <p><b>循环调用放在调用方的代理上</b>：本类自调用不走事务代理（见 {@link #stuckRefundNos}）。
      */
-    java.util.Optional<AfterSaleVO> systemRefund(String subOrderNo, String reason, String label);
+    java.util.Optional<AfterSaleVO> systemRefund(String subOrderNo, String reason, StatusNote note);
 
     AfterSaleVO shipBack(String afterSaleNo, String company, String expressNo);
 

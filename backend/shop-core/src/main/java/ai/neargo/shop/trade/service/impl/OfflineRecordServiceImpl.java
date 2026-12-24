@@ -59,6 +59,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -173,6 +174,12 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             return replay(winner, requestHash, market);
         }
         return views(List.of(row), market).getFirst();
+    }
+
+    @Override
+    public Optional<KeyedRecord> byKey(Scope scope, String idempotencyKey) {
+        return Optional.ofNullable(findKey(scope, CheckoutDigests.hash(idempotencyKey)))
+                .map(row -> new KeyedRecord(views(List.of(row), market(scope)).getFirst(), row.getSplitShareNo()));
     }
 
     @Override

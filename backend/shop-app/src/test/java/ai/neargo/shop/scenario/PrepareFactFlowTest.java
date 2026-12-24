@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -52,7 +53,7 @@ class PrepareFactFlowTest {
             }
             return call.callRealMethod();
         }).when(writer).order(any(OrdSubOrder.class), eq(OrderEvent.PREPARE), any(Actor.class),
-                anyString(), anyString(), any(OrderContext.class));
+                anyString(), any(StatusNote.class), any(OrderContext.class));
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> orders.prepare("M0001", "ST0001", no));

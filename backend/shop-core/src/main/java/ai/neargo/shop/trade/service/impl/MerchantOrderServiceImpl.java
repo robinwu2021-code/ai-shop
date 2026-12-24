@@ -1,6 +1,9 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.order.TransactedOrders;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.time.DayRange;
@@ -341,7 +344,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         .eq(OrdStatusLog::getSubOrderNo, sub.getStoreOrderNo())
                         .orderByAsc(OrdStatusLog::getAt).orderByAsc(OrdStatusLog::getId))).stream()
                 .map(l -> new MerchantOrderFullVO.Operation(l.getAt() == null ? 0L : l.getAt(), l.getEvent(),
-                        l.getFromStatus(), l.getStatus(), l.getLabel(), l.getOperatorType(), l.getOperatorNo()))
+                        l.getFromStatus(), l.getStatus(), l.getLabel(), l.getOperatorType(), l.getOperatorNo(),
+                        l.getActionCode(), StatusLogStore.params(l)))
                 .toList();
 
         MerchantOrderFullVO.Invoice invoice = null;
@@ -496,13 +500,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
         String old = sub.getExpressNo();
         if (!shipped) {
-            handOver(sub, no, "商家发货：" + no, operatorNo);
+            handOver(sub, no, OrderLogAction.SHIPPED.note(no), operatorNo);
         }
         sub.setExpressNo(no);
         sub.setExpressCompany(expressCompany);
         save(sub);
         if (shipped) {
-            log(sub, OrdSubOrder.FULFILLING, "商家改快递单号：" + old + " → " + no, operatorNo);
+            log(sub, OrdSubOrder.FULFILLING, OrderLogAction.WAYBILL_CHANGED.note(old, no), operatorNo);
         }
         notifyShipping(sub);
         publishShipped(sub, no, expressCompany);
@@ -510,8 +514,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     }
 
     /** 货离店：订单转履约中；自送的同时出配送交接单（{@code deliveryNo} 为空时单上印订单号）。 */
-    private void handOver(OrdSubOrder sub, String deliveryNo, String label, String operatorNo) {
-        statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo, label,
+    private void handOver(OrdSubOrder sub, String deliveryNo, StatusNote note, String operatorNo) {
+        statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo, note,
                 OrderContext.authorizedOnly());
         if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment())) {
             orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), deliveryNo);
@@ -532,7 +536,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (OrdSubOrder.FULFILLING.equals(sub.getStatus())) {
             return;
         }
-        handOver(sub, null, "商家开始配送", operatorNo);
+        handOver(sub, null, OrderLogAction.DELIVERY_STARTED.note(), operatorNo);
         notifyShipping(sub);
         publishShipped(sub, null, null);
     }
@@ -564,7 +568,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
         // 经门（原地动作）：只在待发货时能点；**有进行中售后时不许点**（退货退款逻辑 §12-4）——
         // 买家已经在申请退款了，此刻再点备货只会让那张申请多一层「已备货」的说法
-        statusWriter.order(sub, OrderEvent.PREPARE, Actor.MERCHANT, merchantNo, "商家开始备货",
+        statusWriter.order(sub, OrderEvent.PREPARE, Actor.MERCHANT, merchantNo, OrderLogAction.PREPARATION_STARTED.note(),
                 OrderContext.authorizedOnly().withOpenAfterSale(hasOpenAfterSale(sub.getStoreOrderNo())));
         if (orderPrintFacts != null) orderPrintFacts.recordPicking(sub.getPayGroupNo(), sub.getStoreOrderNo());
         return toVO(sub);
@@ -623,7 +627,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return null;
         });
         OrdSubOrder after = require(merchantNo, storeNo, subOrderNo);
-        log(after, after.getStatus(), "商家确认已收到线下货款", merchantNo);
+        log(after, after.getStatus(), OrderLogAction.OFFLINE_PAYMENT_CONFIRMED.note(), merchantNo);
         return toVO(after);
     }
 
@@ -707,7 +711,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          * 留痕写「商家标记送达」而不是「已完成」——
          * 买家自己确认收货也会把单推到 COMPLETED，纠纷时要能分清是谁点的。
          */
-        statusWriter.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT, merchantNo, "商家标记送达",
+        statusWriter.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT, merchantNo,
+                OrderLogAction.DELIVERED_BY_MERCHANT.note(),
                 OrderContext.authorizedOnly());
         publishCompleted(sub);
         /*
@@ -818,16 +823,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         return n != null && n > 0;
     }
 
-    private void log(OrdSubOrder sub, String status, String label, String operatorNo) {
-        OrdStatusLog row = new OrdStatusLog();
-        row.setSubOrderNo(sub.getStoreOrderNo());
-        row.setStatus(status);
-        row.setLabel(label);
-        row.setOperatorType("MERCHANT");
-        row.setOperatorNo(operatorNo);
-        row.setAt(System.currentTimeMillis());
-        row.setTenantNo("MAIN");
-        row.setCreatedAt(java.time.LocalDateTime.now());
+    private void log(OrdSubOrder sub, String status, StatusNote note, String operatorNo) {
+        OrdStatusLog row = StatusLogStore.row(sub.getStoreOrderNo(), status, note, OrdStatusLog.BY_MERCHANT, operatorNo);
         DataScopeContext.executeWithoutScope(() -> statusLogMapper.insert(row));
     }
 

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -188,7 +189,9 @@ public class RefundResultServiceImpl implements RefundResultService {
         as.setSplitReversed(true);
         long cash = current.getAmountMinor();
         completion.complete(as, child, new AfterSaleRefundCompletion.Refunded(cash, current.getSucceededAt(),
-                fullyRefunded, fullyRefunded, cash == 0 ? "零现金退款权益已结清" : "原路退款已确认到账", "子单现金已全额退回"));
+                fullyRefunded, fullyRefunded, 
+                (cash == 0 ? OrderLogAction.ZERO_CASH_REFUND_SETTLED : OrderLogAction.REFUND_ARRIVED).note(),
+                OrderLogAction.ORDER_CASH_FULLY_REFUNDED.note()));
         if (printFacts != null) printFacts.recordControl(child.getPayGroupNo(),child.getStoreOrderNo(),
                 "REFUND_CONFIRMED","REFUND:"+current.getExecutionNo(),java.time.Instant.ofEpochMilli(current.getSucceededAt()));
         if (receiptFacts != null && Integer.valueOf(2).equals(current.getClosureVersion())

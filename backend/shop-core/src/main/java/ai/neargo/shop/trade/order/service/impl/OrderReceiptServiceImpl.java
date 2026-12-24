@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
@@ -40,7 +41,8 @@ public class OrderReceiptServiceImpl implements OrderReceiptService {
         if (!read.dispatched(order)) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        if (writer.order(order, OrderEvent.RECEIPT_CONFIRMED, Actor.BUYER, actor.buyerNo(), "确认收货",
+        if (writer.order(order, OrderEvent.RECEIPT_CONFIRMED, Actor.BUYER, actor.buyerNo(),
+                OrderLogAction.RECEIPT_CONFIRMED.note(),
                 OrderContext.authorizedOnly()).changed()) {
             afterSales.settleOnReceipt(subOrderNo);
         }

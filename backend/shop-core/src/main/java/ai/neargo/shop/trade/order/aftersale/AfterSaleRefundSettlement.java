@@ -3,6 +3,8 @@ package ai.neargo.shop.trade.order.aftersale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -117,7 +119,7 @@ public class AfterSaleRefundSettlement {
         // 有现金的，订单已由落帐转成已退款；没有现金可退的（零元单）由这里转
         boolean full = cash ? OrdSubOrder.REFUNDED.equals(order.getStatus()) : nothingLeft(order);
         completion.complete(afterSale, order, new AfterSaleRefundCompletion.Refunded(plan.cashMinor(), now, full,
-                full && !cash, settledLabel(cash, paid), "子单现金已全额退回"));
+                full && !cash, settledLabel(cash, paid), OrderLogAction.ORDER_CASH_FULLY_REFUNDED.note()));
         printFacts.ifAvailable(facts -> facts.recordControl(
                 plan.payGroupNo() != null ? plan.payGroupNo() : order.getStoreOrderNo(), order.getStoreOrderNo(),
                 "REFUND_CONFIRMED", "REFUND:" + AfterSaleRefundPlan.planNo(row.afterSaleNo()),
@@ -128,9 +130,10 @@ public class AfterSaleRefundSettlement {
     }
 
     /** 买家在时间线上看得到这句 */
-    private static String settledLabel(boolean cash, List<Leg> paid) {
-        if (!cash) return "零现金退款权益已结清";
-        return paid.stream().allMatch(leg -> RefundKind.CASH.equals(leg.kind())) ? "现金已当面退回" : "原路退款已确认到账";
+    private static StatusNote settledLabel(boolean cash, List<Leg> paid) {
+        if (!cash) return OrderLogAction.ZERO_CASH_REFUND_SETTLED.note();
+        boolean inHand = paid.stream().allMatch(leg -> RefundKind.CASH.equals(leg.kind()));
+        return (inHand ? OrderLogAction.CASH_REFUNDED : OrderLogAction.REFUND_ARRIVED).note();
     }
 
     private boolean nothingLeft(OrdSubOrder order) {

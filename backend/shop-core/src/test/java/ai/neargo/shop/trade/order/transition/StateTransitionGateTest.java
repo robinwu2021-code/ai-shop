@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.transition;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
@@ -64,7 +65,7 @@ class StateTransitionGateTest {
 
     private Command<AfterSaleEvent, AfterSaleContext> approve() {
         return new Command<>(Aggregate.AFTER_SALE, "AS1", "SUB1", AfterSaleEvent.APPROVE, Actor.MERCHANT,
-                "M1", "同意", AfterSaleContext.builder().build());
+                "M1", OrderLogAction.REFUND_APPROVED.note(), AfterSaleContext.builder().build());
     }
 
     @Test
@@ -117,7 +118,7 @@ class StateTransitionGateTest {
     void stayRecordsWithoutCas() {
         store.rows.put("SUB1", "WAIT_FULFILL");
         var cmd = new Command<>(Aggregate.ORDER, "SUB1", "SUB1", OrderEvent.PREPARE, Actor.MERCHANT, "M1",
-                "商家开始备货", OrderContext.authorizedOnly());
+                OrderLogAction.PREPARATION_STARTED.note(), OrderContext.authorizedOnly());
         var fired = gate.apply(OrderMachine.MACHINE, OrderStatus.class, cmd);
         assertThat(fired.changed()).isFalse();
         assertThat(store.casCalls).isZero();

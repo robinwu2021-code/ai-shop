@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.transition;
 
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -19,7 +20,7 @@ public class OrderTransitions {
     }
 
     /** Translate legacy payment targets while retaining the original transition validation. */
-    public void applyOrder(OrdOrder order, String to, Operator operator, String reason) {
+    public void applyOrder(OrdOrder order, String to, Operator operator, StatusNote note) {
         LegacyOrderStateCompatibility.assertOrderTransit(order.getStatus(), to);
         if (to.equals(order.getStatus())) {
             return;
@@ -37,22 +38,22 @@ public class OrderTransitions {
             case PAY_TIMEOUT -> Actor.SYSTEM;
             default -> Actor.BUYER;
         };
-        writer.payment(order, event, actor, number(operator), reason, new PaymentContext(offline, true, true, true));
+        writer.payment(order, event, actor, number(operator), note, new PaymentContext(offline, true, true, true));
     }
 
     /** Preserve the legacy caller API while the event/CAS gate remains authoritative. */
-    public void applySub(OrdSubOrder order, String to, Operator operator, String reason) {
+    public void applySub(OrdSubOrder order, String to, Operator operator, StatusNote note) {
         LegacyOrderStateCompatibility.assertSubOrderTransit(order.getStatus(), to);
-        transit(order, to, operator, reason);
+        transit(order, to, operator, note);
     }
 
     /** Merchant eligibility retains its stricter unpaid guard before shared state/event translation. */
-    public void applyMerchantSub(OrdSubOrder order, String to, Operator operator, String reason) {
+    public void applyMerchantSub(OrdSubOrder order, String to, Operator operator, StatusNote note) {
         LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(order.getStatus(), to);
-        transit(order, to, operator, reason);
+        transit(order, to, operator, note);
     }
 
-    private void transit(OrdSubOrder order, String to, Operator operator, String reason) {
+    private void transit(OrdSubOrder order, String to, Operator operator, StatusNote note) {
         if (to.equals(order.getStatus())) {
             return;
         }
@@ -66,7 +67,7 @@ public class OrderTransitions {
                 .withServiceClass(OrdSubOrder.FULFILLING.equals(to) && OrdSubOrder.WAIT_PAY.equals(order.getStatus()))
                 .withFullyRefunded(OrdSubOrder.REFUNDED.equals(to))
                 .withAutoReceiptDue(event == OrderEvent.RECEIPT_AUTO_CONFIRMED);
-        writer.order(order, event, actor, number(operator), reason, context);
+        writer.order(order, event, actor, number(operator), note, context);
     }
 
     private static OrderEvent event(OrdSubOrder order, String to, Actor actor) {

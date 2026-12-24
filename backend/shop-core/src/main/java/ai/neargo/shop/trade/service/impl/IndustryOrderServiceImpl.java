@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -79,6 +80,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.IndustryChannelOrderService;
@@ -632,7 +634,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                     .contains(sub.getStatus())) throw conflict();
                     if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                         statusWriter.order(sub, OrderEvent.ACCEPT_UNPAID, Actor.BUYER, identity.actorNo(),
-                                "已接单，待处理（未收款）", OrderContext.authorizedOnly());
+                                OrderLogAction.ORDER_ACCEPTED_UNPAID.note(), OrderContext.authorizedOnly());
                         sub.setUpdatedBy(identity.actorNo());
                         if (sub.getVerifyCode() == null)
                             sub.setVerifyCode(
@@ -1143,17 +1145,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         intent.setStatus(OrdCreateIntent.COMMITTED);
         intent.setUpdatedAt(LocalDateTime.now());
         update(intent);
-        var log = new OrdStatusLog();
+        var log = StatusLogStore.row(sub.getStoreOrderNo(), OrdSubOrder.WAIT_PAY, OrderLogAction.ORDER_PLACED.note(),
+                OrdStatusLog.BY_USER, identity.actorNo());
         log.setTenantNo(identity.tenantNo());
-        log.setSubOrderNo(sub.getStoreOrderNo());
         log.setAggregateType("ORDER");
         log.setAggregateNo(sub.getStoreOrderNo());
-        log.setStatus(OrdSubOrder.WAIT_PAY);
-        log.setLabel("已下单，待付款");
-        log.setOperatorType(OrdStatusLog.BY_USER);
-        log.setOperatorNo(identity.actorNo());
-        log.setAt(System.currentTimeMillis());
-        log.setCreatedAt(LocalDateTime.now());
         statusLogs.insert(log);
         events.publish(
                 new OrderEvents.OrderCreated(

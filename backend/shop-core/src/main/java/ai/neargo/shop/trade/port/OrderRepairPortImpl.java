@@ -27,6 +27,6 @@ public class OrderRepairPortImpl implements OrderRepairPort {
 
     @Override
     public void closeUnpaid(String orderNo) {
-        orderService.closeUnpaid(orderNo, "对账自查：通道确认无此单");
+        orderService.closeNotFoundInChannel(orderNo);
     }
 }
