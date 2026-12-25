@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.event.AfterCommit;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -47,13 +48,9 @@ public final class IndustryFollowUp {
     /** 行业写入已先提交、调用方随后回滚时做反向操作；调用方就在行业事务里时写入已随它回滚，不用登记。 */
     public void compensateOnRollback(Runnable compensation) {
         if (!inForeignTransaction()) return;
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status == STATUS_ROLLED_BACK) fresh.executeWithoutResult(tx -> compensation.run());
-                    }
-                });
+        AfterCommit.onOutcome("food-industry-compensate", outcome -> {
+            if (outcome == AfterCommit.Outcome.ROLLED_BACK) fresh.executeWithoutResult(tx -> compensation.run());
+        });
     }
 
     /** 调用方是否在别的库的事务里。 */
