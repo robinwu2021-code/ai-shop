@@ -6,6 +6,8 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -73,21 +75,14 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
                 .apply(DineBatchMapper.NOT_DINE_BATCH_GROUP)
                 .orderByDesc(OrdOrder::getId)
                 .last("LIMIT " + Math.max(1, limit))));
-        int repaired = 0;
-        int failed = 0;
-        for (OrdOrder order : waiting) {
-            try {
-                SettlePort.PaymentReceipt receipt = settle.successPayment(order.getPayGroupNo());
-                if (receipt == null || !"SUCCESS".equals(receipt.status())) continue;
-                orderRepair.markPaid(order.getPayGroupNo(), receipt.payChannel(), receipt.tradeNo());
-                repaired++;
-            } catch (RuntimeException e) {
-                failed++;
-                log.warn("[{}] {} 补单失败：{}", NAME, order.getPayGroupNo(), e.getMessage());
-            }
-        }
+        var round = RecoveryBatch.run(waiting, order -> {
+            SettlePort.PaymentReceipt receipt = settle.successPayment(order.getPayGroupNo());
+            if (receipt == null || !"SUCCESS".equals(receipt.status())) return Outcome.PENDING;
+            orderRepair.markPaid(order.getPayGroupNo(), receipt.payChannel(), receipt.tradeNo());
+            return Outcome.DONE;
+        }, (order, e) -> log.warn("[{}] {} 补单失败：{}", NAME, order.getPayGroupNo(), e.getMessage()));
         String detail = "扫描待支付 %d 笔（回看 %d 小时），补成已支付 %d 笔，失败 %d 笔"
-                .formatted(waiting.size(), lookbackHours, repaired, failed);
-        return failed > 0 ? JobResult.failed(detail, "补不动的要人工看：多半是订单已取消而钱已收到") : JobResult.ok(detail);
+                .formatted(waiting.size(), lookbackHours, round.done(), round.failed());
+        return round.failed() > 0 ? JobResult.failed(detail, "补不动的要人工看：多半是订单已取消而钱已收到") : JobResult.ok(detail);
     }
 }

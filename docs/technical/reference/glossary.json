@@ -51551,6 +51551,17 @@
       {
         "name": "Outcome",
         "values": [
+          "DONE",
+          "PENDING",
+          "FAILED",
+          "SKIPPED"
+        ],
+        "zh": "一条的结果。",
+        "module": "shop-base"
+      },
+      {
+        "name": "Outcome",
+        "values": [
           "REJECTED",
           "WITHDRAWN",
           "CANCELLED"
@@ -58081,6 +58092,14 @@
       "type": "String",
       "value": "\"numbering/prefix-registry.tsv\"",
       "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "MdcTasks",
+      "name": "REQUEST_ID",
+      "type": "String",
+      "value": "\"requestId\"",
+      "zh": "MDC 里请求号的键。",
       "module": "shop-base"
     },
     {

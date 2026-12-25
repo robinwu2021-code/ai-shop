@@ -13,6 +13,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Owner;
 
@@ -108,74 +110,71 @@ public final class TaxSourceNoticeServiceImpl
                                                 .le("effective_at", UtcTime.now())
                                                 .orderByAsc("id")
                                                 .last("LIMIT " + limit)));
-        int processed = 0;
-        for (var notice : due)
-            try {
-                var scopes =
-                        db.commands.query(
-                                () ->
-                                        db.scopes.selectList(
-                                                Wrappers.<CimCatalogScope>query()
-                                                        .eq("tenant_no", "MAIN")
-                                                        .eq("status", "ACTIVE")
-                                                        .eq(
-                                                                notice.getEntityNo() != null,
-                                                                "entity_no",
-                                                                notice.getEntityNo())
-                                                        .gt("id", notice.getScopeCursor())
-                                                        .orderByAsc("id")
-                                                        .last("LIMIT 101")));
-                long cursor = notice.getScopeCursor();
-                for (int i = 0; i < Math.min(100, scopes.size()); i++) {
-                    var scope = scopes.get(i);
-                    for (var owner : Owner.values())
-                        targets.receive(
-                                new SourceNoticeContracts.Notice(
-                                        "PLATFORM",
-                                        notice.getSourceEventNo(),
-                                        scope.getEntityNo(),
-                                        scope.getStoreNo(),
-                                        owner,
-                                        null,
-                                        notice.getEffectiveAt().toInstant(ZoneOffset.UTC)));
-                    cursor = scope.getId();
-                }
-                long next = cursor;
-                db.commands.atomic(
-                        () ->
-                                rows.update(
-                                        Wrappers.<CimTaxSourceNotice>update()
-                                                .eq("tenant_no", "MAIN")
-                                                .eq("id", notice.getId())
-                                                .eq("version", notice.getVersion())
-                                                .set("scope_cursor", next)
-                                                .set(
-                                                        "status",
-                                                        scopes.size() > 100
-                                                                ? "PENDING"
-                                                                : "COMPLETE")
-                                                .set("next_check_at", UtcTime.now())
-                                                .setSql("version=version+1")));
-                processed++;
-            } catch (RuntimeException unavailable) {
-                db.commands.atomic(
-                        () ->
-                                rows.update(
-                                        Wrappers.<CimTaxSourceNotice>update()
-                                                .eq("tenant_no", "MAIN")
-                                                .eq("id", notice.getId())
-                                                .eq("version", notice.getVersion())
-                                                .set(
-                                                        "next_check_at",
-                                                        UtcTime.now().plusMinutes(1))
-                                                .set(
-                                                        "attempts",
-                                                        Math.min(
-                                                                        Integer.MAX_VALUE - 1,
-                                                                        notice.getAttempts())
-                                                                + 1)
-                                                .setSql("version=version+1")));
+        return RecoveryBatch.run(due, notice -> {
+            var scopes =
+                    db.commands.query(
+                            () ->
+                                    db.scopes.selectList(
+                                            Wrappers.<CimCatalogScope>query()
+                                                    .eq("tenant_no", "MAIN")
+                                                    .eq("status", "ACTIVE")
+                                                    .eq(
+                                                            notice.getEntityNo() != null,
+                                                            "entity_no",
+                                                            notice.getEntityNo())
+                                                    .gt("id", notice.getScopeCursor())
+                                                    .orderByAsc("id")
+                                                    .last("LIMIT 101")));
+            long cursor = notice.getScopeCursor();
+            for (int i = 0; i < Math.min(100, scopes.size()); i++) {
+                var scope = scopes.get(i);
+                for (var owner : Owner.values())
+                    targets.receive(
+                            new SourceNoticeContracts.Notice(
+                                    "PLATFORM",
+                                    notice.getSourceEventNo(),
+                                    scope.getEntityNo(),
+                                    scope.getStoreNo(),
+                                    owner,
+                                    null,
+                                    notice.getEffectiveAt().toInstant(ZoneOffset.UTC)));
+                cursor = scope.getId();
             }
-        return processed;
+            long next = cursor;
+            db.commands.atomic(
+                    () ->
+                            rows.update(
+                                    Wrappers.<CimTaxSourceNotice>update()
+                                            .eq("tenant_no", "MAIN")
+                                            .eq("id", notice.getId())
+                                            .eq("version", notice.getVersion())
+                                            .set("scope_cursor", next)
+                                            .set(
+                                                    "status",
+                                                    scopes.size() > 100
+                                                            ? "PENDING"
+                                                            : "COMPLETE")
+                                            .set("next_check_at", UtcTime.now())
+                                            .setSql("version=version+1")));
+            return Outcome.DONE;
+        }, (notice, unavailable) -> {
+            db.commands.atomic(
+                    () ->
+                            rows.update(
+                                    Wrappers.<CimTaxSourceNotice>update()
+                                            .eq("tenant_no", "MAIN")
+                                            .eq("id", notice.getId())
+                                            .eq("version", notice.getVersion())
+                                            .set(
+                                                    "next_check_at",
+                                                    UtcTime.now().plusMinutes(1))
+                                            .set(
+                                                    "attempts",
+                                                    Math.min(
+                                                                    Integer.MAX_VALUE - 1,
+                                                                    notice.getAttempts())
+                                                            + 1)
+                                            .setSql("version=version+1")));
+        }).done();
     }
 }

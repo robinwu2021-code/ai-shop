@@ -1,6 +1,8 @@
 package ai.neargo.shop.merchant.job;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.service.StoreLoginCodes;
 import org.slf4j.Logger;
@@ -28,14 +30,9 @@ public class StoreLoginCodeBackfillJob {
 
     /** @return 本轮发出的门店代码数 */
     public int runOnce() {
-        int issued = 0;
-        for (String storeNo : DataScopeContext.executeWithoutScope(() -> stores.storesWithoutLoginCode(BATCH))) {
-            try {
-                if (codes.ensure(storeNo).isPresent()) issued++;
-            } catch (RuntimeException e) {
-                log.warn("[store-login-code] 补发门店 {} 失败，下轮再试：{}", storeNo, e.toString());
-            }
-        }
+        int issued = RecoveryBatch.run(DataScopeContext.executeWithoutScope(() -> stores.storesWithoutLoginCode(BATCH)),
+                storeNo -> Outcome.of(codes.ensure(storeNo).isPresent()),
+                (storeNo, e) -> log.warn("[store-login-code] 补发门店 {} 失败，下轮再试：{}", storeNo, e.toString())).done();
         if (issued > 0) log.info("[store-login-code] 本轮补发 {} 家门店代码", issued);
         return issued;
     }
