@@ -281,6 +281,25 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(numbers, inventoryProviders, payments, items, quotes, saleRestrictions);
     }
 
+    /** 店员送扫码建的车只限后付、且车上没有顾客身份；先付的、带顾客身份的、别的来源都拒，什么都不写。撤单同一条规则 */
+    @ParameterizedTest
+    @CsvSource({"PREPAY,QR,", "POSTPAY,QR,H5_SESSION", "PREPAY,QR,H5_SESSION", "POSTPAY,H5,", "POSTPAY,POS,H5_SESSION"})
+    void staffCannotSendACartThatIsNotShared(Mode mode, String channel, String customer) {
+        var command = command(new Identity("MAIN", "E", "S", "U", "STAFF"), null, mode);
+        var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var snapshot = PricingSourceFacts.freeze(scope, customer, source, channel, "b".repeat(64),
+                List.of(new PricingSourceFactsPort.Component(PricingSourceFactsPort.Kind.MAIN,
+                        bundleUnit("1".repeat(64), "G", "SKU", "1", 500))));
+        when(preparations.staff(scope, source)).thenReturn(
+                new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64)));
+        when(sources.cancellationForStore(command, "K", Fulfillments.DINE_IN)).thenReturn(snapshot);
+
+        assertUnsupported(() -> service.placeForService(command, "K", Fulfillments.DINE_IN, true));
+        assertUnsupported(() -> service.cancelForStore(command, "K", Fulfillments.DINE_IN));
+        verify(intents, never()).insert(any(OrdCreateIntent.class));
+        verifyNoInteractions(numbers, inventoryProviders, payments, items, quotes);
+    }
+
     /** 到店服务单本来就不占库存，库存归谁管都照收 */
     @Test
     void platformStockStillTakesStoreServices() {
@@ -443,27 +462,30 @@ class IndustryOrderServiceTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-        "100,PREPAY,false,0,STORE_PICKUP,CNY",
-        "0,PREPAY,false,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,false,0,STORE_PICKUP,CNY",
-        "0,POSTPAY,false,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,0,STORE_PICKUP,CNY",
-        "0,POSTPAY,true,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,20,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,20,DINE_IN,CNY",
-        "0,POSTPAY,true,0,DINE_IN,CNY",
+    @CsvSource({
+        "100,PREPAY,false,0,STORE_PICKUP,CNY,H5",
+        "0,PREPAY,false,0,STORE_PICKUP,CNY,H5",
+        "100,POSTPAY,false,0,STORE_PICKUP,CNY,H5",
+        "0,POSTPAY,false,0,STORE_PICKUP,CNY,H5",
+        "100,POSTPAY,true,0,STORE_PICKUP,CNY,POS",
+        "0,POSTPAY,true,0,STORE_PICKUP,CNY,POS",
+        "100,POSTPAY,true,20,STORE_PICKUP,CNY,POS",
+        "100,POSTPAY,true,20,DINE_IN,CNY,POS",
+        "0,POSTPAY,true,0,DINE_IN,CNY,POS",
         // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
-        "100,PREPAY,false,0,DINE_IN,CNY",
-        "100,PREPAY,true,0,DINE_IN,CNY",
+        "100,PREPAY,false,0,DINE_IN,CNY,H5",
+        "100,PREPAY,true,0,DINE_IN,CNY,POS",
         // 台湾门店的两条主线：桌边后付、柜台先付
-        "100,POSTPAY,true,0,DINE_IN,TWD",
-        "100,PREPAY,true,0,DINE_IN,TWD",
+        "100,POSTPAY,true,0,DINE_IN,TWD,POS",
+        "100,PREPAY,true,0,DINE_IN,TWD,POS",
+        // 后付桌的共用购物车：顾客扫码建的，由店员整车送出
+        "100,POSTPAY,true,0,DINE_IN,TWD,QR",
         // 先付店的外带：店员代下，当面收款
-        "100,PREPAY,true,0,STORE_PICKUP,CNY"
+        "100,PREPAY,true,0,STORE_PICKUP,CNY,POS"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
-            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency) {
+            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency,
+            String channel) {
         markets(currency);
         long goodsAmount = price * 2;
         long tax = price == 0 ? 0 : 10;
@@ -497,7 +519,7 @@ class IndustryOrderServiceTest {
                         new PricingSourceFactsPort.Scope("MAIN", "E", "S"),
                         staff ? null : "H5_SESSION",
                         source,
-                        staff ? "POS" : "H5",
+                        channel,
                         "b".repeat(64),
                         List.of(
                                 new PricingSourceFactsPort.Component(
@@ -1537,9 +1559,9 @@ class IndustryOrderServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"STORE_PICKUP", "DINE_IN"})
+    @CsvSource({"STORE_PICKUP,POS", "DINE_IN,POS", "DINE_IN,QR"})
     void cancellationBeforeIntentCreatesOriginalTombstoneAndBlocksLatePlacement(
-            String fulfillment) {
+            String fulfillment, String channel) {
         var actor = new Identity("MAIN", "E", "S", "U", "STAFF");
         var command = command(actor, null, Mode.POSTPAY);
         var unit =
@@ -1560,7 +1582,7 @@ class IndustryOrderServiceTest {
                         scope,
                         null,
                         source,
-                        "POS",
+                        channel,
                         "b".repeat(64),
                         List.of(
                                 new PricingSourceFactsPort.Component(

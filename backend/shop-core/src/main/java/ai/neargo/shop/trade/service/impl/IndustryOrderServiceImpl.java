@@ -682,7 +682,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || !staff && snapshot.subjectNo() == null
                     || staff
                             && (snapshot.subjectNo() != null
-                                    || !Set.of("POS", "WAITER").contains(snapshot.channel()))
+                                    || !staffChannel(command.mode(), snapshot.channel()))
                     || !identity.tenantNo().equals(snapshot.scope().tenantNo())
                     || !identity.entityNo().equals(snapshot.scope().entityNo())
                     || !identity.storeNo().equals(snapshot.scope().storeNo())) throw unsupported();
@@ -1385,6 +1385,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 .reduce(0, Math::addExact);
     }
 
+    /** 店员代下单的来源。后付桌单的车是顾客和店员共用的，顾客先扫码建的（QR）也由店员送。 */
+    private static boolean staffChannel(Mode mode, String channel) {
+        return Set.of("POS", "WAITER").contains(channel) || mode == Mode.POSTPAY && "QR".equals(channel);
+    }
+
     private void authorizedSource(Command command, Prepared prepared, boolean staff) {
         var identity = command.identity();
         var source = prepared.source();
@@ -1395,7 +1400,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !staff && source.subjectNo() == null
                 || staff
                         && (source.subjectNo() != null
-                                || !Set.of("POS", "WAITER").contains(source.channel()))) {
+                                || !staffChannel(command.mode(), source.channel()))) {
             throw unsupported();
         }
         IndustryOrderCompositionFacts.require(source, command.mode());
