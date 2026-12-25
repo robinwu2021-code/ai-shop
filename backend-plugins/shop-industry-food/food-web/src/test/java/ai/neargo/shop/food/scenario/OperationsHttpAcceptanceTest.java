@@ -19,6 +19,7 @@ import ai.neargo.shop.food.dto.BusinessOperationsContracts.*;
 import ai.neargo.shop.food.dto.FoodSupportContracts.ReadinessVO;
 import ai.neargo.shop.food.service.*;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
+import ai.neargo.shop.spi.merchant.StoreStaffPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -131,7 +132,8 @@ class OperationsHttpAcceptanceTest {
                     .thenReturn(new CloseVO("CL1","D1","CNY",1,"SIGNED",hash,null,"former","staff",LocalDateTime.of(2026,10,25,10,0),null,4,null,null));
             when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E",Set.of("former","staff"))).thenReturn(Map.of("staff","王小明"));
             when(owner.proposeCarry(eq("E"),eq("A"),eq("staff"),eq("CL1"),eq("EX1"),any(),eq("carry-key")))
-                    .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","PROPOSED","owner","D2","retry tomorrow","staff",null,null,null,5));
+                    .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","PROPOSED","owner","D2","retry tomorrow","staff",null,null,null,5,null,null,null));
+            when(c.getBean(StoreStaffPort.class).staffWith("E","A",BizPerms.ORDER_VIEW)).thenReturn(List.of(new StoreStaffPort.StoreStaff("owner",null)));
             mvc(c).perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"staff")).header("Idempotency-Key","sign-key")
                             .contentType("application/json").content("{\"closeNo\":\"CL1\",\"snapshotHash\":\""+hash+"\"}"))
                     .andExpect(jsonPath("$.data.snapshotHash").value(hash)).andExpect(jsonPath("$.data.signedBy").value("staff"))
@@ -142,7 +144,7 @@ class OperationsHttpAcceptanceTest {
                     .andExpect(jsonPath("$.data.kind").value("SYNC")).andExpect(jsonPath("$.data.status").value("PROPOSED"));
             verify(owner).proposeCarry("E","A","staff","CL1","EX1",new ProposeCarryReq(4L,"owner","D2","retry tomorrow"),"carry-key");
             when(owner.approveCarry("E","A","reviewer","CL1","EX1",new ApproveCarryReq(5L),"approve-key"))
-                    .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","CARRIED","owner","D2","retry tomorrow","staff","reviewer",LocalDateTime.of(2026,10,25,11,0),"approval",6));
+                    .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","CARRIED","owner","D2","retry tomorrow","staff","reviewer",LocalDateTime.of(2026,10,25,11,0),"approval",6,null,null,null));
             mvc(c).perform(post("/biz/x/food/business-day/carry/approve").header("Authorization",biz(c,"reviewer")).header("Idempotency-Key","approve-key")
                             .contentType("application/json").content("{\"closeNo\":\"CL1\",\"exceptionNo\":\"EX1\",\"version\":5}"))
                     .andExpect(jsonPath("$.data.status").value("CARRIED")).andExpect(jsonPath("$.data.approvedBy").value("reviewer"));
@@ -190,7 +192,8 @@ class OperationsHttpAcceptanceTest {
         @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p,ObjectProvider<MerchantStaffPort> s,ObjectProvider<StaffOperatorPort> o) { return new FoodStaffNames(p,s,o); }
         @Bean StaffOperatorPort operators() { return mock(StaffOperatorPort.class); }
         @Bean MerchantStaffPort staffPort() { return mock(MerchantStaffPort.class); }
-        @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v,FoodStaffNames n) { return new BizBusinessCloseController(s,d,v,n); }
+        @Bean StoreStaffPort storeStaff() { return mock(StoreStaffPort.class); }
+        @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v,FoodStaffNames n,ObjectProvider<StoreStaffPort> p) { return new BizBusinessCloseController(s,d,v,n,p::getIfAvailable); }
         /*
          * 与生产 SecurityConfig 一致分两条链：BizContextFilter 只挂在 /biz/** 商家链上
          * （它对非 /biz 路径一律 400 NONCANONICAL_MERCHANT_PATH），运营端走 /ops/** 自己的链。

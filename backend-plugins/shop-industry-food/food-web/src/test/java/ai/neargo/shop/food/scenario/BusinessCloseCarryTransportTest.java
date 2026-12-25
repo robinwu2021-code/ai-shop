@@ -53,9 +53,9 @@ class BusinessCloseCarryTransportTest {
         var proposed=new ProposeCarryReq(3L,"OWNER","NEXT","Recover original sync intent");
         var approved=new ApproveCarryReq(4L);
         var pending=new ExceptionVO("X","C","SYNC","B","ASSIGNED","OWNER","NEXT","Reason",
-                "MAKER",null,null,null,4L);
+                "MAKER",null,null,null,4L,null,null,null);
         var carried=new ExceptionVO("X","C","SYNC","B","CARRIED","OWNER","NEXT","Reason",
-                "MAKER","CHECKER",LocalDateTime.of(2026,10,24,0,0),"LOCAL_NONPAY:APP",5L);
+                "MAKER","CHECKER",LocalDateTime.of(2026,10,24,0,0),"LOCAL_NONPAY:APP",5L,null,null,null);
         when(api.proposeCarry(any())).thenReturn(pending);
         when(api.approveCarry(any())).thenReturn(carried);
         when(api.exceptions(any())).thenReturn(List.of(carried));

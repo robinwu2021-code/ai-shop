@@ -26,9 +26,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /** Native ended-day work review. No payment execution or financial completion is implied. */
 @Import(FoodNativeHost.class)
@@ -211,7 +216,24 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         next.path("dayNo").asString(),
                         "reason",
                         "native follow-up responsibility");
+        var owners = post("/biz/x/food/business-day/carry-owner/list", Map.of(), reviewer, null);
+        assertThat(owners.valueStream().map(one -> one.path("staffNo").asString())).contains(reviewerNo);
+        assertThat(owners.valueStream().filter(one -> reviewerNo.equals(one.path("staffNo").asString())))
+                .allSatisfy(one -> assertThat(one.path("name").asString()).isEqualTo("native independent reviewer"));
+        var stranger = new HashMap<String, Object>(proposal);
+        stranger.put("ownerNo", "NOT-A-STAFF");
+        assertThat(call("POST", propose, stranger, owner, key()).path("code").asInt()).isEqualTo(80150);
         var assigned = post(propose, proposal, owner, proposalKey);
+        assertThat(assigned.path("ownerName").asString()).isEqualTo("native independent reviewer");
+        assertThat(assigned.path("proposedByName").asString()).isNotBlank();
+        // 另一位主管用自己的手机预览，看到的是同一份，里面有等他同意的那条
+        var theirs = post("/biz/x/food/business-day/close/preview",
+                Map.of("businessDate", date.toString(), "currency", "CNY"), reviewer, key());
+        assertThat(theirs).isEqualTo(close);
+        var waiting = post("/biz/x/food/business-day/exception/list",
+                Map.of("closeNo", theirs.path("closeNo").asString()), reviewer, null);
+        assertThat(waiting).hasSize(1);
+        assertThat(waiting.get(0)).isEqualTo(assigned);
         assertThat(post(propose, proposal, owner, proposalKey))
                 .isEqualTo(assigned);
         var approve = Map.of("closeNo", close.path("closeNo").asString(), "exceptionNo",
@@ -224,6 +246,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
         String approvalKey = key();
         var carried = post(approvePath, approve, reviewer, approvalKey);
         assertThat(carried.path("status").asString()).isEqualTo("CARRIED");
+        assertThat(carried.path("approvedByName").asString()).isEqualTo("native independent reviewer");
         assertThat(post(approvePath, approve, reviewer, approvalKey))
                 .isEqualTo(carried);
         String signKey = key();
@@ -293,6 +316,40 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
         return account;
     }
 
+    /** 几台手机同时预览：开过营业日的都拿到同一份；没开过的可能有人要重试，但都只留一份 */
+    @Test
+    void previewingAtTheSameTimeLeavesOneClose() throws Exception {
+        String owner = token("SF-M0001");
+        policy(owner);
+        String base = "/biz/x/food/business-day/";
+        for (int round = 0; round < 6; round++) {
+            boolean opened = round % 2 == 0;
+            String date = LocalDate.now(ZoneOffset.UTC).minusDays(20 + round).toString();
+            if (opened) post(base + "open", Map.of("businessDate", date), owner, key());
+            var body = Map.of("businessDate", date, "currency", "CNY");
+            var gate = new CyclicBarrier(4);
+            var answers = new ArrayList<JsonNode>();
+            try (var pool = Executors.newFixedThreadPool(4)) {
+                var calls = new ArrayList<Future<JsonNode>>();
+                for (int i = 0; i < 4; i++)
+                    calls.add(pool.submit(() -> {
+                        gate.await();
+                        return call("POST", base + "close/preview", body, owner, key());
+                    }));
+                for (var one : calls) answers.add(one.get());
+            }
+            var codes = answers.stream().map(one -> one.path("code").asInt()).toList();
+            if (opened) assertThat(codes).as(answers.toString()).containsOnly(0);
+            else assertThat(codes).as(answers.toString()).contains(0).isSubsetOf(0, 10409);
+            String closeNo = post(base + "close/preview", body, owner, key()).path("closeNo").asString();
+            assertThat(answers.stream().filter(one -> one.path("code").asInt() == 0)
+                    .map(one -> one.path("data").path("closeNo").asString())).containsOnly(closeNo);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_close_run") + " r JOIN "
+                    + ind("fnb_business_day") + " d ON d.day_no=r.day_no WHERE d.store_no=? AND d.business_date=?",
+                    Integer.class, STORE, date)).isEqualTo(1);
+        }
+    }
+
     /** 关帐后补记：老板提，从真的有日结权限的店员里选同意人；选自己、选没权限的人都不行 */
     @Test
     void lateEntryNeedsAnotherManagerChosenFromTheRealStaff() throws Exception {
@@ -313,7 +370,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                 .path("dayNo").asString();
 
         var approvers = post(base + "close-approver/list", Map.of(), owner, null);
-        var numbers = new java.util.ArrayList<String>();
+        var numbers = new ArrayList<String>();
         approvers.path("approvers").forEach(one -> numbers.add(one.path("staffNo").asString()));
         assertThat(numbers).contains(manager).doesNotContain(clerk);
         String self = sql.queryForObject("SELECT mch_account_no FROM mch_account WHERE entity_no='M0001'"
