@@ -1,6 +1,5 @@
 package ai.neargo.shop.food.commerce.config;
 
-import ai.neargo.shop.food.commerce.api.internal.FoodCommerceInternalSecurity;
 import ai.neargo.shop.food.commerce.api.internal.InternalFoodCatalogSourceController;
 import ai.neargo.shop.food.commerce.api.internal.InternalFoodChannelFulfillmentController;
 import ai.neargo.shop.food.commerce.api.internal.InternalFoodChannelOrderController;
@@ -11,7 +10,9 @@ import ai.neargo.shop.food.commerce.port.FoodChannelOrderIngestPortImpl;
 import ai.neargo.shop.food.commerce.port.FoodIndustryChannelOrderSourcePortImpl;
 import ai.neargo.shop.food.commerce.port.FoodSourceValidationProviderImpl;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -38,19 +39,19 @@ import java.time.Clock;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class FoodCatalogInternalAutoConfiguration {
     @Bean
-    FoodCommerceInternalSecurity foodCommerceInternalSecurity(
+    SystemScopedInternalCalls foodCommerceInternalSecurity(
             @Value("${shop.services.internal-token:}") String token,
             @Value("${shop.food.scope-key:}") String key,
             @Value("${shop.food.scope-key-previous:}") String previous,
             ObjectProvider<Clock> clocks) {
-        return new FoodCommerceInternalSecurity(
+        return new SystemScopedInternalCalls(
                 token, key, previous, clocks.getIfAvailable(Clock::systemUTC));
     }
 
     @Bean
     @ConditionalOnBean(FoodCatalogSourcePortImpl.class)
     InternalFoodCatalogSourceController internalFoodCatalogSourceController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             FoodCatalogSourcePortImpl owner,
             ObjectMapper json,
             ObjectProvider<Clock> clocks) {
@@ -61,7 +62,7 @@ public class FoodCatalogInternalAutoConfiguration {
     @Bean
     @ConditionalOnBean(FoodSourceValidationProviderImpl.class)
     InternalFoodSourceValidationController internalFoodSourceValidationController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             FoodSourceValidationProviderImpl owner,
             ObjectMapper json,
             ObjectProvider<Clock> clocks) {
@@ -75,7 +76,7 @@ public class FoodCatalogInternalAutoConfiguration {
         FoodIndustryChannelOrderSourcePortImpl.class
     })
     InternalFoodChannelOrderController internalFoodChannelOrderController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             FoodChannelOrderIngestPortImpl orders,
             FoodIndustryChannelOrderSourcePortImpl source,
             ObjectMapper json) {
@@ -85,7 +86,7 @@ public class FoodCatalogInternalAutoConfiguration {
     @Bean
     @ConditionalOnBean(FoodChannelFulfillmentSourcePortImpl.class)
     InternalFoodChannelFulfillmentController internalFoodChannelFulfillmentController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             FoodChannelFulfillmentSourcePortImpl owner,
             ObjectMapper json) {
         return new InternalFoodChannelFulfillmentController(security, owner, json);

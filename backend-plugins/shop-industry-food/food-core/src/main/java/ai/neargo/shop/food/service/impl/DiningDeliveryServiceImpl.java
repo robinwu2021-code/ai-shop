@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.DiningDeliveryContracts.DeliverySnapshot;
@@ -27,8 +28,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -291,19 +290,16 @@ public class DiningDeliveryServiceImpl implements DiningDeliveryService {
         row.setTenantNo("MAIN");
         row.setVersion(0L);
         row.setDeleted(0);
-        row.setCreatedAt(now());
+        row.setCreatedAt(UtcTime.now(clock));
         row.setCreatedBy(actor);
         stamp(row, actor);
     }
 
     private void stamp(BaseEntity row, String actor) {
-        row.setUpdatedAt(now());
+        row.setUpdatedAt(UtcTime.now(clock));
         row.setUpdatedBy(actor);
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private static void scope(String e, String s, String no) {
         id(e);

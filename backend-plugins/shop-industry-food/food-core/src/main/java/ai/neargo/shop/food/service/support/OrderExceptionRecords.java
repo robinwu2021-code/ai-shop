@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
@@ -21,7 +22,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.Set;
 import java.util.ArrayList;
@@ -184,7 +184,7 @@ public class OrderExceptionRecords {
                             settled ? OrderExceptionContracts.HANDLED : OrderExceptionContracts.OPEN)
                     .set(settled, FnbOrderException::getResolution, OrderExceptionContracts.AUTO)
                     .set(settled, FnbOrderException::getHandledBy, "SYSTEM")
-                    .set(settled, FnbOrderException::getHandledAt, now())
+                    .set(settled, FnbOrderException::getHandledAt, UtcTime.now(clock))
                     .set(detail != null, FnbOrderException::getDetailJson,
                             detail == null ? null : json.writeValueAsString(detail))) != 1) return false;
             if (detail != null && !settled) publish(row, "OPENED");
@@ -206,7 +206,7 @@ public class OrderExceptionRecords {
 
     /** 到时候该再认的直接退款，最久没看的在前。越久隔得越开：问零售会问到支付渠道。 */
     public List<FnbOrderException> checking(int limit) {
-        var now = now();
+        var now = UtcTime.now(clock);
         var touched = touchedAt();
         return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING)
@@ -223,7 +223,7 @@ public class OrderExceptionRecords {
                 .eq(FnbOrderException::getEntityNo, entity)
                 .eq(FnbOrderException::getStoreNo, store)
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING)
-                .le(FnbOrderException::getCreatedAt, now().minus(UNDECIDED))
+                .le(FnbOrderException::getCreatedAt, UtcTime.now(clock).minus(UNDECIDED))
                 .orderByAsc(FnbOrderException::getId).last("LIMIT 100")));
     }
 
@@ -236,7 +236,7 @@ public class OrderExceptionRecords {
                 row.setTenantNo("MAIN");
                 row.setVersion(0L);
                 row.setDeleted(0);
-                row.setCreatedAt(now());
+                row.setCreatedAt(UtcTime.now(clock));
                 row.setUpdatedAt(touchedAt());
                 row.setCreatedBy("SYSTEM");
                 row.setUpdatedBy("SYSTEM");
@@ -247,7 +247,7 @@ public class OrderExceptionRecords {
                 if (OrderExceptionContracts.HANDLED.equals(status)) {
                     row.setResolution(OrderExceptionContracts.AUTO);
                     row.setHandledBy("SYSTEM");
-                    row.setHandledAt(now());
+                    row.setHandledAt(UtcTime.now(clock));
                 }
                 row.setDetailJson(json.writeValueAsString(detail));
                 exceptions.insert(row);
@@ -274,7 +274,7 @@ public class OrderExceptionRecords {
                     .set(FnbOrderException::getResolution, resolution)
                     .set(FnbOrderException::getReturnNo, returnNo)
                     .set(FnbOrderException::getHandledBy, actor)
-                    .set(FnbOrderException::getHandledAt, now())
+                    .set(FnbOrderException::getHandledAt, UtcTime.now(clock))
                     .set(FnbOrderException::getHandledReason, reason)
                     .set(FnbOrderException::getUpdatedBy, actor)
                     .set(FnbOrderException::getVersion, row.getVersion() + 1)) != 1) return false;
@@ -401,7 +401,7 @@ public class OrderExceptionRecords {
         return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
                 .eq(FnbOrderException::getKind, OrderExceptionContracts.REFUNDED_ELSEWHERE)
                 .eq(FnbOrderException::getStatus, OrderExceptionContracts.OPEN)
-                .ge(FnbOrderException::getCreatedAt, now().minusDays(7))
+                .ge(FnbOrderException::getCreatedAt, UtcTime.now(clock).minusDays(7))
                 .orderByDesc(FnbOrderException::getId).last("LIMIT " + limit)));
     }
 
@@ -436,9 +436,6 @@ public class OrderExceptionRecords {
         return RowTimes.local(clock.instant());
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private static <T> T scoped(Supplier<T> work) {
         return DataScopeContext.executeWithoutScope(work);

@@ -219,15 +219,17 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
     }
 
     private void dish() throws Exception {
+        // 老板先设好门店预设税别，建的菜就自带，不用逐个规格再设
+        post("/biz/invoice-setup/store-settings/update", Map.of("defaultTaxType", "TAXABLE",
+                "invoiceTiming", "MANUAL"));
         post("/biz/store/categories", Map.of("storeNo", store, "items", List.of(Map.of("categoryNo", CATEGORY))));
         var saved = post("/biz/goods/save", Map.of("categoryNo", CATEGORY, "title", "native rice", "skus",
                 List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", openingStock())),
                 "fulfillments", List.of("STORE_PICKUP", "DINE_IN")));
         goods = saved.path("goodsNo").asString();
         sku = saved.path("skus").path(0).path("skuNo").asString();
-        // 课税别与能不能参加优惠要逐个规格设过，不设报不了价
-        put("/biz/goods/skus/pricing-policy", Map.of("goodsNo", goods, "skuNo", sku, "promotionEligible", true,
-                "taxClass", "STANDARD", "expectedVersion", 0));
+        assertThat(get("/biz/goods/" + goods + "/skus/" + sku + "/pricing-policy").path("taxClass").asString())
+                .as("新建的菜自带门店预设税别").isEqualTo("STANDARD");
         stockTheDish();
         post("/biz/goods/" + goods + "/submit", Map.of());
         call("POST", "/ops/goods/" + goods + "/audit", Map.of("approved", true), ops, null);
@@ -250,8 +252,10 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         put("/biz/goods/" + goods + "/inv-mode", Map.of("mode", "OFF", "confirm", true));
     }
 
+    /** 库存服务异步建档，还没建好时回 -1，让调用方接着等 */
     private int onHand() throws Exception {
-        return get("/biz/inventory/item-by-sku?skuNo=" + sku).path("onHand").asInt(-1);
+        return json.readTree(send("GET", "/biz/inventory/item-by-sku?skuNo=" + sku, null, owner, store)).path("data")
+                .path("onHand").asInt(-1);
     }
 
     private void stations() throws Exception {

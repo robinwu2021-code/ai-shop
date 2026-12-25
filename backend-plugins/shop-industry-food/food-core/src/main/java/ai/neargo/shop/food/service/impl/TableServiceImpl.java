@@ -2,6 +2,8 @@ package ai.neargo.shop.food.service.impl;
 
 import java.util.Objects;
 import java.util.Map;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.food.service.support.CommitBoundary;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations.CheckMove;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.entity.FnbCheck;
@@ -58,9 +60,6 @@ import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -276,7 +275,7 @@ public class TableServiceImpl implements TableService {
 
     private void noReservation(String entity, String store, String table) {
         if (reservationTables != null && reservationTables.pending(entity, store, table,
-                LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)) > 0) {
+                UtcTime.now()) > 0) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
@@ -325,7 +324,7 @@ public class TableServiceImpl implements TableService {
         return tableTokens.selectList(Wrappers.<FnbTableToken>lambdaQuery().select(FnbTableToken::getTableNo)
                         .eq(FnbTableToken::getEntityNo, entityNo).in(FnbTableToken::getTableNo, tableNos)
                         .eq(FnbTableToken::getActiveSlot, 1).isNull(FnbTableToken::getRevokedAt)
-                        .gt(FnbTableToken::getExpiresAt, LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)))
+                        .gt(FnbTableToken::getExpiresAt, UtcTime.now()))
                 .stream().map(FnbTableToken::getTableNo).collect(Collectors.toSet());
     }
 
@@ -456,9 +455,9 @@ public class TableServiceImpl implements TableService {
         var filter = Wrappers.<FnbTableOccupancy>lambdaQuery()
                 .eq(FnbTableOccupancy::getEntityNo, entityNo)
                 .in(FnbTableOccupancy::getTableNo, numbers)
-                .lt(query.to() != null, FnbTableOccupancy::getStartedAt, utc(query.to()))
+                .lt(query.to() != null, FnbTableOccupancy::getStartedAt, UtcTime.of(query.to()))
                 .and(query.from() != null, w -> w.isNull(FnbTableOccupancy::getEndedAt)
-                        .or().gt(FnbTableOccupancy::getEndedAt, utc(query.from())))
+                        .or().gt(FnbTableOccupancy::getEndedAt, UtcTime.of(query.from())))
                 .orderByDesc(FnbTableOccupancy::getStartedAt).orderByDesc(FnbTableOccupancy::getId);
         var result = occupancies.selectPage(new Page<FnbTableOccupancy>(page, size), filter);
         var ops = occupancyOperations.get();
@@ -471,7 +470,7 @@ public class TableServiceImpl implements TableService {
         return PageData.of(rows.stream().map(row -> new TableOccupancyVO(row.getTableNo(),
                         row.getSourceKind(), row.getSourceNo() == null ? row.getCheckNo() : row.getSourceNo(),
                         row.getCheckNo() == null ? null : guests.get(row.getCheckNo()), row.getSeats(),
-                        instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason(),
+                        UtcTime.instant(row.getStartedAt()), UtcTime.instant(row.getEndedAt()), row.getEndReason(),
                         movedFrom(row, moves, checkMoves), movedTo(row, moves, checkMoves)))
                 .toList(), result.getTotal(), page, size);
     }
@@ -510,7 +509,7 @@ public class TableServiceImpl implements TableService {
     }
 
     private static TableOccupancyVO.Move move(PrepayTransfer transfer, String otherTable) {
-        return new TableOccupancyVO.Move(transfer.operationNo(), otherTable, instant(transfer.movedAt()),
+        return new TableOccupancyVO.Move(transfer.operationNo(), otherTable, UtcTime.instant(transfer.movedAt()),
                 transfer.operatorNo(), null, TableOccupancyVO.TRANSFER, List.of(otherTable));
     }
 
@@ -520,7 +519,7 @@ public class TableServiceImpl implements TableService {
         var tableNos = others.stream().filter(stay -> others == move.after() || "MOVED".equals(stay.getEndReason()))
                 .map(FnbTableOccupancy::getTableNo).toList();
         return new TableOccupancyVO.Move(move.operation().getOperationNo(),
-                tableNos.size() == 1 ? tableNos.getFirst() : null, instant(move.after().getFirst().getStartedAt()),
+                tableNos.size() == 1 ? tableNos.getFirst() : null, UtcTime.instant(move.after().getFirst().getStartedAt()),
                 move.operation().getCreatedBy(), null, move.operation().getKind(), tableNos);
     }
 
@@ -532,13 +531,7 @@ public class TableServiceImpl implements TableService {
         this.checks = checks::getIfAvailable;
     }
 
-    private static LocalDateTime utc(Instant at) {
-        return at == null ? null : LocalDateTime.ofInstant(at, ZoneOffset.UTC);
-    }
 
-    private static Instant instant(LocalDateTime at) {
-        return at == null ? null : at.toInstant(ZoneOffset.UTC);
-    }
 
     @Override
     public TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
@@ -662,8 +655,8 @@ public class TableServiceImpl implements TableService {
             throw new IllegalStateException("Table command cannot join an existing transaction");
         }
         try {
-            return tableTransaction.execute(status -> idempotency.execute(key,
-                    FoodCommandFingerprint.scope(operation, entity, store), actor, hash, resultType, command));
+            return CommitBoundary.run(() -> tableTransaction.execute(status -> idempotency.execute(key,
+                    FoodCommandFingerprint.scope(operation, entity, store), actor, hash, resultType, command)));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

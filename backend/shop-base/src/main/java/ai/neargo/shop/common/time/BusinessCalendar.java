@@ -111,6 +111,13 @@ public final class BusinessCalendar {
                 startMillis(first), startMillis(next));
     }
 
+    /** 调用方已经定好起止的一段时刻，左闭右开；{@code to} 要晚于 {@code from} */
+    public DayRange between(Instant from, Instant to) {
+        return new DayRange(dateOf(from), dateOf(to.minusNanos(1)), LocalDateTime.ofInstant(from, ZoneOffset.UTC),
+                LocalDateTime.ofInstant(to, ZoneOffset.UTC), LocalDateTime.ofInstant(from, storage()),
+                LocalDateTime.ofInstant(to, storage()), from.toEpochMilli(), to.toEpochMilli());
+    }
+
     /** 业务今天 */
     public LocalDate today() {
         return dateOf(clock.instant());

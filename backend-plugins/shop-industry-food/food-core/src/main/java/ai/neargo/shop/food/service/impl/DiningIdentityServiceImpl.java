@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceCredentialVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceSessionReq;
@@ -40,9 +41,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -318,7 +317,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                     if (!req.version().equals(session.getVersion())) {
                         conflict();
                     }
-                    session.setRevokedAt(now());
+                    session.setRevokedAt(UtcTime.nowTruncatedToMillis(clock));
                     stamp(session, actor);
                     if (sessions.updateById(session) != 1) {
                         conflict();
@@ -402,7 +401,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         session.setBuyerNo(null);
         session.setDeviceNo(device == null ? null : device.getDeviceNo());
         session.setTokenHash(Digests.sha256(secret.getBytes(StandardCharsets.UTF_8)));
-        session.setExpiresAt(now().plusSeconds(lifetime));
+        session.setExpiresAt(UtcTime.nowTruncatedToMillis(clock).plusSeconds(lifetime));
         session.setScope(json.writeValueAsString(List.of(scope)));
         session.setPartyKind(device == null ? "GUEST" : "DEVICE");
         session.setDisplayName(name);
@@ -416,7 +415,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
     private PartyVO liveParty(FnbGuestSession session) {
         if (session.getRevokedAt() != null
                 || session.getExpiresAt() == null
-                || !session.getExpiresAt().isAfter(now())) {
+                || !session.getExpiresAt().isAfter(UtcTime.nowTruncatedToMillis(clock))) {
             forbidden();
         }
         var scope = scopes(session);
@@ -576,19 +575,15 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         row.setVersion(0L);
         row.setDeleted(0);
         row.setCreatedBy(actor);
-        row.setCreatedAt(now());
+        row.setCreatedAt(UtcTime.nowTruncatedToMillis(clock));
         stamp(row, actor);
     }
 
     private void stamp(BaseEntity row, String actor) {
         row.setUpdatedBy(actor);
-        row.setUpdatedAt(now());
+        row.setUpdatedAt(UtcTime.nowTruncatedToMillis(clock));
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(
-                clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
-    }
 
     private static String random(String prefix) {
         byte[] b = new byte[32];

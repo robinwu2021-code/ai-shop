@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { DetailSection } from "@/components/ui/detail-drawer";
 import type { PayCenterApi } from "@/app/payment-center/_api/api";
 import { PROFILE_REVIEW_STATUSES, type ProfileRevisionRow, type WorkspaceSection } from "@/app/payment-center/_api/types";
-import { fmtTime } from "@/lib/utils";
+import { fmtMarketTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, type C } from "./shared";
 import type { P8Copy } from "./p8-copy";
 import { p8Label, p8Map } from "./members-tab";
@@ -38,8 +38,8 @@ export function merchantP8Sections(api: PayCenterApi, no: string, c: C, m: P8Cop
           { header: m.revision, cell: (r) => r.revision },
           { header: m.purpose, cell: (r) => p8Label(m, "purpose", r.purpose) },
           { header: m.reviewStatus, cell: (r) => <StatusBadge value={r.reviewStatus} map={revMap} /> },
-          { header: m.submitted, cell: (r) => `${r.submittedBy} · ${fmtTime(r.submittedAt)}` },
-          { header: m.reviewed, cell: (r) => (r.reviewedBy ? `${r.reviewedBy} · ${fmtTime(r.reviewedAt)}` : "—") },
+          { header: m.submitted, cell: (r) => `${r.submittedBy} · ${fmtMarketTime(r.submittedAt, r.market)}` },
+          { header: m.reviewed, cell: (r) => (r.reviewedBy ? `${r.reviewedBy} · ${fmtMarketTime(r.reviewedAt, r.market)}` : "—") },
           { header: m.reviewReason, cell: (r) => r.reviewReason ?? "—" },
           { header: m.approval, cell: (r) => r.approvalNo ?? "—" },
         ]} />}

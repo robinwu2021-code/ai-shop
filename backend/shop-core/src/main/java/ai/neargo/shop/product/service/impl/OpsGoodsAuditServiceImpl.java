@@ -9,6 +9,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.policy.RevisionStates;
 import ai.neargo.shop.product.service.GoodsRevisionService;
@@ -16,8 +17,10 @@ import ai.neargo.shop.product.service.MerchantGoodsService.SaveCommand;
 import ai.neargo.shop.product.service.OpsGoodsAuditService;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdGoodsRevision;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 平台审核（与旧 {@code MerchantGoodsServiceImpl#audit} 同口径）。 */
 @Service
@@ -36,10 +39,15 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
     private final StoreShelfRows shelf;
     private final OnSaleEffects effects;
     private final GoodsDetailReader reader;
+    private final GoodsTaxPreset taxPresets;
+    private final TransactionTemplate transactions;
 
     public OpsGoodsAuditServiceImpl(GoodsWriteSupport writes, GoodsRevisionService revisions, GoodsDraftSwap swap,
                                     GoodsCommands commands, ListingGate gate, SpecBaker baker,
-                                    StoreShelfRows shelf, OnSaleEffects effects, GoodsDetailReader reader) {
+                                    StoreShelfRows shelf, OnSaleEffects effects, GoodsDetailReader reader,
+                                    GoodsTaxPreset taxPresets,
+                                    @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER)
+                                    PlatformTransactionManager manager) {
         this.writes = writes;
         this.revisions = revisions;
         this.swap = swap;
@@ -49,11 +57,17 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
         this.shelf = shelf;
         this.effects = effects;
         this.reader = reader;
+        this.taxPresets = taxPresets;
+        this.transactions = new TransactionTemplate(manager);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO audit(String goodsNo, boolean approved, String reason) {
+        TaxClass taxPreset = approved ? taxPresets.forGoods(goodsNo) : null;
+        return transactions.execute(status -> decide(goodsNo, approved, reason, taxPreset));
+    }
+
+    private GoodsVO decide(String goodsNo, boolean approved, String reason, TaxClass taxPreset) {
         if (!approved && (reason == null || reason.isBlank())) {
             throw BizException.of(ErrorCode.BAD_REQUEST); // 不写理由的驳回等于让商家猜着改
         }
@@ -77,7 +91,7 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
             shelf.takeDown(g); // 驳回同时下架：结论要落到买家看得见的地方
             revisions.recordRejected(goodsNo, reason.trim());
         } else if (submitted != null) {
-            return approveDraft(g, submitted);
+            return approveDraft(g, submitted, taxPreset);
         } else if (Integer.valueOf(1).equals(g.getPendingOnSale())) {
             listIfPossible(g);
         }
@@ -92,7 +106,7 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
     }
 
     /** 过审在售商品的草稿：换得上就换版；换不上（闸门或规格）旧版继续卖、草稿退回编辑态 */
-    private GoodsVO approveDraft(PrdGoods g, PrdGoodsRevision submitted) {
+    private GoodsVO approveDraft(PrdGoods g, PrdGoodsRevision submitted, TaxClass taxPreset) {
         String blocker = swapBlocker(g, submitted);
         if (blocker != null) {
             log.warn("[换版] 过审换版被拦，旧版继续卖、草稿退回编辑态：goods={} reason={}", g.getGoodsNo(), blocker);
@@ -103,7 +117,7 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
         }
         // 先落下 APPROVED + 清空原因；换版内部按编号重读商品行，读到的就是这一版
         writes.update(g);
-        return swap.swap(g, submitted, PLATFORM_AUDIT);
+        return swap.swap(g, submitted, PLATFORM_AUDIT, taxPreset);
     }
 
     /** 过审兑现上架意向；闸门或规格不过就保持下架待商家处理，不让整次审核失败 */

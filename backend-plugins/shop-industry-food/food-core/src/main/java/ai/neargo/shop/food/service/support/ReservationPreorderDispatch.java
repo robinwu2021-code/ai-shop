@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.support;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningQuoteReq;
 import ai.neargo.shop.food.dto.OrderExceptionContracts;
@@ -15,13 +16,11 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReservationPreorderMapper;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.ReservationPreorderService;
+import ai.neargo.shop.job.RecoveryBatch;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -65,23 +64,15 @@ public class ReservationPreorderDispatch {
 
     /** 到店开台、还没送的都送一遍。{@code pending} 是这一轮没送成的。 */
     public Report runDue(int limit) {
-        int sent = 0;
-        int failed = 0;
-        for (var row : scoped(() -> rows.due(now(), limit))) {
-            var attempt = claim(row);
-            if (attempt == null) continue;
-            try {
-                scoped(() -> {
-                    send(attempt);
-                    return null;
-                });
-                sent++;
-            } catch (RuntimeException refused) {
-                failed(attempt, refused);
-                failed++;
-            }
-        }
-        return new Report(sent, failed);
+        var round = RecoveryBatch.runClaimed(scoped(() -> rows.due(UtcTime.nowTruncatedToMillis(clock), limit)),
+                limit, this::claim, attempt -> {
+            scoped(() -> {
+                send(attempt);
+                return null;
+            });
+            return RecoveryBatch.Outcome.DONE;
+        }, this::failed);
+        return new Report(round.done(), round.failed());
     }
 
     /** 店员点「重试」：当场再送一次，送不成把原因抛给店员。 */
@@ -151,7 +142,7 @@ public class ReservationPreorderDispatch {
     /** 占住这一次：别的机器同时扫到的不再做。抢不到回空。 */
     private FnbReservationPreorder claim(FnbReservationPreorder seen) {
         int attempts = seen.getSendAttempts() + 1;
-        var lease = now().plus(LEASE);
+        var lease = UtcTime.nowTruncatedToMillis(clock).plus(LEASE);
         int claimed = scoped(() -> rows.update(null, same(seen)
                 .eq(FnbReservationPreorder::getSendAttempts, seen.getSendAttempts())
                 .set(FnbReservationPreorder::getSendAttempts, attempts)
@@ -172,7 +163,7 @@ public class ReservationPreorderDispatch {
         LOG.warn("FOOD preorder not sent: {} attempt {} {}", row.getPreorderNo(), row.getSendAttempts(), error,
                 refusal || unsettled ? null : failure);
         var pause = PAUSE.multipliedBy(row.getSendAttempts());
-        var next = now().plus(pause.compareTo(LONGEST_PAUSE) > 0 ? LONGEST_PAUSE : pause);
+        var next = UtcTime.nowTruncatedToMillis(clock).plus(pause.compareTo(LONGEST_PAUSE) > 0 ? LONGEST_PAUSE : pause);
         scoped(() -> rows.update(null, one(row)
                 .eq(FnbReservationPreorder::getSendAttempts, row.getSendAttempts())
                 .set(FnbReservationPreorder::getSendNextAt, next)
@@ -228,9 +219,6 @@ public class ReservationPreorderDispatch {
                 .eq(FnbReservationPreorder::getStatus, row.getStatus());
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private static BizException conflict() {
         return BizException.of(ErrorCode.CONFLICT);

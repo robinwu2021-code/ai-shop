@@ -4,6 +4,7 @@ import ai.neargo.shop.event.PayloadOutboxConsumer;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.impl.DiningOrderServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
+import ai.neargo.shop.spi.trade.StoreOrderEvent;
 import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.databind.ObjectMapper;
 
@@ -40,21 +41,22 @@ public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
     @Override
     protected void consume(String eventType, String body) {
         if (!(recovery.getIfAvailable() instanceof DiningTransactionRecoveryServiceImpl local)) return;
-        var payload = json.readTree(body);
-        var entity = payload.path("entityNo").asString(null);
-        String storeOrder;
-        if (STORE_ORDER_PAID.equals(eventType) || STORE_ORDER_CANCELLED.equals(eventType)) {
-            // 别的行业的单不碰；同一张单两个事件都到时 recoverPaid 按租约去重，不会重复出菜
-            if (!FOOD.equals(payload.path("caller").asString(null))) return;
-            storeOrder = payload.path("storeOrderNo").asString(null);
-        } else {
-            storeOrder = payload.path("subOrderNo").asString(null);
+        if (SUB_ORDER_PAID.equals(eventType)) {
+            var payload = json.readTree(body);
+            accept(local, payload.path("entityNo").asString(null), payload.path("subOrderNo").asString(null), null);
+            return;
         }
+        // 别的行业的单不碰；同一张单两个事件都到时 recoverPaid 按租约去重，不会重复出菜
+        // 店员撤单的原因是店员自己填的，看零售写明的「取消」；到期关单写的是 TIMEOUT
+        StoreOrderEvent.ofCaller(json, body, FOOD).ifPresent(event -> accept(local, event.entityNo(), event.storeOrderNo(),
+                !STORE_ORDER_CANCELLED.equals(eventType) ? null
+                        : "CANCEL".equals(event.event()) ? DiningOrderServiceImpl.STAFF_CANCEL_REASON : event.reason()));
+    }
+
+    private static void accept(DiningTransactionRecoveryServiceImpl local, String entity, String storeOrder,
+            String cancelReason) {
         local.recoverPaid(entity, storeOrder);
         // 先付堂食待付批次：零售已付（当面收、扫店员的码，没有结帐单）就受理；没付就被关单就作废，不等下一轮轮询
-        // 店员撤单的原因是店员自己填的，看零售写明的「取消」；到期关单写的是 TIMEOUT
-        local.reconcileStoreOrder(entity, storeOrder, !STORE_ORDER_CANCELLED.equals(eventType) ? null
-                : "CANCEL".equals(payload.path("event").asString(null)) ? DiningOrderServiceImpl.STAFF_CANCEL_REASON
-                : payload.path("reason").asString(null));
+        local.reconcileStoreOrder(entity, storeOrder, cancelReason);
     }
 }

@@ -80,17 +80,18 @@ import { serverAnswered } from "@ai-shop/core/pending-command";
 import { pendingRefunds, type PendingRefund, type PendingRefunds } from "@/shared/pending-refund";
 import type { CurrencyCode } from "@shared/types";
 import type { OrderRefundLeg, OrderRefundPreview, OrderRefundResult, OrderRefundResultLeg, PayDailyStatement, PayRefundItem, PayStatementItem } from "@/api/pay";
+import { hourMinute, isoDate } from "@shared/utils/datetime";
+import { dayAt } from "@ai-shop/core/datetime";
 
 const { t, te } = useI18n();
 const merchant = useMerchantStore();
 const canRefund = computed(() => merchant.can("mch:pay:refund"));
 
-/** 业务日由后端按门店市场切；这里只负责在本地日历上前后翻 */
-const todayStr = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+/** 业务日由后端按门店市场切，「今天」也按门店市场算 */
+const todayStr = () => isoDate(Date.now());
 const day = ref(todayStr());
+/** 第一次打开、或人翻过日期之后，就不再替他改回今天 */
+let dayChosen = false;
 const isToday = computed(() => day.value >= todayStr());
 const data = ref<PayDailyStatement | null>(null);
 const refunds = ref<PayRefundItem[]>([]);
@@ -106,18 +107,15 @@ function asCurrency(c: string | null | undefined): CurrencyCode {
 }
 
 function shift(n: number) {
-  const d = new Date(day.value + "T00:00:00");
-  d.setDate(d.getDate() + n);
-  day.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  dayChosen = true;
+  day.value = dayAt(Date.parse(day.value) + n * 86_400_000, 0);
   data.value = null;
   loaded.value = false;
   load();
 }
 
 function timeOf(at: number | null) {
-  if (!at) return "";
-  const d = new Date(at);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return at ? hourMinute(at) : "";
 }
 
 function methodLabel(m: string | null) {
@@ -267,8 +265,15 @@ async function loadRefunds() {
 }
 
 async function load() {
+  await Promise.all([
+    merchant.ensureStoreTimeZone().catch(() => null),
+    loadPending().catch(() => { book.value = null; }),
+  ]);
+  if (!dayChosen) {
+    dayChosen = true;
+    day.value = todayStr();
+  }
   const asked = day.value;
-  await loadPending().catch(() => { book.value = null; });
   try {
     const got = await api.mPayStatement(asked);
     if (asked !== day.value) return;

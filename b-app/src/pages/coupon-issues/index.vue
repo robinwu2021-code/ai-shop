@@ -14,6 +14,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { money } from "@shared/utils/money";
 import type { CouponIssueBatch, MemberSegment, MemberTag, MerchantCoupon } from "@shared/types";
 import { audienceLabel } from "@/shared/audience";
+import { datetime } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const tt = (k: string, a?: Record<string, unknown>) => String(t(k, a ?? {}));
@@ -72,9 +73,7 @@ function segmentName(no?: string | null) {
 }
 
 function stamp(ts: number) {
-  const d = new Date(ts);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return datetime(ts).slice(5);
 }
 
 function done() {

@@ -1,9 +1,11 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
+import ai.neargo.shop.food.service.support.OriginalOrderRecovery;
 import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
@@ -1848,7 +1850,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     batch.getOperatorNo(),
                     "ORDER_ACCEPTED");
         batch.setStatus("ACCEPTED");
-        batch.setAcceptedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        batch.setAcceptedAt(UtcTime.now(clock));
         batch.setUpdatedBy(batch.getOperatorNo());
         if (batches.updateById(batch) != 1) throw conflict();
         publisher.publish(
@@ -2014,7 +2016,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
      * 被拒时批次还是 {@code PLACING}，就说明只有这一次请求，可以直接定成失败。
      */
     private boolean launch(FnbOrderBatch batch) {
-        var until = utcNow().plus(IN_FLIGHT);
+        var until = UtcTime.now(clock).plus(IN_FLIGHT);
         return sql(() -> write.execute(tx -> {
             if (mark(batch, List.of("PREPARED"), "PLACING", until)) return true;
             mark(batch, List.of("PLACING", "UNKNOWN"), "UNKNOWN", until);
@@ -2181,7 +2183,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (LOST.contains(batch.getStatus())) return true;
         if (!UNSETTLED.contains(batch.getStatus()) || "CHANNEL".equals(batch.getPayMode())
                 || batch.getFrozenRequest() == null || deferred(batch)) return false;
-        var now = utcNow();
+        var now = UtcTime.now(clock);
         var seen = batch.getNextRecoveryAt();
         // 刚写好批次、还没来得及送零售的，或者有请求在途的：等下一轮
         if (seen != null && seen.isAfter(now.plus(RECOVERY_LEASE)) || batch.getCreatedAt() == null
@@ -2196,7 +2198,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
         CartInputPolicy.key(checkNo);
-        var now = utcNow();
+        var now = UtcTime.now(clock);
         var held = sql(() -> batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
                 .eq(FnbOrderBatch::getEntityNo, entity)
@@ -2209,7 +2211,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         .or().le(FnbOrderBatch::getNextRecoveryAt, now))));
         for (var batch : held) {
             try {
-                FoodStuckOrderServiceImpl.recoverOrder(this, entity, store, batch.getBatchNo());
+                OriginalOrderRecovery.recover(this, entity, store, batch.getBatchNo());
             } catch (RuntimeException still) {
                 log.info("[food] 批次 {} 补查后仍没有结果：{}", batch.getBatchNo(), still.getMessage());
             }
@@ -2248,9 +2250,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (stock != null) stock.sync(batch);
     }
 
-    private LocalDateTime utcNow() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private FnbOrderBatch byKey(String entity, String store, String key) {
         return batches.selectOne(
@@ -2422,8 +2421,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         row.setDeleted(0);
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
-        row.setCreatedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-        row.setUpdatedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        row.setCreatedAt(UtcTime.now(clock));
+        row.setUpdatedAt(UtcTime.now(clock));
     }
 
     private static Identity identity(FnbOrderBatch batch, String actor) {

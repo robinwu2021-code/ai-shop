@@ -6,6 +6,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.PrintFactMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -46,7 +47,8 @@ public class FoodPrintAutoConfiguration {
     @Bean
     FoodPrintServiceImpl foodPrintService(PrintFactMapper facts, KitchenTicketMapper tickets,
             KitchenTaskMapper tasks, StationMapper stations, OrderBatchMapper batches, OrderLineMapper lines,
-            SettlementMapper settlements, CheckMapper checks, LinePortions portions, TableOccupancyMapper occupancies, TableMapper tables,
+            SettlementMapper settlements, CheckMapper checks, LinePortions portions, OrderComponentMapper components,
+            TableOccupancyMapper occupancies, TableMapper tables,
             StorePolicyMapper policies, ObjectProvider<StoreOperationService> operations,
             ObjectProvider<TableOccupancyOperations> departures, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<CatalogPriceSourcePort> markets,
@@ -57,7 +59,7 @@ public class FoodPrintAutoConfiguration {
         var dining = new PrepayDiningBatches(batches, operations.getIfAvailable(), Clock.systemUTC())
                 .withOccupancies(departures::getIfAvailable);
         return new FoodPrintServiceImpl(facts, new FoodPrintServiceImpl.Kitchen(tickets, tasks, stations),
-                new FoodPrintServiceImpl.Orders(batches, lines, settlements, checks, portions),
+                new FoodPrintServiceImpl.Orders(batches, lines, settlements, checks, portions, components),
                 new FoodPrintServiceImpl.Places(occupancies, tables, policies, dining), stores::getIfAvailable,
                 goods::getIfAvailable, markets::getIfAvailable, json, industry, main, events.getIfAvailable());
     }

@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.food.service.FoodNoticeService;
+import ai.neargo.shop.job.JobResults;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,11 +31,9 @@ public class FoodNoticeExpiryJob implements JobHandler {
     public JobResult run(JobInvocation invocation) {
         var service = notices.getIfAvailable();
         if (service == null) return JobResult.failed("Food notices unavailable", "FOOD_NOTICE_UNAVAILABLE");
-        try {
+        return JobResults.guarded("Food notices unavailable", () -> {
             return JobResult.ok("Food notices expired=" + service.expire(LIMIT));
-        } catch (RuntimeException unavailable) {
-            return JobResult.failed("Food notices unavailable", unavailable.getClass().getSimpleName());
-        }
+        });
     }
 
     @Bean

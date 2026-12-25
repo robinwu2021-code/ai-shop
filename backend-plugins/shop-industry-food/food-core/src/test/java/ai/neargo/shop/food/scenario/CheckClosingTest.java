@@ -218,6 +218,7 @@ class CheckClosingTest extends FoodWriteGuardFixture {
                     db.getDataSource(), FoodFeatures.of(new MockEnvironment())));
             db.execute("CREATE TABLE IF NOT EXISTS fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),food_line_no VARCHAR(32),task_no VARCHAR(32),station_no VARCHAR(32),"
+                    + "component_no VARCHAR(32),task_part_key VARCHAR(96),qty INT,"
                     + "task_role VARCHAR(32),status VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0)");
             var table = base.table(c, "T1");
             var check = service.openCheck("E", "A", "actor", new OpenCheckReq(List.of(table.tableNo()), 2, "POSTPAY", null,

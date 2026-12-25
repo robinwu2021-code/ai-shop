@@ -4,6 +4,7 @@
 // 同一张券在列表上叫「现金 · 领后 7 天有效」、在详情里叫「满减 · 7 天」，而没有任何一处报错。
 import { money } from "@shared/utils/money";
 import type { MerchantCoupon } from "@shared/types";
+import { monthDay } from "@shared/utils/datetime";
 
 type T = (key: string, args?: Record<string, unknown>) => string;
 
@@ -49,10 +50,7 @@ export function couponThreshold(t: T, c: MerchantCoupon): string {
 export function couponValidity(t: T, c: MerchantCoupon): string {
   if (c.validityMode === "RELATIVE") return t("couponText.validRelative", { n: c.validDays ?? 7 });
   if (!c.endAt) return t("couponText.validNone");
-  const d = new Date(c.endAt);
-  return t("couponText.validUntil", {
-    d: `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-  });
+  return t("couponText.validUntil", { d: monthDay(c.endAt) });
 }
 
 /** 「200 张 · 每人 1 张」；不限量时只说每人 */

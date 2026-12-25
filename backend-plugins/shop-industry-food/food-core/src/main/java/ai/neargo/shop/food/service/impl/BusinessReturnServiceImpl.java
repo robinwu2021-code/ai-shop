@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
@@ -92,7 +93,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1146,7 +1146,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                             .set(FnbReturn::getStatus, status)
                                             .set(FnbReturn::getVersion, expected + 1)
                                             .set(FnbReturn::getUpdatedBy, actor)
-                                            .set(FnbReturn::getUpdatedAt, now()))
+                                            .set(FnbReturn::getUpdatedAt, UtcTime.now(clock)))
                             != 1) throw conflict();
                     if (stalled) refundRecords.withdraw(approval, actor);
                     if (uncooked) items.update(null, Wrappers.<FnbReturnItem>lambdaUpdate()
@@ -1645,13 +1645,10 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         row.setDeleted(0);
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
-        row.setCreatedAt(now());
+        row.setCreatedAt(UtcTime.now(clock));
         row.setUpdatedAt(row.getCreatedAt());
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private static void outside() {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

@@ -7,10 +7,12 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.product.service.MerchantGoodsService;
+import ai.neargo.shop.product.service.impl.GoodsTaxPreset;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** The real service entries must fence before any catalog lookup, draft insert or stock creation. */
 class ProductOwnershipWriteBarrierTest {
@@ -54,7 +56,8 @@ class ProductOwnershipWriteBarrierTest {
             ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goods, StoreOwnershipWritePort gate) {
         var writes=new ai.neargo.shop.product.service.impl.GoodsWriteSupport(goods,gate);
         var engine=new ai.neargo.shop.product.service.impl.GoodsSaveEngine(writes,goods,null,null,null,null,null,null,null,null,null,null);
-        return new ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl(engine,writes,null,null,null,null,null,null,null,null,null,null,null);
+        return new ai.neargo.shop.product.service.impl.MerchantGoodsEditServiceImpl(engine,writes,null,null,null,null,null,null,null,null,null,null,null,
+                mock(GoodsTaxPreset.class),mock(PlatformTransactionManager.class));
     }
 
     private static ai.neargo.shop.product.service.impl.MerchantGoodsStoreServiceImpl storeService(

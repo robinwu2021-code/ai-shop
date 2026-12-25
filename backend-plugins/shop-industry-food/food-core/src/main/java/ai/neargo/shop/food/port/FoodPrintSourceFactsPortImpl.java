@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.entity.FnbPrintFact;
 import ai.neargo.shop.food.mapper.FoodMappers.PrintFactMapper;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
@@ -16,8 +17,6 @@ import ai.neargo.shop.print.api.PrintSourceReference;
 import ai.neargo.shop.print.api.Printability;
 import ai.neargo.shop.spi.printing.PrintSourceFactsPort;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -79,10 +78,10 @@ public class FoodPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         if (!sourceTypes().contains(c.sourceKind()) || limit < 1 || limit > 500 || c.from() == null
                 || c.to() == null || c.from().isAfter(c.to())) throw new PrintFailure("print.invalidScan");
         var q = scoped(c.scope()).eq("source_type", c.sourceKind())
-                .ge("created_at", utc(c.from())).le("created_at", utc(c.to()));
+                .ge("created_at", UtcTime.of(c.from())).le("created_at", UtcTime.of(c.to()));
         if (c.watermarkAt() != null)
-            q.and(w -> w.gt("created_at", utc(c.watermarkAt()))
-                    .or(x -> x.eq("created_at", utc(c.watermarkAt())).gt("print_fact_no", c.watermarkNo())));
+            q.and(w -> w.gt("created_at", UtcTime.of(c.watermarkAt()))
+                    .or(x -> x.eq("created_at", UtcTime.of(c.watermarkAt())).gt("print_fact_no", c.watermarkNo())));
         var rows = facts.selectList(q.orderByAsc("created_at", "print_fact_no").last("LIMIT " + limit));
         var refs = new ArrayList<PrintFactRef>();
         rows.forEach(row -> refs.add(FoodPrintServiceImpl.ref(row)));
@@ -110,9 +109,5 @@ public class FoodPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     private static QueryWrapper<FnbPrintFact> scoped(PrintScope s) {
         return new QueryWrapper<FnbPrintFact>().eq("tenant_no", s.tenantNo()).eq("entity_no", s.entityNo())
                 .eq("store_no", s.storeNo());
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

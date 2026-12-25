@@ -15,6 +15,7 @@ import { ROUTES } from "@/shared/nav";
 import { money } from "@shared/utils/money";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import type { ReachTask } from "@shared/types";
+import { monthDay } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const tt = (k: string, a?: Record<string, unknown>) => String(t(k, a ?? {}));
@@ -69,8 +70,7 @@ onHide(stopPolling);
 onUnload(stopPolling);
 
 function md(ts: number) {
-  const d = new Date(ts);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return monthDay(ts);
 }
 
 /** 三条同一把尺：发出是满格，来了与成单按它的比例 */

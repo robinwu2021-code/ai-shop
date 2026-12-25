@@ -36957,6 +36957,12 @@
           "ar": "مبلغ الدفعة لا يطابق المبلغ المتبقي المستحق على هذا الطلب"
         },
         {
+          "key": "err.trade.store_order_collect_on_bill",
+          "zh-CN": "这张单还没结账，请先结账，再在结账单上收款",
+          "en": "This order has not been checked out yet. Check out first, then collect the payment on the bill.",
+          "ar": "لم تُغلق فاتورة هذا الطلب بعد. أصدر الفاتورة أولاً ثم حصّل المبلغ من خلالها."
+        },
+        {
           "key": "err.trade.store_order_collection_in_progress",
           "zh-CN": "顾客可能正在用收款码或付款链接付款，请稍后再试，或先到订单查看收款结果",
           "en": "The customer may be paying with the QR code or payment link; try again shortly or check the order's payments first",
@@ -50273,6 +50279,7 @@
           "AFTERSALE_LINES_STOCK_RESERVED",
           "AFTERSALE_LINES_REFUND_ONLY",
           "ORDER_PAY_AT_COUNTER",
+          "STORE_ORDER_COLLECT_ON_BILL",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -61752,6 +61759,14 @@
     },
     {
       "host": "CollectionAttemptStatus",
+      "name": "ENDED",
+      "type": "Set<String>",
+      "value": "Set.of(EXPIRED, CANCELLED)",
+      "zh": "没收到钱就了结的：放开了子单，但渠道可能之后才付成，了结后一段时间内还要回查",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionAttemptStatus",
       "name": "ACTIVE_SQL",
       "type": "String",
       "value": "\"('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION')\"",
@@ -62306,8 +62321,8 @@
       "host": "StoreOrderGate",
       "name": "COUNTER_KNOWN",
       "type": "String",
-      "value": "\"(\" + ATTACHABLE + \" OR admission_kind = '\" + StoreOrderValues.Admission.MANUAL_OFFLINE + \"')\"",
-      "zh": "更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）也认出来：它不能收款，入口要明确拒绝，不能当成不认识的单号把钱记成无主的",
+      "value": "\"(\" + ATTACHABLE + \" OR admission_kind = '\" + StoreOrderValues.Admission.MANUAL_OFFLINE + \"' OR order_kind = '\" + OrdSubOrder.DINE_BATCH + \"')\"",
+      "zh": "更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）与后付点菜单也认出来：它们不能收款，入口要明确拒绝， 不能当成不认识的单号把钱记成无主的",
       "module": "shop-core"
     },
     {

@@ -74,4 +74,12 @@ public interface CollectionAttempts {
 
     /** 合并对账（ADR-071 第 4 条）：未决的收款码 / 付款链接按 near-pay 现状收尾；返回收尾笔数 */
     int reconcile(int limit);
+
+    /**
+     * 已过期、已作废的收款码 / 付款链接在了结后一天内继续回查：渠道当时没有结果，之后仍可能付成，而推送不一定送到。
+     * 查到付成就入账（订单已收齐记重复收款，已取消记晚到）；越查越稀，最多隔一小时。
+     *
+     * @return 这一轮查到付成的笔数
+     */
+    int recheckEnded(int limit);
 }

@@ -2,7 +2,8 @@
 // 拼团卡片：进度、当前档位、还差几人到下一档、参团邻居头像。
 // 展示重点是「还差 N 人到 X 折」而不是「已 N 人」—— 前者才驱动分享。
 import { computed } from "vue";
-import { countdown, money } from "@shared/utils/format";
+import { countdown } from "@ai-shop/core/datetime";
+import { money } from "@shared/utils/format";
 import type { GroupBuy } from "@shared/types";
 
 const props = defineProps<{ group: GroupBuy; now: number }>();

@@ -51,7 +51,8 @@ public interface OnlinePaymentService {
     /**
      * 线上异常付款原路退：晚到的退全额（订单改造 C7 / G4），多收的退多出的部分。外部退款号由调用方按支付单号算（重发幂等）。
      *
-     * @param bizType 晚到那一行上记着；多收的行没记（空），只出现在行业先付单，按 {@link #refund} 的办法找支付单
+     * @param bizType 记在那一行上的业务类型；空 = 没记，一律当行业先付单按 {@link #refund} 找支付单。只有行业先付单会没记：
+     *                多收的，以及店员已当面收齐后才补查到的晚到款
      */
     PaymentPort.RefundHandle refundLate(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
                                         String operatorNo, String reason);

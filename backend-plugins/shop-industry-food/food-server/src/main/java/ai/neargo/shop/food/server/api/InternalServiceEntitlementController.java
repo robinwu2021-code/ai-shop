@@ -1,6 +1,9 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus.On;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration;
 import ai.neargo.shop.food.dto.ServiceEntitlementContracts;
@@ -11,9 +14,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,6 +30,8 @@ import java.util.List;
 @ConditionalOnFoodEnabled
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
 @ConditionalOnProperty(name = "shop.food.service-entitlements.enabled", havingValue = "true")
+@InternalFailureStatus(base = Base.BASIC, on = {
+        @On(status = 503, codes = {ErrorCode.PRICING_OWNER_UNSUPPORTED, ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE})})
 public class InternalServiceEntitlementController {
     private final ServiceEntitlementService service;
 
@@ -73,19 +76,5 @@ public class InternalServiceEntitlementController {
     public List<ServiceEntitlementContracts.Entitlement> list(
             @Valid @RequestBody ServiceEntitlementInternalApi.ListCommand c) {
         return service.entitlements(c.entity(), c.store(), c.formNo());
-    }
-
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> failure(BizException failure) {
-        int code =
-                switch (failure.errorCode()) {
-                    case BAD_REQUEST -> 400;
-                    case FORBIDDEN -> 403;
-                    case NOT_FOUND -> 404;
-                    case CONFLICT -> 409;
-                    case PRICING_OWNER_UNSUPPORTED, ENTITLEMENT_FEATURE_UNAVAILABLE -> 503;
-                    default -> 500;
-                };
-        return ResponseEntity.status(code).build();
     }
 }
