@@ -111,6 +111,12 @@ public final class BeautyReasons {
 
     // 结账与付款
     public static final String ALREADY_PAID = "ALREADY_PAID";
+    /** 门店没让顾客自己付，或这张单只能由柜台结。 */
+    public static final String CUSTOMER_PAY_OFF = "CUSTOMER_PAY_OFF";
+    /** 应付与顾客看到的不一样了，重看账单再付。 */
+    public static final String DUE_CHANGED = "DUE_CHANGED";
+    /** 合计 0 元，没有可以付的，到柜台处理。 */
+    public static final String ZERO_AMOUNT = "ZERO_AMOUNT";
     /** 顾客正在付款。 */
     public static final String PAYMENT_IN_PROGRESS = "PAYMENT_IN_PROGRESS";
     /** 预约已付款，要改要取消得找门店。 */
@@ -164,7 +170,7 @@ public final class BeautyReasons {
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
             DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, SELF_CANCEL_CLOSED,
-            OUTSIDE_SALE_HOURS, SERVICE_CHANGED,
+            OUTSIDE_SALE_HOURS, SERVICE_CHANGED, CUSTOMER_PAY_OFF, DUE_CHANGED, ZERO_AMOUNT,
             ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
             ErrorCode.GOODS_SALE_LIMIT_SHORT.name());
 

@@ -61,7 +61,8 @@ class PublicCatalogIT extends BeautyExecutionFixture {
             Class<?> storeType = Class.forName(port.getName() + "$Store");
             Object store = storeType.getConstructors()[0].newInstance(owner, "S", "门店", "logo", state,
                     "09:00-18:00", "地址", new StoreSalesCatalogPort.Snapshot(
-                            owner, "S", null, 0, sales == null ? null : "CV", 0, null, sales != null, sales, null));
+                            owner, "S", null, 0, sales == null ? null : "CV", 0, null, sales != null, sales, null),
+                    "02-2345-6789");
             if (method.getName().equals("store")) { return store; }
             if (method.getName().equals("services")) {
                 return new ServiceCatalogFactsPort.StoreServices((ServiceCatalogFactsPort.Store) store, items);
@@ -166,6 +167,7 @@ class PublicCatalogIT extends BeautyExecutionFixture {
         catalog().run(context -> {
             var found = context.getBean(ServiceCatalogQueryService.class).listPublicServices("S");
             assertThat(found.store().currency()).isEqualTo("TWD");
+            assertThat(found.store().phone()).isEqualTo("02-2345-6789");
             assertThat(found.store().timezone()).isEqualTo("Asia/Taipei");
             assertThat(found.services()).containsExactly(
                     new PublicServiceBriefVO("SKU2", "G2", "护理G2", "规格SKU2", "cover", 12000, 90, null, List.of()),

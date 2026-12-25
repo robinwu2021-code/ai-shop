@@ -25,6 +25,8 @@ import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.entity.BtyServiceAftersale;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.dto.MyWorkOrderBillVO;
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceAftersaleService;
@@ -134,6 +136,10 @@ class RedoAppointmentIT extends StoreSaleFixture {
             var bill = context.getBean(WorkOrderBillService.class).getBill("E", "S", "A", order);
             assertThat(bill.blockingReasons()).isEmpty();
             assertThat(bill.complete()).isTrue();
+            login(LoginUser.consumer("USR1", "customer"));
+            assertThat(context.getBean(CustomerCheckoutService.class).bill("USR1", order).payState())
+                    .isEqualTo(MyWorkOrderBillVO.NONE);
+            login(LoginUser.merchant("A", "operator"));
 
             workflow.closeWorkOrder("E", "S", "A", order, new CloseWorkOrderReq(version(order)), "CLOSE");
             assertThat(orderStatus(order)).isEqualTo(BtyWorkOrder.CLOSED);
@@ -233,6 +239,14 @@ class RedoAppointmentIT extends StoreSaleFixture {
                     new AddWorkOrderItemReq(version(order), "SKU", "P1", start.plusMinutes(LATER + 180)), "ADD");
             assertThat(context.getBean(WorkOrderBillService.class).getBill("E", "S", "A", order).blockingReasons())
                     .contains(BeautyReasons.UNBOUND_TASKS);
+            // 顾客自己付：补做的那一项不算钱，只收到店后加的（TDD-美业顾客自助付款与加项确认 §2.4）
+            customersMayPay();
+            login(LoginUser.consumer("USR1", "customer"));
+            var mine = context.getBean(CustomerCheckoutService.class).bill("USR1", order);
+            assertThat(mine.dueMinor()).isEqualTo(1000);
+            assertThat(mine.items()).extracting(MyWorkOrderBillVO.Item::state)
+                    .containsExactly(MyWorkOrderBillVO.Item.UNPAID, MyWorkOrderBillVO.Item.FREE);
+            login(LoginUser.merchant("A", "operator"));
             assertThat(summary(context, booked.appointmentNo()).paymentState())
                     .isEqualTo(AppointmentSummaryVO.PARTLY_PAID);
             startAt(context, order, taskAt(2), LATER + 61);

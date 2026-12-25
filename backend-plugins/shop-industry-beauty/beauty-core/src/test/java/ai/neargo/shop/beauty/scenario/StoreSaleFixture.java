@@ -100,6 +100,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 零售付款链接：同一 requestKey 回同一条。 */
     final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
     final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
+    /** 零售不给付款链接时抛它。 */
+    RuntimeException refuseLink;
     /** 写进平台审计的：动作码|对象|说明，高危的末尾带 |!。 */
     final List<String> audits = new CopyOnWriteArrayList<>();
     /** 按门店现价建的单各行已退几份：门店订单号|行标识 → 份数。 */
@@ -128,6 +130,7 @@ abstract class StoreSaleFixture extends SourceFixture {
                 .withBean(IndustryOrderRefundPort.class, this::refundPort)
                 .withBean(StoreOrderCollectionPort.class, () -> command -> {
                     outside();
+                    if (refuseLink != null) throw refuseLink;
                     linkCalls.add(command);
                     return links.computeIfAbsent(command.requestKey(), key -> new StoreOrderCollectionPort.Link(
                             command.storeOrderNo(), "PO" + (links.size() + 1), "https://pay.example/c/" + links.size(),
@@ -281,6 +284,11 @@ abstract class StoreSaleFixture extends SourceFixture {
     ServiceSubmissionVO submit(ApplicationContext context, WorkOrderVO root, String key, String... taskNos) {
         return context.getBean(ServiceSubmissionService.class)
                 .submitForWorkOrder("E", "S", "A", root.workOrderNo(), storeSale(root, 0, taskNos), key);
+    }
+
+    /** 门店开了「顾客能自己付」；默认没开。 */
+    void customersMayPay() {
+        sql.update("UPDATE ind_store_policy SET capabilities='[\"CUSTOMER_PAY\"]' WHERE industry_code='BEAUTY'");
     }
 
     int count(String query, Object... args) {

@@ -71,7 +71,7 @@ class AppointmentIncompleteSearchTest {
         var policy = mock(PublishStorePolicyVersionReq.Policy.class);
         when(policy.bookingAheadDays()).thenReturn(7);
         var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null, "TWD",
-                "Asia/Taipei");
+                "Asia/Taipei", null);
         when(catalog.getPublicStore("S")).thenReturn(store);
         var product = new PublicServiceVO("S", "SKU", "G", "service", null, 1000, "D",
                 new PublishServiceDefinitionVersionReq.Duration(30, 0, 0), List.of(), store,
@@ -79,7 +79,7 @@ class AppointmentIncompleteSearchTest {
                         List.of(), true), null);
         when(catalog.getPublicService(any(), any())).thenReturn(product);
         var facts = mock(ServiceCatalogFactsPort.class);
-        var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null);
+        var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null, null);
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
                 "service", null, 1000, 30, 1L, 2L, null));
@@ -96,7 +96,8 @@ class AppointmentIncompleteSearchTest {
         var matching = new AppointmentMatching(catalog, beans.getBeanProvider(ServiceCatalogFactsPort.class), booking,
                 beans.getBeanProvider(PersonnelFactsPort.class), rules);
         var access = mock(AppointmentAccess.class);
-        return new Services(new AppointmentServiceImpl(null, access, matching, null, null, null, null, null, null),
+        return new Services(new AppointmentServiceImpl(null, access, matching, null, null, null, null, null, null,
+                null),
                 new AppointmentAvailabilityServiceImpl(null, matching, access, null));
     }
 }

@@ -22,12 +22,15 @@ public record PublishStorePolicyVersionReq(Long expectedRevision, OffsetDateTime
     /**
      * Only the approved prepaid single-service mode is accepted in this first slice.
      *
-     * @param capabilities 门店开的能力（{@link #CHECKOUT_BENEFIT}）；发布时不带 = 不改，读取时总有值
+     * @param capabilities 门店开的能力（{@link #CHECKOUT_BENEFIT}、{@link #CUSTOMER_PAY}）；发布时不带 = 不改，读取时总有值
      */
     public record Policy(Integer bookingAheadDays, CancellationRule cancelRule, Set<String> allowedModes,
             @JsonInclude(JsonInclude.Include.NON_NULL) Set<String> capabilities) {
         /** 结账能用活动、券和改价（TDD-美业优惠券与改价 §2.6） */
         public static final String CHECKOUT_BENEFIT = "CHECKOUT_BENEFIT";
+        /** 顾客能自己付预约和服务单（TDD-美业顾客自助付款与加项确认 §2.7） */
+        public static final String CUSTOMER_PAY = "CUSTOMER_PAY";
+        private static final Set<String> CAPABILITIES = Set.of(CHECKOUT_BENEFIT, CUSTOMER_PAY);
 
         public Policy(Integer bookingAheadDays, CancellationRule cancelRule, Set<String> allowedModes) {
             this(bookingAheadDays, cancelRule, allowedModes, null);
@@ -40,7 +43,7 @@ public record PublishStorePolicyVersionReq(Long expectedRevision, OffsetDateTime
             }
             allowedModes = Collections.unmodifiableSet(new TreeSet<>(allowedModes));
             if (capabilities != null) {
-                if (!Set.of(CHECKOUT_BENEFIT).containsAll(capabilities)) throw BizException.of(ErrorCode.BAD_REQUEST);
+                if (!CAPABILITIES.containsAll(capabilities)) throw BizException.of(ErrorCode.BAD_REQUEST);
                 capabilities = Collections.unmodifiableSet(new TreeSet<>(capabilities));
             }
         }

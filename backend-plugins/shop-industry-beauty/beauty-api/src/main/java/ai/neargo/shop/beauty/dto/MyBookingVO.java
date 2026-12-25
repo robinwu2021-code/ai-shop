@@ -9,6 +9,7 @@ import java.util.List;
  *
  * @param storeName        暂时查不到为空
  * @param address          门店地址；没填或暂时查不到为空
+ * @param storePhone       门店的对外电话；没填或暂时查不到为空
  * @param items            当前安排的每一项，含到店后加的；作废的不在里面
  * @param priceMinor       各项价格合计，免费补做的算 0；没排定的为空。建了门店订单的，应付以 payment 为准
  * @param currency         暂时查不到为空
@@ -19,7 +20,8 @@ import java.util.List;
  * @param cancelBlockedReason 已确认但现在不能自己取消的明细码，与真的去取消时报的相同；能取消为空
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record MyBookingVO(String storeNo, String storeName, String address, OffsetDateTime startAt, OffsetDateTime endAt,
+public record MyBookingVO(String storeNo, String storeName, String address, String storePhone,
+        OffsetDateTime startAt, OffsetDateTime endAt,
         List<AppointmentSummaryVO.Item> items, Long priceMinor, String currency, String timezone,
         String paymentState, List<String> availableActions, OffsetDateTime cancelUntil, String cancelBlockedReason) {
     /** 改时间、技师或项目。 */
