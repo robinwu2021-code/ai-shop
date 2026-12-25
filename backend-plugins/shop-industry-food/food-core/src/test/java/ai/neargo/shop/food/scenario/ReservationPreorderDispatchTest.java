@@ -35,7 +35,7 @@ import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

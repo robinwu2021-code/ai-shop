@@ -4,13 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- 站在 neargo 地基上（TDD-backend §2）：继承 neargo-build-parent → Java 21 + Spring Boot 4.0.x
+    <!-- 站在 neargo 地基上（TDD-backend §2）：继承 neargo-build-parent → Java 21 + Spring Boot 4.2.x
          + maven-enforcer(锁 JDK21) + MyBatis-Plus BOM + neargo commons 版本管理。
          relativePath 留空 → 从本机 ~/.m2 解析。 -->
     <parent>
         <groupId>ai.neargo</groupId>
         <artifactId>neargo-build-parent</artifactId>
-        <version>2.0.0-SNAPSHOT</version>
+        <version>4.0.0-SNAPSHOT</version>
         <relativePath/>
     </parent>
 
@@ -80,7 +80,7 @@
 
     <!-- 第三方版本的三条规矩（2026-09-06 复核后改写，此前这段话有三处与事实相反）：
 
-         1. **Spring Boot BOM 已管的，这里不写。** 继承链 shop-parent → neargo-build-parent → neargo-bom →
+         1. **Spring Boot BOM 已管的，这里不写。** 继承链 shop-parent → neargo-build-parent → neargo-parent →
             spring-boot-starter-parent 把 BOM 的 dependencyManagement 一路带下来：ehcache（含
             jakarta classifier）、jakarta.mail、angus-mail、flyway 都在里面，模块只写 g:a，
             版本随 Boot 走。真要偏离 BOM，用 BOM **自己的属性名**覆盖（如 ehcache3.version）
@@ -88,7 +88,8 @@
             更别用 BOM 的属性名却不知道（jakarta-mail.version / angus-mail.version 曾在这里
             以「BOM 管不到」为名出现，实际把 BOM 里十个 org.eclipse.angus 条目全钉住了）。
          2. **BOM 不管的，钉在下面的 dependencyManagement。** 今天只有 archunit、cos_api、shedlock，
-            外加一条纯收敛用的 error_prone_annotations（cos_api 那条链带 2.41.0，caffeine 带 2.49.0，
+            外加两条纯收敛用的：checker-qual（postgresql 带 3.55.1，s2-geometry 经 guava 带 2.0.0，钉 3.55.1）和
+            error_prone_annotations（cos_api 那条链带 2.41.0，caffeine 带 2.49.0，
             钉在原本就胜出的 2.49.0 上，运行时零变化）
             （flyway 曾以 BOM 的属性名 flyway.version 钉在这里，值与 BOM 相同，Boot 4.1 起会把
             Flyway 静默留在 11.14.1 —— 同一次一并撤掉）。
@@ -111,7 +112,7 @@
         <archunit.version>1.3.0</archunit.version>
         <!-- 进销存独立服务的版本线（ADR-046，仓库 ../inventory）。发布到 Nexus 后换成发布版 -->
         <inventory.version>1.0.0-SNAPSHOT</inventory.version>
-        <shedlock.version>6.9.0</shedlock.version>
+        <shedlock.version>7.13.0</shedlock.version>
         <cos.version>5.6.245</cos.version>
         <!-- 可见范围几何：JTS 做多边形解析/含边界精判，S2 做网格覆盖；两者纯 Java、无 JNI（ADR-034） -->
         <jts.version>1.20.0</jts.version>
@@ -207,6 +208,11 @@
             </dependency>
             <!-- 只为 dependencyConvergence 收敛：钉的是今天本来就胜出的那个版本 -->
             <dependency>
+                <groupId>org.checkerframework</groupId>
+                <artifactId>checker-qual</artifactId>
+                <version>3.55.1</version>
+            </dependency>
+            <dependency>
                 <groupId>com.google.errorprone</groupId>
                 <artifactId>error_prone_annotations</artifactId>
                 <version>2.49.0</version>
@@ -262,17 +268,17 @@
                         <configuration>
                             <rules>
                                 <dependencyConvergence/>
-                                <!-- 框架公共包只允许 2.0.0-SNAPSHOT；同时检查传递依赖。 -->
+                                <!-- 框架公共包只允许 4.0.0-SNAPSHOT；同时检查传递依赖。 -->
                                 <requireProperty>
                                     <property>neargo.version</property>
-                                    <regex>2\.0\.0-SNAPSHOT</regex>
-                                    <regexMessage>neargo 框架依赖必须统一为 2.0.0-SNAPSHOT。</regexMessage>
+                                    <regex>4\.0\.0-SNAPSHOT</regex>
+                                    <regexMessage>neargo 框架依赖必须统一为 4.0.0-SNAPSHOT。</regexMessage>
                                 </requireProperty>
                                 <bannedDependencies>
                                     <searchTransitive>true</searchTransitive>
                                     <excludes><exclude>ai.neargo:*</exclude></excludes>
-                                    <includes><include>ai.neargo:*:[2.0.0-SNAPSHOT]</include></includes>
-                                    <message>neargo 框架依赖只允许 ai.neargo:*:2.0.0-SNAPSHOT。</message>
+                                    <includes><include>ai.neargo:*:[4.0.0-SNAPSHOT]</include></includes>
+                                    <message>neargo 框架依赖只允许 ai.neargo:*:4.0.0-SNAPSHOT。</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
