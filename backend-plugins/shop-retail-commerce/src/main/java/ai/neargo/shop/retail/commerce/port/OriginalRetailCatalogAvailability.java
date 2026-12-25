@@ -3,6 +3,7 @@ package ai.neargo.shop.retail.commerce.port;
 import ai.neargo.shop.commerce.policy.StoreBusinessBoundaries;
 import ai.neargo.shop.common.OpenHours;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.TimeSpan;
 import ai.neargo.shop.retail.commerce.dto.RetailSelection;
 import ai.neargo.shop.spi.commerce.CatalogAvailability;
 import ai.neargo.shop.spi.commerce.CatalogAvailability.UtcWindow;
@@ -78,7 +79,7 @@ public final class OriginalRetailCatalogAvailability
         var now = clock.instant();
         var start = now.truncatedTo(ChronoUnit.DAYS);
         var end = start.plus(7, ChronoUnit.DAYS);
-        var windows = new ArrayList<UtcWindow>();
+        var open = new ArrayList<TimeSpan>();
         if (card.active()) {
             var times = OpenHours.boundaryTimes(card.openHours());
             LocalDate first = start.atZone(zone).toLocalDate().minusDays(1),
@@ -92,16 +93,11 @@ public final class OriginalRetailCatalogAvailability
                                 zone);
                 if (from.isBefore(start)) from = start;
                 if (to.isAfter(end)) to = end;
-                if (!from.isBefore(to)) continue;
-                if (!windows.isEmpty() && !from.isAfter(windows.getLast().toExclusive())) {
-                    var prior = windows.removeLast();
-                    windows.add(
-                            new UtcWindow(
-                                    prior.fromInclusive(),
-                                    to.isAfter(prior.toExclusive()) ? to : prior.toExclusive()));
-                } else windows.add(new UtcWindow(from, to));
+                if (from.isBefore(to)) open.add(new TimeSpan(from, to));
             }
         } else require(StoreDirectoryPort.STORE_READONLY.equals(card.status()));
+        var windows =
+                TimeSpan.union(open).stream().map(s -> new UtcWindow(s.from(), s.to())).toList();
         var after = card(entity, store);
         require(card.equals(after));
         var afterMarket = prices.market(scope);
