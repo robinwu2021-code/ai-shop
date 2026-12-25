@@ -6,8 +6,6 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO.SkipReason;
 import ai.neargo.shop.promotion.dto.TimesCardIssueReason;
@@ -86,9 +84,10 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     private final EntLedgerMapper ledger;
     private final EntUsageMapper usages;
     private final MemberQueryPort members;
-    private final CoreMarketingDocumentNumbers documentNumbers;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
+    /** 主体归属锁在主库：外层开主库事务锁到写完，里面再开会员营销库事务 */
+    private final TransactionTemplate ownerTx;
     private final TransactionTemplate memberTx;
     /** 订单事务结束后放开名额用：那时外层事务已经完了，要自己开一个 */
     private final TransactionTemplate ownTx;
@@ -97,7 +96,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             PmtActivityScopeMapper scopes, PmtActivityReservationMapper reservations,
             EntIssueBatchMapper batches, EntGrantMapper grants,
             EntInstanceMapper instances, EntLedgerMapper ledger, EntUsageMapper usages, MemberQueryPort members,
-            CoreMarketingDocumentNumbers documentNumbers, StoreOwnershipWritePort ownership, ObjectMapper json,
+            StoreOwnershipWritePort ownership, ObjectMapper json,
+            @Qualifier("transactionManager") PlatformTransactionManager ownerTx,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
@@ -109,9 +109,9 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         this.ledger = ledger;
         this.usages = usages;
         this.members = members;
-        this.documentNumbers = documentNumbers;
         this.ownership = ownership;
         this.json = json;
+        this.ownerTx = new TransactionTemplate(ownerTx);
         this.memberTx = new TransactionTemplate(memberTx);
         this.ownTx = new TransactionTemplate(memberTx);
         this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -123,7 +123,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     public String claim(String userNo, String couponNo, String requestKey) {
         return DataScopeContext.executeWithoutScope(() -> {
             String entityNo = require(couponNo, null).getEntityNo();
-            return documentNumbers.transaction(Map.of(DocumentType.MARKETING_USER_COUPON, 1), () -> {
+            return ownerTx.execute(owner -> {
                 lockOwner(entityNo);
                 return memberTx.execute(tx -> claimLocked(userNo, couponNo, requestKey));
             });
@@ -189,8 +189,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             String batchNo, String operatorNo, BiConsumer<EntTemplate, LocalDateTime> record) {
         DataScopeContext.executeWithoutScope(() -> {
             String entityNo = require(couponNo, null).getEntityNo();
-            return documentNumbers.transaction(Map.of(DocumentType.MARKETING_COUPON_ISSUE, 1,
-                    DocumentType.MARKETING_USER_COUPON, count), () -> {
+            return ownerTx.execute(owner -> {
                         lockOwner(entityNo);
                         return memberTx.execute(tx -> {
                             PmtActivityBudget quota = lock(couponNo);
@@ -316,8 +315,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                 keepUnissued(sold, t, t == null ? TimesCardIssueReason.NO_CARD : TimesCardIssueReason.NO_BUYER);
                 return null;
             }
-            return documentNumbers.transaction(Map.of(DocumentType.MARKETING_USER_COUPON, Math.max(1, sold.owed())),
-                    () -> {
+            return ownerTx.execute(owner -> {
                         lockOwner(sold.entityNo());
                         return memberTx.execute(tx -> {
                             syncLocked(sold, t, hold);
@@ -355,7 +353,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         if (sold.owed() <= 0 && soldGrant(sold) == null) {
             return;
         }
-        documentNumbers.transaction(Map.of(), () -> {
+        ownerTx.execute(owner -> {
             ownership.lockEntityExclusiveAndCheck(TENANT, sold.entityNo());
             return memberTx.execute(tx -> {
                 EntGrant before = soldGrant(sold);
@@ -479,7 +477,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         String batchNo = requestKey == null ? BizKey.next(BizKey.PROMO_ISSUE)
                 : BizKey.PROMO_ISSUE + digest(entityNo, couponNo, requestKey).substring(2);
         return DataScopeContext.executeWithoutScope(() -> {
-            // 先看重放与能不能发，再去解析人群：人群可能很大，单号也要按人数预留
+            // 先看重放与能不能发，再去解析人群：人群可能很大
             CouponIssueVO replay = replay(batchNo, audienceRef);
             if (replay != null) {
                 return replay;
@@ -506,8 +504,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             batch.setAudienceFactRef(audienceRef);
             batch.setAudienceSnapshot(byItems ? json.writeValueAsString(audiences) : null);
             batch.setOperatorNo(operatorNo);
-            return documentNumbers.transaction(Map.of(DocumentType.MARKETING_COUPON_ISSUE, 1,
-                    DocumentType.MARKETING_USER_COUPON, audience.reachable().size()), () -> {
+            return ownerTx.execute(owner -> {
                         ownership.lockEntityAndCheck(TENANT, entityNo);
                         return memberTx.execute(tx -> issueLocked(batch, couponNo, audience));
                     });
@@ -562,8 +559,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         batch.setMaxExposureAmount(Math.multiplyExact(issued, exposure(t)));
         batch.setStatus(EntIssueBatch.COMPLETED);
         batch.setIssuedAt(now);
-        changed(documentNumbers.bind(DocumentType.MARKETING_COUPON_ISSUE, SYSTEM, "ent_issue_batch", batch,
-                batch.getBatchNo(), batches::insert, EntIssueBatch::setDocumentNo));
+        changed(batches.insert(batch));
     }
 
     private CouponIssueVO replay(String batchNo, String audienceRef) {
@@ -602,8 +598,6 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         if (rows.isEmpty()) {
             return List.of();
         }
-        documentNumbers.load(DocumentType.MARKETING_COUPON_ISSUE, SYSTEM, "ent_issue_batch", rows,
-                EntIssueBatch::getBatchNo, EntIssueBatch::setDocumentNo);
         Map<String, String> couponOf = templates.selectList(Wrappers.<EntTemplate>lambdaQuery()
                         .select(EntTemplate::getVersionNo, EntTemplate::getTemplateNo).eq(EntTemplate::getTenantNo, TENANT)
                         .eq(EntTemplate::getEntityNo, rows.getFirst().getEntityNo())
@@ -621,7 +615,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                 b.getSkippedCount(), List.of(json.readValue(b.getSkipReasons(), SkipReason[].class)), b.getMaxExposureAmount(), b.getOperatorNo(),
                 b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli(),
                 b.getAudienceSnapshot() == null ? List.of()
-                        : List.of(json.readValue(b.getAudienceSnapshot(), AudienceItem[].class)), used.times(), used.amountMinor(), b.getDocumentNo());
+                        : List.of(json.readValue(b.getAudienceSnapshot(), AudienceItem[].class)), used.times(), used.amountMinor(), b.getBatchNo());
     }
 
     // ---- 发放的公共部分：调用前已锁住总量行 ----
@@ -717,8 +711,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         i.setActivationAt(now);
         i.setRuleSnapshot(rule);
         i.setAssetSeq(1L);
-        changed(documentNumbers.bind(DocumentType.MARKETING_USER_COUPON, SYSTEM, "ent_instance", i,
-                i.getInstanceNo(), instances::insert, EntInstance::setDocumentNo));
+        changed(instances.insert(i));
 
         changed(ledger.insert(entry(i, EntLedger.GRANT, grant.getGrantNo(), i.getTotalUnits(), now)));
         return i.getInstanceNo();

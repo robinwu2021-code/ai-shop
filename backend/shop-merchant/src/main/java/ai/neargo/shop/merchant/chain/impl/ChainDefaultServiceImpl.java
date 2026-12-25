@@ -9,15 +9,13 @@ import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.impl.ChainAdmissionPolicy;
 import ai.neargo.shop.merchant.chain.ChainDefaultService;
 import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 
 /**
  * 开通连锁版时的默认品牌与连锁（n_base 四域 WP6，AC11；05 §4.2）。
@@ -33,12 +31,12 @@ public class ChainDefaultServiceImpl implements ChainDefaultService {
 
     private final ManagementRepository db;
     private final StoreRoleGrants groups;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final ChainMembership membership;
     private final ChainAdmissionPolicy admission;
 
     public ChainDefaultServiceImpl(ManagementRepository db, StoreRoleGrants groups,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+            SequenceNumbers numbers) {
         this.db = db;
         this.groups = groups;
         this.numbers = numbers;
@@ -117,15 +115,14 @@ public class ChainDefaultServiceImpl implements ChainDefaultService {
     private void join(Actor owner, String entityNo, String chainNo, String store) {
         var admitted = admission.admit(owner.tenantNo(), store);
         if (!ChainMembership.blockers(admitted).isEmpty()) return;
-        numbers.withReservation(Map.of(DocumentType.BRAND_CHANGE, 1), () -> db.write(() -> {
+        db.write(() -> {
             db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND chain_no=? FOR UPDATE", owner.tenantNo(), chainNo);
             db.one("SELECT store_no FROM mch_store WHERE tenant_no=? AND store_no=? FOR UPDATE", owner.tenantNo(), store);
             if (membership.current(owner, store) != null || membership.financialChangeInFlight(owner, store)) return null;
-            String changeNo = numbers.bind(DocumentType.BRAND_CHANGE,
-                    new DocumentSource(owner.tenantNo(), "MERCHANT", "CHAIN_DEFAULT", chainNo + "|" + store));
+            String changeNo = numbers.next(BizNumber.CHAIN_CHANGE);
             membership.move(owner, store, null, chainNo, changeNo, admitted.basis());
             db.update("UPDATE mch_store SET version=version+1 WHERE tenant_no=? AND store_no=?", owner.tenantNo(), store);
             return null;
-        }));
+        });
     }
 }

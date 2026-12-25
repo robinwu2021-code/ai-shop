@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -331,8 +332,8 @@ public final class IndustryChannelOrderStore {
                         activeGuard(ref);
                         var prior = find(ref, true);
                         if (prior != null) return prior;
-                        String orderNo = numbers.next("OD");
-                        String subNo = numbers.next("OS");
+                        String orderNo = numbers.next(BizNumber.ORDER);
+                        String subNo = numbers.next(BizNumber.SUB_ORDER);
                         var row = new OrdChannelImport();
                         audit(row, ref.scope());
                         row.setAdmissionNo(BizKey.next("OCI"));

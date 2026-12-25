@@ -66,13 +66,10 @@ class BrandFixture {
             row.setPayChannel(rs.getString("pay_channel"));row.setApplyStatus(rs.getString("apply_status"));row.setPayMethods(rs.getString("pay_methods"));return row;
         },entity);
     }
-    ai.neargo.shop.numbering.store.DocumentNumberCoordinator numbers() {
-        jdbc.execute("CREATE TABLE IF NOT EXISTS sys_sequence(seq_name varchar(64) primary key,next_value bigint default 0,updated_at timestamp default CURRENT_TIMESTAMP)");
-        jdbc.execute("CREATE TABLE IF NOT EXISTS core_document_number(id bigint auto_increment primary key,tenant_no varchar(64),document_type varchar(40),source_system varchar(32),source_resource_type varchar(64),source_no varchar(128),document_no varchar(32) UNIQUE,business_date date,created_at timestamp default CURRENT_TIMESTAMP,UNIQUE(tenant_no,document_type,source_system,source_resource_type,source_no))");
-        var manager=new DataSourceTransactionManager(java.util.Objects.requireNonNull(jdbc.getDataSource()));
-        var store=new ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository(ai.neargo.shop.numbering.DocumentOwner.CORE,manager);
-        var gen=new ai.neargo.shop.numbering.store.SegmentDocumentNumberGenerator(store,new ai.neargo.shop.numbering.store.DocumentNumberProperties(ZoneId.of("Asia/Shanghai"),10));
-        return new ai.neargo.shop.numbering.store.DocumentNumberCoordinator(store,gen,manager);
+    ai.neargo.shop.numbering.SequenceNumbers numbers() {
+        var next=new java.util.concurrent.atomic.AtomicLong();
+        return org.mockito.Mockito.mock(ai.neargo.shop.numbering.SequenceNumbers.class,
+                call->call.<ai.neargo.shop.numbering.BizNumber>getArgument(0).format(java.time.LocalDate.now(),next.incrementAndGet()));
     }
     /** 建一个连锁：先建品牌，再以 E1 做连锁主体（E1 回填到本集团） */
     Map<String,Object> chain(ai.neargo.shop.merchant.chain.ChainService chains,String m,String name) {

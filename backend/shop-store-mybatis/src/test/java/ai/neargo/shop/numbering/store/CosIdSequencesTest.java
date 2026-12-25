@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -12,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -101,8 +103,8 @@ class CosIdSequencesTest {
     /** AC1：格式不变，按业务时区取日期，次日接着数不归零 */
     @Test
     void numbersKeepTheFormatAndDoNotResetByDay() {
-        assertThat(sequences("2026-12-14T17:00:00Z").next("TPA")).isEqualTo("TPA261215000001");
-        assertThat(sequences("2026-12-16T02:00:00Z").next("TPA")).matches("TPA261216\\d{6}").doesNotEndWith("000001");
+        assertThat(sequences("2026-12-14T17:00:00Z").next(BizNumber.TERMINAL_PAYMENT)).isEqualTo("TPA261215000001");
+        assertThat(sequences("2026-12-16T02:00:00Z").next(BizNumber.TERMINAL_PAYMENT)).matches("TPA261216\\d{6}").doesNotEndWith("000001");
     }
 
     /** AC4：满 999999 回到 000001；撞上已占用的号取下一个，最多 3 次 */
@@ -110,16 +112,9 @@ class CosIdSequencesTest {
     void wrapsAfterTheLastSixDigitNumber() {
         counterAt("shop/TPA", 999_998);
         var seq = sequences();
-        assertThat(List.of(seq.next("TPA"), seq.next("TPA"))).containsExactly("TPA261214999998", "TPA261214999999");
-        assertThat(seq.next("TPA", no -> no.equals("TPA261214000001"))).isEqualTo("TPA261214000002");
-        assertThatThrownBy(() -> seq.next("TPA", no -> true)).isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    void rejectsPrefixesThatAreNotRegisteredForThisFormat() {
-        var seq = sequences();
-        assertThatThrownBy(() -> seq.next("ZZZ")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> seq.next("PR")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(List.of(seq.next(BizNumber.TERMINAL_PAYMENT), seq.next(BizNumber.TERMINAL_PAYMENT))).containsExactly("TPA261214999998", "TPA261214999999");
+        assertThat(seq.next(BizNumber.TERMINAL_PAYMENT, no -> no.equals("TPA261214000001"))).isEqualTo("TPA261214000002");
+        assertThatThrownBy(() -> seq.next(BizNumber.TERMINAL_PAYMENT, no -> true)).isInstanceOf(IllegalStateException.class);
     }
 
     /** AC3：两个实例并发、关掉重开，都不重号 */
@@ -130,11 +125,11 @@ class CosIdSequencesTest {
         var work = new ArrayList<Callable<List<String>>>();
         for (int t = 0; t < 8; t++) {
             var seq = t % 2 == 0 ? a : b;
-            work.add(() -> { var l = new ArrayList<String>(); for (int i = 0; i < 500; i++) l.add(seq.next("OD")); return l; });
+            work.add(() -> { var l = new ArrayList<String>(); for (int i = 0; i < 500; i++) l.add(seq.next(BizNumber.ORDER)); return l; });
         }
         var all = new ArrayList<String>();
         together(work).forEach(all::addAll);
-        for (int i = 0; i < 5; i++) all.add(sequences().next("OD"));
+        for (int i = 0; i < 5; i++) all.add(sequences().next(BizNumber.ORDER));
         assertThat(new HashSet<>(all)).hasSize(4005);
     }
 
@@ -143,7 +138,7 @@ class CosIdSequencesTest {
     void offlineRangesShareTheCounterAndNeverCrossTheWrap() {
         var seq = sequences();
         assertThat(seq.allocate("SH", 30)).isEqualTo(new SequenceNumbers.Range("SH", 1, 30));
-        assertThat(seq.next("SH")).isEqualTo("SH261214000031");
+        assertThat(seq.next(BizNumber.SHIFT_HANDOVER)).isEqualTo("SH261214000031");
         counterAt("shop/L", 999_991);
         assertThat(seq.allocate("L", 30)).isEqualTo(new SequenceNumbers.Range("L", 999_991, 999_999));
         assertThat(seq.allocate("L", 5)).isEqualTo(new SequenceNumbers.Range("L", 22, 26));
@@ -152,12 +147,16 @@ class CosIdSequencesTest {
         assertThatThrownBy(() -> seq.allocate("SH", 1001)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** 门店代码的游标：逐个递增，接着旧值走 */
+    /** 门店代码：接着旧值走，逐个领；月份按台湾时间，与业务时区无关 */
     @Test
-    void namedCountersReturnTheRawValue() {
-        counterAt("shop/store_login_code", 8);
-        var seq = sequences();
-        assertThat(List.of(seq.nextValue("store_login_code"), seq.nextValue("store_login_code"))).containsExactly(8L, 9L);
+    void storeCodesUseTheirOwnFormatAndTaiwanMonth() {
+        counterAt("shop/store_login_code", 8999);
+        var seq = new CosIdSequences(pool(url(), 2), Clock.fixed(Instant.parse("2026-11-30T17:30:00Z"), ZoneOffset.UTC));
+        opened.add(seq);
+        assertThat(List.of(seq.next(BizNumber.STORE_CODE), seq.next(BizNumber.STORE_CODE), seq.next(BizNumber.STORE_CODE)))
+                .containsExactly("26129998", "26129999", "26121000");
+        assertThat(jdbc.queryForObject("SELECT next_value FROM sys_number_range WHERE range_key='shop/store_login_code'", Long.class))
+                .as("不预取").isEqualTo(9002);
     }
 
     /** AC7：业务回滚不退号；业务连接池被事务占满、又是第一次取号，也领得到 */
@@ -171,11 +170,11 @@ class CosIdSequencesTest {
             jdbc.queryForObject("SELECT 1", Integer.class);
             try { allHoldAConnection.await(); } catch (Exception e) { throw new IllegalStateException(e); }
             status.setRollbackOnly();
-            return seq.next("OD");
+            return seq.next(BizNumber.ORDER);
         }));
         var taken = new HashSet<>(together(work));
         assertThat(taken).hasSize(5);
-        assertThat(taken).doesNotContain(seq.next("OD"));
+        assertThat(taken).doesNotContain(seq.next(BizNumber.ORDER));
     }
 
     /** 数据库断开时取号报错；恢复后不用重启，CosId 的重试间隔最长 5 秒，过后就能接着发，不重号 */
@@ -192,13 +191,13 @@ class CosIdSequencesTest {
         var seq = new CosIdSequences(flaky, Clock.systemUTC());
         opened.add(seq);
         var taken = new HashSet<String>();
-        taken.add(seq.next("OD"));
+        taken.add(seq.next(BizNumber.ORDER));
         down.set(true);
-        assertThatThrownBy(() -> { for (int i = 0; i < 100_000; i++) taken.add(seq.next("OD")); }).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> { for (int i = 0; i < 100_000; i++) taken.add(seq.next(BizNumber.ORDER)); }).isInstanceOf(RuntimeException.class);
         down.set(false);
         String next = null;
         for (long end = System.nanoTime() + Duration.ofSeconds(6).toNanos(); next == null && System.nanoTime() < end; Thread.sleep(50)) {
-            try { next = seq.next("OD"); } catch (RangeUnavailableException waiting) { /* 还在重试间隔里 */ }
+            try { next = seq.next(BizNumber.ORDER); } catch (RangeUnavailableException waiting) { /* 还在重试间隔里 */ }
         }
         assertThat(next).isNotNull();
         assertThat(taken).doesNotContain(next);
@@ -215,7 +214,7 @@ class CosIdSequencesTest {
         assertThat(jdbc.queryForList("SELECT range_key FROM sys_number_range ORDER BY range_key", String.class))
                 .containsExactly("shop/OD", "shop/store_login_code");
         var seq = sequences();
-        assertThat(seq.next("OD")).isEqualTo("OD261214100341");
-        assertThat(seq.nextValue("store_login_code")).isEqualTo(8);
+        assertThat(seq.next(BizNumber.ORDER)).isEqualTo("OD261214100341");
+        assertThat(seq.next(BizNumber.STORE_CODE)).isEqualTo("26121007");
     }
 }

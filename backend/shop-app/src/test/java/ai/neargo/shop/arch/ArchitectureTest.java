@@ -491,6 +491,17 @@ class ArchitectureTest {
                 .check(classes);
     }
 
+    /** 旧的单据号登记类只为 NearPay 的编译依赖留着，ai-shop 自己不能再用（TDD-号码生成换CosId §14）。 */
+    @Test
+    @DisplayName("旧单据号登记类只在 numbering 包里互相引用")
+    void legacyDocumentNumbersAreNotUsed() {
+        noClasses().that().resideOutsideOfPackages("ai.neargo.shop.numbering", "ai.neargo.shop.numbering.store")
+                .should().dependOnClassesThat().haveNameMatching("ai\\.neargo\\.shop\\.numbering\\."
+                        + "(store\\.)?(.*Document(Number.*|Owner|Source|Type))")
+                .because("ai-shop 的业务号都在 BizNumber 里，经 SequenceNumbers 取")
+                .check(classes);
+    }
+
     /**
      * 桥接包不得直接引用业务域的 Mapper 与实体（零售评审 C17、§4.7；任务 T8.13）。
      *

@@ -2,11 +2,11 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.IsoTime;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.entity.PmtInvite;
@@ -20,8 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * {@link FissionService} 实现。
@@ -32,10 +32,11 @@ import java.util.Optional;
  */
 @Service
 public class FissionServiceImpl implements FissionService {
-    private CoreMarketingDocumentNumbers documentNumbers;
+    private SequenceNumbers numbers;
+
     @Autowired
-    public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
-        this.documentNumbers = documentNumbers;
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
     }
 
     private final ActivityMapper activityMapper;
@@ -61,16 +62,13 @@ public class FissionServiceImpl implements FissionService {
         var w = campaigns()
                 .eq(enabledOnly, PmtActivity::getStatus, PmtActivity.RUNNING)
                 .orderByDesc(PmtActivity::getId);
-        return DataScopeContext.executeWithoutScope(() -> documentNumbers.load(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(w), PmtActivity::getActivityNo, PmtActivity::setDocumentNo))
+        return DataScopeContext.executeWithoutScope(() -> activityMapper.selectList(w))
                 .stream().map(this::toVO).toList();
     }
 
     @Override
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public CampaignVO save(SaveCommand cmd, String operatorNo) {
-        return documentNumbers.transaction(Map.of(DocumentType.MARKETING_ACTIVITY, 1), () -> saveNumbered(cmd, operatorNo));
-    }
-
-    private CampaignVO saveNumbered(SaveCommand cmd, String operatorNo) {
         if (cmd.name() == null || cmd.name().isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -95,7 +93,7 @@ public class FissionServiceImpl implements FissionService {
         boolean fresh = row == null;
         if (fresh) {
             row = new PmtActivity();
-            row.setActivityNo(BizKey.next(BizKey.FISSION));
+            row.setActivityNo(numbers.next(BizNumber.ACTIVITY));
             row.setOwner(PmtActivity.OWNER_PLATFORM);
             row.setEntityNo(PmtActivity.PLATFORM_ENTITY);
             row.setTriggerType(PmtActivity.TRIGGER_FISSION);
@@ -113,7 +111,7 @@ public class FissionServiceImpl implements FissionService {
         row.setInviteeRewardCount(invitee);
         PmtActivity toSave = row;
         DataScopeContext.executeWithoutScope(() ->
-                fresh ? documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", toSave, toSave.getActivityNo(), activityMapper::insert, PmtActivity::setDocumentNo) : activityMapper.updateById(toSave));
+                fresh ? activityMapper.insert(toSave) : activityMapper.updateById(toSave));
         return toVO(row);
     }
 
@@ -136,8 +134,8 @@ public class FissionServiceImpl implements FissionService {
 
     private PmtActivity require(String fissionNo) {
         PmtActivity row = DataScopeContext.executeWithoutScope(() ->
-                documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectOne(campaigns()
-                        .eq(PmtActivity::getActivityNo, fissionNo).last("limit 1")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
+                activityMapper.selectOne(campaigns()
+                        .eq(PmtActivity::getActivityNo, fissionNo).last("limit 1")));
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -155,7 +153,7 @@ public class FissionServiceImpl implements FissionService {
                 nz(c.getInviterRewardCount()), nz(c.getInviteeRewardCount()),
                 PmtActivity.RUNNING.equals(c.getStatus()),
                 (int) invited, (int) converted,
-                IsoTime.toIso(c.getCreatedAt())).withDocumentNo(c.getDocumentNo());
+                IsoTime.toIso(c.getCreatedAt())).withDocumentNo(c.getActivityNo());
     }
 
     /**

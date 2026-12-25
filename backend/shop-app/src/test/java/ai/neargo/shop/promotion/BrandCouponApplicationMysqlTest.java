@@ -15,6 +15,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.member.service.MemberScopeRepository;
 import ai.neargo.shop.member.service.impl.BrandAudienceSnapshotServiceImpl;
 import ai.neargo.shop.member.port.BrandAudienceSnapshotPortImpl;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.pay.entitlement.dto.CatalogScope;
 import ai.neargo.shop.pay.entitlement.dto.CatalogViews.PublishedVersionView;
 import ai.neargo.shop.pay.entitlement.dto.IssueBatchViews.BatchView;
@@ -39,12 +41,14 @@ import ai.neargo.shop.spi.user.UserScopeFactsPort;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -272,7 +276,10 @@ class BrandCouponApplicationMysqlTest {
                 var costs = mock(BrandPromotionCostService.class);
                 var currencies = mock(MarketingCurrency.class);
                 when(currencies.of("E1")).thenReturn("TWD");
-                core = new BrandCouponServiceImpl(db, brands, audiences, costs, json, currencies);
+                var couponNo = new AtomicLong();
+                core = new BrandCouponServiceImpl(db, brands, audiences, costs, json, currencies,
+                        mock(SequenceNumbers.class, call -> call.<BizNumber>getArgument(0)
+                                .format(LocalDate.now(), couponNo.incrementAndGet())));
                 port = new BrandCouponSourcePortImpl(core, audiences, brands, json);
                 app = new BrandCouponApplicationServiceImpl(core, audiences, costs, templates, batches);
                 paymentTransport();

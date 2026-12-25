@@ -3,8 +3,6 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CustomerCoupon;
 import ai.neargo.shop.promotion.dto.CouponVOs.HeldCoupon;
 import ai.neargo.shop.promotion.dto.CouponVOs.MyCouponVO;
@@ -40,18 +38,15 @@ public class CouponWalletServiceImpl implements CouponWalletService {
     private final PmtActivityBudgetMapper quotas;
     private final EntInstanceMapper instances;
     private final MerchantQueryPort merchants;
-    private final CoreMarketingDocumentNumbers documentNumbers;
     private final ObjectMapper json;
     private final CouponBenefitTexts benefitTexts;
 
     public CouponWalletServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
-            EntInstanceMapper instances, MerchantQueryPort merchants, CoreMarketingDocumentNumbers documentNumbers,
-            ObjectMapper json, CouponBenefitTexts benefitTexts) {
+            EntInstanceMapper instances, MerchantQueryPort merchants, ObjectMapper json, CouponBenefitTexts benefitTexts) {
         this.templates = templates;
         this.quotas = quotas;
         this.instances = instances;
         this.merchants = merchants;
-        this.documentNumbers = documentNumbers;
         this.json = json;
         this.benefitTexts = benefitTexts;
     }
@@ -74,8 +69,6 @@ public class CouponWalletServiceImpl implements CouponWalletService {
             if (rows.isEmpty()) {
                 return List.of();
             }
-            documentNumbers.load(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", rows,
-                    EntTemplate::getTemplateNo, EntTemplate::setDocumentNo);
             // 每张券的总量行，加上这个人自己的计数行
             Map<String, List<PmtActivityBudget>> quota = quotas.selectList(Wrappers.<PmtActivityBudget>lambdaQuery()
                             .eq(PmtActivityBudget::getTenantNo, TENANT)
@@ -96,7 +89,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         return new CustomerCoupon(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
                 nz(t.getBenefitCapAmount()), nz(t.getMinAmount()), t.getEntityNo(), t.getFunder(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), remain,
-                mine >= total.getPerUserLimit(), PmtCoupon.ACTIVE, t.getDocumentNo());
+                mine >= total.getPerUserLimit(), PmtCoupon.ACTIVE, t.getTemplateNo());
     }
 
     @Override
@@ -124,7 +117,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
                 nz(r.benefitCapMinor()), nz(r.minAmountMinor()), i.getEntityNo(), r.funder(),
                 millis(i.getEffectiveFrom()), until, null, 0, true, PmtCoupon.ACTIVE);
         return new HeldCoupon(i.getInstanceNo(), coupon, i.walletStatus(now), i.usableAt(now),
-                millis(i.getActivationAt()), i.getUsedAt() == null ? null : millis(i.getUsedAt()), until, i.getDocumentNo());
+                millis(i.getActivationAt()), i.getUsedAt() == null ? null : millis(i.getUsedAt()), until, i.getInstanceNo());
     }
 
     @Override
@@ -141,19 +134,18 @@ public class CouponWalletServiceImpl implements CouponWalletService {
                     i.getRemainingUnits() - i.getReservedUnits(), millis(i.getEffectiveUntil()), i.walletStatus(now),
                     i.usableAt(now), names.computeIfAbsent(i.getEntityNo(), no -> merchants.find(no)
                             .map(MerchantQueryPort.MerchantBrief::merchantName).orElse(null)),
-                    r.scopeType(), i.getDocumentNo());
+                    r.scopeType(), i.getInstanceNo());
         }).toList();
     }
 
     private List<EntInstance> rows(String userNo, String userCouponNo) {
-        return DataScopeContext.executeWithoutScope(() -> documentNumbers.load(DocumentType.MARKETING_USER_COUPON, "PMT",
-                "ent_instance", instances.selectList(Wrappers.<EntInstance>lambdaQuery()
+        return DataScopeContext.executeWithoutScope(() -> instances.selectList(Wrappers.<EntInstance>lambdaQuery()
                         .eq(EntInstance::getTenantNo, TENANT)
                         .eq(EntInstance::getUserNo, userNo)
                         .in(EntInstance::getKind, KINDS)
                         .eq(userCouponNo != null, EntInstance::getInstanceNo, userCouponNo)
                         .ne(EntInstance::getStatus, EntInstance.REVOKED)
-                        .orderByDesc(EntInstance::getId)), EntInstance::getInstanceNo, EntInstance::setDocumentNo));
+                        .orderByDesc(EntInstance::getId)));
     }
 
     private static long nz(Long v) {

@@ -115,11 +115,6 @@ public final class JdbcDocumentNumberRepository implements DocumentNumberService
         return jdbc.query("SELECT document_no FROM "+numbers+" WHERE tenant_no=? AND document_type=? AND source_system=? AND source_resource_type=? AND source_no=?"+(lock?" FOR UPDATE":""),
             (rs,n)->rs.getString(1),source.tenantNo(),type.name(),source.sourceSystem(),source.resourceType(),source.sourceNo()).stream().findFirst();
     }
-    /** 这个号是否已登记过（新格式序号回绕后的撞号兜底） */
-    boolean isRegistered(DocumentType type,String documentNo) {
-        Integer n=jdbc.queryForObject("SELECT COUNT(*) FROM "+numbers+" WHERE document_type=? AND document_no=?",Integer.class,type.name(),documentNo);
-        return n!=null && n>0;
-    }
     @Override public Optional<DocumentSource> resolve(String tenantNo,DocumentType type,String documentNo) {
         requireOwner(type);
         if(tenantNo==null || tenantNo.isBlank())throw new IllegalArgumentException("Tenant required");

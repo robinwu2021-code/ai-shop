@@ -20,9 +20,8 @@ import ai.neargo.shop.merchant.brand.ManagementScopeService;
 import ai.neargo.shop.merchant.brand.ManagementTokenCodec;
 import ai.neargo.shop.merchant.brand.impl.ChainAdmissionPolicy;
 import ai.neargo.shop.merchant.chain.ChainService;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.org.StoreChainPort;
 import java.sql.Timestamp;
 import java.text.Normalizer;
@@ -36,7 +35,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -55,12 +53,12 @@ public class ChainServiceImpl implements ChainService {
     private final ManagementRepository db;
     private final ManagementScopeService scopes;
     private final ManagementTokenCodec tokens;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final ChainAdmissionPolicy admission;
     private final ChainMembership membership;
 
     public ChainServiceImpl(ManagementRepository db, ManagementScopeService scopes, ManagementTokenCodec tokens,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+            SequenceNumbers numbers) {
         this.db = db;
         this.scopes = scopes;
         this.tokens = tokens;
@@ -456,7 +454,7 @@ public class ChainServiceImpl implements ChainService {
             rejected.put("blockers", blockers);
             return rejected;
         }
-        return numbers.withReservation(Map.of(DocumentType.BRAND_CHANGE, 1), () -> db.write(() -> {
+        return db.write(() -> {
             scopes.lock(a, m);
             var replay = db.replay(commandId, digest);
             if (replay != null) return replay;
@@ -466,7 +464,7 @@ public class ChainServiceImpl implements ChainService {
             String from = (String) facts.get("fromChainNo");
             var basis = to == null ? null : admission.admit(a.tenantNo(), store);
             if (basis != null && !basis.allowed()) throw BizException.of(ErrorCode.CONFLICT);
-            String no = numbers.bind(DocumentType.BRAND_CHANGE, new DocumentSource(a.tenantNo(), "MERCHANT", "CHAIN_CHANGE", commandId));
+            String no = numbers.next(BizNumber.CHAIN_CHANGE);
             String bindingNo = membership.move(a, store, from, to, no, basis == null ? null : basis.basis());
             if (db.update("UPDATE mch_store SET version=version+1 WHERE tenant_no=? AND store_no=? AND version=?", a.tenantNo(), store, c.expectedStoreRevision()) != 1)
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -477,7 +475,7 @@ public class ChainServiceImpl implements ChainService {
             for (String chain : new String[] {from, to})
                 if (chain != null) db.emit(a, Digests.sha256Hex(commandId + "|" + chain), chain, "CHAIN_STORE_CHANGED", digest, result);
             return result;
-        }));
+        });
     }
 
     private static Map<String, Object> admissionView(ChainAdmissionPolicy.Admission admitted) {

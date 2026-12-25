@@ -8,6 +8,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.jdbc.JdbcTransactionStore;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Completion;
@@ -49,17 +51,19 @@ public class BrandCouponServiceImpl implements BrandCouponService {
     private final BrandPromotionCostService costs;
     private final ObjectMapper json;
     private final MarketingCurrency currencies;
+    private final SequenceNumbers numbers;
 
     public BrandCouponServiceImpl(@Qualifier("jdbcTransactionStore") JdbcTransactionStore db,
                                   BrandPromotionScopePort brands, BrandAudienceSnapshotPort audiences,
                                   BrandPromotionCostService costs, ObjectMapper json,
-                                  MarketingCurrency currencies) {
+                                  MarketingCurrency currencies, SequenceNumbers numbers) {
         this.db = db;
         this.brands = brands;
         this.audiences = audiences;
         this.costs = costs;
         this.json = json;
         this.currencies = currencies;
+        this.numbers = numbers;
     }
 
     @Override
@@ -172,7 +176,7 @@ public class BrandCouponServiceImpl implements BrandCouponService {
             stores.add(brand.stores().stream().filter(store -> no.equals(store.storeNo())).findFirst()
                     .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)));
         }
-        String no = BizKey.next(BizKey.PROMO_COUPON);
+        String no = numbers.next(BizNumber.COUPON_TEMPLATE);
         String currency = currencies.of(actor.entityNo());
         var terms = new CouponTerms(coupon.name(), coupon.storeIds(), currency,
                 Currency.getInstance(currency).getDefaultFractionDigits(), coupon.faceValueMinor(),

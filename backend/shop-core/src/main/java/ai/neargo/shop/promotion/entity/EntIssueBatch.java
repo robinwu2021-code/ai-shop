@@ -1,7 +1,6 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
 import lombok.Getter;
@@ -15,9 +14,6 @@ public class EntIssueBatch extends BaseEntity {
     public static final String COMPLETED = "COMPLETED";
     /** 平台发给指定的一个人；商家按人群发的是 {@code PmtCoupon.ISSUE_TARGETED} */
     public static final String SINGLE_USER = "SINGLE_USER";
-
-    @TableField(exist = false)
-    private String documentNo;
 
     private String batchNo;
     private String entityNo;

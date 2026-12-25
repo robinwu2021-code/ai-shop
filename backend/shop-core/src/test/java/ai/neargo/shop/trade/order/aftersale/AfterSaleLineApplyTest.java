@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.trade.service.AfterSaleRuleService;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -39,7 +39,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -98,12 +97,7 @@ class AfterSaleLineApplyTest {
                 mock(ApprovedAmountAllocator.class), window, lines, CashStepsFixture.taiwan()));
 
         service = build();
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> switch (call.getMethod().getName()) {
-            case "withReservation" -> ((Supplier<?>) call.getArgument(1)).get();
-            case "load", "loadOne" -> call.getArgument(3);
-            case "bind" -> 1;
-            default -> null;
-        }));
+        service.setSequenceNumbers(mock(SequenceNumbers.class, call -> "AS261225000001"));
         service.setBasicRefundExecution(mock(BasicRefundExecutionService.class), query);
         service.setStoreRefunds(unified, null);
         when(unified.payable(any(), any(), any())).thenAnswer(
