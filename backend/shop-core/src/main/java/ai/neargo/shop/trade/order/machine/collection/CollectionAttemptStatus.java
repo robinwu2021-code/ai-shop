@@ -24,6 +24,8 @@ public final class CollectionAttemptStatus {
     public static final Set<String> ACTIVE = Set.of(CREATING, PENDING, UNKNOWN, CLOSING, EXCEPTION);
     /** 还要向支付服务回查才能定的；与生成列 active_key 同一集合，唯一键保证一单只有一笔。异常收款不在内，可与在收的并存 */
     public static final Set<String> UNRESOLVED = Set.of(CREATING, PENDING, UNKNOWN, CLOSING);
+    /** 没收到钱就了结的：放开了子单，但渠道可能之后才付成，了结后一段时间内还要回查 */
+    public static final Set<String> ENDED = Set.of(EXPIRED, CANCELLED);
     /** {@link #ACTIVE} 的 SQL 写法 */
     public static final String ACTIVE_SQL = "('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION')";
 

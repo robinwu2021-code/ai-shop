@@ -61752,6 +61752,14 @@
     },
     {
       "host": "CollectionAttemptStatus",
+      "name": "ENDED",
+      "type": "Set<String>",
+      "value": "Set.of(EXPIRED, CANCELLED)",
+      "zh": "没收到钱就了结的：放开了子单，但渠道可能之后才付成，了结后一段时间内还要回查",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionAttemptStatus",
       "name": "ACTIVE_SQL",
       "type": "String",
       "value": "\"('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION')\"",

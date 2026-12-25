@@ -53,6 +53,7 @@
 | AC20 | 退款命中复核规则（M6b，Q7） | 任一入口发起退款 | 进入 `PENDING_FIRST`，不直接派发 |
 | AC21 | B 端退款不带单号（M6b，Q5） | 调 B 端退款 | 400，不建退款 |
 | AC22 | 渠道没有退款查询，或查满 6 次仍不明（M6c，Q4、Q6） | 退款探测 | 退款转 `MANUAL_CONFIRM`、停止探测、建工单；ai-shop 显示「处理中 · 待人工确认」；工单结论回来后按同一条出结果路径定案 |
+| AC23 | 收款码已过期或已作废（渠道当时没有结果），之后又付成，而推送没送到（X77） | 对账任务运行 | 了结后 24 小时内仍回查，查到付成就入账：订单已收齐记重复收款进「异常收款」待办，已取消记晚到自动退，还没收钱的付清；同一笔只记一次 |
 
 ### 0.2 AC → 落点
 
@@ -77,6 +78,7 @@
 | AC19 / AC20 | — | NP-13、NP-14（`RefundPolicy` 第 2、7 步） |
 | AC21 | — | NP-17、b-app 退款带单号 |
 | AC22 | — | NP-20、NP-21、AS-15、PK-6 |
+| AC23 | AC-5.1 | `CollectionAttempts.recheckEnded` |
 
 **孤立项**
 - 没有落点的 AC：无。
@@ -404,6 +406,7 @@ terminalNo      : 终端号，非终端单为空
 | AC20 | `RefundPolicyTest#step7ReviewRulesSendTheRefundToReview`、`#step7TheTerminalPrepareIsNotSentToReview` | 2026-12-16 ✓ | 同上；改前 `RefundReviewRules` 在退款路径上零调用 |
 | AC21 | `AcqInternalPaymentHttpTest#merchantAppRefundOnTheAcquiringDatabase`（缺单号 400、库里没有 `BZR…`） | 2026-12-16 ✓ | 改前同一请求回 200 并建 `BZR…` 退款 |
 | AC22 | near-pay `MockpayAdapterTest#refundStillUnknownAfterThreeHoursIsParkedForManualConfirmation`、`#parkedRefundIsConcludedByManualConfirmation`、`RecoveryTemplateTest#parkedOperationLeavesTheProbeScanButStaysOpen`、`AcqInternalPaymentHttpTest`（`pendingReason`）；Pocket `CardRefundTest#processingThatNearPayHandedToManualConfirmationSaysSo` | 2026-12-16 ✓ | 与实现同批写成；改前同一笔退款每 30 分钟无限重查、没有人工定案入口 |
+| AC23 | `StoreOrderMysqlTest#anExpiredCodePaidAfterCashWasTakenIsFoundWithoutAPush`、`#aRevokedCodeThatWasPaidAnywayIsFoundWithoutAPush`、`#endedCodesAreAskedAboutLessAndLessOften` | 2026-12-25 ✓ | 先红后绿；near-pay 现状用测试替身，没连真的 near-pay |
 | AC18 | `TradeSchemaMysqlTest#emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined`（存量库带两行旧数据跑 V2、V3） | 2026-12-16 ✓ | 断言回填值与 `entry` NOT NULL、`terminal_no` 可空 |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
@@ -525,7 +528,8 @@ terminalNo      : 终端号，非终端单为空
 4. **AS-12 只做了一半**：列表已含收款码行（多 `entry`、`presentAs`），撤回对收款码行有效；`checkoutUrl` 不存表，列表里没有。
 5. `REPLACED` 行不进对账：旧码在 near-pay 由「换一组码」作废，万一顾客已付，由兜底任务按收款单列表补账。
 6. 没有支付单号的占位行（建单前崩溃）过了 `expire_at` + 5 分钟记 `EXPIRED|NOT_CONFIRMED` 放开子单。
-7. 架构测试 `implsMustLiveInDedicatedPackage` 多一条 `StoreOrderCollectionStatuses`（与同包的 `StoreOrderOpenCollections`、`StoreOrderCollectionRefunds` 同样的既有违例，主干本来就红）。
+7. **过期、作废的码再查一天（X77，2026-12-25）**：near-pay 在渠道没出结果时不关单，过了有效期却回 `EXPIRED`，这边因此放开了子单，之后付成又丢了推送就没人发现。`StoreTerminalPaymentReconcileJob` 每轮多查一批：`EXPIRED` / `CANCELLED`、有支付单号、了结不到 24 小时、`ord_payment` 里还没有这笔。不加列，用 `updated_at` 记上次查的时间，间隔随了结时长加倍、最多一小时（每张码一天约 30 次）。快捷支付自动取消因此改看 `settled_at`，不会被复查推迟。`EXPIRED` 仍算不占子单，否则渠道没结果时店员收不了现金。
+8. 架构测试 `implsMustLiveInDedicatedPackage` 多一条 `StoreOrderCollectionStatuses`（与同包的 `StoreOrderOpenCollections`、`StoreOrderCollectionRefunds` 同样的既有违例，主干本来就红）。
 
 测试：ai-shop `StoreOrderMysqlTest` 79、`StoreOrderCollectionServiceTest` 7、`TradeSchemaMysqlTest`、`BackendI18nParityTest`、`ErrorCodeUniqueTest`、`AcquiringStoreTerminalPaymentPortTest`、`PaymentCollection*` 等共 226 通过；`gen-mysql-test-schema --check`、术语表 `--check` 通过；`gen-trade-entities --check` 只剩主干原有的 4 个实体。较大一轮（315）里 8 条红全是主干既有（marketing→promotion 依赖、`ManualAdmissionMapper` 旧表 SQL、`StockPort.restore`、美业两条 IT 的库类型断言、上条 7）。
 
@@ -591,3 +595,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | M6a 实现并本地提交（偏差见 §6 M6a：PK-5、AS-13 不做，AS-10 未做，AS-12 半做） |
 | 2026-12-16 | M6b 实现并本地提交（near-pay 与 ai-shop）；Q5 前提不成立（b-app 不带单号，已改，见 §6 M6b 偏差 5） |
 | 2026-12-16 | M6a、M6b 推上 main；M6c 实现并本地提交（三个仓库；偏差见 §6 M6c，NP-19 未做）；M6d 等 M6a 上线跑满对账周期 |
+| 2026-12-25 | 补 AC23：过期、作废的收款码了结后一天内继续回查（X77，偏差见 §6 M6a 第 7 条） |

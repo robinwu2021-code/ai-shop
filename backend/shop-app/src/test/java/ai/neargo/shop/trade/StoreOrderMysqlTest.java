@@ -49,6 +49,7 @@ import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
+import ai.neargo.shop.spi.pay.CollectionStatusPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -3090,7 +3091,8 @@ class StoreOrderMysqlTest {
 
     private void idle(String storeOrderNo) {
         jdbc.update("UPDATE ord_store_order SET created_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
-        jdbc.update("UPDATE ord_terminal_payment SET updated_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
+        jdbc.update("UPDATE ord_terminal_payment SET settled_at=IF(settled_at IS NULL,NULL,DATE_SUB(NOW(3), INTERVAL 2 HOUR)),"
+                + "updated_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
     }
 
     /** N3：只取消闲置的快捷支付单；收款码还开着的、收过一部分的、业务订单、刚建的都不动 */
@@ -3109,6 +3111,9 @@ class StoreOrderMysqlTest {
         jdbc.update("UPDATE ord_terminal_payment SET status='EXPIRED' WHERE store_order_no=?", expired.storeOrderNo());
         pay(partial, 100);
         for (var v : List.of(expired, open, partial, normal)) idle(v.storeOrderNo());
+        // 对账刚复查过这张过期的码（X77），不算顾客还在付
+        jdbc.update("UPDATE ord_terminal_payment SET settled_at=updated_at,updated_at=? WHERE store_order_no=?",
+                java.time.LocalDateTime.now(), expired.storeOrderNo());
 
         orders.cancelAbandonedQuickPay(java.time.Duration.ofMinutes(30), 500);
 
@@ -3211,7 +3216,8 @@ class StoreOrderMysqlTest {
         String refused = jdbc.queryForObject("SELECT store_order_no FROM ord_terminal_payment WHERE entry='COLLECT_STANDEE' AND status='FAILED'",
                 String.class);
         jdbc.update("UPDATE ord_store_order SET created_at=created_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
-        jdbc.update("UPDATE ord_terminal_payment SET updated_at=updated_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
+        jdbc.update("UPDATE ord_terminal_payment SET settled_at=settled_at - INTERVAL 1 HOUR,"
+                + "updated_at=updated_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
         orders.cancelAbandonedQuickPay(java.time.Duration.ofMinutes(30), 500);
         assertEquals("CANCELLED", orders.get(CLERK, refused).status(), "没收成的单自动取消");
         assertEquals(ErrorCode.PAY_CHECKOUT_EXPIRED, assertThrows(BizException.class,
@@ -4028,6 +4034,120 @@ class StoreOrderMysqlTest {
         assertFalse(terminal.hasActive(expiredView.storeOrderNo()));
         // 终端收款的推送、回查不碰收款码行
         assertEquals(Outcome.IGNORED, terminal.apply("SOCRECON000000000000000000000002", null));
+    }
+
+    /** 出一张整单收款码，支付服务那边说它是 {@code state} */
+    private String code(StoreSaleView view, String no, String state) {
+        collect(view, no, "QR");
+        collected(no);
+        collectionStatuses.byPayOrder.put("PYO-" + no, new CollectionStatusPort.Status(state, null));
+        return no;
+    }
+
+    /** 顾客其实付成了，而推送没有送到 */
+    private void paidWithoutPush(StoreSaleView view, String no) {
+        collectionStatuses.byPayOrder.put("PYO-" + no, new CollectionStatusPort.Status("PAID", new PaidCollection(
+                "PYO-" + no, "S1", view.storeOrderNo(), "TWD", 1000, "LINEPAY", "LINE_PAY", "SHOW_QR")));
+    }
+
+    /** 码在这么久以前了结，上次查它是 {@code checked} 分钟以前 */
+    private void ended(String no, int endedMinutes, int checkedMinutes) {
+        var now = java.time.LocalDateTime.now();
+        jdbc.update("UPDATE ord_terminal_payment SET created_at=?,settled_at=?,updated_at=? WHERE attempt_no=?",
+                now.minusMinutes(endedMinutes + 10), now.minusMinutes(endedMinutes), now.minusMinutes(checkedMinutes), no);
+    }
+
+    private List<String> abnormal(StoreSaleView view) {
+        return jdbc.queryForList("SELECT CONCAT(pay_order_no,'|',amount_minor,'|',IFNULL(exception_reason,''))"
+                + " FROM ord_payment WHERE store_order_no=? AND source='STORE_COLLECT' ORDER BY id", String.class,
+                view.storeOrderNo());
+    }
+
+    /** X77：码过期后店员收了现金，之后这张码又付成、推送丢了 —— 对账再查到，记成重复收款，只记一次 */
+    @Test
+    void anExpiredCodePaidAfterCashWasTakenIsFoundWithoutAPush() {
+        var view = sale("POS-X77-EXP");
+        String no = code(view, "SOCX77EXP", "EXPIRED");
+        age(no);
+        terminal.reconcile(200);
+        assertEquals("EXPIRED|", attemptStatus(no));
+        pay(view, 1000);
+        assertEquals("COMPLETED|0", orderState(view));
+
+        paidWithoutPush(view, no);
+        ended(no, 5, 5);
+        terminal.reconcile(200);
+
+        assertEquals(List.of("PYO-" + no + "|1000|DUPLICATE"), abnormal(view));
+        assertEquals("SUCCEEDED|", attemptStatus(no));
+        ended(no, 90, 90);
+        terminal.reconcile(200);
+        assertEquals(1, abnormal(view).size(), "只记一次");
+        assertEquals("COMPLETED|0", orderState(view));
+    }
+
+    /** X77：渠道还没结果时作废，支付服务回 EXPIRED，这里记成已作废；之后付成的同样要查到。订单还没收钱的就直接付清 */
+    @Test
+    void aRevokedCodeThatWasPaidAnywayIsFoundWithoutAPush() {
+        var cash = sale("POS-X77-CXL");
+        String revoked = code(cash, "SOCX77CXL", "PENDING");
+        pay(cash, 1000);
+        assertEquals("CANCELLED|", attemptStatus(revoked), "收现金时撤回了码");
+        var unpaid = sale("POS-X77-OPEN");
+        String only = code(unpaid, "SOCX77OPEN", "EXPIRED");
+        age(only);
+        terminal.reconcile(200);
+
+        paidWithoutPush(cash, revoked);
+        paidWithoutPush(unpaid, only);
+        ended(revoked, 5, 5);
+        ended(only, 5, 5);
+        terminal.reconcile(200);
+
+        assertEquals(List.of("PYO-" + revoked + "|1000|DUPLICATE"), abnormal(cash));
+        assertEquals(List.of("PYO-" + only + "|1000|"), abnormal(unpaid), "正常收款，不算异常");
+        assertEquals("COMPLETED|0", orderState(unpaid));
+    }
+
+    /** X77：越查越稀，最多隔一小时；了结超过一天的、推送已经入账的不再问支付服务 */
+    @Test
+    void endedCodesAreAskedAboutLessAndLessOften() {
+        var none = List.<String>of();
+        var view = sale("POS-X77-PACE");
+        String no = code(view, "SOCX77PACE", "EXPIRED");
+        age(no);
+        terminal.reconcile(200);
+
+        assertEquals(none, askedAbout(no), "刚了结的先不查");
+        ended(no, 10, 4);
+        assertEquals(none, askedAbout(no), "了结 6 分钟时查过，才过 4 分钟");
+        ended(no, 10, 6);
+        assertEquals(List.of("PYO-" + no), askedAbout(no), "了结 4 分钟时查过，已过 6 分钟");
+        assertEquals(none, askedAbout(no), "查过就记下，下一轮不重复问");
+        ended(no, 600, 59);
+        assertEquals(none, askedAbout(no));
+        ended(no, 600, 61);
+        assertEquals(List.of("PYO-" + no), askedAbout(no), "最多隔一小时");
+        ended(no, 25 * 60, 120);
+        assertEquals(none, askedAbout(no), "了结超过一天");
+
+        ended(no, 10, 6);
+        collectionStatuses.unreachable = true;
+        assertEquals(List.of("PYO-" + no), askedAbout(no));
+        collectionStatuses.unreachable = false;
+        assertEquals(none, askedAbout(no), "没问成的也等下一次，不会每轮都撞");
+        assertEquals("EXPIRED|", attemptStatus(no));
+
+        assertTrue(settlements.attachCollection(new PaidCollection("PYO-" + no, "S1", view.storeOrderNo(), "TWD", 1000,
+                "LINEPAY", "LINE_PAY", "SHOW_QR")));
+        ended(no, 10, 6);
+        assertEquals(none, askedAbout(no), "推送已经入账");
+    }
+
+    private List<String> askedAbout(String no) {
+        collectionStatuses.asked.clear();
+        terminal.reconcile(200);
+        return collectionStatuses.asked.stream().filter(("PYO-" + no)::equals).toList();
     }
 
     @Test
@@ -5611,10 +5731,12 @@ class StoreOrderMysqlTest {
         final Map<String, Status> byPayOrder = new java.util.concurrent.ConcurrentHashMap<>();
         boolean unreachable;
         final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile boolean voidable = true;
 
         void clear() {
             unreachable = false;
+            asked.clear();
             byPayOrder.clear();
             voided.clear();
             voidable = true;
@@ -5622,6 +5744,8 @@ class StoreOrderMysqlTest {
 
         @Override
         public java.util.Optional<Status> status(String storeNo, String storeOrderNo, String payOrderNo) {
+            asked.add(payOrderNo);
+            if (unreachable) throw new IllegalStateException("pay service down");
             return java.util.Optional.ofNullable(byPayOrder.get(payOrderNo));
         }
 
