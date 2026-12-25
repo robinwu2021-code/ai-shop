@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 720" width="1340" height="720" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
+<title id="t">门店订单、收款、退款与操作纪录的关键字段</title>
+<desc id="d">六张表各一张卡片，列出认单、防重、操作人与操作代号的字段。箭头从引用的一方指向被引用的一方：操作纪录、收款尝试、收款记录、退款的腿都指向门店订单；退款的腿还指向收款记录与终端退款尝试；终端退款尝试指向收款尝试；收款记录派生自收款尝试。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B45309"/></marker></defs>
+<rect width="1340" height="720" fill="#fff"/>
+<text x="30" y="34" font-size="17" font-weight="600" fill="#1F2933">门店订单、收款、退款与操作纪录的关键字段</text>
+<text x="30" y="56" font-size="12" fill="#52606D">只列认单、防重、操作人与代号；手画，按 2026-12-25 的代码（v2@e4204373dc）。操作人姓名都不存库，读的时候现取</text>
+<rect x="30" y="70" width="38" height="18" rx="4" fill="#FEF3E2"/><text x="49.0" y="83" font-size="11" fill="#B45309" text-anchor="middle">防重</text>
+<rect x="80" y="70" width="50" height="18" rx="4" fill="#E3F4F1"/><text x="105.0" y="83" font-size="11" fill="#0F766E" text-anchor="middle">操作人</text>
+<rect x="142" y="70" width="38" height="18" rx="4" fill="#EFEAFB"/><text x="161.0" y="83" font-size="11" fill="#6D4FC4" text-anchor="middle">代号</text>
+<path d="M200 79H236" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/><text x="244" y="83" font-size="12" fill="#1F2933">引用</text>
+<path d="M290 79H326" stroke="#B45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/><text x="334" y="83" font-size="12" fill="#1F2933">派生自</text>
+<path d="M390 170H490" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="440.0" y="163" font-size="11" fill="#475569" text-anchor="middle">属于</text>
+<path d="M950 170H850" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="900.0" y="163" font-size="11" fill="#475569" text-anchor="middle">收这张单</text>
+<path d="M670.0 430V289" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="678.0" y="363.5" font-size="11" fill="#475569" text-anchor="start">付没付清按它加总</text>
+<path d="M850 520H900V250H950" fill="none" stroke="#B45309" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="906" y="350" font-size="11" fill="#B45309" text-anchor="start">收成后落一条</text>
+<path d="M390 500H440V235H490" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="446" y="370" font-size="11" fill="#475569" text-anchor="start">退这张单</text>
+<path d="M390 560H490" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="446.0" y="553" font-size="11" fill="#475569" text-anchor="middle">退这笔</text>
+<path d="M1130.0 430V314" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1138.0" y="376.0" font-size="11" fill="#475569" text-anchor="start">退那次收款</text>
+<path d="M210.0 634V668H1130.0V634" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="670.0" y="662" font-size="11" fill="#475569" text-anchor="middle">刷卡收的，到终端上退</text>
+<rect x="30" y="110" width="360" height="254" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<path d="M30 148V118a8 8 0 0 1 8 -8H382a8 8 0 0 1 8 8V148z" fill="#EEF2F6"/>
+<text x="42" y="134" font-size="14" font-weight="600" fill="#1F2933">操作纪录</text><text x="378" y="134" font-size="11" fill="#52606D" text-anchor="end">ord_status_log · GO-O14</text>
+<text x="42" y="171" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">sub_order_no</text><text x="378" y="171" font-size="11.5" fill="#364152" text-anchor="end">挂在哪张门店订单</text>
+<text x="42" y="196" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">event</text><text x="378" y="196" font-size="11.5" fill="#364152" text-anchor="end">事件名</text>
+<text x="42" y="221" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">from_status → status</text><text x="378" y="221" font-size="11.5" fill="#364152" text-anchor="end">前后状态</text>
+<rect x="36" y="231" width="348" height="22" rx="4" fill="#EFEAFB"/>
+<text x="42" y="246" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#6D4FC4">action_code</text><text x="378" y="246" font-size="11.5" fill="#364152" text-anchor="end">做了什么，100 个固定代号</text>
+<rect x="36" y="256" width="348" height="22" rx="4" fill="#EFEAFB"/>
+<text x="42" y="271" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#6D4FC4">action_params</text><text x="378" y="271" font-size="11.5" fill="#364152" text-anchor="end">代号的参数，JSON 对象</text>
+<text x="42" y="296" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">label</text><text x="378" y="296" font-size="11.5" fill="#364152" text-anchor="end">中文说明，给旧客户端</text>
+<rect x="36" y="306" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="42" y="321" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_type</text><text x="378" y="321" font-size="11.5" fill="#364152" text-anchor="end">顾客、商家、平台、系统</text>
+<rect x="36" y="331" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="42" y="346" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_no</text><text x="378" y="346" font-size="11.5" fill="#364152" text-anchor="end">操作人编号</text>
+<rect x="490" y="110" width="360" height="179" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<path d="M490 148V118a8 8 0 0 1 8 -8H842a8 8 0 0 1 8 8V148z" fill="#EEF2F6"/>
+<text x="502" y="134" font-size="14" font-weight="600" fill="#1F2933">门店订单</text><text x="838" y="134" font-size="11" fill="#52606D" text-anchor="end">ord_store_order · GO-O09</text>
+<text x="502" y="171" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">sub_order_no</text><text x="838" y="171" font-size="11.5" fill="#364152" text-anchor="end">门店订单号，前缀 OS</text>
+<rect x="496" y="181" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="502" y="196" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">client_order_no</text><text x="838" y="196" font-size="11.5" fill="#364152" text-anchor="end">本机单号：同店同号只建一张</text>
+<text x="502" y="221" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">quote_no</text><text x="838" y="221" font-size="11.5" fill="#364152" text-anchor="end">按哪张报价建的</text>
+<text x="502" y="246" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">pay_group_no</text><text x="838" y="246" font-size="11.5" fill="#364152" text-anchor="end">支付组号，线上单才有</text>
+<rect x="496" y="256" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="502" y="271" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_no</text><text x="838" y="271" font-size="11.5" fill="#364152" text-anchor="end">建单的收银员</text>
+<rect x="950" y="110" width="360" height="204" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<path d="M950 148V118a8 8 0 0 1 8 -8H1302a8 8 0 0 1 8 8V148z" fill="#EEF2F6"/>
+<text x="962" y="134" font-size="14" font-weight="600" fill="#1F2933">收款尝试</text><text x="1298" y="134" font-size="11" fill="#52606D" text-anchor="end">ord_terminal_payment · GO-O16</text>
+<text x="962" y="171" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">attempt_no</text><text x="1298" y="171" font-size="11.5" fill="#364152" text-anchor="end">尝试号，前缀 TPA</text>
+<text x="962" y="196" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">store_order_no</text><text x="1298" y="196" font-size="11.5" fill="#364152" text-anchor="end">收哪张单</text>
+<text x="962" y="221" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">pay_order_no</text><text x="1298" y="221" font-size="11.5" fill="#364152" text-anchor="end">支付服务的支付单号</text>
+<rect x="956" y="231" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="962" y="246" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">idem_key</text><text x="1298" y="246" font-size="11.5" fill="#364152" text-anchor="end">同店同键只有一次尝试</text>
+<rect x="956" y="256" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="962" y="271" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">request_sha256</text><text x="1298" y="271" font-size="11.5" fill="#364152" text-anchor="end">同键换了内容就拒</text>
+<rect x="956" y="281" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="962" y="296" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_no</text><text x="1298" y="296" font-size="11.5" fill="#364152" text-anchor="end">发起收款的员工</text>
+<rect x="30" y="430" width="360" height="204" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<path d="M30 468V438a8 8 0 0 1 8 -8H382a8 8 0 0 1 8 8V468z" fill="#EEF2F6"/>
+<text x="42" y="454" font-size="14" font-weight="600" fill="#1F2933">门店退款单的一条腿</text><text x="378" y="454" font-size="11" fill="#52606D" text-anchor="end">ord_refund_obligation · GO-O22</text>
+<text x="42" y="491" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">execution_no</text><text x="378" y="491" font-size="11.5" fill="#364152" text-anchor="end">退款号，前缀 SRX</text>
+<text x="42" y="516" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">store_order_no</text><text x="378" y="516" font-size="11.5" fill="#364152" text-anchor="end">退哪张单</text>
+<text x="42" y="541" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">kind + source_no</text><text x="378" y="541" font-size="11.5" fill="#364152" text-anchor="end">退哪一笔收款</text>
+<rect x="36" y="551" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="42" y="566" font-size="9.5" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">execution_no + kind + source_no</text><text x="378" y="566" font-size="11.5" fill="#364152" text-anchor="end">三样合起来唯一</text>
+<rect x="36" y="576" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="42" y="591" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">input_hash</text><text x="378" y="591" font-size="11.5" fill="#364152" text-anchor="end">退款内容摘要</text>
+<rect x="36" y="601" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="42" y="616" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">created_by</text><text x="378" y="616" font-size="11.5" fill="#364152" text-anchor="end">经手人；没有单独的操作人列</text>
+<rect x="490" y="430" width="360" height="204" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<path d="M490 468V438a8 8 0 0 1 8 -8H842a8 8 0 0 1 8 8V468z" fill="#EEF2F6"/>
+<text x="502" y="454" font-size="14" font-weight="600" fill="#1F2933">收款记录</text><text x="838" y="454" font-size="11" fill="#52606D" text-anchor="end">ord_payment · GO-O17</text>
+<text x="502" y="491" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">record_no</text><text x="838" y="491" font-size="11.5" fill="#364152" text-anchor="end">记录号，前缀 OFR</text>
+<text x="502" y="516" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">store_order_no</text><text x="838" y="516" font-size="11.5" fill="#364152" text-anchor="end">收在哪张单上</text>
+<text x="502" y="541" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">pay_order_no</text><text x="838" y="541" font-size="11.5" fill="#364152" text-anchor="end">线上与终端收的带支付单号</text>
+<rect x="496" y="551" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="502" y="566" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">request_key</text><text x="838" y="566" font-size="11.5" fill="#364152" text-anchor="end">主体、来源、键 三样唯一</text>
+<rect x="496" y="576" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="502" y="591" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">offline_request_hash</text><text x="838" y="591" font-size="11.5" fill="#364152" text-anchor="end">线下登记的内容摘要</text>
+<rect x="496" y="601" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="502" y="616" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">recorded_by</text><text x="838" y="616" font-size="11.5" fill="#364152" text-anchor="end">登记或确认这笔的员工</text>
+<rect x="950" y="430" width="360" height="204" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<path d="M950 468V438a8 8 0 0 1 8 -8H1302a8 8 0 0 1 8 8V468z" fill="#EEF2F6"/>
+<text x="962" y="454" font-size="14" font-weight="600" fill="#1F2933">终端退款尝试</text><text x="1298" y="454" font-size="11" fill="#52606D" text-anchor="end">ord_terminal_refund · GO-O23</text>
+<text x="962" y="491" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">refund_attempt_no</text><text x="1298" y="491" font-size="11.5" fill="#364152" text-anchor="end">尝试号，前缀 TRA</text>
+<text x="962" y="516" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#1F2933">payment_attempt_no</text><text x="1298" y="516" font-size="11.5" fill="#364152" text-anchor="end">退哪一次收款</text>
+<rect x="956" y="526" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="962" y="541" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">idem_key</text><text x="1298" y="541" font-size="11.5" fill="#364152" text-anchor="end">同店同键只有一次尝试</text>
+<rect x="956" y="551" width="348" height="22" rx="4" fill="#FEF3E2"/>
+<text x="962" y="566" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#B45309">request_sha256</text><text x="1298" y="566" font-size="11.5" fill="#364152" text-anchor="end">同键换了内容就拒</text>
+<rect x="956" y="576" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="962" y="591" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_no</text><text x="1298" y="591" font-size="11.5" fill="#364152" text-anchor="end">申请退款的员工</text>
+<rect x="956" y="601" width="348" height="22" rx="4" fill="#E3F4F1"/>
+<text x="962" y="616" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">approver_no</text><text x="1298" y="616" font-size="11.5" fill="#364152" text-anchor="end">授权的店长，凭授权单时才有</text>
+</svg>
