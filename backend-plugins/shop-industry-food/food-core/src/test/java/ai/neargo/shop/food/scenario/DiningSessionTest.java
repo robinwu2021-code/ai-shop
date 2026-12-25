@@ -282,13 +282,30 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                     joined.sessionNo())).contains("CHECK_CART");
             // 预点单没有被动过：入桌只读它
             assertThat(f.sql().queryForObject("SELECT version FROM fnb_check WHERE check_no='C1'",Long.class)).isZero();
-            // 已关的预点单不算；拼桌有两张开着的预点单时没法替顾客选
-            f.sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
-            assertThat(s.service().startSession("E","A",null,req,"closed").joinResult()).isEqualTo("NO_CHECK");
+            // 拼桌有两张开着的预点单时没法替顾客选
             f.sql().update("UPDATE fnb_check SET status='OPEN' WHERE check_no='C1'");
             openCheckAt(f,t.tableNo(),"C2");
             var shared=s.service().startSession("E","A",null,req,"shared");
             assertThat(shared.joinResult()).isEqualTo("WAITING_STAFF");assertThat(shared.checkNo()).isNull();
+        });
+    }
+    @Test void aTableBeingSettledOrPaidButStillSeatedIsNotOfferedAsEmpty() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);
+            var s=seated(c,f,"POSTPAY",StoreSeatingOptions.GUEST_AUTO_JOIN,StoreSeatingOptions.GUEST_OPEN_CHECK);
+            var token=s.service().rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var req=new StartDiningSessionReq(token.token(),null);
+            openCheckAt(f,t.tableNo(),"C1");
+            for(var status:List.of("SETTLING","CLOSED")) {
+                f.sql().update("UPDATE fnb_check SET status=? WHERE check_no='C1'",status);
+                var busy=s.service().startSession("E","A",null,req,status);
+                assertThat(busy.joinResult()).as(status).isEqualTo("TABLE_BUSY");
+                assertThat(busy.canOpenCheck()).as(status).isFalse();assertThat(busy.checkNo()).isNull();
+            }
+            // 人走了、占用结束：又是空桌，可以开台
+            f.sql().update("UPDATE fnb_table_occupancy SET ended_at=NOW(3) WHERE check_no='C1'");
+            var empty=s.service().startSession("E","A",null,req,"empty");
+            assertThat(empty.joinResult()).isEqualTo("NO_CHECK");assertThat(empty.canOpenCheck()).isTrue();
         });
     }
     @Test void prepayStoreDoesNotLookForACheck() {
