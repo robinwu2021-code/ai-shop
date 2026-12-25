@@ -148,6 +148,8 @@ onLaunch(() => {
    * 证照切换那一栏整条消失，而他手上确实有两张证照。
    */
   void merchant.ensureEntityGroups();
+  // 时区就在上面那份分组里，拿到了不会再发请求；没拿到就在这里补拉，否则时间按本机市场设置显示
+  void merchant.ensureStoreTimeZone().catch(() => null);
   // 演示态：先有店、再有会话、最后补单 —— 顺序反了的话补单时还不知道是哪家店
   if (USE_MOCK) {
     ensureDemoMerchant();
