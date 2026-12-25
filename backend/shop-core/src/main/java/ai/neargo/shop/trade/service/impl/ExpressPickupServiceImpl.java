@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ExpressCompanies;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.spi.fulfillment.ExpressPickupPort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.user.MerchantDebtPort;
@@ -106,8 +107,8 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
          */
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<CompletableFuture<Optional<ExpressPickupPort.Quote>>> fs = port.carriers().stream()
-                    .map(c -> CompletableFuture.supplyAsync(
-                            () -> port.quote(c, sender.address(), receiver.address(), weightG, sandbox), pool))
+                    .map(c -> CompletableFuture.supplyAsync(MdcTasks.wrapSupplier(
+                            () -> port.quote(c, sender.address(), receiver.address(), weightG, sandbox)), pool))
                     .toList();
             return fs.stream()
                     .map(CompletableFuture::join)

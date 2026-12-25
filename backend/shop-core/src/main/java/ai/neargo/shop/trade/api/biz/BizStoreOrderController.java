@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.trade.policy.CancelReasons;
+import ai.neargo.shop.trade.service.CollectOutcomeService.OrderNow;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.BuyerCmd;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -120,6 +122,25 @@ public class BizStoreOrderController {
     public StoreSaleView get(@PathVariable @Size(max = 64) String storeOrderNo) {
         return orders.get(scope(), storeOrderNo);
     }
+
+    /**
+     * 按建单时的端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）：收银机送出建单后没收到回应时用，只读。
+     * 没有是正常的回答，不报错。
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @GetMapping("/biz/store-order/outcome")
+    public CreateOutcome outcome(
+            @RequestParam @NotBlank @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String clientOrderNo) {
+        return orders.byClientOrderNo(scope(), clientOrderNo)
+                .map(o -> new CreateOutcome(CreateState.CREATED, OrderNow.of(o)))
+                .orElseGet(() -> new CreateOutcome(CreateState.NOT_CREATED, null));
+    }
+
+    /** 建成了；此刻没有（迟到的建单请求仍可能到） */
+    public enum CreateState { CREATED, NOT_CREATED }
+
+    /** @param order 单现在的样子；没建成为空 */
+    public record CreateOutcome(CreateState state, OrderNow order) {}
 
     /** 补开票资料：只能补空着的项目，补过即冻结，开票后锁死。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")

@@ -3,6 +3,7 @@ package ai.neargo.shop.payclient.port;
 import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.EntityChannelAccount;
 import ai.neargo.shop.payclient.impl.RemoteBizPaymentAppService;
@@ -92,7 +93,7 @@ public class RemoteCollectingMerchants implements CollectingMerchants {
         AtomicBoolean failed = new AtomicBoolean();
         try (var pool = Executors.newFixedThreadPool(PARALLEL)) {
             for (String entityNo : List.copyOf(new java.util.LinkedHashSet<>(entityNos))) {
-                pool.execute(() -> {
+                pool.execute(MdcTasks.wrap(() -> {
                     if (failed.get()) {
                         return;
                     }
@@ -103,7 +104,7 @@ public class RemoteCollectingMerchants implements CollectingMerchants {
                             log.warn("[collecting] 问不到主体 {} 的收款账户，本批其余主体不再问：{}", entityNo, e.toString());
                         }
                     }
-                });
+                }));
             }
         }
         return found;

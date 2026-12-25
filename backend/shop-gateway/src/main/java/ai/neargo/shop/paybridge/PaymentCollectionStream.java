@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.observability.MdcTasks;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -290,7 +291,7 @@ public final class PaymentCollectionStream implements AutoCloseable {
             this.replayTip = replayTip;
             this.committed = committed;
             this.abortHttp = abortHttp;
-            writer = Thread.ofVirtual().name("payment-sse-writer").unstarted(this::write);
+            writer = Thread.ofVirtual().name("payment-sse-writer").unstarted(MdcTasks.wrap(this::write));
         }
 
         boolean enqueue(Frame frame) {
@@ -436,7 +437,7 @@ public final class PaymentCollectionStream implements AutoCloseable {
             Thread.ofVirtual()
                     .name("payment-sse-abort")
                     .start(
-                            () -> {
+                            MdcTasks.wrap(() -> {
                                 try {
                                     abortHttp.run();
                                 } catch (IllegalStateException alreadyClosed) {
@@ -449,7 +450,7 @@ public final class PaymentCollectionStream implements AutoCloseable {
                                         // already have moved the servlet async state to COMPLETING.
                                     }
                                 }
-                            });
+                            }));
         }
     }
 

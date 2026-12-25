@@ -1347,6 +1347,45 @@ class ArchitectureTest {
 
     private static final Path SERVICE_SKELETON_BASELINE = Path.of("..", "known-service-skeleton-copies.txt");
 
+    /**
+     * 换线程不能丢请求号：自己开线程、开线程池的文件要用 {@code MdcTasks} 交任务；MDC 只由它写、键名只由它给
+     * （TDD-公共组件提取 L2、L3）。认的是「整个文件有没有用到 {@code MdcTasks}」，文件里新加的第二处提交漏包看不出来，靠评审。
+     */
+    @Test
+    @DisplayName("自建线程要带上请求号，MDC 只由 MdcTasks 写（存量只减不增）")
+    void requestIdSurvivesThreadHops() throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Pattern thread = Pattern.compile("\\bExecutors\\s*\\.\\s*new\\w+\\s*\\(|\\bnew\\s+(?:Scheduled)?ThreadPoolExecutor\\s*\\("
+                + "|\\bnew\\s+ThreadPoolTask(?:Executor|Scheduler)\\s*\\(|\\bnew\\s+(?:Thread|ForkJoinPool)\\s*\\("
+                + "|\\bThread\\s*\\.\\s*(?:ofVirtual|ofPlatform|startVirtualThread)\\s*\\("
+                + "|\\b(?:supply|run)Async\\s*\\(|(?m)^\\s*@EnableAsync\\b");
+        Pattern mdc = Pattern.compile("\\bMDC\\s*\\.\\s*(?:put|putCloseable|remove|clear|setContextMap)\\s*\\("
+                + "|\\bMDC\\s*\\.\\s*get\\s*\\(\\s*\"");
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, List<String>> hits = new HashMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        .filter(x -> !x.endsWith("ai/neargo/shop/observability/MdcTasks.java")).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    String key = repo.relativize(f).toString();
+                    var found = text.contains("MdcTasks") ? mdc.matcher(text).results()
+                            : Stream.concat(thread.matcher(text).results(), mdc.matcher(text).results());
+                    found.forEach(m -> {
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>()).add(m.group().trim());
+                    });
+                }
+            }
+        }
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, REQUEST_ID_GAPS_BASELINE,
+                "交任务用 ai.neargo.shop.observability.MdcTasks.wrap，消息消费入口用 wrapRequest 或 requestScope；"
+                        + "定时器这类不属于某次请求的，在基线文件头写明原因再登记");
+    }
+
+    private static final Path REQUEST_ID_GAPS_BASELINE = Path.of("..", "known-request-id-gaps.txt");
+
     @Test
     @DisplayName("顶层包必须登记：新开一个域，要同时登记进 DOMAINS 名单")
     void topLevelPackagesMustBeRegistered() {

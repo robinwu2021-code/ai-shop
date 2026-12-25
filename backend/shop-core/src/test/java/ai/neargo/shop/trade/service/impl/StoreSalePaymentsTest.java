@@ -62,8 +62,8 @@ class StoreSalePaymentsTest {
         sub.setCreatedAt(local(0));
         var journal = mock(OfflinePaymentMapper.class);
         when(journal.storeSaleEvents("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(
-                new SaleEvent("PAY", 100, utc(2), local(9), "U1", null, null),
-                new SaleEvent("PAY", 100, null, local(1), "U1", null, null)));
+                new SaleEvent("PAY", 100, utc(2), local(9), "U1", null, null, null),
+                new SaleEvent("PAY", 100, null, local(1), "U1", null, null, null)));
         when(journal.storeSaleExceptions("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(
                 new SaleException(100, local(3), "RETURNED", "OVERPAID", local(4))));
         when(journal.storeSalePayments("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(

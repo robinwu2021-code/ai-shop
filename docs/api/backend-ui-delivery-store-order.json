@@ -18,6 +18,11 @@
     },
     {
       "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store-order/outcome"
+    },
+    {
+      "app": "b-app",
       "method": "PUT",
       "path": "/biz/store-orders/{storeOrderNo}/invoice-data"
     },

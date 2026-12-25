@@ -784,6 +784,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 lineMinor.get(sub.getStoreOrderNo()))).toList();
     }
 
+    @Override
+    public java.util.Optional<SaleAmounts> byClientOrderNo(Scope scope, String clientOrderNo) {
+        var sub = unscoped(() -> byClientNo(scope, clientOrderNo));
+        return sub == null ? java.util.Optional.empty() : amounts(List.of(sub.getStoreOrderNo())).stream().findFirst();
+    }
+
     /** 开票品名没填时给菜名、服务名（先付单建单时只有它）；要不要补开票资料仍只看开票品名 */
     private static String shownName(OrdItem line) {
         return line.getInvoiceName() != null ? line.getInvoiceName() : blankToNull(line.getTitle());
