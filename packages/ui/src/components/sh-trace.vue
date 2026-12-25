@@ -12,6 +12,7 @@
 import { computed, ref } from "vue";
 import type { ShipmentTrace } from "@shared/types";
 
+import { dateTimeAt } from "@ai-shop/core/datetime";
 import { TRACE_STEPS, traceHasSteps, traceStepIndex } from "@ai-shop/core/trace-step";
 
 const props = withDefaults(defineProps<{

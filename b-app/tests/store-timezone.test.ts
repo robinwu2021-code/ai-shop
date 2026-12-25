@@ -25,6 +25,7 @@ import PayFlow from "@/pages/pay-flow/index.vue";
 import Schedule from "@/pages/schedule/index.vue";
 import StoreNotice from "@/pages/store-notice/index.vue";
 import CouponEdit from "@/pages/coupon-edit/index.vue";
+import ShTrace from "@ai-shop/ui/components/sh-trace.vue";
 import { couponValidity } from "@/shared/coupon-text";
 import { mallTime } from "@/shared/mall";
 
@@ -138,5 +139,16 @@ describe("跨零点", () => {
     await m.ensureStoreTimeZone();
     expect(couponValidity(t as never, { validityMode: "ABSOLUTE", endAt: NOW } as never)).toBe("01-01");
     expect(mallTime("2026-12-31T16:30:00Z")).toBe("2027-01-01 00:30");
+  });
+
+  it("★★★ 物流轨迹：给了门店偏移按门店，没给（顾客端）按设备", () => {
+    const text = (utcOffset?: number) => mount(ShTrace, {
+      props: { trace: { nodes: [{ at: NOW, text: "已揽收" }] } as never, showMap: false, utcOffset },
+      global: { mocks: { $t: (_: string, p?: { t?: string }) => p?.t ?? "" } },
+    }).text();
+    const d = new Date(NOW);
+    const p = (n: number) => String(n).padStart(2, "0");
+    expect(text(480)).toContain("01-01 00:30");
+    expect(text()).toContain(`${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`);
   });
 });
