@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,20 @@ class OnlinePaymentServiceImplTest {
 
         when(merchants.payStoreOf("S2")).thenReturn(Optional.empty());
         assertThat(service(true).open("PG2", "S2", false, 1200, "TWD", "x", null)).isFalse();
+    }
+
+    /** 店员收部分款之前用：只有确定关掉了、或根本没有这张单，才算可以收 */
+    @Test
+    void closeNowIsTrueOnlyWhenNothingCanStillBePaid() {
+        assertThat(service(true).closeNow("PG1", false, "收部分")).as("没有这张支付单").isTrue();
+        for (var state : List.of("CLOSED", "SUCCEEDED", "AWAITING_PAYMENT")) {
+            when(port.closePayment(eq("PAY_GROUP"), eq("PG1"), anyString()))
+                    .thenReturn(new PaymentPort.PaymentHandle(1L, "PO", state));
+            assertThat(service(true).closeNow("PG1", false, "收部分")).as(state).isEqualTo("CLOSED".equals(state));
+        }
+        when(port.closePayment(eq("PAY_GROUP"), eq("PG1"), anyString()))
+                .thenThrow(new IllegalStateException("timeout"));
+        assertThat(service(true).closeNow("PG1", false, "收部分")).as("结果不明").isFalse();
     }
 
     @Test
