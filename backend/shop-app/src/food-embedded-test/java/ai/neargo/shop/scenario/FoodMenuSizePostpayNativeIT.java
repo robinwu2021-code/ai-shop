@@ -2,74 +2,36 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.common.pricing.PriceTaxMode;
+import ai.neargo.shop.common.pricing.TaxSettingDefinition;
+import ai.neargo.shop.spi.platform.SettingPort;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
-import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-import org.apache.ibatis.executor.Executor;
-import org.apache.ibatis.mapping.BoundSql;
-import org.apache.ibatis.mapping.MappedStatement;
-import org.apache.ibatis.session.ResultHandler;
-import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.context.request.RequestContextHolder;
 import tools.jackson.databind.JsonNode;
 
 /** 菜单再大，点单各步的读库次数也不变；占好库存之后才改的价、才停的售，落单前照样拦得住。 */
 class FoodMenuSizePostpayNativeIT extends FoodPayFlowNativeSupport {
-    /** 只数接口请求经 MyBatis 发出的语句，后台任务不算；拼 SQL 直接查的（占位、发号等）不经过这里 */
-    private static final Map<String, Integer> STATEMENTS = new ConcurrentHashMap<>();
-    /** 库存计划存下之后、最后核对之前做一次 */
-    private static final AtomicReference<Runnable> AFTER_PLANNED = new AtomicReference<>();
+    private static final Logger LOG = LoggerFactory.getLogger(FoodMenuSizePostpayNativeIT.class);
 
-    /** 所有库共用的那一个；它建得很早，测试的后处理器碰不到，只能直接加 */
     @Autowired MybatisPlusInterceptor plugins;
-    private InnerInterceptor counter;
+    @Autowired SettingPort settings;
+    private FoodStatementTap tap;
 
     @BeforeEach
-    void countStatements() {
-        counter = new InnerInterceptor() {
-            // 数的是「问了几次」：同一事务里重复问同一批编号会命中一级缓存，命中与否看编号的先后，不能当准
-            @Override
-            public void beforeQuery(Executor executor, MappedStatement statement, Object parameter, RowBounds rows,
-                    ResultHandler handler, BoundSql sql) {
-                asked(sql.getSql());
-            }
-
-            @Override
-            public void beforeUpdate(Executor executor, MappedStatement statement, Object parameter) {
-                String sql = statement.getBoundSql(parameter).getSql();
-                asked(sql);
-                if (RequestContextHolder.getRequestAttributes() == null || !sql.contains("demand_plan_snapshot")
-                        || !sql.stripLeading().regionMatches(true, 0, "UPDATE", 0, 6)) return;
-                var once = AFTER_PLANNED.getAndSet(null);
-                if (once != null) once.run();
-            }
-
-            private void asked(String sql) {
-                // 品类有定时过期的缓存，哪一次赶上过期就多查一句，与菜单大小无关
-                if (RequestContextHolder.getRequestAttributes() == null || sql.contains("FROM prd_category ")) return;
-                STATEMENTS.merge(shape(sql), 1, Integer::sum);
-            }
-        };
-        replaceInterceptors(all -> all.add(counter));
-    }
-
-    /** 整份换掉而不是原地加：后台任务可能正在遍历 */
-    private void replaceInterceptors(Consumer<List<InnerInterceptor>> change) {
-        var all = new ArrayList<>(plugins.getInterceptors());
-        change.accept(all);
-        plugins.setInterceptors(all);
+    void tap() {
+        tap = new FoodStatementTap(plugins);
     }
 
     private final List<String> others = new ArrayList<>();
@@ -86,8 +48,7 @@ class FoodMenuSizePostpayNativeIT extends FoodPayFlowNativeSupport {
 
     @AfterEach
     void forget() {
-        AFTER_PLANNED.set(null);
-        replaceInterceptors(all -> all.remove(counter));
+        tap.remove();
     }
 
     /** 菜单上不止一道菜时，按规格找到那一道 */
@@ -120,14 +81,23 @@ class FoodMenuSizePostpayNativeIT extends FoodPayFlowNativeSupport {
         var sixty = order();
         for (String step : three.keySet())
             assertThat(sixty.get(step)).as(step).containsExactlyInAnyOrderEntriesOf(three.get(step));
+        for (var step : sixty.entrySet())
+            LOG.info("{} 共 {} 条语句，计价准备 {} 轮", step.getKey(), total(step.getValue()),
+                    FoodStatementTap.preparations(step.getValue()));
+        assertThat(FoodStatementTap.preparations(sixty.get("试算"))).as("算一次、存完确认一次").isEqualTo(2);
+        assertThat(FoodStatementTap.preparations(sixty.get("送单"))).as("餐饮核对、零售开头、占库存后各一次")
+                .isEqualTo(3);
+    }
+
+    private static int total(Map<String, Integer> taken) {
+        return taken.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     @Test
     void priceChangedAfterStockIsHeldRefusesTheOrder() throws Exception {
-        long price = sql.queryForObject("SELECT price FROM prd_sku WHERE sku_no=? AND market='TW'", Long.class,
-                menu.skuNo());
+        long price = priceNow();
         try {
-            refusedWhen(() -> price(price + 500));
+            refused(true, () -> tap.afterPlanned(() -> price(price + 500)));
         } finally {
             price(price);
         }
@@ -140,23 +110,106 @@ class FoodMenuSizePostpayNativeIT extends FoodPayFlowNativeSupport {
             refusedWhen(() -> made.set(restrict(Map.of("skuNo", menu.skuNo(), "mode", "SOLD_OUT",
                     "reason", "native late"))));
         } finally {
-            if (made.get() != null)
-                restrict(Map.of("skuNo", menu.skuNo(), "mode", "CLEAR", "restrictionNo",
-                        made.get().path("restrictionNo").asString(), "version", made.get().path("version").asLong(),
-                        "reason", "native clear"));
+            if (made.get() != null) clear(made.get());
         }
     }
 
-    private void refusedWhen(Runnable late) throws Exception {
+    /** 平台或商家这时改了税 */
+    @Test
+    void taxChangedAfterStockIsHeldRefusesTheOrder() throws Exception {
+        String key = "pricing.tax.merchant.M0001";
+        try {
+            refusedWhen(() -> tax(key, new TaxSettingDefinition(true, 0, PriceTaxMode.INCLUSIVE)));
+        } finally {
+            tax(key, new TaxSettingDefinition(false, null, null));
+        }
+    }
+
+    /** 这时发布了新一版计价配置 */
+    @Test
+    void pricingPublishedAfterStockIsHeldRefusesTheOrder() throws Exception {
+        String change = "UPDATE ord_pricing_definition SET revision_no=? WHERE definition_kind='STORE_CONFIG'"
+                + " AND store_no='" + STORE + "' AND revision_no=?";
+        String now = tradeSql().queryForObject("SELECT revision_no FROM ord_pricing_definition WHERE status='ACTIVE'"
+                + " AND definition_kind='STORE_CONFIG' AND store_no=?", String.class, STORE);
+        try {
+            refusedWhen(() -> assertThat(tradeSql().update(change, "NATIVE_LATE", now)).isEqualTo(1));
+        } finally {
+            tradeSql().update(change, now, "NATIVE_LATE");
+        }
+    }
+
+    /** 不记库存的菜没有占用可放：一样拒绝，库存一件不动，限量的份数还回去 */
+    @Test
+    void anUntrackedDishIsRefusedTheSameWay() throws Exception {
+        long price = priceNow();
+        withUntrackedDishAndNoStock(() -> {
+            try {
+                refused(true, () -> tap.afterClaimed(() -> price(price + 500)));
+            } finally {
+                price(price);
+            }
+        });
+    }
+
+    /** 顾客自己送的也只备三轮 */
+    @Test
+    void aGuestsOrderPreparesThePricesThreeTimes() throws Exception {
         var seated = seat();
-        String cart = staffCart(Map.of("checkNo", seated.check()));
-        var body = quoted(cart, Map.of("buyerNo", seated.buyer().userNo()));
-        long before = orders();
-        AFTER_PLANNED.set(late);
-        var refused = host.request("POST", "/biz/x/food/batch/place", body, staff, host.key());
-        assertThat(AFTER_PLANNED.get()).as("改动确实插在了占库存那一步").isNull();
-        assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
-        assertThat(orders()).as("没有落单").isEqualTo(before);
+        tap.clear();
+        customerPlace(json.valueToTree(Map.of("checkNo", seated.check(), "sessionNo", seated.sessionNo(),
+                "accessToken", seated.access())), seated.buyer());
+        var taken = tap.taken();
+        LOG.info("顾客后付：报价加送单 {} 条，计价准备 {} 轮", total(taken), FoodStatementTap.preparations(taken));
+        assertThat(FoodStatementTap.preparations(taken)).as("报价 2 轮、送单 3 轮").isEqualTo(5);
+    }
+
+    /** 送单走到最后被拒：没有落单，占的库存与限量的份数都还回去，改回来再送就成 */
+    private void refusedWhen(Runnable change) throws Exception {
+        refused(false, () -> tap.afterPlanned(change));
+    }
+
+    private void refused(boolean limited, Runnable arm) throws Exception {
+        if (limited) restrict(Map.of("skuNo", menu.skuNo(), "mode", "QUOTA", "quota", 9, "reason", "native limit"));
+        try {
+            var seated = seat();
+            String cart = staffCart(Map.of("checkNo", seated.check()));
+            var body = quoted(cart, Map.of("buyerNo", seated.buyer().userNo()));
+            long before = orders();
+            var held = reserved();
+            arm.run();
+            var refused = host.request("POST", "/biz/x/food/batch/place", body, staff, host.key());
+            assertThat(tap.waiting()).as("改动确实插在了占库存那一步").isFalse();
+            assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
+            assertThat(orders()).as("没有落单").isEqualTo(before);
+            assertThat(reserved()).as("占的库存放回").isEqualByComparingTo(held);
+            if (limited) assertThat(limit().path("reservedQty").asInt() + limit().path("consumedQty").asInt())
+                    .as("限量的份数还回去").isZero();
+        } finally {
+            if (limited) clear(limit());
+        }
+    }
+
+    private JsonNode limit() throws Exception {
+        var rows = host.ok("GET", "/biz/x/food/stores/" + STORE + "/sales-restrictions?page=1&size=20&skuNo="
+                + menu.skuNo() + "&status=ACTIVE", null, staff).path("records");
+        assertThat(rows.size()).as(rows.toString()).isEqualTo(1);
+        return rows.get(0);
+    }
+
+    private void clear(JsonNode made) {
+        restrict(Map.of("skuNo", menu.skuNo(), "mode", "CLEAR", "restrictionNo",
+                made.path("restrictionNo").asString(), "version", made.path("version").asLong(),
+                "reason", "native clear"));
+    }
+
+    private void tax(String key, TaxSettingDefinition value) {
+        settings.compareAndSet(key, settings.getVersioned(key).orElse(null), value.canonicalJson(), "NATIVE");
+    }
+
+    private long priceNow() {
+        return sql.queryForObject("SELECT price FROM prd_sku WHERE sku_no=? AND market='TW'", Long.class,
+                menu.skuNo());
     }
 
     private long orders() {
@@ -182,26 +235,15 @@ class FoodMenuSizePostpayNativeIT extends FoodPayFlowNativeSupport {
         var seated = seat();
         String cart = staffCart(Map.of("checkNo", seated.check()));
         var counts = new HashMap<String, Map<String, Integer>>();
-        STATEMENTS.clear();
+        tap.clear();
         catalog();
-        counts.put("看菜单", taken());
+        counts.put("看菜单", tap.taken());
         var body = quoted(cart, Map.of("buyerNo", seated.buyer().userNo()));
-        counts.put("试算", taken());
+        counts.put("试算", tap.taken());
         host.post("/biz/x/food/batch/place", body, staff, host.key());
-        counts.put("送单", taken());
+        counts.put("送单", tap.taken());
         assertThat(counts.values()).noneMatch(Map::isEmpty);
         return counts;
-    }
-
-    private static Map<String, Integer> taken() {
-        var taken = Map.copyOf(STATEMENTS);
-        STATEMENTS.clear();
-        return taken;
-    }
-
-    /** 同一条语句问几个编号都算同一条 */
-    private static String shape(String sql) {
-        return sql.replaceAll("\\s+", " ").replaceAll("\\?(\\s*,\\s*\\?)+", "?");
     }
 
     private JsonNode catalog() throws Exception {

@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
@@ -135,6 +139,35 @@ class PricingCheckoutServiceTest {
         assertThat(quote.totals().taxMinor()).isEqualTo(1);
         assertThat(quote.totals().receivableMinor()).isEqualTo(6);
         assertThat(assembler.canonical(quote)).doesNotContain("configSnapshot", "ownerQuote", "orchestrationHash");
+    }
+    /** 备一次来源、配置、税、商品政策要几十条查询：试算备一次、存完再确认一次；核对报价只备一次 */
+    @Test void quotingPreparesTwiceAndRevalidatingOnce() throws Exception {
+        var prepared = prepared("d".repeat(64), PriceTaxMode.EXCLUSIVE);
+        when(preparations.staff(scope, source)).thenReturn(prepared);
+        when(preparations.confirmStaff(scope, source, prepared.preparationHash())).thenReturn(prepared);
+        store(prepared);
+        var quote = service.quoteStaff(scope, "ACTOR", source, Selection.none(), "KEY");
+        var order = inOrder(preparations, quotes);
+        order.verify(preparations).staff(scope, source);
+        order.verify(quotes).save(any(), any(), eq("KEY"));
+        order.verify(preparations).confirmStaff(scope, source, prepared.preparationHash());
+        verifyNoMoreInteractions(preparations);
+
+        clearInvocations(preparations);
+        service.revalidateStaff(scope, "ACTOR", source, "PQ", quote.confirmationDigest());
+        verify(preparations).staff(scope, source);
+        verifyNoMoreInteractions(preparations);
+    }
+    /** 存报价的当口来源变了：不把这张报价交出去 */
+    @Test void aSourceChangedWhileSavingIsNotQuoted() throws Exception {
+        var prepared = prepared("d".repeat(64), PriceTaxMode.EXCLUSIVE);
+        when(preparations.staff(scope, source)).thenReturn(prepared);
+        when(preparations.confirmStaff(scope, source, prepared.preparationHash()))
+                .thenThrow(BizException.of(ErrorCode.CONFLICT));
+        store(prepared);
+        assertThatThrownBy(() -> service.quoteStaff(scope, "ACTOR", source, Selection.none(), "KEY"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
     @Test void unchangedAmountDoesNotHidePreparationVersionChange() throws Exception {
         var original = prepared("d".repeat(64), PriceTaxMode.EXCLUSIVE);

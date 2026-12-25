@@ -10,8 +10,10 @@ import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.trade.service.OrderService;
 
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -25,6 +27,8 @@ import java.util.Map;
 @TestPropertySource(properties = "shop.promotion.activity.enabled=true")
 class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
     @Override String payPolicy() { return "PREPAY"; }
+
+    @Autowired MybatisPlusInterceptor plugins;
 
     /** 一位有会员号、手里有一张八五折券的顾客 */
     private record Guest(String userNo, String token, String memberNo, String coupon) {}
@@ -188,6 +192,36 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
         assertThat(settlements.attachCollection(new PaidCollection("PO" + host.key().substring(0, 8), STORE, order,
                 "TWD", 8500, "LINEPAY"))).as("取消后店员才收到的钱记异常").isTrue();
         assertThat(storeOrderStatus(order)).isEqualTo("CANCELLED");
+    }
+
+    /** 占完库存才发现改了价：不落单、备料放回，券和只剩一次的活动都没被占；价改回来，同一张券、同一个活动照样下得了 */
+    @Test
+    void aPriceChangeAfterStockIsHeldLeavesTheCouponAndTheActivity() throws Exception {
+        String activity = cut500(1);
+        var tap = new FoodStatementTap(plugins);
+        String change = "UPDATE prd_sku SET price=price+? WHERE sku_no=? AND market='TW'";
+        try {
+            var guest = guest();
+            var pick = Map.<String, Object>of("activities",
+                    Map.of("mode", "EXPLICIT", "activityNos", List.of(activity)));
+            var quoted = quote(guest.userNo(), chosen(guest, true, pick));
+            var held = reserved();
+            tap.afterPlanned(() -> sql.update(change, 500, menu.skuNo()));
+            try {
+                var refused = host.request("POST", "/biz/x/food/batch/place", quoted, staff, host.key());
+                assertThat(tap.waiting()).as("改动确实插在了占库存那一步").isFalse();
+                assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
+            } finally {
+                if (!tap.waiting()) sql.update(change, -500, menu.skuNo());
+            }
+            assertThat(reserved()).as("占的备料放回").isEqualByComparingTo(held);
+            assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
+
+            assertPlaced(guest, true, pick, 8100, "ACTIVITY:500:TWD", "COUPON:1400:TWD");
+        } finally {
+            tap.remove();
+            end(activity);
+        }
     }
 
     /** 店员代下的单，会员目前只能到柜台付：付款页说明原因，直接调付款接口也拒绝，不留下支付单，店员照收 */
@@ -445,11 +479,6 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
     private Map<String, Object> quoteWithoutBuyer(Map<String, Object> selection) throws Exception {
         return quoted(staffCart(Map.of()), Map.of("tableNo", host.table(staff).path("tableNo").asString()),
                 Map.of("selection", selection));
-    }
-
-    private BigDecimal reserved() {
-        return FoodInventoryService.get().sql().queryForObject("SELECT SUM(reserved) FROM inv_stock_balance",
-                BigDecimal.class);
     }
 
     private String orderBuyer(String order) {
