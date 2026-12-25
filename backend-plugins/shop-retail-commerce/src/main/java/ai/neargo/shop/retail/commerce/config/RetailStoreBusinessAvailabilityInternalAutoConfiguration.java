@@ -1,8 +1,8 @@
 package ai.neargo.shop.retail.commerce.config;
 
 import ai.neargo.shop.retail.commerce.api.internal.InternalRetailStoreBusinessAvailabilityController;
-import ai.neargo.shop.retail.commerce.api.internal.RetailChannelOrderInternalSecurity;
 import ai.neargo.shop.retail.commerce.port.OriginalRetailCatalogAvailability;
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +37,7 @@ public class RetailStoreBusinessAvailabilityInternalAutoConfiguration {
                     ObjectMapper json,
                     ObjectProvider<Clock> clocks) {
         return new InternalRetailStoreBusinessAvailabilityController(
-                new RetailChannelOrderInternalSecurity(
+                new SystemScopedInternalCalls(
                         token, key, previous, clocks.getIfAvailable(Clock::systemUTC)),
                 source,
                 json);
