@@ -85,6 +85,13 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,TableServiceTest.Areas.class,
                 DiningSessionTest.Sessions.class,Checks.class).run(test);
     }
+    /** 只给一条连接：握着一条又去要第二条的，等一秒就失败。 */
+    void runOnOneConnection(ContextConsumer<AssertableApplicationContext> test) {
+        runner().withPropertyValues("spring.datasource.hikari.maximum-pool-size=1",
+                "spring.datasource.hikari.connection-timeout=1000")
+                .withUserConfiguration(StorePolicyPublicationTest.Publication.class,TableServiceTest.Areas.class,
+                        DiningSessionTest.Sessions.class,Checks.class).run(test);
+    }
     Fixture fixture(AssertableApplicationContext c) { return fixture(c,"PREPAY"); }
     Fixture fixture(AssertableApplicationContext c,String payMode) {
         var f=new DiningSessionTest().fixture(c);
@@ -377,7 +384,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
     }
     /** 先付客人提早离开：店员清台后直接空闲，上一桌的批次（含之后才付清的）不把桌重新占上，新单照常占。 */
     @Test void cleaningAnEarlyLeftPrepayTableStaysIdleUntilTheNextOrder() {
-        run(c -> {
+        runOnOneConnection(c -> {
             var f=fixture(c);var t=table(c,"T1");var held=table(c,"T2");
             var template=c.getBean("foodSqlSessionTemplate",SqlSessionTemplate.class);
             if(!template.getConfiguration().hasMapper(OrderBatchMapper.class))
@@ -385,7 +392,9 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             f.sql().execute("DROP TABLE fnb_order_batch");CartServiceTest.create(f.sql(),FnbOrderBatch.class);
             var vacated=new ArrayList<String>();var closed=new ArrayList<String>();
             PrepayTableCarts carts=(entity,store,table,operator) -> { closed.add(table);return 1; };
-            var ops=tableOps(c,(entity,store,table,actor) -> vacated.add(table));
+            var ops=tableOps(c,(entity,store,table,actor) -> {
+                f.sql().queryForObject("SELECT 1",Integer.class);vacated.add(table);
+            });
             var dining=new PrepayDiningBatches(template.getMapper(OrderBatchMapper.class),null,
                     java.time.Clock.systemUTC()).withOccupancies(() -> ops);
             var occupancy=new PrepayTableOccupancy(dining,ops,() -> carts);

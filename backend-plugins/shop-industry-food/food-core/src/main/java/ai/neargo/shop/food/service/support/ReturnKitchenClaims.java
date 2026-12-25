@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -90,7 +91,7 @@ public final class ReturnKitchenClaims {
         resolve(source);
         FnbReturnAction claim;
         try {
-            claim = sql(() -> batchLock.hold(entity, store, source.getBatchNo(), null, batch -> {
+            claim = sql(() -> hold(source, batch -> {
                 var acts = new ArrayList<Act>();
                 var made = write.execute(tx -> {
                     var row = head(entity, store, number, true);
@@ -120,7 +121,7 @@ public final class ReturnKitchenClaims {
     public boolean resolve(FnbReturn source) {
         String entity = source.getEntityNo(), store = source.getStoreNo(), number = source.getReturnNo();
         if (sql(() -> open(source)) == null) return false;
-        return sql(() -> batchLock.hold(entity, store, source.getBatchNo(), null, batch -> {
+        return sql(() -> hold(source, batch -> {
             boolean performed = performed(source);
             return write.execute(tx -> {
                 var row = head(entity, store, number, true);
@@ -151,6 +152,12 @@ public final class ReturnKitchenClaims {
             }
         }
         return settled;
+    }
+
+    /** 拿着批次锁做完再放；厨房那边提交后要做的事等锁的连接还回去再跑。 */
+    private <T> T hold(FnbReturn source, Function<FnbOrderBatch, T> work) {
+        return CommitBoundary.run(() -> batchLock.hold(
+                source.getEntityNo(), source.getStoreNo(), source.getBatchNo(), null, work));
     }
 
     private boolean resolvedQuietly(FnbReturn source) {
