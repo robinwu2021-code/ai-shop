@@ -40,7 +40,7 @@ class FoodSecurityChainSnapshotTest {
     private static final String KEY = "synthetic-scope-key-0123456789-0123456789";
     private static final String HEADER = InternalHttp.TOKEN_HEADER;
 
-    /** 错误派发没放行，所以令牌正确时的 404、500 对外也是 401 —— 现状如此，不在换骨架时改。 */
+    /** 签名对的请求，404、500 原样返回；没有签名或签名不对的一律 401，光有正确令牌也不行。 */
     @ParameterizedTest
     @ValueSource(classes = Host.class)
     void configuredTokenGuardsOnlyTheFoodPrefix(Class<?> host) throws Exception {

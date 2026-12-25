@@ -982,7 +982,7 @@ public final class TableOccupancyOperations {
 
     /** 桌子空出来，提交后撤扫码会话并通知；另开事务，不接到已经提交的那个上面。 */
     private void vacate(String entity, String store, String tableNo, String actor) {
-        AfterCommit.run("food-table-vacated " + tableNo, () -> followUpTx.executeWithoutResult(
+        AfterCommit.run("food-table-vacated store=" + store + " table=" + tableNo, () -> followUpTx.executeWithoutResult(
                 status -> vacated.accept(entity, store, tableNo, actor)));
     }
 

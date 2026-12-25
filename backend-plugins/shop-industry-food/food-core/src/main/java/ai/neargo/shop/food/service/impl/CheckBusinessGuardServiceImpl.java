@@ -68,6 +68,12 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
         mutable(entity, store, check, false);
     }
 
+    @Override
+    public void assertTableChangeNow(String entity, String store, String check, boolean partyChange) {
+        mutable(entity, store, check, false);
+        if (partyChange && mapper.activeServiceForms(entity, store, check) > 0) conflict();
+    }
+
     private void mutable(String entity, String store, String check, boolean lock) {
         if (check == null) return;
         var rows = lock ? mapper.checkBusinessGuardSelectCheck(entity, store, check)
