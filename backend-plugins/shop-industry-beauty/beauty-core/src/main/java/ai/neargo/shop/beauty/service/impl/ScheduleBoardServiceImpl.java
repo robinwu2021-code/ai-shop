@@ -16,12 +16,11 @@ import ai.neargo.shop.beauty.dto.ScheduleBoardVO.Span;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
+import ai.neargo.shop.common.time.UtcTime;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -83,7 +82,7 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
         var rows = db.read(() -> resources.selectAllOfStore(BeautyTenant.NO, entity, store)).stream().filter(shown)
                 .toList();
         var offs = db.read(() -> rules.selectExceptions(BeautyTenant.NO, entity, store,
-                utc(day.from()).toLocalDate().minusDays(2), utc(day.to()).toLocalDate().plusDays(2)));
+                UtcTime.of(day.from()).toLocalDate().minusDays(2), UtcTime.of(day.to()).toLocalDate().plusDays(2)));
         var scope = new BeautyBooking.Scope(BeautyTenant.NO, entity, store);
         List<ScheduleBoardVO.Resource> result = new ArrayList<>();
         for (int i = 0; i < rows.size(); i += BATCH) {
@@ -127,19 +126,20 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
     private Map<String, List<Occupancy>> occupancies(BeautyBooking.Scope scope, Set<String> numbers, StoreDay day) {
         Map<String, List<Occupancy>> result = new HashMap<>();
         for (HeldSpanRow held : db.read(() -> units.selectHeldSpans(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), numbers, utc(day.from()), utc(day.to())))) {
+                scope.storeNo(), numbers, UtcTime.of(day.from()), UtcTime.of(day.to())))) {
             add(result, held.resourceNo(), new Occupancy(held.appointmentNo(), held.workOrderNo(), held.skuNo(),
-                    ScheduleBoardVO.BOOKED, instant(held.startAt()), instant(held.endAt()), false), day);
+                    ScheduleBoardVO.BOOKED, UtcTime.instant(held.startAt()), UtcTime.instant(held.endAt()), false),
+                    day);
         }
         for (UsedSpanRow used : db.read(() -> segments.selectUsedSpans(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), numbers, utc(day.from()), utc(day.to())))) {
+                scope.storeNo(), numbers, UtcTime.of(day.from()), UtcTime.of(day.to())))) {
             boolean open = used.actualEndAt() == null;
-            var expected = instant(used.expectedEndAt());
+            var expected = UtcTime.instant(used.expectedEndAt());
             boolean overrun = open && expected.isBefore(day.now());
-            var end = !open ? instant(used.actualEndAt()) : overrun ? day.now() : expected;
+            var end = !open ? UtcTime.instant(used.actualEndAt()) : overrun ? day.now() : expected;
             add(result, used.resourceNo(), new Occupancy(used.appointmentNo(), used.workOrderNo(), used.skuNo(),
-                    open ? ScheduleBoardVO.IN_USE : ScheduleBoardVO.DONE, instant(used.actualStartAt()), end, overrun),
-                    day);
+                    open ? ScheduleBoardVO.IN_USE : ScheduleBoardVO.DONE, UtcTime.instant(used.actualStartAt()), end,
+                    overrun), day);
         }
         result.values().forEach(list -> list.sort(Comparator.comparing(Occupancy::startAt)
                 .thenComparing(Occupancy::endAt)));
@@ -173,13 +173,5 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
             }
         }
         return result;
-    }
-
-    private static Instant instant(LocalDateTime utc) {
-        return utc.toInstant(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime utc(Instant value) {
-        return LocalDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 }

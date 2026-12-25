@@ -23,6 +23,7 @@ import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import java.time.Clock;
 import java.time.Duration;
@@ -123,7 +124,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             Instant now = clock.instant();
             var held = lockTarget(scope, source, target.holdNo());
             if (!RsvBooking.HELD.equals(held.getStatus()) || !current(held) || held.getExecutionStartedAt() != null
-                    || held.getExpiresAt() == null || !held.getExpiresAt().isAfter(utc(now))) {
+                    || held.getExpiresAt() == null || !held.getExpiresAt().isAfter(UtcTime.of(now))) {
                 throw new Rejected(BeautyReasons.HOLD_NOT_LIVE);
             }
             requireVersion(held, target);
@@ -132,7 +133,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             verifyUnits(scope, held.getHoldNo(), plan, RsvBookingUnit.HELD);
             for (var demand : plan.buckets()) {
                 var bucket = one(tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
-                        utc(demand.startAt())));
+                        UtcTime.of(demand.startAt())));
                 one(tables.buckets().heldToConfirmed(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
                         bucket.getBucketNo(), demand.quantity()));
             }
@@ -216,7 +217,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             requireVersion(hold, target);
             releaseUnstarted(scope, hold.getHoldNo(), confirmedUnits(scope, hold.getHoldNo()).stream()
                     .filter(unit -> ResourcePlanCodec.ofItem(unit.getSourceLineRef(), itemNo)).toList(),
-                    utc(clock.instant()));
+                    UtcTime.of(clock.instant()));
             return success(scope, hold.getHoldNo());
         });
     }
@@ -256,10 +257,10 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
                 }
             }
-            var at = utc(now);
+            var at = UtcTime.of(now);
             for (var demand : plan.buckets()) {
                 one(tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
-                        utc(demand.startAt()), demand.quantity()));
+                        UtcTime.of(demand.startAt()), demand.quantity()));
             }
             if (tables.units().consume(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                     linesOf(plan), at) != plan.units().size()) {
@@ -272,7 +273,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 var number = segmentNo(hold.getHoldNo(), demand);
                 var segment = segment(scope, hold.getHoldNo(), number, demand, facts.get(demand.resourceNo()),
                         qualifications.getOrDefault(new Group(demand.resourceNo(), demand.sourceLineRef()),
-                                List.of()), at, utc(expectedEnd(demand, now)));
+                                List.of()), at, UtcTime.of(expectedEnd(demand, now)));
                 segment.setLogicalDemandNo(number);
                 one(tables.segments().insertSegment(segment));
             }
@@ -299,7 +300,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var next = successors(item, currentSegments(scope, item, hold.getHoldNo()), change, now);
             var facts = lockRoots(scope, Set.of(change.from()), Set.of(change.to()), true);
             admitTakeover(scope, planOf(next), facts, List.of(), now);
-            var at = utc(now);
+            var at = UtcTime.of(now);
             var numbers = next.stream().map(s -> s.previous().number()).toList();
             if (tables.segments().finish(scope.tenantNo(), scope.entityNo(), hold.getHoldNo(), numbers, at)
                     != numbers.size()) {
@@ -333,7 +334,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var facts = lockRoots(scope, resourcesOfUnits(change.released()), resourcesOf(change.added()), true);
             var now = clock.instant();
             var plan = admitTakeover(scope, change.added(), facts, change.released(), now);
-            releaseUnits(scope, hold.getHoldNo(), RsvBookingUnit.CONFIRMED, change.released(), utc(now));
+            releaseUnits(scope, hold.getHoldNo(), RsvBookingUnit.CONFIRMED, change.released(), UtcTime.of(now));
             insertUnits(scope, facts, plan, hold.getHoldNo(), RsvBookingUnit.CONFIRMED);
             return success(scope, hold.getHoldNo());
         });
@@ -351,15 +352,15 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var facts = lockRoots(scope, Set.of(), current.stream().map(ActualSegment::resource)
                     .collect(Collectors.toSet()), false);
             var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-            var shift = Duration.between(current.stream().map(s -> instant(s.expectedEnd()))
+            var shift = Duration.between(current.stream().map(s -> UtcTime.instant(s.expectedEnd()))
                     .max(Instant::compareTo).orElseThrow(), endAt);
-            var ends = current.stream().map(s -> latest(instant(s.expectedEnd()).plus(shift), now)).toList();
+            var ends = current.stream().map(s -> latest(UtcTime.instant(s.expectedEnd()).plus(shift), now)).toList();
             if (!allowOverlap && overlapsOthers(scope, hold.getHoldNo(), facts, current, ends, now)) {
                 throw new Rejected(NEXT_BOOKING_OVERLAP);
             }
             for (int i = 0; i < ends.size(); i++) {
                 one(tables.segments().changeExpectedEnd(scope.tenantNo(), scope.entityNo(), hold.getHoldNo(),
-                        current.get(i).number(), utc(ends.get(i))));
+                        current.get(i).number(), UtcTime.of(ends.get(i))));
             }
             return success(scope, hold.getHoldNo());
         });
@@ -371,11 +372,11 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         Map<Slot, Integer> added = new HashMap<>();
         for (int i = 0; i < ends.size(); i++) {
             var segment = current.get(i);
-            var from = latest(instant(segment.expectedEnd()), now);
+            var from = latest(UtcTime.instant(segment.expectedEnd()), now);
             if (!from.isBefore(ends.get(i))) {
                 continue;
             }
-            for (var at = instant(CapacityProjection.floor(utc(from))); at.isBefore(ends.get(i));
+            for (var at = UtcTime.instant(CapacityProjection.floor(UtcTime.of(from))); at.isBefore(ends.get(i));
                     at = at.plus(Duration.ofMinutes(5))) {
                 added.merge(new Slot(segment.resource(), at), segment.qty(), Math::addExact);
             }
@@ -386,7 +387,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         var starts = added.keySet().stream().map(Slot::start).toList();
         return load(scope, List.copyOf(facts.values()), starts.stream().min(Instant::compareTo).orElseThrow(),
                 starts.stream().max(Instant::compareTo).orElseThrow().plus(Duration.ofMinutes(5)), holdNo,
-                row -> !holdNo.equals(row.holdNo()) && !ended(row, utc(now))).stream()
+                row -> !holdNo.equals(row.holdNo()) && !ended(row, UtcTime.of(now))).stream()
                 .anyMatch(slot -> added.containsKey(new Slot(slot.resourceNo(), slot.from()))
                         && (long) slot.used() + added.get(new Slot(slot.resourceNo(), slot.from())) > slot.capacity());
     }
@@ -405,7 +406,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var current = currentSegments(scope, item, hold.getHoldNo());
             lockRoots(scope, Set.of(), current.stream().map(ActualSegment::resource)
                     .collect(Collectors.toSet()), false);
-            var at = utc(clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            var at = UtcTime.of(clock.instant().truncatedTo(ChronoUnit.MILLIS));
             var numbers = current.stream().map(ActualSegment::number).toList();
             if (tables.segments().finish(scope.tenantNo(), scope.entityNo(), hold.getHoldNo(), numbers, at)
                     != numbers.size()) {
@@ -424,7 +425,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     .anyMatch(segment -> segment.getActualEndAt() == null)) {
                 throw unavailable();
             }
-            var at = utc(clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            var at = UtcTime.of(clock.instant().truncatedTo(ChronoUnit.MILLIS));
             releaseUnstarted(scope, hold.getHoldNo(), confirmedUnits(scope, hold.getHoldNo()), at);
             one(tables.bookings().end(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                     hold.getVersion(), at));
@@ -483,8 +484,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         return read(() -> tables.segments().selectByOccupation(scope.tenantNo(), scope.entityNo(), holdNo)).stream()
                 .filter(segment -> segment.getActualEndAt() == null)
                 .map(segment -> new InUse(ResourcePlanCodec.itemNo(segment.getSourceGroupRef()),
-                        segment.getResourceNo(), instant(segment.getActualStartAt()),
-                        instant(segment.getExpectedEndAt()))).toList();
+                        segment.getResourceNo(), UtcTime.instant(segment.getActualStartAt()),
+                        UtcTime.instant(segment.getExpectedEndAt()))).toList();
     }
 
     @Override
@@ -514,7 +515,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         return read(() -> {
             var ids = platform.candidateIds(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                     tables.resources().selectCandidateRows(scope.tenantNo(), scope.entityNo(), scope.storeNo()),
-                    utc(at), publicOnly, limit);
+                    UtcTime.of(at), publicOnly, limit);
             return ids.isEmpty() ? List.<Fact>of() : loadFacts(scope, new HashSet<>(ids), at);
         });
     }
@@ -550,7 +551,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         }
         return read(() -> {
             var rows = tables.skills().selectEffective(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                    personnelNos, utc(at));
+                    personnelNos, UtcTime.of(at));
             if (rows.size() > 2000) {
                 throw unavailable();
             }
@@ -625,9 +626,9 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         // 停约是不接新的客人，这位已经在店里了，所以只扣请假
         qualify(scope, added, plan, facts, loadShifts(scope, facts.keySet(), start, end,
                 rule -> RsvScheduleRule.LEAVE.equals(rule.getRuleType())));
-        var at = utc(now);
+        var at = UtcTime.of(now);
         var credit = released.stream().collect(Collectors.toMap(
-                unit -> new Slot(unit.getResourceNo(), instant(unit.getStartAt())), RsvBookingUnit::getQty,
+                unit -> new Slot(unit.getResourceNo(), UtcTime.instant(unit.getStartAt())), RsvBookingUnit::getQty,
                 Math::addExact));
         var used = slots(load(scope, resources, start, end, null, row -> !ended(row, at)));
         for (var demand : plan.buckets()) {
@@ -663,7 +664,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                             && q.sourceLineRef().equals(origin.sourceLineRef()))
                     .map(q -> new ResourcePlanCodec.Qualification(change.to(), q.sourceLineRef(), q.goodsNo(),
                             q.skuNo(), q.required())).toList();
-            var expected = instant(previous.expectedEnd());
+            var expected = UtcTime.instant(previous.expectedEnd());
             var until = expected.isAfter(now) ? expected : now.plusMillis(1);
             result.add(new Successor(previous, new Demand(change.to(), origin.sourceLineRef(), origin.quantity(),
                     List.of(new ResourceDemandNormalizer.Interval(now, until))), qualifications));
@@ -717,8 +718,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     continue;
                 }
                 if (tables.skills().countVerified(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                        fact.personnelNo(), qualifier.goodsNo(), qualifier.skuNo(), utc(unit.startAt()),
-                        utc(unit.endAt())) == 0) {
+                        fact.personnelNo(), qualifier.goodsNo(), qualifier.skuNo(), UtcTime.of(unit.startAt()),
+                        UtcTime.of(unit.endAt())) == 0) {
                     throw new Rejected(BeautyReasons.RESOURCE_UNAVAILABLE, unit.resourceNo(),
                             AssigneeUnavailableReason.SKILL_MISSING);
                 }
@@ -769,10 +770,10 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 ResourceDemandNormalizer.BucketDemand::resourceNo,
                 ResourceDemandNormalizer.BucketDemand::quantity, Math::max));
         var numbers = needed.stream().map(Fact::resourceNo).toList();
-        var slot = CapacityProjection.floor(utc(now));
+        var slot = CapacityProjection.floor(UtcTime.of(now));
         var using = CapacityProjection.inUse(tables.segments().selectUsage(scope.tenantNo(), scope.entityNo(),
                 numbers, slot, slot.plusMinutes(5)).stream().filter(row -> !holdNo.equals(row.holdNo())).toList(),
-                utc(now));
+                UtcTime.of(now));
         for (var fact : needed) {
             if (using.getOrDefault(fact.resourceNo(), 0L) + quantity.get(fact.resourceNo()) > fact.capacity()) {
                 throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
@@ -786,7 +787,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 tables.buckets().selectWindow(scope.tenantNo(), scope.entityNo(), numbers, window.start(),
                         window.end()),
                 tables.units().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(), window.end()),
-                List.of(), holdNo, utc(now));
+                List.of(), holdNo, UtcTime.of(now));
         if (reserved.stream().anyMatch(c -> (long) c.used() + quantity.get(c.resourceNo()) > c.capacity())) {
             throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
         }
@@ -860,7 +861,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         hold.setSourceNo(source.no());
         hold.setHoldNo(holdNo);
         hold.setStatus(status);
-        hold.setExpiresAt(predecessor == null ? utc(now.plus(HOLD_TTL)) : null);
+        hold.setExpiresAt(predecessor == null ? UtcTime.of(now.plus(HOLD_TTL)) : null);
         hold.setReplacesHoldNo(predecessor);
         try {
             one(tables.bookings().insertHold(hold));
@@ -883,7 +884,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             var slot = new Slot(demand.resourceNo(), demand.startAt());
             var fact = facts.get(slot.resource());
             var existing = tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), slot.resource(),
-                    utc(slot.start()));
+                    UtcTime.of(slot.start()));
             String bucketNo;
             if (existing.isEmpty()) {
                 var bucket = new RsvResourceBucket();
@@ -892,8 +893,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 bucket.setStoreNo(fact.storeNo());
                 bucket.setResourceNo(slot.resource());
                 bucket.setBucketNo(BizKey.next("RBB"));
-                bucket.setStartAt(utc(slot.start()));
-                bucket.setEndAt(utc(demand.endAt()));
+                bucket.setStartAt(UtcTime.of(slot.start()));
+                bucket.setEndAt(UtcTime.of(demand.endAt()));
                 bucket.setCapacity(fact.capacity());
                 one(tables.buckets().insertBucket(bucket));
                 bucketNo = bucket.getBucketNo();
@@ -914,8 +915,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             row.setBucketNo(bucketNos.get(new Slot(unit.resourceNo(), unit.startAt())));
             row.setHoldNo(holdNo);
             row.setUnitNo(BizKey.next("RBU"));
-            row.setStartAt(utc(unit.startAt()));
-            row.setEndAt(utc(unit.endAt()));
+            row.setStartAt(UtcTime.of(unit.startAt()));
+            row.setEndAt(UtcTime.of(unit.endAt()));
             row.setQty(unit.quantity());
             row.setStatus(status);
             row.setSourceLineRef(unit.sourceLineRef());
@@ -925,7 +926,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
 
     private void releaseHold(Scope scope, Source source, RsvBooking hold, List<RsvBookingUnit> units,
             String nextStatus, String reason, String successor, Instant now) {
-        var at = utc(now);
+        var at = UtcTime.of(now);
         releaseUnits(scope, hold.getHoldNo(), hold.getStatus(), units, at);
         one(tables.bookings().terminate(scope.tenantNo(), scope.entityNo(), scope.storeNo(), source.type(),
                 source.no(), hold.getHoldNo(), hold.getStatus(), hold.getVersion(), nextStatus, reason, at,
@@ -992,8 +993,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 .stream().filter(row -> lines.contains(row.getSourceLineRef())
                         && unitStatus.equals(row.getStatus()) && row.getReleasedAt() == null
                         && row.getConsumedAt() == null)
-                .map(row -> new Unit(row.getResourceNo(), row.getSourceLineRef(), instant(row.getStartAt()),
-                        instant(row.getEndAt()), row.getQty()))
+                .map(row -> new Unit(row.getResourceNo(), row.getSourceLineRef(), UtcTime.instant(row.getStartAt()),
+                        UtcTime.instant(row.getEndAt()), row.getQty()))
                 .toList();
         if (original.size() != plan.units().size() || !new HashSet<>(original).equals(new HashSet<>(plan.units()))) {
             throw unavailable();
@@ -1079,7 +1080,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
     }
 
     private boolean isOpen(Scope scope, String resource, Instant start) {
-        return tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), resource, utc(start)).stream()
+        return tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), resource, UtcTime.of(start)).stream()
                 .map(RsvResourceBucket::getStatus).toList().equals(List.of(RsvResourceBucket.OPEN));
     }
 
@@ -1109,11 +1110,11 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 tables.units().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(), window.end()),
                 tables.segments().selectUsage(scope.tenantNo(), scope.entityNo(), numbers, window.start(),
                         window.end()).stream().filter(counted).toList(),
-                creditedHold, utc(clock.instant()));
+                creditedHold, UtcTime.of(clock.instant()));
     }
 
     private List<Fact> loadFacts(Scope scope, Set<String> resourceNos, Instant at) {
-        var local = utc(at);
+        var local = UtcTime.of(at);
         var rows = platform.effectiveFacts(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                 tables.resources().selectActiveByNos(scope.tenantNo(), scope.entityNo(), resourceNos), local);
         if (rows.size() > 200) {
@@ -1124,7 +1125,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         if (!numbers.isEmpty()) {
             var start = CapacityProjection.floor(local);
             actual = CapacityProjection.actualUsed(tables.segments().selectUsage(scope.tenantNo(), scope.entityNo(),
-                    numbers, start, start.plusMinutes(5)), local, utc(clock.instant()));
+                    numbers, start, start.plusMinutes(5)), local, UtcTime.of(clock.instant()));
         }
         var identities = new HashSet<String>();
         List<Fact> result = new ArrayList<>();
@@ -1153,12 +1154,12 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
 
     private List<RsvScheduleRule> exceptions(Scope scope, Instant from, Instant to) {
         return tables.rules().selectExceptions(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                utc(from).toLocalDate().minusDays(2), utc(to).toLocalDate().plusDays(2));
+                UtcTime.of(from).toLocalDate().minusDays(2), UtcTime.of(to).toLocalDate().plusDays(2));
     }
 
     private List<Window> loadRoster(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
-        var start = utc(from);
-        var until = utc(to);
+        var start = UtcTime.of(from);
+        var until = UtcTime.of(to);
         var rows = platform.windowRules(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                 tables.rules().selectWindowRuleRows(scope.tenantNo(), scope.entityNo(), resourceNos,
                         start.toLocalDate().minusDays(2), until.toLocalDate().plusDays(2)), start, until);
@@ -1203,8 +1204,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
 
     private static Hold toHold(RsvBooking row) {
         return new Hold(row.getHoldNo(), row.getSourceType(), row.getSourceNo(), row.getStatus(), row.getVersion(),
-                current(row), instant(row.getExpiresAt()), instant(row.getExecutionStartedAt()),
-                instant(row.getEndedAt()));
+                current(row), UtcTime.instant(row.getExpiresAt()), UtcTime.instant(row.getExecutionStartedAt()),
+                UtcTime.instant(row.getEndedAt()));
     }
 
     private static Fact lockedFact(RsvResource row) {
@@ -1296,14 +1297,6 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         if (changed != 1) {
             throw unavailable();
         }
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
-    }
-
-    private static Instant instant(LocalDateTime at) {
-        return at == null ? null : at.toInstant(ZoneOffset.UTC);
     }
 
     private static BizException unavailable() {

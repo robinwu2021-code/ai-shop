@@ -22,6 +22,7 @@ import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -31,7 +32,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -266,7 +266,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         coordinator.insertItem(root, added, before.items().size(), requestedPersonnelNo);
 
         AppointmentPersistence.require(orders.advanceScope(entity, store, order.getWorkOrderNo(), order.getVersion(),
-                order.getScopeRevision(), actor, now()) == 1);
+                order.getScopeRevision(), actor, UtcTime.nowTruncatedToMillis(clock)) == 1);
         var task = WorkOrderCoordinator.pendingTask(db.json, entity, order.getWorkOrderNo(),
                 order.getScopeRevision() + 1, added, ASSIGNED, definition, match.snapshot().assignments());
         AppointmentPersistence.require(tasks.insert(task) == 1);
@@ -305,7 +305,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
                 // 取消零售订单之后又被送审或付掉的不能撤
                 AppointmentPersistence.require(TaskBindingState.open(task, bindings));
                 AppointmentPersistence.require(tasks.voidUnstarted(entity, store, taskNo, task.getVersion(),
-                        task.getBindingRevision(), actor, now()) == 1);
+                        task.getBindingRevision(), actor, UtcTime.nowTruncatedToMillis(clock)) == 1);
                 voided.add(task);
             }
             // 只有整张预约随之取消时才会写进库
@@ -314,7 +314,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
                     checkout.settleVoided(locked, appointment, voided, STORE_CANCELLED, actor));
             var after = orders.selectScopedForUpdate(entity, store, workOrder);
             AppointmentPersistence.require(orders.stampAction(entity, store, workOrder, after.getVersion(), keyHash,
-                    requestHash, actor, now()) == 1);
+                    requestHash, actor, UtcTime.nowTruncatedToMillis(clock)) == 1);
             db.audit.record(BeautyAudit.Action.WORK_ORDER_CANCEL, entity, store, workOrder, request.reason(),
                     BeautyAudit.facts("workOrderNo", workOrder, "appointmentNo", order.getAppointmentNo(),
                             "taskNos", targets, "whole", wanted.isEmpty()));
@@ -349,7 +349,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             if (lines.size() > MAX_GOODS) throw BeautyReasons.conflict(TOO_MANY_ITEMS);
             AppointmentPersistence.require(orders.updateGoods(entity, store, workOrder, locked.getVersion(),
                     lines.isEmpty() ? null : db.json.writeValueAsString(lines), keyHash, requestHash, actor,
-                    now()) == 1);
+                    UtcTime.nowTruncatedToMillis(clock)) == 1);
             db.audit.record(BeautyAudit.Action.WORK_ORDER_GOODS, entity, store, workOrder, null,
                     BeautyAudit.facts("workOrderNo", workOrder, "skuNo", request.skuNo(),
                             "quantity", request.quantity()));
@@ -460,9 +460,5 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     private BtyWorkOrder find(String entity, String store, String workOrder) {
         return ServiceTaskWorkflowServiceImpl.requireFound(
                 db.read(() -> orders.selectScoped(entity, store, workOrder)));
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 }

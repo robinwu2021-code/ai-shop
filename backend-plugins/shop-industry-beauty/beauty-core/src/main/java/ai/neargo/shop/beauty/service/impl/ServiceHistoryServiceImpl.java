@@ -14,6 +14,7 @@ import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.service.ServiceHistoryService;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -21,9 +22,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -114,8 +112,8 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
         var trades = money ? tradesOf(rows) : List.<BtyServiceSubmission>of();
         var retail = checkout.retailOrders(trades);
         return new PageData<>(rows.stream().map(row -> new ServiceHistoryVO(row.getWorkOrderNo(),
-                row.getAppointmentNo(), row.getStoreNo(), row.getStatus(), instant(row.getCreatedAt()),
-                instant(row.getStartedAt()), instant(row.getFinishedAt()),
+                row.getAppointmentNo(), row.getStoreNo(), row.getStatus(), UtcTime.instant(row.getCreatedAt()),
+                UtcTime.instant(row.getStartedAt()), UtcTime.instant(row.getFinishedAt()),
                 byOrder.getOrDefault(row.getWorkOrderNo(), List.of()).stream().map(task -> item(task, staff
                         ? personnel.getOrDefault(task.getTaskNo(), List.of()) : null)).toList(),
                 money ? trades.stream().filter(trade -> belongs(trade, row))
@@ -174,7 +172,7 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
 
     private static ServiceHistoryVO.Item item(BtyServiceTask task, List<String> personnelNos) {
         return new ServiceHistoryVO.Item(task.getSkuNo(), task.getStatus(), task.getQty(), task.getDoneQty(),
-                instant(task.getStartedAt()), instant(task.getFinishedAt()), personnelNos);
+                UtcTime.instant(task.getStartedAt()), UtcTime.instant(task.getFinishedAt()), personnelNos);
     }
 
     private static ServiceHistoryVO.Order order(BtyServiceSubmission trade, IndustryStoreOrderPort.View order) {
@@ -182,9 +180,5 @@ public final class ServiceHistoryServiceImpl implements ServiceHistoryService {
                 ? new ServiceHistoryVO.Order(trade.getStoreOrderNo(), null, null, null, trade.getTradePaidAmount(), null)
                 : new ServiceHistoryVO.Order(order.storeOrderNo(), order.status(), order.currency(),
                         order.totalMinor(), order.paidMinor(), order.refundedMinor());
-    }
-
-    private static Instant instant(LocalDateTime utc) {
-        return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
     }
 }

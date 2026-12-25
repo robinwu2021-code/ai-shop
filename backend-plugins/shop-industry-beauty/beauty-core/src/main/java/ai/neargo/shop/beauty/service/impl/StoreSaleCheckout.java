@@ -25,6 +25,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl.FrozenTas
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -292,7 +293,7 @@ public final class StoreSaleCheckout {
         row.setStatus(BtyServiceSubmission.STATUS_BOUND);
         row.setTradeState(TradeState.PLACING);
         // 交易进度的时刻一律记 UTC（恢复任务按它挑到期的行；审计列的时区随进程，不能拿来比）
-        row.setTradeObservedAt(now());
+        row.setTradeObservedAt(UtcTime.now(clock));
         if (quote != null) {
             row.setQuoteNo(quote.quoteNo());
             row.setQuoteDigest(quote.confirmationDigest());
@@ -362,10 +363,11 @@ public final class StoreSaleCheckout {
             var row = submissions.selectByStoreOrderForUpdate(entityNo, storeOrderNo);
             AppointmentPersistence.require(row != null && storeNo.equals(row.getStoreNo()));
             if (target.equals(row.getTradeState())) {
-                submissions.observeTrade(entityNo, row.getSubmissionNo(), target, order.paidMinor(), now(), SYSTEM);
+                submissions.observeTrade(entityNo, row.getSubmissionNo(), target, order.paidMinor(), UtcTime.now(clock),
+                        SYSTEM);
             } else {
                 submissions.advanceTrade(entityNo, row.getSubmissionNo(), row.getTradeState(), target, storeOrderNo,
-                        order.paidMinor(), null, now(), SYSTEM);
+                        order.paidMinor(), null, UtcTime.now(clock), SYSTEM);
             }
             return submissions.selectByStoreOrder(entityNo, storeOrderNo).getTradeState();
         });
@@ -384,7 +386,7 @@ public final class StoreSaleCheckout {
         db.industryTx(() -> {
             var row = submissions.selectByStoreOrderForUpdate(entityNo, storeOrderNo);
             submissions.advanceTrade(entityNo, row.getSubmissionNo(), row.getTradeState(), TradeState.PAID,
-                    storeOrderNo, paidMinor, null, now(), SYSTEM);
+                    storeOrderNo, paidMinor, null, UtcTime.now(clock), SYSTEM);
             return null;
         });
     }
@@ -399,7 +401,7 @@ public final class StoreSaleCheckout {
         db.industryTx(() -> {
             var row = submissions.selectByStoreOrderForUpdate(entityNo, storeOrderNo);
             if (submissions.advanceTrade(entityNo, row.getSubmissionNo(), row.getTradeState(), TradeState.CANCELLED,
-                    storeOrderNo, null, null, now(), SYSTEM) == 0) return null;
+                    storeOrderNo, null, null, UtcTime.now(clock), SYSTEM) == 0) return null;
             if (row.getWorkOrderNo() == null) return null;
             var root = orders.selectScopedForUpdate(entityNo, row.getStoreNo(), row.getWorkOrderNo());
             if (root == null) return null;
@@ -407,7 +409,7 @@ public final class StoreSaleCheckout {
             for (var task : lockBoundTasks(row)) {
                 if (!unstarted(task)) continue;
                 if (tasks.advanceToEmptyBinding(entityNo, row.getStoreNo(), task.getTaskNo(), task.getVersion(),
-                        task.getBindingRevision(), SYSTEM, now()) == 1) {
+                        task.getBindingRevision(), SYSTEM, UtcTime.now(clock)) == 1) {
                     released = true;
                 } else {
                     log.warn("[beauty-store-sale] 门店订单 {} 已取消，任务 {} 所在工单已冻结或已结束，保持原绑定",
@@ -417,7 +419,7 @@ public final class StoreSaleCheckout {
             // 试算单从没绑上的也要让出工单版本（同 advanceLocked），之后才能再试算；工单已关就不用了
             if (released || frozen(row).pricing() != null) {
                 boolean yielded = orders.touchSourceBinding(entityNo, row.getStoreNo(), root.getWorkOrderNo(),
-                        root.getVersion(), root.getScopeRevision(), SYSTEM, now()) == 1;
+                        root.getVersion(), root.getScopeRevision(), SYSTEM, UtcTime.now(clock)) == 1;
                 AppointmentPersistence.require(yielded || !released);
             }
             return null;
@@ -450,11 +452,11 @@ public final class StoreSaleCheckout {
             String state = row.getTradeState();
             if (!placing(state) && TradeState.canAdvance(state, TradeState.PAID)
                     && submissions.advanceTrade(entityNo, row.getSubmissionNo(), state, TradeState.PAID,
-                            storeOrderNo, null, null, now(), SYSTEM) == 1) {
+                            storeOrderNo, null, null, UtcTime.now(clock), SYSTEM) == 1) {
                 state = TradeState.PAID;
             }
             if (submissions.advanceTrade(entityNo, row.getSubmissionNo(), state, TradeState.REFUNDED, storeOrderNo,
-                    null, null, now(), SYSTEM) == 0) return false;
+                    null, null, UtcTime.now(clock), SYSTEM) == 0) return false;
             // 预约线上付、还没到店开单（规则 12）：没有任务，直接去收尾
             if (row.getWorkOrderNo() == null) return true;
             var root = orders.selectScopedForUpdate(entityNo, row.getStoreNo(), row.getWorkOrderNo());
@@ -517,7 +519,9 @@ public final class StoreSaleCheckout {
         }
         boolean settled = appointment == null || releaseItems(appointment, voided);
         // 任务都已了结：作废的是最后一个，工单在这里收尾（还有在做的由它完工时收尾）
-        if (completion.finishIfSettled(root, actor, now()) && appointment != null) settled &= finishHold(appointment);
+        if (completion.finishIfSettled(root, actor, UtcTime.now(clock)) && appointment != null) {
+            settled &= finishHold(appointment);
+        }
         return settled;
     }
 
@@ -592,7 +596,7 @@ public final class StoreSaleCheckout {
         boolean voided = false;
         for (var task : gone) {
             if (tasks.voidUnstarted(root.getEntityNo(), root.getStoreNo(), task.getTaskNo(), task.getVersion(),
-                    task.getBindingRevision(), SYSTEM, now()) == 1) {
+                    task.getBindingRevision(), SYSTEM, UtcTime.now(clock)) == 1) {
                 voided = true;
             } else {
                 log.warn("[beauty-store-sale] 门店订单 {} 已退款，任务 {} 所在工单已冻结或已结束，未作废", storeOrderNo,
@@ -616,7 +620,7 @@ public final class StoreSaleCheckout {
      * （隔 5 分钟，{@link #settleRefund}）。一行失败不影响其余行。必须在事务外调用。
      */
     public RecoveryRound recoverDue() {
-        var now = now();
+        var now = UtcTime.now(clock);
         var due = db.read(() -> submissions.selectTradeDue(now.minus(PLACING_GRACE), now.minus(AWAITING_POLL),
                 RECOVERY_BATCH));
         int advanced = 0, failed = 0;
@@ -690,7 +694,7 @@ public final class StoreSaleCheckout {
     /** 记下恢复任务这次看过这一行；期间进度变了返回 false。 */
     private boolean observed(BtyServiceSubmission row) {
         return db.industryTx(() -> submissions.observeTrade(row.getEntityNo(), row.getSubmissionNo(),
-                row.getTradeState(), null, now(), SYSTEM)) == 1;
+                row.getTradeState(), null, UtcTime.now(clock), SYSTEM)) == 1;
     }
 
     /** 恢复任务一轮的结果：挑到几行、几行前进了、几行失败。 */
@@ -732,11 +736,12 @@ public final class StoreSaleCheckout {
             if (done.isEmpty()) return true;
             var progress = priced.fulfill(row, done);
             return db.industryTx(() -> submissions.recordFulfillment(entity, number, row.getVersion(),
-                    progress.recorded(), progress.version(), progress.closed() ? now() : null, now(), SYSTEM)) == 1;
+                    progress.recorded(), progress.version(), progress.closed() ? UtcTime.now(clock) : null,
+                    UtcTime.now(clock), SYSTEM)) == 1;
         } catch (RuntimeException failure) {
             log.warn("[beauty-fulfillment] 送审 {} 记履约失败，等恢复：{}", number, failure.toString());
             db.industryTx(() -> submissions.recordFulfillment(entity, number, row.getVersion(), null, null, null,
-                    now(), SYSTEM));
+                    UtcTime.now(clock), SYSTEM));
             return false;
         }
     }
@@ -1023,7 +1028,7 @@ public final class StoreSaleCheckout {
             inserted.setFrozenCommand(db.json.writeValueAsString(frozen));
             inserted.setStatus(BtyServiceSubmission.STATUS_BOUND);
             inserted.setTradeState(TradeState.PLACING);
-            inserted.setTradeObservedAt(now());
+            inserted.setTradeObservedAt(UtcTime.now(clock));
             submissions.insert(inserted);
             return inserted;
         });
@@ -1045,7 +1050,8 @@ public final class StoreSaleCheckout {
             if (!accepting(locked)) return locked;
             lockGuards(row.getEntityNo(), order.storeOrderNo(), lines(frozen));
             AppointmentPersistence.require(submissions.advanceTrade(row.getEntityNo(), row.getSubmissionNo(),
-                    locked.getTradeState(), target, order.storeOrderNo(), order.paidMinor(), null, now(), SYSTEM) == 1);
+                    locked.getTradeState(), target, order.storeOrderNo(), order.paidMinor(), null,
+                    UtcTime.now(clock), SYSTEM) == 1);
             return submissions.selectScopedForUpdate(row.getEntityNo(), row.getStoreNo(), row.getSubmissionNo());
         });
     }
@@ -1124,7 +1130,7 @@ public final class StoreSaleCheckout {
         if (row == null || !bindable(row.getTradeState())) return null;
         if (row.getWorkOrderNo() == null) {
             AppointmentPersistence.require(submissions.attachWorkOrder(entity, store, number, workOrderNo, SYSTEM,
-                    now()) == 1);
+                    UtcTime.now(clock)) == 1);
         } else if (!workOrderNo.equals(row.getWorkOrderNo())) {
             return null;
         }
@@ -1172,19 +1178,19 @@ public final class StoreSaleCheckout {
                     line.clientLineRef());
             if (guard == null || lockedGuards.get(line.clientLineRef()) == null
                     || guards.allocateStoreSaleQuantity(entity, guard.getGuardNo(), guard.getVersion(),
-                            task.getQty(), SYSTEM, now()) != 1) {
+                            task.getQty(), SYSTEM, UtcTime.now(clock)) != 1) {
                 continue;
             }
             long next = task.getBindingRevision() + 1;
             bindings.insertStoreSale(entity, BizKey.next("BTTB"), number, task.getTaskNo(), next, storeOrderNo,
                     line.clientLineRef(), task.getQty(), task.getUom(), guard.getGuardNo());
             AppointmentPersistence.require(tasks.switchBindingRevision(entity, store, task.getTaskNo(),
-                    task.getVersion(), task.getBindingRevision(), next, SYSTEM, now()) == 1);
+                    task.getVersion(), task.getBindingRevision(), next, SYSTEM, UtcTime.now(clock)) == 1);
             bound = true;
         }
         if (bound) {
             AppointmentPersistence.require(orders.touchSourceBinding(entity, store, workOrderNo, root.getVersion(),
-                    root.getScopeRevision(), SYSTEM, now()) == 1);
+                    root.getScopeRevision(), SYSTEM, UtcTime.now(clock)) == 1);
         }
         return null;
     }
@@ -1285,7 +1291,7 @@ public final class StoreSaleCheckout {
         if (!placing(row.getTradeState())) return row;
         var frozen = frozen(row);
         if (frozen.pricing() != null) return drivePriced(row, frozen, actor);
-        var claimedAt = now();
+        var claimedAt = UtcTime.now(clock);
         var held = db.industryTx(() -> submissions.beginPlacing(entity, number, row.getVersion(), claimedAt,
                 claimedAt.minus(PLACING_GRACE), actor) == 1 ? submissions.selectScoped(entity, store, number) : null);
         if (held == null) return db.read(() -> submissions.selectScoped(entity, store, number));
@@ -1332,7 +1338,7 @@ public final class StoreSaleCheckout {
     private BtyServiceSubmission giveUp(BtyServiceSubmission claimed, Frozen frozen, String actor) {
         String entity = claimed.getEntityNo(), store = claimed.getStoreNo(), number = claimed.getSubmissionNo();
         var held = claimed.getFailureCode() != null ? claimed : db.industryTx(() -> submissions.markUnplaceable(entity,
-                number, claimed.getVersion(), CHECKOUT_FAILED, now(), actor) == 1
+                number, claimed.getVersion(), CHECKOUT_FAILED, UtcTime.now(clock), actor) == 1
                 ? submissions.selectScoped(entity, store, number) : null);
         if (held == null) return db.read(() -> submissions.selectScoped(entity, store, number));
         IndustryStoreOrderPort.CreateCommand standIn;
@@ -1447,7 +1453,7 @@ public final class StoreSaleCheckout {
     private BtyServiceSubmission drivePriced(BtyServiceSubmission seen, Frozen frozen, String actor) {
         String entity = seen.getEntityNo(), store = seen.getStoreNo(), number = seen.getSubmissionNo();
         boolean first = seen.getVersion() == 0, quoteHere = seen.getQuoteNo() == null;
-        var claimedAt = now();
+        var claimedAt = UtcTime.now(clock);
         var held = db.industryTx(() -> submissions.claimPlacing(entity, number, seen.getVersion(), claimedAt,
                 claimedAt.minus(PLACING_GRACE), actor) == 1 ? submissions.selectScoped(entity, store, number) : null);
         if (held != null && quoteHere) held = quote(held, actor);
@@ -1455,18 +1461,19 @@ public final class StoreSaleCheckout {
         for (boolean again = first && quoteHere; held != null && storeOrderNo == null; again = false) {
             try {
                 var placed = priced.place(held);
-                db.industryTx(() -> submissions.attachPayGroup(entity, number, placed.orderNo(), now(), actor));
+                db.industryTx(() -> submissions.attachPayGroup(entity, number, placed.orderNo(), UtcTime.now(clock),
+                        actor));
                 storeOrderNo = placed.subOrderNo();
             } catch (BizException refused) {
                 boolean expired = refused.errorCode() == ErrorCode.CONFLICT
-                        && !now().isBefore(held.getQuoteExpiresAt());
+                        && !UtcTime.now(clock).isBefore(held.getQuoteExpiresAt());
                 // 零售的有效期最长两分钟、最短一秒（按五分钟整点截断）：第一次建单就赶上过期，重算一次
                 if (again && expired) {
                     held = quote(held, actor);
                     continue;
                 }
                 // 以前有过结果不明的，那一次可能还在路上：试算单过期之前不能认定没建成
-                boolean settled = first || now().isAfter(held.getQuoteExpiresAt().plus(QUOTE_SLACK));
+                boolean settled = first || UtcTime.now(clock).isAfter(held.getQuoteExpiresAt().plus(QUOTE_SLACK));
                 return settled && !TRANSIENT.contains(refused.errorCode())
                         ? settle(held, TradeState.REJECTED, expired ? PRICING_QUOTE_EXPIRED
                                 : refused.errorCode().name(), actor)
@@ -1509,7 +1516,7 @@ public final class StoreSaleCheckout {
                 return null;
             }
             return db.industryTx(() -> submissions.attachQuote(entity, number, row.getQuoteNo(), quote.quoteNo(),
-                    quote.confirmationDigest(), expiry(quote), now(), actor) == 1
+                    quote.confirmationDigest(), expiry(quote), UtcTime.now(clock), actor) == 1
                     ? submissions.selectScoped(entity, store, number) : null);
         }
     }
@@ -1575,7 +1582,7 @@ public final class StoreSaleCheckout {
         for (var line : lines.entrySet()) {
             var guard = lockedGuards.get(line.getKey());
             require(guards.allocateStoreSaleQuantity(entity, guard.getGuardNo(), guard.getVersion(),
-                    quantity(line.getValue()), actor, now()) == 1, "SOURCE_QUANTITY_EXCEEDED");
+                    quantity(line.getValue()), actor, UtcTime.now(clock)) == 1, "SOURCE_QUANTITY_EXCEEDED");
         }
         for (var task : locked) {
             var selected = frozen.tasks().stream().filter(t -> t.taskNo().equals(task.getTaskNo())).findFirst()
@@ -1585,12 +1592,12 @@ public final class StoreSaleCheckout {
                     selected.clientLineRef(), task.getQty(), task.getUom(),
                     lockedGuards.get(selected.clientLineRef()).getGuardNo());
             require(tasks.switchBindingRevision(entity, store, task.getTaskNo(), task.getVersion(),
-                    task.getBindingRevision(), next, actor, now()) == 1, "TASK_CHANGED");
+                    task.getBindingRevision(), next, actor, UtcTime.now(clock)) == 1, "TASK_CHANGED");
         }
         require(goodsOnly || orders.touchSourceBinding(entity, store, root.getWorkOrderNo(), root.getVersion(),
-                root.getScopeRevision(), actor, now()) == 1, "WORK_ORDER_CHANGED");
+                root.getScopeRevision(), actor, UtcTime.now(clock)) == 1, "WORK_ORDER_CHANGED");
         AppointmentPersistence.require(submissions.advanceTrade(entity, number, row.getTradeState(), target,
-                storeOrderNo, order.paidMinor(), null, now(), actor) == 1);
+                storeOrderNo, order.paidMinor(), null, UtcTime.now(clock), actor) == 1);
         return submissions.selectScopedForUpdate(entity, store, number);
     }
 
@@ -1636,14 +1643,14 @@ public final class StoreSaleCheckout {
             Long paidMinor, String failureCode, String actor) {
         String entity = row.getEntityNo(), store = row.getStoreNo();
         boolean advanced = submissions.advanceTrade(entity, row.getSubmissionNo(), row.getTradeState(), target,
-                storeOrderNo, paidMinor, failureCode, now(), actor) == 1;
+                storeOrderNo, paidMinor, failureCode, UtcTime.now(clock), actor) == 1;
         if (advanced && (TradeState.REJECTED.equals(target) || TradeState.CANCELLED.equals(target))
                 && frozen(row).pricing() != null) {
             // 零售一个来源版本只建一张单：让出这个工单版本，改价后才能再试算、再送审（工单已关就不用了）
             var root = orders.selectScopedForUpdate(entity, store, row.getWorkOrderNo());
             if (root != null) {
                 orders.touchSourceBinding(entity, store, root.getWorkOrderNo(), root.getVersion(),
-                        root.getScopeRevision(), actor, now());
+                        root.getScopeRevision(), actor, UtcTime.now(clock));
             }
         }
         if (advanced && CHECKOUT_FAILED.equals(row.getFailureCode())
@@ -1721,7 +1728,7 @@ public final class StoreSaleCheckout {
             return false;
         }
         AppointmentPersistence.require(orders.voidUnstarted(order.getEntityNo(), order.getStoreNo(),
-                order.getWorkOrderNo(), order.getVersion(), actor, now()) == 1);
+                order.getWorkOrderNo(), order.getVersion(), actor, UtcTime.now(clock)) == 1);
         return true;
     }
 
@@ -1803,10 +1810,6 @@ public final class StoreSaleCheckout {
         String state = RETAIL_STATES.get(order.status());
         AppointmentPersistence.require(state != null);
         return state;
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 
     private static void require(boolean condition, String reason) {

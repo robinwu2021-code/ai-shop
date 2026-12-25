@@ -17,6 +17,7 @@ import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -26,10 +27,8 @@ import org.springframework.dao.DuplicateKeyException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -174,7 +173,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
                     ? AffectedAppointmentVO.STAFF_LEAVE : AffectedAppointmentVO.STORE_CLOSED));
         }
         var staff = resources(entity, store).stream().filter(row -> row.getPersonnelNo() != null).toList();
-        var employed = platform.employedFrom(BeautyTenant.NO, entity, store, staff, utc(now));
+        var employed = platform.employedFrom(BeautyTenant.NO, entity, store, staff, UtcTime.of(now));
         for (var person : staff) {
             Instant from = now;
             for (var job : employed.getOrDefault(person.getPersonnelNo(), List.of())) {
@@ -218,7 +217,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         var numbers = whole ? resources(entity, store).stream().map(RsvResource::getResourceNo).toList()
                 : blocks.stream().map(Block::resourceNo).distinct().toList();
         return numbers.isEmpty() ? List.of()
-                : db.read(() -> units.selectHeldSpans(BeautyTenant.NO, entity, store, numbers, utc(from), utc(to)));
+                : db.read(() -> units.selectHeldSpans(BeautyTenant.NO, entity, store, numbers, UtcTime.of(from),
+                        UtcTime.of(to)));
     }
 
     private static List<Block> blocks(RsvScheduleRule rule, Instant now, String cause) {
@@ -230,7 +230,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     private record Block(String resourceNo, Instant from, Instant to, String cause) {
         boolean touches(HeldSpanRow span) {
             return (resourceNo == null || resourceNo.equals(span.resourceNo()))
-                    && instant(span.startAt()).isBefore(to) && instant(span.endAt()).isAfter(from);
+                    && UtcTime.instant(span.startAt()).isBefore(to) && UtcTime.instant(span.endAt()).isAfter(from);
         }
     }
 
@@ -238,8 +238,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
 
     /** 本店在用、还没结束的请假与停约；昨天夜里跨到今天的也算。 */
     private List<RsvScheduleRule> open(String entity, String store, Instant now) {
-        return db.read(() -> rules.selectExceptions(BeautyTenant.NO, entity, store, utc(now).toLocalDate().minusDays(2),
-                utc(FOREVER).toLocalDate())).stream()
+        return db.read(() -> rules.selectExceptions(BeautyTenant.NO, entity, store,
+                UtcTime.of(now).toLocalDate().minusDays(2), UtcTime.of(FOREVER).toLocalDate())).stream()
                 .filter(rule -> !ScheduleWindowAssembler.blocked(rule, now, FOREVER).isEmpty()).toList();
     }
 
@@ -285,7 +285,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
 
     private static AffectedAppointmentVO view(HeldSpanRow span, String cause) {
         return new AffectedAppointmentVO(span.appointmentNo(), span.workOrderNo(), span.status(),
-                instant(span.appointmentStartAt()), instant(span.appointmentEndAt()), span.personnelNo(), cause);
+                UtcTime.instant(span.appointmentStartAt()), UtcTime.instant(span.appointmentEndAt()),
+                span.personnelNo(), cause);
     }
 
     private static int minute(String time) {
@@ -294,13 +295,5 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
 
     private static String time(int minute) {
         return LocalTime.ofSecondOfDay(minute * 60L).toString();
-    }
-
-    private static Instant instant(LocalDateTime utc) {
-        return utc.toInstant(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime utc(Instant value) {
-        return LocalDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 }

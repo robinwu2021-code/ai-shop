@@ -8,25 +8,8 @@
 #      CouponWalletServiceImpl.millis 遇空返回 0，都与 UtcTime 的「空进空出」不同。
 #   2. **待办（backend-plugins/ 下的餐饮与美业）**：由各插件自己的会话替换，换完把对应行改小或删掉。
 #
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/booking/policy/RsvPlatformJoin.java 2
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/booking/service/impl/BeautyBookingServiceImpl.java 2
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/GuestRegistrationStore.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/port/BeautyPrintSourceFactsPortImpl.java 1
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPersistence.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/BeautyNoticeScan.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/DayOverviewServiceImpl.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/OverrunReader.java 2
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ScheduleBoardServiceImpl.java 2
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ScheduleExceptionServiceImpl.java 2
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceAftersaleServiceImpl.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceHistoryServiceImpl.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StaleAppointmentServiceImpl.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StorePolicyServiceImpl.java 2
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StoreResourceServiceImpl.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StoreSaleCheckout.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/TradeExceptionServiceImpl.java 3
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java 1
 backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/port/DineMenuSnapshotSource.java 1
 backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/port/DiningReportFactsPortAdapter.java 1
