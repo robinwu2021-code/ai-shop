@@ -82,6 +82,15 @@ class DiningPricingServiceTest {
         assertThat(service.staffQuote("E", "S", "A", new DiningQuoteReq("C", 4, discounted()), "KEY"))
                 .isEqualTo(quote);
     }
+    /** 同进程：零售说会员没有顾客账号，原样给店员 */
+    @Test void aMemberWithoutAnAccountIsNamed() {
+        when(carts.getCart("E", "S", "C")).thenReturn(new CartResultVO(cart("S", 4, "OPEN")));
+        when(core.quoteStaff(any(), any(), any(), any(), any()))
+                .thenThrow(BizException.of(ErrorCode.MEMBER_ACCOUNT_REQUIRED));
+        assertThatThrownBy(() -> service.staffQuote("E", "S", "A", new DiningQuoteReq("C", 4, null), "KEY"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.MEMBER_ACCOUNT_REQUIRED));
+    }
     /** 零售没认出折扣就不给报价，免得按原价下单还以为打了折 */
     @Test void aQuoteThatDroppedTheDiscountIsNotReturned() {
         when(carts.getCart("E", "S", "C")).thenReturn(new CartResultVO(cart("S", 4, "OPEN")));

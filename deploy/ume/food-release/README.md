@@ -201,6 +201,12 @@ HOLD=1 bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
 
 **以后只重启旧包也一样要查**：手工 `run.sh restart` 之前，先 `run.sh stop`，查完再 `run.sh start`。
 
+**餐饮独立部署时，商城与餐饮要一起换**（首店不受影响：餐饮打在商城的包里，只有一个包）。从 `9471a53199` 起，日结预览的内部请求多了必填的 `carryOwners`：
+
+- 只换餐饮、商城还是旧的：预览会被餐饮拒绝，那段时间关不了帐；商城换上就好。
+- 只换商城、餐饮还是旧的：旧餐饮不认得这一项，结转的负责人离职也照旧沿用，提案也不会带到新的日结单。
+- 所以两个包用同一个提交打，在没人日结的时段连着换，换完预览一次。退回也要两个一起退。
+
 `release-ref` 不是 `66755bacf-beauty`，说明又有人换过包，`swap.sh` 会停下。换之前再跑一次 `site-check.sh`，下表每项都要是 `✓`。
 
 **先看 `run.sh` 的命令行，再看环境变量**：同一项两边都有时，命令行的算数，改环境变量没有用。下表带 † 的，`run.sh` 副本里写在命令行上（`--shop.master-data.common-dictionary-enabled`、`--shop.modules.risk.datasource`、`--shop.risk.banned-word-table`），要改就改 `run.sh`。
