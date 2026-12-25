@@ -59,7 +59,7 @@ class CustomerBookingIT extends StoreSaleFixture {
         when(stores.cards(any())).thenAnswer(call -> {
             outside();
             return Map.of("S", new StoreDirectoryPort.StoreCard("S", "信義店", "E", null, "ACTIVE", true, "", "信義路 1 號", null,
-                    null, 0, 0));
+                    null, 0, 0, "02-2345-6789"));
         });
         return super.business().withBean(GoodsCatalogQueryPort.class, () -> goods)
                 .withBean(StoreDirectoryPort.class, () -> stores);
@@ -217,6 +217,7 @@ class CustomerBookingIT extends StoreSaleFixture {
             assertThat(row(all, unpaid)).satisfies(found -> {
                 assertThat(found.storeName()).isEqualTo("信義店");
                 assertThat(found.address()).isEqualTo("信義路 1 號");
+                assertThat(found.storePhone()).isEqualTo("02-2345-6789");
                 assertThat(found.cancelUntil()).isBefore(start);
                 assertThat(found.cancelBlockedReason()).isNull();
                 assertThat(found.startAt()).isEqualTo(start);

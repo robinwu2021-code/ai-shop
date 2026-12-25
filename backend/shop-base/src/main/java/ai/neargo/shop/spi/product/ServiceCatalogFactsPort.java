@@ -14,8 +14,9 @@ public interface ServiceCatalogFactsPort {
      */
     StoreServices services(String storeNo);
 
+    /** {@code publicPhone} 是店主填的对外电话，没填为空。 */
     record Store(String entityNo, String storeNo, String name, String logo, String status,
-                 String openHours, String address, StoreSalesCatalogPort.Snapshot catalog) { }
+                 String openHours, String address, StoreSalesCatalogPort.Snapshot catalog, String publicPhone) { }
     /** Master revisions do not version store/campaign price overlays or promise an atomic quote. */
     record Service(Store store, String skuNo, String goodsNo, String title, String cover,
                    long priceMinor, int durationMin, Long goodsRevision, Long skuRevision, String spec) {

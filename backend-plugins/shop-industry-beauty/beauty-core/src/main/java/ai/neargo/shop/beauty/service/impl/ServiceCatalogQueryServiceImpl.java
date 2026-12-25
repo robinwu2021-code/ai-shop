@@ -181,7 +181,7 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
                         store.catalog().validFrom(), store.catalog().definition().timezone(),
                         store.catalog().definition().groups().stream().filter(g -> g.visible()).toList())
                         : new PublicSalesCatalogVO(null, null, null, List.of()),
-                market.currency(), market.timeZone());
+                market.currency(), market.timeZone(), store.publicPhone());
     }
 
     private void validateStore(String requested, ServiceCatalogFactsPort.Store store) {

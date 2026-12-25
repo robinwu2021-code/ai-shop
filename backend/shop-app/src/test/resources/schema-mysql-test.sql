@@ -318,6 +318,7 @@ CREATE TABLE IF NOT EXISTS mch_store (
   coord_sys varchar(8) DEFAULT NULL,
   contact_name varchar(64) DEFAULT NULL,
   contact_phone varchar(32) DEFAULT NULL,
+  public_phone varchar(32) DEFAULT NULL,
   industry_code varchar(32) DEFAULT NULL,
   sub_industry_code varchar(48) DEFAULT NULL,
   industry_text varchar(40) DEFAULT NULL,

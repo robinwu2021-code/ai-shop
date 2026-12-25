@@ -39,7 +39,8 @@ public class ServiceCatalogFactsPortImpl implements ServiceCatalogFactsPort {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         return new Store(card.entityNo(), card.storeNo(), card.storeName(), card.logo(), card.status(),
-                card.openHours(), card.address(), catalogs.read(card.entityNo(), card.storeNo(), Instant.now()));
+                card.openHours(), card.address(), catalogs.read(card.entityNo(), card.storeNo(), Instant.now()),
+                card.publicPhone());
     }
     @Override
     public Service service(String storeNo, String skuNo) {

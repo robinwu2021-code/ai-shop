@@ -51,7 +51,7 @@ class BeautyPublicCatalogControllerTest {
                     last = method.getName() + ":" + Arrays.toString(args);
                     if (method.getName().equals("getPublicStore")) {
                         return new PublicStoreVO("A", "店", null, "ACTIVE", null, null, "PV", null, null, null,
-                                "TWD", "Asia/Taipei");
+                                "TWD", "Asia/Taipei", null);
                     }
                     return null;
                 });

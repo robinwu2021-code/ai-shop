@@ -309,7 +309,7 @@ class AppointmentMatchingSearchTest {
         var policy = new PublishStorePolicyVersionReq.Policy(7,
                 new PublishStorePolicyVersionReq.CancellationRule(0, true), Set.of("PREPAID_SINGLE"));
         var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null, "TWD",
-                "Asia/Taipei");
+                "Asia/Taipei", null);
         var product = new PublicServiceVO("S", "SKU", "G", "service", null, 1000, "D",
                 new PublishServiceDefinitionVersionReq.Duration(60, 0, 0), List.of(), store,
                 sales, null);
@@ -317,7 +317,7 @@ class AppointmentMatchingSearchTest {
         when(catalog.getPublicStore("S")).thenReturn(store);
         when(catalog.getPublicService(any(), any())).thenReturn(product);
         var facts = mock(ServiceCatalogFactsPort.class);
-        var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null);
+        var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null, null);
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
                 "service", null, 1000, 60, 1L, 2L, null));
