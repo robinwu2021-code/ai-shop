@@ -20,6 +20,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryItem;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryOutcome;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
@@ -73,6 +76,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -827,6 +831,183 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         });
     }
 
+    // ------------------------------------------------------------------ 还没办完的清单、再查一次
+
+    private static CarryList mine(Context c, String actor) {
+        return c.service.openCarries("E", "S", actor, false);
+    }
+
+    private static CarryList all(Context c) {
+        return c.service.openCarries("E", "S", "BOSS", true);
+    }
+
+    /** 连着留了几天，日结与清单都说得出最早是哪张单、哪天的、谁负责、谁提的 */
+    @Test
+    void aCarriedItemStillNamesTheFirstOne() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            c.carryOver(1, 2);
+            c.carryOver(2, 3);
+            assertThat(c.on(3).issues()).singleElement().satisfies(i -> {
+                assertThat(i.reason()).isEqualTo("CARRIED");
+                assertThat(List.of(i.originalRef(), i.originalDate(), i.originalReason(), i.ownerNo(), i.proposedBy(),
+                        i.carryReason())).containsExactly("B1", DAY, "ORDER_PENDING", "OWNER", "MAKER", "明天接着查");
+                assertThat(i.ownerName()).as("姓名不进日结").isNull();
+            });
+            assertThat(all(c).all()).isTrue();
+            assertThat(all(c).items()).singleElement().satisfies(i -> {
+                assertThat(List.of(i.originalRef(), i.originalDate(), i.originalReason(), i.ownerNo(), i.proposedBy(),
+                        i.carryReason(), i.carriedTo(), i.currency(), i.state())).containsExactly("B1", DAY,
+                        "ORDER_PENDING", "OWNER", "MAKER", "明天接着查", DAY.plusDays(3), "CNY", "UNKNOWN");
+                assertThat(i.outcome()).isEqualTo(CarryOutcome.UNKNOWN);
+                assertThat(i.exceptionNo()).isEqualTo(c.on(3).issues().getFirst().sourceRef());
+            });
+            // 上一份快照记着原单，不用一天天往回找：前面的都没了也找得到
+            c.sql.update("DELETE FROM fnb_close_exception WHERE next_day_no<>(SELECT day_no FROM fnb_business_day "
+                    + "WHERE business_date=?)", DAY.plusDays(3));
+            assertThat(all(c).items()).extracting(CarryItem::originalRef).containsExactly("B1");
+        });
+    }
+
+    /** 以前签的快照没记原单，照旧往回找 */
+    @Test
+    void anOldSnapshotStillLeadsBackToTheFirstOne() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            c.carryOver(1, 2);
+            c.carryOver(2, 3);
+            var added = Set.of("originalRef", "originalDate", "originalReason", "ownerNo", "proposedBy", "carryReason");
+            c.sql.queryForList("SELECT close_no,source_watermark FROM fnb_close_run").forEach(row -> {
+                var report = c.json.readValue((String) row.get("source_watermark"), Map.class);
+                ((List<Map<String, Object>>) report.get("issues")).forEach(i -> i.keySet().removeAll(added));
+                c.sql.update("UPDATE fnb_close_run SET source_watermark=? WHERE close_no=?",
+                        c.json.writeValueAsString(report), row.get("close_no"));
+            });
+            assertThat(c.on(3).issues()).extracting(Issue::originalRef, Issue::originalDate)
+                    .containsExactly(tuple("B1", DAY));
+            assertThat(all(c).items()).extracting(CarryItem::originalRef).containsExactly("B1");
+        });
+    }
+
+    /** 负责人只看得到、也只查得到自己的；别人的与没有这个编号一样 */
+    @Test
+    void onlyTheOwnerOrAManagerSeesIt() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            String no = all(c).items().getFirst().exceptionNo();
+            assertThat(mine(c, "OWNER").items()).extracting(CarryItem::exceptionNo).containsExactly(no);
+            assertThat(mine(c, "OWNER").all()).isFalse();
+            assertThat(mine(c, "MAKER").items()).as("提的人不是负责人").isEmpty();
+            assertThat(c.service.checkCarry("E", "S", "OWNER", false, no).resolved()).isFalse();
+            refused(ErrorCode.NOT_FOUND, () -> c.service.checkCarry("E", "S", "MAKER", false, no));
+            refused(ErrorCode.NOT_FOUND, () -> c.service.checkCarry("E", "S", "BOSS", true, "NOPE"));
+            refused(ErrorCode.NOT_FOUND, () -> c.service.checkCarry("E", "S2", "BOSS", true, no));
+            assertThat(c.service.openCarries("E", "S2", "BOSS", true).items()).isEmpty();
+        });
+    }
+
+    /** 每种结果；办完的从清单消掉，再按还是回结果，拿旧编号按也一样 */
+    @Test
+    void everyOutcomeOfAnOrderIsToldApart() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            String old = all(c).items().getFirst().exceptionNo();
+            c.carryOver(1, 2);
+            String no = all(c).items().getFirst().exceptionNo();
+            assertThat(no).isNotEqualTo(old);
+            c.sql.update("UPDATE fnb_order_batch SET status='BOUND' WHERE batch_no='B1'");
+            c.bound("B1", View.AWAITING_PAYMENT, 1200, 0, 0);
+            var expected = new LinkedHashMap<Runnable, CarryOutcome>();
+            expected.put(() -> { }, CarryOutcome.WAIT_PAY);
+            expected.put(() -> c.views.put("SO-B1", new View("SO-B1", "B1", "PAID", "CNY", 1200, 1200, 0)),
+                    CarryOutcome.PAID);
+            for (var status : Map.of("ACCEPTED", CarryOutcome.SENT, "FAILED", CarryOutcome.NOT_SENT, "CANCELLED",
+                    CarryOutcome.CANCELLED, "CANCEL_PENDING", CarryOutcome.UNKNOWN).entrySet())
+                expected.put(() -> c.sql.update("UPDATE fnb_order_batch SET status=?", status.getKey()), status.getValue());
+            expected.forEach((change, outcome) -> {
+                change.run();
+                for (String each : List.of(no, old)) {
+                    var answer = c.service.checkCarry("E", "S", "BOSS", true, each);
+                    assertThat(answer.outcome()).isEqualTo(outcome);
+                    assertThat(answer.resolved()).isEqualTo(outcome.resolved());
+                    assertThat(answer.item().originalRef()).isEqualTo("B1");
+                }
+                assertThat(all(c).items()).extracting(CarryItem::outcome)
+                        .containsExactlyElementsOf(outcome.resolved() ? List.of() : List.of(outcome));
+                assertThat(c.on(2).issues()).as("和日结说的一样").hasSize(outcome.resolved() ? 0 : 1);
+            });
+        });
+    }
+
+    /** 外卖平台代收的，门店订单里没有收款，看原单付清没有；都不知道的不能当办完 */
+    @Test
+    void moneyCollectedByAPlatformIsReadFromTheOriginalOrder() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            c.sql.update("UPDATE fnb_order_batch SET status='BOUND' WHERE batch_no='B1'");
+            c.bound("B1", View.AWAITING_PAYMENT, 1200, 0, 0);
+            c.views.clear();
+            assertThat(all(c).items()).extracting(CarryItem::outcome).containsExactly(CarryOutcome.UNKNOWN);
+            c.core.put("B1", c.result("B1", "PAID", 1200));
+            assertThat(all(c).items()).isEmpty();
+        });
+    }
+
+    /** 零售不通：清单照样看得到，写着还不知道；再查说没查到；日结不能当没事 */
+    @Test
+    void theListIsStillReadableWhenRetailIsDown() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            c.sql.update("UPDATE fnb_order_batch SET status='BOUND' WHERE batch_no='B1'");
+            c.bound("B1", View.AWAITING_PAYMENT, 1200, 0, 0);
+            c.retailDown = true;
+            assertThat(all(c).items()).extracting(CarryItem::outcome, CarryItem::state)
+                    .containsExactly(tuple(CarryOutcome.UNKNOWN, "BOUND"));
+            var answer = c.service.checkCarry("E", "S", "BOSS", true, all(c).items().getFirst().exceptionNo());
+            assertThat(answer.checked()).isFalse();
+            assertThat(answer.resolved()).isFalse();
+            assertThatThrownBy(() -> c.on(1)).isInstanceOf(IllegalStateException.class);
+        });
+    }
+
+    /** 营运事项、预订、交接：没有别的可查，只重读那一件现在的状态 */
+    @Test
+    void otherCarriedItemsOnlyReadTheirOwnState() {
+        run(c -> {
+            var noon = LocalDateTime.ofInstant(c.at(DAY, 12), ZoneOffset.UTC);
+            c.sql.update("INSERT INTO fnb_operation_case(entity_no,store_no,case_no,source_kind,source_no,status,version,"
+                    + "created_at) VALUES('E','S','CASE1','X','X1','OPEN',0,?)", noon);
+            c.sql.update("INSERT INTO fnb_service_form(entity_no,store_no,form_no,kind,status,version,starts_at) "
+                    + "VALUES('E','S','FORM1','BANQUET','BOOKED',0,?)", noon);
+            c.sql.update("INSERT INTO ind_assignment(tenant_no,entity_no,store_no,assignment_no,target_type,target_no,"
+                    + "personnel_no,assignment_kind,handover_no,handover_reason,source_hash,status,version,created_at,"
+                    + "created_by,deleted) VALUES('MAIN','E','S','AS1','CHECK','C1','SF9','RESPONSIBLE','HAND1','换班',?,"
+                    + "'PENDING',0,?,'SF1',0)", "a".repeat(64), noon);
+            c.carryOver(0, 1);
+            assertThat(all(c).items()).extracting(CarryItem::originalRef, CarryItem::originalReason, CarryItem::outcome,
+                    CarryItem::state).containsExactlyInAnyOrder(
+                    tuple("CASE1", "OPERATION_CASE", CarryOutcome.PENDING, "OPEN"),
+                    tuple("FORM1", "SERVICE_FORM", CarryOutcome.PENDING, "BOOKED"),
+                    tuple("HAND1", "HANDOVER", CarryOutcome.PENDING, "PROPOSED"));
+            assertThat(c.on(1).issues()).hasSize(3);
+            var form = all(c).items().stream().filter(i -> "FORM1".equals(i.originalRef())).findFirst().orElseThrow();
+            c.sql.update("UPDATE fnb_operation_case SET status='RESOLVED'");
+            c.sql.update("UPDATE fnb_service_form SET status='NO_SHOW'");
+            c.sql.update("UPDATE ind_assignment SET status='ACTIVE'");
+            assertThat(all(c).items()).isEmpty();
+            assertThat(c.on(1).issues()).isEmpty();
+            var answer = c.service.checkCarry("E", "S", "BOSS", true, form.exceptionNo());
+            assertThat(List.of(answer.resolved(), answer.checked(), answer.outcome(), answer.state()))
+                    .containsExactly(true, true, CarryOutcome.DONE, "NO_SHOW");
+        });
+    }
+
     /** 没有结转的店，日结内容和摘要跟以前一模一样；摘要取自改动前的实现 */
     @Test
     void theDigestOfAnOrdinaryDayDoesNotChange() {
@@ -1143,6 +1324,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         final BusinessCloseServiceImpl service;
         /** 本店在职、能看订单的人 */
         final Set<String> owners = new HashSet<>(Set.of("OWNER"));
+        boolean retailDown;
         private int keys;
 
         Context(Fixture f, SqlSessionTemplate session, PlatformTransactionManager manager) {
@@ -1162,6 +1344,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var storeOrders = mock(IndustryStoreOrderPort.class);
             when(storeOrders.list(any())).thenAnswer(call -> {
                 outside();
+                if (retailDown) throw new IllegalStateException("零售不通");
                 List<IndustryStoreOrderPort.Ref> refs = call.getArgument(0);
                 return refs.stream().map(r -> views.get(r.storeOrderNo())).filter(java.util.Objects::nonNull).toList();
             });
@@ -1172,7 +1355,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             });
             var stores = mock(StoreCardQueryPort.class);
             when(stores.cards(any())).thenReturn(Map.of("S", new StoreCard("S", "Store", "E", null, "ACTIVE", true, null,
-                    null, null, null, 0, 0)));
+                    null, null, null, 0, 0), "S2", new StoreCard("S2", "Store 2", "E", null, "ACTIVE", true, null, null,
+                    null, null, 0, 0)));
             var idem = mock(RequestIdempotencyPort.class);
             when(idem.findCompleted(anyString(), anyString(), anyString(), anyString(), any())).thenReturn(Optional.empty());
             doAnswer(call -> ((Supplier<?>) call.getArgument(5)).get()).when(idem)
@@ -1390,15 +1574,16 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             else sql.update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B1'");
         }
 
-        /** 第 {@code from} 天没落定的那件，两个人同意留到第 {@code to} 天，然后签掉 */
+        /** 第 {@code from} 天没落定的几件，两个人同意留到第 {@code to} 天，然后签掉 */
         CloseVO carryOver(int from, int to) {
             var next = service.open("E", "S", "MAKER", DAY.plusDays(to), "OPEN" + ++keys);
             var preview = preview(from);
-            var row = service.exceptions("E", "S", "A", preview.closeNo()).getFirst();
-            var proposed = service.proposeCarry("E", "S", "MAKER", preview.closeNo(), row.exceptionNo(),
-                    new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查"), "KEY" + ++keys);
-            service.approveCarry("E", "S", "CHECKER", preview.closeNo(), row.exceptionNo(),
-                    new ApproveCarryReq(proposed.version()), "KEY" + ++keys);
+            for (var row : service.exceptions("E", "S", "A", preview.closeNo())) {
+                var proposed = service.proposeCarry("E", "S", "MAKER", preview.closeNo(), row.exceptionNo(),
+                        new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查"), "KEY" + ++keys);
+                service.approveCarry("E", "S", "CHECKER", preview.closeNo(), row.exceptionNo(),
+                        new ApproveCarryReq(proposed.version()), "KEY" + ++keys);
+            }
             return accept(preview);
         }
 

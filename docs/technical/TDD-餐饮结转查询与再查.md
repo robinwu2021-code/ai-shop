@@ -1,6 +1,6 @@
 # TDD-餐饮结转查询与再查（2.43）
 
-> 状态：草稿；接口、权限、不动表已同意（12-25），§6 等用户定了再开工 · 2026-12-25 · 只进 v2 · 不动表 · 接着 [TDD-餐饮日结收尾](TDD-餐饮日结收尾.md)
+> 状态：已实现（§6 另有首店包一份） · 2026-12-25 · 只进 v2 · 不动表 · 接着 [TDD-餐饮日结收尾](TDD-餐饮日结收尾.md)
 
 ## §0 要做到什么
 
@@ -53,9 +53,10 @@
 | `NOT_SENT` | `FAILED` | true | 确定没送到，没有这张单 | 见下 |
 | `CANCELLED` | `CANCELLED` | true | 单已撤掉 | 不用做 |
 | `WAIT_PAY` | `BOUND` | false | 先付单建成了，等客人付款，还没送厨房 | 收款，或等超时自动关单 |
-| `UNKNOWN` | `PREPARED`、`PLACING`、`UNKNOWN`、`CANCEL_PENDING`（撤单中） | false | 还是查不到 | 过一会儿再按 |
+| `PAID` | `BOUND` | true | 客人已付清，正在送厨房 | 不用做；几分钟内没送到，会另外列成点单异常 |
+| `UNKNOWN` | `PREPARED`、`PLACING`、`UNKNOWN`、`CANCEL_PENDING`（撤单中）；零售不通时也可能是 `BOUND` | false | 还是查不到 | 过一会儿再按 |
 
-比你要的三种多两种：`WAIT_PAY` 单成了但厨房没收到，算进哪一边都会让店员误会；`CANCELLED` 是有人撤的，不是没送成。
+比你要的三种多三种：`WAIT_PAY` 单成了但厨房没收到，算进哪一边都会让店员误会；`CANCELLED` 是有人撤的，不是没送成；`PAID` 是付清到送厨房之间的那一下，钱已经收了，不能再叫客人付。
 
 **确定没送到之后**（建议）：算办完，消掉。系统已经放回限量、解开那辆购物车，菜还留在车里，**不会自动重送**。
 这时通常已经隔天，客人走了，什么都不用做；客人还在、还要吃的，店员重新送一次。菜当时已经用别的方式做给客人了的，要补点一张单再收款，不然这笔没有记录。
@@ -76,8 +77,9 @@
 
 - **送单没落定的**：用原请求向零售补查一次，走恢复任务同一段代码（`FoodStuckOrderServiceImpl#recoverOrder`），不会另下一张单。
   先抢恢复任务的租约（2 分钟），两台手机或后台同时查，只有一个真的去查。
+  只有 10 秒内刚开始的才算「正在查」：后台没查清也会把租约留满 2 分钟，照等的话店员几乎每次按都是没查到。
 - **最多等 8 秒**：到时间还没结果就回 `checked=false` 和现在的状态，Pocket 可以再按；Pocket 自己的读取超时是 20 秒，要赶在它前面回。
-  那次查询不中断，后台查到了照样落定；租约还在，再按不会重复去查。连接池等 30 秒的情形也被这 8 秒挡住。
+  那次查询不中断，后台查到了照样落定；10 秒内再按不会重复去查。连接池等 30 秒的情形也被这 8 秒挡住。
 - **营运事项、预订、交接**：只重新读那一件的状态，没有别的可查。
 - **怎么消掉**：不改结转那行。日结和清单本来就按原来那件现在的状态判断，查清了自然不再列。
   已签的日结不变；还没签的那天要重新预览。
@@ -88,7 +90,9 @@
 |---|---|
 | `BusinessCloseContracts`（food-api） | `Issue` 加 8 个可空字段；新增清单、再查的请求与返回 |
 | 新 `service/support/CarriedItems`（food-core） | 找原单、判断办完没有、列未办完的；日结与清单共用 |
-| `BusinessDayFacts#incoming` | 改用 `CarriedItems` |
+| 新 `service/impl/CarryRecheck`（food-core） | 再查一次：抢租约、补查、最多等 8 秒 |
+| 两个 `…OperationsMapper` | 营运事项、预订、交接按编号查状态 |
+| `BusinessDayFacts#incoming`、`#carriedOrders` | 改用 `CarriedItems` |
 | `BusinessCloseService` 与实现、内部接口、远程实现 | 加 `openCarries`、`checkCarry` |
 | `BizBusinessCloseController` | 两个接口，补姓名 |
 
@@ -122,49 +126,29 @@
 
 | # | 场景 | 测试 |
 |---|---|---|
-| 1 | 连续结转 3 天，仍指回最早那件；查询次数与 1 天相同 | 单元 |
-| 2 | 旧快照没有新字段，仍找得到原单；旧日结摘要不变 | 单元 |
-| 3 | 负责人只看自己的，店长、财务看全部；再查别人的回 10404 | 接口 |
-| 4 | 再查：上面每种 `outcome`、零售不通、超过 8 秒、两台同时查、办完了再按 | 单元 + 整链 |
-| 5 | 查清后清单与没签的日结都不再列，已签的不变 | 整链 |
-| 6 | 餐饮独立部署时，两个接口经内部请求结果相同 | 传输测试 |
+| 1 | 连着结转 3 天，仍指回最早那件；前面的结转行都没了也找得到（只看上一份快照） | `BusinessCloseEvidenceTest#aCarriedItemStillNamesTheFirstOne` |
+| 2 | 旧快照没有新字段，仍找得到原单；旧日结摘要不变 | `#anOldSnapshotStillLeadsBackToTheFirstOne`、`#theDigestOfAnOrdinaryDayDoesNotChange` |
+| 3 | 负责人只看自己的，店长、财务看全部；再查别人的回 10404 | `#onlyTheOwnerOrAManagerSeesIt`、`FoodRolePermissionTest#whoSeesWhatIsStillOpen` |
+| 4 | 每种 `outcome`、办完了再按、拿旧编号按 | `#everyOutcomeOfAnOrderIsToldApart`、`#moneyCollectedByAPlatformIsReadFromTheOriginalOrder`、`#otherCarriedItemsOnlyReadTheirOwnState` |
+| 5 | 零售不通、超过 8 秒、两台同时查、后台刚查过 | `#theListIsStillReadableWhenRetailIsDown`、`CarryRecheckTest` |
+| 6 | 查清后清单与没签的日结都不再列，已签的不变 | `FoodCarriedMoneyNativeIT`（整链） |
+| 7 | 姓名；独立部署经内部请求结果相同 | `CloseCarryApiTest`、`BusinessCloseCarryTransportTest`、`InternalCloseCarryApiTest` |
 
-## §6 查清后收的钱漏算（已证实，待用户定）
+## §6 查清后收的钱漏算（已修，X75）
 
-### 证实
+**原来的问题**：送单没落定、两人同意留到隔天，隔天查清成单、客人付清。先付单与后付外带的这笔钱，哪一天的日结都没有；整桌后付没事，因为那张帐单本身就列为未收。
+原因是日结收钱只有两条路：这天自己的单，和上次日结列为「未收」、现在收到的。结转来的单签的时候是「没落定」，两条路都没有它。
 
-送单没落定，两人同意留到隔天，原来那天签掉；隔天查清成单，客人付清 1200。看三天的日结：
-
-| 怎么卖 | 原来那天 | 隔天 | 第三天 | 结论 |
-|---|---|---|---|---|
-| 先付单 | 0 | 0 | 0 | **漏算 1200** |
-| 后付外带 | 0 | 0 | 0 | **漏算 1200** |
-| 整桌后付（桌已放、帐单还开着） | 列为未收 | 补收 1200 | 0 | 正确 |
-
-`v2`（`e4132b694f`）与首店包（`6661e2ff2b`）各跑一次，结果相同。
-测试是 `BusinessCloseEvidenceTest#moneyOfAnOrderSettledAfterItWasCarriedIsCountedOnce`，现在是红的，单独放在 `claude/food-carry-money-proof`，**不要合**。它用内存库和假零售，没有走整链。
-
-### 为什么
-
-日结收钱有两条路：这天自己的单；上次日结列为「未收」、现在收到的。结转来的单属于原来那天，原来那天已签不再改；它在签的时候是「没落定」，不在「未收」里。两条路都没有它。
-整桌后付没事，是因为那张帐单本身就列为未收。
-
-### 建议怎么算
-
-原来那天不改，沿用现有的「补收」，不加新的口径：
+**现在怎么算**：原来那天不改，沿用「补收」，不加新的口径。
 
 | 查清后 | 怎么列 |
 |---|---|
 | 成单、已付清 | 算在**收到钱那天**的「补收」，写明原来是哪天的单。收到钱那天已签，就算在之后第一个没签的日子；说不出时间的，算在结转到的那天 |
 | 后付外带，还没付 | 列入「未收」，之后照现有的规则每天再列，直到收了或作废 |
-| 先付单，还没付 | 继续留在「结转未办完」，状态写待付款；付了照第一行，超时自动关单就消掉 |
+| 先付单，还没付 | 继续留在「结转未办完」（`WAIT_PAY`）；付了照第一行，超时自动关单就消掉 |
 | 没成单、已撤 | 消掉，不算钱 |
 
-改 `BusinessDayFacts` 一处：把结转来、已经成单的批次并进「上次未收」那份清单。不动表，不改已签的日结。改好后上面的测试要转绿。
+改在 `BusinessDayFacts#carriedOrders`：把结转来、已经成单的批次并进「上次未收」那份清单。别的日子签的时候已经算过的不再算。不动表，不改已签的日结。
 
-### 要不要进首店包
-
-要三件事同时发生才会漏：送单到关帐时还没落定（后台每 2 分钟会补查，正常几分钟内就有结果）；两个人同意留到隔天；之后又成单并收了钱。
-收款、退款、订单中心都不受影响，漏的只是餐饮日结的合计。
-
-建议**不为它单独重打首店包**；如果因为别的事（例如 X55）要重打，就一起带上。没带之前请店里这样做：送单没落定的先等几分钟再重新预览，不急着留到隔天；真的留了，隔天在订单中心看那张单有没有收到钱，对帐时自己加上。
+测试：`BusinessCloseEvidenceTest` 里 `carriedMoney*`、`moneyOfAnOrderSettledAfterItWasCarriedIsCountedOnce`、`refundOfCarriedMoneyBalances`；整链 `FoodCarriedMoneyNativeIT`（零售建成单但回话丢了 → 留到隔天 → 查清 → 收款 → 只补收一次 → 退菜后对得上）。
+后付外带只有单元测试，没有自己的整链。

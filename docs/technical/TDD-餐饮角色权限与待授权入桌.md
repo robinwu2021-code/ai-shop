@@ -50,6 +50,7 @@
 | POST `/biz/x/food/batches/{batchNo}/business-returns` | `biz:aftersale` | `biz:aftersale` 或 `biz:verify` |
 | POST `/biz/x/food/business-day/open`、`close/preview`、`close/confirm`、`carry/create`、`carry/approve` | `biz:finance` | `biz:finance` 或 `biz:store` |
 | POST `/biz/x/food/business-day/carry-owner/list`（新，结转时选负责人，只回编号与姓名） | — | `biz:finance` 或 `biz:store` |
+| POST `/biz/x/food/business-day/carry/list`、`carry/check`（新，还没办完的与再查一次） | — | `biz:order:view`；没有 `biz:finance`、`biz:store` 的只到自己负责的 |
 | POST `/biz/x/food/table/occupancy/list`，不带 `tableNo` 或传空 | `biz:order:view` | 另要 `biz:store`，没有回 70006；带桌号照旧 |
 
 日结的更正 `close/adjust` 不放宽：动的是已经签过的账。结转 12-25 由用户定放宽，仍要两个不同的人（《TDD-餐饮日结收尾》§8）。

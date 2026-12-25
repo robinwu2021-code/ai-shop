@@ -11,6 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryItem;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryOutcome;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
@@ -123,6 +127,37 @@ class CloseCarryApiTest {
             call(c, "close/preview", "{\"businessDate\":\"2026-12-22\",\"currency\":\"TWD\"}");
             verify(service).preview("E", "A", "boss", new PreviewReq(LocalDate.of(2026, 12, 22), "TWD"),
                     List.of("SF2", "SF3"), "key");
+        });
+    }
+
+    /** 「谁交给你的」要有姓名；没填姓名的只有编号 */
+    @Test
+    void openItemsNameTheOwnerAndWhoHandedThemOver() {
+        runner.run(c -> {
+            var service = c.getBean(BusinessCloseService.class);
+            when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E", Set.of("SF2", "boss")))
+                    .thenReturn(Map.of("boss", "王小明"));
+            var item = new CarryItem("X1", "TWD", "B1", LocalDate.of(2026, 12, 23), "ORDER_PENDING", "SF2", null, "boss",
+                    null, "等回执", LocalDate.of(2026, 12, 25), CarryOutcome.WAIT_PAY, "BOUND");
+            when(service.openCarries("E", "A", "boss", true)).thenReturn(new CarryList(true, List.of(item)));
+            when(service.checkCarry("E", "A", "boss", true, "X1"))
+                    .thenReturn(new CarryCheck(false, true, CarryOutcome.WAIT_PAY, "BOUND", item));
+
+            call(c, "carry/list", "{}")
+                    .andExpect(jsonPath("$.data.all").value(true))
+                    .andExpect(jsonPath("$.data.items[0].originalRef").value("B1"))
+                    .andExpect(jsonPath("$.data.items[0].originalDate").value("2026-12-23"))
+                    .andExpect(jsonPath("$.data.items[0].carriedTo").value("2026-12-25"))
+                    .andExpect(jsonPath("$.data.items[0].outcome").value("WAIT_PAY"))
+                    .andExpect(jsonPath("$.data.items[0].proposedByName").value("王小明"))
+                    .andExpect(jsonPath("$.data.items[0].ownerNo").value("SF2"))
+                    .andExpect(jsonPath("$.data.items[0].ownerName").doesNotExist());
+            call(c, "carry/check", "{\"exceptionNo\":\"X1\"}")
+                    .andExpect(jsonPath("$.data.resolved").value(false))
+                    .andExpect(jsonPath("$.data.checked").value(true))
+                    .andExpect(jsonPath("$.data.outcome").value("WAIT_PAY"))
+                    .andExpect(jsonPath("$.data.item.proposedByName").value("王小明"));
+            call(c, "carry/check", "{}").andExpect(jsonPath("$.code").value(10400));
         });
     }
 

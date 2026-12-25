@@ -354,6 +354,25 @@ public class FoodIndustryOperationsMapper {
                 .toList();
     }
 
+    /** 这几张交接单现在的状态，按编号取 */
+    public java.util.Map<String, String> closeHandoverStatuses(
+            String entity, String store, java.util.Collection<String> numbers) {
+        var groups = new java.util.HashMap<String, List<FoodBusinessOperationRow>>();
+        if (numbers.isEmpty()) return java.util.Map.of();
+        var args = new java.util.ArrayList<Object>(List.of(entity, store));
+        args.addAll(numbers);
+        for (var row : rows(db.queryForList(
+                "SELECT handover_no,target_type,target_no,created_by,personnel_no,handover_reason,"
+                        + "source_hash,status,version,created_at FROM ind_assignment WHERE tenant_no='MAIN' AND"
+                        + " entity_no=? AND store_no=? AND deleted=0 AND handover_no IN ("
+                        + String.join(",", java.util.Collections.nCopies(numbers.size(), "?")) + ")",
+                args.toArray())))
+            groups.computeIfAbsent(row.text("handover_no"), k -> new java.util.ArrayList<>()).add(row);
+        var result = new java.util.HashMap<String, String>();
+        groups.forEach((no, items) -> result.put(no, handoverOf(items).text("status")));
+        return result;
+    }
+
     /**
      * 这些到店单上的放题类人头权益数（堂食权益已并入 fnb_service_entitlement，TDD §2.5）。
      * {@code activeOnly} 为真时只数生效中的。到店单号由交易库按账单取。
