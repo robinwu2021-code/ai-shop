@@ -31,13 +31,13 @@ public class ApiResourceAdmin {
     public static final String SELF_PREFIX = "/ops/api-resources";
     private static final String SELF_ITEM_PREFIX = "/ops/api-resource/";
     private static final Set<String> STATUSES = Set.of("ENABLED", "DISABLED");
-    private static final Pattern CONSUMER_LOGIN = Pattern.compile("/(login|logout|otp|token|captcha|auth)(/|$)");
+    private static final Pattern CONSUMER_LOGIN = Pattern.compile("/(login|login-otp|logout|otp|token|captcha|auth)(/|$)");
     /**
      * 会话外壳：登录、登出、验证码、令牌、当前用户、菜单、消息推送、免登录票据。它们不能在库里调规则 ——
      * 调成要权限码，整端就进不来了。按地址认，不按「有没有注解」认：没注解的也可能是权限写在方法体里的业务入口。
      */
     private static final Pattern SESSION_SHELL =
-            Pattern.compile("/(auth|login|logout|captcha|otp|token|menu|session|stream)(/|$)|^/common/");
+            Pattern.compile("/(auth|login|login-otp|logout|captcha|otp|token|menu|session|stream)(/|$)|^/common/");
 
     /**
      * 给页面的一行；{@code locked} 为 true 表示这一行不能停用，{@code adjustable} 为 true 表示可以在库里调规则。

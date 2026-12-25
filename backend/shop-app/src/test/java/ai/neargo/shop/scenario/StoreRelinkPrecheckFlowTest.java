@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.merchantbridge.StoreRelinkLocalPolicy;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +9,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -21,6 +24,7 @@ class StoreRelinkPrecheckFlowTest {
     @Autowired ObjectMapper json;
     @Autowired OtpStore otp;
     @Autowired JdbcTemplate jdbc;
+    @Autowired StoreRelinkLocalPolicy policy;
     MerchantPlatformOnboardingFlowTest fixture() {
         var f=new MerchantPlatformOnboardingFlowTest(); f.context=context;f.json=json;f.otp=otp;f.jdbc=jdbc;return f;
     }
@@ -43,7 +47,16 @@ class StoreRelinkPrecheckFlowTest {
         var result=check(s,to);assertThat(result.path("code").asInt()).as(result.toString()).isZero();
         var data=result.path("data");assertThat(data.path("allowed").asBoolean()).isFalse();
         assertThat(data.path("executionReady").asBoolean()).isFalse();
-        assertThat(data.path("blockers").toString()).contains("PAY_SERVICE_UNKNOWN","RELINK_CONCURRENCY_UNAVAILABLE","INVENTORY_HISTORY_UNKNOWN");
+        // 测试世界没配独立库存服务（内嵌形态 12-05 已退役），这一条不出现；配了的形态见下面那次复查
+        assertThat(data.path("blockers").toString()).contains("PAY_SERVICE_UNKNOWN","RELINK_CONCURRENCY_UNAVAILABLE")
+                .doesNotContain("INVENTORY_HISTORY_UNKNOWN");
+        Object target=AopTestUtils.getUltimateTargetObject(policy);
+        ReflectionTestUtils.setField(target,"inventoryService",true);
+        try {
+            assertThat(check(s,to).path("data").path("blockers").toString()).contains("INVENTORY_HISTORY_UNKNOWN");
+        } finally {
+            ReflectionTestUtils.setField(target,"inventoryService",false);
+        }
         assertThat(data.path("blockers").toString()).doesNotContain("TARGET_NOT_OWNED","TARGET_NOT_ACTIVE","SOURCE_NOT_PLACEHOLDER","HAS_TRADES","APPLY_PENDING");
         assertThat(jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no=?",String.class,s.store())).isEqualTo(s.entity());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_role WHERE store_no=?",Integer.class,s.store())).isEqualTo(before);

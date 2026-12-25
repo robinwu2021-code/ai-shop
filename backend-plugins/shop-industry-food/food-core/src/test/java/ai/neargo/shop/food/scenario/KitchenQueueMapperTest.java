@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -40,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Actual mapper JOIN and service reads; status/store/tenant filtering is executed by SQL, never mocked. */
 class KitchenQueueMapperTest extends FoodWriteGuardFixture {
+    private final FoodMappers.OrderComponentMapper parts=mock(FoodMappers.OrderComponentMapper.class);
     @Test void defaultQueueContainsOnlyActiveWorkWhileExplicitBatchPreservesClosedHistory() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
             var f=prepare(c); var sql=f.sql();
@@ -82,7 +85,7 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
                     .containsExactly("NEW");
             var events=mock(FoodMappers.KitchenEventMapper.class);
             var kitchen=new KitchenTaskServiceImpl(c.getBean(FoodMappers.OrderBatchMapper.class),
-                    c.getBean(FoodMappers.OrderLineMapper.class),mock(FoodMappers.OrderComponentMapper.class),
+                    c.getBean(FoodMappers.OrderLineMapper.class),parts,
                     mock(FoodMappers.ConfigRevisionMapper.class),c.getBean(FoodMappers.KitchenTicketMapper.class),mapper,
                     events,mock(FoodMappers.CourseMapper.class),mock(FoodMappers.CheckMapper.class),
                     mock(FoodMappers.ReturnItemMapper.class),mock(RequestIdempotencyPort.class),c.getBean(ObjectMapper.class),c.getBean(PlatformTransactionManager.class),
@@ -104,6 +107,33 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
             assertThat(kitchen.queue("E","S",null,"OTHER_ENTITY")).isEmpty();
             assertThat(kitchen.queue("E","S",null,"OTHER_TENANT")).isEmpty();
         });
+    }
+    /** 套餐的任务带这一站做的那样与同一份的菜，组成行一次查齐；其余任务不带。 */
+    private void bundle(JdbcTemplate sql,KitchenTaskServiceImpl kitchen) {
+        var wing=new ai.neargo.shop.food.entity.FnbOrderComponent();
+        wing.setComponentNo("CW");wing.setComponentKind("BUNDLE_ADD");wing.setSkuNo("WING");wing.setQty(new BigDecimal("6"));
+        wing.setFoodLineNo(sql.queryForObject("SELECT food_line_no FROM fnb_kitchen_task WHERE task_no='NEW_HOT'",String.class));
+        String old=sql.queryForObject("SELECT display_snapshot FROM fnb_order_line WHERE food_line_no=?",String.class,wing.getFoodLineNo());
+        BigDecimal qty=sql.queryForObject("SELECT qty FROM fnb_order_line WHERE food_line_no=?",BigDecimal.class,wing.getFoodLineNo());
+        sql.update("UPDATE fnb_order_line SET qty=2,display_snapshot='{\"selections\":[{}],\"options\":[\"少辣\",\"鸡翅 ×3\"],\"bundle\":"
+                +"[{\"skuNo\":\"WING\",\"name\":\"鸡翅\",\"qty\":3},{\"skuNo\":\"TEA\",\"name\":\"红茶\",\"qty\":1}]}' WHERE food_line_no=?",wing.getFoodLineNo());
+        sql.update("UPDATE fnb_kitchen_task SET component_no='CW',qty=6 WHERE task_no='NEW_HOT'");
+        clearInvocations(parts);when(parts.selectList(any())).thenReturn(List.of(wing));
+        var queue=kitchen.queue("E","S",null,null);
+        verify(parts,times(1)).selectList(any());
+        var hot=queue.stream().filter(t -> t.taskNo().equals("NEW_HOT")).findFirst().orElseThrow();
+        assertThat(hot.componentTitle()).isEqualTo("鸡翅");assertThat(hot.componentOptionText()).isEqualTo("少辣");
+        assertThat(hot.bundleItems()).containsExactly("鸡翅","鸡翅","鸡翅","红茶");assertThat(hot.bundleQty()).isEqualByComparingTo("2");
+        assertThat(hot.title()).isEqualTo("宫保鸡丁");assertThat(hot.optionText()).isEqualTo("少辣、鸡翅 ×3");
+        // 重做一个也算一份套餐
+        sql.update("UPDATE fnb_kitchen_task SET qty=1 WHERE task_no='NEW_HOT'");
+        assertThat(kitchen.queue("E","S",null,null)).filteredOn(t -> t.taskNo().equals("NEW_HOT"))
+                .allSatisfy(t -> assertThat(t.bundleQty()).isEqualByComparingTo("1"));
+        assertThat(queue).filteredOn(t -> !t.taskNo().equals("NEW_HOT")).isNotEmpty().allSatisfy(t -> {
+            assertThat(t.componentTitle()).isNull();assertThat(new ObjectMapper().writeValueAsString(t)).doesNotContain("bundle","componentTitle");
+        });
+        sql.update("UPDATE fnb_order_line SET qty=?,display_snapshot=? WHERE food_line_no=?",qty,old,wing.getFoodLineNo());
+        sql.update("UPDATE fnb_kitchen_task SET component_no=NULL WHERE task_no='NEW_HOT'");
     }
     /** 厨显队列带菜名、规格、选项、桌号：先付批次按记的桌，后付按占用；目录不通时只少名称。 */
     private void labels(JdbcTemplate sql,SqlSessionTemplate template,KitchenTaskServiceImpl kitchen) {
@@ -132,6 +162,7 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
                         tuple("NEW_COLD","宫保鸡丁","大份","少辣","8"),tuple("NEW_HOT","宫保鸡丁","大份","少辣","8"));
         // 三条任务同一道菜：目录只各问一次
         verify(goods,times(1)).getGoods("E","S","G1");
+        bundle(sql,kitchen);
         when(goods.getGoodsBatch("E","S",List.of("G1"))).thenThrow(new IllegalStateException("down"));
         assertThat(kitchen.queue("E","S",null,null)).extracting(t -> t.title(),t -> t.tableLabel())
                 .containsExactly(tuple(null,"5"),tuple(null,"8"),tuple(null,"8"));

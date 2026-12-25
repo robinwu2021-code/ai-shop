@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureAdvice;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.server.api.InternalBusinessCloseController;
 import ai.neargo.shop.food.service.BusinessCloseService;
@@ -26,7 +27,8 @@ class InternalCloseAdjustmentApiTest {
     @Test
     void listsAdjustmentsAndTellsAMissingOrderApart() throws Exception {
         var service = mock(BusinessCloseService.class);
-        var mvc = MockMvcBuilders.standaloneSetup(new InternalBusinessCloseController(service)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new InternalBusinessCloseController(service))
+                .setControllerAdvice(new InternalFailureAdvice()).build();
         when(service.adjustments("E", "S", "A", "C")).thenReturn(List.of(new AdjustmentVO("F", "C", "D", "S1", "原因",
                 "A", null, "SF2", null, "CHOSEN_BY_PROPOSER", Instant.EPOCH)));
         mvc.perform(post(BASE + "adjustments").contentType(MediaType.APPLICATION_JSON)

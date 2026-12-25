@@ -1,9 +1,7 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
-import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,24 +12,26 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
+// 进销存发件箱（inv_outbox）随内嵌进销存退役（TDD-进销存独立服务与多业态 §2.36）：商城里已没有 invDataSource，
+// 这里只开平台这一路；进销存来的事件经 acceptInventory 落进平台发件箱，下面仍有用例守着。
+// 「退货入库事件的发件箱状态」那条用例一并去掉：11f2a34c29 起退货入库改成同步调进销存服务
+// （RemoteInventoryStockPort#receiveReturn），INV_MIRROR_RETURN_RECEIPT 在平台发件箱里没有消费者，
+// 发进去按设计直接是 FAILED / NO_CONSUMER，也没有生产代码再按它查状态。
 @SpringBootTest(properties = {
-        "shop.outbox.sources.platform.mode=unified", "shop.outbox.sources.inventory.mode=unified",
+        "shop.outbox.sources.platform.mode=unified",
         "shop.outbox.enabled=false",
-        "spring.datasource.url=jdbc:h2:mem:shop_outbox;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        "shop.inventory.datasource.url=jdbc:h2:mem:inv_outbox_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+        "spring.datasource.url=jdbc:h2:mem:shop_outbox;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
 })
 @ActiveProfiles("test")
 class OutboxUnifiedFlowTest {
     @Autowired UnifiedOutboxFacade facade;
     @Autowired OutboxEventBus events;
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager platformTx;
-    @Autowired @Qualifier("invTransactionManager") PlatformTransactionManager inventoryTx;
     @Autowired @Qualifier("dataSource") DataSource platform;
 
     @Test
@@ -59,25 +59,6 @@ class OutboxUnifiedFlowTest {
         assertThat(new JdbcTemplate(platform).queryForObject(
                 "SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id=?",Long.class,order)).isZero();
     }
-    private record Posted(String ownerId,String docNo,String docKind) implements DomainEvent {
-        public String aggregateType() { return "INVENTORY"; }
-        public String aggregateId() { return ownerId; }
-        public String eventType() { return "DocumentPosted"; }
-    }
-    @Test
-    void inventoryAndPlatformUseDifferentStoresAndBridgePreservesSourceIdentity() {
-        new TransactionTemplate(inventoryTx).executeWithoutResult(s ->
-                facade.publish("INVENTORY",new Posted("OWNER-OB", "DOC-OB", "IN")));
-        var inventory=facade.store("INVENTORY");
-        var claim=inventory.tryClaim(inventory.findDue(Instant.now(),1).getFirst(),"claim",
-                Instant.now(),Duration.ofSeconds(120)).orElseThrow();
-        var bridge=facade.handler("INVENTORY","inventory-to-platform");
-        bridge.handle(claim.event());
-        bridge.handle(claim.event());
-        assertThat(new JdbcTemplate(platform).queryForObject("SELECT COUNT(*) FROM sys_outbox"
-                + " WHERE source_system='INVENTORY' AND source_event_no=?",Long.class,
-                claim.event().sourceEventNo())).isEqualTo(1);
-    }
     @Test
     void legacyInventoryIngressPreservesVersionOnePayloadAndOriginalIdentity() {
         String original = "LEGACY-"+UUID.randomUUID();
@@ -90,21 +71,5 @@ class OutboxUnifiedFlowTest {
         assertThat(((Number)row.get("schema_version")).intValue()).isEqualTo(1);
         assertThat(row.get("stream_key")).isEqualTo("INVENTORY:DOCUMENT:DOC-V1");
         assertThat(new tools.jackson.databind.ObjectMapper().readTree((String)row.get("payload")).path("payload").asString()).isEqualTo(payload);
-    }
-
-    private record ReturnReceiptPosted(String receiptNo) implements DomainEvent {
-        public String aggregateType() { return "INVENTORY"; }
-        public String aggregateId() { return receiptNo; }
-        public String eventType() { return InvMirrorEvent.RETURN_RECEIPT; }
-    }
-
-    @Test
-    void returnInventoryStatusCanReadUnifiedOutboxAcknowledgement() {
-        String receipt = "RR-" + UUID.randomUUID();
-        new TransactionTemplate(platformTx).executeWithoutResult(s ->
-                facade.publish("PLATFORM", new ReturnReceiptPosted(receipt),
-                        new ai.neargo.shop.event.outbox.PublishOptions("RETURN:" + receipt, 1)));
-        assertThat(facade.statusOf("PLATFORM", "INVENTORY", receipt, InvMirrorEvent.RETURN_RECEIPT))
-                .isEqualTo("PENDING");
     }
 }

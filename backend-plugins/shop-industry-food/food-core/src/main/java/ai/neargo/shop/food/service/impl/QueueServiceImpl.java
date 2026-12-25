@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -511,7 +512,7 @@ public class QueueServiceImpl implements QueueService {
 
     /** 记一次叫号：第一次叫的时间不变，次数与最近时间更新。 */
     private void called(FnbQueueTicket row) {
-        var at = now();
+        var at = UtcTime.nowTruncatedToMillis();
         if (row.getCalledAt() == null) row.setCalledAt(at);
         row.setCallCount((row.getCallCount() == null ? 0 : row.getCallCount()) + 1);
         row.setLastCalledAt(at);
@@ -679,9 +680,6 @@ public class QueueServiceImpl implements QueueService {
         if (date == null || date.getYear() < 1000 || date.getYear() > 9999) throw bad();
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private void outside() {
         if (TransactionSynchronizationManager.isActualTransactionActive())

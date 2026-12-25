@@ -5,6 +5,8 @@ import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.food.service.support.KitchenTaskLabels;
+import ai.neargo.shop.food.service.DiningOrderService;
+import java.time.Clock;
 import org.springframework.core.env.Environment;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -24,6 +26,8 @@ import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
+import ai.neargo.shop.food.service.impl.CarryRecheck;
+import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
@@ -86,6 +90,7 @@ public class FoodOperationsConfiguration {
             ObjectProvider<IndustryOrderPort> coreOrders,ObjectProvider<StoreCardQueryPort> stores,
             RequestIdempotencyPort idem,ObjectMapper json,FoodReturnAmendmentMapper amendments,
             FoodMappers.LineGiftMapper gifts,ai.neargo.shop.food.service.support.LinePortions portions,
+            ObjectProvider<DiningOrderService> orders,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,Environment environment) {
         if (!FoodFeatures.of(environment).businessClose()) return FoodFeatures.disabled(BusinessCloseService.class);
         var facts=new BusinessDayFacts(days,runs,exceptions,batches,lines,bindings,checks,receipts,occupancies,tables,
@@ -98,7 +103,9 @@ public class FoodOperationsConfiguration {
                 .withRefunds(new ReturnRefundRecords(amendments,json)).withGifts(gifts,portions);
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,facts,operations.getObject(),
                 numbers -> stores.getObject().cards(numbers),
-                ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),json,manager);
+                ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),json,manager)
+                .withRecheck(new CarryRecheck(batches,new OrderRecoveryLease(batches,manager),orders::getObject,
+                        Clock.systemUTC()));
     }
     @Bean @ConditionalOnMissingBean(ProductionConsumptionService.class)
     ProductionConsumptionService productionConsumptionService(FoodMappers.OperationReceiptMapper receipts,

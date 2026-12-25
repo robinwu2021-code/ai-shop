@@ -115,7 +115,7 @@ class AutoCouponFlowTest {
     }
 
     @Test
-    @DisplayName("一批人只发一条站内消息任务")
+    @DisplayName("一批人只发一条站内消息任务，文案按商家经营的市场用语言")
     void oneNoticePerBatch() {
         LocalDate today = now.atZone(ZONE).toLocalDate();
         born(today);
@@ -127,6 +127,8 @@ class AutoCouponFlowTest {
 
         assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_task WHERE entity_no=?", Integer.class, entity))
                 .isOne();
+        assertThat(db.queryForMap("SELECT title, audience_desc FROM mbr_reach_task WHERE entity_no=?", entity).values())
+                .as("任务里没有请求语言，按商家经营的市场用繁体").containsExactly("生日快樂", "今天生日的會員");
     }
 
     @Test

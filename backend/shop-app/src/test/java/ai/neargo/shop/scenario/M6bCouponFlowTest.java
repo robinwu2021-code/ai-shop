@@ -742,7 +742,7 @@ class M6bCouponFlowTest {
                         .content("{\"target\":\"SINGLE_USER\",\"targetDesc\":\"x\","
                                 + "\"userNo\":\"" + userNo + "\",\"count\":5}"))
                 .andExpect(jsonPath("$.code")
-                        .value(ai.neargo.shop.common.ErrorCode.COUPON_SOLD_OUT.code()));
+                        .value(ai.neargo.shop.common.ErrorCode.COUPON_USER_LIMIT.code()));
     }
 
     private String userNoOf(String token) throws Exception {

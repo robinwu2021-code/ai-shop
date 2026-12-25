@@ -14,6 +14,7 @@ import static ai.neargo.shop.food.dto.OrderExceptionContracts.RETURN;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.SEND_KITCHEN;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.SHORTAGE_UNREFUNDED;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -51,9 +52,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -129,7 +127,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
 
     @Override
     public int recordOverdue(int limit) {
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         int recorded = 0;
         for (var batch : scoped(() -> batches.acceptedWithoutTicket(now.minus(LOOK_BACK), now.minus(OVERDUE), limit))) {
             try {
@@ -318,7 +316,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         return records.undecided(entity, store).stream().map(row -> {
             var refund = records.detail(row);
             return new CheckingRefund(row.getExceptionNo(), refund.storeOrderNo(), refund.refundMinor(),
-                    refund.currency(), at(row.getCreatedAt()));
+                    refund.currency(), UtcTime.instant(row.getCreatedAt()));
         }).toList();
     }
 
@@ -330,7 +328,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         var all = refunds(entity, store, refund.storeOrderNo(), place);
         var others = all.stream().filter(other -> !other.getId().equals(row.getId())).toList();
         boolean waited = row.getCreatedAt().isBefore(
-                LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).minus(REDELIVERY));
+                UtcTime.now(clock).minus(REDELIVERY));
         var verdict = judge(entity, store, place, refund, others, waited);
         if (verdict.checking()) return false;
         var left = verdict.direct() == null ? Left.UNSETTLED
@@ -584,8 +582,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         var occurred = KITCHEN_OVERDUE.equals(row.getKind()) && batch != null && batch.getAcceptedAt() != null
                 ? batch.getAcceptedAt() : row.getCreatedAt();
         return new ExceptionVO(row.getExceptionNo(), row.getVersion(), row.getKind(), row.getStatus(),
-                row.getBatchNo(), row.getCheckNo(), row.getTableNo(), at(occurred), items, detail.refusal(),
-                actions(row, batch), row.getResolution(), row.getHandledBy(), at(row.getHandledAt()),
+                row.getBatchNo(), row.getCheckNo(), row.getTableNo(), UtcTime.instant(occurred), items, detail.refusal(),
+                actions(row, batch), row.getResolution(), row.getHandledBy(), UtcTime.instant(row.getHandledAt()),
                 row.getHandledReason(), row.getReturnNo(),
                 REFUNDED_ELSEWHERE.equals(row.getKind()) && detail.explainedTotal() == null ? row.getSourceNo() : null,
                 detail.refundMinor(),
@@ -593,9 +591,6 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
                 refund == null ? List.of() : refund.unfinished());
     }
 
-    private static Instant at(LocalDateTime time) {
-        return time == null ? null : time.toInstant(ZoneOffset.UTC);
-    }
 
     private FnbOrderException row(String entity, String store, String number) {
         var row = scoped(() -> exceptions.selectOne(Wrappers.<FnbOrderException>lambdaQuery()

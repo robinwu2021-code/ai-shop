@@ -13,12 +13,12 @@
 #      MerchantStoreCreation                     没有事务时要报错，不能立刻去通知商城
 #      LoginIdentityServiceImpl                  提交后吊销失败要抛出；与回滚时吊销新会话写在同一个回调里
 #      InvoiceHistory                            只吞数据访问异常，其余照抛
-#   3. backend-plugins/ 下的由餐饮会话处理。能不能换逐处看，CatalogCurrencySession 是提交前复核，长期保留。
+#   3. backend-plugins/ 下的两处餐饮，**保留**：
+#      CatalogCurrencySession     提交前复核，过期要挡住提交
+#      IndustryFollowUp           提交后写失败要抛给调用方；AfterCommit.run 会吞掉
 #
-backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/InProcessFoodDeviceRefresh.java 1
 backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/CatalogCurrencySession.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/IndustryFollowUp.java 2
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/TableOccupancyOperations.java 1
+backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/IndustryFollowUp.java 1
 backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/legacy/InvoiceHistory.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/platform/port/AuditLogPortImpl.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityOrderQuota.java 1

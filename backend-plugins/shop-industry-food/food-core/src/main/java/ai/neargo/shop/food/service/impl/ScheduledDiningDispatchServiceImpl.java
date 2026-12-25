@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -14,7 +15,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 
 /** Short committed leases surround owner calls; ticket and print identities survive every retry. */
 public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispatchService {
@@ -44,7 +44,7 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Dispatch owner calls cannot hold a FOOD transaction");
         // 毫秒精度：认领与完结按 next_attempt_at 做比较交换，库里是 DATETIME(3)。
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
+        var now = UtcTime.nowTruncatedToMillis(clock);
         // 补建：时段占用已在行业库绑定批次，但提交后登记定时出品那一步没成功（按下达防重键可重复）。
         for (var bound : industry.boundScheduledBatches(now.minusDays(1), now, limit))
             industry.createScheduledDispatch(

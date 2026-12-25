@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.support.HandoverReports;
 import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
@@ -38,7 +39,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -132,7 +132,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
         }
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now(clock);
         List<Candidate> due = candidates(now);
         due.sort(
                 Comparator.comparing(Candidate::effectiveDue)
@@ -382,6 +382,8 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             return Outcome.COMPLETE;
         } catch (RuntimeException ownerUnavailableOrConflict) {
             // No second key/charge or cancellation inference; another due record can now advance.
+            LOG.warn("FOOD {} recovery failed, retried after the lease: {} {}", row.kind(), row.number(),
+                    ownerUnavailableOrConflict.toString());
             return Outcome.FAILED;
         }
     }
@@ -404,7 +406,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
         }
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now(clock);
         List<Candidate> due =
                 sql(() -> {
                     var numbers = items.selectList(

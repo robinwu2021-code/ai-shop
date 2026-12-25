@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbTableToken;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
@@ -71,12 +72,8 @@ public class GuestSessionRenewal {
                 .eq(FnbGuestSession::getSessionNo, guest.getSessionNo())
                 .isNull(FnbGuestSession::getRevokedAt)
                 .eq(FnbGuestSession::getExpiresAt, guest.getExpiresAt())
-                .gt(FnbGuestSession::getExpiresAt, utc(now))
-                .set(FnbGuestSession::getExpiresAt, utc(target))
+                .gt(FnbGuestSession::getExpiresAt, UtcTime.of(now))
+                .set(FnbGuestSession::getExpiresAt, UtcTime.of(target))
                 .set(FnbGuestSession::getUpdatedAt, LocalDateTime.now()));
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

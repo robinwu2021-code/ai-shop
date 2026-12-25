@@ -31,11 +31,14 @@ public class MemberPurchasePortImpl implements MemberPurchasePort {
     }
 
     @Override
-    public PageData<Purchase> purchases(String userNo, String entityNo, String storeNo, long page, long size) {
+    public PageData<Purchase> purchases(String userNo, List<String> orderNos, String entityNo, String storeNo,
+                                        long page, long size) {
         return DataScopeContext.executeWithoutScope(() -> {
             Page<OrdSubOrder> found = orders.selectPage(Page.of(page, size),
                     transacted(Wrappers.<OrdSubOrder>lambdaQuery(), entityNo, storeNo)
-                            .eq(OrdSubOrder::getUserNo, userNo)
+                            .and(his -> his.eq(userNo != null, OrdSubOrder::getUserNo, userNo).or(userNo != null
+                                    && !orderNos.isEmpty())
+                                    .in(!orderNos.isEmpty(), OrdSubOrder::getStoreOrderNo, orderNos))
                             .orderByDesc(OrdSubOrder::getId));
             Map<String, List<Line>> lines = lines(found.getRecords());
             return PageData.of(found.getRecords().stream()

@@ -26825,6 +26825,38 @@ CREATE TABLE IF NOT EXISTS job_cursor
     CONSTRAINT uk_job_cursor_scope UNIQUE (tenant_no,job_name,scope_type,scope_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS prn_device_log
+(
+    
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) NOT NULL,
+    entity_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
+    log_no VARCHAR(32) NOT NULL,
+    subject_type VARCHAR(10) NOT NULL,
+    printer_no VARCHAR(32) DEFAULT NULL,
+    agent_no VARCHAR(32) DEFAULT NULL,
+    event_type VARCHAR(24) NOT NULL,
+    from_status VARCHAR(10) DEFAULT NULL,
+    to_status VARCHAR(10) DEFAULT NULL,
+    reason_code VARCHAR(64) DEFAULT NULL,
+    source VARCHAR(16) NOT NULL,
+    operator_ref VARCHAR(64) DEFAULT NULL,
+    connection_revision BIGINT DEFAULT NULL,
+    session_epoch BIGINT DEFAULT NULL,
+    software_version VARCHAR(32) DEFAULT NULL,
+    elapsed_ms INT DEFAULT NULL,
+    detail TEXT NULL,
+    trace_id VARCHAR(32) DEFAULT NULL,
+    occurred_at DATETIME(3) NOT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_device_log_no UNIQUE (tenant_no, log_no)
+)
+$$
 -- ===== schema-platform-test-after.sql
 CREATE PROCEDURE t_store_role_revoke(IN p_account VARCHAR(64), IN p_store VARCHAR(64), IN p_role VARCHAR(64))
 BEGIN

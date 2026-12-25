@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import java.util.stream.Collectors;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.common.BizDetailedException;
@@ -14,6 +15,9 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryItem;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
@@ -39,6 +43,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.support.BusinessDayFacts;
+import ai.neargo.shop.food.service.support.CarriedItems;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
@@ -61,6 +66,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -399,7 +405,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                                             FnbCloseException::getExceptionNo,
                                                             issue.sourceRef())
                                                     .eq(FnbCloseException::getStatus, "CARRIED"));
-                            if (!inherited.isEmpty() && BusinessDayFacts.approvedCarry(inherited.getFirst()))
+                            if (!inherited.isEmpty() && CarriedItems.approved(inherited.getFirst()))
                                 row.setOwnerNo(inherited.getFirst().getOwnerNo());
                         }
                         row.setCreatedBy(actor);
@@ -472,7 +478,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     var concurrent = signed(day, run.getCurrency());
                     if (concurrent != null) return close(concurrent);
                     if (!"REVIEW".equals(run.getStatus())) conflict();
-                    if (day.getEndsAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                    if (day.getEndsAt().isAfter(UtcTime.now()))
                         throw new BizDetailedException(ErrorCode.FOOD_DAY_NOT_ENDED, Map.of("endsAt", day.getEndsAt()));
                     var report = json.readValue(run.getSourceWatermark(), ReportVO.class);
                     if (!report.sourceHash().equals(current.sourceHash()))
@@ -490,7 +496,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                     .toList();
                     if (!blocking.isEmpty())
                         throw new BizDetailedException(ErrorCode.FOOD_DAY_UNRESOLVED, Map.of("issues", blocking));
-                    if (issues.stream().anyMatch(i -> !BusinessDayFacts.approvedCarry(i))) conflict();
+                    if (issues.stream().anyMatch(i -> !CarriedItems.approved(i))) conflict();
                     // 这天的未收要签的人确认；更早的前几天已经确认过，只提示
                     var unpaid =
                             current.uncollected().stream()
@@ -506,7 +512,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     run.setStatus("SIGNED");
                     run.setUpdatedBy(actor);
                     run.setSignedBy(actor);
-                    run.setSignedAt(now());
+                    run.setSignedAt(UtcTime.nowTruncatedToMillis());
                     if (runs.updateById(run) != 1) conflict();
                     pointers.put(run.getCurrency(), run.getCloseNo());
                     day.setCurrentCloseRefs(json.writeValueAsString(pointers));
@@ -573,7 +579,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                 && req.ownerNo().equals(row.getOwnerNo())
                                 && req.nextDayNo().equals(row.getNextDayNo())
                                 && req.reason().equals(row.getDispositionReason())
-                                && ("ASSIGNED".equals(row.getStatus()) || BusinessDayFacts.approvedCarry(row)))
+                                && ("ASSIGNED".equals(row.getStatus()) || CarriedItems.approved(row)))
                             return exception(row);
                         conflict();
                     }
@@ -618,7 +624,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (!"REVIEW".equals(run.getStatus())) conflict();
                     onlyLatest(entity, run);
                     var row = findException(entity, closeNo, exceptionNo);
-                    if (BusinessDayFacts.approvedCarry(row) && actor.equals(row.getApprovedBy()))
+                    if (CarriedItems.approved(row) && actor.equals(row.getApprovedBy()))
                         return exception(row);
                     if (!"SYNC".equals(row.getKind())
                             || !"ASSIGNED".equals(row.getStatus())
@@ -627,7 +633,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (!req.version().equals(row.getVersion())) conflict();
                     row.setStatus("CARRIED");
                     row.setApprovedBy(actor);
-                    row.setApprovedAt(now());
+                    row.setApprovedAt(UtcTime.nowTruncatedToMillis());
                     row.setApprovalRef("LOCAL_NONPAY:" + BizKey.next("FCPA"));
                     row.setUpdatedBy(actor);
                     if (exceptions.updateById(row) != 1) conflict();
@@ -669,7 +675,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
             String entity, String store, FnbCloseException row, String currency, Collection<String> carryOwners) {
         if (row.getOwnerNo() == null || !carryOwners.contains(row.getOwnerNo()) || blank(row.getProposedBy()))
             return false;
-        if ("CARRIED".equals(row.getStatus()) && !BusinessDayFacts.approvedCarry(row)) return false;
+        if ("CARRIED".equals(row.getStatus()) && !CarriedItems.approved(row)) return false;
         var target = findDayNo(entity, store, row.getNextDayNo());
         return !"CLOSED".equals(target.getStatus())
                 && !json.readTree(target.getCurrentCloseRefs()).has(currency);
@@ -700,7 +706,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                 row ->
                                         issue.kind().equals(row.getKind())
                                                 && issue.sourceRef().equals(row.getSourceRef())
-                                                && BusinessDayFacts.approvedCarry(row));
+                                                && CarriedItems.approved(row));
     }
 
     private FnbCloseRun lockSignDays(String entity, String store, String closeNo) {
@@ -713,10 +719,10 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                 .eq(FnbCloseException::getCloseNo, closeNo));
         var dayNos = new TreeSet<String>();
         dayNos.add(candidate.getDayNo());
-        rows.stream().filter(BusinessDayFacts::approvedCarry).forEach(row -> dayNos.add(row.getNextDayNo()));
+        rows.stream().filter(CarriedItems::approved).forEach(row -> dayNos.add(row.getNextDayNo()));
         for (var dayNo : dayNos) findDayNo(entity, store, dayNo);
         for (var row : rows)
-            if (BusinessDayFacts.approvedCarry(row)) lockCarryDays(entity, store, closeNo, row.getNextDayNo());
+            if (CarriedItems.approved(row)) lockCarryDays(entity, store, closeNo, row.getNextDayNo());
         return findRun(entity, store, closeNo);
     }
 
@@ -850,7 +856,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     }
                     var originalDay = findDayNo(entity, store, original.getDayNo());
                     var currentDay = findDayNo(entity, store, req.currentDayNo());
-                    var now = LocalDateTime.now(ZoneOffset.UTC);
+                    var now = UtcTime.now();
                     if (!currentDay.getBusinessDate().isAfter(originalDay.getBusinessDate())
                             || currentDay.getStartsAt().isAfter(now)
                             || !currentDay.getEndsAt().isAfter(now)
@@ -1038,6 +1044,46 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 null);
     }
 
+    private CarryRecheck recheck;
+
+    /** 装上才能「再查一次」送单没落定的 */
+    public BusinessCloseServiceImpl withRecheck(CarryRecheck value) {
+        recheck = value;
+        return this;
+    }
+
+    @Override
+    public CarryList openCarries(String entity, String store, String actor, boolean all) {
+        scope(entity, store, actor);
+        var open = facts.carried().open(entity, store);
+        if (!all) open.keySet().removeIf(one -> !actor.equals(one.row().getOwnerNo()));
+        var states = facts.carried().glance(entity, store, actor, open.keySet());
+        return new CarryList(all, open.entrySet().stream()
+                .map(one -> carryItem(actor, one.getKey(), one.getValue(), CarriedItems.of(states, one.getKey())))
+                .filter(item -> !item.outcome().resolved())
+                .sorted(Comparator.comparing(CarryItem::originalDate).thenComparing(CarryItem::exceptionNo)).toList());
+    }
+
+    @Override
+    public CarryCheck checkCarry(String entity, String store, String actor, boolean all, String exceptionNo) {
+        scope(entity, store, actor);
+        var carried = facts.carried();
+        var found = carried.find(entity, store, exceptionNo);
+        if (found == null || !all && !actor.equals(found.row().getOwnerNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        boolean checked = !found.order() || recheck != null && recheck.check(entity, store, found.ref());
+        var state = CarriedItems.of(carried.glance(entity, store, actor, List.of(found)), found);
+        var item = carryItem(actor, found, carried.day(entity, store, found.row().getNextDayNo()), state);
+        return new CarryCheck(state.resolved(), checked && state.known(), state.outcome(), state.state(), item);
+    }
+
+    private static CarryItem carryItem(
+            String actor, CarriedItems.Carried one, FnbBusinessDay to, CarriedItems.State state) {
+        var row = one.row();
+        return new CarryItem(row.getExceptionNo(), one.run().getCurrency(), one.ref(), one.date(), one.reason(),
+                row.getOwnerNo(), null, row.getProposedBy(), null, row.getDispositionReason(), to.getBusinessDate(),
+                state.outcome(), state.state(), actor.equals(row.getOwnerNo()));
+    }
+
     private void scope(String entity, String store, String actor) {
         if (blank(entity)
                 || blank(store)
@@ -1075,10 +1121,6 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         throw BizException.of(ErrorCode.CONFLICT);
     }
 
-    /** 只到毫秒，和库里存的一样：第一次回的与之后重放的才会相同。 */
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private <T> T transaction(Supplier<T> work) {
         if (TransactionSynchronizationManager.isActualTransactionActive())

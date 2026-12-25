@@ -44,6 +44,36 @@ class OrderLineDisplayTest {
         assertThat(display.optionText()).isEqualTo("少冰、加珍珠 ×2、可乐 大杯");
         assertThat(display.note()).isEqualTo("不要吸管");
         assertThat(display.orderNote()).isEqualTo("赶时间");
+        assertThat(display.tasteText()).as("口味与加料，不含套餐的菜").isEqualTo("少冰、加珍珠 ×2");
+        assertThat(display.bundle()).containsExactly(
+                new OrderLineDisplay.BundleDish("COLA", "可乐 大杯", BigDecimal.ONE));
+    }
+
+    /** 两处选了同一样合成一项，个数按一份几个算；有一样对不上名字就整份不存。 */
+    @Test
+    void bundleDishesAreFrozenBySkuWithTheirCountPerSet() {
+        var bundle = new CatalogDependencyVO("R3", "BUNDLE", "SKU", 1L, "h", null, null,
+                new BundleConfigVO("SKU", 0, "PUBLISHED", new BundleConfigVO.Data(0, null, List.of(), List.of(
+                        choice("C1", "WING", "3"), choice("C2", "TEA", "1"), choice("C3", "TEA", "1"),
+                        choice("C4", "GONE", "1")))), null, List.of(),
+                List.of(new CatalogBundleSkuVO("WING", "G2", "鸡翅", null, 300L, "CNY", true, false),
+                        new CatalogBundleSkuVO("TEA", "G3", "红茶", null, 300L, "CNY", true, false)));
+        var menu = new CatalogMenuVO("M", "R", 1L, "菜单", 0, null, List.of(bundle));
+        var display = OrderLineDisplay.read(JSON,
+                OrderLineDisplay.write(JSON, bundled("C1", "C2", "C3"), List.of(menu), null));
+        assertThat(display.bundle()).extracting(OrderLineDisplay.BundleDish::text).containsExactly("鸡翅 ×3", "红茶 ×2");
+        assertThat(OrderLineDisplay.write(JSON, bundled("C1", "C4"), List.of(menu), null)).doesNotContain("\"bundle\"");
+        assertThat(OrderLineDisplay.write(JSON, bundled(), List.of(menu), null)).doesNotContain("\"bundle\"");
+    }
+
+    private static BundleChoiceInput choice(String no, String sku, String units) {
+        return new BundleChoiceInput(no, "BG", sku, new BigDecimal(units), "INCLUDED", BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ONE, 0);
+    }
+
+    private static OrderLineInput bundled(String... choices) {
+        return new OrderLineInput("L", "M", "I", "R", "G", "SKU", BigDecimal.ONE, null, null, List.of(),
+                java.util.Arrays.stream(choices).map(no -> new CartBundleChoiceInput(no, BigDecimal.ONE)).toList());
     }
 
     @Test
@@ -51,6 +81,7 @@ class OrderLineDisplayTest {
         var old = OrderLineDisplay.read(JSON, "{\"skuNo\":\"SKU\",\"selections\":[]}");
         assertThat(old.optionText()).isEmpty();
         assertThat(old.note()).isNull();
+        assertThat(old.bundle()).isEmpty();
         assertThat(OrderLineDisplay.read(JSON, null).options()).isEmpty();
     }
 }

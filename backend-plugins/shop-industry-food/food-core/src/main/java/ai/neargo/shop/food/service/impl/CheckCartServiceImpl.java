@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -858,7 +859,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     selection,
                                     0,
                                     actor,
-                                    now())
+                                    UtcTime.now(clock))
                             != 1) conflict();
                     advance(row, actor, "OPEN");
                     record(row, actor, key, "REPLACE_CART_LINE");
@@ -898,7 +899,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     line.getSelection(),
                                     1,
                                     actor,
-                                    now())
+                                    UtcTime.now(clock))
                             != 1) conflict();
                     advance(row, actor, "OPEN");
                     record(row, actor, key, "ARCHIVE_CART_LINE");
@@ -1244,7 +1245,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     private void live(FnbGuestSession guest) {
         if (guest.getRevokedAt() != null
                 || guest.getExpiresAt() == null
-                || !guest.getExpiresAt().isAfter(now())) missing();
+                || !guest.getExpiresAt().isAfter(UtcTime.now(clock))) missing();
     }
 
     private boolean hasScope(FnbGuestSession guest, String value) {
@@ -1490,9 +1491,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         return RowTimes.local(clock.instant());
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private static void bad() {
         throw BizException.of(ErrorCode.BAD_REQUEST);

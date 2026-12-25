@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
@@ -10,9 +11,7 @@ import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.spi.DiningBatchQueryInternalApi;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC)
 public class InternalDiningBatchQueryController {
     private final DiningBatchQueryService service;
     public InternalDiningBatchQueryController(DiningBatchQueryService service) { this.service=service; }
@@ -32,16 +32,5 @@ public class InternalDiningBatchQueryController {
     @PostMapping(DiningBatchQueryInternalApi.MINE_PATH)
     public PageData<CustomerBatchVO> mine(@Valid @RequestBody DiningBatchQueryInternalApi.Mine request) {
         return service.listMine(request.buyerNo(),request.page(),request.size());
-    }
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status=switch(failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
-            default -> 500;
-        };
-        return ResponseEntity.status(status).build();
     }
 }

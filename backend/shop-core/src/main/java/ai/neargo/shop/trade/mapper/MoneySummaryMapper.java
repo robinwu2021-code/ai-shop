@@ -1,8 +1,11 @@
 package ai.neargo.shop.trade.mapper;
 
 import static ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper.REFUND_IN_PAYMENTS;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.AMOUNT_MISMATCH;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DEPOSIT;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DUPLICATE;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.LATE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.ONLINE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
@@ -11,6 +14,8 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 import static ai.neargo.shop.trade.payment.OrderPaymentTimes.RECEIVED_IN_DAYS;
 import static ai.neargo.shop.trade.service.MoneySummaryService.RECHARGE;
 
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
 import ai.neargo.shop.trade.service.MoneySummaryService.Sold;
@@ -74,14 +79,17 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     List<Money> payments(@Param("entity") String entity, @Param("stores") Collection<String> stores,
                          @Param("days") DayRange days);
 
+    /** 线上单走售后旧执行、这几天退成的 */
+    String OLD_ONLINE_REFUNDS = " FROM ord_after_sale JOIN ord_store_order o"
+            + " ON o.store_order_no=ord_after_sale.store_order_no"
+            + " WHERE o.tenant_no='MAIN' AND o.order_channel &lt;&gt; 'STORE'"
+            + " AND ord_after_sale.deleted=0 AND ord_after_sale.refunded_at &gt;= #{days.startMillis}"
+            + " AND ord_after_sale.refunded_at &lt; #{days.endMillis} AND NOT " + REFUND_IN_PAYMENTS;
+
     /** 线上单走售后旧执行的退款只记在售后单上；由统一退款单退的在 {@link #payments} 里，这里排除 */
     @Select("<script>SELECT o.order_channel, o.order_kind, 'ONLINE' AS method, o.currency, 0 AS collected_count,"
             + " 0 AS collected_minor, SUM(ord_after_sale.refund_minor) AS refunded_minor, 0 AS returned_minor,"
-            + " COUNT(*) AS refunded_count"
-            + " FROM ord_after_sale JOIN ord_store_order o ON o.store_order_no=ord_after_sale.store_order_no"
-            + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entity} AND o.order_channel &lt;&gt; 'STORE'"
-            + " AND ord_after_sale.deleted=0 AND ord_after_sale.refunded_at &gt;= #{days.startMillis}"
-            + " AND ord_after_sale.refunded_at &lt; #{days.endMillis} AND NOT " + REFUND_IN_PAYMENTS
+            + " COUNT(*) AS refunded_count" + OLD_ONLINE_REFUNDS + " AND o.entity_no=#{entity}"
             + " <if test='stores != null'> AND o.store_no IN"
             + " <foreach collection='stores' item='s' open='(' separator=',' close=')'>#{s}</foreach></if>"
             + " GROUP BY o.order_channel, o.order_kind, o.currency ORDER BY o.order_channel, o.order_kind, o.currency</script>")
@@ -97,6 +105,39 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
             + " AND p.store_no IS NOT NULL AND COALESCE(p.biz_type,'')<>'" + RECHARGE + "'"
             + " GROUP BY p.entity_no, p.store_no ORDER BY p.entity_no, p.store_no")
     List<StoreMoney> storeMoney(@Param("days") DayRange days);
+
+    /** 不排除的行业；没写行业的旧单都是零售 */
+    String CALLER_KEPT = "<if test='!q.excludedCallers.isEmpty()'> AND COALESCE(o.caller,'"
+            + StoreOrderValues.Caller.RETAIL + "') NOT IN"
+            + " <foreach collection='q.excludedCallers' item='c' open='(' separator=',' close=')'>#{c}</foreach></if>";
+
+    /** 一笔收款里属于订单的部分，收款表别名 {@code p}：重复付、晚到的整笔不算，多付的只算到应付为止 */
+    String KEPT = "CASE WHEN p.amount_minor > 0 AND COALESCE(p.exception_reason,'') NOT IN (" + DUPLICATE + "," + LATE
+            + ") THEN p.amount_minor - CASE WHEN p.exception_reason=" + AMOUNT_MISMATCH + " THEN "
+            + OfflinePaymentMapper.RETURN_DUE + " ELSE 0 END ELSE 0 END";
+
+    /** @param orphanCount 写了单号却找不到那张单的收款笔数，前三个数都不含它 */
+    record OrderMoney(long orderCount, long collectedMinor, long refundedMinor, long orphanCount) { }
+
+    /** 挂在门店订单上的收与退（{@link StoreMoneyPort}）。线上单的旧执行退款另由 {@link #onlineRefunded} 算 */
+    @Select("<script>SELECT COUNT(DISTINCT CASE WHEN x.has_order AND x.kept > 0 THEN x.store_order_no END)"
+            + " AS order_count,"
+            + " COALESCE(SUM(CASE WHEN x.has_order THEN x.kept ELSE 0 END),0) AS collected_minor,"
+            + " COALESCE(SUM(CASE WHEN x.has_order THEN x.refunded ELSE 0 END),0) AS refunded_minor,"
+            + " COALESCE(SUM(CASE WHEN x.has_order THEN 0 ELSE 1 END),0) AS orphan_count"
+            + " FROM (SELECT p.store_order_no, o.id IS NOT NULL AS has_order, " + KEPT + " AS kept,"
+            + " CASE WHEN " + IS_REFUND + " THEN -p.amount_minor ELSE 0 END AS refunded"
+            + " FROM ord_payment p LEFT JOIN ord_store_order o ON o.store_order_no=p.store_order_no"
+            + " WHERE p.entity_no=#{q.entityNo} AND p.store_no=#{q.storeNo} AND p.store_order_no IS NOT NULL"
+            + " AND COALESCE(p.currency,o.currency)=#{q.currency} AND COALESCE(p.biz_type,'') != '" + RECHARGE + "'"
+            + " AND" + IN_DAYS + CALLER_KEPT + ") x</script>")
+    OrderMoney orderMoney(@Param("q") StoreMoneyPort.Query query, @Param("days") DayRange days);
+
+    /** {@link #onlineRefunds} 的合计，按 {@link StoreMoneyPort} 的条件 */
+    @Select("<script>SELECT COALESCE(SUM(ord_after_sale.refund_minor),0)" + OLD_ONLINE_REFUNDS
+            + " AND o.entity_no=#{q.entityNo} AND o.store_no=#{q.storeNo} AND o.currency=#{q.currency}" + CALLER_KEPT
+            + "</script>")
+    long onlineRefunded(@Param("q") StoreMoneyPort.Query query, @Param("days") DayRange days);
 
     /** 主体有没有走支付系统收过钱：有支付单号的收款记录，或发起过的终端收款；大于 0 就是有。作废、删除的也算 */
     @Select("SELECT COUNT(*) FROM (SELECT 1 AS hit WHERE EXISTS(SELECT 1 FROM ord_payment WHERE tenant_no='MAIN'"

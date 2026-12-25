@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.entity.FoodBusinessOperationRow;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.lifecycle.QueueNotificationLifecycle;
@@ -14,8 +15,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -67,7 +66,7 @@ public class QueueNotificationServiceImpl
         if (rows.size() != 1) throw BizException.of(ErrorCode.NOT_FOUND);
         var row = rows.getFirst();
         if (Set.of("DELIVERED", "FAILED").contains(row.get("status"))) return view(row);
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         long version = row.number("version");
         if (!Boolean.TRUE.equals(
                 tx.execute(
@@ -125,7 +124,7 @@ public class QueueNotificationServiceImpl
         int attempted = 0;
         for (var row :
                 mapper.dueQueueNotices(
-                        LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), limit)) {
+                        UtcTime.now(clock), limit)) {
             recover(
                     row.text("entity_no"),
                     row.text("store_no"),

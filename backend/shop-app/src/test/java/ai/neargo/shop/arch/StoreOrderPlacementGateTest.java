@@ -33,7 +33,7 @@ class StoreOrderPlacementGateTest {
     }
 
     @Test
-    @DisplayName("★★ 门店销售单：查门店、预留号、锁归属、写单，都只写在 placeSale 一处")
+    @DisplayName("★★ 门店销售单：查门店、锁归属、写单，都只写在 placeSale 一处；取号只在写单里一处")
     void aStoreSaleIsPlacedInOnePlace() throws IOException {
         Path file;
         try (Stream<Path> files = Files.walk(BACKEND.resolve("shop-core/src/main/java"))) {
@@ -42,7 +42,9 @@ class StoreOrderPlacementGateTest {
         String all = code(file);
         int from = all.indexOf("private <T> T placeSale(");
         String placeSale = all.substring(from, all.indexOf("\n    }\n", from));
-        for (String step : List.of("StoreAvailability::requireAcceptingOrders", "numbers.withReservation(",
+        // 号不再预留（ADR-074，36da5ec60d）：写单时在事务里直接取，全文件只取一次
+        assertThat(count(all, "numbers.next(BizNumber.SUB_ORDER)")).as("取门店订单号").isEqualTo(1);
+        for (String step : List.of("StoreAvailability::requireAcceptingOrders",
                 "ownership.withStoreLock(", " insert(scope, cmd,", " plan(scope, cmd)", "StoreOrderWriter.insert(")) {
             assertThat(count(all, step)).as(step).isEqualTo(1);
             if (!step.startsWith("StoreOrderWriter")) assertThat(placeSale).contains(step);

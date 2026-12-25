@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CheckVO;
@@ -9,9 +10,7 @@ import ai.neargo.shop.spi.food.CheckChanged;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
@@ -82,7 +81,7 @@ public final class CheckSettlementState {
                 .eq(FnbCheck::getCheckNo, checkNo)
                 .in(FnbCheck::getStatus, LIVE)
                 .set(FnbCheck::getStatus, "CLOSED")
-                .set(FnbCheck::getClosedAt, LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC))
+                .set(FnbCheck::getClosedAt, UtcTime.now())
                 .set(FnbCheck::getUpdatedBy, actor)
                 .set(FnbCheck::getUpdatedAt, LocalDateTime.now())
                 .setSql("version=version+1")) == 1;
@@ -93,7 +92,7 @@ public final class CheckSettlementState {
         return updated(source, actor)
                 .set(FnbCheck::getStatus, MERGED)
                 .set(FnbCheck::getServiceState, "RELEASED")
-                .set(FnbCheck::getClosedAt, LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC))
+                .set(FnbCheck::getClosedAt, UtcTime.now())
                 .update();
     }
 

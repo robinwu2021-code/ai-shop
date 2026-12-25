@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.spi.store.StoreGoodsSnapshotPort;
@@ -9,7 +10,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -68,7 +68,7 @@ public class DineMenuSnapshotSource implements StoreSnapshotSource {
 
     /** 本店当前生效的 SOLD_OUT（同一 SKU 有多条时取最新那条）。限制表的时间是 UTC。 */
     private Map<String, SalesQuotaPort.Restriction> soldOut(Scope scope, List<String> skuNos) {
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         return restrictions.uncleared(scope.entityNo(), scope.storeNo(), skuNos, false).stream()
                 .filter(r -> SalesQuotaPort.SOLD_OUT.equals(r.mode()) && !r.startsAt().isAfter(now)
                         && (r.expiresAt() == null || r.expiresAt().isAfter(now)))

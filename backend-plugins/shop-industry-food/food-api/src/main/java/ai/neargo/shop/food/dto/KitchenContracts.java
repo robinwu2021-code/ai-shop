@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.product.CatalogRevisionDeserializer;
@@ -110,7 +111,11 @@ public final class KitchenContracts {
             BigDecimal readyQty, BigDecimal servedQty, BigDecimal voidQty, String status,
             String seatNo, String courseNo, long version, String ticketKind, String originalTicketNo,
             String title, String specText, String optionText, String tableLabel,
-            int urgeCount, Instant lastUrgedAt) {
+            int urgeCount, Instant lastUrgedAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String componentTitle,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String componentOptionText,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> bundleItems,
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal bundleQty) {
         /** 没查催菜的 */
         public TaskVO(String taskNo, String ticketNo, String batchNo, String foodLineNo, String componentNo,
                 String stationNo, String taskRole, long routeVersion, BigDecimal qty, BigDecimal makingQty,
@@ -119,13 +124,22 @@ public final class KitchenContracts {
                 String title, String specText, String optionText, String tableLabel) {
             this(taskNo, ticketNo, batchNo, foodLineNo, componentNo, stationNo, taskRole, routeVersion, qty, makingQty,
                     readyQty, servedQty, voidQty, status, seatNo, courseNo, version, ticketKind, originalTicketNo,
-                    title, specText, optionText, tableLabel, 0, null);
+                    title, specText, optionText, tableLabel, 0, null, null, null, null, null);
         }
 
         public TaskVO urged(int count, Instant last) {
             return new TaskVO(taskNo, ticketNo, batchNo, foodLineNo, componentNo, stationNo, taskRole, routeVersion,
                     qty, makingQty, readyQty, servedQty, voidQty, status, seatNo, courseNo, version, ticketKind,
-                    originalTicketNo, title, specText, optionText, tableLabel, count, last);
+                    originalTicketNo, title, specText, optionText, tableLabel, count, last, componentTitle, componentOptionText,
+                    bundleItems, bundleQty);
+        }
+
+        /** 套餐里的一样：做的是哪样、口味、同一份的全部菜、几份套餐 */
+        public TaskVO bundled(String dish, String tastes, List<String> items, BigDecimal sets) {
+            return new TaskVO(taskNo, ticketNo, batchNo, foodLineNo, componentNo, stationNo, taskRole, routeVersion,
+                    qty, makingQty, readyQty, servedQty, voidQty, status, seatNo, courseNo, version, ticketKind,
+                    originalTicketNo, title, specText, optionText, tableLabel, urgeCount, lastUrgedAt, dish, tastes,
+                    items, sets);
         }
     }
     public record EventVO(String eventNo, String taskNo, String action, BigDecimal qty, String reason,
