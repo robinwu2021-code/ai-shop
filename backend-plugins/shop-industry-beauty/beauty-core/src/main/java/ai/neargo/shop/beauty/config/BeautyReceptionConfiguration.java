@@ -29,6 +29,8 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StoreCapabilities;
+import ai.neargo.shop.beauty.service.impl.WorkOrderPasses;
 import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.EventPublisher;
@@ -177,8 +179,16 @@ public class BeautyReceptionConfiguration {
     /** 哪位顾客能看这张服务单；看、看账单、付款共用。 */
     @Bean
     WorkOrderVisitors workOrderVisitors(AppointmentPersistence db, AppointmentAccess access,
-            BeautyMappers.WorkOrderMapper orders, GuestRegistrationStore guests) {
-        return new WorkOrderVisitors(db, access, orders, guests);
+            BeautyMappers.WorkOrderMapper orders, GuestRegistrationStore guests, WorkOrderPasses passes) {
+        return new WorkOrderVisitors(db, access, orders, guests, passes);
+    }
+
+    /** 服务单码（TDD-美业顾客自助付款与加项确认 §2.5）。 */
+    @Bean
+    WorkOrderPasses workOrderPasses(AppointmentPersistence db, AppointmentAccess access,
+            BeautyMappers.WorkOrderMapper orders, BeautyMappers.WorkOrderPassMapper passes,
+            StoreCapabilities capabilities, @Qualifier("beautyReceptionClock") Clock clock) {
+        return new WorkOrderPasses(db, access, orders, passes, capabilities, clock);
     }
     @Bean ReceptionCoordinator receptionCoordinator(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, ReceptionIdentity identities, CustomerOwnership ownership,

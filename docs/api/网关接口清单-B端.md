@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1361** 个入口：支付 135、零售 762、餐饮 290、服务业 82、库存 46、平台与通用 46。
+共 **1363** 个入口：支付 135、零售 762、餐饮 290、服务业 84、库存 46、平台与通用 46。
 
 ## 支付（135）
 
@@ -2139,9 +2139,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（82）
+## 服务业（84）
 
-网关判权：只要求登录 67、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 82。生产：未部署 82。
+网关判权：只要求登录 69、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 84。生产：未部署 84。
 
 ### x/beauty/affected-appointment（1）
 
@@ -2394,6 +2394,13 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/work-order-item/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
+
+### x/beauty/work-order-pass（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/beauty/work-order-pass/issue` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderPassController |
+| POST | `/biz/x/beauty/work-order-pass/revoke` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderPassController |
 
 ## 库存（46）
 

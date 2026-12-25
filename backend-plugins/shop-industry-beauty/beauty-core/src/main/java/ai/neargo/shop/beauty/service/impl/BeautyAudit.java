@@ -37,6 +37,8 @@ public final class BeautyAudit {
         TASK_STOP("提前結束", false),
         TASK_EXTEND("改預計結束時間", false),
         WORK_ORDER_ADD_ITEM("加項", false),
+        WORK_ORDER_PASS_ISSUE("出示付款碼", false),
+        WORK_ORDER_PASS_REVOKE("收回付款碼", false),
         WORK_ORDER_GOODS("改商品件數", false),
         WORK_ORDER_CANCEL("撤單", true),
         WORK_ORDER_CLOSE("關單", false),

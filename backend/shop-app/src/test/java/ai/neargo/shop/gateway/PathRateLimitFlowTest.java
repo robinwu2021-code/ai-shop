@@ -31,14 +31,15 @@ class PathRateLimitFlowTest {
     GatewayProperties properties;
 
     @Test
-    @DisplayName("★★ 默认是三个免登录查询一分钟 60 次、顾客付服务单 20 次，单条可用环境变量改")
+    @DisplayName("★★ 默认是三个免登录查询一分钟 60 次、顾客付服务单 20 次、兑换服务单码 10 次，单条可用环境变量改")
     void onlyTheListedBeautyPathsAreLimitedByDefault() {
         assertThat(properties.getRateLimit().isEnabled()).isTrue();
         assertThat(properties.getRateLimit().getRules()).containsExactly(
                 new GatewayProperties.Rule("/mp/x/beauty/availability/list", 60, Duration.ofMinutes(1)),
                 new GatewayProperties.Rule(LIMITED, 2, Duration.ofMinutes(1)),
                 new GatewayProperties.Rule("/mp/x/beauty/service/list", 60, Duration.ofMinutes(1)),
-                new GatewayProperties.Rule("/mp/x/beauty/work-order/pay", 20, Duration.ofMinutes(1)));
+                new GatewayProperties.Rule("/mp/x/beauty/work-order/pay", 20, Duration.ofMinutes(1)),
+                new GatewayProperties.Rule("/mp/x/beauty/work-order-pass/redeem", 10, Duration.ofMinutes(1)));
     }
 
     @Test

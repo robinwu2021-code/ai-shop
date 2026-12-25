@@ -320,6 +320,7 @@ module,usage,database_cn,database,table,name_cn
 美业,主用,行业库,n_industry,ind_guest_registration,散客登记
 美业,主用,行业库,n_industry,bty_service_aftersale,服务售后
 美业,主用,行业库,n_industry,bty_customer_allergy,顾客的过敏提醒
+美业,主用,行业库,n_industry,bty_work_order_pass,服务单码
 会员,主用,会员营销库,n_member,mbr_tag,标签
 会员,主用,会员营销库,n_member,mbr_member_tag,会员标签
 会员,主用,会员营销库,n_member,mbr_segment,分群

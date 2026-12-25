@@ -1,6 +1,6 @@
 # TDD-美业顾客自助付款与加项确认
 
-状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）后端已实现，其余未做
+状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）、第 5 项（服务单码）后端已实现，其余未做
 档位：2（新表、跨端、牵涉零售与支付）· 需求见 §0 的 AC，没有现成 PRD，不另建
 关联：[美业-任务清单](美业-任务清单.md) 1.21、1.26、1.30、2.16、2.18；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)；[TDD-美业加项撤单与排班维护](TDD-美业加项撤单与排班维护.md)；[TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md)
 代码基线：ai-shop `e05eec9e54`；near-pay `da62a166`；ai-shop-fnb-h5 `40f9f87`（后两个只读）
@@ -178,6 +178,7 @@
 **服务单码**：
 
 - 店员在服务单上点「出示付款码」：`POST /biz/x/beauty/work-order-pass/issue`。权限与加项相同（`BizPerms.BOOKING_MANAGE`），不加权限码。
+- 收回：`POST /biz/x/beauty/work-order-pass/revoke`，按服务单收回全部：没用过的作废，扫过的账号也不能再看。
 - 码是 43 位随机字符，5 分钟内有效，只能用一次。库里只存摘要，日志不写原文。再出一张，没用过的旧码作废。
 - 顾客登录后兑换：`POST /mp/x/beauty/work-order-pass/redeem`，码放请求体。网页地址把码放在 `#` 后面，不进服务器日志。
 - 兑换后，这个账号能看这一张服务单，到关单为止，最长 24 小时。店员可以收回。
@@ -269,7 +270,7 @@
 
 ### 2.10 契约变更
 
-**行业库**（`n_industry`），一份新迁移，编号用动手时的下一个可用号（现在到 V12，别的会话也可能在用 V13）：
+**行业库**（`n_industry`），`bty_work_order_pass` 是 V14（[执行单](../../deploy/ume/beauty-work-order-pass-industry/README.md)）；`bty_item_proposal` 用动手时的下一个可用号：
 
 `bty_work_order_pass` 服务单码
 
@@ -307,7 +308,7 @@
 
 **原因码**（10409 明细）：`DUE_CHANGED`、`ZERO_AMOUNT`、`ITEM_TERMS_CHANGED`、`ITEM_CONFIRM_REQUIRED`、`PROPOSAL_CLOSED`、`CUSTOMER_PAY_OFF`。同步 `BeautyReasons`、`beauty-reasons.txt`、`ops-web/lib/beauty-reason.ts`、`checkout-h5/src/beauty-reason.ts`、Pocket 和顾客网页。其余沿用现有的。
 
-**权限码**：不加。**送审与预约的状态**：不加。**操作纪录**：`BeautyAudit.Action` 加「代顧客確認加項」「出示付款碼」。
+**权限码**：不加。**送审与预约的状态**：不加。**操作纪录**：`BeautyAudit.Action` 加「代顧客確認加項」「出示付款碼」「收回付款碼」。
 
 ### 2.11 失败怎么恢复
 
@@ -329,7 +330,7 @@
 | 2 | 商城一条线加可空的跳回地址 | 零售 | 可与 1 同时；上线在 1 之后 |
 | 3 | `ReturnOrigins` 抽成通用；`appointment/pay` 收跳回地址；单笔查预约时主动问零售 | 美业 | 2 |
 | 4 | 开关 `CUSTOMER_PAY`；`work-order/bill`、`/pay`（会员，含已认领的散客）。**后端已实现**，见 §6 | 美业 | 不等 1、2 |
-| 5 | 服务单码：建表、出码、兑换、收回 | 美业 | 4 |
+| 5 | 服务单码：建表、出码、兑换、收回。**后端已实现**，见 §6 | 美业 | 4 |
 | 6 | 待确认加项：建表、发起、确认、拒绝、代确认；开关 `ITEM_CONFIRM` | 美业 | 顾客端要 4；散客要 5 |
 | 7 | Pocket：出示付款码、发起与代确认加项、两个开关 | Pocket | 5、6 |
 | 8 | 顾客网页：账单、扫码进入、加项确认（先出原型） | 顾客网页 | 首版上线；4、5、6 |
@@ -385,7 +386,7 @@
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-`CustomerPayIT` 除跳回地址外都已实现；其余是计划。只跑相关的类。
+`CustomerPayIT`（跳回地址除外）、`WorkOrderPassIT` 已实现；其余是计划。只跑相关的类。
 
 | AC | 测试 |
 |---|---|
@@ -409,7 +410,7 @@
 | §2.2 两个接口 | `MpWorkOrderController`；`CustomerCheckoutService` / `CustomerCheckout`；`MyWorkOrderBillVO`、`PayMyWorkOrderReq`、`WorkOrderPaymentLinkVO` |
 | §2.2 顾客建单 | `ServiceSubmissionServiceImpl#submitForCustomer`，与柜台共用选任务、写送审行；向零售建单的操作人是 `SYSTEM` |
 | §2.4 查单主动问零售 | `CustomerCheckout#catchUp`；单笔的 `appointment/get` 还没做，归第 3 项 |
-| §2.5 谁能看 | `WorkOrderVisitors`：本人、认领的散客。扫码的归第 5 项 |
+| §2.5 谁能看 | `WorkOrderVisitors`：本人、认领的散客。扫过码的见下面第 5 项 |
 | §2.7 开关 | `Policy.CUSTOMER_PAY`、`StoreCapabilities`；也管 `appointment/pay` 和 `availableActions` 的 `PAY` |
 | §2.10 限流、原因码 | `application.yml`（`SHOP_RATE_LIMIT_BEAUTY_WORK_ORDER_PAY`，默认 20）；`DUE_CHANGED`、`ZERO_AMOUNT`、`CUSTOMER_PAY_OFF` 已同步仓内四处，Pocket 还没加 |
 
@@ -424,6 +425,25 @@
 - 美业单独部署时这两个接口回 `BEAUTY_DEPENDENCY_UNAVAILABLE`，与预约线上付一样（§4「没查清」第 3 条：没有实现）。
 - 上线后没开 `CUSTOMER_PAY` 的门店，预约线上付也会停。已经在用的门店，要在换包后马上开。
 
+第 5 项（2026-12-25）。
+
+| 设计 | 实现 |
+|---|---|
+| 三个接口 | `BizWorkOrderPassController`（出码、收回）、`MpWorkOrderPassController`（兑换）；`WorkOrderPassService` / `WorkOrderPasses` |
+| 谁能看 | `WorkOrderVisitors` 加「扫过码的账号」，`work-order/get`、`bill`、`pay` 共用 |
+| 库表 | V14 `bty_work_order_pass`；**换包前要先执行** |
+| 限流 | `SHOP_RATE_LIMIT_BEAUTY_WORK_ORDER_PASS`，默认每个 IP 每分钟 10 |
+
+实现时定下的：
+
+- 门店没开 `CUSTOMER_PAY` 时出不了码，回 `CUSTOMER_PAY_OFF`。第 6 项做完后，开了 `ITEM_CONFIRM` 的也要能出。
+- 已关单、作废的服务单出不了码，回 10409。做完还没关单的可以出。
+- 出码不收防重键：没收到就再出一张，旧的自动作废。
+- 重新出码不影响已经扫过的账号；要让他们看不到，用收回。
+- 出码只回码，不回网址。网页地址由 Pocket 拼，放在 `#` 后面。
+- 店员现在看不到有谁扫过；要显示时再加查询。
+- 限流按 IP 算：几位顾客都用店里的 Wi-Fi 时，合起来每分钟 10 次。
+
 ## §7 变更记录
 
 | 日期 | 变更 | 原因 |
@@ -431,3 +451,4 @@
 | 2026-12-24 | 建档 | 任务 2.16、2.18 与预约付完跳回 |
 | 2026-12-24 | §3 八项都按建议定，状态改为已确认 | 用户确认 |
 | 2026-12-25 | §2.12 第 4 项后端实现，补 §6 | 用户要求先做这块 |
+| 2026-12-25 | §2.12 第 5 项后端实现；§2.5 补上收回接口 | 用户要求接着做 |

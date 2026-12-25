@@ -9,26 +9,30 @@ import ai.neargo.shop.common.ErrorCode;
 
 import java.util.Objects;
 
-/** 哪位顾客能看这张服务单：本人，或认领了它的散客。都不是与不存在一样，回 10404。 */
+/** 哪位顾客能看这张服务单：本人、认领了它的散客、扫过它的码的账号。都不是与不存在一样，回 10404。 */
 public final class WorkOrderVisitors {
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final BeautyMappers.WorkOrderMapper orders;
     private final GuestRegistrationStore guests;
+    private final WorkOrderPasses passes;
 
     public WorkOrderVisitors(AppointmentPersistence db, AppointmentAccess access, BeautyMappers.WorkOrderMapper orders,
-            GuestRegistrationStore guests) {
+            GuestRegistrationStore guests, WorkOrderPasses passes) {
         this.db = db;
         this.access = access;
         this.orders = orders;
         this.guests = guests;
+        this.passes = passes;
     }
 
     /** 必须在事务外调用。 */
     BtyWorkOrder require(String user, String number) {
         access.consumer(user);
         var owned = db.read(() -> orders.selectOwned(user, number));
-        return owned != null ? owned : claimed(user, number);
+        if (owned != null) return owned;
+        var admitted = passes.admitted(user, number);
+        return admitted != null ? admitted : claimed(user, number);
     }
 
     /** 认领凭证在事务外查，查完重读一次，防止中途换了人。 */

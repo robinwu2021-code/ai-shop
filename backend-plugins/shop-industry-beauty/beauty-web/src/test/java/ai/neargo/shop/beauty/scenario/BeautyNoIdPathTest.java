@@ -80,7 +80,10 @@ import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.api.biz.BizWorkOrderPassController;
+import ai.neargo.shop.beauty.dto.WorkOrderPassVO;
 import ai.neargo.shop.beauty.service.CustomerAllergyService;
+import ai.neargo.shop.beauty.service.WorkOrderPassService;
 import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
@@ -140,6 +143,7 @@ class BeautyNoIdPathTest {
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
     private final CustomerAllergyService allergies = mock(CustomerAllergyService.class);
+    private final WorkOrderPassService passes = mock(WorkOrderPassService.class);
     private final StoreAuditService audits = mock(StoreAuditService.class);
     private final StaleAppointmentService staleAppointments = mock(StaleAppointmentService.class);
     private final ReceptionService receptions = mock(ReceptionService.class);
@@ -169,6 +173,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("audits", audits);
         beans.registerSingleton("allergies", allergies);
+        beans.registerSingleton("passes", passes);
         beans.registerSingleton("staleAppointments", staleAppointments);
         beans.registerSingleton("staffDirectory", staffDirectory);
         beans.registerSingleton("receptions", receptions);
@@ -194,6 +199,7 @@ class BeautyNoIdPathTest {
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new BizStaleAppointmentController(beans.getBeanProvider(StaleAppointmentService.class), stores),
                         new BizCustomerAllergyController(beans.getBeanProvider(CustomerAllergyService.class), stores),
+                        new BizWorkOrderPassController(beans.getBeanProvider(WorkOrderPassService.class), stores),
                         new BizStoreAuditController(beans.getBeanProvider(StoreAuditService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
@@ -229,6 +235,21 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/trade-exception/list").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verify(tradeExceptions).list("E", "S", "U");
+    }
+
+    /** 服务单码：单号在请求体，不能空。 */
+    @Test void work_order_pass_shapes() throws Exception {
+        when(passes.issue("E", "S", "U", "W1")).thenReturn(new WorkOrderPassVO("W1", "CODE", null));
+        perform(json("/biz/x/beauty/work-order-pass/issue", "{\"workOrderNo\":\"W1\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("CODE"));
+        perform(json("/biz/x/beauty/work-order-pass/revoke", "{\"workOrderNo\":\"W1\"}")).andExpect(status().isOk());
+        verify(passes).issue("E", "S", "U", "W1");
+        verify(passes).revoke("E", "S", "U", "W1");
+        for (String action : List.of("issue", "revoke")) {
+            perform(json("/biz/x/beauty/work-order-pass/" + action, "{\"workOrderNo\":\" \"}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+        verifyNoMoreInteractions(passes);
     }
 
     /** 过敏提醒：对象恰好一个，内容去掉首尾空白后 1–200 字，第一次填要同意。 */

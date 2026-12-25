@@ -1,5 +1,10 @@
 package ai.neargo.shop.beauty.scenario;
 
+import ai.neargo.shop.beauty.api.mp.MpWorkOrderPassController;
+import ai.neargo.shop.beauty.dto.RedeemWorkOrderPassReq;
+import ai.neargo.shop.beauty.dto.RedeemedWorkOrderVO;
+import ai.neargo.shop.beauty.dto.WorkOrderPassVO;
+import ai.neargo.shop.beauty.service.WorkOrderPassService;
 import ai.neargo.shop.beauty.service.CustomerCheckoutService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.beauty.dto.MyWorkOrderBillVO;
@@ -146,6 +151,27 @@ class BeautyBookingIngressTest {
             mvc.perform(payment(body).header("Idempotency-Key", "K1"))
                     .andExpect(jsonPath("$.storeOrderNo").value("SO1")).andExpect(jsonPath("$.payMinor").value(1000));
         });
+    }
+    /** 兑换服务单码：要登录的顾客；码不会出现在日志用的文字里。 */
+    @Test void redeemingAPassNeedsAConsumer() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        var passes = mock(WorkOrderPassService.class);
+        beans.registerSingleton("passes", passes);
+        when(passes.redeem("C", "SECRET")).thenReturn(new RedeemedWorkOrderVO("BTWO1", null));
+        var mvc = MockMvcBuilders.standaloneSetup(new MpWorkOrderPassController(
+                beans.getBeanProvider(WorkOrderPassService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        var redeem = post("/mp/x/beauty/work-order-pass/redeem").contentType("application/json")
+                .content("{\"code\":\"SECRET\"}");
+        mvc.perform(redeem).andExpect(status().isUnauthorized());
+        verifyNoInteractions(passes);
+        as(LoginUser.consumer("C", "c"), () -> {
+            mvc.perform(redeem).andExpect(jsonPath("$.workOrderNo").value("BTWO1"));
+            mvc.perform(post("/mp/x/beauty/work-order-pass/redeem").contentType("application/json").content("{}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+        assertThat(new RedeemWorkOrderPassReq("SECRET").toString()).doesNotContain("SECRET");
+        assertThat(new WorkOrderPassVO("W", "SECRET", null).toString()).doesNotContain("SECRET");
     }
     private interface Steps { void run() throws Exception; }
     private static MockHttpServletRequestBuilder payment(String body) {

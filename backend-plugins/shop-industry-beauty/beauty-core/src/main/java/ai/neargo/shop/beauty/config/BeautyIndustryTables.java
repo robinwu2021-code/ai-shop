@@ -26,6 +26,8 @@ public final class BeautyIndustryTables {
                     "bty_arrival_challenge",
                     // 顾客的过敏提醒（TDD-美业过敏提醒，V13）
                     "bty_customer_allergy",
+                    // 服务单码（TDD-美业顾客自助付款与加项确认，V14）
+                    "bty_work_order_pass",
                     "bty_source_allocation_guard",
                     // 行业共用表：门店策略头与修订（B-2 已并）
                     "ind_store_policy",
