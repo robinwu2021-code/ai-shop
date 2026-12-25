@@ -23,6 +23,8 @@ import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.service.ServiceAftersaleService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashStepPolicy;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.media.MediaStore;
@@ -84,6 +86,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     private final ObjectProvider<IndustryTerminalRefundPort> terminalRefunds;
     private final ObjectProvider<LightApprovalPort> approvals;
     private final ObjectProvider<MediaStore> media;
+    /** 独立进程里没有；用到时直接取，取不到就报错，不能当成不限步长。 */
+    private final ObjectProvider<CashSteps> cashSteps;
     private final RedoAppointments redos;
     private final Clock clock;
 
@@ -94,7 +98,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             ObjectProvider<IndustryStoreOrderPort> storeOrders, ObjectProvider<IndustryOrderRefundPort> refunds,
             ObjectProvider<IndustryTerminalRefundPort> terminalRefunds,
             ObjectProvider<LightApprovalPort> approvals, ObjectProvider<MediaStore> media,
-            RedoAppointments redos, Clock clock) {
+            ObjectProvider<CashSteps> cashSteps, RedoAppointments redos, Clock clock) {
         this.db = db;
         this.access = access;
         this.execution = execution;
@@ -108,6 +112,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         this.terminalRefunds = terminalRefunds;
         this.approvals = approvals;
         this.media = media;
+        this.cashSteps = cashSteps;
         this.redos = redos;
         this.clock = clock;
     }
@@ -122,8 +127,10 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         var sale = sale(entity, store, task);
         var rows = db.read(() -> ofTask(task));
         long refundable = sale == null ? 0 : sale.left(rows);
-        long suggested = sale == null ? 0 : Math.min(refundable, floor(sale.currency(), BigDecimal.valueOf(sale.paid())
-                .multiply(task.getVoidedQty()).divide(task.getQty(), 0, RoundingMode.DOWN).longValueExact()));
+        long suggested = sale == null ? 0 : Math.min(refundable, CashStepPolicy.floor(
+                BigDecimal.valueOf(sale.paid()).multiply(task.getVoidedQty())
+                        .divide(task.getQty(), 0, RoundingMode.DOWN).longValueExact(),
+                cashSteps.getObject().of(sale.currency())));
         return new ServiceAftersaleQuoteVO(workOrder, taskNo, task.getSkuNo(), task.getQty(), task.getDoneQty(),
                 sale == null ? null : sale.currency(), sale == null ? 0 : sale.paid(), refundable, suggested,
                 access.can(entity, store, actor, BizPerms.AFTERSALE),
@@ -585,23 +592,15 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                 .filter(i -> line.equals(quoted ? i.sourceComponentRef() : i.sourceBatchNo())).findFirst()
                 .orElseThrow(() -> new IllegalStateException("Retail order misses task " + task.getTaskNo()));
         return new Sale(row.getStoreOrderNo(), item.orderItemId(), order.currency(),
-                floor(order.currency(), item.paidMinor() / item.quantity()), item.paidMinor() - item.refundedMinor(),
+                CashStepPolicy.floor(item.paidMinor() / item.quantity(),
+                        cashSteps.getObject().of(order.currency())),
+                item.paidMinor() - item.refundedMinor(),
                 IndustryStoreOrderPort.View.PAID.equals(order.status()) ? order.paidMinor() - order.refundedMinor() : 0);
     }
 
-    /** 台币只能退整元。 */
-    private static long floor(String currency, long minor) {
-        long unit = unit(currency);
-        return minor / unit * unit;
-    }
-
-    private static long unit(String currency) {
-        return "TWD".equals(currency) ? 100 : 1;
-    }
-
-    private static void requireAmount(Sale sale, long amount) {
+    private void requireAmount(Sale sale, long amount) {
         if (sale == null) throw BeautyReasons.conflict(REFUND_EXCEEDS);
-        if (amount % unit(sale.currency()) != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.getObject().onStep(amount, sale.currency())) throw BizException.of(ErrorCode.BAD_REQUEST);
     }
 
     // ------------------------------------------------------------------ 权限与共用

@@ -11,6 +11,7 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers.WorkOrderMapper;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator.TaskExecutionSnapshot;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.print.api.FrozenJson;
 import ai.neargo.shop.print.api.GuardDecision;
 import ai.neargo.shop.print.api.PrintExecutionGuard;
@@ -19,7 +20,6 @@ import ai.neargo.shop.print.api.PrintFactCursor;
 import ai.neargo.shop.print.api.PrintFactPage;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
-import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
 import ai.neargo.shop.print.api.Printability;
@@ -276,11 +276,11 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         content.put("lines", lines);
         // 先按内容得出单据号，再把单据号写进内容
         String head = kind.prefix + Long.toString(order.getId(), 36) + "-";
-        String factNo = head + PrintHashes.sha256(json.writeValueAsString(content))
+        String factNo = head + Digests.sha256Hex(json.writeValueAsString(content))
                 .substring(0, FACT_NO_LENGTH - head.length());
         source.put("factNo", factNo);
         String text = json.writeValueAsString(content);
-        var payload = new FrozenJson(text, PrintHashes.sha256(text));
+        var payload = new FrozenJson(text, Digests.sha256Hex(text));
         return new Document(kind, new PrintFactRef(BeautyTenant.NO, order.getEntityNo(), order.getStoreNo(),
                 kind.sourceType, factNo, REVISION, kind.scene, payload.sha256()), occurredAt, payload);
     }
