@@ -21,14 +21,19 @@ import org.springframework.stereotype.Service;
 @Service
 public class MemberPurchaseServiceImpl implements MemberPurchaseService {
 
+    /** 没有账号时成交的单靠单号找回来，最多认最近这么多张；登录过的按账号查，不受它限制 */
+    private static final int COUNTED_ORDERS = 500;
+
     private final MemberMapper members;
+    private final MemberSources sources;
     private final PersonPort people;
     private final MemberPurchasePort purchases;
     private final MerchantQueryPort merchants;
 
-    public MemberPurchaseServiceImpl(MemberMapper members, PersonPort people, MemberPurchasePort purchases,
-                                     MerchantQueryPort merchants) {
+    public MemberPurchaseServiceImpl(MemberMapper members, MemberSources sources, PersonPort people,
+                                     MemberPurchasePort purchases, MerchantQueryPort merchants) {
         this.members = members;
+        this.sources = sources;
         this.people = people;
         this.purchases = purchases;
         this.merchants = merchants;
@@ -42,10 +47,11 @@ public class MemberPurchaseServiceImpl implements MemberPurchaseService {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         String userNo = people.find(member.getPersonNo()).map(PersonPort.PersonView::userNo).orElse(null);
-        if (userNo == null) {
+        List<String> counted = sources.recentOrderNos(member.getMemberNo(), COUNTED_ORDERS);
+        if (userNo == null && counted.isEmpty()) {
             return PageData.empty(page, size);
         }
-        PageData<Purchase> found = purchases.purchases(userNo, entityNo, storeNo, page, size);
+        PageData<Purchase> found = purchases.purchases(userNo, counted, entityNo, storeNo, page, size);
         List<String> stores = found.records().stream().map(Purchase::storeNo).filter(Objects::nonNull).distinct().toList();
         Map<String, String> names = stores.isEmpty() ? Map.of() : merchants.storeNames(stores);
         return PageData.of(found.records().stream()

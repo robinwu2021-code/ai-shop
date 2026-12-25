@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -258,7 +259,7 @@ public class AutoCouponServiceImpl implements AutoCouponService {
                 }
             }
             if (!given.isEmpty()) {
-                reach.couponNotice(rule.getEntityNo(), given, notice(trigger),
+                reach.couponNotice(rule.getEntityNo(), given, notice(trigger, rule.getEntityNo()),
                         "auto-coupon:" + grantNos.get(given.getFirst()));
             }
             return given;
@@ -307,14 +308,16 @@ public class AutoCouponServiceImpl implements AutoCouponService {
         return days;
     }
 
-    private static Notice notice(AutoCouponTrigger trigger) {
+    private Notice notice(AutoCouponTrigger trigger, String entityNo) {
+        Locale locale = markets.localeOfEntity(entityNo);
         return switch (trigger) {
-            case BIRTHDAY -> new Notice(Messages.get("coupon.auto.birthday.audience"),
-                    Messages.get("coupon.auto.birthday.title"), Messages.get("coupon.auto.birthday.body"));
-            case IDLE -> new Notice(Messages.get("coupon.auto.idle.audience"),
-                    Messages.get("coupon.auto.idle.title"), Messages.get("coupon.auto.idle.body"));
-            case REPURCHASE -> new Notice(Messages.get("coupon.auto.repurchase.audience"),
-                    Messages.get("coupon.auto.repurchase.title"), Messages.get("coupon.auto.repurchase.body"));
+            case BIRTHDAY -> new Notice(Messages.get(locale, "coupon.auto.birthday.audience"),
+                    Messages.get(locale, "coupon.auto.birthday.title"), Messages.get(locale, "coupon.auto.birthday.body"));
+            case IDLE -> new Notice(Messages.get(locale, "coupon.auto.idle.audience"),
+                    Messages.get(locale, "coupon.auto.idle.title"), Messages.get(locale, "coupon.auto.idle.body"));
+            case REPURCHASE -> new Notice(Messages.get(locale, "coupon.auto.repurchase.audience"),
+                    Messages.get(locale, "coupon.auto.repurchase.title"),
+                    Messages.get(locale, "coupon.auto.repurchase.body"));
         };
     }
 }

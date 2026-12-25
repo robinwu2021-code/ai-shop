@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -102,8 +103,10 @@ public class CouponExpiryReminderServiceImpl implements CouponExpiryReminderServ
         // 一批只装同一主体、同一天到期的券
         EntInstance any = coupons.getFirst();
         String day = any.getEffectiveUntil().atOffset(ZoneOffset.UTC).atZoneSameInstant(zone).toLocalDate().toString();
-        return reach.couponNotice(any.getEntityNo(), holders, new Notice(Messages.get("coupon.expiry.audience", day),
-                Messages.get("coupon.expiry.title"), Messages.get("coupon.expiry.body", day)),
+        Locale locale = markets.localeOfEntity(any.getEntityNo());
+        return reach.couponNotice(any.getEntityNo(), holders, new Notice(
+                Messages.get(locale, "coupon.expiry.audience", day), Messages.get(locale, "coupon.expiry.title"),
+                Messages.get(locale, "coupon.expiry.body", day)),
                 "coupon-expiry:" + batch);
     }
 

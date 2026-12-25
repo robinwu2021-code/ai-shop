@@ -1,15 +1,14 @@
 package ai.neargo.shop.message.notify;
 
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.StoreMarkets;
 import ai.neargo.shop.spi.trade.SubOrderBuyerPort.Placement;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /** 提醒店员「新订单」的文案：按履约方式说要做什么；台湾、香港、澳门用繁体，其余（含查不到市场）用简体。 */
 public final class NewOrderTexts {
-    private static final Set<String> TRADITIONAL_MARKETS = Set.of("TW", "HK", "MO");
-
     /** 提醒的标题与正文 */
     public record Text(String title, String body) {}
 
@@ -32,7 +31,7 @@ public final class NewOrderTexts {
     public static Text of(Optional<Placement> placement, String market) {
         Body body = placement.map(p -> p.fulfillment() == null ? SOLD : BODIES.getOrDefault(p.fulfillment(), OTHER))
                 .orElse(OTHER);
-        return market != null && TRADITIONAL_MARKETS.contains(market)
+        return StoreMarkets.localeOf(market) == Locale.TRADITIONAL_CHINESE
                 ? new Text("新訂單", body.traditional()) : new Text("新订单", body.simplified());
     }
 }
