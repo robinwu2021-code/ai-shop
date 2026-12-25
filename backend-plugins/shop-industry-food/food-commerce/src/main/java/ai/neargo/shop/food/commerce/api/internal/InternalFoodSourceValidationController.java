@@ -9,6 +9,7 @@ import ai.neargo.shop.spi.commerce.ChannelSourceValidationInternalApi;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Source;
 import ai.neargo.shop.svc.InternalHttp;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,13 +26,13 @@ import java.time.Clock;
  */
 @RestController
 public final class InternalFoodSourceValidationController {
-    private final FoodCommerceInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final FoodSourceValidationProviderImpl owner;
     private final ObjectMapper json;
     private final Clock clock;
 
     public InternalFoodSourceValidationController(
-            FoodCommerceInternalSecurity security,
+            SystemScopedInternalCalls security,
             FoodSourceValidationProviderImpl owner,
             ObjectMapper json,
             Clock clock) {

@@ -1,6 +1,9 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus.On;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
@@ -8,14 +11,11 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnSummaryVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
-import ai.neargo.shop.food.policy.BusinessReturnFailures;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.spi.BusinessReturnInternalApi;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC, on = {
+        @On(status = 402, codes = ErrorCode.FOOD_RETURN_REFUND_EXCEEDS),
+        @On(status = 406, codes = ErrorCode.FOOD_PORTION_QTY_INVALID),
+        @On(status = 422, codes = ErrorCode.PRICING_OWNER_UNSUPPORTED),
+        @On(status = 423, codes = ErrorCode.FOOD_RETURN_DIFFERENT_BILLS),
+        @On(status = 424, codes = ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE),
+        @On(status = 425, codes = ErrorCode.FOOD_RETURN_COMPONENT_SETTLED),
+        @On(status = 428, codes = ErrorCode.FOOD_LINE_SPLIT)})
 public class InternalBusinessReturnController {
     private final BusinessReturnService service;
     public InternalBusinessReturnController(BusinessReturnService service) { this.service=service; }
@@ -65,9 +73,5 @@ public class InternalBusinessReturnController {
     public CustomerReturnVO customerCancel(
             @Valid @RequestBody BusinessReturnInternalApi.CustomerCancelCommand command) {
         return service.customerCancel(command.access(),command.returnNo(),command.idempotencyKey());
-    }
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        return ResponseEntity.status(BusinessReturnFailures.status(failure.errorCode())).build();
     }
 }

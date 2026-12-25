@@ -10,6 +10,7 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourceInternalApi;
 import ai.neargo.shop.svc.InternalHttp;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,13 +24,13 @@ import tools.jackson.databind.ObjectMapper;
  */
 @RestController
 public final class InternalFoodChannelOrderController {
-    private final FoodCommerceInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final FoodChannelOrderIngestPortImpl orders;
     private final FoodIndustryChannelOrderSourcePortImpl source;
     private final ObjectMapper json;
 
     public InternalFoodChannelOrderController(
-            FoodCommerceInternalSecurity security,
+            SystemScopedInternalCalls security,
             FoodChannelOrderIngestPortImpl orders,
             FoodIndustryChannelOrderSourcePortImpl source,
             ObjectMapper json) {

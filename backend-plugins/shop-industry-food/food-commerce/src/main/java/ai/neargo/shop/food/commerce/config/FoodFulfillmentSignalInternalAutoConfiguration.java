@@ -1,9 +1,10 @@
 package ai.neargo.shop.food.commerce.config;
 
-import ai.neargo.shop.food.commerce.api.internal.FoodCommerceInternalSecurity;
 import ai.neargo.shop.food.commerce.api.internal.InternalFoodChannelFulfillmentSignalController;
 import ai.neargo.shop.food.spi.DiningChannelFulfillmentSignalPort;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,12 +31,11 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class FoodFulfillmentSignalInternalAutoConfiguration {
     @Bean
-    @ConditionalOnBean({
-        FoodCommerceInternalSecurity.class,
-        DiningChannelFulfillmentSignalPort.class
-    })
+    @ConditionalOnBean(
+            value = DiningChannelFulfillmentSignalPort.class,
+            name = "foodCommerceInternalSecurity")
     InternalFoodChannelFulfillmentSignalController internalFoodChannelFulfillmentSignalController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             DiningChannelFulfillmentSignalPort signals,
             ObjectMapper json) {
         return new InternalFoodChannelFulfillmentSignalController(security, signals, json);

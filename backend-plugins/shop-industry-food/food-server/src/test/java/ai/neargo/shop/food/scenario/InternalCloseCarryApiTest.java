@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureAdvice;
 import ai.neargo.shop.food.server.api.InternalBusinessCloseController;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,8 @@ class InternalCloseCarryApiTest {
         var service = mock(BusinessCloseService.class);
         when(service.approveCarry(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(BizException.of(ErrorCode.FOOD_CARRY_SAME_PERSON));
-        MockMvcBuilders.standaloneSetup(new InternalBusinessCloseController(service)).build()
+        MockMvcBuilders.standaloneSetup(new InternalBusinessCloseController(service))
+                .setControllerAdvice(new InternalFailureAdvice()).build()
                 .perform(post("/internal/food/business-close/approve-carry").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"entity":"E","store":"S","actor":"A","closeNo":"C","exceptionNo":"X",

@@ -1,12 +1,13 @@
 package ai.neargo.shop.food.commerce.config;
 
-import ai.neargo.shop.food.commerce.channel.FoodFulfillmentSignalScopeInterceptor;
 import ai.neargo.shop.food.commerce.port.RemoteDiningChannelFulfillmentSignalPort;
 import ai.neargo.shop.food.spi.DiningChannelFulfillmentSignalInternalApi;
 import ai.neargo.shop.svc.ConfigServiceLocator;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
 
+import ai.neargo.shop.svc.SystemScopeSigningInterceptor;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -38,8 +39,10 @@ public class FoodFulfillmentSignalClientAutoConfiguration {
                 ServiceName.FOOD,
                 DiningChannelFulfillmentSignalInternalApi.class,
                 Duration.ofSeconds(5),
-                new FoodFulfillmentSignalScopeInterceptor(
-                        key, clocks.getIfAvailable(Clock::systemUTC)));
+                new SystemScopeSigningInterceptor(
+                        key,
+                        clocks.getIfAvailable(Clock::systemUTC),
+                        Set.of(DiningChannelFulfillmentSignalInternalApi.PATH)));
     }
 
     @Bean

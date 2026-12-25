@@ -1,22 +1,18 @@
 package ai.neargo.shop.food.server.config;
 
+import ai.neargo.shop.auth.InternalServerSecurity;
 import ai.neargo.shop.common.ApiAccessLogFilter;
+import ai.neargo.shop.common.InternalFailureAdvice;
 import ai.neargo.shop.food.scope.FoodScopeCredentials;
-import ai.neargo.shop.svc.InternalHttp;
-import ai.neargo.shop.svc.InternalTokens;
-import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.Ordered;
-import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 /**
  * 两道：共享令牌只说明「是平台内部进程」；令牌之后 {@link FoodScopeVerificationFilter} 验宿主签发的范围凭证，
@@ -24,6 +20,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
+@Import(InternalFailureAdvice.class)
 public class FoodInternalSecurityConfiguration {
 
     @Bean
@@ -32,11 +29,7 @@ public class FoodInternalSecurityConfiguration {
             @Value("${shop.obs.slow-ms:1000}") long slowMs,
             @Value("${shop.obs.exclude:/actuator/**}") List<String> exclude,
             @Value("${shop.services.internal-token:}") String token) {
-        var registration = new FilterRegistrationBean<>(new ApiAccessLogFilter(accessLog, slowMs, exclude, token, ""));
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
-        registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC);
-        registration.addUrlPatterns("/*");
-        return registration;
+        return ApiAccessLogFilter.registration(accessLog, slowMs, exclude, token, "");
     }
 
     @Bean
@@ -47,24 +40,11 @@ public class FoodInternalSecurityConfiguration {
         var scopeKeys = new java.util.ArrayList<byte[]>();
         scopeKeys.add(FoodScopeCredentials.key(scopeKey));
         scopeKeys.add(FoodScopeCredentials.key(previousScopeKey));
-        return http.csrf(csrf -> csrf.disable())
-                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .requestCache(cache -> cache.disable())
-                .formLogin(login -> login.disable())
-                .httpBasic(basic -> basic.disable())
-                .logout(logout -> logout.disable())
-                .exceptionHandling(errors -> errors.authenticationEntryPoint(
-                        (request, response, failure) -> response.sendError(401)))
-                .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/internal/food/**").access((authentication, context) ->
-                                new AuthorizationDecision(InternalTokens.matches(token,
-                                        context.getRequest().getHeader(InternalHttp.TOKEN_HEADER))))
-                        .requestMatchers("/actuator/health", "/actuator/health/liveness",
-                                "/actuator/health/readiness").permitAll()
-                        .anyRequest().denyAll())
-                .addFilterAfter(new FoodScopeVerificationFilter(scopeKeys,
-                        () -> System.currentTimeMillis() / 1000), AuthorizationFilter.class)
-                .build();
+        // 错误派发要放行，否则控制器之外的 404、500 会变成 401
+        return InternalServerSecurity.protect("/internal/food/**", token)
+                .openHealth()
+                .openErrorDispatch()
+                .afterAuthorization(new FoodScopeVerificationFilter(scopeKeys, () -> System.currentTimeMillis() / 1000))
+                .build(http);
     }
 }
