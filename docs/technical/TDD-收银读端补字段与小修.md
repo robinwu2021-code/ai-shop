@@ -37,7 +37,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 - AC27：Given 建单送出后断线、没收到回应 When 用同一个端上单号查 Then 建成了的回 `CREATED`，带门店订单号、状态、应收、已收；已付、已取消的单同样查得到；查多少次都不写库。
 - AC28：Given 这个端上单号没建成过，或只在别的门店、别的商家用过 When 查 Then 回 `NOT_CREATED`、`order` 为空，不报错，也看不出别家有没有。
-- AC29：Given 没有看订单的权限 When 查 Then 回 70006；单号为空或格式不对回 10400。
+- AC29：Given 有看订单或建单两个权限中的任一个 When 查 Then 照常回答，只有建单权限的收银员也查得到；两个都没有的回 70006；单号为空或格式不对回 10400。
 - AC30：Given 柜台单用收款终端刷卡、收款码、付款链接收成 When 读 `/biz/order/full` Then `operations[]` 的「收款成功」那行带发起收款的店员 `operatorNo`、`operatorName`，与 `payments[]` 同一个人；现金的不变；顾客扫立牌自己付的、没有店员在场的付款链接为空；退款、异常收款各行不变。
 
 ## §0 对账一 · 需求 → 设计
@@ -469,7 +469,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - **隔离**：门店与商家取登录态与当前所选门店，不收参数。别家用过同一个号，回 `NOT_CREATED`，与从没用过一样。
 - **`NOT_CREATED` 是此刻没有**：迟到的建单请求仍可能到。那样多出来的快捷支付单没人付，闲置满 30 分钟（默认值）由现有的自动取消收掉；普通柜台单没有自动取消，App 应隔一会儿再查一次。
 - **App 怎么用**：`AWAITING_PAYMENT` 且 `paidMinor=0` 的才去取消（`POST /biz/store-order/cancel`，还有刷卡在进行中等情况由它拒绝）；已收过钱的不能当没发生；`CANCELLED` 的换新单号。
-- **权限**：看订单的 `biz:order:view`，与 `GET /biz/store-order` 相同，不新造。预置「收银员」角色只有 `biz:order:create`，没有这个码，见 §3。
+- **权限**：`biz:order:view` 或 `biz:order:create`，有其一即可（用户 2026-12-25 定），不新造码。预置「收银员」角色只有 `biz:order:create`：能建单的人就能查自己那张单建成没有，重送一次建单本来也看得到它。两个都没有回 70006。只放开这一个接口，`GET /biz/store-order` 看详情仍只认 `biz:order:view`。
 - **不包括**：「＋收款」（`POST /biz/payment/collection`）建的单。它的端上单号由后端按 `requestKey` 算出，App 手里没有；那条路用同一个 `requestKey` 重送拿回原单。顾客线上单也不在内。
 
 ### 2.18 柜台单「收款成功」带操作人（2026-12-25）
@@ -518,7 +518,6 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 ## §3 没做的，各自先要定什么
 
-- **收银员能不能按端上单号查单**（§2.17）：预置「收银员」只有建单码，没有 `biz:order:view`，会回 70006。要么给收银员看单码，要么让这个接口也认 `biz:order:create`（能建单的人重送一次本来就看得到这张单）。先按「沿用看单的码」做，等用户定。
 - **试算时也说现货不够、美业试算也说停售与限量**：见 §2.9「没有一起做的」。
 - **订单取消后挂单回不回待取**：先定要不要回；回的话，时限重新算还是接着原来的 15 分钟。
 - **秤码规则**：先定 [TDD-按码找商品](./TDD-按码找商品.md) §3 的五项，再定称重商品按什么单位和小数位计价（G02）。
@@ -559,7 +558,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC26 | `StoreOrderReceiptsTest#paymentLinesNameTheSameCollector`（直接跑 SQL，H2）、`StoreSalePaymentsTest#offlinePaymentsSayHowTheyWerePaid`、`OnlineOrderDeskTest#anOnlinePaymentHasNoCollector`、`#fullNamesTheStaffInOneLookup`（只查一次） | ✅ |
 | AC27 | `StoreOrderByClientNoTest#theOrderIsFoundByTheNumberItWasCreatedWith`、`#paidAndCancelledOrdersAreStillFound` | ✅ |
 | AC28 | `StoreOrderByClientNoTest#anotherStoreOrMerchantLooksUnused`；`BizStoreOrderOutcomeTest#notCreatedIsAnAnswerNotAnError` | ✅ |
-| AC29 | `BizStoreOrderOutcomeTest`（注解里的码、门店准入表、入参格式）；`BizEndpointPermTest` | ✅ |
+| AC29 | `BizStoreOrderOutcomeTest#whoeverMayCreateOrdersMayAsk`、`#withNeitherPermissionItIsRefused`（经方法鉴权真的判）、`#theNumberHasTheSameShapeAsWhenCreating`、`#storeMembersAreAdmitted`；`BizEndpointPermTest` | ✅ |
 | AC30 | `StoreOrderReceiptsTest#theCollectedLineSaysWhoStartedIt`（直接跑 SQL，H2） | ✅ |
 | §2.13 退款的方式 | `StoreOrderMysqlTest#refundsOfACollectionStayOnTheLineOfItsPaymentMethod`、`#lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush`，修之前都是红的 | ✅ MySQL 9.7 |
 | §2.13 运营端两张详情 | `FoodPrepayCounterCollectionTest#bothOpsDetailsShowTheFeeTheDishAndHowItWasPaid`，没有改代码，钉住现状 | ✅ |
@@ -579,4 +578,6 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 §2.16（2026-12-25）改到的文件与模块设计一致，另把 `StatusLogStore#params` 的入参由整行换成那一列的文字，运营端也用它。没有验证：真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
 
-§2.17、§2.18（2026-12-25）改到的文件与模块设计一致。随新端点重出了网关接口清单、权限矩阵与对照表。编译与单测在 Spring Boot 4.2.1、框架 4.0.0-SNAPSHOT 下通过。没有验证：没权限时真的回 70006（单测只核对注解里的码）、真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
+§2.17、§2.18（2026-12-25）改到的文件与模块设计一致。随新端点重出了网关接口清单、权限矩阵与对照表。编译与单测在 Spring Boot 4.2.1、框架 4.0.0-SNAPSHOT 下通过。没有验证：真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
+
+§2.17 的权限同日改为「看单或建单有其一」：改 `BizStoreOrderController` 的注解，`BizEndpointPermTest` 把它移到「任一权限即可」那张表，重出权限矩阵、对照表与网关接口清单。单测里方法鉴权真的执行：只有建单权限能查，两个都没有回 70006。

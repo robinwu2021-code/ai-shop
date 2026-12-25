@@ -147,7 +147,7 @@ final class ShopStoreMemberRoutes {
             // 权限码 biz:order:create / biz:order:view / biz:invoice:issue 由控制器判，这里只放进门店上下文
             HostRoute.of("POST", "/biz/store-orders"),
             HostRoute.of("GET", "/biz/store-orders/" + ID),
-            // 按端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）：权限码 biz:order:view 由控制器判
+            // 按端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）：能看单或能建单的都能查，由控制器判
             HostRoute.of("GET", "/biz/store-order/outcome"),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),

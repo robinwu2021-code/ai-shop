@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**59 个权限码 × 6 个角色 × 630 个受控功能点**
-（另有 0 个登录即可、69 个「任一权限即可」）。
+统计：**59 个权限码 × 6 个角色 × 629 个受控功能点**
+（另有 0 个登录即可、70 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -28,8 +28,8 @@
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 25 | ✅ | — | — | — | — | — |
-| `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
+| `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 16 | ✅ | — | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
@@ -509,31 +509,6 @@
 | —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/commands/{}` | — | — |
 | —（b-app 未接） | — | `/biz/pay/v2/channel-account-claims/{}/submit` | — | — |
 
-### `biz:order:view`　订单列表与详情、工作台待办
-
-**可用角色**：老板、店长
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 订单列表 | GET | `/biz/order` | `mOrderList` | delivery、orders |
-| 订单详情 | GET | `/biz/order/:orderNo` | `mOrderDetail` | order |
-| 订单库存追溯 | GET | `/biz/order/:orderNo/inventory-trace` | `mOrderInventoryTrace` | order |
-| 物流更新记录 | GET | `/biz/order/:orderNo/logistics-updates` | `mOrderUpdates` | order |
-| 物流轨迹 | GET | `/biz/order/:orderNo/trace` | `mOrderTrace` | order |
-| 按优先级分页的订单待办 | GET | `/biz/order/worklist` | `mOrderWorklist` | orders |
-| —（b-app 未接） | — | `/biz/order/summary` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/{}` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/outcome` | — | — |
-| —（b-app 未接） | — | `/biz/order/{}/full` | — | — |
-| —（b-app 未接） | — | `/biz/auth/pos-pin` | — | — |
-| —（b-app 未接） | — | `/biz/auth/pos-pin/verify` | — | — |
-| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/methods` | — | — |
-| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/challenges` | — | — |
-| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/challenges/{}/verify` | — | — |
-| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/settlements/{}` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/checks/{}/tender` | — | — |
-
 ### `biz:verify`　核销、批量核销、按码搜索
 
 **可用角色**：老板
@@ -557,6 +532,30 @@
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/banquet-plan` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/confirm-attendance` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/list` | — | — |
+
+### `biz:order:view`　订单列表与详情、工作台待办
+
+**可用角色**：老板、店长
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 订单列表 | GET | `/biz/order` | `mOrderList` | delivery、orders |
+| 订单详情 | GET | `/biz/order/:orderNo` | `mOrderDetail` | order |
+| 订单库存追溯 | GET | `/biz/order/:orderNo/inventory-trace` | `mOrderInventoryTrace` | order |
+| 物流更新记录 | GET | `/biz/order/:orderNo/logistics-updates` | `mOrderUpdates` | order |
+| 物流轨迹 | GET | `/biz/order/:orderNo/trace` | `mOrderTrace` | order |
+| 按优先级分页的订单待办 | GET | `/biz/order/worklist` | `mOrderWorklist` | orders |
+| —（b-app 未接） | — | `/biz/order/summary` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/{}` | — | — |
+| —（b-app 未接） | — | `/biz/order/{}/full` | — | — |
+| —（b-app 未接） | — | `/biz/auth/pos-pin` | — | — |
+| —（b-app 未接） | — | `/biz/auth/pos-pin/verify` | — | — |
+| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/methods` | — | — |
+| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/challenges` | — | — |
+| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/challenges/{}/verify` | — | — |
+| —（b-app 未接） | — | `/biz/auth/pos-pin/recovery` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/settlements/{}` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/checks/{}/tender` | — | — |
 
 ### `biz:invoice:read`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
 
@@ -1333,7 +1332,6 @@
 | `/biz/staff/temp-password` | `undefined` | 老板 |
 | `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/store` | `biz:store:admin` | 老板 |
-| `/biz/store-order/outcome` | `biz:order:view` | 老板、店长 |
 | `/biz/store-order/quote/confirm` | `biz:order:create` | 老板、店员 |
 | `/biz/store-order/quote/create` | `biz:order:create` | 老板、店员 |
 | `/biz/store-order/quote/get` | `biz:order:create` | 老板、店员 |
@@ -1568,6 +1566,7 @@
 - `/biz/offline-record/outcome`　
 - `/biz/pay/v2/channel-catalog`　
 - `/biz/register/holds`　
+- `/biz/store-order/outcome`　
 - `/biz/store/context`　
 - `/biz/store/plan-status`　
 - `/biz/store/settings`　
