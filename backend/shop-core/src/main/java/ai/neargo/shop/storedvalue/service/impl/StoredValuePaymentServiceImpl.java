@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.Attempt;
@@ -35,7 +36,6 @@ import ai.neargo.shop.storedvalue.service.StoredValueLedger.Posting;
 import ai.neargo.shop.storedvalue.service.StoredValuePaymentService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.Recovered;
 import ai.neargo.shop.storedvalue.service.StoredValueSettings;
-import ai.neargo.shop.storedvalue.service.StoredValueTimes;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -200,7 +200,8 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
                 Function.identity()));
         return intents.selectList(ours().in(SvUseIntent::getInstanceNo, byNo.keySet())
                         .eq(SvUseIntent::getStatus, SvUseIntent.PREVIEWED)
-                        .gt(SvUseIntent::getExpiresAt, StoredValueTimes.now()).orderByDesc(SvUseIntent::getId)).stream()
+                        .gt(SvUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis())
+                        .orderByDesc(SvUseIntent::getId)).stream()
                 .map(i -> myView(tender.find(i.getOperationNo()).orElseThrow(), i, byNo.get(i.getInstanceNo())))
                 .filter(v -> WAIT_CONFIRM.equals(v.status())).toList();
     }
@@ -265,7 +266,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
             }
         }
         long stuck = intents.selectCount(ours().eq(SvUseIntent::getStatus, SvUseIntent.HELD)
-                .lt(SvUseIntent::getExpiresAt, StoredValueTimes.now().minusMinutes(STUCK_MINUTES)));
+                .lt(SvUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis().minusMinutes(STUCK_MINUTES)));
         return new Recovered(done, due.size() - done, stuck);
     }
 
@@ -321,7 +322,8 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         String usageNo = BizKey.next(BizKey.PROMO_USAGE);
         usages.insert(usage(intent, usageNo));
         intents.update(move(intent, SvUseIntent.HELD, SvUseIntent.COMMITTED)
-                .set(SvUseIntent::getCommittedAt, StoredValueTimes.now()).set(SvUseIntent::getUsageNo, usageNo));
+                .set(SvUseIntent::getCommittedAt, UtcTime.nowTruncatedToMillis())
+                .set(SvUseIntent::getUsageNo, usageNo));
     }
 
     private static SvUsage usage(SvUseIntent i, String usageNo) {
@@ -343,7 +345,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         u.setSourceOrderNo(i.getSourceNo());
         u.setSubOrderNo(i.getSourceNo());
         u.setStatus(SvUsage.COMMITTED);
-        u.setOccurredAt(StoredValueTimes.now());
+        u.setOccurredAt(UtcTime.nowTruncatedToMillis());
         u.setProtocol(SvUsage.STANDARD);
         return u;
     }

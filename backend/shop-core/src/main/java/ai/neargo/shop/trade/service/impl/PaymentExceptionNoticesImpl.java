@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.entity.OrdPaymentExceptionNotice;
@@ -11,9 +12,6 @@ import ai.neargo.shop.trade.mapper.TradeMappers.PaymentExceptionNoticeMapper;
 import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -53,10 +51,10 @@ public class PaymentExceptionNoticesImpl implements PaymentExceptionNotices {
         row.setPaymentNo(n.paymentNo());
         row.setExceptionAmount(n.amountMinor());
         row.setCurrency(n.currency());
-        row.setDetectedAt(utc(n.detectedAt()));
+        row.setDetectedAt(UtcTime.of(n.detectedAt()));
         row.setResult(n.result());
         row.setRefundNo(n.refundNo());
-        row.setClosedAt(n.closedAt() == null ? null : utc(n.closedAt()));
+        row.setClosedAt(UtcTime.of(n.closedAt()));
         try {
             return notices.insert(row) == 1;
         } catch (DuplicateKeyException recorded) {
@@ -84,8 +82,8 @@ public class PaymentExceptionNoticesImpl implements PaymentExceptionNotices {
             found = found.stream().filter(n -> !GROUP_TYPES.contains(n.getBizType())).toList();
         }
         return found.stream().map(n -> new PaymentExceptionVO(n.getExceptionAmount(), n.getCurrency(), n.getKind(),
-                n.getResult(), n.getRefundNo(), millis(n.getDetectedAt()),
-                n.getClosedAt() == null ? null : millis(n.getClosedAt()))).toList();
+                n.getResult(), n.getRefundNo(), UtcTime.millis(n.getDetectedAt()),
+                UtcTime.millis(n.getClosedAt()))).toList();
     }
 
     /** 按业务单号、按支付单号分两次查：连成一条 OR，MySQL 两个索引都用不上，会扫全表 */
@@ -108,13 +106,5 @@ public class PaymentExceptionNoticesImpl implements PaymentExceptionNotices {
 
     private static LambdaQueryWrapper<OrdPaymentExceptionNotice> query() {
         return Wrappers.<OrdPaymentExceptionNotice>lambdaQuery().eq(OrdPaymentExceptionNotice::getTenantNo, "MAIN");
-    }
-
-    private static LocalDateTime utc(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
-    }
-
-    private static long millis(LocalDateTime at) {
-        return at.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 }

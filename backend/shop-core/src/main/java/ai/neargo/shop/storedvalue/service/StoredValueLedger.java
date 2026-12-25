@@ -1,6 +1,7 @@
 package ai.neargo.shop.storedvalue.service;
 
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.storedvalue.entity.SvAccount;
 import ai.neargo.shop.storedvalue.entity.SvEntry;
 import ai.neargo.shop.storedvalue.entity.SvLot;
@@ -150,7 +151,7 @@ public class StoredValueLedger {
         v.setBonusDeltaAmount(bonus);
         v.setAfterPrincipalAmount(a.getPrincipalAmount());
         v.setAfterBonusAmount(a.getBonusAmount());
-        v.setOccurredAt(StoredValueTimes.now());
+        v.setOccurredAt(UtcTime.nowTruncatedToMillis());
         vouchers.insert(v);
         return v;
     }

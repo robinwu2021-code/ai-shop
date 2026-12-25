@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeReceipt;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip;
@@ -24,7 +25,6 @@ import ai.neargo.shop.storedvalue.service.StoredValueLedger.Posting;
 import ai.neargo.shop.storedvalue.service.StoredValuePlanService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService;
 import ai.neargo.shop.storedvalue.service.StoredValueSettings;
-import ai.neargo.shop.storedvalue.service.StoredValueTimes;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -126,7 +126,7 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
                 .set(SvRecharge::getCollectionNote, cmd.note())
                 .set(SvRecharge::getCollectionDeviceNo, cmd.deviceNo())
                 .set(SvRecharge::getReceivedBy, cmd.operatorNo())
-                .set(SvRecharge::getReceivedAt, StoredValueTimes.now()));
+                .set(SvRecharge::getReceivedAt, UtcTime.nowTruncatedToMillis()));
         r = reload(r);
         boolean received = SvRecharge.SUBMITTED.equals(r.getStatus()) || SvRecharge.CREDITED.equals(r.getStatus());
         if (changed == 0 && !(received && cmd.method().equals(r.getCollectionMethod()))) {
@@ -139,7 +139,7 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
     public RechargeVO cancel(CloseCmd cmd) {
         SvRecharge r = require(cmd.entityNo(), cmd.storeNo(), cmd.rechargeNo());
         int changed = recharges.update(move(r, SvRecharge.WAIT_COLLECTION, SvRecharge.CANCELLED)
-                .set(SvRecharge::getCancelledAt, StoredValueTimes.now())
+                .set(SvRecharge::getCancelledAt, UtcTime.nowTruncatedToMillis())
                 .set(SvRecharge::getCloseReason, cmd.reason()));
         r = reload(r);
         if (changed == 0 && !SvRecharge.CANCELLED.equals(r.getStatus())) {
@@ -182,7 +182,7 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
         for (SvRecharge r : due) {
             if (tryAdvance(r)) done++;
         }
-        LocalDateTime stuckBefore = StoredValueTimes.now().minusMinutes(STUCK_MINUTES);
+        LocalDateTime stuckBefore = UtcTime.nowTruncatedToMillis().minusMinutes(STUCK_MINUTES);
         long stuck = recharges.selectCount(unfinished().and(q -> q
                 .and(a -> a.eq(SvRecharge::getStatus, SvRecharge.SUBMITTED).lt(SvRecharge::getReceivedAt, stuckBefore))
                 .or(b -> b.eq(SvRecharge::getStatus, SvRecharge.REVERSING)
@@ -245,7 +245,7 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
         SvRecharge r = lock(id);
         if (!SvRecharge.SUBMITTED.equals(r.getStatus())) return;
         SvAccount account = ledger.lock(accountNo);
-        LocalDateTime now = StoredValueTimes.now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         SvLot lot = new SvLot();
         lot.setTenantNo(TENANT);
         lot.setLotNo(BizKey.next(BizKey.STORED_VALUE_LOT));
@@ -280,7 +280,8 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
         ledger.post(account, new Posting(SvVoucher.RECHARGE_REVERSE, r.getRechargeNo(), null, origin, r.getPlanTitle(),
                 cmd.operatorNo()), List.of(new Change(lot, -lot.getPrincipalAmount(), -lot.getBonusAmount())));
         recharges.update(move(r, SvRecharge.CREDITED, SvRecharge.REVERSING)
-                .set(SvRecharge::getReversedBy, cmd.operatorNo()).set(SvRecharge::getReversedAt, StoredValueTimes.now())
+                .set(SvRecharge::getReversedBy, cmd.operatorNo())
+                .set(SvRecharge::getReversedAt, UtcTime.nowTruncatedToMillis())
                 .set(SvRecharge::getCloseReason, cmd.reason()));
     }
 
@@ -348,7 +349,7 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
                 account == null ? null : account.balance(),
                 r.getCreatedAt() == null ? null
                         : r.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                StoredValueTimes.millis(r.getReceivedAt()), StoredValueTimes.millis(r.getCreditedAt()),
-                StoredValueTimes.millis(r.getReversedAt()), r.getCloseReason());
+                UtcTime.millis(r.getReceivedAt()), UtcTime.millis(r.getCreditedAt()),
+                UtcTime.millis(r.getReversedAt()), r.getCloseReason());
     }
 }

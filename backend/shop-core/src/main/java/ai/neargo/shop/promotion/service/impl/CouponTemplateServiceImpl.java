@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
@@ -22,9 +23,7 @@ import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -117,7 +116,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 EntTemplate change = change(current);
                 if (PmtCoupon.ENDED.equals(status)) {
                     change.setStatus(EntTemplate.DISABLED);
-                    change.setEffectiveTo(now());
+                    change.setEffectiveTo(UtcTime.now());
                 } else {
                     change.setIssuePaused(PmtCoupon.PAUSED.equals(status) ? 1 : 0);
                 }
@@ -179,7 +178,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 lockedQuota(couponNo);
                 changed(templates.update(Wrappers.<EntTemplate>lambdaUpdate()
                         .eq(EntTemplate::getId, require(entityNo, couponNo).getId())
-                        .set(EntTemplate::getArchivedAt, archived ? now() : null)));
+                        .set(EntTemplate::getArchivedAt, archived ? UtcTime.now() : null)));
                 return null;
             });
         });
@@ -261,7 +260,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private EntTemplate version(String templateNo, String entityNo, CouponSaveCmd c, String operatorNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.now();
         EntTemplate t = new EntTemplate();
         t.setTenantNo(TENANT);
         t.setTemplateNo(templateNo);
@@ -285,8 +284,8 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         if (PmtCoupon.RELATIVE.equals(c.validityMode())) {
             t.setValidDays(c.validDays());
         } else {
-            t.setValidFrom(utc(c.startAt()));
-            t.setValidUntil(utc(c.endAt()));
+            t.setValidFrom(UtcTime.of(c.startAt()));
+            t.setValidUntil(UtcTime.of(c.endAt()));
         }
         t.setStartBasis("GRANTED");
         t.setPeriodBasis("ROLLING_DAYS");
@@ -391,7 +390,8 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         return new CouponVO(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
                 t.getBenefitCapAmount(), t.getBenefitRef(), t.getMinAmount(), t.getMinQty(), scopeType, refs,
                 json.readValue(t.getPolicySnapshot(), Policy.class).scopeDesc(), t.getValidityMode(),
-                millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), issueMode(t), t.getRedeemMode(),
+                UtcTime.millis(t.getValidFrom()), UtcTime.millis(t.getValidUntil()), t.getValidDays(), issueMode(t),
+                t.getRedeemMode(),
                 t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitAmount(), exposure,
                 t.couponStatus(), used.times(), used.amountMinor(), t.getDocumentNo());
     }
@@ -426,17 +426,5 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
 
     private static void changed(int rows) {
         if (rows != 1) throw BizException.of(ErrorCode.CONFLICT);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime utc(Long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
-    }
-
-    private static Long millis(LocalDateTime time) {
-        return time == null ? null : time.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 }

@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
@@ -40,7 +41,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -144,7 +144,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                 || !CouponRule.payable(t.getRedeemMode(), t.getBenefitMode())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         if (!issuable(t) || !open(t, now)) {
             throw BizException.of(ErrorCode.COUPON_NOT_ACTIVE);
         }
@@ -199,7 +199,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                                 return null;
                             }
                             EntTemplate t = require(couponNo, null);
-                            LocalDateTime now = now();
+                            LocalDateTime now = UtcTime.nowTruncatedToMillis();
                             if (!issuable(t) || !open(t, now)) {
                                 throw BizException.of(ErrorCode.COUPON_NOT_ACTIVE);
                             }
@@ -277,7 +277,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         hold.setBudgetAmount(0L);
         hold.setStatus(PmtActivityReservation.RESERVED);
         hold.setPermitSnapshot("{}");
-        hold.setDeadline(now().plusMinutes(HOLD_MINUTES));
+        hold.setDeadline(UtcTime.nowTruncatedToMillis().plusMinutes(HOLD_MINUTES));
         changed(reservations.insert(hold));
     }
 
@@ -412,7 +412,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             if (sold.owed() > 0) {
                 // 钱已经收了，这里不再判上限：上限在下单占名额时判
                 spend(quota, sold.owed(), 0L);
-                EntGrant grant = grant(grantNo, EntGrant.ORDER, sold.orderNo(), null, t, sold.userNo(), null, now());
+                EntGrant grant = grant(grantNo, EntGrant.ORDER, sold.orderNo(), null, t, sold.userNo(), null,
+                        UtcTime.nowTruncatedToMillis());
                 grant.setGrantType(EntGrant.PAID_CARD);
                 grant.setStoreNo(sold.storeNo());
                 grant.setQuantity(sold.owed());
@@ -457,7 +458,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         changed(instances.update(Wrappers.<EntInstance>lambdaUpdate().eq(EntInstance::getId, i.getId())
                 .set(EntInstance::getStatus, EntInstance.REVOKED).set(EntInstance::getRemainingUnits, 0)
                 .set(EntInstance::getAssetSeq, i.getAssetSeq())));
-        changed(ledger.insert(entry(i, EntLedger.REVOKE, i.getGrantNo(), -left, now())));
+        changed(ledger.insert(entry(i, EntLedger.REVOKE, i.getGrantNo(), -left, UtcTime.nowTruncatedToMillis())));
     }
 
     /** 平台券没有商家主体可锁 */
@@ -536,7 +537,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                         new SkipReason("SOLD_OUT", eligible.size() - targets.size()))
                 .filter(s -> s.count() > 0).toList();
 
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         spend(quota, targets.size(), exposure(t));
         String rule = targets.isEmpty() ? null : snapshot(t);
         for (String user : targets) {
@@ -803,10 +804,5 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         if (rows != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-    }
-
-    /** 截到毫秒：与列精度一致，读回来不会差一截 */
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }
