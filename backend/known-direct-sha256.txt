@@ -6,9 +6,8 @@
 # 两类，处理方式不同：
 #   1. backend/ 下的几条是**长期保留**：commerce-core、secret、shop-auth-store、svc-client 刻意不依赖 shop-base，
 #      不要为了删这几行去加依赖；V397 是已应用的迁移，一个字符都不能改。
-#   2. backend-plugins/ 下的是**待办**：由各插件自己的会话换成 Digests，换完把对应行改小或删掉。
+#   2. backend-plugins/ 已全部换成 Digests，不得再登记新行。
 #
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/GuestCredentialCrypto.java 1
 backend/commerce/commerce-core/src/main/java/ai/neargo/commerce/core/spi/FactDigest.java 1
 backend/secret/secret-core/src/main/java/ai/neargo/secret/core/EnvelopeCipher.java 1
 backend/secret/secret-core/src/main/java/ai/neargo/secret/core/InjectedMasterKeyProviderFactory.java 1
