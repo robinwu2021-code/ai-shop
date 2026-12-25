@@ -9,6 +9,7 @@
 // 一整条：待对账 → 确认对账 → 收票（或标无票）→ 登记付款。
 // ⚠️ **票到付款**是硬规则：没有核验过的进项票、也没标过无票供应商的，付不了。
 // 这条闸在后端，界面要做的是**把原因说在前面**，而不是让人点下去吃一个报错。
+import { toMajorText } from "@ai-shop/core/money";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -95,7 +96,7 @@ export function PayablesTab({ c, canEdit, canPay }: {
           { header: c.plColBank, value: (r) => r.bankName },
           { header: c.plColBranch, value: (r) => r.bankBranch },
           // 金额给纯数字，不带货币符号 —— 这份要导进网银
-          { header: c.plColAmount, value: (r) => (r.amountMinor / 100).toFixed(2) },
+          { header: c.plColAmount, value: (r) => toMajorText(r.amountMinor) },
           { header: c.plColBills, value: (r) => r.billCount },
           { header: c.plColRemark, value: (r) => r.remark },
           { header: c.plColSettleNos, value: (r) => (r.settleDocumentNos ?? []).join(" ") },

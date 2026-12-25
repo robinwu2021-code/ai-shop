@@ -1,4 +1,5 @@
 // 覆盖范围：券 / 活动 / 内容位（P-7）。预算与时间校验在此强制。
+import { toMajorText } from "@ai-shop/core/money";
 import * as db from "@/lib/mock/db";
 import { MIN_MEMBER_DISCOUNT } from "@/lib/constants";
 import { MEMBER_CARD_TRANSITIONS } from "@/lib/types";
@@ -83,12 +84,12 @@ export const marketingMock: MarketingApi = {
     const budget = v.budget ?? 0;
     if (budget > 0 && budget < maxExposure) {
       fail(
-        `预算不能低于最大敞口（发行量 × 单张最大优惠 = ${(maxExposure / 100).toFixed(2)} 元）`,
-        `Budget cannot be below the maximum exposure (total count × max discount per coupon = ¥${(maxExposure / 100).toFixed(2)})`,
+        `预算不能低于最大敞口（发行量 × 单张最大优惠 = ${toMajorText(maxExposure)} 元）`,
+        `Budget cannot be below the maximum exposure (total count × max discount per coupon = ¥${toMajorText(maxExposure)})`,
       );
     }
     if (existing && budget > 0 && budget < existing.issuedAmount) {
-      fail(`预算不能低于已发放金额（已发 ${(existing.issuedAmount / 100).toFixed(2)} 元）`, `The budget cannot fall below what has already been issued (¥${(existing.issuedAmount / 100).toFixed(2)})`);
+      fail(`预算不能低于已发放金额（已发 ${toMajorText(existing.issuedAmount)} 元）`, `The budget cannot fall below what has already been issued (¥${toMajorText(existing.issuedAmount)})`);
     }
 
     if (existing) {
@@ -127,7 +128,7 @@ export const marketingMock: MarketingApi = {
     if (c.archivedAt) fail("券已归档，请先恢复", "This coupon is archived — restore it first");
     // 改到小于已发放金额，账面立刻"已超支"，财务对不上（P-7.1.3）
     if (budget < c.issuedAmount) {
-      fail(`预算不能低于已发放金额（已发 ${(c.issuedAmount / 100).toFixed(2)} 元）`, `The budget cannot fall below what has already been issued (¥${(c.issuedAmount / 100).toFixed(2)})`);
+      fail(`预算不能低于已发放金额（已发 ${toMajorText(c.issuedAmount)} 元）`, `The budget cannot fall below what has already been issued (¥${toMajorText(c.issuedAmount)})`);
     }
     c.budget = budget;
     return wait(c, 400);
@@ -141,7 +142,7 @@ export const marketingMock: MarketingApi = {
     // 超预算直接拒绝。"先发了再说"意味着这笔钱已经花出去了，事后只能认。
     if (c.issuedAmount + amount > c.budget) {
       const left = Math.max(0, c.budget - c.issuedAmount);
-      fail(`超出预算：本次需 ${(amount / 100).toFixed(2)} 元，剩余预算 ${(left / 100).toFixed(2)} 元`, `Over budget: this issue needs ¥${(amount / 100).toFixed(2)} and only ¥${(left / 100).toFixed(2)} is left`);
+      fail(`超出预算：本次需 ${toMajorText(amount)} 元，剩余预算 ${toMajorText(left)} 元`, `Over budget: this issue needs ¥${toMajorText(amount)} and only ¥${toMajorText(left)} is left`);
     }
     c.issuedAmount += amount;
     c.issued += count;

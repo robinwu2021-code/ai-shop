@@ -17,7 +17,7 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { money } from "@shared/utils/money";
+import { money, toMinor } from "@shared/utils/money";
 import { AREA_LEVEL, FULFILLMENT_REACH, SERVICE_SCOPE } from "@shared/utils/constants";
 import { includedAreas } from "@shared/utils/coverage";
 import type { ScopePreview } from "@shared/types";
@@ -459,7 +459,6 @@ const rule = ref<DeliveryRule | null>(null);
 const ruleOpen = ref(false);
 const ruleForm = ref({ minOrder: "", fee: "", free: "" });
 const yuan = (minor: number) => (minor / 100).toString();
-const toMinor = (s: string) => Math.round(Number(s || 0) * 100);
 
 async function loadRule() {
   rule.value = await api.mDeliveryRule().catch(() => null);

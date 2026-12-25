@@ -1,6 +1,7 @@
 "use client";
 
 // 求团需求：看到 +1 人数够的，指派一家商家来报价。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -79,7 +80,7 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
       api.assignQuote({
         demandNo: demand.demandNo,
         merchantNo: form.merchantNo,
-        price: Math.round(Number(form.price) * 100),
+        price: majorToMinor(form.price),
         minQty: Number(form.minQty),
         validDays: Number(form.validDays),
       }),
@@ -91,7 +92,7 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
     },
   });
   const positiveInt = (v: string) => /^[1-9]\d*$/.test(v.trim());
-  const valid = !!form.merchantNo && Math.round(Number(form.price) * 100) > 0 && positiveInt(form.minQty) && positiveInt(form.validDays);
+  const valid = !!form.merchantNo && majorToMinor(form.price) > 0 && positiveInt(form.minQty) && positiveInt(form.validDays);
   return (
     <FormDialog
       open title={fill(c.assignTitle, { title: demand.title })}

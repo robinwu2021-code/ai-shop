@@ -1,6 +1,7 @@
 "use client";
 
 // 会员卡的新建 / 编辑抽屉。启停在列表的「更多」里，这里只有保存。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -59,7 +60,7 @@ export function MemberCardDrawer({ c, card, onClose }: { c: MarketingCopy; card:
         cardNo: editing.cardNo,
         name: editing.name,
         level: Number(editing.level),
-        priceMonthly: Math.round(Number(editing.priceMonthly) * MINOR_UNIT),
+        priceMonthly: majorToMinor(editing.priceMonthly),
         benefits: editing.benefits,
       }),
     onSuccess: () => {

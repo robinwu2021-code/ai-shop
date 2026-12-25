@@ -3,6 +3,7 @@
 // 平台活动的两种编辑，各一个载体：
 //   - 草稿：整套规则都能改，字段多，用抽屉；只存草稿，发布是列表上单独的一步。
 //   - 已发布：商家已经照着规则报名、算过「最多承担」，后端只放开报名截止与预算，用弹窗只放这两项。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -66,14 +67,14 @@ export function toDraft(f: Form, publish: boolean): OpsPlatformDraft {
     activityNo: f.activityNo,
     name: f.name.trim(),
     triggerType: f.triggerType,
-    triggerAmountMinor: f.triggerType === "AMOUNT" ? Math.round(Number(f.threshold) * 100) : null,
+    triggerAmountMinor: f.triggerType === "AMOUNT" ? majorToMinor(f.threshold) : null,
     triggerQty: f.triggerType === "QTY" ? Number(f.threshold) : null,
-    benefitAmountMinor: Math.round(Number(f.cut) * 100),
+    benefitAmountMinor: majorToMinor(f.cut),
     startAt: new Date(`${f.startDay}T00:00:00`).getTime(),
     endAt: new Date(`${f.endDay}T23:59:59`).getTime(),
     enrollDeadline: new Date(`${f.deadlineDay}T23:59:59`).getTime(),
     platformShareBp: f.shareBp,
-    budgetMinor: f.budget ? Math.round(Number(f.budget) * 100) : null,
+    budgetMinor: f.budget ? majorToMinor(f.budget) : null,
     enrollRule: {
       minRating: f.minRating ? Number(f.minRating) : null,
       noViolation: f.noViolation,

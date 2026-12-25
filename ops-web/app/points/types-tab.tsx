@@ -1,5 +1,6 @@
 "use client";
 
+import { percentOfBp } from "@ai-shop/core/money";
 import { useRef, useState, type ReactNode } from "react";
 import { Pencil, Search } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -93,7 +94,7 @@ export function PointsTypesTab({ canEdit }: { canEdit: boolean }) {
     { header: t("货币单位", "Currency unit"), cell: (row: PointsTypeConfig) => { const unit = pointsCurrency(row.currency)?.units[0]; return unit ? t(unit.name, unit.english) : t("最小货币单位", "Minor unit"); } },
     { header: t("货币单位数量", "Currency units"), numeric: true, cell: (row: PointsTypeConfig) => row.rate.minorUnit },
     { header: t("兑换积分数量", "Points amount"), numeric: true, cell: (row: PointsTypeConfig) => row.rate.pointsUnit },
-    { header: t("抵扣上限", "Deduction cap"), numeric: true, cell: (row: PointsTypeConfig) => `${(row.deductRatioBp / 100).toFixed(2)}%` },
+    { header: t("抵扣上限", "Deduction cap"), numeric: true, cell: (row: PointsTypeConfig) => percentOfBp(row.deductRatioBp) },
     { header: t("状态", "Status"), cell: statusBadge },
     { header: t("订单默认", "Order default"), cell: (row: PointsTypeConfig) => row.orderDefault ? t("是", "Yes") : t("否", "No") },
     { header: "", cell: () => <span className="text-muted-foreground">{t("查看详情 →", "View details →")}</span> },
@@ -185,7 +186,7 @@ export function PointsTypesTab({ canEdit }: { canEdit: boolean }) {
         <DetailField label={t("货币单位", "Currency unit")}>{(() => { const u = pointsCurrency(selected.currency)?.units[0]; return u ? t(u.name, u.english) : t("最小货币单位", "Minor unit"); })()}</DetailField>
         <DetailField label={t("货币单位数量", "Currency units")}>{selected.rate.minorUnit}</DetailField>
         <DetailField label={t("兑换积分数量", "Points amount")}>{selected.rate.pointsUnit}</DetailField>
-        <DetailField label={t("抵扣上限", "Deduction cap")}>{(selected.deductRatioBp / 100).toFixed(2)}%</DetailField>
+        <DetailField label={t("抵扣上限", "Deduction cap")}>{percentOfBp(selected.deductRatioBp)}</DetailField>
         </dl></section>
       </div>}
 

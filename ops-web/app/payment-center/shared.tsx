@@ -2,6 +2,7 @@
 
 // 支付中心各页签共用的小件：列表状态、状态映射、详情加载、命令执行与提示、表单字段转换。
 // 页面骨架（ListPage / ActionHost / DetailBody / ActionForm）在 components/ui，这里只放支付中心自己的胶水。
+import { majorToMinor } from "@ai-shop/core/money";
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -174,7 +175,7 @@ export function amt(minor: number, currency?: string): string {
 export const csv = (v: unknown): string[] => String(v ?? "").split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
 export const joinCsv = (v: string[] | null | undefined) => (v ?? []).join(", ");
 /** 元 ↔ 最小单位：与 lib/utils 的 money()（固定 MINOR_UNIT=100）同一口径，界面输入与显示才对得上 */
-export const toMinor = (v: unknown) => Math.round(Number(v) * 100);
+export const toMinor = (v: unknown) => majorToMinor(Number(v));
 export const fromMinor = (v: number) => v / 100;
 /** 「2026-11-20 14:30」→ UTC 毫秒（按浏览器本地时区解释）；不合法返回 NaN */
 export function parseLocalDateTime(v: unknown): number {

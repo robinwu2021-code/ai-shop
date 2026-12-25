@@ -1,6 +1,7 @@
 "use client";
 
 // 改代客限额（M6）。要平台参数权限 —— 客服不能给自己松绑。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -17,7 +18,7 @@ export function ProxyLimitDialog({ c, limit, onClose }: {
   const [form, setForm] = useState({ amount: String(limit.maxAmountMinor / 100), perDay: String(limit.maxPerDay) });
   const save = useMutation({
     mutationFn: () => api.saveProxyLimit({
-      maxAmountMinor: Math.round(Number(form.amount) * 100),
+      maxAmountMinor: majorToMinor(form.amount),
       maxPerDay: Number(form.perDay),
     }),
     onSuccess: () => {

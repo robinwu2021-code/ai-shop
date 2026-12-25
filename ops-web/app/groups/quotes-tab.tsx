@@ -1,6 +1,7 @@
 "use client";
 
 // 报价与改价记录。改价要填新价 + 理由，用弹窗；记毁约只填事实，走带说明的确认框。
+import { majorToMinor, toMajorText } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -96,10 +97,10 @@ export function QuotesTab({ c, canManage }: { c: GroupsCopy; canManage: boolean 
  */
 function ChangePriceDialog({ c, quote, onClose }: { c: GroupsCopy; quote: Quote; onClose: () => void }) {
   const qc = useQueryClient();
-  const [value, setValue] = useState((quote.price / 100).toFixed(2));
+  const [value, setValue] = useState(toMajorText(quote.price));
   const [reason, setReason] = useState("");
   const save = useMutation({
-    mutationFn: () => api.changeQuotePrice(quote.quoteNo, Math.round(Number(value) * 100), reason.trim()),
+    mutationFn: () => api.changeQuotePrice(quote.quoteNo, majorToMinor(value), reason.trim()),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["quotes"] });
       notify.success(fill(c.toastPriceChanged, { n: r.priceChanges }));

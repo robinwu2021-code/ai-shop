@@ -1,6 +1,7 @@
 "use client";
 
 // 对一张券做的两件事，各一个弹窗：发券、调整预算。
+import { majorToMinor, toMajorText } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -72,9 +73,9 @@ export function IssueCouponDialog({ c, coupon, onClose }: Props) {
 
 export function CouponBudgetDialog({ c, coupon, onClose }: Props) {
   const qc = useQueryClient();
-  const [value, setValue] = useState((coupon.budget / 100).toFixed(2));
+  const [value, setValue] = useState(toMajorText(coupon.budget));
   const save = useMutation({
-    mutationFn: () => api.setCouponBudget(coupon.couponNo, Math.round(Number(value) * 100)),
+    mutationFn: () => api.setCouponBudget(coupon.couponNo, majorToMinor(value)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["coupons"] });
       notify.success(c.toastBudgetSaved);

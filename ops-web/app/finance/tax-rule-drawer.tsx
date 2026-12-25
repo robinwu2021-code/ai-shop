@@ -1,6 +1,7 @@
 "use client";
 
 // 个税代扣规则：起征点与税率，只有一份。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -28,7 +29,7 @@ export function TaxRuleDrawer({ c, canWrite, onClose }: { c: FinanceCopy; canWri
   }));
   const save = useMutation({
     mutationFn: () => api.saveTaxRule({
-      threshold: Math.round(Number(form!.threshold) * MINOR_UNIT),
+      threshold: majorToMinor(form!.threshold),
       rate: Math.round(Number(form!.rate) * 100),
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["tax-rule"] }); notify.success(c.toastTaxSaved); onClose(); },

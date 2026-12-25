@@ -1,6 +1,7 @@
 "use client";
 
 // 售后规则：极速退 + 各环节时限，同一份配置一次保存。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { fill } from "@/lib/use-copy";
@@ -33,7 +34,7 @@ export function RuleTab({ c, canApprove }: { c: AfterSalesCopy; canApprove: bool
     mutationFn: () =>
       api.saveFastRefundRule({
         enabled: editing!.enabled,
-        maxAmount: Math.round(Number(editing!.maxAmount) * 100),
+        maxAmount: majorToMinor(editing!.maxAmount),
         withinHours: Number(editing!.withinHours),
         categories: rule.data?.categories ?? [],
         replyHours: Number(editing!.replyHours),

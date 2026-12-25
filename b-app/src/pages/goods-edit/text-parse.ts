@@ -10,6 +10,7 @@
  * 一行一行照 plan 写。参数（`params`）不在这里：它有自己的落点函数 `applyParamPicks`
  * 与自己的测试（`tests/param-picks.test.ts`），同一个后端结果走同一条路。
  */
+import { toMajor } from "@shared/utils/money";
 import type { GoodsTextParse } from "@/api/requests";
 
 /** 算落点时需要知道的「现在是什么样」。只读，不改 */
@@ -72,11 +73,6 @@ export interface TextParsePlan {
  * 角色要等品类的标准核心参数来定（P3）。
  */
 
-/** 分 → 元，两位小数。与页面上其它处同一种写法 */
-function yuan(minor: number): string {
-  return (minor / 100).toFixed(2);
-}
-
 /**
  * 算出这次识别要改哪些字段。
  *
@@ -114,7 +110,7 @@ export function planTextParse(r: GoodsTextParse, cur: TextParseTarget): TextPars
   }
 
   if (r.pricesMinor.length) {
-    const next = yuan(r.pricesMinor[0]!);
+    const next = toMajor(r.pricesMinor[0]!);
     if (cur.multi) {
       if (cur.bulkPrice !== next) {
         plan.bulkPrice = next;

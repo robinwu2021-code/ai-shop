@@ -1,6 +1,7 @@
 "use client";
 
 // 自提点（矩阵 P-2.2）：列表 + 审核、启停、改费率、归档，每件事各自一个弹窗。
+import { percentOfBp } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -25,7 +26,7 @@ import { Toolbar } from "@/components/ui/toolbar";
 import type { CommunityCopy } from "./copy";
 
 /** 费率以万分比存（P-2.2.4），展示成百分比 —— 运营说的是"1.5%"不是"150 个万分点"。 */
-const fmtRate = (bp: number) => `${(bp / 100).toFixed(2)}%`;
+const fmtRate = percentOfBp;
 
 export function PickupsTab({ c: cp, canEdit }: { c: CommunityCopy; canEdit: boolean }) {
   const qc = useQueryClient();

@@ -1,22 +1,17 @@
-import { CURRENCIES } from "@shared/utils/constants";
-import { money, toMinor } from "@shared/utils/money";
-import type { CurrencyCode } from "@shared/types";
+import { groupedMajor, majorToMinor } from "@ai-shop/core/money";
+import { isMarketCurrency, money } from "@shared/utils/money";
 import type { SiBuyer } from "@/api/sales-invoice";
 
-/** 发票自带币种（首期 TWD，2 位最小单位）；市场货币表里没有的币种按 2 位小数并带币种码展示。 */
+/** 发票自带币种（首期 TWD，2 位最小单位）；市场货币以外的币种按 2 位小数并带币种码展示。 */
 export function invoiceMoney(minor: number | null | undefined, currency?: string | null): string {
   const v = minor ?? 0;
   if (!currency) return money(v);
-  if (currency in CURRENCIES) return money(v, currency as CurrencyCode);
-  const abs = Math.abs(Math.round(v));
-  const int = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${currency} ${v < 0 ? "-" : ""}${int}.${String(abs % 100).padStart(2, "0")}`;
+  return isMarketCurrency(currency) ? money(v, currency) : `${currency} ${groupedMajor(v)}`;
 }
 
-/** 输入的「元」→ 发票币种的最小单位。 */
-export function invoiceMinor(major: string, currency?: string | null): number {
-  if (currency && currency in CURRENCIES) return toMinor(major, currency as CurrencyCode);
-  return Math.round(Number(major) * 100);
+/** 输入的「元」→ 最小单位。发票金额一律 2 位，与币种无关。 */
+export function invoiceMinor(major: string): number {
+  return majorToMinor(major);
 }
 
 /** 买受人怎么取发票。存载具或捐赠就不印证明联；格式校验由后端统一做（错误码可辨）。 */

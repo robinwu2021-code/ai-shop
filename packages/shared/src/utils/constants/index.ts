@@ -78,18 +78,6 @@ export const LANGS = [
 export const DEFAULT_LANG = "zh-CN";
 
 /**
- * 货币。
- * 金额一律以「最小单位」在内部流转（人民币=分，美元=美分，迪拉姆=菲尔），
- * `minorUnits` 指明小数位数 —— 日元这类零小数货币接进来时只需改这里，不动业务代码。
- * 不用 Intl.NumberFormat：小程序基础库对 Intl 的支持不稳定，手写格式化才能跨端一致。
- */
-export const CURRENCIES = {
-  CNY: { code: "CNY", symbol: "¥", minorUnits: 2, symbolAfter: false },
-  USD: { code: "USD", symbol: "$", minorUnits: 2, symbolAfter: false },
-  AED: { code: "AED", symbol: "د.إ", minorUnits: 2, symbolAfter: true },
-} as const;
-
-/**
  * 市场（地区）—— 一个市场决定货币 + 时区，语言仍可独立切换。
  * `utcOffsetMinutes` 用固定偏移而非 IANA 时区：小程序没有可靠的 tz 数据库，
  * 而目标市场（中国 +8 / 海湾 +4）均无夏令时，固定偏移是准确的。

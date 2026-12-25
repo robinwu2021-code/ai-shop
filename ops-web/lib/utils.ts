@@ -1,3 +1,4 @@
+import { majorToMinor } from "@ai-shop/core/money";
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 import { useLocaleStore } from "@/lib/stores/locale";
@@ -53,7 +54,7 @@ export function orderMoney(minorAmount: number, currency?: string | null) {
 
 /** 表单里按元填的金额 → 分。填的不是「非负、最多两位小数」就给 null，由调用方拦住提交。 */
 export function yuanToMinor(input: string): number | null {
-  return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? Math.round(Number(input) * MINOR_UNIT) : null;
+  return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? majorToMinor(input) : null;
 }
 
 /** 毫秒 → `datetime-local` 输入框的值（本地时区，精确到分）。 */
