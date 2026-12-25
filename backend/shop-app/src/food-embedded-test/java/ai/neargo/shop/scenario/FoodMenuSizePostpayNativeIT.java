@@ -57,7 +57,9 @@ class FoodMenuSizePostpayNativeIT extends FoodPayFlowNativeSupport {
             }
 
             private void asked(String sql) {
-                if (RequestContextHolder.getRequestAttributes() != null) STATEMENTS.merge(shape(sql), 1, Integer::sum);
+                // 品类有定时过期的缓存，哪一次赶上过期就多查一句，与菜单大小无关
+                if (RequestContextHolder.getRequestAttributes() == null || sql.contains("FROM prd_category ")) return;
+                STATEMENTS.merge(shape(sql), 1, Integer::sum);
             }
         };
         replaceInterceptors(all -> all.add(counter));
