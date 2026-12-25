@@ -9,14 +9,12 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -99,7 +97,7 @@ public final class GuestRegistrationStore {
         }
         row.setStatus(IndGuestRegistration.CLAIMED);
         row.setClaimedUserNo(userNo);
-        row.setClaimedAt(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS));
+        row.setClaimedAt(UtcTime.nowTruncatedToMillis());
         row.setClaimActorNo(scope.actorNo());
         row.setClaimActorKind(scope.actorKind());
         if (rows.updateById(row) != 1) { throw BizException.of(ErrorCode.CONFLICT); }

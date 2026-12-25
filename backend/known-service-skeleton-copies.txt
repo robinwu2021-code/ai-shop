@@ -12,7 +12,6 @@ backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/
 backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyReceptionController.java 1
 backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyTraceController.java 1
 backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyWorkOrderController.java 1
-backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyInternalSecurityConfiguration.java 2
 backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/api/internal/FoodCommerceInternalSecurity.java 1
 backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/channel/FoodFulfillmentSignalScopeInterceptor.java 1
 backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalBundleController.java 1

@@ -15,7 +15,6 @@
 #      由各插件自己的会话替换，换完把对应行删掉。
 #
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/booking/policy/ScheduleWindowAssembler.java 2
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StoreDay.java 2
 backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/StoreCalendarSourcePolicy.java 2
 backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessCloseServiceImpl.java 2
 backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/SalesRestrictionServiceImpl.java 2

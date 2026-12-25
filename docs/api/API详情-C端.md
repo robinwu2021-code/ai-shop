@@ -5167,7 +5167,7 @@ Processing state of the order points refund projection.
 | `scope` | [`PickupScope`](#pickupscope) | 是 | 常驻 \| 团粒度（一团一销） |
 | `groupNo` | `string` | 否 | type=NEIGHBOR 时必填：这个点只服务这一个团 |
 | `name` | `string` | 是 | 自提点名称 |
-| `address` | `string` | 是 | 展示地址。**成团前只到楼栋，付款后才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。 |
+| `address` | `string` | 是 | 展示地址。**成团前只到楼栋，成团后买家参了团才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。 |
 | `timeSlot` | `string` | 否 | 约定取货时段。邻居家不能一直堆着货（B15） |
 | `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。**必须显式标出用哪一种** —— 库里按件与按率两列长期并存， 没有判别列的话结算侧只能猜，猜错就是给自提点少付或多付钱。 之所以两种都留：费率是**线下逐点协商**的，有的点谈成按件、有的谈成按成交额抽成， 硬统一成一种会让运营在谈判里没有筹码。 |
 | `serviceFeePerItemMinor` | `number` | 是 | feeMode=PER_ITEM 时的按件服务费。STORE 与 NEIGHBOR 恒为 0 |

@@ -26,7 +26,10 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.spi.approval.LightApprovalPort.Approval;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
@@ -44,10 +47,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -171,7 +170,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         }
         var sale = refund ? sale(entity, store, task) : null;
         if (refund) requireAmount(sale, request.amountMinor());
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis(clock);
         return db.industryTx(() -> {
             // 同一张工单的申请、批准、重试排队，额度才不会两边各算各的
             requireFound(orders.selectScopedForUpdate(entity, store, request.workOrderNo()));
@@ -324,7 +323,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             row.setRefundAttempt(row.getRefundAttempt() + 1);
             row.setRefundNo(null);
             row.setFailureCode(null);
-            row.setCheckedAt(now());
+            row.setCheckedAt(UtcTime.nowTruncatedToMillis(clock));
             write(row, from, actor);
             audit(again ? BeautyAudit.Action.AFTERSALE_RETRY : BeautyAudit.Action.AFTERSALE_APPROVE, row, null);
             return null;
@@ -391,7 +390,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             }
         }
         row.setRefundNo(view.refundNo());
-        row.setCheckedAt(now());
+        row.setCheckedAt(UtcTime.nowTruncatedToMillis(clock));
         return save(row, from, actor);
     }
 
@@ -399,7 +398,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         String from = row.getStatus();
         row.setStatus(BtyServiceAftersale.REFUND_FAILED);
         row.setFailureCode(code);
-        row.setCheckedAt(now());
+        row.setCheckedAt(UtcTime.nowTruncatedToMillis(clock));
         return save(row, from, actor);
     }
 
@@ -408,23 +407,17 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         var due = db.read(() -> aftersales.selectList(Wrappers.<BtyServiceAftersale>lambdaQuery()
                 .eq(BtyServiceAftersale::getTenantNo, BeautyTenant.NO)
                 .eq(BtyServiceAftersale::getStatus, BtyServiceAftersale.REFUNDING)
-                .le(BtyServiceAftersale::getCheckedAt, now().minus(RECHECK))
+                .le(BtyServiceAftersale::getCheckedAt, UtcTime.nowTruncatedToMillis(clock).minus(RECHECK))
                 .orderByAsc(BtyServiceAftersale::getCheckedAt).last("LIMIT " + RECOVERY_BATCH)));
-        int advanced = 0, failed = 0;
-        for (var row : due) {
-            try {
-                // 先记下这次看过，问不出结果也隔一分钟再来
-                row.setCheckedAt(now());
-                save(row, BtyServiceAftersale.REFUNDING, StoreSaleCheckout.SYSTEM);
-                String operator = approvalPort().latest(BeautyTenant.NO, SUBJECT, row.getAftersaleNo())
-                        .map(Approval::approverNo).orElse(StoreSaleCheckout.SYSTEM);
-                if (!BtyServiceAftersale.REFUNDING.equals(refund(row, operator).getStatus())) advanced++;
-            } catch (RuntimeException failure) {
-                failed++;
-                log.warn("[beauty-aftersale] 恢复售后 {} 失败：{}", row.getAftersaleNo(), failure.toString());
-            }
-        }
-        return new StoreSaleCheckout.RecoveryRound(due.size(), advanced, failed);
+        var round = RecoveryBatch.run(due, row -> {
+            // 先记下这次看过，问不出结果也隔一分钟再来
+            row.setCheckedAt(UtcTime.nowTruncatedToMillis(clock));
+            save(row, BtyServiceAftersale.REFUNDING, StoreSaleCheckout.SYSTEM);
+            String operator = approvalPort().latest(BeautyTenant.NO, SUBJECT, row.getAftersaleNo())
+                    .map(Approval::approverNo).orElse(StoreSaleCheckout.SYSTEM);
+            return Outcome.of(!BtyServiceAftersale.REFUNDING.equals(refund(row, operator).getStatus()));
+        }, (row, failure) -> log.warn("[beauty-aftersale] 恢复售后 {} 失败：{}", row.getAftersaleNo(), failure.toString()));
+        return new StoreSaleCheckout.RecoveryRound(round.examined(), round.done(), round.failed());
     }
 
     // ------------------------------------------------------------------ 补做、查看
@@ -436,7 +429,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         // 排了预约的，做完那一项自动了结
         redos.requireFree(row);
         row.setStatus(BtyServiceAftersale.REDO_DONE);
-        row.setRedoneAt(now());
+        row.setRedoneAt(UtcTime.nowTruncatedToMillis(clock));
         row.setRedoneBy(actor);
         return detail(save(row, BtyServiceAftersale.REDO_PENDING, actor, BeautyAudit.Action.AFTERSALE_REDO_DONE, null),
                 actor);
@@ -538,8 +531,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                 task.getSkuNo(), task.getQty(), task.getDoneQty(), row.getStoreOrderNo(), row.getHandling(),
                 row.getStatus(), row.getReason(), images, row.getCurrency(), priced ? row.getAppliedAmount() : null,
                 priced ? row.getRefundAmount() : null, priced ? row.getRefundedAmount() : null, row.getFailureCode(),
-                row.getCloseReason(), instant(row.getCreatedAt()), mine, handler, approval,
-                priced ? legs : List.of(), instant(row.getRedoneAt()), redoAppointment);
+                row.getCloseReason(), UtcTime.instant(row.getCreatedAt()), mine, handler, approval,
+                priced ? legs : List.of(), UtcTime.instant(row.getRedoneAt()), redoAppointment);
     }
 
     private List<ServiceAftersaleVO.Image> images(BtyServiceAftersale row, boolean signed) {
@@ -722,15 +715,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     }
 
     private void write(BtyServiceAftersale row, String from, String actor) {
-        require(aftersales.advance(row, from, actor, now()) == 1);
+        require(aftersales.advance(row, from, actor, UtcTime.nowTruncatedToMillis(clock)) == 1);
         row.setVersion(row.getVersion() + 1);
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
-    }
-
-    private static Instant instant(LocalDateTime utc) {
-        return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
     }
 }

@@ -28,15 +28,16 @@ import ai.neargo.shop.beauty.service.impl.ReceptionPreparation.WalkInPayload;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
+import ai.neargo.shop.observability.MdcTasks;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -149,7 +150,7 @@ public final class ReceptionCoordinator {
                 }, (locked, rootVersion) -> {
                     AppointmentPersistence.require(sameWalkIn(active, locked));
                     locked.setFrozenPayload(db.json.writeValueAsString(walkInPayload(locked)
-                            .arrivalPending(rootVersion, now())));
+                            .arrivalPending(rootVersion, UtcTime.nowTruncatedToMillis(clock))));
                     locked.setPhase(BtyReceptionOperation.ARRIVAL_PENDING);
                     steps.save(locked); steps.clearRetry(locked);
                     return locked;
@@ -187,11 +188,12 @@ public final class ReceptionCoordinator {
                     && root.getCheckedInAt() == null
                     && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision())
                     && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
-                    && future(payload) && now().isBefore(root.getEndAt()));
+                    && future(payload) && UtcTime.nowTruncatedToMillis(clock).isBefore(root.getEndAt()));
             appointmentPreparation.linkedReception(observed);
             verifyArrangement(root, evidence);
             AppointmentPersistence.require(db.roots.markArrived(root.getEntityNo(), root.getStoreNo(),
-                    root.getAppointmentNo(), root.getVersion(), BtyAppointment.CONFIRMED, arriveAt, actor, now()) == 1);
+                    root.getAppointmentNo(), root.getVersion(), BtyAppointment.CONFIRMED, arriveAt, actor,
+                    UtcTime.nowTruncatedToMillis(clock)) == 1);
             publish(root, observed, root.getVersion() + 1, BtyAppointment.ARRIVED);
             return null;
         }, (op, ignored) -> {
@@ -306,7 +308,7 @@ public final class ReceptionCoordinator {
         else {
             String canonical = identities.consumer(req.checkInProof().memberCode());
             AppointmentPersistence.require(ownership.owns(root, canonical));
-            challenge(root, req.checkInProof().arrivalChallenge(), now());
+            challenge(root, req.checkInProof().arrivalChallenge(), UtcTime.nowTruncatedToMillis(clock));
             result = arrive(root, user, req.expectedRevision(), "CAPI-154", key, hash,
                     new VerifiedIdentity("USER", canonical), req.checkInProof().arrivalChallenge());
         }
@@ -326,7 +328,8 @@ public final class ReceptionCoordinator {
         var evidence = BtyAppointment.CONFIRMED.equals(observed.getStatus())
                 ? appointments.currentHold(observed) : null;
         var op = preparations.begin(observed.getEntityNo(), observed.getStoreNo(), actor, endpoint, key, hash, identity,
-                new ReceptionPreparation.ArrivalPayload(1, observed.getAppointmentNo(), revision, now()));
+                new ReceptionPreparation.ArrivalPayload(1, observed.getAppointmentNo(), revision,
+                        UtcTime.nowTruncatedToMillis(clock)));
         // 到店时刻以受理时定的为准（重做沿用同一个）
         var at = db.json.readValue(op.getFrozenPayload(), ReceptionPreparation.ArrivalPayload.class).arriveAt();
         AppointmentPersistence.require(at != null);
@@ -424,7 +427,8 @@ public final class ReceptionCoordinator {
                 }
                 throw BeautyReasons.conflict(BeautyReasons.EXCEPTION_RESOLVED);
             }
-            var after = before.resolved(req.resolution(), req.note(), actor, now().atOffset(ZoneOffset.UTC));
+            var after = before.resolved(req.resolution(), req.note(), actor,
+                    UtcTime.nowTruncatedToMillis(clock).atOffset(ZoneOffset.UTC));
             row.setResult(db.json.writeValueAsString(after));
             steps.save(row);
             db.audit.record(BeautyAudit.Action.RECEPTION_EXCEPTION_RESOLVE, entity, store, row.getAppointmentNo(),
@@ -471,16 +475,13 @@ public final class ReceptionCoordinator {
     }
     private boolean succeeded(BtyReceptionOperation op) { return op != null && BtyReceptionOperation.SUCCEEDED.equals(op.getPhase()); }
     private ArrivalVO arrival(BtyReceptionOperation op) { return db.json.readValue(op.getResult(), ArrivalVO.class); }
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
-    }
     /** 只在 ReceptionSteps 的回调里调用（接待操作已锁住）。 */
     private void complete(BtyReceptionOperation op, Object result) {
         op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setResult(db.json.writeValueAsString(result));
         steps.save(op);
     }
     private void publish(BtyAppointment root, BtyReceptionOperation op, long revision, String state) {
-        String requestId = MDC.get("requestId");
+        String requestId = MDC.get(MdcTasks.REQUEST_ID);
         String operationNo = op.getOperationNo();
         String appointmentNo = root.getAppointmentNo();
         AfterCommit.run("beauty.reception.state_committed", () -> LOG.info(
