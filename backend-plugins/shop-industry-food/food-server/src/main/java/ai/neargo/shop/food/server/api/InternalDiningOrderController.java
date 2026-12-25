@@ -1,16 +1,16 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus.On;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Snapshot;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.spi.DiningOrderInternalApi;
-import ai.neargo.shop.svc.InternalServiceResponses;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,6 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC, coded = true, on = {
+        @On(status = 403, codes = ErrorCode.BIZ_ROLE_FORBIDDEN),
+        @On(status = 404, codes = ErrorCode.MEMBER_ACCOUNT_REQUIRED),
+        @On(status = 409, codes = {ErrorCode.STORE_ORDER_TOTAL_INVALID, ErrorCode.MANAGER_GRANT_INVALID, ErrorCode.FOOD_TABLE_RESERVED}),
+        @On(status = 503, codes = ErrorCode.PRICING_OWNER_UNSUPPORTED)})
 public class InternalDiningOrderController {
     private final DiningOrderService service;
     public InternalDiningOrderController(DiningOrderService service) { this.service = service; }
@@ -51,18 +56,5 @@ public class InternalDiningOrderController {
     @PostMapping(DiningOrderInternalApi.ROOT + "/recover-original")
     public DiningOrderBatchVO recoverOriginal(@RequestBody DiningOrderInternalApi.Original request) {
         return service.recoverOriginal(request.entity(), request.store(), request.number());
-    }
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status = switch (failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN, BIZ_ROLE_FORBIDDEN -> 403;
-            case NOT_FOUND, MEMBER_ACCOUNT_REQUIRED -> 404;
-            case CONFLICT, FOOD_TABLE_RESERVED, MANAGER_GRANT_INVALID, STORE_ORDER_TOTAL_INVALID -> 409;
-            case PRICING_OWNER_UNSUPPORTED -> 503;
-            default -> 500;
-        };
-        return ResponseEntity.status(status)
-                .header(InternalServiceResponses.ERROR_CODE_HEADER, failure.errorCode().name()).build();
     }
 }

@@ -2,6 +2,7 @@ package ai.neargo.shop.food.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CumulativeShares;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
@@ -24,8 +25,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -212,16 +211,13 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
      *
      * @param due 结帐单的应收减掉整桌附加费；附加费不属于哪一批，各批加起来正好等于它
      */
-    private static Map<String, Long> amounts(long due, List<FnbSettlementItem> scopes) {
-        long listed = scopes.stream().mapToLong(FnbSettlementItem::getDueAmount).reduce(0, Math::addExact);
+    static Map<String, Long> amounts(long due, List<FnbSettlementItem> scopes) {
+        long[] shares = CumulativeShares.allocate(due,
+                scopes.stream().mapToLong(FnbSettlementItem::getDueAmount).toArray(), 1);
         var result = new HashMap<String, Long>();
-        long seen = 0, given = 0;
-        for (var scope : scopes) {
-            seen = Math.addExact(seen, scope.getDueAmount());
-            long upTo = listed == 0 ? 0 : BigDecimal.valueOf(due).multiply(BigDecimal.valueOf(seen))
-                    .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
-            result.put(scope.getScopeKey().substring((CHECK + scope.getCheckNo() + ":").length()), upTo - given);
-            given = upTo;
+        for (int i = 0; i < shares.length; i++) {
+            var scope = scopes.get(i);
+            result.put(scope.getScopeKey().substring((CHECK + scope.getCheckNo() + ":").length()), shares[i]);
         }
         return result;
     }

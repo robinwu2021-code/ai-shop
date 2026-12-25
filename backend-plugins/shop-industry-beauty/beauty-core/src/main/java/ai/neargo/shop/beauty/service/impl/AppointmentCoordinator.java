@@ -13,6 +13,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.observability.MdcTasks;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -99,7 +100,7 @@ public final class AppointmentCoordinator {
         }
         var result = AppointmentChange.of(db.arrangements.selectByChangeForUpdate(root.getEntityNo(),
                 root.getStoreNo(), revision.getChangeNo()));
-        String requestId = MDC.get("requestId");
+        String requestId = MDC.get(MdcTasks.REQUEST_ID);
         String appointmentState = root.getStatus();
         AfterCommit.run("beauty.appointment.operation_committed", () -> LOG.info(
                 "beauty.appointment.operation_committed requestId={} operationNo={} appointmentNo={}"

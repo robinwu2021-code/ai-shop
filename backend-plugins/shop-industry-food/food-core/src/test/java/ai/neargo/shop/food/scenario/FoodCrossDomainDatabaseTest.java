@@ -55,6 +55,7 @@ import ai.neargo.shop.food.dto.ReplaceMenuContextsReq;
 import ai.neargo.shop.food.dto.MenuContextInput;
 import ai.neargo.shop.food.dto.ModifierComponentInput;
 import ai.neargo.shop.food.service.BundleService;
+import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.ModifierService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.OptionGroupService;
@@ -86,6 +87,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -501,6 +504,43 @@ class FoodCrossDomainDatabaseTest {
                     new CombineTablesReq(check.version(), List.of(version(t2.tableNo())), "并台"), "combine"), ErrorCode.CONFLICT);
             DiningSessionTest.code(() -> s.checks().saveSeats("E", "A", check.checkNo(), "actor",
                     new SaveCheckSeatsReq(check.version(), 3, List.of(), "加人"), "seats"), ErrorCode.CONFLICT);
+            assertThat(occupiedTables(check.checkNo())).containsExactly(t1.tableNo());
+            assertThat(checkVersion(check.checkNo())).isEqualTo(check.version());
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_operation", Long.class)).isZero();
+        });
+    }
+
+    /** 问过「能动」之后才被冻结：桌台事务里再核对时拒绝，不留痕迹。 */
+    @Test
+    void checkFrozenAfterAskingRefusesEveryTableChange() {
+        runner().run(c -> {
+            var s = store(c);
+            var t1 = s.table("T1");
+            var t2 = s.table("T2");
+            var check = s.checks().openCheck("E", "A", "actor", s.open(t1, 2), "open").check();
+            var real = c.getBean(CheckBusinessGuardService.class);
+            CheckServiceImpl impl = AopTestUtils.getUltimateTargetObject(s.checks());
+            impl.setBusinessGuard((CheckBusinessGuardService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] {CheckBusinessGuardService.class}, (proxy, method, args) -> {
+                        try {
+                            var result = method.invoke(real, args);
+                            if (method.getName().equals("admitTableChange")) freeze(check.checkNo());
+                            return result;
+                        } catch (InvocationTargetException refused) {
+                            throw refused.getCause();
+                        }
+                    }));
+            for (Runnable change : List.<Runnable>of(
+                    () -> s.checks().transferCheck("E", "A", check.checkNo(), "actor",
+                            new TransferCheckReq(check.version(), "换台", null, List.of(t2.tableNo()),
+                                    List.of(version(t1.tableNo()), version(t2.tableNo()))), "transfer"),
+                    () -> s.checks().combineTables("E", "A", check.checkNo(), "actor",
+                            new CombineTablesReq(check.version(), List.of(version(t2.tableNo())), "并台"), "combine"),
+                    () -> s.checks().saveSeats("E", "A", check.checkNo(), "actor",
+                            new SaveCheckSeatsReq(check.version(), 3, List.of(), "加人"), "seats"))) {
+                DiningSessionTest.code(change::run, ErrorCode.CONFLICT);
+                assertThat(ind.update("DELETE FROM fnb_check_freeze")).isOne();
+            }
             assertThat(occupiedTables(check.checkNo())).containsExactly(t1.tableNo());
             assertThat(checkVersion(check.checkNo())).isEqualTo(check.version());
             assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_table_operation", Long.class)).isZero();

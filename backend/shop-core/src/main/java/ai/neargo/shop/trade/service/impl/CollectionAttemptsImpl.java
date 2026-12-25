@@ -4,6 +4,7 @@ import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptSta
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CANCELLED;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CLOSING;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CREATING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.ENDED;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXPIRED;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.FAILED;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.PENDING;
@@ -19,6 +20,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.pay.CollectionStatusPort;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -60,6 +62,11 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     /** 建单结果不明又没拿到支付单号：过期后再等这么久就放开子单（真付了的由收款码补漏任务按订单号入账） */
     private static final Duration UNCONFIRMED_GRACE = Duration.ofMinutes(5);
     private static final Duration RECONCILE_GRACE = Duration.ofSeconds(60);
+    /** 了结后还回查这么久 */
+    private static final Duration RECHECK_WINDOW = Duration.ofDays(1);
+    /** 收款码最长的有效期（near-pay 上限 1440 分钟）；只用来让扫描按建单时间走索引 */
+    private static final Duration LONGEST_VALID = Duration.ofDays(1);
+    private static final Duration RECHECK_AT_MOST = Duration.ofHours(1);
     static final String NOT_CONFIRMED = "NOT_CONFIRMED";
 
     private final TerminalPaymentMapper attempts;
@@ -317,12 +324,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
         var s = found.get();
         switch (s.state()) {
             case CollectionStatusPort.PAID -> {
-                if (s.paid() == null) return false;
-                settlements.attachCollection(s.paid());
-                if (receipts != null) receipts.record(s.paid());
-                return unscoped(() -> attempts.update(null, update(row.getAttemptNo(), UNRESOLVED, SUCCEEDED)
-                        .set("paid_minor", s.paid().paidMinor()).set("pay_channel", s.paid().payChannel())
-                        .set("payment_method", s.paid().paymentMethod()).set("paid_at", now()))) == 1;
+                return s.paid() != null && collect(row, s.paid(), UNRESOLVED);
             }
             case CollectionStatusPort.VOIDED -> {
                 return transition(row.getAttemptNo(), UNRESOLVED, CANCELLED, null);
@@ -338,6 +340,48 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
                 return false;
             }
         }
+    }
+
+    /** 查到付成：入账，再把 {@code from} 里的这笔尝试记成已收 */
+    private boolean collect(OrdTerminalPayment row, PaidCollection paid, Set<String> from) {
+        settlements.attachCollection(paid);
+        if (receipts != null) receipts.record(paid);
+        return unscoped(() -> attempts.update(null, update(row.getAttemptNo(), from, SUCCEEDED)
+                .set("paid_minor", paid.paidMinor()).set("pay_channel", paid.payChannel())
+                .set("payment_method", paid.paymentMethod()).set("paid_at", now()))) == 1;
+    }
+
+    @Override
+    public int recheckEnded(int limit) {
+        CollectionStatusPort port = statuses.getIfAvailable();
+        if (port == null) return 0;
+        LocalDateTime now = now();
+        List<OrdTerminalPayment> ended = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
+                .in("status", ENDED).in("entry", CollectionEntry.COLLECT).isNotNull("pay_order_no")
+                .ge("created_at", now.minus(RECHECK_WINDOW).minus(LONGEST_VALID))
+                .ge("settled_at", now.minus(RECHECK_WINDOW)).lt("updated_at", now.minus(RECONCILE_GRACE))
+                // updated_at 是上次查的时间：距上次查的时长赶上那时已了结的时长才再查，间隔因此逐次加倍
+                .apply("(updated_at < {0} OR TIMESTAMPDIFF(SECOND,settled_at,updated_at)"
+                        + " <= TIMESTAMPDIFF(SECOND,updated_at,{1}))", now.minus(RECHECK_AT_MOST), now)
+                .notExists("SELECT 1 FROM ord_payment p WHERE p.pay_order_no=ord_terminal_payment.pay_order_no"
+                        + " AND p.deleted=0")
+                .orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
+        return RecoveryBatch.run(ended, row -> Outcome.of(paidAfterAll(port, row)),
+                (row, e) -> log.warn("[collection-attempt] 已了结的码复查失败 attempt={} cause={}", row.getAttemptNo(),
+                        e.toString())).done();
+    }
+
+    private boolean paidAfterAll(CollectionStatusPort port, OrdTerminalPayment row) {
+        // 先记下查过再问：问不成的也等下一次，不会每轮都撞同一笔
+        int claimed = unscoped(() -> attempts.update(null, new UpdateWrapper<OrdTerminalPayment>()
+                .eq("id", row.getId()).in("status", ENDED).set("updated_at", now())));
+        if (claimed != 1) return false;
+        var paid = port.status(row.getStoreNo(), row.getStoreOrderNo(), row.getPayOrderNo())
+                .filter(s -> CollectionStatusPort.PAID.equals(s.state())).map(CollectionStatusPort.Status::paid);
+        if (paid.isEmpty()) return false;
+        log.warn("[collection-attempt] {} 的收款码 {} 已是 {}，之后又付成 {}", row.getStoreOrderNo(), row.getAttemptNo(),
+                row.getStatus(), paid.get().paidMinor());
+        return collect(row, paid.get(), ENDED);
     }
 
     // ------------------------------------------------------------------ helpers

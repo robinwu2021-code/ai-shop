@@ -15,18 +15,25 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryOutcome;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.foodclient.RemoteBusinessCloseService;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.PosSales;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi;
 import ai.neargo.svc.client.CallOutcome;
 import ai.neargo.svc.client.ServiceCallException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 /** Standalone close transport preserves authenticated actors, versions and original command keys. */
 class BusinessCloseCarryTransportTest {
@@ -77,6 +84,22 @@ class BusinessCloseCarryTransportTest {
         new RemoteBusinessCloseService(api).preview("E","S","MAKER",asked,Set.of("SF2"),"K");
         verify(api).preview(new BusinessCloseInternalApi.PreviewCommand("E","S","MAKER",asked,List.of("SF2"),"K"));
     }
+    /** 收银另收读不到时回明确的 null，跨服务传一趟还是读不到，不变成 0、也不变成没有这一栏 */
+    @Test void unreadableCounterSalesStayUnreadableAcrossServices() {
+        var json=new ObjectMapper();
+        var empty=json.readValue("""
+                {"batchCount":0,"settlementAttemptCount":0,"requestedDueMinor":0,"returnCount":0,
+                 "issues":[],"currencies":[]}""",ReportVO.class);
+        assertThat(empty.posSales()).as("签核快照里没有这一栏").isNull();
+        assertThat(json.writeValueAsString(empty)).doesNotContain("posSales");
+        var unreadable=json.writeValueAsString(empty.withPosSales(null));
+        assertThat(unreadable).contains("\"posSales\":null");
+        assertThat(json.writeValueAsString(json.readValue(unreadable,ReportVO.class).withNames(Map.of())))
+                .contains("\"posSales\":null");
+        var none=json.writeValueAsString(empty.withPosSales(new PosSales(0,0,0)));
+        assertThat(json.readValue(none,ReportVO.class).posSales()).contains(new PosSales(0,0,0));
+        assertThat(none).contains("\"posSales\":{\"count\":0,\"collectedMinor\":0,\"refundedMinor\":0}");
+    }
     /** 旧的那份上提出、同意：跨服务也说得出要重新预览 */
     @Test void keepsTheOutdatedCloseReason() {
         var api=mock(BusinessCloseInternalApi.class);
@@ -85,6 +108,22 @@ class BusinessCloseCarryTransportTest {
                 .approveCarry("E","S","CHECKER","C","X",new ApproveCarryReq(4L),"A"))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_DAY_CHANGED));
+    }
+    /** 看全店还是只看自己的、查不到的，经内部请求都一样 */
+    @Test void forwardsTheOpenItemsAndTheRecheck() {
+        var api=mock(BusinessCloseInternalApi.class);
+        var service=new RemoteBusinessCloseService(api);
+        var list=new CarryList(false,List.of());
+        var answer=new CarryCheck(true,true,CarryOutcome.SENT,"ACCEPTED",null);
+        when(api.openCarries(new BusinessCloseInternalApi.CarriesQuery("E","S","SF2",false))).thenReturn(list);
+        when(api.checkCarry(new BusinessCloseInternalApi.CheckCarryCommand("E","S","SF2",false,"X"))).thenReturn(answer);
+        when(api.checkCarry(new BusinessCloseInternalApi.CheckCarryCommand("E","S","SF3",false,"X")))
+                .thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR,"FOOD",404,"missing"));
+        assertThat(service.openCarries("E","S","SF2",false)).isEqualTo(list);
+        assertThat(service.checkCarry("E","S","SF2",false,"X")).isEqualTo(answer);
+        assertThatThrownBy(() -> service.checkCarry("E","S","SF3",false,"X"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
     }
     /** 提的人自己来批：跨服务也认得出原因，不变成「请刷新」。 */
     @Test void keepsTheSamePersonReason() {

@@ -6,6 +6,7 @@
  */
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { wallDateTime } from "@ai-shop/core/datetime";
 import { onLoad } from "@dcloudio/uni-app";
 import { api } from "@/api";
 import type { BuyerInvoice } from "@/api/contract";
@@ -13,7 +14,6 @@ import {
   destinationKey,
   formatFiscalNumber,
   invoiceMoney,
-  invoiceTime,
   periodParts,
   STATUS_KEY,
 } from "@/shared/sales-invoice";
@@ -79,7 +79,7 @@ onLoad((q) => {
       <view class="sh-card block-gap">
         <sh-kv :label="String($t('salesInvoice.periodLabel'))" between><text class="txt-body sh-num">{{ period }}</text></sh-kv>
         <sh-kv :label="String($t('salesInvoice.randomCode'))" between><text class="txt-body sh-num">{{ inv.randomCode }}</text></sh-kv>
-        <sh-kv :label="String($t('salesInvoice.issuedAt'))" between><text class="txt-body sh-num">{{ invoiceTime(inv.issuedAt) }}</text></sh-kv>
+        <sh-kv :label="String($t('salesInvoice.issuedAt'))" between><text class="txt-body sh-num">{{ wallDateTime(inv.issuedAt) }}</text></sh-kv>
         <sh-kv :label="String($t('salesInvoice.destination'))" between>
           <text class="txt-body">{{ $t(destinationKey(inv)) }}</text>
         </sh-kv>

@@ -2,6 +2,8 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.spi.food.FoodOutboxRouting;
+
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -42,9 +44,18 @@ class FoodSalesQuotaPostpayNativeIT extends FoodSalesQuotaNativeSupport {
         host.pricingConfiguration();
         host.awaitCapabilityWindow();
         limit(dish.tasks().keySet().iterator().next(), 2);
-        placed(submit(cartNo, table.place()).path("batchNo").asString());
+        String batch = submit(cartNo, table.place()).path("batchNo").asString();
+        placed(batch);
         assertThat(left()).isZero();
         var ordered = host.post("/biz/x/food/check/line/list", table.cart(), staff, host.key()).path("lines").get(0);
         assertThat(ordered.path("unitPriceMinor").asLong()).as("主菜 1000、套餐加价 400、加料 200").isEqualTo(1600);
+        host.deliver(event(batch, "DINING_ORDER_ACCEPTED"), FoodOutboxRouting.KITCHEN_ACCEPTED_HANDLER);
+        ordered = host.post("/biz/x/food/check/line/list", table.cart(), staff, host.key()).path("lines").get(0);
+        var named = ordered.path("tasks").valueStream().filter(task -> task.has("componentTitle")).toList();
+        assertThat(named).as("看板读桌台明细：套餐两样各写自己的菜名").hasSize(2).allSatisfy(task -> {
+            assertThat(task.path("bundleItems")).hasSize(2);
+            assertThat(task.path("bundleQty").asInt()).isEqualTo(2);
+            assertThat(task.path("qty").asInt()).isEqualTo(2);
+        });
     }
 }

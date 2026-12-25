@@ -49,6 +49,7 @@ import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
+import ai.neargo.shop.spi.pay.CollectionStatusPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -65,6 +66,7 @@ import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.MoneySummaryMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
@@ -98,7 +100,10 @@ import ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
+import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
+import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.service.impl.OfflineRecordServiceImpl;
@@ -118,12 +123,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -158,6 +165,8 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl;
+import ai.neargo.shop.trade.port.StoreMoneyPortImpl;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderClosingServiceImpl;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
@@ -219,6 +228,7 @@ class StoreOrderMysqlTest {
     @Autowired ai.neargo.shop.trade.service.AbnormalPaymentService abnormalPayments;
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
+    @Autowired MoneySummaryMapper moneyMapper;
     @Autowired SubOrderMapper subOrders;
     @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
     @Autowired PosHoldService holds;
@@ -2963,9 +2973,126 @@ class StoreOrderMysqlTest {
         assertEquals(List.of(), moneySummary.summary("E1", List.of(), null, null).totals());
     }
 
+    // ------------------------------------------------------------------ 门店收款合计（TDD-门店收款合计只读查询）
+
+    /** 这几条自己的一天，别的用例的收款不在里面 */
+    private static final Instant MONEY_DAY = Instant.parse("2001-02-03T20:00:00Z");
+    private static final Instant MONEY_NEXT_DAY = MONEY_DAY.plus(Duration.ofDays(1));
+
+    private StoreMoneyPort.Money storeMoney(Instant from, String currency, String... excluded) {
+        MerchantScopeFactsPort stores = mock(MerchantScopeFactsPort.class);
+        when(stores.storesOwned("MAIN", "E1", Set.of("S1"))).thenReturn(true);
+        return new StoreMoneyPortImpl(moneyMapper, stores).summary(new StoreMoneyPort.Query("E1", "S1", currency, from,
+                from.plus(Duration.ofDays(1)), Set.of(excluded)));
+    }
+
+    private static StoreMoneyPort.Money storeMoneyOf(long orders, long collected, long refunded) {
+        return new StoreMoneyPort.Money(orders, collected, refunded);
+    }
+
+    /** 把这张单的收款（或退款）挪到指定时刻 */
+    private void movePayments(StoreSaleView view, boolean refunds, Instant at) {
+        jdbc.update("UPDATE ord_payment SET received_at=? WHERE store_order_no=? AND amount_minor " + (refunds ? "<" : ">")
+                + " 0", OrderPaymentTimes.utc(at), view.storeOrderNo());
+    }
+
+    private StoreSaleView moneyOrder(String key, long amount) {
+        return createKind("POS-SM-" + key, null, null, null, List.of(custom(1, amount, null, null)));
+    }
+
+    @Test
+    void storeMoneyCountsOrdersAndLeavesOutTheExcludedIndustry() {
+        assertEquals(storeMoneyOf(0, 0, 0), storeMoney(MONEY_DAY, "TWD", "FOOD"), "没有就是三个 0");
+        var split = moneyOrder("SPLIT", 1000);
+        pay(split, 600);
+        settlements.attachCollection(collection("PYO-SM-SPLIT", "S1", split.storeOrderNo(), "TWD", 400));
+        var old = moneyOrder("OLD", 300);
+        pay(old, 300);
+        jdbc.update("UPDATE ord_store_order SET caller=NULL WHERE store_order_no=?", old.storeOrderNo());
+        var dine = orders.create(CLERK, new CreateCmd("K-SM-DINE", "POS-SM-DINE", "POS", "TWD",
+                List.of(custom(1, 700, null, null)), List.of(), null, null, null, null, null,
+                new Source("FOOD", "DINE_IN", null), null));
+        pay(dine, 700);
+        for (var v : List.of(split, old, dine)) movePayments(v, false, MONEY_DAY);
+
+        assertEquals(storeMoneyOf(2, 1300, 0), storeMoney(MONEY_DAY, "TWD", "FOOD"), "分两次付算一张；没写行业的旧单算零售");
+        assertEquals(storeMoneyOf(3, 2000, 0), storeMoney(MONEY_DAY, "TWD"), "不排除就全算");
+        assertEquals(storeMoneyOf(1, 700, 0), storeMoney(MONEY_DAY, "TWD", "RETAIL"));
+        assertEquals(storeMoneyOf(0, 0, 0), storeMoney(MONEY_DAY, "USD", "FOOD"));
+        // 起点算在内，终点不算
+        movePayments(old, false, MONEY_NEXT_DAY);
+        assertEquals(storeMoneyOf(1, 1000, 0), storeMoney(MONEY_DAY, "TWD", "FOOD"));
+        assertEquals(storeMoneyOf(1, 300, 0), storeMoney(MONEY_NEXT_DAY, "TWD", "FOOD"));
+        for (var v : List.of(split, old, dine)) movePayments(v, false, Instant.EPOCH.plusSeconds(1));
+    }
+
+    @Test
+    void storeMoneyPutsARefundOnTheDayItHappened() {
+        Instant day = MONEY_DAY.plus(Duration.ofDays(10)), next = day.plus(Duration.ofDays(1));
+        var view = moneyOrder("REFUND", 500);
+        var received = pay(view, 500);
+        cash.refundCash(cashScope(), received.recordNo(), new OfflineRecordService.RefundCmd(500, "退", received.version()));
+        movePayments(view, false, day.plusSeconds(60));
+        movePayments(view, true, next.plusSeconds(60));
+        // 线上单走旧售后退的只记在售后单上；餐饮的同样要排除
+        for (String caller : List.of("RETAIL", "FOOD")) {
+            jdbc.update("INSERT INTO ord_store_order(store_order_no,customer_kind,admission_kind,caller,entity_no,store_no,"
+                    + "currency,status,tenant_no,order_kind,order_channel,pay_amount) VALUES(?,'MEMBER','LEGACY_FUNDED',?,"
+                    + "'E1','S1','TWD','REFUNDED','MAIN','NORMAL','ONLINE',80)", "OS-SM-" + caller, caller);
+            jdbc.update("INSERT INTO ord_after_sale(after_sale_no,store_order_no,refund_minor,refunded_at)"
+                    + " VALUES(?,?,80,?)", "AS-SM-" + caller, "OS-SM-" + caller, next.toEpochMilli());
+        }
+
+        assertEquals(storeMoneyOf(1, 500, 0), storeMoney(day, "TWD", "FOOD"), "整笔退掉的现金，收的那天照算");
+        assertEquals(storeMoneyOf(0, 0, 580), storeMoney(next, "TWD", "FOOD"), "只有退款的单不算收过钱");
+    }
+
+    @Test
+    void storeMoneyLeavesOutMoneyThatDoesNotBelongToAnOrder() {
+        Instant day = MONEY_DAY.plus(Duration.ofDays(20));
+        // 重复付：整笔不算，退回去的也不算
+        var twice = moneyOrder("TWICE", 1000);
+        settlements.attachCollection(collection("PYO-SM-1", "S1", twice.storeOrderNo(), "TWD", 1000));
+        settlements.attachCollection(collection("PYO-SM-2", "S1", twice.storeOrderNo(), "TWD", 1000));
+        // 多付：只算到应付为止
+        var over = moneyOrder("OVER", 1000);
+        pay(over, 600);
+        settlements.attachCollection(collection("PYO-SM-3", "S1", over.storeOrderNo(), "TWD", 600));
+        // 取消后才到账
+        var late = moneyOrder("LATE", 900);
+        orders.cancel(CLERK, late.storeOrderNo(), null);
+        settlements.attachCollection(collection("PYO-SM-4", "S1", late.storeOrderNo(), "TWD", 900));
+        // 记错作废
+        var wrong = moneyOrder("WRONG", 200);
+        pay(wrong, 200);
+        jdbc.update("UPDATE ord_payment SET status='CANCELLED' WHERE store_order_no=?", wrong.storeOrderNo());
+        assertEquals(List.of("AMOUNT_MISMATCH", "DUPLICATE", "LATE"), jdbc.queryForList("SELECT exception_reason"
+                + " FROM ord_payment WHERE pay_order_no LIKE 'PYO-SM-_' AND exception_reason IS NOT NULL ORDER BY 1",
+                String.class));
+        jdbc.update("INSERT INTO ord_payment(record_no,entity_no,store_no,store_order_no,amount_minor,currency,source,purpose,"
+                + "status,note) VALUES('OR-SM-BACK','E1','S1',?,-1000,'TWD','STORE_COLLECT','REFUND','CONFIRMED','RETURN')",
+                twice.storeOrderNo());
+        // 充值、没挂订单的、单号对不上的
+        jdbc.update("INSERT INTO ord_payment(record_no,entity_no,store_no,store_order_no,amount_minor,currency,source,purpose,"
+                + "status,biz_type) VALUES('OR-SM-SV','E1','S1',NULL,5000,'TWD','OFFLINE','PAY','CONFIRMED','SV_RECHARGE'),"
+                + "('OR-SM-NONE','E1','S1',NULL,60,'TWD','OFFLINE','PAY','CONFIRMED',NULL),"
+                + "('OR-SM-LOST','E1','S1','OS-SM-LOST',70,'TWD','OFFLINE','PAY','CONFIRMED',NULL)");
+        for (var v : List.of(twice, over, late, wrong)) {
+            movePayments(v, false, day);
+            movePayments(v, true, day);
+        }
+        jdbc.update("UPDATE ord_payment SET received_at=? WHERE record_no IN ('OR-SM-SV','OR-SM-NONE','OR-SM-LOST')",
+                OrderPaymentTimes.utc(day));
+
+        assertEquals(storeMoneyOf(2, 2000, 0), storeMoney(day, "TWD", "FOOD"));
+        assertEquals(1, moneyMapper.orderMoney(new StoreMoneyPort.Query("E1", "S1", "TWD", day, day.plusSeconds(1),
+                Set.of()), BusinessCalendar.current().between(day, day.plusSeconds(1))).orphanCount());
+    }
+
     private void idle(String storeOrderNo) {
         jdbc.update("UPDATE ord_store_order SET created_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
-        jdbc.update("UPDATE ord_terminal_payment SET updated_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
+        jdbc.update("UPDATE ord_terminal_payment SET settled_at=IF(settled_at IS NULL,NULL,DATE_SUB(NOW(3), INTERVAL 2 HOUR)),"
+                + "updated_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
     }
 
     /** N3：只取消闲置的快捷支付单；收款码还开着的、收过一部分的、业务订单、刚建的都不动 */
@@ -2984,6 +3111,9 @@ class StoreOrderMysqlTest {
         jdbc.update("UPDATE ord_terminal_payment SET status='EXPIRED' WHERE store_order_no=?", expired.storeOrderNo());
         pay(partial, 100);
         for (var v : List.of(expired, open, partial, normal)) idle(v.storeOrderNo());
+        // 对账刚复查过这张过期的码（X77），不算顾客还在付
+        jdbc.update("UPDATE ord_terminal_payment SET settled_at=updated_at,updated_at=? WHERE store_order_no=?",
+                java.time.LocalDateTime.now(), expired.storeOrderNo());
 
         orders.cancelAbandonedQuickPay(java.time.Duration.ofMinutes(30), 500);
 
@@ -3086,7 +3216,8 @@ class StoreOrderMysqlTest {
         String refused = jdbc.queryForObject("SELECT store_order_no FROM ord_terminal_payment WHERE entry='COLLECT_STANDEE' AND status='FAILED'",
                 String.class);
         jdbc.update("UPDATE ord_store_order SET created_at=created_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
-        jdbc.update("UPDATE ord_terminal_payment SET updated_at=updated_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
+        jdbc.update("UPDATE ord_terminal_payment SET settled_at=settled_at - INTERVAL 1 HOUR,"
+                + "updated_at=updated_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
         orders.cancelAbandonedQuickPay(java.time.Duration.ofMinutes(30), 500);
         assertEquals("CANCELLED", orders.get(CLERK, refused).status(), "没收成的单自动取消");
         assertEquals(ErrorCode.PAY_CHECKOUT_EXPIRED, assertThrows(BizException.class,
@@ -3903,6 +4034,120 @@ class StoreOrderMysqlTest {
         assertFalse(terminal.hasActive(expiredView.storeOrderNo()));
         // 终端收款的推送、回查不碰收款码行
         assertEquals(Outcome.IGNORED, terminal.apply("SOCRECON000000000000000000000002", null));
+    }
+
+    /** 出一张整单收款码，支付服务那边说它是 {@code state} */
+    private String code(StoreSaleView view, String no, String state) {
+        collect(view, no, "QR");
+        collected(no);
+        collectionStatuses.byPayOrder.put("PYO-" + no, new CollectionStatusPort.Status(state, null));
+        return no;
+    }
+
+    /** 顾客其实付成了，而推送没有送到 */
+    private void paidWithoutPush(StoreSaleView view, String no) {
+        collectionStatuses.byPayOrder.put("PYO-" + no, new CollectionStatusPort.Status("PAID", new PaidCollection(
+                "PYO-" + no, "S1", view.storeOrderNo(), "TWD", 1000, "LINEPAY", "LINE_PAY", "SHOW_QR")));
+    }
+
+    /** 码在这么久以前了结，上次查它是 {@code checked} 分钟以前 */
+    private void ended(String no, int endedMinutes, int checkedMinutes) {
+        var now = java.time.LocalDateTime.now();
+        jdbc.update("UPDATE ord_terminal_payment SET created_at=?,settled_at=?,updated_at=? WHERE attempt_no=?",
+                now.minusMinutes(endedMinutes + 10), now.minusMinutes(endedMinutes), now.minusMinutes(checkedMinutes), no);
+    }
+
+    private List<String> abnormal(StoreSaleView view) {
+        return jdbc.queryForList("SELECT CONCAT(pay_order_no,'|',amount_minor,'|',IFNULL(exception_reason,''))"
+                + " FROM ord_payment WHERE store_order_no=? AND source='STORE_COLLECT' ORDER BY id", String.class,
+                view.storeOrderNo());
+    }
+
+    /** X77：码过期后店员收了现金，之后这张码又付成、推送丢了 —— 对账再查到，记成重复收款，只记一次 */
+    @Test
+    void anExpiredCodePaidAfterCashWasTakenIsFoundWithoutAPush() {
+        var view = sale("POS-X77-EXP");
+        String no = code(view, "SOCX77EXP", "EXPIRED");
+        age(no);
+        terminal.reconcile(200);
+        assertEquals("EXPIRED|", attemptStatus(no));
+        pay(view, 1000);
+        assertEquals("COMPLETED|0", orderState(view));
+
+        paidWithoutPush(view, no);
+        ended(no, 5, 5);
+        terminal.reconcile(200);
+
+        assertEquals(List.of("PYO-" + no + "|1000|DUPLICATE"), abnormal(view));
+        assertEquals("SUCCEEDED|", attemptStatus(no));
+        ended(no, 90, 90);
+        terminal.reconcile(200);
+        assertEquals(1, abnormal(view).size(), "只记一次");
+        assertEquals("COMPLETED|0", orderState(view));
+    }
+
+    /** X77：渠道还没结果时作废，支付服务回 EXPIRED，这里记成已作废；之后付成的同样要查到。订单还没收钱的就直接付清 */
+    @Test
+    void aRevokedCodeThatWasPaidAnywayIsFoundWithoutAPush() {
+        var cash = sale("POS-X77-CXL");
+        String revoked = code(cash, "SOCX77CXL", "PENDING");
+        pay(cash, 1000);
+        assertEquals("CANCELLED|", attemptStatus(revoked), "收现金时撤回了码");
+        var unpaid = sale("POS-X77-OPEN");
+        String only = code(unpaid, "SOCX77OPEN", "EXPIRED");
+        age(only);
+        terminal.reconcile(200);
+
+        paidWithoutPush(cash, revoked);
+        paidWithoutPush(unpaid, only);
+        ended(revoked, 5, 5);
+        ended(only, 5, 5);
+        terminal.reconcile(200);
+
+        assertEquals(List.of("PYO-" + revoked + "|1000|DUPLICATE"), abnormal(cash));
+        assertEquals(List.of("PYO-" + only + "|1000|"), abnormal(unpaid), "正常收款，不算异常");
+        assertEquals("COMPLETED|0", orderState(unpaid));
+    }
+
+    /** X77：越查越稀，最多隔一小时；了结超过一天的、推送已经入账的不再问支付服务 */
+    @Test
+    void endedCodesAreAskedAboutLessAndLessOften() {
+        var none = List.<String>of();
+        var view = sale("POS-X77-PACE");
+        String no = code(view, "SOCX77PACE", "EXPIRED");
+        age(no);
+        terminal.reconcile(200);
+
+        assertEquals(none, askedAbout(no), "刚了结的先不查");
+        ended(no, 10, 4);
+        assertEquals(none, askedAbout(no), "了结 6 分钟时查过，才过 4 分钟");
+        ended(no, 10, 6);
+        assertEquals(List.of("PYO-" + no), askedAbout(no), "了结 4 分钟时查过，已过 6 分钟");
+        assertEquals(none, askedAbout(no), "查过就记下，下一轮不重复问");
+        ended(no, 600, 59);
+        assertEquals(none, askedAbout(no));
+        ended(no, 600, 61);
+        assertEquals(List.of("PYO-" + no), askedAbout(no), "最多隔一小时");
+        ended(no, 25 * 60, 120);
+        assertEquals(none, askedAbout(no), "了结超过一天");
+
+        ended(no, 10, 6);
+        collectionStatuses.unreachable = true;
+        assertEquals(List.of("PYO-" + no), askedAbout(no));
+        collectionStatuses.unreachable = false;
+        assertEquals(none, askedAbout(no), "没问成的也等下一次，不会每轮都撞");
+        assertEquals("EXPIRED|", attemptStatus(no));
+
+        assertTrue(settlements.attachCollection(new PaidCollection("PYO-" + no, "S1", view.storeOrderNo(), "TWD", 1000,
+                "LINEPAY", "LINE_PAY", "SHOW_QR")));
+        ended(no, 10, 6);
+        assertEquals(none, askedAbout(no), "推送已经入账");
+    }
+
+    private List<String> askedAbout(String no) {
+        collectionStatuses.asked.clear();
+        terminal.reconcile(200);
+        return collectionStatuses.asked.stream().filter(("PYO-" + no)::equals).toList();
     }
 
     @Test
@@ -5486,10 +5731,12 @@ class StoreOrderMysqlTest {
         final Map<String, Status> byPayOrder = new java.util.concurrent.ConcurrentHashMap<>();
         boolean unreachable;
         final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile boolean voidable = true;
 
         void clear() {
             unreachable = false;
+            asked.clear();
             byPayOrder.clear();
             voided.clear();
             voidable = true;
@@ -5497,6 +5744,8 @@ class StoreOrderMysqlTest {
 
         @Override
         public java.util.Optional<Status> status(String storeNo, String storeOrderNo, String payOrderNo) {
+            asked.add(payOrderNo);
+            if (unreachable) throw new IllegalStateException("pay service down");
             return java.util.Optional.ofNullable(byPayOrder.get(payOrderNo));
         }
 

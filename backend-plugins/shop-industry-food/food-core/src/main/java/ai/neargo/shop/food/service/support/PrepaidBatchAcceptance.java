@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -13,7 +14,6 @@ import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,7 +66,7 @@ public final class PrepaidBatchAcceptance {
                     || returnsRead.localReturnCount(locked.getEntityNo(), locked.getBatchNo()) != 0)
                 throw conflict();
             locked.setStatus("ACCEPTED");
-            locked.setAcceptedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+            locked.setAcceptedAt(UtcTime.now(clock));
             if (batches.updateById(locked) != 1) throw conflict();
             publisher.publish(new DiningOrderAccepted(locked.getBatchNo(), locked.getEntityNo(),
                             locked.getStoreNo(), locked.getCheckNo(), orderNo, subOrderNo, locked.getBusinessDate(),

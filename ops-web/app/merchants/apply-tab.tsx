@@ -15,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCodeLabel } from "@/lib/api/master-data";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import { fmtTime } from "@/lib/utils";
+import { fmtMarketTime } from "@/lib/utils";
 import type { AdmissionEntry, ApplyStatus, MerchantApply } from "@/lib/types";
 import { SelfOperatedDetails } from "./self-operated-details";
 import { usePaging } from "@/lib/use-paging";
@@ -93,7 +93,7 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
     { header:c.applyColName,cell:(a)=><div className="space-y-1"><div className="max-w-56 truncate font-medium" title={a.name}>{a.name}</div><div className="max-w-56 truncate txt-caption text-muted-foreground" title={a.storeProfile?.name}>{a.storeProfile?.name || c.applyStoreUnprovided}</div></div> },
     { header:c.colContact,cell:(a)=><span>{a.contactName || "—"}</span> },
     { header: c.applyColStatus, cell: (a) => <StatusBadge value={a.status} map={STATUS_MAP} /> },
-    { header: c.colCreatedAt, cell: (a) => <div className="max-w-24 whitespace-normal">{fmtTime(new Date(a.createdAt).toISOString())}</div> },
+    { header: c.colCreatedAt, cell: (a) => <div className="max-w-24 whitespace-normal">{fmtMarketTime(a.createdAt, a.marketCode)}</div> },
     {
       header: c.colActions,
       // 窄屏钉在行尾：手机视口 375 —— 不钉的话
@@ -121,7 +121,7 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
     {header:c.admissionType,cell:r=>r.type==="SELF_OPERATED"?c.admissionSelf:r.application?.onBehalf?c.admissionAssisted:c.admissionMerchant},
     {header:c.admissionOwner,cell:r=><span className="max-w-40 break-all">{r.ownerUserNo||"—"}</span>},
     {header:c.admissionStatus,cell:r=><StatusBadge value={r.status} map={admissionStatuses} />},
-    {header:c.colCreatedAt,cell:r=>fmtTime(new Date(r.createdAt).toISOString())},
+    {header:c.colCreatedAt,cell:r=>fmtMarketTime(r.createdAt, r.application?.marketCode)},
     {header:c.colActions,stickyEnd:true,cell:r=><div className="flex gap-2">
       {canAudit && r.application?.status==="PENDING" && <Button size="sm" variant="outline" onClick={()=>accept.mutate(r.application!.applyNo)}>{c.applyActionAccept}</Button>}
       <Button size="sm" variant="outline" onClick={()=>{if(r.application)open(r.application);else setSelfCurrent(r.selfOperated);}}>{c.actionView}</Button>
@@ -192,7 +192,7 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
                 <Field label={c.applyColStatus}><StatusBadge value={current.status} map={STATUS_MAP} /></Field>
                 <Field label={c.applyMarket}>{current.marketCode??"—"}</Field>
                 <Field label={c.applyOwner} wide>{current.ownerUserNo??"—"}</Field>
-                <Field label={c.colCreatedAt}>{fmtTime(new Date(current.createdAt).toISOString())}</Field>
+                <Field label={c.colCreatedAt}>{fmtMarketTime(current.createdAt, current.marketCode)}</Field>
                 <Field label={c.applyColScope}>{scopeLabel(c, current.serviceScope)}{current.communityNos?.length ? ` · ${current.communityNos.length}` : ""}</Field>
               </FieldGrid>
               {current.onBehalf && (
@@ -263,7 +263,7 @@ export function ApplyTab({ c, canAudit, canSelfOp=false, canViewApplications=tru
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Badge tone="info">{qualTypeLabel(c)[q.type] ?? q.type}</Badge>
                         <span className="txt-caption text-muted-foreground">
-                          {q.expireAt ? fmtTime(q.expireAt) : c.applyQualForever}
+                          {q.expireAt ? fmtMarketTime(q.expireAt, current.marketCode) : c.applyQualForever}
                         </span>
                       </div>
                       <div className="mt-3 txt-caption tabular-nums [overflow-wrap:anywhere]">{q.code || "—"}</div>

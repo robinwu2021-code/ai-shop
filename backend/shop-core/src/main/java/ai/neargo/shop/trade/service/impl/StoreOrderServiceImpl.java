@@ -394,7 +394,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .lt("created_at", cutoff)
                 .notExists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
                         + " AND t.store_order_no=ord_store_order.store_order_no AND (t.status IN "
-                        + CollectionAttemptStatus.ACTIVE_SQL + " OR t.updated_at >= {0})", cutoff)
+                        + CollectionAttemptStatus.ACTIVE_SQL + " OR COALESCE(t.settled_at,t.updated_at) >= {0})", cutoff)
                 // 收过一部分钱的不自动取消，留给店员退款或补收
                 .notExists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=ord_store_order.store_order_no"
                         + " AND p.purpose=" + Sql.PAY + " AND p.status=" + Sql.CONFIRMED + " AND p.deleted=0")

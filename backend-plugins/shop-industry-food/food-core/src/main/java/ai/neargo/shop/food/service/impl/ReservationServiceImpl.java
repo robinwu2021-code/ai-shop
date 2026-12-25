@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.service.support.ReservationPreorderLifecycle;
@@ -35,6 +36,8 @@ import ai.neargo.shop.food.policy.TableResourceLocks;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.ReservationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
@@ -59,7 +62,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -271,7 +273,7 @@ public class ReservationServiceImpl implements ReservationService {
                     boolean resumed = target.equals(current.getStatus())
                             && current.getVersion() == req.version() + 1
                             && !audited(current, operation);
-                    if (!resumed && ("NO_SHOW".equals(target) && now().isBefore(current.getEndAt())
+                    if (!resumed && ("NO_SHOW".equals(target) && UtcTime.nowTruncatedToMillis().isBefore(current.getEndAt())
                             || !req.version().equals(current.getVersion()))) conflict();
                     // 交易侧先做（在本交易事务里），行业库状态最后写；行业步失败时交易侧随之回滚。
                     if (preorderLifecycle != null)
@@ -281,7 +283,7 @@ public class ReservationServiceImpl implements ReservationService {
                     var row = resumed ? current : transaction(() -> {
                         var locked = mutable(entity, store, number, req.version());
                         locks.lock(entity, store, tableNos(locked), null, false);
-                        if ("NO_SHOW".equals(target) && now().isBefore(locked.getEndAt())) conflict();
+                        if ("NO_SHOW".equals(target) && UtcTime.nowTruncatedToMillis().isBefore(locked.getEndAt())) conflict();
                         locked.setStatus(target);
                         update(locked, actor);
                         return locked;
@@ -323,7 +325,7 @@ public class ReservationServiceImpl implements ReservationService {
                             var row = mutable(entity, store, number, req.version());
                             var assigned = tableNos(row);
                             if (!supplied.keySet().equals(Set.copyOf(assigned))) bad();
-                            var at = now();
+                            var at = UtcTime.nowTruncatedToMillis();
                             if (at.isBefore(row.getStartAt().minus(EARLIEST_ARRIVAL)) || !at.isBefore(row.getEndAt())) conflict();
                             locks.lock(entity, store, assigned, supplied, true);
                             // The original appointment interval remains the admission boundary for this
@@ -346,7 +348,7 @@ public class ReservationServiceImpl implements ReservationService {
                         }));
         var row = transaction(() -> find(entity, store, number, false));
         if (row.getCheckNo() != null) return transaction(() -> detail(find(entity, store, number, false)));
-        String pay = payPolicy(entity, store, now());
+        String pay = payPolicy(entity, store, UtcTime.nowTruncatedToMillis());
         // 帐单号按开台人 + 订位号派生：沿用标到店的人（换店员续开时也命中同一张帐单，回收也按它找）。
         String opener = row.getUpdatedBy() == null ? actor : row.getUpdatedBy();
         final CheckVO check;
@@ -476,26 +478,21 @@ public class ReservationServiceImpl implements ReservationService {
                                 .orderByAsc(FnbReservation::getReservationNo)
                                 .last("LIMIT " + limit));
         transitionCursor.set(page.size() < limit ? "" : page.getLast().getReservationNo());
-        int handled = 0;
-        for (var ended : page) {
+        return RecoveryBatch.run(page, ended -> {
             String operation = "RESERVATION_" + ended.getStatus();
             String entity = ended.getEntityNo(), store = ended.getStoreNo(), number = ended.getReservationNo();
-            try {
-                if (audited(ended, operation)) continue;
-                tradeTx.executeWithoutResult(
-                        status -> {
-                            if (preorderLifecycle != null)
-                                preorderLifecycle.cancelled(entity, store, number, "SYSTEM", "RECOVERED");
-                            if (serviceForms != null)
-                                serviceForms.reservationTransition(entity, store, number, ended.getStatus(), "SYSTEM");
-                            audit(ended, "SYSTEM", operation, "RECOVERED", "recover:" + number);
-                        });
-                handled++;
-            } catch (RuntimeException failed) {
-                LOG.warn("reservation {} trade cleanup recovery skipped", number, failed);
-            }
-        }
-        return handled;
+            if (audited(ended, operation)) return Outcome.SKIPPED;
+            tradeTx.executeWithoutResult(
+                    status -> {
+                        if (preorderLifecycle != null)
+                            preorderLifecycle.cancelled(entity, store, number, "SYSTEM", "RECOVERED");
+                        if (serviceForms != null)
+                            serviceForms.reservationTransition(entity, store, number, ended.getStatus(), "SYSTEM");
+                        audit(ended, "SYSTEM", operation, "RECOVERED", "recover:" + number);
+                    });
+            return Outcome.DONE;
+        }, (ended, failed) -> LOG.warn("reservation {} trade cleanup recovery skipped", ended.getReservationNo(), failed))
+                .done();
     }
 
     /** 客人最多早到多久还能标到店（2026-12-23 用户确认）；桌子能不能坐由开台那一步按现在到订位结束查。 */
@@ -640,8 +637,8 @@ public class ReservationServiceImpl implements ReservationService {
                             entity,
                             store,
                             table.getTableNo(),
-                            local(req.startAt()),
-                            local(req.endAt()),
+                            UtcTime.of(req.startAt()),
+                            UtcTime.of(req.endAt()),
                             own)
                     > 0) conflict();
             capacity += table.getCapacity();
@@ -667,8 +664,8 @@ public class ReservationServiceImpl implements ReservationService {
 
     private void apply(FnbReservation row, CreateReq req) {
         row.setPartySize(req.partySize());
-        row.setStartAt(local(req.startAt()));
-        row.setEndAt(local(req.endAt()));
+        row.setStartAt(UtcTime.of(req.startAt()));
+        row.setEndAt(UtcTime.of(req.endAt()));
         row.setContactRef(req.contactRef().trim());
     }
 
@@ -743,9 +740,6 @@ public class ReservationServiceImpl implements ReservationService {
         if (!req.startAt().isAfter(Instant.now())) bad();
     }
 
-    private static LocalDateTime now() {
-        return local(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-    }
 
     private static void scope(String entity, String store) {
         if (entity == null
@@ -803,8 +797,8 @@ public class ReservationServiceImpl implements ReservationService {
                 Wrappers.<FnbReservation>lambdaQuery()
                         .eq(FnbReservation::getEntityNo, entity)
                         .eq(FnbReservation::getStoreNo, store)
-                        .lt(FnbReservation::getStartAt, local(query.to()))
-                        .gt(FnbReservation::getEndAt, local(query.from()))
+                        .lt(FnbReservation::getStartAt, UtcTime.of(query.to()))
+                        .gt(FnbReservation::getEndAt, UtcTime.of(query.from()))
                         .eq(query.status() != null, FnbReservation::getStatus, query.status())
                         .orderByAsc(FnbReservation::getStartAt)
                         .orderByAsc(FnbReservation::getReservationNo);
@@ -833,9 +827,5 @@ public class ReservationServiceImpl implements ReservationService {
                 && at.getNano() % 1_000_000 == 0
                 && !at.isBefore(Instant.parse("1000-01-01T00:00:00Z"))
                 && !at.isAfter(Instant.parse("9999-12-31T23:59:59.999Z"));
-    }
-
-    private static LocalDateTime local(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

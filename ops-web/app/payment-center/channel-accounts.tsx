@@ -26,7 +26,7 @@ import { useCopy, fill } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
 import { P8_COPY } from "./p8-copy";
 import { ChannelAccountEdit } from "./p9-panels";
-import { fmtTime } from "@/lib/utils";
+import { fmtTime, fmtMarketTime } from "@/lib/utils";
 import { MiniTable, errorText, usePc } from "./shared";
 import { CHANNEL_ACCOUNTS_COPY, type ChannelAccountsCopy } from "./channel-accounts-copy";
 import { CHANNEL_ACCOUNT_EXTRAS_COPY } from "./channel-account-extras-copy";
@@ -241,7 +241,7 @@ export function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; n
         { label: m.source, value: `${tr(m, `src_${a.source}`, a.source)}${a.onboardingNo ? ` · ${a.onboardingNo}` : ""}` },
         { label: m.evidenceRef, value: a.evidenceRef ?? "—" },
         { label: m.registeredBy, value: d.record.registeredBy ?? "—" },
-        { label: m.verified, value: d.record.verifiedBy ? `${d.record.verifiedBy} · ${fmtTime(d.record.verifiedAt)}${d.record.verifyApprovalNo ? ` · ${d.record.verifyApprovalNo}` : ""}` : m.notVerified },
+        { label: m.verified, value: d.record.verifiedBy ? `${d.record.verifiedBy} · ${fmtMarketTime(d.record.verifiedAt, a.market)}${d.record.verifyApprovalNo ? ` · ${d.record.verifyApprovalNo}` : ""}` : m.notVerified },
         ...(d.record.verifyReason ? [{ label: m.verifyReason, value: d.record.verifyReason, full: true }] : []),
       ] }]} />}
       {tab === "products" && <AccountProducts api={api} detail={d} run={run} changed={() => void q.refetch()} />}
@@ -264,7 +264,7 @@ export function AccountDetailView({ api, no, run, back }: { api: PayCenterApi; n
       {tab === "logs" && (d.record.statusLogs.length === 0 ? <Note>{m.noLogs}</Note> : (
         <ul className="space-y-1">{d.record.statusLogs.map((l, i) => (
           <li key={i} className="flex flex-wrap gap-2 txt-caption">
-            <span>{fmtTime(l.changedAt)}</span><span>{tr(m, `st_acc_${l.fromStatus}`, l.fromStatus)} → {tr(m, `st_acc_${l.toStatus}`, l.toStatus)}</span>
+            <span>{fmtMarketTime(l.changedAt, a.market)}</span><span>{tr(m, `st_acc_${l.fromStatus}`, l.fromStatus)} → {tr(m, `st_acc_${l.toStatus}`, l.toStatus)}</span>
             <span>{l.operatorNo}</span><span className="text-muted-foreground">{l.reason}{l.approvalNo ? ` · ${l.approvalNo}` : ""}</span>
           </li>
         ))}</ul>

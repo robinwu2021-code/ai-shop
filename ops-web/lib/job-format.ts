@@ -3,6 +3,8 @@
 // **为什么值得单独一个文件**：它们是这一页可读性的全部来源，且都容易写错边界
 // —— 分开就能直接测。
 
+import { wallDateTime } from "@ai-shop/core/datetime";
+
 /**
  * cron → 人话。**运营看不懂六段式 cron**（尤其带步长的那种）。
  *
@@ -55,7 +57,7 @@ export function relTime(
   if (s < 45) return t(future ? "rel.soon" : "rel.justNow");
   if (s < 3600) return t(future ? "rel.inMin" : "rel.minAgo", { n: Math.round(s / 60) });
   if (s < 86400) return t(future ? "rel.inHour" : "rel.hourAgo", { n: Math.round(s / 3600) });
-  return iso.replace("T", " ").slice(0, 16);
+  return wallDateTime(iso);
 }
 
 /** 一行里塞不下的话截断。**不在 CSS 里做**：detail 可能是很长的一行统计，

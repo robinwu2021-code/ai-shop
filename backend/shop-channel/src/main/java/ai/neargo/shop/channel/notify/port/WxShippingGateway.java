@@ -241,8 +241,8 @@ public class WxShippingGateway implements WxShippingPort {
         if (t != null && now < tokenExpireAt) {
             return t;
         }
-        String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + appid
-                + "\",\"secret\":\"" + secret + "\"}";
+        String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
+                + "\",\"secret\":\"" + JsonText.escape(secret) + "\"}";
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(host + "/cgi-bin/stable_token"))
                 .timeout(Duration.ofSeconds(10))

@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
+import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.trade.service.OrderService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -57,7 +58,14 @@ public class OrderAutoCloseJob implements JobHandler {
     @SchedulerLock(name = "order-auto-close", lockAtLeastFor = "PT30S", lockAtMostFor = "PT3M")
     public void close() {
         // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("order-auto-close", () -> run(null).detail());
+        jobs.run("order-auto-close", () -> {
+            JobResult result = run(null);
+            // JobSupport 只把抛出来的当失败；不抛就会记成成功，连续失败次数也被清零
+            if (result.status() == JobStatus.FAILED) {
+                throw new IllegalStateException(result.detail());
+            }
+            return result.detail();
+        });
     }
 
     @Override
@@ -83,14 +91,19 @@ public class OrderAutoCloseJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        int n = orderService.closeExpiredOrders(System.currentTimeMillis());
-        if (n == 0) {
-            // **detail 保持 null** —— JobSupport 用它区分「跑了但没事」，J1 连它都不能变
-            return JobResult.ok(null);
+        var round = orderService.closeExpiredOrders(System.currentTimeMillis());
+        int n = round.done();
+        if (n > 0) {
+            // info 而不是 debug：关单是**用户看得见的**结果（他的订单没了），
+            // 出诉时要查得到那个时段关了多少
+            log.info("[order] 超时未支付自动关单 {} 笔，库存/券/积分已释放", n);
         }
-        // info 而不是 debug：关单是**用户看得见的**结果（他的订单没了），
-        // 出诉时要查得到那个时段关了多少
-        log.info("[order] 超时未支付自动关单 {} 笔，库存/券/积分已释放", n);
-        return JobResult.ok(n + " 笔超时未支付订单已关闭");
+        String closed = n + " 笔超时未支付订单已关闭";
+        if (round.failed() > 0) {
+            // 只写数量，单号在关单那一步的日志里
+            return JobResult.failed(closed + "，" + round.failed() + " 笔没关掉，下一轮再试", "ORDER_AUTO_CLOSE_INCOMPLETE");
+        }
+        // **detail 保持 null** —— JobSupport 用它区分「跑了但没事」，J1 连它都不能变
+        return JobResult.ok(n == 0 ? null : closed);
     }
 }

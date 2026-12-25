@@ -1,5 +1,6 @@
 // 前端 CSV 导出（静态导出 SPA，无后端导出接口）。
 // 关键点：必须带 UTF-8 BOM，否则 Excel 打开中文乱码——这是本模块存在的主要理由之一。
+import { dayAt } from "@ai-shop/core/datetime";
 
 export interface CsvColumn<T> {
   header: string;
@@ -30,9 +31,7 @@ export function toCsv<T>(columns: CsvColumn<T>[], rows: T[]): string {
 /** 文件名加日期后缀：`发送记录` → `发送记录-2026-07-29.csv`；已带 .csv 的会先剥掉。 */
 export function csvFilename(name: string, date: Date = new Date()): string {
   const base = name.replace(/\.csv$/i, "");
-  const p = (n: number) => String(n).padStart(2, "0");
-  const suffix = `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
-  return `${base}-${suffix}.csv`;
+  return `${base}-${dayAt(date.getTime(), -date.getTimezoneOffset())}.csv`;
 }
 
 /** 浏览器端触发下载。页面均为 client component，可直接调用。 */

@@ -5,6 +5,7 @@ import { api } from "@/api";
 import { STORAGE } from "@shared/utils/constants";
 import { getPushDevice } from "@shared/ports/push";
 import { storeStateOf } from "@ai-shop/core/store-state";
+import { offsetOfZone } from "@ai-shop/core/datetime";
 import type { EntityStores, LoginReq, MerchantProfile, Store } from "@shared/types";
 
 export const useMerchantStore = defineStore("merchant", {
@@ -108,6 +109,17 @@ export const useMerchantStore = defineStore("merchant", {
     needsStorePick: (s) =>
       s.stores.filter((x) => storeStateOf(x).acceptingOrders).length > 1 && !s.storePicked,
     currentStore: (s) => s.stores.find((x) => x.storeNo === s.storeNo) ?? null,
+    /**
+     * 当前门店所在市场的时区。`/biz/store/list` 不带它，只有按证照分组的那份带 ——
+     * 所以两处都找；都没有给 null，显示退回本机的市场设置。
+     */
+    storeTimeZone(s): string | null {
+      const at = (rows: Store[]) => rows.find((x) => x.storeNo === s.storeNo)?.timeZone;
+      return at(s.stores) || at(s.entityGroups.flatMap((g) => g.stores)) || null;
+    },
+    storeOffsetMinutes(): number | null {
+      return offsetOfZone(this.storeTimeZone);
+    },
     /** 已入驻且正常经营 —— 未通过审核不能上架、不能收款 */
     isActive: (s) => s.profile?.status === "ACTIVE",
     /**
@@ -287,6 +299,24 @@ export const useMerchantStore = defineStore("merchant", {
       return this.groupsLoading;
     },
 
+    /** 当前门店的时区还没有就拉一次。拉不到保留旧分组，不清空 */
+    async loadStoreTimeZone() {
+      if (this.groupsLoading) await this.groupsLoading;
+      if (!this.token || !this.storeNo || this.storeTimeZone) return;
+      this.groupsLoading ??= api.mMyStores()
+        .then((rows) => (this.entityGroups = rows), () => this.entityGroups)
+        .finally(() => {
+          this.groupsLoading = null;
+        });
+      await this.groupsLoading;
+    },
+
+    /** 页面要用「今天」当初始值时先等它：刷新后门店与时区都是异步到的 */
+    async ensureStoreTimeZone() {
+      await this.ensureStores();
+      await this.loadStoreTimeZone();
+    },
+
     /**
      * 人在选店页点了一家：记下来，进 App 不再追问。
      * <b>把 switchStore 的 Promise 透出去</b>——调用方要在「切完了」时才落地/提示。
@@ -325,7 +355,7 @@ export const useMerchantStore = defineStore("merchant", {
        * resolve 后再落地 / 提示。各项仍是尽力而为（loadScope 自带 try/catch，
        * 另两项带 .catch），所以 `allSettled` 不会因为一次网络抖动把切店卡死。
        */
-      const tasks: Promise<unknown>[] = [this.loadScope()];
+      const tasks: Promise<unknown>[] = [this.loadScope(), this.loadStoreTimeZone()];
       if (crossEntity) {
         // 资料也要重拉：店名、状态（待补证照 / 营业中）都是**按证照**的。
         // 失败不拦人切店，但也不能就此了结 —— 列表停在上一张证照的代价是「我的」

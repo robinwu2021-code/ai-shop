@@ -39,6 +39,7 @@ import { money, toMinor, toMajor } from "@shared/utils/money";
 import { prompt } from "@ai-shop/ui/prompt";
 import { ROUTES } from "@/shared/nav";
 import type { PayCollectResult } from "@/api/pay";
+import { hourMinute } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -52,9 +53,7 @@ const issued = ref<(PayCollectResult & { amountMinor: number }) | null>(null);
 
 const amountText = computed(() => (amountMinor.value ? money(amountMinor.value) : ""));
 const expireText = computed(() => {
-  if (!issued.value) return "";
-  const d = new Date(issued.value.expireAt);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return issued.value ? hourMinute(issued.value.expireAt) : "";
 });
 
 async function askAmount() {

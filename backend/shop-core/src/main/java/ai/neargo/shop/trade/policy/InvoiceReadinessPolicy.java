@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.policy;
 
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import java.util.ArrayList;
@@ -33,8 +34,6 @@ public final class InvoiceReadinessPolicy {
     /** 库内课税别（商品侧口径）与对外 taxType 的对照：对外 TAXABLE / ZERO_RATED / EXEMPT */
     private static final Map<String, String> TAX_TYPE_OF_CLASS =
             Map.of("STANDARD", "TAXABLE", "ZERO_RATED", "ZERO_RATED", "EXEMPT", "EXEMPT");
-    private static final Map<String, String> CLASS_OF_TAX_TYPE =
-            Map.of("TAXABLE", "STANDARD", "ZERO_RATED", "ZERO_RATED", "EXEMPT", "EXEMPT");
 
     private InvoiceReadinessPolicy() {
     }
@@ -106,7 +105,8 @@ public final class InvoiceReadinessPolicy {
 
     /** 对外 taxType → 库内课税别。入参已由请求校验限定在三种之内。 */
     public static String taxClass(String taxType) {
-        return CLASS_OF_TAX_TYPE.get(taxType);
+        TaxClass taxClass = TaxClass.ofTaxType(taxType);
+        return taxClass == null ? null : taxClass.name();
     }
 
     /** 零税率 / 免税会少报税：自订行选它们要另有权限（AC6）。 */

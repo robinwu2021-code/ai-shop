@@ -1,10 +1,10 @@
 package ai.neargo.shop.food.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import java.time.Instant;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +20,7 @@ import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
+import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.mapper.FoodMappers.BusinessDayMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
@@ -31,7 +32,6 @@ import ai.neargo.shop.spi.report.ReportContracts.Attribution;
 import ai.neargo.shop.spi.report.ReportContracts.Coverage;
 import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
 import ai.neargo.shop.spi.report.ReportContracts.DayKind;
-import java.time.ZoneId;
 import ai.neargo.shop.spi.report.ReportContracts.MetricFact;
 import ai.neargo.shop.spi.report.ReportContracts.MetricValue;
 import ai.neargo.shop.spi.report.ReportContracts.Owner;
@@ -126,7 +126,7 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
     @Override public OperatingDay current(Scope scope) {
         authorize(scope);
         return Objects.requireNonNull(read.execute(tx->DataScopeContext.executeWithoutScope(()-> {
-            var now=LocalDateTime.ofInstant(Instant.now(),ZoneOffset.UTC);
+            var now=UtcTime.now();
             var selected=days.selectList(Wrappers.<FnbBusinessDay>lambdaQuery().eq(FnbBusinessDay::getTenantNo,scope.tenantNo())
                     .eq(FnbBusinessDay::getEntityNo,scope.entityNo()).eq(FnbBusinessDay::getStoreNo,scope.storeNo())
                     .le(FnbBusinessDay::getStartsAt,now).gt(FnbBusinessDay::getEndsAt,now).eq(FnbBusinessDay::getDeleted,0).last("LIMIT 2"));
@@ -134,9 +134,7 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
             if (selected.isEmpty()) {
                 // 不保留策略历史（TDD §2.5）：按门店当前策略推算当天。
                 for(var policy:policyRows(scope)) {
-                    var local=Instant.now().atZone(ZoneId.of(policy.getTimezone()));
-                    var date=local.toLocalDate();
-                    if(local.getHour()*60+local.getMinute()<policy.getCutoverMinute()) date=date.minusDays(1);
+                    var date=ServiceCalendarPolicy.businessDate(Instant.now(),policy.getTimezone(),policy.getCutoverMinute());
                     var interval=dayInside(scope,date);
                     if(!Instant.now().isBefore(interval.startsAt())&&Instant.now().isBefore(interval.endsAt())) return new OperatingDay(date,interval);
                 }

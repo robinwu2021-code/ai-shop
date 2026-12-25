@@ -12,7 +12,7 @@ import type { ActionSpec } from "@/components/ui/action-host";
 import type { Column } from "@/components/ui/data-table";
 import { PayListPage, PayRefCell, useDraftOperator } from "@/app/payment-center/_kit/pay-kit";
 import { STORE_MODES, STORE_SOURCE_STATUSES, type StoreAssociation, type StoreRow } from "@/app/payment-center/_api/types";
-import { fmtTime } from "@/lib/utils";
+import { fmtMarketTime } from "@/lib/utils";
 import { StoreBindingsPanel, useCac } from "./channel-accounts";
 import { StoreMethods, StoreSyncEvents } from "./store-extras";
 import { STORE_EXTRAS_COPY } from "./store-extras-copy";
@@ -58,20 +58,20 @@ export function StoresTab({ header }: { header: React.ReactNode }) {
                     { label: c.sourceStatus, value: <StatusBadge value={s.sourceStatus} map={sourceMap} /> },
                     { label: c.configMode, value: <StatusBadge value={s.configMode} map={modeMap} /> },
                     { label: c.payMerchantNos, value: joinCsv(s.payMerchantNos) || "—" },
-                    { label: c.syncedAt, value: fmtTime(s.syncedAt) },
+                    { label: c.syncedAt, value: fmtMarketTime(s.syncedAt, s.market) },
                     { label: c.syncIssue, value: s.syncIssue, full: true },
                   ] },
                   ...(p ? [{ title: c.sectionPending, fields: [
                     { label: c.targetMerchant, value: p.targetMerchantNo },
                     { label: c.requestedBy, value: p.requestedBy },
-                    { label: c.submittedAt, value: fmtTime(p.requestedAt) },
+                    { label: c.submittedAt, value: fmtMarketTime(p.requestedAt, s.market) },
                     { label: c.reasonField, value: p.reason, full: true },
                   ] }] : []),
                   { title: c.sectionAssociations, content: <MiniTable<StoreAssociation> rows={d.record.associations} rowKey={(r) => r.linkNo} empty={c.emptyAssociations} columns={[
                     { header: c.colMerchant, cell: (r) => r.merchantName ?? r.merchantNo },
                     { header: c.origin, cell: (r) => r.origin },
-                    { header: c.validFrom, cell: (r) => fmtTime(r.validFrom) },
-                    { header: c.validTo, cell: (r) => fmtTime(r.validTo) },
+                    { header: c.validFrom, cell: (r) => fmtMarketTime(r.validFrom, s.market) },
+                    { header: c.validTo, cell: (r) => fmtMarketTime(r.validTo, s.market) },
                   ]} /> },
                   ...(allow("pay:collection-policy:view") ? [{ title: sx.methodsTitle, content: <StoreMethods api={api} storeNo={s.storeNo} hasMerchant={!!s.merchantNo} run={run} /> }] : []),
                   { title: sx.syncTitle, content: <StoreSyncEvents api={api} storeNo={s.storeNo} /> },
@@ -132,7 +132,7 @@ export function StoresTab({ header }: { header: React.ReactNode }) {
     { header: c.colMerchant, cell: (r) => r.merchantName ?? "—" },
     { header: c.configMode, cell: (r) => <StatusBadge value={r.configMode} map={modeMap} /> },
     { header: c.sourceStatus, cell: (r) => <StatusBadge value={r.sourceStatus} map={sourceMap} /> },
-    { header: c.syncedAt, cell: (r) => fmtTime(r.syncedAt) },
+    { header: c.syncedAt, cell: (r) => fmtMarketTime(r.syncedAt, r.market) },
   ];
 
   return (

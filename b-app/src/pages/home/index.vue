@@ -18,6 +18,7 @@ import { payoutReady } from "@shared/utils/onboarding";
 import type { MerchantStats, MerchantTodo, PaymentApplyment, StockSummary, StoreProfile } from "@shared/types";
 import type { PayoutAccount } from "@/api/contract";
 import { prompt } from "@ai-shop/ui/prompt";
+import { isToday, shortDay } from "@/shared/notice-time";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -218,11 +219,7 @@ const noticeTag = computed(() => {
   if (!(st.announcement ?? "").trim()) return String(t("home.noticeNone"));
   const at = st.announcementUntil;
   if (!at) return "";
-  const d = new Date(at);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return String(t("home.noticeUntil", {
-    s: sameDay ? String(t("store.ttl.todayAt")) : `${d.getMonth() + 1}/${d.getDate()}`,
-  }));
+  return String(t("home.noticeUntil", { s: isToday(at) ? String(t("store.ttl.todayAt")) : shortDay(at) }));
 });
 
 /**

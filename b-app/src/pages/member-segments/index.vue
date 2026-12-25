@@ -15,6 +15,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import type { MemberSegment, MemberTag } from "@shared/types";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import { ROUTES } from "@/shared/nav";
+import { datetime } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -73,9 +74,7 @@ function storeName(no: string) {
 
 function countedAt(ts?: number | null) {
   if (!ts) return "";
-  const d = new Date(ts);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return datetime(ts).slice(5);
 }
 
 async function rename(sg: MemberSegment) {

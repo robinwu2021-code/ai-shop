@@ -688,7 +688,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 .in("status", UNRESOLVED).in("entry", CollectionEntry.TERMINAL).lt("created_at", cutoff)
                 .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
         // ADR-071 第 4 条：同一个对账任务也收尾收款码 / 付款链接
-        int collected = collections == null ? 0 : collections.reconcile(limit);
+        int collected = collections == null ? 0 : collections.reconcile(limit) + collections.recheckEnded(limit);
         return collected + RecoveryBatch.run(due,
                 row -> RecoveryBatch.Outcome.of(apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING),
                 (row, e) -> log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(),

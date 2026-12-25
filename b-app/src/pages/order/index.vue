@@ -13,7 +13,7 @@ import { ROUTES } from "@/shared/nav";
 import { askMchSubscribe } from "@/shared/mch-subscribe";
 import { useMerchantStore } from "@/stores/merchant";
 import { money } from "@shared/utils/money";
-import { datetime } from "@shared/utils/datetime";
+import { currentOffset, datetime } from "@shared/utils/datetime";
 import { buildOrderCopyText } from "@/utils/order-copy";
 import { FULFILLMENT } from "@shared/utils/constants";
 import { expressOrderStatusKey, traceStatusKey } from "@ai-shop/core/trace-step";
@@ -855,7 +855,8 @@ function openPrintCenter(){if(order.value)uni.navigateTo({url:ROUTES.printCenter
       :title="$t('order.trace')"
       @close="traceOpen = false"
     >
-      <sh-trace :trace="shownTrace" :fold-at="shownTrace.nodes.length" :show-map="false"></sh-trace>
+      <sh-trace :trace="shownTrace" :fold-at="shownTrace.nodes.length" :show-map="false"
+        :utc-offset="currentOffset()"></sh-trace>
       <view class="sh-mt-md">
         <text class="txt-strong">{{ $t("order.updateHistory") }}</text>
         <text v-if="!updateRecords.length" class="txt-caption sh-muted">{{ $t("order.updateHistoryEmpty") }}</text>

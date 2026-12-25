@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.CartResultVO;
@@ -10,9 +11,7 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.spi.CartInternalApi;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC)
 public class InternalCartController {
     private final CheckCartService service;
     public InternalCartController(CheckCartService service) { this.service = service; }
@@ -62,16 +62,5 @@ public class InternalCartController {
     @PostMapping(CartInternalApi.CUSTOMER_ARCHIVE_LINE_PATH)
     public CartVersionVO customerArchiveLine(@Valid @RequestBody CartInternalApi.CustomerArchiveLineCommand c) {
         return service.customerArchiveLine(c.cartNo(), c.sourceLineRef(), c.access(), c.request(), c.idempotencyKey());
-    }
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status = switch (failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
-            default -> 500;
-        };
-        return ResponseEntity.status(status).build();
     }
 }

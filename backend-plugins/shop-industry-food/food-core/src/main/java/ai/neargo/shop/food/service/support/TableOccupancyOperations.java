@@ -2,6 +2,8 @@ package ai.neargo.shop.food.service.support;
 
 import java.util.stream.Collectors;
 import java.util.ArrayList;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
@@ -27,7 +29,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -45,8 +46,6 @@ import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -254,7 +253,7 @@ public final class TableOccupancyOperations {
      */
     public void releaseOpening(
             String entity, String store, String checkNo, String actor, BiPredicate<String, String> checkExists) {
-        industryTx.executeWithoutResult(status -> {
+        industry(() -> {
             var active = occupancies.activeForCheck(entity, checkNo);
             if (active.isEmpty()) {
                 return;
@@ -315,7 +314,7 @@ public final class TableOccupancyOperations {
     }
 
     private void endClosed(String entity, String store, String checkNo, String reason) {
-        industryTx.executeWithoutResult(status -> {
+        industry(() -> {
             var seated = active(entity, checkNo);
             if (seated.isEmpty()) {
                 return;
@@ -536,7 +535,7 @@ public final class TableOccupancyOperations {
                 return;
             }
             occupancies.insert(prepayRow(entity, tableNo, batchNo, Math.max(1, locked.getFirst().getCapacity()),
-                    startedAt == null ? now() : startedAt));
+                    startedAt == null ? UtcTime.nowTruncatedToMillis() : startedAt));
             touch(entity, locked, "SYSTEM", IDLE);
         });
     }
@@ -602,7 +601,7 @@ public final class TableOccupancyOperations {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         endOccupancies(open, "CLEARED");
-        afterCommit(() -> vacated.accept(locked.getEntityNo(), locked.getStoreNo(), locked.getTableNo(), actor));
+        vacate(locked.getEntityNo(), locked.getStoreNo(), locked.getTableNo(), actor);
     }
 
     /** 清台前调：正在换桌的两张桌都不能清。 */
@@ -858,10 +857,17 @@ public final class TableOccupancyOperations {
 
     private void inIndustry(Runnable work) {
         try {
-            industryTx.executeWithoutResult(status -> work.run());
+            industry(work);
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+    }
+
+    private void industry(Runnable work) {
+        CommitBoundary.run(() -> {
+            industryTx.executeWithoutResult(status -> work.run());
+            return null;
+        });
     }
 
     private boolean recorded(String entity, String operationNo) {
@@ -899,7 +905,7 @@ public final class TableOccupancyOperations {
             row.setOccupancyNo(BizKey.next("FOCC"));
             row.setTableNo(target.getKey());
             row.setSeats(target.getValue());
-            row.setStartedAt(now());
+            row.setStartedAt(UtcTime.nowTruncatedToMillis());
             row.setSharingMode(mode);
             initialize(row);
             occupancies.insert(row);
@@ -909,7 +915,7 @@ public final class TableOccupancyOperations {
     private void endOccupancies(List<FnbTableOccupancy> active, String reason) {
         for (var row : active) {
             row.setEndReason(reason);
-            row.setEndedAt(now());
+            row.setEndedAt(UtcTime.nowTruncatedToMillis());
             if (row.getVersion() == Long.MAX_VALUE || occupancies.updateById(row) != 1) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
@@ -934,7 +940,7 @@ public final class TableOccupancyOperations {
             }
             // 扫码会话不在行业库：行业事务提交后再通知，行业事务回滚时桌并没有空出。
             if (empty && guestsLeft) {
-                afterCommit(() -> vacated.accept(entity, table.getStoreNo(), table.getTableNo(), actor));
+                vacate(entity, table.getStoreNo(), table.getTableNo(), actor);
             }
         }
     }
@@ -974,30 +980,14 @@ public final class TableOccupancyOperations {
         cursor.set(page.size() < limit ? "" : page.getLast().text("check_no"));
     }
 
-    /** 提交后的动作要另开事务：这时旧事务还挂在线程上，直接写会接到已经提交的那个上面，发事件也会被拒。 */
-    private void afterCommit(Runnable work) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            work.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                followUpTx.executeWithoutResult(status -> work.run());
-            }
-        });
+    /** 桌子空出来，提交后撤扫码会话并通知；另开事务，不接到已经提交的那个上面。 */
+    private void vacate(String entity, String store, String tableNo, String actor) {
+        AfterCommit.run("food-table-vacated store=" + store + " table=" + tableNo, () -> followUpTx.executeWithoutResult(
+                status -> vacated.accept(entity, store, tableNo, actor)));
     }
 
     private static void initialize(BaseEntity row) {
         row.setVersion(0L);
         row.setDeleted(0);
-    }
-
-    private static LocalDateTime now() {
-        return local(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-    }
-
-    private static LocalDateTime local(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }
