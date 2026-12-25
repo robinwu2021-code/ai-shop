@@ -34731,6 +34731,18 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.adjust_approver_invalid",
+          "zh-CN": "选的同意人不行：要是这家店另一位能做日结的主管，不能选自己。",
+          "en": "Choose another manager of this store who can close the day. You cannot choose yourself.",
+          "ar": "اختر مديرًا آخر في هذا المتجر يمكنه إقفال اليوم. لا يمكنك اختيار نفسك."
+        },
+        {
+          "key": "err.food.adjust_order_missing",
+          "zh-CN": "那个营业日没有这张单，请核对单号。",
+          "en": "No such order on that business day. Check the order number.",
+          "ar": "لا يوجد طلب بهذا الرقم في ذلك اليوم. تحقّق من رقم الطلب."
+        },
+        {
           "key": "err.food.check_not_mergeable",
           "zh-CN": "有一桌正在结帐或已经收过钱，不能合并。请先结完或取消结帐。",
           "en": "One of the tables is checking out or has been paid, so the bills cannot be merged. Finish or cancel that checkout first.",
@@ -41224,6 +41236,13 @@
         "name": "EXEMPT",
         "value": "EXEMPT",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Line",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "开票前已经退掉的钱：sourceLineRef 是它，或它加冒号再加税别。",
         "module": "shop-base"
       },
       {
@@ -50489,6 +50508,8 @@
           "FOOD_DISH_LEFT_SHORT",
           "FOOD_DISH_STOCK_UNSUPPORTED",
           "FOOD_DISHES_UNFINISHED",
+          "FOOD_ADJUST_APPROVER_INVALID",
+          "FOOD_ADJUST_ORDER_MISSING",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",

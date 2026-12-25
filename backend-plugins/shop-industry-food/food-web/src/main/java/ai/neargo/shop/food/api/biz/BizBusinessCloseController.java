@@ -21,13 +21,11 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.OpenReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCreateReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryApproveReq;
-import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import java.util.Arrays;
 import java.util.List;
-import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
@@ -110,13 +108,6 @@ public class BizBusinessCloseController {
             HttpServletRequest request) {
         var c=scope.current(request);
         return named(c.merchantNo(),service.get(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo()));
-    }
-    @PostMapping("/biz/x/food/business-day/close/adjust")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
-    public OperationVO adjust(@Valid @RequestBody AdjustmentReq body,@RequestHeader("Idempotency-Key") String key,
-            HttpServletRequest request) {
-        var c=scope.current(request);
-        return service.adjust(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key);
     }
     @PostMapping("/biz/x/food/business-day/exception/list")
     @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")

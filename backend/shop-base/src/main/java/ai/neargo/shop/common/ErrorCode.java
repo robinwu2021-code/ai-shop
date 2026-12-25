@@ -1696,6 +1696,10 @@ public enum ErrorCode {
     FOOD_DISH_STOCK_UNSUPPORTED(80145, "err.food.dish_stock_unsupported"),
     /** 取消开台、放台被拒：厨房还有没上完、没退完的菜（赠送的、还没进厨房的也算）。不复用 CONFLICT：下一步是上菜或退菜，不是重试 */
     FOOD_DISHES_UNFINISHED(80146, "err.food.dishes_unfinished"),
+    /** 餐饮补记：选的同意人现在不行（离职、没有日结权限、不是这家店的，或就是提出的人）。下一步是重新选一位 */
+    FOOD_ADJUST_APPROVER_INVALID(80147, "err.food.adjust_approver_invalid"),
+    /** 餐饮补记：关帐那天没有这张单。不复用 CONFLICT：下一步是核对单号，不是重试 */
+    FOOD_ADJUST_ORDER_MISSING(80148, "err.food.adjust_order_missing"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 

@@ -8,6 +8,7 @@ import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnable
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import java.util.List;
 import ai.neargo.shop.food.dto.OperationVO;
@@ -66,6 +67,11 @@ public class InternalBusinessCloseController {
         return service.adjust(c.entity(),c.store(),c.actor(),c.request(),c.key());
     }
 
+    @PostMapping("/internal/food/business-close/adjustments")
+    public List<AdjustmentVO> adjustments(@Valid @RequestBody GetQuery c) {
+        return service.adjustments(c.entity(),c.store(),c.actor(),c.closeNo());
+    }
+
     @PostMapping("/internal/food/business-close/exceptions")
     public List<ExceptionVO> exceptions(@Valid @RequestBody GetQuery c) {
         return service.exceptions(c.entity(),c.store(),c.actor(),c.closeNo());
@@ -87,6 +93,7 @@ public class InternalBusinessCloseController {
             case NOT_FOUND -> 404;
             case CONFLICT -> 409;
             case FOOD_DAY_CHANGED -> 412;
+            case FOOD_ADJUST_ORDER_MISSING -> 422;
             case FOOD_DAY_UNRESOLVED -> 423;
             case FOOD_DAY_NOT_ENDED -> 425;
             case FOOD_DAY_UNCOLLECTED -> 428;

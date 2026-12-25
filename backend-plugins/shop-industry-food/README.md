@@ -368,7 +368,7 @@ mvn -o -Dmaven.repo.local=/private/tmp/food-next08b-m2 -f backend/pom.xml -pl sh
 
 ## NEXT-08C：接单日历（简单逻辑）
 
-API003 `PUT /biz/x/food/stores/{storeNo}/calendar/{localDate}` 保存营业日例外；复用既有 `fnb_service_calendar`，不增加表。日期按门店当前策略的时区和营业日切点归属；无例外沿共享营业时间，CLOSED不接单，OPEN时段与共享营业时间取交集。跨夜时段按本地时钟判断，开始包含、结束不包含，同起止为全天。
+API003 `POST /biz/x/food/calendar/update` 保存营业日例外，`calendar/list` 查今天起设过的日子，`calendar/remove` 改回照平常营业（[设计](../../docs/technical/TDD-餐饮营业日历查询.md)）；复用既有 `fnb_service_calendar`，不增加表。日期按门店当前策略的时区和营业日切点归属；无例外沿共享营业时间，CLOSED不接单，OPEN时段与共享营业时间取交集。跨夜时段按本地时钟判断，开始包含、结束不包含，同起止为全天。
 
 首次version=0，后续携带当前version；原幂等键、可信操作人、审计与Outbox同事务。policy_no仅保存时追溯，不增加策略变化后的自动失效机制。B端权限与内部令牌沿平台现有实现，集成和独立部署调用同一服务合同。
 
