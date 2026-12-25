@@ -1323,6 +1323,28 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 期望值是换公共组件之前的真实输出：台币优惠按整元分、末尾 0 元的菜分不到、菜退光只剩费用归第一道菜那桌 */
+    @Test void batchLevelDifferencesKeepTheSharesTheyAlwaysHad() {
+        record Case(long step, long receivable, long l1, long l2, long first, long second) { }
+        for (var example : List.of(
+                new Case(100, 2700, 2000, 1000, 1800, 900),
+                new Case(100, 3200, 2000, 1000, 2100, 1100),
+                new Case(100, 2900, 2000, 1000, 2000, 900),
+                new Case(1, 2101, 2000, 0, 2101, 0),
+                new Case(1, 3101, 0, 3000, 0, 3101),
+                new Case(1, 77, 0, 0, 77, 0))) run(c -> {
+            c.service().withCashStep(currency -> example.step());
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", example.receivable(), null,
+                    List.of(allocation("L1", 2, example.l1()), allocation("L2", 1, example.l2())), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(List.of(c.service().bill("E", "A", "C1", goods -> Map.of()).payableMinor(),
+                    c.service().bill("E", "A", "C2", goods -> Map.of()).payableMinor())).as(example.toString())
+                    .containsExactly(1500 + example.first(), example.second());
+        });
+    }
+
     /** 台币收不了角分：拆到两桌的费用按整元分，合计仍等于应收；整桌带零头时减掉零头，各处看到的是同一个数 */
     @Test void taiwanBillsLandOnWholeDollars() {
         run(c -> {

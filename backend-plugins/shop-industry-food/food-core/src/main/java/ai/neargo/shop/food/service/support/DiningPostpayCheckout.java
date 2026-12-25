@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
+import ai.neargo.shop.common.CumulativeShares;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -1304,19 +1305,16 @@ public class DiningPostpayCheckout {
             long whole = root.owns(first(root.batch())) && gifts.isEmpty() ? diff : 0;
             return new Share(whole, whole, List.of(), gifts);
         }
-        long seen = 0, given = 0, mine = 0, own = 0, free = 0, step = cashStep.applyAsLong(actual.currency());
-        for (var dish : dishes) {
-            seen = Math.addExact(seen, dish.amountMinor());
-            // 先乘后除，累计取整：每行分到累计数的差，最后一行正好分完
-            long upTo = diff == 0 ? 0 : BigDecimal.valueOf(diff).multiply(BigDecimal.valueOf(seen))
-                    .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
-            // 分到各桌的也要收得到；最后一道菜拿剩下的，零头不会丢
-            if (seen != listed) upTo -= upTo % step;
+        // 分到各桌的也要收得到；加满合计的那道菜拿剩下的，零头不会丢
+        long[] shares = CumulativeShares.allocate(diff, dishes.stream().mapToLong(Piece::amountMinor).toArray(),
+                cashStep.applyAsLong(actual.currency()));
+        long mine = 0, own = 0, free = 0;
+        for (int i = 0; i < shares.length; i++) {
+            var dish = dishes.get(i);
             if (dish.charged()) {
-                mine = Math.addExact(mine, upTo - given);
+                mine = Math.addExact(mine, shares[i]);
                 own = Math.addExact(own, dish.amountMinor());
-            } else if (dish.gifted()) free = Math.addExact(free, dish.amountMinor() + upTo - given);
-            given = upTo;
+            } else if (dish.gifted()) free = Math.addExact(free, dish.amountMinor() + shares[i]);
         }
         // 另一桌已经付清：扣掉它付的、各桌赠掉的，剩下多少收多少。这之后本桌又退过菜，按比例重新分会差几分钱。
         // 分过份的，本桌的份都赠了、退了又没有批次级费用时不收：剩的只会是取整差
