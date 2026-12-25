@@ -45,12 +45,14 @@ import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.support.GuestSessionRenewal;
+import ai.neargo.shop.food.service.support.StockRefusedDishes;
 import ai.neargo.shop.spi.product.DishOfferFacts;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsFact;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
@@ -81,6 +83,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -177,6 +180,20 @@ public class CatalogServiceImpl implements CatalogService {
     }
 
     private boolean prepayComposition;
+
+    private StockRefusedDishes refused;
+
+    /** 库存归谁管、哪些规格记库存；不设就不标。 */
+    public CatalogServiceImpl withStockRules(String stockAuthority, Supplier<InvManagedPort> managed) {
+        refused = new StockRefusedDishes(stockAuthority, managed, operation, revisions, json);
+        return this;
+    }
+
+    @Override
+    public CatalogVO markUnsellable(String entity, CatalogVO catalog) {
+        if (refused == null || !refused.applies()) return catalog;
+        return refused.mark(entity == null ? card(null, catalog.storeNo()).entityNo() : entity, catalog);
+    }
 
     /** 先付单收不收套餐与收费加料；不收时餐牌上不出现。 */
     public CatalogServiceImpl withPrepayComposition(boolean open) {

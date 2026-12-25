@@ -83,12 +83,13 @@ public class StoreRoleGrants {
                 Map.of("entity", entity, "codes", codes), String.class).isEmpty();
     }
 
-    /** Return names only for this employee's current local assignments. */
+    /** Return names only for this employee's current local assignments. Platform roles follow the request language. */
     public Map<String, String> localNames(String entity, List<String> codes) {
         if (codes.isEmpty()) return Map.of();
-        return jdbc.query("SELECT role_code,name FROM mch_role WHERE tenant_no='MAIN' AND entity_no IN (:entity,'@SYSTEM')"
+        return jdbc.query("SELECT role_code,name,builtin FROM mch_role WHERE tenant_no='MAIN' AND entity_no IN (:entity,'@SYSTEM')"
                         + " AND deleted=0 AND role_code IN (:codes)",
-                Map.of("entity", entity, "codes", codes), (rs, i) -> Map.entry(rs.getString(1), rs.getString(2)))
+                Map.of("entity", entity, "codes", codes), (rs, i) -> Map.entry(rs.getString(1), rs.getBoolean(3)
+                        ? PlatformRoleNames.shown(rs.getString(1), rs.getString(2)) : rs.getString(2)))
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 

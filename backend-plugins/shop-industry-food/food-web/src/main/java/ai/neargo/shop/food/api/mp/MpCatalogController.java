@@ -42,12 +42,12 @@ public class MpCatalogController {
                 || request.getParameterMap().values().stream().anyMatch(v -> v.length != 1)) bad();
         if ("H5".equals(source) && session == null && access == null
                 && ("PICKUP".equals(fulfillment) || "DELIVERY".equals(fulfillment))) {
-            return service.publicCatalog(store, fulfillment);
+            return service.markUnsellable(null, service.publicCatalog(store, fulfillment));
         }
         if ("QR".equals(source) && "DINE_IN".equals(fulfillment)
                 && session != null && !session.isBlank() && access != null && !access.isBlank()) {
             String buyer = SecurityUtils.currentUser().filter(u -> u.isConsumer()).map(u -> u.userNo()).orElse(null);
-            return service.guest(store, session, access, buyer);
+            return service.markUnsellable(null, service.guest(store, session, access, buyer));
         }
         bad(); return null;
     }

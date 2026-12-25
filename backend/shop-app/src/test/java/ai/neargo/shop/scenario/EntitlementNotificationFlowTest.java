@@ -36,6 +36,8 @@ class EntitlementNotificationFlowTest {
     @Autowired EntitlementNotificationSubscriber notifications;
     @Autowired EntitlementExceptionNotificationSubscriber exceptions;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ai.neargo.shop.message.notify.MerchantNotifyPrefs prefs;
+    @Autowired ai.neargo.shop.message.notify.PushSender push;
     @Autowired ObjectMapper json;
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager platformTx;
     @Autowired @Qualifier("dataSource") DataSource platformDataSource;
@@ -55,7 +57,7 @@ class EntitlementNotificationFlowTest {
             writes.incrementAndGet();
             return invocation.proceed();
         });
-        var subscriber = new EntitlementNotificationSubscriber((MessageService) writer.getProxy(),json);
+        var subscriber = new EntitlementNotificationSubscriber((MessageService) writer.getProxy(),json,prefs,push);
         var handler = new TransactionalOutboxHandler(subscriber,platformDataSource,platformTx,"sys_event_consumed");
         String user=id();
         var fact=new EntitlementGranted(id(),id(),user,"M1","V1","CENTER","O1",System.currentTimeMillis());
@@ -89,6 +91,26 @@ class EntitlementNotificationFlowTest {
         var bodies=jdbc.queryForList("SELECT body FROM notify_message WHERE receiver_no=?",String.class,user);
         assertThat(String.join("",bodies)).doesNotContain("A1");
     }
+    /** 核销成功的推送：没设过不推、那家店打开才推；权益到账不属于哪家店，只看平台。站内信都照发。 */
+    @Test void usagePushFollowsTheStoreAndGrantPushFollowsThePlatform() {
+        String user=id(),store="ST"+id().substring(0,20); long at=System.currentTimeMillis();
+        var phone=org.mockito.Mockito.mock(ai.neargo.shop.message.notify.PushSender.class);
+        var subscriber=new EntitlementNotificationSubscriber(messages,json,prefs,phone);
+        Runnable both=() -> {
+            subscriber.consume(row(new EntitlementUsed(id(),id(),user,"M1",store,"PAID_CARD","A1",null,1,at)));
+            subscriber.consume(row(new EntitlementGranted(id(),id(),user,"M1","V1","PAID_CARD_ORDER","O1",at)));
+        };
+        both.run();
+        org.mockito.Mockito.verifyNoInteractions(phone);
+        prefs.set(store,"ENTITLEMENT_USED","PUSH",true,"T");
+        both.run();
+        org.mockito.Mockito.verify(phone).notify(org.mockito.ArgumentMatchers.eq("USER"),org.mockito.ArgumentMatchers.eq(user),
+                org.mockito.ArgumentMatchers.eq("核销成功"),org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.isNull());
+        org.mockito.Mockito.verifyNoMoreInteractions(phone);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",Integer.class,user))
+                .isEqualTo(4);
+    }
     @Test void alteredHeaderAndMissingRecipientAreRejectedBeforeDelivery() {
         String user=id();
         var event=new EntitlementGranted(id(),id(),user,"M1","V1","CENTER","O1",System.currentTimeMillis());
@@ -111,7 +133,7 @@ class EntitlementNotificationFlowTest {
                 org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.anyString());
-        var subscriber=new EntitlementNotificationSubscriber(message,json);
+        var subscriber=new EntitlementNotificationSubscriber(message,json,prefs,push);
         var event=row(new EntitlementUsed(id(),id(),user,"M1","S1","PAID_CARD","A1",null,1,System.currentTimeMillis()));
         assertThatThrownBy(() -> subscriber.consume(event)).isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",Integer.class,user)).isZero();

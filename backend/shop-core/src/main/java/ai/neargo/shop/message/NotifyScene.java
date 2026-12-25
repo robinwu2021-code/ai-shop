@@ -101,6 +101,24 @@ public final class NotifyScene {
     public static final String SERVICE_TRADE_EXCEPTION = BusinessNotice.SERVICE_TRADE_EXCEPTION;
 
     /**
+     * 收款成功（B 端）。事件由收款回执发，不经 {@link NotificationConsumer}，所以不在 {@link #ALL}：
+     * 站内信由收款投影写，推送由 {@code PaymentCollectionPush} 发。
+     */
+    public static final String COLLECTION_RECEIVED = "MERCHANT_COLLECTION_RECEIVED";
+
+    /**
+     * 权益到账、核销成功（C 端）。事件来自收付服务，由 {@code EntitlementNotificationSubscriber} 发，所以不在 {@link #ALL}。
+     * 到账是主体发的、不属于哪家店，只有平台能开关。
+     */
+    public static final String ENTITLEMENT_GRANTED = "ENTITLEMENT_GRANTED";
+    public static final String ENTITLEMENT_USED = "ENTITLEMENT_USED";
+
+    /**
+     * 门店没设过时<b>不</b>外发的场景：上线前只有站内信，默认打开会让手机突然开始响。
+     */
+    public static final Set<String> OPT_IN = Set.of(COLLECTION_RECEIVED, ENTITLEMENT_USED);
+
+    /**
      * 全部场景码。
      *
      * <p>顺序与 {@link NotificationConsumer} 的 {@code switch} 一致（C 端在前、B 端在后），

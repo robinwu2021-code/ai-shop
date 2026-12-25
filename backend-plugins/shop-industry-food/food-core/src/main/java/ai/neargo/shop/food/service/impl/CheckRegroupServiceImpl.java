@@ -33,6 +33,7 @@ import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.LinePortions.Portion;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import ai.neargo.shop.spi.food.CheckChanged;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -118,7 +119,7 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         // 会话使用时不看帐单状态，撤会话没有别的兜底：哪一步失败都让这次请求报错，同一个键重送再补做
         parties.sessions().get().revokeCheckSessions(entity, store, source, actor);
         parties.carts().get().closeCheckCarts(entity, store, source, actor);
-        parties.tables().get().release(entity, store, source, actor);
+        parties.tables().get().mergedAway(entity, store, source, actor);
         reseat(entity, store, target, actor);
         return result;
     }
@@ -178,7 +179,16 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         guard.invalidateShares(entity, store, check, actor, reason);
         log.write(entity, store, actor, check, action,
                 check.equals(logged.sourceCheckNo()) ? logged.operationNo() : BizKey.next("FACT"), reason, key, logged);
-        state.publish(entity, store, check, action, logged.operationNo(), reason);
+        state.publish(entity, store, check, action, logged.operationNo(), reason,
+                check.equals(logged.targetCheckNo()) ? moved(entity, logged) : null);
+    }
+
+    /** 打印移菜单要的：放台在提交之后，这时两桌的桌号都还在 */
+    private CheckChanged.Moved moved(String entity, Logged logged) {
+        var tables = parties.tables().get();
+        return new CheckChanged.Moved(TableOccupancyOperations.tableNos(tables.active(entity, logged.sourceCheckNo())),
+                TableOccupancyOperations.tableNos(tables.active(entity, logged.targetCheckNo())),
+                logged.items().stream().map(d -> new CheckChanged.Dish(d.batchNo(), d.foodLineNo(), d.qty())).toList());
     }
 
     /** 锁的顺序 */
@@ -208,7 +218,7 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         if (row.getVersion() != asked.version() || !CheckSettlementState.OPEN.equals(row.getStatus())
                 || !"OPEN".equals(row.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
         try {
-            return checkout.outstanding(entity, store, actor, asked.checkNo());
+            return checkout.outstandingDishes(entity, store, actor, asked.checkNo());
         } catch (BizException unclear) {
             if (unclear.errorCode() != ErrorCode.CONFLICT) throw unclear;
             throw BizException.of(ErrorCode.FOOD_CHECK_NOT_MERGEABLE);

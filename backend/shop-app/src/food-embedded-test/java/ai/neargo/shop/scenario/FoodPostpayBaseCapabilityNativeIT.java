@@ -153,6 +153,109 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
         }
     }
 
+    /**
+     * 加桌、拆菜、移批次、并帐、报损、重做（TDD-打印出票与消息门店配置 §3.2）：没设过的一张都不出；
+     * 打开哪种出哪种，只印搬走的那几份；关掉后又都不出。
+     */
+    @Test
+    void optionalKitchenTicketsPrintOnlyAfterTheStoreTurnsThemOn() throws Exception {
+        dropLegacyPartyChecks();
+        // 几条用例共用一份原料，这条多点四单
+        FoodInventoryService.get().sql().update("UPDATE inv_stock_balance SET on_hand=on_hand+30");
+        var triggers = Map.of("TABLE_COMBINE", "FOOD_TABLE_COMBINED", "DISH_MOVE", "FOOD_DISHES_MOVED", "BATCH_MOVE",
+                "FOOD_BATCH_MOVED", "CHECK_MERGE", "FOOD_CHECK_MERGED", "KITCHEN_LOSS", "KITCHEN_LOSS_RECORDED",
+                "KITCHEN_REMAKE", "KITCHEN_REMADE");
+        var phone = new Phone();
+        String printer = phone.printer("optional", "192.168.1.70:9100");
+        for (String scene : triggers.keySet()) saveRules(scene, List.of(printRule("pocket-default", 0, null, printer)));
+
+        var silent = order();
+        inKitchen(silent);
+        String quiet = host.table(staff).path("tableNo").asString();
+        combine(silent, quiet);
+        eventually("加桌的打印请求", () -> skipped("TABLE_COMBINE") == 1 ? true : null);
+        assertThat(phone.claim(printer)).as("没设过不出").isNull();
+
+        for (var one : triggers.entrySet()) savePolicy(one.getKey(), one.getValue());
+        var first = order();
+        inKitchen(first);
+        var second = order();
+        inKitchen(second);
+        String route = first.label() + " → " + second.label();
+        String dish = foodLines(first.batch()).getFirst();
+        split(first, second, dish);
+        assertThat(ticket(phone, printer, "移菜單", route)).containsOnlyOnce("送 1");
+
+        merge(first, second);
+        assertThat(ticket(phone, printer, "併桌單", route)).as("先拆走的那道不再写").containsOnlyOnce("送 1");
+
+        var third = order();
+        inKitchen(third);
+        moveBatch(third, second, third.batch());
+        assertThat(ticket(phone, printer, "移菜單", third.label() + " → " + second.label()))
+                .containsSubsequence("送 1", "送 1");
+
+        // 并进来的、移进来的都跟着加桌
+        String extra = host.table(staff).path("tableNo").asString();
+        combine(second, extra);
+        String all = ticket(phone, printer, "加桌單", second.label() + " → ");
+        assertThat(all.split("送 1", -1)).as("二、三桌和原来的一共六道").hasSize(7);
+
+        String task = makeTask(second, 0);
+        step(task, "start");
+        step(task, "loss");
+        assertThat(ticket(phone, printer, "報損單", second.label())).contains("作廢 1", "原因：native loss");
+        step(task, "remake");
+        assertThat(ticket(phone, printer, "重做單", second.label())).contains("重做 1", "原因：native remake");
+        assertThat(jobs("TABLE_COMBINE", silent.label())).as("打开前发生的不补").isZero();
+
+        for (var one : triggers.entrySet()) savePolicy(one.getKey(), one.getValue(), false);
+        var before = new HashMap<String, Long>();
+        for (String scene : triggers.keySet()) before.put(scene, skipped(scene));
+        String other = makeTask(second, 1);
+        step(other, "start");
+        step(other, "loss");
+        step(other, "remake");
+        split(second, third, foodLines(second.batch()).getLast());
+        moveBatch(second, third, third.batch());
+        merge(third, second);
+        combine(second, host.table(staff).path("tableNo").asString());
+        for (String scene : triggers.keySet())
+            eventually(scene + " 关掉后", () -> skipped(scene) == before.get(scene) + 1 ? true : null);
+        assertThat(phone.claim(printer)).as("关掉后不出").isNull();
+    }
+
+    private void split(Order from, Order to, String dish) throws Exception {
+        host.post("/biz/x/food/check/line/split", Map.of("source", at(from), "target", at(to), "items",
+                List.of(Map.of("foodLineNo", dish, "qty", 1)), "reason", "native split"), staff, host.key());
+    }
+
+    private void merge(Order from, Order to) throws Exception {
+        host.post("/biz/x/food/check/merge", Map.of("source", at(from), "target", at(to), "reason", "native merge"),
+                staff, host.key());
+    }
+
+    private void moveBatch(Order from, Order to, String batch) throws Exception {
+        host.post("/biz/x/food/business-operations/checkCollaboration/moveBatches", Map.of("request",
+                Map.of("source", at(from), "target", at(to), "batchNos", List.of(batch), "reason", "native batch")),
+                staff, host.key());
+    }
+
+    private Map<String, Object> at(Order order) {
+        return Map.of("checkNo", order.check(), "version", host.checkVersion(order.check()));
+    }
+
+    private void combine(Order order, String extra) throws Exception {
+        host.post("/biz/x/food/check/combine-tables", Map.of("checkNo", order.check(), "version",
+                host.checkVersion(order.check()), "reason", "native combine", "tableVersions",
+                List.of(tableVersion(extra))), staff, host.key());
+    }
+
+    private long skipped(String scene) {
+        return sql.queryForObject("SELECT COUNT(*) FROM prn_request WHERE scene=? AND status='SKIPPED'", Long.class,
+                scene);
+    }
+
     /** 同一家店的打印路由只能建一次，几条用例共用；别的用例建过的就改规则 */
     private void frontPrinter() throws Exception {
         if (frontReady) return;

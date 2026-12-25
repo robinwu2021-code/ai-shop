@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
@@ -51,6 +53,15 @@ public interface DiningCheckoutService {
     /** 店员后付外带结帐前试算：与按批次结帐同一段算价，只读，不锁批次、不占券。已在收款、收清或作废回 {@code CONFLICT}。 */
     DiningCheckoutQuoteVO staffBatchQuote(String entity, String store, String actor, String batchNo, long version,
             DiningCheckoutBenefit benefit);
+    /**
+     * 店员取消一分钱都没收过的后付结帐（TDD-餐饮服务员取消结帐），整桌与外带都行：零售作废还开着的收款码并取消门店订单，
+     * 结帐单 CANCELLED，桌台回到用餐中。收过钱（退掉的也算）、刷卡处理中、付款结果不明的拒绝，什么都不动。已取消的原样返回。
+     */
+    default DiningSettlementVO staffCancel(String entity, String store, String actor, String settlementNo,
+            long version, String reason) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
 

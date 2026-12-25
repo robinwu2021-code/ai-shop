@@ -25,6 +25,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Progress;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Receipt;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Scope;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort;
@@ -36,16 +37,26 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Data;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Fulfillment;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.InvoiceLine;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Party;
+import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.PlatformAcceptance;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Totals;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
 import ai.neargo.shop.trade.entity.OrdChannelPolicy;
 import ai.neargo.shop.trade.entity.OrdChannelQuote;
+import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelAdmissionGuardMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelFundingHistoryMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelImportMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelPolicyMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelPreparationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.ChannelQuoteMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
+import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
+import ai.neargo.shop.trade.order.mapper.PaymentMapper;
+import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -55,6 +66,7 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.core.io.FileSystemResource;
@@ -70,6 +82,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -442,6 +455,42 @@ class IndustryChannelStockLifecycleTest {
                 now,
                 now.plusSeconds(25),
                 "ORIGINAL_CURRENT_READ");
+    }
+
+    /** 门店订单记平台单自己的币种，不靠库里的默认值 */
+    @Test
+    void anAcceptedOrderRecordsThePlatformCurrencyOnThePaymentAndTheStoreOrder() {
+        service.prepare(ref, source);
+        store.atomic(() -> {
+            var row = store.required(ref, true);
+            row.setStatus("CONFIRMING");
+            row.setLeaseUntil(store.now().plusMinutes(1));
+            return store.imports.updateById(row);
+        });
+        var payments = mock(PaymentMapper.class);
+        var storeOrders = mock(StoreOrderMapper.class);
+        var items = mock(OrderItemMapper.class);
+        when(items.insert(any(OrdItem.class))).thenAnswer(call -> {
+            call.<OrdItem>getArgument(0).setId(1L);
+            return 1;
+        });
+        var committer = new IndustryChannelOrderCommitter(store, payments, storeOrders, items,
+                mock(IndustryOrderSourceMapper.class), mock(OrderStatusLogMapper.class));
+        committer.setDeliveries(mock(OrderLineDelivery.class));
+        var data = store.query(() -> store.data(store.required(ref, false)));
+
+        committer.commit(ref, store.query(() -> store.required(ref, false).getFence()), originalPlan,
+                receipt(originalPlan, "ACCEPTED_UNPAID", BigDecimal.ZERO),
+                new PlatformAcceptance(ref, data.externalOrderRef(), data.externalDocumentHash(),
+                        data.externalFinancialHash(), "PLATFORM", now, now, now.plusSeconds(25), "ACCEPT_READ"),
+                collectionFacts(Collection.PLATFORM_COLLECTED), Map.of("SKU", mock(SkuSnapshot.class)), "店");
+
+        var payment = ArgumentCaptor.forClass(OrdOrder.class);
+        var storeOrder = ArgumentCaptor.forClass(OrdSubOrder.class);
+        verify(payments).insert(payment.capture());
+        verify(storeOrders).insert(storeOrder.capture());
+        assertThat(payment.getValue().getCurrency()).isEqualTo("AED");
+        assertThat(storeOrder.getValue().getCurrency()).isEqualTo("AED");
     }
 
     private void admittedCashPolicy(boolean platformAllowed) {

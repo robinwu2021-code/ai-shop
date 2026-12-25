@@ -228,22 +228,11 @@ class FoodPostpaySceneNativeIT extends FoodPayFlowNativeSupport {
         return host.post("/biz/store-orders/split-plans/create", body, staff, host.key());
     }
 
-    private void serveAll(String batch) throws Exception {
-        if (dishesInKitchen(batch) == 0) toKitchen(batch);
-        for (String dish : foodLines(batch)) cook(dish, batch);
-        serve(batch, foodLines(batch).toArray(String[]::new));
-    }
-
     private void payCash(String order, long amount, String share) throws Exception {
         var body = new HashMap<String, Object>(Map.of("amountMinor", amount, "currency", "TWD", "method", "CASH",
                 "orderNo", order));
         if (share != null) body.put("splitShareNo", share);
         host.post("/biz/payment/offline-records", body, staff, host.key());
-    }
-
-    private void assertClosed(String check) throws Exception {
-        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
-                .isEqualTo("CLOSED");
     }
 
     private String checkout(String check) throws Exception {

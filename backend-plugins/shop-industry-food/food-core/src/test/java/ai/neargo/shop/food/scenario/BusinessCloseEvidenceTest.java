@@ -1083,7 +1083,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             sql.update("INSERT INTO fnb_return_amendment(entity_no,store_no,approval_no,return_no,status,receipt_snapshot,"
                     + "updated_at) VALUES('E','S',?,?,'CONFIRMED',?,?)", "A-" + returnNo, returnNo,
                     json.writeValueAsString(new ReturnRefundRecords.Progress(List.of(
-                            new ReturnRefundRecords.Attempt("K" + returnNo, null, view, at)), true)),
+                            new ReturnRefundRecords.Attempt("K" + returnNo, null, view, at)), true, null)),
                     LocalDateTime.ofInstant(at, ZoneId.systemDefault()));
         }
 

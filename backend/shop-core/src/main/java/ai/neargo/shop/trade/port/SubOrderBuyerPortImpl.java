@@ -4,15 +4,19 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.SubOrderBuyerPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.StoreOrderValues.Admission;
-import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
@@ -89,6 +93,20 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
 
     /** ⚠️ 同样绕过数据域（理由见 {@link #buyerOf}） */
     @Override
+    public Set<String> storesOf(Collection<String> orderNos) {
+        if (orderNos.isEmpty()) {
+            return Set.of();
+        }
+        return DataScopeContext.executeWithoutScope(() ->
+                subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+                        .select(OrdSubOrder::getStoreNo)
+                        .in(OrdSubOrder::getStoreOrderNo, orderNos).or().in(OrdSubOrder::getPayGroupNo, orderNos)))
+                .stream().filter(Objects::nonNull).map(OrdSubOrder::getStoreNo).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    /** ⚠️ 同样绕过数据域（理由见 {@link #buyerOf}） */
+    @Override
     public Optional<Placement> placementOf(String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
@@ -96,7 +114,8 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
                                 OrdSubOrder::getAdmissionKind)
                         .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         return sub == null ? Optional.empty() : Optional.of(new Placement(sub.getFulfillment(),
-                Caller.FOOD.equals(sub.getCaller()) && Admission.STORE_SALE.equals(sub.getAdmissionKind())));
+                Admission.STORE_SALE.equals(sub.getAdmissionKind())
+                        && StoreOrderIndustryPolicy.announcedBeforeBill(sub.getCaller())));
     }
 
 }

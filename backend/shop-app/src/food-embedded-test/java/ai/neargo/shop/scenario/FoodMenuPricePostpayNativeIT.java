@@ -6,21 +6,12 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.common.OtpStore;
-import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.common.pricing.TaxClass;
-import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
-import ai.neargo.shop.promotion.service.ActivityService;
-import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.pay.OpenCollectionPort;
-import ai.neargo.shop.spi.trade.PricingFeeFacts;
-import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
-import ai.neargo.shop.spi.user.PersonPort;
-import ai.neargo.shop.trade.service.PricingFeeRuleService;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
 
 import org.assertj.core.api.Condition;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -34,54 +25,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.StreamSupport;
-
-import javax.sql.DataSource;
 
 /** 后付整桌结帐用会员、活动、券：以餐牌价为底，与零售柜台对同样的菜算出来的逐项相同；取消收款就放回。 */
 @TestPropertySource(properties = {"shop.promotion.activity.enabled=true", "shop.food.fees.enabled=true",
         // 测试用的 PIN 密钥（32 个零字节），不是任何环境的值
         "shop.pos-pin.pepper=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
-class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
-    @Autowired ActivityService activities;
-    @Autowired CouponTemplateService coupons;
-    @Autowired OtpStore otp;
-    @Autowired PersonPort people;
+class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
     /** 取消前要去支付服务作废没收完的款；这里没有支付服务，也没有这样的款 */
     @MockitoBean OpenCollectionPort collections;
     @Autowired @Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate platform;
-    @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
 
     @Override String payPolicy() { return "POSTPAY"; }
 
     @Override Long menuPriceMinor() { return 4000L; }
-
-    /** 启动与旧迁移链的核对由别的整链用例做；这里要改库结构，不再核对 */
-    @Override
-    void nativeMigrationsAndRealHostStartTogether() {
-        // 不标 @Test，本类不跑
-    }
-
-    /** 本机库由旧迁移链建，把活动与报价改成正式库的样子 */
-    @BeforeEach
-    void matchTheRealTradeSchema() {
-        dropLegacyPartyChecks();
-        // 活动表在会员营销库，没有要求主库另有一份活动父行的触发器
-        for (String trigger : sql.queryForList("SELECT trigger_name FROM information_schema.triggers"
-                + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_ccf_pmt_%'", String.class))
-            sql.execute("DROP TRIGGER " + trigger);
-        // 报价表的这些列可空、没有检查约束
-        var trade = tradeSql();
-        for (String table : List.of("ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation")) {
-            for (String check : trade.queryForList("SELECT constraint_name FROM information_schema.table_constraints"
-                    + " WHERE table_schema=DATABASE() AND table_name=? AND constraint_type='CHECK'", String.class, table))
-                trade.execute("ALTER TABLE " + table + " DROP CHECK " + check);
-            for (var column : trade.queryForList("SELECT column_name AS name, column_type AS type"
-                    + " FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?"
-                    + " AND is_nullable='NO' AND column_default IS NULL AND extra=''", table))
-                trade.execute("ALTER TABLE " + table + " MODIFY " + column.get("name") + " " + column.get("type"));
-        }
-    }
 
     @Test
     void checkoutTrialAndOrderBothStartFromTheMenuPrice() throws Exception {
@@ -200,7 +156,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
 
     /**
      * 服务员发起的结帐：他自己取消不了，收银员取消后桌台回到用餐中，能加菜再结。操作记录从开台到收款都在，
-     * 发起结帐的人有姓名；取消、收款的人在零售，拿到之前留空（清单 X19）。
+     * 发起结帐的是服务员，取消、收款的是收银员，各有姓名。
      */
     @Test
     void aWaitersCheckoutIsHandedToTheCashierAndTheRecordRunsFromOpenToPaid() throws Exception {
@@ -209,7 +165,8 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
         String waiterRole = role("biz:order:view", "biz:verify", "biz:receive", "mch:pay:collect"); // 同 FNB_WAITER 模板
         var waiter = colleague(waiterRole, STORE);
-        var cashier = colleague(clerkRole(), STORE);
+        var cashier = colleague(role("biz:order:view", "biz:receive", "biz:verify", "biz:order:create",
+                "mch:pay:collect", "pay:cash:receive"), STORE); // 同 FNB_CASHIER 模板
 
         var first = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), waiter.token(), host.key());
         String cancel = "/biz/store-orders/" + first.path("storeOrderNo").asString() + "/cancel";
@@ -223,7 +180,8 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
         var second = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), waiter.token(), host.key());
         assertThat(second.path("dueMinor").asLong()).as("两轮菜一起结").isEqualTo(16000);
-        collect(second.path("storeOrderNo").asString(), 16000);
+        host.post("/biz/payment/offline-records", Map.of("amountMinor", 16000, "currency", "TWD", "method", "CASH",
+                "orderNo", second.path("storeOrderNo").asString()), cashier.token(), host.key());
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
                 .isEqualTo("CLOSED");
 
@@ -239,6 +197,12 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 assertThat(row.path("actorName").asString()).isEqualTo("native " + waiterRole);
             }
             if ("PAID".equals(action)) assertThat(row.path("amountMinor").asLong()).isEqualTo(16000);
+            // 发起结帐的是服务员；取消、收款的是收银员
+            if ("PAID".equals(action) || "CHECKOUT_CANCEL".equals(action)) {
+                assertThat(row.path("actorNo").asString()).as(action).isEqualTo(cashier.no());
+                assertThat(row.path("actorName").asString()).as(action).startsWith("native ");
+                assertThat(row.path("reason").asString("")).as(action).isEqualTo("PAID".equals(action) ? "" : "加菜");
+            }
         }
     }
 
@@ -298,40 +262,13 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
 
     private static final long TABLE_FEE = 3000;
 
-    /**
-     * 一桌两道菜各 40.00，另有单列的服务费 30.00，应收 110.00。整桌附加费改成结帐时算以后就是这个样子（等零售的只读接口），
-     * 现在没有功能会产生它，所以直接把这批的应收加上去；后面的试算、结帐、建单、收款、退菜都是真的。
-     */
+    /** 一桌两道菜各 40.00，全桌收一笔固定服务费 30.00，应收 110.00 */
     private FeeTable tableWithFee() throws Exception {
         String check = openCheck();
+        chargeFee(check, Kind.SERVICE, Method.FIXED, "TABLE", TABLE_FEE, null);
         String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString();
         toKitchen(batch);
-        assertThat(sql.update("UPDATE ord_pay_group SET pay_amount=pay_amount+? WHERE pay_group_no=(SELECT payment_root_no"
-                + " FROM " + ind("fnb_core_order_binding") + " WHERE batch_no=?)", TABLE_FEE, batch)).isOne();
         return new FeeTable(check, batch);
-    }
-
-    /**
-     * 已知的错：现在的附加费（功能缺省关着）由零售摊进每道菜的金额里，餐饮认不出来，人工折扣会连服务费一起打，
-     * 退菜也会把服务费退掉一份。改成整桌结帐时算、单列一行以后（C 方案 §3.5）这里要变成 8000、3000、9400。
-     */
-    @Test
-    void theOldPerBatchFeeIsHiddenInsideTheDishes() throws Exception {
-        String check = openCheck();
-        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
-        var saved = context.getBean(PricingFeeRuleService.class).save(
-                new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
-                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(PricingFeeFacts.Kind.SERVICE,
-                        PricingFeeFacts.Method.FIXED, "TABLE", "TWD", TABLE_FEE, null, TaxClass.STANDARD),
-                        "ACTIVE", "native fee"), host.key());
-        host.post("/biz/x/food/business-operations/foodFeeSource/bind", Map.of("request", Map.of(
-                "expectedVersion", -1, "checkNo", check, "ruleNo", rule, "revisionNo", saved.revisionNo(),
-                "kind", "SERVICE", "unit", "TABLE", "reason", "native fee", "enabled", true)), staff, host.key());
-        staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()));
-        var trial = host.post("/biz/x/food/check/quote", Map.of("checkNo", check, "manual",
-                Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久")), staff, host.key());
-        assertThat(List.of(trial.path("goodsMinor").asLong(), trial.path("feeMinor").asLong(),
-                trial.path("dueMinor").asLong())).containsExactly(11000L, 0L, 8800L);
     }
 
     /** 试算、结帐、收款；结帐单快照记着服务费与折后应收，订单行的实付合计等于应收 */
@@ -362,7 +299,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         String order = refund.path("storeOrderNo").asString();
         assertThat(sql.queryForObject("SELECT SUM(refunded_minor) FROM ord_item WHERE store_order_no=?", Long.class,
                 order)).isEqualTo(refund.path("amountMinor").asLong());
-        assertThat(sql.queryForObject("SELECT refunded_minor FROM ord_item WHERE store_order_no=? AND title='其他费用'",
+        assertThat(sql.queryForObject("SELECT refunded_minor FROM ord_item WHERE store_order_no=? AND title='服务费'",
                 Long.class, order)).as("服务费没退").isZero();
         assertThat(snapshot(settlement)).isEqualTo(before);
         return refund.path("amountMinor").asLong();
@@ -534,39 +471,5 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         var result = json.readTree(response.body());
         assertThat(result.path("code").asInt()).as("%s %s", path, result).isZero();
         return result.path("data");
-    }
-
-    private String cut500() {
-        long now = System.currentTimeMillis();
-        return activities.save("M0001", new ActivityDraft(null, "结帐立减", "BASKET", null,
-                PmtActivity.TRIGGER_NONE, null, null, PmtActivity.BENEFIT_CUT, 500L, null, null, PmtActivity.ONE_OFF,
-                now - 1000, now + 86_400_000L, null, 5, null, List.of(), List.of()), "OP").activityNo();
-    }
-
-    private static List<String> items(JsonNode priced) {
-        return StreamSupport.stream(priced.path("discounts").spliterator(), false).map(d -> d.path("kind").asString()
-                + ":" + d.path("refNo").asString() + ":" + d.path("amountMinor").asLong()).toList();
-    }
-
-    private String login(String phone) throws Exception {
-        host.post("/mp/user/otp/send", Map.of("phone", phone), buyer().token(), host.key());
-        return host.post("/mp/user/login", Map.of("grantType", "PHONE_OTP", "principal", phone,
-                "credential", otp.peek(phone).orElseThrow(), "agreed", true), null, host.key())
-                .path("token").asString();
-    }
-
-    private String memberOf(String phone) {
-        String no = "MB" + host.key().replace("-", "").substring(0, 20);
-        new JdbcTemplate(memberData).update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,"
-                + "person_no,status,source,first_store_no,joined_at,created_at,updated_at)"
-                + " VALUES('MAIN',?,'ENTITY','M0001','M0001',?,'ACTIVE','MANUAL',?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(),UTC_TIMESTAMP())",
-                no, people.findByPhone(phone).orElseThrow().personNo(), STORE);
-        return no;
-    }
-
-    private String couponStatus(String coupon, String customer) throws Exception {
-        for (var each : host.ok("GET", "/mp/coupon/mine", null, customer))
-            if (coupon.equals(each.path("userCouponNo").asString())) return each.path("status").asString();
-        return null;
     }
 }

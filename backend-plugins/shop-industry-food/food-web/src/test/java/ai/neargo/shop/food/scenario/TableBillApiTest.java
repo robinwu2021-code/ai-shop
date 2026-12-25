@@ -32,7 +32,7 @@ class TableBillApiTest {
     private static final TableBillVO BILL = new TableBillVO("OPEN", "TWD", Instant.parse("2026-12-23T04:00:00Z"), true,
             List.of(new TableBillVO.BatchVO("B1", Instant.parse("2026-12-23T03:00:00Z"),
                     List.of(new TableBillVO.LineVO("L1", "牛肉面", List.of("大碗"), BigDecimal.TWO, BigDecimal.ONE, 180, null)))),
-            1, 180, 0, 0, 180, 0, 180);
+            1, 180, 0, 0, 180, 0, 180, null);
 
     @Test void theSessionInTheBodyAndTheTokenHeaderIdentifyTheTable() throws Exception {
         var views = mock(FoodTableViewService.class);

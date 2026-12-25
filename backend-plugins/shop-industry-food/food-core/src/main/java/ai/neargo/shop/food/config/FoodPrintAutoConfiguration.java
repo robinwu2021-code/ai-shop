@@ -2,6 +2,7 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
@@ -15,6 +16,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.FoodPrintSourceFactsPortImpl;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
@@ -44,7 +46,7 @@ public class FoodPrintAutoConfiguration {
     @Bean
     FoodPrintServiceImpl foodPrintService(PrintFactMapper facts, KitchenTicketMapper tickets,
             KitchenTaskMapper tasks, StationMapper stations, OrderBatchMapper batches, OrderLineMapper lines,
-            SettlementMapper settlements, TableOccupancyMapper occupancies, TableMapper tables,
+            SettlementMapper settlements, CheckMapper checks, LinePortions portions, TableOccupancyMapper occupancies, TableMapper tables,
             StorePolicyMapper policies, ObjectProvider<StoreOperationService> operations,
             ObjectProvider<TableOccupancyOperations> departures, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<CatalogPriceSourcePort> markets,
@@ -55,7 +57,7 @@ public class FoodPrintAutoConfiguration {
         var dining = new PrepayDiningBatches(batches, operations.getIfAvailable(), Clock.systemUTC())
                 .withOccupancies(departures::getIfAvailable);
         return new FoodPrintServiceImpl(facts, new FoodPrintServiceImpl.Kitchen(tickets, tasks, stations),
-                new FoodPrintServiceImpl.Orders(batches, lines, settlements),
+                new FoodPrintServiceImpl.Orders(batches, lines, settlements, checks, portions),
                 new FoodPrintServiceImpl.Places(occupancies, tables, policies, dining), stores::getIfAvailable,
                 goods::getIfAvailable, markets::getIfAvailable, json, industry, main, events.getIfAvailable());
     }

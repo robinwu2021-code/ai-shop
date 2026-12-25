@@ -52,7 +52,8 @@ public interface IndustryBatchCollectionPort {
 
     /**
      * @param storeOrderNo 收这一份的门店订单；只有 COLLECTING、SETTLED 有
-     * @param amountMinor  这一份分到的应收，已扣整单优惠；同一张结帐单各份加起来等于它的应收
+     * @param amountMinor  这一份分到的应收，已扣整单优惠；整桌附加费不属于哪一批，不算在内，
+     *                     所以同一张结帐单各份加起来等于它的应收减掉整桌附加费
      * @param currency     同上，只有 COLLECTING、SETTLED 有
      */
     record Share(String checkNo, Status status, String storeOrderNo, long amountMinor, String currency) { }

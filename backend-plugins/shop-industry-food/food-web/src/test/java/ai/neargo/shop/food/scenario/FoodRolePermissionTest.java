@@ -107,6 +107,8 @@ class FoodRolePermissionTest {
     private static final Call CANCEL_RETURN = post("/biz/x/food/return/cancel",
             "{\"returnNo\":\"R1\",\"version\":0,\"reason\":\"点错\"}");
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
+    private static final Call CANCEL_CHECKOUT = post("/biz/x/food/settlement/cancel",
+            "{\"settlementNo\":\"SET1\",\"version\":0,\"reason\":\"加菜\"}");
     private static final Call QUOTE = post("/biz/x/food/check/quote", "{\"checkNo\":\"C1\"}");
     private static final Call BATCH_QUOTE = post("/biz/x/food/batch/settlement/quote", "{\"batchNo\":\"B1\",\"version\":0}");
     private static final Call PRE_BILL = post("/biz/x/food/check/print", "{\"checkNo\":\"C1\"}");
@@ -147,7 +149,7 @@ class FoodRolePermissionTest {
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
         verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, BATCH_FIRE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
-                BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
+                BATCH_QUOTE, CANCEL_CHECKOUT, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
         // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
@@ -162,9 +164,11 @@ class FoodRolePermissionTest {
     @DisplayName("收银员：看单看菜单、先付店开单、结账、打预结单都行；批准退菜、改菜单与门店设定不行")
     void cashier() {
         verify("FNB_CASHIER", OPENED_READS, OK);
-        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, QUOTE, BATCH_QUOTE, WAITING, PRE_BILL), OK);
+        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, CANCEL_CHECKOUT, QUOTE, BATCH_QUOTE, WAITING,
+                PRE_BILL), OK);
         verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify(BizPerms.ORDER_VIEW, List.of(BATCH_FIRE), NO_PERMISSION);
+        verify(BizPerms.VERIFY, List.of(CANCEL_CHECKOUT), NO_PERMISSION);
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
         assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN,
@@ -178,7 +182,7 @@ class FoodRolePermissionTest {
     void manager() {
         verify("FNB_MANAGER", OPENED_READS, OK);
         verify("FNB_MANAGER", List.of(OPEN, PLACE, SERVE, BATCH_FIRE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
-                BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
+                BATCH_QUOTE, CANCEL_CHECKOUT, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_MANAGER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CANCEL_CHECK, PUBLISH_POLICY,
                 ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
         verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);

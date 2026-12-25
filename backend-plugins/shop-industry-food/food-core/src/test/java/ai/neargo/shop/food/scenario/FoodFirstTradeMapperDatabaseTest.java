@@ -89,7 +89,8 @@ class FoodFirstTradeMapperDatabaseTest {
                         new ClassPathResource("db/n_industry/V7__recipe.sql"),
                         new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
-                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"))
+                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
+                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
                     .execute(industrySource);
 
             new ApplicationContextRunner()

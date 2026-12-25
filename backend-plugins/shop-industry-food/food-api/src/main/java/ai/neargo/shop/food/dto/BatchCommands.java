@@ -24,7 +24,9 @@ public final class BatchCommands {
     private BatchCommands() {
     }
 
-    public record Place(@Size(max = 32) String storeNo, @JsonUnwrapped @Valid @NotNull CreateStaffDiningOrderReq order) {
+    /** {@code grantNo}：报价带人工折扣、店员自己没有改价权限时的店长授权单，权限码 {@code biz:order:reprice} */
+    public record Place(@Size(max = 32) String storeNo, @JsonUnwrapped @Valid @NotNull CreateStaffDiningOrderReq order,
+            @Size(min = 1, max = 32) String grantNo) {
     }
 
     public record Get(@NotBlank @Size(max = 32) String batchNo) {

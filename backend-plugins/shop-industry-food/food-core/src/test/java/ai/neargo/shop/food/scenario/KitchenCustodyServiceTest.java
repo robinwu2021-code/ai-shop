@@ -26,13 +26,16 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
+import ai.neargo.shop.food.service.support.HandoverReports;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -40,7 +43,6 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -115,6 +117,12 @@ class KitchenCustodyServiceTest {
                 mock(ConfigRevisionMapper.class),
                 tickets,tasks,events,mock(CourseMapper.class),mock(CheckMapper.class),returnItems,idem,new ObjectMapper(),manager,
                 mock(OutboxPublisher.class),bindings,allocations);
+        reportTo(null);
+    }
+
+    private void reportTo(IndustryFulfillmentPort owner) {
+        service.handoverReports(new HandoverReports(batches,lines,returnItems,mock(OperationReceiptMapper.class),
+                new ObjectMapper(),() -> owner,() -> service,Clock.systemUTC()));
     }
 
     @Test void requiresPackingBeforeAnyRiderHandover() {
@@ -213,8 +221,7 @@ class KitchenCustodyServiceTest {
                 retail(null,"NOT_STARTED",3L));
         when(owner.fulfill(any(),any())).thenReturn(
                 retail("FUL","PARTIAL",4L));
-        var beans=new StaticListableBeanFactory(); beans.addBean("owner",owner);
-        service.configureFulfillment(beans.getBeanProvider(IndustryFulfillmentPort.class));
+        reportTo(owner);
         assertThat(serve("serve-1").deliveryPending()).isFalse();
         var sent=ArgumentCaptor.forClass(IndustryFulfillmentPort.Fulfill.class);
         verify(owner).fulfill(sent.capture(),any());

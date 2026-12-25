@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 团有结果了 → 通知全团（TDD-通知与消息推送 §10）。
@@ -69,16 +70,19 @@ public class GroupSettleNotifier {
         MktGroupBuy g = DataScopeContext.executeWithoutScope(() ->
                 groupMapper.selectOne(Wrappers.<MktGroupBuy>lambdaQuery()
                         .eq(MktGroupBuy::getGroupNo, groupNo).last("limit 1")));
-        List<String> userNos = DataScopeContext.executeWithoutScope(() ->
-                        memberMapper.selectList(Wrappers.<MktGroupMember>lambdaQuery()
-                                .select(MktGroupMember::getUserNo)
-                                .eq(MktGroupMember::getGroupNo, groupNo)))
-                .stream().map(MktGroupMember::getUserNo).filter(Objects::nonNull)
+        List<MktGroupMember> members = DataScopeContext.executeWithoutScope(() ->
+                memberMapper.selectList(Wrappers.<MktGroupMember>lambdaQuery()
+                        .select(MktGroupMember::getUserNo, MktGroupMember::getSubOrderNo)
+                        .eq(MktGroupMember::getGroupNo, groupNo)));
+        List<String> userNos = members.stream().map(MktGroupMember::getUserNo).filter(Objects::nonNull)
                 .distinct().toList();
         if (userNos.isEmpty()) {
             return;   // 一个人都没有的团：没人可通知，也不是错误
         }
         eventBus.publish(new MarketingEvents.GroupSettled(
-                groupNo, status, g == null ? null : g.getTitle(), userNos));
+                groupNo, status, g == null ? null : g.getTitle(), userNos,
+                members.stream().filter(m -> m.getUserNo() != null && m.getSubOrderNo() != null)
+                        .collect(Collectors.toMap(MktGroupMember::getUserNo, MktGroupMember::getSubOrderNo,
+                                (first, again) -> first))));
     }
 }

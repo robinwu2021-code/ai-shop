@@ -84,6 +84,7 @@ import ai.neargo.shop.food.service.support.PaidBatchRefunds;
 import ai.neargo.shop.food.service.support.PaidReturnApproval;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.UndeliveredReturns;
 import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
@@ -118,6 +119,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.ObjectProvider;
@@ -158,6 +160,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         final Map<String, View> byKey = new LinkedHashMap<>();
         final List<Command> executed = new ArrayList<>();
         final List<List<Release>> releases = new ArrayList<>();
+        final List<List<Release>> waived = new ArrayList<>();
+        boolean handingOver;
         String outcome = SUCCEEDED;
         boolean lostReply;
         boolean refuse;
@@ -239,6 +243,19 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             outsideTransaction();
             if (stockDown) throw new IllegalStateException("inventory down");
             releases.add(cumulative);
+        }
+
+        @Override public void waive(String entity, String store, String order, String operator,
+                List<Release> cumulative) {
+            outsideTransaction();
+            if (handingOver) throw BizException.of(ErrorCode.CONFLICT);
+            waived.add(cumulative);
+        }
+
+        /** 最后一次报的累计数 */
+        Map<String, String> lastWaived() {
+            return waived.getLast().stream().collect(Collectors.toMap(Release::sourceComponentRef,
+                    r -> r.cancelled().toPlainString()));
         }
 
         private long amount(Command c) {
@@ -511,7 +528,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     () -> ledger, json, manager).withEvents((event, options) -> {
                         events.add(event.eventType());
                         return null;
-                    }).withStock(stock));
+                    }).withStock(stock).withUndelivered(new UndeliveredReturns(returns, items,
+                            sql.getMapper(KitchenTaskMapper.class), sql.getMapper(KitchenEventMapper.class), json)));
             var rows = sql.getMapper(OrderExceptionMapper.class);
             // 批次 12:00 受理，这里是两小时后
             var later = Clock.fixed(Instant.parse("2026-12-22T14:00:00Z"), ZoneOffset.UTC);
@@ -1065,6 +1083,40 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
         takeaway(c -> assertThat(c.approve(c.request("k1", "2"), "a1").refund().amountMinor())
                 .as("一次全退").isEqualTo(2000));
+    }
+
+    /** 收款后退的告诉零售不用再交，报的是累计数；没报成不挡退款，恢复时接着报，钱不再退一次 */
+    @Test
+    void returnsAfterCollectingTellRetailWhatIsNoLongerOwed() {
+        takeaway(c -> {
+            c.ledger().handingOver = true;
+            var first = c.approve(c.request("k1", "1"), "a1");
+            assertThat(first.refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(first.pending()).isTrue();
+            c.ledger().handingOver = false;
+            assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.ledger().lastWaived()).containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
+            assertThat(c.ledger().executed).hasSize(1);
+            assertThat(c.approve(c.request("k2", "1"), "a2").pending()).isFalse();
+            assertThat(c.ledger().lastWaived()).containsOnly(Map.entry(MAIN, "2"), Map.entry(ADDON, "2"));
+        });
+        prepaid(c -> {
+            assertThat(c.approve(c.request("k1", "1"), "a1").pending()).isFalse();
+            assertThat(c.ledger().waived).as("先付单零售按已退份数算").isEmpty();
+        });
+    }
+
+    /** 做好没交就退的要报；已经交给顾客又退的不报，不然没交的那份会被当成不用交 */
+    @Test
+    void portionsAlreadyHandedOverAreNotWaived() {
+        takeaway(c -> {
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=1,ready_qty=1,served_qty=1,status='MAKING'");
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=2,ready_qty=2");
+            assertThat(c.approve(c.request("k1", "1"), "a1").pending()).isFalse();
+            assertThat(c.ledger().waived).as("退的是客人手上那份").isEmpty();
+            assertThat(c.approve(c.request("k2", "1"), "a2").pending()).isFalse();
+            assertThat(c.ledger().lastWaived()).containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
+        });
     }
 
     @Test

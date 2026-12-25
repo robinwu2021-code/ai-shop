@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodFeatures;
 import ai.neargo.shop.food.dto.ActionLogVO;
@@ -47,6 +48,7 @@ import ai.neargo.shop.food.service.impl.CheckServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.TableFees;
 import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 
@@ -70,7 +72,7 @@ import tools.jackson.databind.ObjectMapper;
 /** 先吃后付的桌收尾：取消开台、作废（TDD-餐饮关台放台作废与改人数）。批次、退菜、结帐单是真实的行，零售应收是假的。 */
 class CheckClosingTest extends FoodWriteGuardFixture {
     private record Context(CheckService service, JdbcTemplate db, CheckVO check, Map<String, Retail> retail,
-            CheckCartService carts, AtomicReference<Runnable> whileReadingRetail) {
+            CheckCartService carts, AtomicReference<Runnable> whileReadingRetail, DiningPostpayCheckout postpay) {
         String no() { return check.checkNo(); }
 
         void batch(String batch, String status) {
@@ -220,7 +222,7 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             var table = base.table(c, "T1");
             var check = service.openCheck("E", "A", "actor", new OpenCheckReq(List.of(table.tableNo()), 2, "POSTPAY", null,
                     List.of(new TableVersionReq(table.tableNo(), table.version())), "EXCLUSIVE", List.of(), null), "open").check();
-            test.accept(new Context(service, db, check, retail, carts, hook));
+            test.accept(new Context(service, db, check, retail, carts, hook, postpay));
         });
     }
 
@@ -372,6 +374,27 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             t.whileReadingRetail().set(() -> t.billed("B2", "WAIT_PAY", 1500));
             DiningSessionTest.code(() -> t.cancel(false, "race"), ErrorCode.CONFLICT);
             t.untouched("RELEASED");
+        });
+    }
+
+    /** 附加费的设置坏了：照样能作废，没收的只记菜钱，并标明附加费未知；菜钱是 0 也要写明不收 */
+    @Test void writingOffWithoutKnowingTheFeesSaysSo() {
+        for (long dishes : List.of(1500L, 0L)) run(t -> {
+            t.postpay().withTableFees(mock(TableFees.class, call -> {
+                throw BizException.of(ErrorCode.FOOD_TABLE_FEE_INVALID);
+            }));
+            t.billed("B1", "WAIT_PAY", dishes);
+            t.release();
+            DiningSessionTest.code(() -> t.cancel(false, "plain"), ErrorCode.CONFLICT);
+            t.untouched("RELEASED");
+            var done = t.cancel(true, "off");
+            assertThat(done.unpaidMinor()).isEqualTo(dishes);
+            assertThat(done.feesUnknown()).isTrue();
+            var log = t.service().listActions("E", "A", t.no(), null).records().stream()
+                    .filter(a -> "CANCEL".equals(a.action())).findFirst().orElseThrow();
+            assertThat(log.unpaidMinor()).isEqualTo(dishes);
+            assertThat(log.feesUnknown()).isTrue();
+            assertThat(t.cancel(true, "off")).as("重放").isEqualTo(done);
         });
     }
 
