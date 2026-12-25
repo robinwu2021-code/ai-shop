@@ -1307,6 +1307,21 @@ class ArchitectureTest {
     private static final Path DIRECT_JOB_GUARD_BASELINE = Path.of("..", "known-direct-job-guard.txt");
 
     /**
+     * 「某个业务日从哪一刻开始」只从 {@code BusinessCalendar} 走：时区用 {@code in}，不在零点切日用 {@code cutover}
+     * （TDD-公共组件提取 B4）。各写一份的后果是有的漏了切日点，凌晨的单两张报表归到两天。
+     */
+    @Test
+    @DisplayName("业务日起点只走 BusinessCalendar，不得自行拿零点加时区或加切日分钟（存量只减不增）")
+    void dayStartsGoThroughBusinessCalendar() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(
+                Pattern.compile("\\.atStartOfDay\\(\\s*[^)\\s]|\\.atStartOfDay\\(\\)\\s*\\.plusMinutes\\("),
+                "ai/neargo/shop/common/time/BusinessCalendar.java", DIRECT_DAY_START_BASELINE,
+                "改用 ai.neargo.shop.common.time.BusinessCalendar 的 startOf / startUtc / startMillis / range");
+    }
+
+    private static final Path DIRECT_DAY_START_BASELINE = Path.of("..", "known-direct-day-start.txt");
+
+    /**
      * 独立服务的骨架只有一份：安全链走 {@code InternalServerSecurity}，访问日志走 {@code ApiAccessLogFilter.registration}，
      * 范围签名走 {@code SystemScopeSigningInterceptor} / {@code SystemScopedInternalCalls}，内部接口的异常转换走
      * {@code TokenFirstInternalEndpoint} 或 {@code @InternalFailureStatus}（TDD-独立服务公共骨架）。

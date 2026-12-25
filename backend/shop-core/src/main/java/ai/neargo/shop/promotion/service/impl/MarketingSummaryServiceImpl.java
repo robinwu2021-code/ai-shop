@@ -16,21 +16,14 @@ import ai.neargo.shop.promotion.service.PeriodService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 
 /** {@link MarketingSummaryService} 的实现。 */
 @Service
 public class MarketingSummaryServiceImpl implements MarketingSummaryService {
-
-    private static ZoneId zone() {
-        return BusinessCalendar.current().zone();
-    }
 
     private final ActivityMapper activityMapper;
     private final CouponTemplateService coupons;
@@ -55,8 +48,9 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
 
     @Override
     public SummaryVO summary(String entityNo) {
-        LocalDate today = LocalDate.now(zone());
-        long monthStart = today.withDayOfMonth(1).atStartOfDay(zone()).toInstant().toEpochMilli();
+        BusinessCalendar calendar = BusinessCalendar.current();
+        LocalDate today = calendar.today();
+        LocalDateTime monthStart = calendar.startUtc(today.withDayOfMonth(1));
         // 显式钉死这一家后绕域。活动和券减的钱都在使用记录里；同一单两样都用了只算一单
         List<EntUsage> used = DataScopeContext.executeWithoutScope(() ->
                 usages.selectList(Wrappers.<EntUsage>lambdaQuery()
@@ -68,7 +62,7 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
                                 .ne(EntUsage::getAssetKind, EntTemplate.STORED_VALUE))
                         .eq(EntUsage::getUsageType, EntUsage.USE)
                         .eq(EntUsage::getStatus, EntUsage.COMMITTED)
-                        .ge(EntUsage::getOccurredAt, LocalDateTime.ofInstant(Instant.ofEpochMilli(monthStart), ZoneOffset.UTC))));
+                        .ge(EntUsage::getOccurredAt, monthStart)));
         long discount = used.stream().mapToLong(EntUsage::getAmount).sum();
         int orders = (int) used.stream().map(EntUsage::getSourceOrderNo).filter(Objects::nonNull).distinct().count();
 

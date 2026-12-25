@@ -6,6 +6,8 @@ import {api} from '@/api';
 import {selectStoredValueMember} from '@/api/member-scopes';
 import {useMerchantStore} from '@/stores/merchant';
 import {idempotencyKey} from '@shared/net/http-client';
+import {serverAnswered} from '@ai-shop/core/pending-command';
+import {uniPendingCommand} from '@shared/ports/pending-command';
 import {money} from '@shared/utils/money';
 import type {Goods} from '@shared/types';
 import type {SvSelectedCustomer,SvSelectionSource,SvWallet,SvConsumptionCreate,SvConsumptionPreview,SvServiceView} from '@/api/stored-value-types';
@@ -21,8 +23,10 @@ const lines=computed(()=>Object.entries(counts.value).filter(([,quantity])=>quan
 const canConsume=computed(()=>merchant.can('pay:sv:consume:create'));
 const canSubmit=computed(()=>canConsume.value&&order.value?.status==='WAIT_SUBMIT'&&!!order.value.confirmation);
 function live(token:number){return props.visible&&foreground&&token===generation&&store===merchant.storeNo;}
-function persist(){if(original.value)uni.setStorageSync(storage,JSON.stringify(original.value));}
-function accept(value:SvServiceView){order.value=value;if(terminal.value){uni.removeStorageSync(storage);if(value.status==='COMMITTED')emit('consumed');}}
+const command=uniPendingCommand(original,()=>storage,{save:'memory-first',decode:raw=>{
+ const p=JSON.parse(String(raw)) as Original;if(p.body.storeNo!==store)throw Error(t('storedValue.leaveStore'));return p;
+}});
+function accept(value:SvServiceView){order.value=value;if(terminal.value){command.forget();if(value.status==='COMMITTED')emit('consumed');}}
 function schedule(){clearTimeout(timer);if(props.visible&&foreground&&(original.value?.preview||original.value?.serviceOrderNo)&&!terminal.value)timer=setTimeout(()=>void refresh(),3000);}
 async function products(append=false){
  if(loading.value||busy.value||!merchant.can('biz:stock'))return;const token=generation;loading.value=true;error.value='';
@@ -31,16 +35,16 @@ async function products(append=false){
  }catch(e){if(live(token))error.value=(e as Error).message;}finally{if(token===generation)loading.value=false;}
 }
 async function load(){
- const token=++generation;clearTimeout(timer);busy.value=false;store=merchant.storeNo;goods.value=[];counts.value={};original.value=null;order.value=null;error.value='';loading.value=true;
+ const token=++generation;clearTimeout(timer);busy.value=false;store=merchant.storeNo;goods.value=[];counts.value={};original.value=null;order.value=null;error.value='';loading.value=true;let saved:Original|null=null;
  try{
   await merchant.ensureScope();
   if(!canConsume.value)throw Error(t('storedValue.noPermission'));
   const actor=await api.mManagementContext();if(!live(token))return;
   storage=['sv.consume.v1',actor.actorKey,merchant.profile?.merchantNo,store,props.customer.pendingScope||props.customer.memberNo,props.wallet.scopeType].map(v=>encodeURIComponent(String(v||''))).join(':');
-  const saved=uni.getStorageSync(storage);if(saved){const p=JSON.parse(String(saved)) as Original;if(p.body.storeNo!==store)throw Error(t('storedValue.leaveStore'));original.value=p;}
+  saved=command.restore();
  }catch(e){if(live(token))error.value=(e as Error).message;return;}finally{if(token===generation)loading.value=false;}
  if(!live(token))return;
- if(original.value?.preview||original.value?.serviceOrderNo){await refresh();}else if(original.value){await preview();}else await products();
+ if(saved?.preview||saved?.serviceOrderNo){await refresh();}else if(saved){await preview();}else await products();
 }
 function quantity(skuNo:string,delta:number){if(busy.value||original.value)return;const next=Math.max(0,Math.min(100,(counts.value[skuNo]||0)+delta));counts.value={...counts.value,[skuNo]:next};}
 async function currentReference(){
@@ -54,20 +58,20 @@ async function preview(){
  if(!canConsume.value||(!original.value&&!merchant.can('biz:stock'))||busy.value||loading.value||store!==merchant.storeNo||!props.wallet.canRedeem||!props.wallet.accountRef)return;
  if(!original.value&&!lines.value.length)return;const token=generation;busy.value=true;error.value='';
  try{
-  if(!original.value){const reference=await currentReference();if(!live(token))return;original.value={key:idempotencyKey(),body:{storeNo:store,customerRef:reference,issuerRef:props.wallet.issuerRef,accountRef:props.wallet.accountRef,items:lines.value},preview:null};persist();}
-  const p=original.value;const value=await api.mSvConsumptionPreview(p.body,p.key);if(!live(token))return;p.preview=value;persist();accept(value.service);
+  if(!original.value){const reference=await currentReference();if(!live(token))return;command.begin(()=>({key:idempotencyKey(),body:{storeNo:store,customerRef:reference,issuerRef:props.wallet.issuerRef,accountRef:props.wallet.accountRef!,items:lines.value},preview:null}));}
+  const p=original.value!;const value=await api.mSvConsumptionPreview(p.body,p.key);if(!live(token))return;p.preview=value;command.persist();accept(value.service);
   if(!value.quote.redeemable)error.value=t('storedValue.insufficientWallet');schedule();
  }catch(e){
   if(live(token)){
    error.value=(e as Error).message;const pending=original.value;
    if(pending){
-    const definite=typeof(e as {code?:number}).code==='number'&&(e as {code:number}).code>0;
+    const definite=serverAnswered(e);
     if(!definite)pending.unknown=true;
-    persist();
+    command.persist();
     try{const found=await api.mSvConsumptionResolve(pending.body,pending.key);if(!live(token))return;
-     if(found.found&&found.service){pending.serviceOrderNo=found.service.serviceOrderNo;persist();accept(found.service);schedule();}
-     else if(definite&&!pending.unknown){uni.removeStorageSync(storage);original.value=null;}
-    }catch{pending.unknown=true;persist();}
+     if(found.found&&found.service){pending.serviceOrderNo=found.service.serviceOrderNo;command.persist();accept(found.service);schedule();}
+     else if(definite&&!pending.unknown)command.clear();
+    }catch{pending.unknown=true;command.persist();}
    }
   }
  }finally{if(token===generation)busy.value=false;}

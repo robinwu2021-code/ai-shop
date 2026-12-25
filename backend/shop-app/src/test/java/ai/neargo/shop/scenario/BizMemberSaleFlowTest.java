@@ -119,6 +119,33 @@ class BizMemberSaleFlowTest {
     }
 
     @Test
+    @DisplayName("消费记录：没有账号的会员，柜台成交的单照样列得出来；后来登录绑了账号，前后的单都在，不重复")
+    void memberOrdersWithoutAccount() throws Exception {
+        String phone = phone();
+        String personNo = people.resolveOrCreateByPhone(phone).getPersonNo();
+        order("1", null, entity, store, "COMPLETED", "NORMAL", 1_000, 0);
+        order("2", null, entity, sibling, "REFUNDED", "NORMAL", 2_000, 2_000);
+        order("3", null, entity, store, "COMPLETED", "NORMAL", 3_000, 0);
+        for (String no : List.of("1", "2")) {
+            members.onOrderPaid("MS-O-" + id + "-" + no, null, personNo, entity, "1".equals(no) ? store : sibling,
+                    1_000, System.currentTimeMillis());
+        }
+        String memberNo = members.find(entity, personNo).orElseThrow().getMemberNo();
+
+        JsonNode all = ok(get("/biz/member/order/list").param("memberNo", memberNo));
+        assertThat(all.path("total").asInt()).as("第 3 张是散客的，不算他的").isEqualTo(2);
+        assertThat(all.path("records").get(0).path("orderNo").asString()).isEqualTo("MS-O-" + id + "-2");
+        assertThat(ok(get("/biz/member/order/list").param("memberNo", memberNo).param("storeNo", store))
+                .path("total").asInt()).isOne();
+
+        String userNo = "MS-UN-" + id;
+        people.bindOnLogin(userNo, phone);
+        order("4", userNo, entity, store, "COMPLETED", "NORMAL", 4_000, 0);
+        members.onOrderPaid("MS-O-" + id + "-4", userNo, personNo, entity, store, 4_000, System.currentTimeMillis());
+        assertThat(ok(get("/biz/member/order/list").param("memberNo", memberNo)).path("total").asInt()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("消费记录越权：别家的会员号、别家的门店、不是这家店的会员都查不到；没有账号的会员是空页")
     void memberOrdersStayInScope() throws Exception {
         Buyer other = memberOf(foreign, "F", foreignStore);
@@ -291,8 +318,12 @@ class BizMemberSaleFlowTest {
         String orderNo = "MS-O-" + id + "-" + no;
         jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,order_kind,"
                 + "fulfillment,pay_amount,refunded_minor,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'STORE_PICKUP',?,?,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", orderNo, "P-" + orderNo, userNo, entityNo, storeNo, status, kind,
-                pay, refunded);
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", orderNo, "P-" + orderNo, userNo == null ? "WALK-IN" : userNo, entityNo, storeNo, status,
+                kind, pay, refunded);
+        if (userNo == null) {
+            jdbc.update("UPDATE ord_store_order SET customer_kind='WALK_IN', admission_kind='STORE_SALE', caller='RETAIL',"
+                    + " user_no=NULL, identity_revision=NULL WHERE store_order_no=?", orderNo);
+        }
         jdbc.update("INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,qty,amount,is_gift,created_at,"
                 + "updated_at) VALUES (?,?,'G','K',?,1,?,FALSE,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", orderNo, "P-" + orderNo,
                 "商品" + no, pay);

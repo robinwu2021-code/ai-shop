@@ -239,5 +239,7 @@ MySQL  MemberMarketingSplitDatabaseMysqlTest 11、StoreOrderMysqlTest 163、Indu
 
 | 设计 | 实际 |
 |---|---|
+| 功能-30 没写会员的消费记录怎么列 | 12-25 走查发现：没有账号的会员清单是空的。`MemberPurchasePort.purchases` 加了 `orderNos`，单号取自 `mbr_member_source`（最近 500 张），与账号取并集；接口返回不变 |
+| 功能-15 的消息文案跟请求语言 | 定时任务里没有请求。改用 `StoreMarkets.localeOfEntity`，按商家市场定语言 |
 | 功能-31 只加退名额 | 多改了 `appliedOf`：它原来只读没退回的记录，名额一退，订单详情就看不到用过哪个活动了 |
 | 功能-30 按任务描述，是没有顾客账号被拒 | 还有一道：柜台加的会员状态是 `LEAD`，收银认人的 SQL 只收 `ACTIVE`。结账另用一条 SQL 放开，储值仍用原来那条 |

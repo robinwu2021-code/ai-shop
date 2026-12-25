@@ -101,6 +101,8 @@ class CouponExpiryReminderFlowTest {
         assertThat(tasks()).hasSize(1);
         var sent = reach.task(entity, tasks().getFirst()).orElseThrow();
         assertThat(sent.matched()).isOne();
+        assertThat(db.queryForObject("SELECT title FROM mbr_reach_task WHERE entity_no=?", String.class, entity))
+                .as("台湾商家用繁体").isEqualTo("票券即將到期");
         assertThat(sent.sent()).isOne();
         assertThat(outcome(due.memberNo())).isEqualTo("SENT");
         assertThat(remindedDays(first)).isEqualTo(3);

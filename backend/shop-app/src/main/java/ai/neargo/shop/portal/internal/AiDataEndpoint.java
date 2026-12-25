@@ -24,9 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -420,9 +418,8 @@ public class AiDataEndpoint {
         if (from == null || to == null || from > to) {
             return new Range(null, null, fail(BAD_PARAM, "date_from/date_to invalid"));
         }
-        ZoneId zone = BusinessCalendar.current().zone();
-        LocalDate f = Instant.ofEpochMilli(from).atZone(zone).toLocalDate();
-        LocalDate t = Instant.ofEpochMilli(to).atZone(zone).toLocalDate();
+        LocalDate f = BusinessCalendar.current().dateOfMillis(from);
+        LocalDate t = BusinessCalendar.current().dateOfMillis(to);
         if (ChronoUnit.DAYS.between(f, t) + 1 > MAX_DAYS) {
             return new Range(null, null, fail(RANGE_TOO_LARGE, "range exceeds " + MAX_DAYS + " days"));
         }

@@ -104,10 +104,15 @@ class OpsPermConfigFlowTest {
                 "OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS", "OPS_FINANCE__PAYCENTER_FUND_LEDGER",
                 "OPS_FINANCE__PAYCENTER_CLEARING_DETAILS", "OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES");
         assertThat(all).containsAll(unassignedPayFunds);
+        // V770：角色模板一个菜单、两个操作，登记时没给任何角色配（超管走通配）
+        Set<String> unassignedRoleTemplates = Set.of("OPS_IAM__TAB_TEMPLATES", "ACT__IAM_TEMPLATE_EDIT",
+                "ACT__IAM_TEMPLATE_PUBLISH");
+        assertThat(all).containsAll(unassignedRoleTemplates);
         Set<String> expected = new HashSet<>(all);
         expected.removeAll(unassignedPricing);
         expected.removeAll(unassignedPayRisk);
         expected.removeAll(unassignedPayFunds);
+        expected.removeAll(unassignedRoleTemplates);
         String body = mvc().perform(get("/ops/perm/role/points").param("roleCode", "SUPER_ADMIN")
                         .header("Authorization", "Bearer " + admin))
                 .andReturn().getResponse().getContentAsString();
