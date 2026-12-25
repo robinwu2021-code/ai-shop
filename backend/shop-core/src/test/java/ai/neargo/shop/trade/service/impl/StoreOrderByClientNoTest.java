@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -28,6 +29,7 @@ class StoreOrderByClientNoTest {
         var invoices = none.getBeanProvider(InvoicePort.class);
         var settlement = new StoreOrderSettlementServiceImpl(mock(OrderMapper.class), db.orders, db.payments,
                 mock(EventPublisher.class), none.getBeanProvider(PaidCollectionPort.class), invoices, db.tx);
+        settlement.setSequenceNumbers(new CountingNumbers());
         sales = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, null, null, null, null, null,
                 invoices, db.tx, settlement);
         order("SO1", "E1", "S1", "POS-1", StoreOrderServiceImpl.STORE_SALE);

@@ -18,6 +18,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
@@ -413,6 +414,7 @@ class StoreOrderServiceImplIndustryCallerTest {
         var offline = mock(OfflinePaymentMapper.class);
         var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, offline, mock(EventPublisher.class),
                 none(PaidCollectionPort.class), none(InvoicePort.class), tx);
+        settlement.setSequenceNumbers(new CountingNumbers());
         ReflectionTestUtils.setField(settlement, "itemLines", items);
         ReflectionTestUtils.setField(settlement, "stock", stock);
         ReflectionTestUtils.setField(settlement, "serviceRefunds", mock(ServiceLineRefunds.class));
@@ -523,6 +525,7 @@ class StoreOrderServiceImplIndustryCallerTest {
         var writer = mock(TradeStatusWriter.class);
         var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, offline, events,
                 none(PaidCollectionPort.class), none(InvoicePort.class), tx);
+        settlement.setSequenceNumbers(new CountingNumbers());
         settlement.setStatusWriter(writer);
         var units = mock(FulfillmentUnitMapper.class);
         settlement.setDeliveries(new OrderLineDelivery(

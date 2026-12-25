@@ -56,7 +56,7 @@ class SaleRestrictionCallSiteTest {
     void counterQuote() throws IOException {
         String body = method("CounterQuoteServiceImpl", "public QuoteView create(");
         assertThat(body).containsOnlyOnce("saleRestrictions.requireSellable(").doesNotContain("saleRestrictions.sell(");
-        assertThat(body.indexOf("saleRestrictions.requireSellable(")).isLessThan(body.indexOf("pricing.price("));
+        assertThat(body.indexOf("saleRestrictions.requireSellable(")).isLessThan(body.indexOf("pricing.counter("));
     }
 
     @Test

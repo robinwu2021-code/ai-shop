@@ -10,7 +10,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,14 +18,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 手动补投影（M2）与库存存疑打标（M2）。
+ * 库存存疑打标（M2）。
  *
- * <p>两个都是<b>会留下后果的动作</b>，所以测试压的全是「不该发生什么」：
+ * <p>手动补投影（{@code /ops/inventory/repair-projection}）随内嵌进销存退役（TDD-进销存独立服务与多业态 §2.36），
+ * 它的用例一并删掉；远程形态下该入口由 {@code OpsInventoryRemoteUnavailableController} 明确回不可用。
+ *
+ * <p>打标是<b>会留下后果的动作</b>，所以测试压的全是「不该发生什么」：
  *
  * <ol>
- *   <li><b>补投影默认试算。</b>{@code shop.inventory.backfill.dry-run} 的默认值是
- *       一个决定，不该被一个按钮悄悄绕过 —— 不传 {@code apply} 就一条都不该搬。
- *       这一条要是坏了，第一个点它的人就已经写了库。</li>
  *   <li><b>存疑打标只记录，不封店。</b>它走 {@code mch_violation} 的
  *       {@code WARN}，而 {@code recordViolation} 对 {@code SUSPEND} 是有副作用的 ——
  *       动作码写错一个字，「比下架轻」就变成了下架。</li>
@@ -34,7 +33,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *       而一条没有事实的记录在申诉时站不住。</li>
  * </ol>
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        // 进销存入口只在配了库存服务地址时装配（TDD-进销存独立服务与多业态 §2.36）；这里只走商城本地的设置与治理，不会真连服务
+        "shop.inventory.service.base-url=http://127.0.0.1:9",
+        "shop.inventory.service.app-key=test-key",
+        "shop.inventory.service.app-secret=test-secret",
+})
 @ActiveProfiles("test")
 class OpsInventoryRepairFlowTest {
 
@@ -49,28 +53,6 @@ class OpsInventoryRepairFlowTest {
                 .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers
                         .springSecurity())
                 .build();
-    }
-
-    @Test
-    @DisplayName("★★★ 补投影默认试算 —— 不传 apply 就一条都不搬，第一个点它的人不该已经写了库")
-    void repairIsADryRunUnlessApplyIsSaid() throws Exception {
-        String token = TestLogin.admin(mvc(), json);
-
-        String body = mvc().perform(post("/ops/inventory/repair-projection")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        JsonNode r = json.readTree(body).get("data");
-
-        assertThat(r.get("moved").asInt())
-                .as("没说 apply 却搬了 %s 条 —— dry-run 的默认值被一个按钮绕过去了",
-                        r.get("moved"))
-                .isZero();
-        // 试算仍要给出「会搬多少」，否则运营点了它也判断不了要不要真搬
-        assertThat(r.has("pending")).as("试算不给 pending，那这一步等于什么也没说").isTrue();
-        assertThat(r.has("scannedSkus")).isTrue();
     }
 
     @Test

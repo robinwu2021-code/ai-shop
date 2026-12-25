@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.StockPort;
@@ -59,6 +60,7 @@ class OfflineOverpaymentTest {
         var settlement = new StoreOrderSettlementServiceImpl(mock(OrderMapper.class), db.orders, db.payments,
                 mock(EventPublisher.class), none.getBeanProvider(ai.neargo.shop.spi.pay.PaidCollectionPort.class),
                 none.getBeanProvider(ai.neargo.shop.spi.invoice.InvoicePort.class), db.tx);
+        settlement.setSequenceNumbers(new CountingNumbers());
         settlement.setStatusWriter(writer);
         settlement.setDeliveries(mock(OrderLineDelivery.class));
         ReflectionTestUtils.setField(settlement, "posMembers", mock(PosSaleMemberPort.class));
@@ -76,6 +78,7 @@ class OfflineOverpaymentTest {
         when(markets.find("TW")).thenReturn(Optional.of(
                 new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true)));
         records = new OfflineRecordServiceImpl(db.payments, db.orders, merchants, markets, mock(UserQueryPort.class), db.tx);
+        records.setSequenceNumbers(new CountingNumbers());
         records.setOwnershipWrites(mock(StoreOwnershipWritePort.class));
         records.setStoreSettlements(settlement);
         ReflectionTestUtils.setField(records, "json", JsonMapper.builder().build());

@@ -3,10 +3,11 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
@@ -19,6 +20,7 @@ import ai.neargo.shop.spi.marketing.GroupRulePort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.PickupQueryPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,13 @@ public class GroupOpenServiceImpl implements GroupOpenService {
     private final PlatformSwitchPort switchPort;
     private final GroupJoinPortImpl joinPort;
     private final GroupViewAssembler views;
+
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
+    }
 
     public GroupOpenServiceImpl(GroupBuyMapper groupBuyMapper,
                                 PickupQueryPort pickupPort,
@@ -126,7 +135,7 @@ public class GroupOpenServiceImpl implements GroupOpenService {
         }
 
         MktGroupBuy g = new MktGroupBuy();
-        g.setGroupNo(BizKey.next(BizKey.GROUP_BUY));
+        g.setGroupNo(numbers.next(BizNumber.GROUP_BUY));
         /*
          * initiatorUserNo 留空 = **这是商家开的团**。
          * 填上店主的 userNo 会让它同时出现在店主的「我发起的团」里，

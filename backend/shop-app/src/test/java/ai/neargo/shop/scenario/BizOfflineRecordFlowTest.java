@@ -134,7 +134,7 @@ class BizOfflineRecordFlowTest {
     void clerk_records_cash_receipt_and_gets_full_record() throws Exception {
         Shop s = shop();
         JsonNode r = data(record(s.clerk(), s, key(), body(35000, "TWD", "CASH", null, "早餐 3 份", null)));
-        assertThat(r.get("recordNo").asString()).startsWith("OFR");
+        assertThat(r.get("recordNo").asString()).matches("OFR\\d{12}");
         assertThat(r.get("amountMinor").asLong()).isEqualTo(35000);
         assertThat(r.get("currency").asString()).isEqualTo("TWD");
         assertThat(r.get("method").asString()).isEqualTo("CASH");

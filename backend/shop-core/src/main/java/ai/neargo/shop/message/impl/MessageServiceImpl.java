@@ -729,12 +729,12 @@ public class MessageServiceImpl implements MessageService {
     /** notify_message.at 存的是毫秒时间戳，不是 DATETIME —— 与 sys_notify_log 不同，别照抄 */
     private Long dayStart(String day) {
         return day == null || day.isBlank() ? null
-                : java.time.LocalDate.parse(day.trim()).atStartOfDay(BusinessCalendar.current().zone()).toInstant().toEpochMilli();
+                : BusinessCalendar.current().startMillis(java.time.LocalDate.parse(day.trim()));
     }
 
     private Long dayEndExclusive(String day) {
         return day == null || day.isBlank() ? null
-                : java.time.LocalDate.parse(day.trim()).plusDays(1).atStartOfDay(BusinessCalendar.current().zone()).toInstant().toEpochMilli();
+                : BusinessCalendar.current().startMillis(java.time.LocalDate.parse(day.trim()).plusDays(1));
     }
 
     /**

@@ -8,6 +8,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { REJECTED_CODES } from "@ai-shop/core/pending-command";
 import {useFinancialLock} from "@/components/offline/financial-lock";
 import {isApiError} from "@/lib/api/error";
 import { api } from "@/lib/api";
@@ -68,7 +69,7 @@ export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSu
       setPending(intent); setAbsent(false);
       return api.offlineAssistedPlace(intent.storeNo, { quoteNo: intent.quoteNo, idempotencyKey: intent.idempotencyKey, shippingAddress: intent.shippingAddress });
     },
-    onError: (err) => { definiteRefusal.current = isApiError(err) && [10400,10403,10404,10409].includes(err.code); },
+    onError: (err) => { definiteRefusal.current = isApiError(err) && REJECTED_CODES.includes(err.code); },
     onSuccess: (o) => { setPending(null); setAbsent(false); setOrder(o); notify.success(fill(c.toastPlaced, { no: o.orderNo ?? "" })); },
   });
   const issue = useMutation({
