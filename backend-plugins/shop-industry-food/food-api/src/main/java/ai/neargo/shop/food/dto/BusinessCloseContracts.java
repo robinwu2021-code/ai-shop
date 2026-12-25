@@ -218,7 +218,11 @@ public final class BusinessCloseContracts {
             @NotBlank @Size(max = 32) String exceptionNo,
             @NotNull @Min(0) Long version) {}
 
-    /** Local work ownership and two-person review; never a financial settlement approval. */
+    /**
+     * Local work ownership and two-person review; never a financial settlement approval.
+     *
+     * <p>三个姓名是读的时候查的，查不到就没有，页面显示编号。
+     */
     public record ExceptionVO(
             String exceptionNo,
             String closeNo,
@@ -232,7 +236,24 @@ public final class BusinessCloseContracts {
             String approvedBy,
             LocalDateTime approvedAt,
             String approvalRef,
-            long version) {}
+            long version,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String ownerName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String proposedByName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String approvedByName) {
+
+        /** @param names 员工编号 → 姓名 */
+        public ExceptionVO withNames(Map<String, String> names) {
+            return new ExceptionVO(exceptionNo, closeNo, kind, sourceRef, status, ownerNo, nextDayNo, reason,
+                    proposedBy, approvedBy, approvedAt, approvalRef, version,
+                    ownerNo == null ? null : names.get(ownerNo),
+                    proposedBy == null ? null : names.get(proposedBy),
+                    approvedBy == null ? null : names.get(approvedBy));
+        }
+    }
+
+    /** 能选的结转负责人；没填姓名的没有 {@code name}，页面显示编号 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CarryOwner(String staffNo, String name) {}
 
     public record ProposeCarryReq(
             @NotNull @Min(0) Long version,

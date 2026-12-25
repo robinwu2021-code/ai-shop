@@ -23,6 +23,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Money;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
@@ -142,12 +143,13 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 预览过两次，签了后一份；再拿前一份来签，回的是已签的那份 */
+    /** 数据变过、预览了两份，签了后一份；再拿前一份来签，回的是已签的那份 */
     @Test
     void anOlderPreviewCannotReplaceTheSignedOne() {
         run(c -> {
             c.day();
             var first = c.preview();
+            c.prepaid("B1", "PAID", 500, 500, 0);
             var second = c.preview();
             assertThat(second.revision()).isEqualTo(2);
             var signed = c.sign(second);
@@ -680,6 +682,61 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     Issue::reason).containsExactly(tuple("SYNC", row.exceptionNo(), "CARRIED"));
             c.sql.update("UPDATE fnb_order_batch SET status='CANCELLED'");
             assertThat(c.service.report("E", "S", "A", tomorrow).issues()).isEmpty();
+        });
+    }
+
+    /** 两位主管各用自己的手机：内容没变，后一个人预览到的就是有提案的那份，同意后能直接签 */
+    @Test
+    void theOtherManagerPreviewsTheSameCloseAndFindsTheProposal() {
+        run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var mine = c.preview();
+            var row = c.service.exceptions("E", "S", "MAKER", mine.closeNo()).getFirst();
+            c.service.proposeCarry("E", "S", "MAKER", mine.closeNo(), row.exceptionNo(),
+                    new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查"), "P");
+
+            var theirs = c.service.preview("E", "S", "CHECKER", QUERY, "OTHER-PHONE");
+            assertThat(theirs).isEqualTo(mine);
+            assertThat(theirs.previewedBy()).as("记的是先预览的人").isEqualTo("MAKER");
+            var waiting = c.service.exceptions("E", "S", "CHECKER", theirs.closeNo()).getFirst();
+            assertThat(waiting.status()).isEqualTo("ASSIGNED");
+            c.service.approveCarry("E", "S", "CHECKER", theirs.closeNo(), waiting.exceptionNo(),
+                    new ApproveCarryReq(waiting.version()), "A");
+            assertThat(c.preview()).as("同意以后再预览还是这份").isEqualTo(mine);
+            assertThat(c.count("fnb_close_run")).isEqualTo(1);
+            assertThat(c.count("fnb_close_exception")).isEqualTo(1);
+            c.sign(theirs);
+            assertThat(c.dayStatus()).isEqualTo("CLOSED");
+        });
+    }
+
+    /** 现状，规则待定（TDD-餐饮日结收尾 §3「两个人各用自己的手机」）：内容变了另建一份，旧份上的提案与同意不带过来 */
+    @Test
+    void aChangedDayStartsANewCloseWithoutTheEarlierCarry() {
+        run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var old = c.preview();
+            var row = c.service.exceptions("E", "S", "MAKER", old.closeNo()).getFirst();
+            var proposed = c.service.proposeCarry("E", "S", "MAKER", old.closeNo(), row.exceptionNo(),
+                    new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查"), "P");
+            c.service.approveCarry("E", "S", "CHECKER", old.closeNo(), row.exceptionNo(),
+                    new ApproveCarryReq(proposed.version()), "A");
+            c.prepaid("B2", "PAID", 500, 500, 0);
+
+            var renewed = c.preview();
+            assertThat(renewed.closeNo()).isNotEqualTo(old.closeNo());
+            assertThat(renewed.revision()).isEqualTo(2);
+            assertThat(c.service.exceptions("E", "S", "MAKER", renewed.closeNo()))
+                    .extracting(ExceptionVO::sourceRef, ExceptionVO::status, ExceptionVO::proposedBy)
+                    .containsExactly(tuple("B1", "OPEN", null));
+            assertThat(c.service.exceptions("E", "S", "MAKER", old.closeNo())).extracting(ExceptionVO::status)
+                    .containsExactly("CARRIED");
+            refused(ErrorCode.FOOD_DAY_UNRESOLVED, () -> c.sign(renewed));
+            refused(ErrorCode.FOOD_DAY_CHANGED, () -> c.sign(old));
         });
     }
 

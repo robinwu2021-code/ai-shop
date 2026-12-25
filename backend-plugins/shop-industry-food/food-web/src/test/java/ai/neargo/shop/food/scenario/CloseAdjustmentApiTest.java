@@ -3,7 +3,6 @@ package ai.neargo.shop.food.scenario;
 import static ai.neargo.shop.food.scenario.OperationsHttpAcceptanceTest.biz;
 import static ai.neargo.shop.food.scenario.OperationsHttpAcceptanceTest.mvc;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -128,11 +127,6 @@ class CloseAdjustmentApiTest {
 
     @Configuration(proxyBeanMethods = false)
     static class Host {
-        @Bean
-        StoreStaffPort storeStaff() {
-            return mock(StoreStaffPort.class);
-        }
-
         @Bean
         BizCloseAdjustmentController adjustmentController(BusinessCloseService service, StoreDirectoryPort stores,
                 FoodRequestScopeValidator scope, FoodStaffNames names, ObjectProvider<StoreStaffPort> staff,
