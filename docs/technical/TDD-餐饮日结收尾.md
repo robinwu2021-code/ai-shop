@@ -116,18 +116,23 @@
   自建角色没勾「看订单」的不在里面，他也打不开那条事项。提交时后端再查一次，不在清单里回 80150。
 - **姓名**：`exception/list`、`carry/create`、`carry/approve` 都带 `ownerName`、`proposedByName`、`approvedByName`，查不到的没有这一栏。
 
-**待定：内容变了要新建时，旧的那份上的提案怎么办。** 现在**不会带过去，页面也没有提示**：新的那份上全是 `OPEN`，要重新提、重新同意；
-旧的签不了（80123），上面的同意也不会带到下一天，因为只认已签的那份。钱和事项都不会算错，丢的是两个人已经做过的确认。
-这不少见：签之前得把别的事项都处理完，每处理一件内容就变一次；还没过切日时间时，来一张新单也会变。
+**内容变了另建一份时，提案与同意都带过去**（用户 12-25 定：「照建議帶過去」）。签之前要把别的事项都处理完，每处理一件内容就变一次，
+不带的话两个人要一直重来。能结转的都不牵涉钱，同意的是「这件事明天谁跟」，与当天别的单无关。
 
-| 做法 | 好处 | 代价 |
-|---|---|---|
-| A 提案与同意都带过去：同一件事项（`kind` 与 `sourceRef` 相同）还没办完，要去的那天这个币种也还没签 | 做过一次就算数 | 同意的人没看过新的合计；但他同意的只是这一件，合计由签核的人看 |
-| B 只带提案，同意要重做 | 同意时看的一定是最新那份 | 每变一次就要再找第二个人 |
-| C 照现在，页面提示「内容变了，要重新提」 | 后端不用改 | 最麻烦，忙的时候可能提好几次 |
+| | 规则 |
+|---|---|
+| 带什么 | 同一件事项（`kind`、`sourceRef` 相同）的状态、提出人、同意人、同意时间与编号、负责人、去哪天、原因，原样照抄；`exceptionNo`、`version` 是新的。旧的那份不改 |
+| 从哪份带 | 只从同一营业日、同一币种**最新**那份；中间那份没有的，更早的不会又带回来 |
+| 不带，回到 `OPEN` 重新提 | 要去的那天这个币种已签或已关；负责人不在 `carry-owner/list` 里了（离职、看不到订单）；同意的不是另一个人 |
+| 办完了的 | 新的那份上没有这件事 |
 
-**建议 A**：能结转的只有 `SYNC`，都不牵涉钱，同意的是「这件事明天谁跟」，与当天别的单无关；旧的那份原样留着，记得是谁在哪一份上提的。
-定之前，页面最好让人先处理完别的事项、过了切日时间再提「留到今天」。
+- **内容没变、但提案已经不算数的，也另建一份**，那件回到 `OPEN`。沿用的话，它要去的那天已签，这一天就永远签不掉。
+- **旧的那份不再收提案与同意**：已经有新的一份时回 80123，要重新预览，不会写进旧的那份后不见。提出、同意与预览都锁营业日，
+  两台手机同时操作时，提成了的一定在新的那份上；正好互相等的，其中一个回 10409，再做一次。
+- **签核照旧查**：每件都要有两个不同的人确认过、要去的那天还没签。**负责人在不在职签核时不查**，由提出时（80150）和预览时拦；
+  预览之后、签核之前才离职的拦不住，那件事照样列在下一天，再结转时要重新选人。
+- 能当负责人的名单由商家接口那一层查好交给日结（`preview` 的 `carryOwners`），餐饮独立部署时跟着内部请求过去。
+  查不到名单时一个都不算数，不会当成谁都可以。
 
 ### 错误码
 
@@ -136,7 +141,7 @@
 | 80120 `FOOD_DAY_NOT_ENDED` | 没过切日时间 | `endsAt`（UTC） |
 | 80121 `FOOD_DAY_UNRESOLVED` | 还有没处理的 | `issues`，字段同 §5 |
 | 80122 `FOOD_DAY_UNCOLLECTED` | 当天有未收，没传 `acceptUncollected=true` | `uncollected`，只列当天的 |
-| 80123 `FOOD_DAY_CHANGED` | 预览之后数据变了 | 无，重新预览 |
+| 80123 `FOOD_DAY_CHANGED` | 预览之后数据变了；或已经有新的一份，还在旧的那份上提结转、同意结转 | 无，重新预览 |
 | 80149 `FOOD_CARRY_SAME_PERSON` | 提出结转的人自己来同意 | 无，换另一位店长或老板来同意 |
 | 80150 `FOOD_CARRY_OWNER_INVALID` | 提结转时选的负责人不在 `carry-owner/list` 里 | 无，重新选一位 |
 
@@ -230,7 +235,9 @@
 | 结转两个人、没到切日签不了 | `FoodOperationalCloseNativeHttpIT`、`FoodNonPaymentNativeHttpIT#futureBusinessDayPreviewCannotBecomeAnEarlySignedClose` | 通过 |
 | 权限、门店准入、错误码不重号、三种语言齐全 | `OperationsHttpAcceptanceTest`、`BizEndpointPermTest`、`StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission`、`ErrorCodeUniqueTest`、`BackendI18nParityTest` | 通过 |
 | 关账状态从没开过到全签完、快照里没有它；签核人姓名真实查出，查不到只回编号 | `BusinessCloseEvidenceTest#dayStaysClosingUntilEveryCurrencyIsSigned`、`FoodOperationalCloseNativeHttpIT`、`OperationsHttpAcceptanceTest` | 通过 |
-| 内容没变再预览回同一份、另一个人找得到提案并同意、同意后仍是同一份、签得掉；内容变了另建一份、旧提案不带过来 | `BusinessCloseEvidenceTest#theOtherManagerPreviewsTheSameCloseAndFindsTheProposal`、`#aChangedDayStartsANewCloseWithoutTheEarlierCarry` | 通过 |
+| 内容没变再预览回同一份、另一个人找得到提案并同意、同意后仍是同一份、签得掉 | `BusinessCloseEvidenceTest#theOtherManagerPreviewsTheSameCloseAndFindsTheProposal` | 通过 |
+| 内容变了提案与同意带过去、旧的不改；办完的不带、更早的不带回；去的那天已签或负责人不在了要重新提；旧的那份拒绝再写 | `BusinessCloseEvidenceTest#aChangedDayKeepsTheEarlierProposalsAndApprovals`、`#aFinishedItemDoesNotBringAnOldProposalBack`、`#aProposalThatNoLongerStandsHasToBeMadeAgain`、`#anOldCloseNoLongerTakesProposalsOrApprovals` | 通过 |
+| 一台手机在旧的那份上提出、另一台同时重新预览，提案不会不见 | `FoodOperationalCloseNativeHttpIT#aProposalMadeWhileTheDayChangesIsNeverLost` | 三库分开通过 |
 | 四台手机同时预览只留一份；真实员工的负责人清单与三个姓名 | `FoodOperationalCloseNativeHttpIT#previewingAtTheSameTimeLeavesOneClose`、`#endedDayRequiresDualActorCarryAndPreservesUnresolvedWorkIntoNextDay` | 三库分开通过 |
 | 负责人清单只有编号与姓名、不在清单里的到不了日结服务、谁能看清单、还没人提的那条照样列得出 | `CloseCarryApiTest`、`FoodRolePermissionTest` | 通过 |
 | 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |

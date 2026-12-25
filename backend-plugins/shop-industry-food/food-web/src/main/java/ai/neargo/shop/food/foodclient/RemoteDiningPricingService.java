@@ -7,6 +7,7 @@ import ai.neargo.shop.food.dto.DiningQuoteReq;
 import ai.neargo.shop.food.dto.DiningQuoteConfirmReq;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.spi.DiningPricingInternalApi;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
@@ -53,6 +54,9 @@ public class RemoteDiningPricingService implements DiningPricingService {
             }
             return result;
         } catch (ServiceCallException failure) {
+            // 被拒的原因要让店员看到，不能只剩状态码
+            var refused = IndustryStoreOrderPort.refusal(failure.remoteErrorCode());
+            if (refused.isPresent()) throw BizException.of(refused.get());
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST;
                 case 403 -> ErrorCode.FORBIDDEN;

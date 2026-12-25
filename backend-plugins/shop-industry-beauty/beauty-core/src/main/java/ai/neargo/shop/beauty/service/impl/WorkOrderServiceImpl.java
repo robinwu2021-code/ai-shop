@@ -23,6 +23,7 @@ public final class WorkOrderServiceImpl implements WorkOrderService {
     private final ServiceSubmissionService submissions;
     private final WorkOrderBillService bills;
     private final WorkOrderVisitors visitors;
+    private final StoreCapabilities capabilities;
 
     public WorkOrderServiceImpl(
             WorkOrderQuery query,
@@ -31,16 +32,19 @@ public final class WorkOrderServiceImpl implements WorkOrderService {
             BeautyMappers.WorkOrderMapper orders,
             ServiceSubmissionService submissions,
             WorkOrderBillService bills,
-            WorkOrderVisitors visitors) {
+            WorkOrderVisitors visitors,
+            StoreCapabilities capabilities) {
         this.query = query; this.db = db; this.access = access; this.orders = orders;
         this.submissions = submissions;
         this.bills = bills;
         this.visitors = visitors;
+        this.capabilities = capabilities;
     }
 
     @Override public WorkOrderDetailVO getWorkOrder(String entity, String store, String actor, String number) {
         access.merchant(entity, store, actor, false);
-        return query.detail(require(db.read(() -> orders.selectScoped(entity, store, number))));
+        return query.detail(require(db.read(() -> orders.selectScoped(entity, store, number))))
+                .withCustomerGates(capabilities.customerGates(entity, store));
     }
     @Override public MyWorkOrderVO getMyWorkOrder(String user, String number) {
         var detail = query.detail(visitors.require(user, number));
