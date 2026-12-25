@@ -180,11 +180,16 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
             Scope scope, String actor, PricingSourceRef source, String quoteNo, String digest) {
         outsideTransaction();
         hash(digest);
-        var prepared = preparations.staff(scope, source);
-        UnaryOperator<Asked> current = asked -> asked(asked.selection(), memberUser(scope, asked.selection()));
-        reread(prepared, actor, quoteNo, digest, current);
-        preparations.confirmStaff(scope, source, prepared.preparationHash());
-        return reread(prepared, actor, quoteNo, digest, current);
+        return revalidateStaff(preparations.staff(scope, source), actor, quoteNo, digest);
+    }
+
+    @Override
+    public QuoteVO revalidateStaff(Prepared prepared, String actor, String quoteNo, String digest) {
+        outsideTransaction();
+        hash(digest);
+        var scope = prepared.source().scope();
+        return reread(prepared, actor, quoteNo, digest,
+                asked -> asked(asked.selection(), memberUser(scope, asked.selection())));
     }
 
     @Override
@@ -192,18 +197,20 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
             PricingSourceRef source, Credentials credentials, String quoteNo, String digest) {
         outsideTransaction();
         hash(digest);
-        var prepared = preparations.customer(source, credentials);
-        String actor = customer(prepared, credentials);
-        UnaryOperator<Asked> current = asked -> asked(asked.selection(), credentials.buyerNo());
-        reread(prepared, actor, quoteNo, digest, current);
-        preparations.confirmCustomer(source, credentials, prepared.preparationHash());
-        return reread(prepared, actor, quoteNo, digest, current);
+        return revalidateCustomer(preparations.customer(source, credentials), credentials, quoteNo, digest);
+    }
+
+    @Override
+    public QuoteVO revalidateCustomer(Prepared prepared, Credentials credentials, String quoteNo, String digest) {
+        outsideTransaction();
+        hash(digest);
+        return reread(prepared, customer(prepared, credentials), quoteNo, digest,
+                asked -> asked(asked.selection(), credentials.buyerNo()));
     }
 
     private QuoteVO save(Prepared prepared, String actor, Asked asked, String key, Supplier<Prepared> confirm) {
         var context = context(prepared, actor);
         var command = calculate(prepared, actor, asked);
-        confirm.get();
         var stored = quotes.save(context, command, key);
         // Source and owner calls deliberately stay outside the quote store's short database
         // transaction.
