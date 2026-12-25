@@ -2,6 +2,7 @@ package ai.neargo.shop.config;
 
 import ai.neargo.shop.common.config.MemberMarketingSqlMapper;
 import ai.neargo.shop.common.config.CommonTableMapper;
+import ai.neargo.shop.common.config.MediaTableMapper;
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.RiskTableMapper;
@@ -86,6 +87,9 @@ import org.springframework.context.annotation.Import;
 // 服务库的风控模块（违禁词，TDD-违禁词换到服务库；风险事件、信号、黑名单、规则）：按标记收
 @MapperScan(basePackages = {"ai.neargo.shop.platform.mapper", "ai.neargo.shop.risk.mapper"}, markerInterface = RiskTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.RISK_SQL_SESSION_FACTORY)
+// 服务库的图片记账（TDD-图片记账换到服务库）：按标记收；同包的回收批次仍在主库
+@MapperScan(basePackages = "ai.neargo.shop.media", markerInterface = MediaTableMapper.class,
+        sqlSessionFactoryRef = ModuleDataSources.MEDIA_SQL_SESSION_FACTORY)
 // 任务库 n_job 的任务游标（Pocket《05》第十五节 R6）：按标记收
 @MapperScan(basePackages = "ai.neargo.shop.job", markerInterface = JobTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.JOB_SQL_SESSION_FACTORY)

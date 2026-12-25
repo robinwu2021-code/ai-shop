@@ -206,5 +206,11 @@ class ModuleTxManagerConventionTest {
         assertThat(ModuleDataSources.LOGISTICS_SQL_SESSION_FACTORY)
                 .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.LOGISTICS));
         assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.LOGISTICS);
+        assertThat(ModuleDataSources.MEDIA_TX_MANAGER).isEqualTo(ModuleDataSources.txManager(ModuleDataSources.MEDIA));
+        assertThat(ModuleDataSources.MEDIA_DATA_SOURCE)
+                .isEqualTo(ModuleDataSources.dataSource(ModuleDataSources.MEDIA));
+        assertThat(ModuleDataSources.MEDIA_SQL_SESSION_FACTORY)
+                .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.MEDIA));
+        assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.MEDIA);
     }
 }

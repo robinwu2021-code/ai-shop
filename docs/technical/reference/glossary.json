@@ -37476,6 +37476,13 @@
       "package": "ai.neargo.shop.file.export"
     },
     {
+      "table": "file_media_asset",
+      "class": "SysMediaAsset",
+      "zh": "图片资产记账。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.media"
+    },
+    {
       "table": "ful_batch",
       "class": "FulBatch",
       "zh": "到货批次：自提点按「哪一天到的货」把子单归堆，站长按堆签收。",
@@ -39154,13 +39161,6 @@
       "zh": "商家主体类型注册表。",
       "module": "shop-core",
       "package": "ai.neargo.shop.platform.entity"
-    },
-    {
-      "table": "sys_media_asset",
-      "class": "SysMediaAsset",
-      "zh": "图片资产记账。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.media"
     },
     {
       "table": "sys_media_purge_batch",
@@ -49129,7 +49129,7 @@
       {
         "host": "SysMediaAsset",
         "name": "RECLAIMABLE",
-        "value": "RECLAIMABLE",
+        "value": "RECLAIM",
         "zh": "扫描判定无人引用，进待回收清单。",
         "module": "shop-store-mybatis"
       },
@@ -63137,6 +63137,14 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "MEDIA",
+      "type": "String",
+      "value": "\"media\"",
+      "zh": "服务库上的图片记账 file_media_asset：上传、扫描、回收、凭证核对都读写它。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MEMBER_MARKETING_BINDING",
       "type": "String",
       "value": "\"shop.modules.member-marketing.datasource\"",
@@ -63465,9 +63473,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "MEDIA_TX_MANAGER",
+      "type": "String",
+      "value": "\"mediaTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "MEDIA_DATA_SOURCE",
+      "type": "String",
+      "value": "\"mediaDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "MEDIA_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"mediaSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS, MEDIA)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },

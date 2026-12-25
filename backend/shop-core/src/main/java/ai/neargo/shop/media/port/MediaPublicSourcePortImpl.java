@@ -3,6 +3,7 @@ package ai.neargo.shop.media.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.SysMediaAsset;
@@ -43,7 +44,7 @@ public final class MediaPublicSourcePortImpl implements MediaPublicSourcePort {
     public MediaPublicSourcePortImpl(
             SysMediaAssetMapper assets,
             ObjectProvider<MediaStore> stores,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.MEDIA_TX_MANAGER) PlatformTransactionManager manager) {
         this(assets, stores::getIfAvailable, manager, Clock.systemUTC());
     }
 
