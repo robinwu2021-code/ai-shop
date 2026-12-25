@@ -90,13 +90,18 @@ class TableHasProducerTest {
         NO_PRODUCER.put("stl_settle_invoice",
                 "同上 —— 商家申请结算发票的入口未做，运营侧的开票/驳回先落地");
         NO_PRODUCER.put("mkt_campaign", "旧营销活动：建改入口已删、算价只认 pmt_activity，表与 6 个类随代码-09 收尾一起删");
+        // 交易库设计表：实体与 Mapper 按设计生成在前，零售这几张还没有代码写
+        NO_PRODUCER.put("ord_cart", "购物车只用行表 ord_cart_item，头表没有代码读写（泛零售功能清单 GR-O01）");
+        NO_PRODUCER.put("ord_item_component", "建单还不认组合商品，行组成没有代码写（泛零售功能清单 GR-O21）");
+        NO_PRODUCER.put("ord_offline_draft", "离线补传现在直接建单，要不要先收下再处理待定（泛零售待处理功能 G25）");
+        NO_PRODUCER.put("cmt_arrival_batch", "社区团购到货批次；团购代收还没启用，开不开另定（TDD-交易库迁移补齐在用表）");
         // ord_after_sale_item 已于第 5 步 5.5（行级申请 MybatisAfterSaleLineStore）有生产者，本登记随之移除
         // 未核实：这条闸门立起来时就在库里，归属由各域自己填
         // cnt_question 从这张表里去掉了：买家提问那条入口做出来了（MpQuestionController，
         // TDD-C 端商品详情页·内容丰富度 §3.3），它现在有生产者
         for (String t : List.of("cmt_community_apply", "cnt_post", "inv_uom",
                 "notify_scene_channel",
-                "notify_template", "prd_catalog_item")) {
+                "notify_template")) {
             NO_PRODUCER.put(t, "未核实 —— 闸门立起来时就在库里。"
                     + "动到这个域时顺手确认：是主数据（挪进 SEEDED）、"
                     + "有意让范围（写明），还是真的漏了写入路径");
