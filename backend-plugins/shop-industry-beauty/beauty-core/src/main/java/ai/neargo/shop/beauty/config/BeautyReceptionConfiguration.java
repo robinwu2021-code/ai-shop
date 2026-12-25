@@ -29,6 +29,7 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
+import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
@@ -169,10 +170,15 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.WorkOrderMapper orders,
             ServiceSubmissionService submissions,
             WorkOrderBillService bills,
-            BeautyMappers.WorkOrderMapper contexts,
-            GuestRegistrationStore guests) {
-        return new WorkOrderServiceImpl(
-                query, db, access, orders, submissions, bills, contexts, guests);
+            WorkOrderVisitors visitors) {
+        return new WorkOrderServiceImpl(query, db, access, orders, submissions, bills, visitors);
+    }
+
+    /** 哪位顾客能看这张服务单；看、看账单、付款共用。 */
+    @Bean
+    WorkOrderVisitors workOrderVisitors(AppointmentPersistence db, AppointmentAccess access,
+            BeautyMappers.WorkOrderMapper orders, GuestRegistrationStore guests) {
+        return new WorkOrderVisitors(db, access, orders, guests);
     }
     @Bean ReceptionCoordinator receptionCoordinator(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, ReceptionIdentity identities, CustomerOwnership ownership,

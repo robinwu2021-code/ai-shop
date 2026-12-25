@@ -104,10 +104,10 @@ public final class AppointmentBoardReader {
     /**
      * 顾客自己的一页，可以跨主体、跨门店：行业库整页一次查；项目名与技师称呼按店问，每多一家店多问一次。
      *
-     * @param online 能不能线上付
+     * @param payable 顾客能自己线上付的门店：（主体，门店）
      * @return 预约号 → 这笔预约
      */
-    Map<String, MyBookingVO> mine(List<BtyAppointment> roots, boolean online) {
+    Map<String, MyBookingVO> mine(List<BtyAppointment> roots, Set<List<String>> payable) {
         if (roots.isEmpty()) return Map.of();
         var rows = db.read(() -> rows(roots));
         var stores = names.stores(roots.stream().map(BtyAppointment::getStoreNo).toList());
@@ -123,7 +123,7 @@ public final class AppointmentBoardReader {
                     var people = people(scope.getFirst(), scope.getLast(), plans, requested(plans, rows.requested));
                     for (var root : own) {
                         result.put(root.getAppointmentNo(), mine(root, rows, stores.get(root.getStoreNo()),
-                                currencies.get(root.getEntityNo()), services, people, online));
+                                currencies.get(root.getEntityNo()), services, people, payable.contains(scope)));
                     }
                 });
         return result;

@@ -157,6 +157,7 @@ class CustomerBookingIT extends StoreSaleFixture {
     @Test
     void someoneElsesNumbersLookLikeTheyDoNotExist() {
         business().run(context -> {
+            customersMayPay();
             String theirs = bookWith(context, "P1", start, "OWN").appointmentNo();
             long revision = appointmentRevision(theirs);
             var service = context.getBean(AppointmentService.class);
@@ -188,6 +189,7 @@ class CustomerBookingIT extends StoreSaleFixture {
     @Test
     void listTellsWhatWasBookedAndWhatCanBeDone() {
         business().run(context -> {
+            customersMayPay();
             var unpaid = book(context, 2, CreateMyAppointmentReq.ONLINE, "UNPAID", start);
             var paid = book(context, 1, CreateMyAppointmentReq.ONLINE, "PAID", start.plusHours(1));
             paid(context, paid.payment().storeOrderNo(), 1000);
@@ -257,6 +259,7 @@ class CustomerBookingIT extends StoreSaleFixture {
     @Test
     void lateCancellationAndArrival() {
         business().run(context -> {
+            customersMayPay();
             var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
             var service = context.getBean(AppointmentService.class);
             freeCancelBefore(10080);
@@ -290,6 +293,26 @@ class CustomerBookingIT extends StoreSaleFixture {
                 assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
                 assertThat(found.availableActions()).isEmpty();
             });
+        });
+    }
+
+    /** 门店没让顾客自己付：不给「付款」，硬提交说得出原因，也不建单（TDD-美业顾客自助付款与加项确认 §2.7）。 */
+    @Test
+    void payingNeedsTheStoreSwitch() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.AT_STORE, "BOOK", start);
+            var service = context.getBean(AppointmentService.class);
+            assertThat(mine(context, 1, 20).getFirst().booking().availableActions())
+                    .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL);
+            fails(ErrorCode.CONFLICT, BeautyReasons.CUSTOMER_PAY_OFF,
+                    () -> service.payMyAppointment("USR1", booked.appointmentNo(), "PAY"));
+            assertThat(creates).isEmpty();
+            assertThat(linkCalls).isEmpty();
+
+            customersMayPay();
+            assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).availableActions())
+                    .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL, MyBookingVO.PAY);
+            assertThat(service.payMyAppointment("USR1", booked.appointmentNo(), "PAY").storeOrderNo()).isEqualTo("SO1");
         });
     }
 
