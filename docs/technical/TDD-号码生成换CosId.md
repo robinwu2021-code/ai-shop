@@ -221,7 +221,7 @@ public final class CosIdSequences implements SequenceNumbers, AutoCloseable {
 | 表 / 行 | 在哪 | 处理 | 前提 |
 |---|---|---|---|
 | `pay_document_sequence`、`pay_document_number` | 旧全量库与测试库；正式清单里的 `n_pay` 已删 | 新增迁移 `DROP TABLE IF EXISTS` | V706 已合并，代码不再读写 |
-| `sys_document_number`（旧名 `core_document_number`） | `n_base` / 旧全量库 | 先改名归档，观察一个版本后再删 | 新包稳定；§5 核对通过 |
+| `sys_document_number`（旧名 `core_document_number`） | `n_base` / 旧全量库 | 先改名归档，观察一个版本后再删 | 新包稳定 |
 | `sys_sequence` 里 ai-shop 的行（`doc:*`、`cnt:*`、`ord_main`、`store_login_code`） | `n_base` | 删 | 计数已搬到新表，旧包不会再回滚 |
 | `nf_bak_sys_sequence_20261203` | `n_base` | 删 | 确认不再用于回退 |
 | `sys_sequence` 的 `PAY_ORDER_NO`、`PLATFORM_MERCHANT:*` 行和触发器 `protect_pay_global_sequence` | `n_base` | **先不动**；NearPay 确认不用后，整张 `sys_sequence` 可以删 | NearPay 确认 |
@@ -259,14 +259,7 @@ SELECT 'shop/store_login_code', next_value + 1 FROM n_base.sys_sequence WHERE se
 
 **必须先搬数再上线新包**，否则计数从 1 开始，可能与当天已发的号重复；上线检查脚本要核对这几行存在。
 
-第 2 步之前先在正式库只读核对（**尚未执行**）：
-
-```sql
-SELECT document_type, COUNT(*) AS total, SUM(source_no <> document_no) AS different_no
-FROM n_base.sys_document_number GROUP BY document_type;
-```
-
-`TRADE_ORDER`、`TRADE_SUBORDER` 的 `different_no` 若不为 0，说明有旧单的显示号与订单号不同，要先决定怎么显示。
+旧单据号不用核对（用户 2026-12-25：不考虑旧的数据），见 §13.4。
 
 ## 6. NearPay 与 Pocket
 
@@ -407,9 +400,11 @@ FROM n_base.sys_document_number GROUP BY document_type;
 | S5 | 行业单建单中途失败，交易库的写入全部回滚 |
 | S6 | 顾客取消仍能领到售后单号 |
 
-### 13.4 上线前核对
+### 13.4 旧单据号不处理
 
-在正式库只读跑 §5 的 `sys_document_number` 统计。`TRADE_ORDER`、`TRADE_SUBORDER` 的 `different_no` 不为 0，说明有旧单的显示号会从登记过的号变成订单号，先给用户看再换包。**尚未执行，执行要用户批准。**
+用户 2026-12-25 定：**不考虑旧的数据**。旧单若登记过另外的号，换包后一律显示业务键，不核对、不补显示、不迁移；第 3 步的售后单、活动、券同样处理。按业务键查旧单不受影响（AC6）。
+
+30 号脚本仍要跑：它建新的计数表，并让计数接着往下发，免得换包当天与已发的号重复。这不是为了保留旧数据。
 
 ### 13.5 实现记录（2026-12-25）
 
@@ -495,5 +490,5 @@ NearPay 的 `pay-domain` 用 `shop-store-mybatis` 快照里的 `JdbcDocumentNumb
 
 - 与前两步同一次换包即可，**仍须先跑 30 号脚本**。
 - 30 号脚本不搬 AS、PT 这类旧号的按天计数，新号从 1 开始。新号 14 位、旧号 16 位以上，不会重复。
-- §13.4 的只读核对要看**所有**单据类型：`different_no` 不为 0 的旧售后单、活动、券，换包后显示的会从登记过的号变成业务键。**尚未执行，要用户批准。**
+- 旧售后单、活动、券的单据号不核对，见 §13.4。
 - 部署配置 `SHOP_NUMBERING_REGISTER_TABLE` 与 `site-check.sh` 的检查先不动：新包不读，回退到旧包时还要用。第 4 步清表时一起去掉。

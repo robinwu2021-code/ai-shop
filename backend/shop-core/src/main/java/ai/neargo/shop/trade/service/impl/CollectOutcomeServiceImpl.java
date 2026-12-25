@@ -44,8 +44,7 @@ public class CollectOutcomeServiceImpl implements CollectOutcomeService {
         return orders.amounts(List.of(storeOrderNo)).stream()
                 .filter(o -> scope.entityNo().equals(o.entityNo()) && scope.storeNo().equals(o.storeNo()))
                 .findFirst()
-                .map(o -> new OrderNow(o.storeOrderNo(), o.status(), o.currency(), o.totalMinor(), o.paidMinor(),
-                        o.refundedMinor()))
+                .map(OrderNow::of)
                 .orElse(null);
     }
 }

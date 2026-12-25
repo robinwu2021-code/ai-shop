@@ -6,6 +6,7 @@ import ai.neargo.shop.event.broker.BrokerMessage;
 import ai.neargo.shop.event.broker.BrokerSubscription;
 import ai.neargo.shop.event.broker.BrokerSubscriptions;
 import ai.neargo.shop.event.broker.MessageBroker;
+import ai.neargo.shop.observability.MdcTasks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -14,6 +15,8 @@ import org.springframework.amqp.core.AcknowledgeMode;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.Exchange;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageListener;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
@@ -112,20 +115,7 @@ public class RabbitMessageBroker implements MessageBroker, SmartLifecycle {
             SimpleMessageListenerContainer c = new SimpleMessageListenerContainer(connections);
             c.setQueueNames(queue);
             boolean broadcast = r.subscription().broadcast();
-            c.setMessageListener(m -> {
-                try {
-                    r.handler().accept(EventMessages.fromMessage(m, json));
-                } catch (RuntimeException e) {
-                    if (broadcast) {
-                        // 广播只承载丢了也无妨的信号：失败不重投，记日志后丢弃
-                        log.warn("[events] 广播订阅 {} 处理失败，丢弃：{}", r.subscription().name(), e.toString());
-                        return;
-                    }
-                    if (!(e instanceof BrokerDeadLetterException)) throw e;
-                    // 永久失败：不重投，直接转该订阅的死信
-                    throw new AmqpRejectAndDontRequeueException(e.getMessage(), e);
-                }
-            });
+            c.setMessageListener(listener(r.subscription(), r.handler()));
             c.setAcknowledgeMode(AcknowledgeMode.AUTO);
             c.setDefaultRequeueRejected(true);
             c.setConcurrentConsumers(r.subscription().ordered() || broadcast ? 1 : Math.max(1, props.getConcurrency()));
@@ -134,6 +124,30 @@ public class RabbitMessageBroker implements MessageBroker, SmartLifecycle {
             c.setAmqpAdmin(admin);
             c.start();
             containers.add(c);
+        }
+    }
+
+    /** 消息里没有请求号，每收一次生成一个；失败日志也要带，所以包在最外。 */
+    MessageListener listener(BrokerSubscription subscription, Consumer<BrokerMessage> handler) {
+        return m -> {
+            try (var ignored = MdcTasks.requestScope()) {
+                consume(subscription, handler, m);
+            }
+        };
+    }
+
+    private void consume(BrokerSubscription subscription, Consumer<BrokerMessage> handler, Message m) {
+        try {
+            handler.accept(EventMessages.fromMessage(m, json));
+        } catch (RuntimeException e) {
+            if (subscription.broadcast()) {
+                // 广播只承载丢了也无妨的信号：失败不重投，记日志后丢弃
+                log.warn("[events] 广播订阅 {} 处理失败，丢弃：{}", subscription.name(), e.toString());
+                return;
+            }
+            if (!(e instanceof BrokerDeadLetterException)) throw e;
+            // 永久失败：不重投，直接转该订阅的死信
+            throw new AmqpRejectAndDontRequeueException(e.getMessage(), e);
         }
     }
 

@@ -49892,6 +49892,15 @@
         "module": "shop-base"
       },
       {
+        "name": "CreateState",
+        "values": [
+          "CREATED",
+          "NOT_CREATED"
+        ],
+        "zh": "建成了。",
+        "module": "shop-core"
+      },
+      {
         "name": "CurrentState",
         "values": [
           "RESERVED",
@@ -62096,6 +62105,14 @@
       "type": "String",
       "value": "\"QR\", LINK = \"LINK\", STANDEE = \"STANDEE\"",
       "zh": "出码的出示形式（present_as）",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionEntry",
+      "name": "BY_STANDEE",
+      "type": "String",
+      "value": "\"STANDEE\", UNATTENDED = \"SYSTEM\"",
+      "zh": "收款尝试的发起人（operator_no）不是员工时记的标记：顾客扫立牌自己付、没有店员在场的付款链接",
       "module": "shop-core"
     },
     {
