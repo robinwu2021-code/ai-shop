@@ -4,10 +4,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +15,7 @@ import ai.neargo.shop.common.pricing.PriceTaxMode;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.TaxSettingDefinition;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.trade.PricingConfigEvidencePort.Evidence;
 import ai.neargo.shop.spi.trade.PricingConfigEvidencePort.Scope;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities.Family;
@@ -29,7 +27,6 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
-import ai.neargo.shop.trade.service.PricingFundingCapabilityService;
 import ai.neargo.shop.trade.service.impl.PricingConfigEvidenceServiceImpl;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,12 +45,11 @@ class PricingConfigEvidenceServiceTest {
     private final MerchantScopeFactsPort owners = mock(MerchantScopeFactsPort.class);
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final MarketPort markets = mock(MarketPort.class);
-    private final PricingFundingCapabilityService funding = mock(PricingFundingCapabilityService.class);
     private final PricingTaxSettingPort taxes = mock(PricingTaxSettingPort.class);
     private PricingConfigEvidenceServiceImpl service(Instant now) {
         return new PricingConfigEvidenceServiceImpl(definitions, stores, owners,
                 new PricingMarketPolicy(merchants, markets), IndustrySourceFixture.registry(IndustrySourceFixture.DEMO),
-                funding, taxes, Clock.fixed(now, ZoneOffset.UTC));
+                taxes, Clock.fixed(now, ZoneOffset.UTC));
     }
     private MerchantTaxSnapshot tax(long managed) {
         return new MerchantTaxSnapshot("MAIN", "E", "A", managed, MerchantTaxSnapshot.Source.PLATFORM_DEFAULT,
@@ -69,8 +65,6 @@ class PricingConfigEvidenceServiceTest {
         when(markets.find("CN")).thenReturn(Optional.of(new MarketPort.MarketBrief("CN", "China", "CNY", 2,
                 "Asia/Shanghai", 1, true)));
         industry("FOOD");
-        when(funding.inspect(any(), any())).thenAnswer(invocation -> PricingFundingCapabilities.freeze(
-                invocation.getArgument(0), invocation.getArgument(1), Status.SOURCE_UNSUPPORTED));
         when(taxes.resolve(any())).thenReturn(tax(1));
     }
     @Test void exactOwnerNegativeReceiptsProveZeroWithStableReferenceAndRealTaxVersions() throws Exception {
@@ -79,7 +73,8 @@ class PricingConfigEvidenceServiceTest {
         assertThat(first.sources()).isEqualTo(second.sources());
         assertThat(first.capabilities()).isEqualTo(new PricingCapabilities(0, 0, false, false, false));
         assertThat(first.expiresAt()).isEqualTo(NOW.plusSeconds(300));
-        assertThat(first.reference()).hasSize(32);
+        assertThat(first.reference()).as("内容与以前支付回「来源不支持」时一样").isEqualTo("b26a8f1468c60d7b7a30c2cb008cf340");
+        assertCouponsUnsupported(first, "FOOD", "CART", "CNY");
         assertThat(first.sources()).anySatisfy(source -> {
             assertThat(source.sourceType()).isEqualTo("PRICING_TAX");
             assertThat(source.sourceNo()).isEqualTo("PLATFORM");
@@ -106,45 +101,23 @@ class PricingConfigEvidenceServiceTest {
         assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
         var taiwan = service(NOW);
         ReflectionTestUtils.invokeMethod(taiwan, "setHomeMarket", "TW");
-        assertThat(taiwan.load(scope).capabilities())
-                .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
-        // 储值不参与报价：问了会被拒，行业单就报不出价
-        verify(funding, org.mockito.Mockito.never()).inspect(eq(Family.STORED_VALUE), any());
-        verify(funding, atLeastOnce()).inspect(Family.ORDER_COUPON,
-                new PricingFundingCapabilities.Scope("MAIN", "E", "A", "FOOD", "CART", "TWD"));
-    }
-    @Test void absentOrUnavailableFundingOwnerDoesNotTurnIntoZeroCapability() throws Exception {
-        ready();
-        org.mockito.Mockito.doThrow(BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED))
-                .when(funding).inspect(eq(Family.ORDER_COUPON), any());
-        assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
-        org.mockito.Mockito.doAnswer(invocation -> PricingFundingCapabilities.freeze(
-                invocation.getArgument(0), invocation.getArgument(1), Status.OWNER_UNAVAILABLE))
-                .when(funding).inspect(eq(Family.ORDER_COUPON), any());
-        assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
-    }
-    @Test void disabledCurrencyOrTenantFailureIsNotTheExplicitSourceUnsupportedProof() throws Exception {
-        ready();
-        for (var status : List.of(Status.DISABLED, Status.CURRENCY_UNSUPPORTED, Status.TENANT_UNSUPPORTED)) {
-            org.mockito.Mockito.doAnswer(invocation -> PricingFundingCapabilities.freeze(
-                    invocation.getArgument(0), invocation.getArgument(1), status))
-                    .when(funding).inspect(any(), any());
-            assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
-        }
+        var evidence = taiwan.load(scope);
+        assertThat(evidence.capabilities()).isEqualTo(new PricingCapabilities(0, 0, false, false, false));
+        assertCouponsUnsupported(evidence, "FOOD", "CART", "TWD");
     }
     @Test void globalTemplatePublicationHasNoFabricatedStoreEvidence() {
         assertThatThrownBy(() -> service(NOW).load(new Scope("MAIN", null, null, "T", true)))
                 .isInstanceOf(BizException.class);
-        verifyNoInteractions(owners, stores, funding, taxes, definitions);
+        verifyNoInteractions(owners, stores, taxes, definitions);
     }
     @Test void wrongStoreOwnerAndMissingMarketFailBeforeCapabilityInference() throws Exception {
         ready(); when(owners.storesOwned("MAIN", "E", Set.of("A"))).thenReturn(false);
         assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
-        verifyNoInteractions(funding, taxes);
+        verifyNoInteractions(taxes);
         when(owners.storesOwned("MAIN", "E", Set.of("A"))).thenReturn(true);
         when(markets.find("CN")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
-        verifyNoInteractions(funding, taxes);
+        verifyNoInteractions(taxes);
     }
     @Test void sameRateWithNewManagedTaxVersionChangesEvidenceAndConcurrentChangeConflicts() throws Exception {
         ready(); var original = service(NOW).load(scope);
@@ -169,14 +142,18 @@ class PricingConfigEvidenceServiceTest {
         ready(); industry("DEMO_SERVICE"); market("TWD", 2);
         var deployed = service(NOW);
         ReflectionTestUtils.invokeMethod(deployed, "setHomeMarket", merchants.marketOf("E"));
-        assertThat(deployed.load(scope).capabilities())
-                .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
-        var asked = org.mockito.ArgumentCaptor.forClass(PricingFundingCapabilities.Scope.class);
-        org.mockito.Mockito.verify(funding, org.mockito.Mockito.atLeastOnce()).inspect(any(), asked.capture());
-        assertThat(asked.getAllValues()).allSatisfy(s -> {
-            assertThat(s.sourceSystem()).isEqualTo("BEAUTY");
-            assertThat(s.sourceType()).isEqualTo("WORK_ORDER");
-            assertThat(s.currency()).isEqualTo("TWD");
+        var evidence = deployed.load(scope);
+        assertThat(evidence.capabilities()).isEqualTo(new PricingCapabilities(0, 0, false, false, false));
+        assertCouponsUnsupported(evidence, "BEAUTY", "WORK_ORDER", "TWD");
+    }
+    /** 凭证里的券能力与以前支付回的同一份：来源不支持，哈希按来源与币种算 */
+    private static void assertCouponsUnsupported(Evidence evidence, String system, String type, String currency) {
+        var expected = PricingFundingCapabilities.freeze(Family.ORDER_COUPON,
+                new PricingFundingCapabilities.Scope("MAIN", "E", "A", system, type, currency),
+                Status.SOURCE_UNSUPPORTED);
+        assertThat(evidence.sources()).anySatisfy(source -> {
+            assertThat(source.sourceType()).isEqualTo("ORDER_COUPON");
+            assertThat(source.sourceNo()).isEqualTo(expected.snapshotHash().substring(0, 32));
         });
     }
     /** 行业没有来源声明（零售自己的模板）、市场小数位没核对过，都不给证据 */
@@ -185,7 +162,7 @@ class PricingConfigEvidenceServiceTest {
         assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
         industry("DEMO_SERVICE"); market("JPY", 0);
         assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
-        verifyNoInteractions(funding, taxes);
+        verifyNoInteractions(taxes);
     }
     private void industry(String code) throws Exception {
         when(definitions.activeStoreByNo(Owner.store("MAIN", "E", "A"), "CONF"))
