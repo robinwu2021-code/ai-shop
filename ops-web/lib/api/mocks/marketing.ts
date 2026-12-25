@@ -1,5 +1,5 @@
 // 覆盖范围：券 / 活动 / 内容位（P-7）。预算与时间校验在此强制。
-import { toMajorText } from "@ai-shop/core/money";
+import { bpToPercent, toMajorText } from "@ai-shop/core/money";
 import * as db from "@/lib/mock/db";
 import { MIN_MEMBER_DISCOUNT } from "@/lib/constants";
 import { MEMBER_CARD_TRANSITIONS } from "@/lib/types";
@@ -255,7 +255,7 @@ export const marketingMock: MarketingApi = {
       if (b.kind === "DISCOUNT") {
         if (b.value <= 0 || b.value >= 10000) fail("会员折扣必须在 0 与原价之间", "A member discount has to sit between 0 and the full price");
         if (b.value < MIN_MEMBER_DISCOUNT) {
-          fail(`会员折扣不得低于 ${MIN_MEMBER_DISCOUNT / 1000} 折 —— 月费远补不回被打穿的毛利`, `Member discounts cannot exceed ${(10000 - MIN_MEMBER_DISCOUNT) / 100}% off — the monthly fee never covers that much lost margin`);
+          fail(`会员折扣不得低于 ${MIN_MEMBER_DISCOUNT / 1000} 折 —— 月费远补不回被打穿的毛利`, `Member discounts cannot exceed ${bpToPercent(10000 - MIN_MEMBER_DISCOUNT)}% off — the monthly fee never covers that much lost margin`);
         }
       }
       if (b.kind === "POINTS_BOOST" && b.value < 10000) fail("积分倍率不能低于 1 倍", "The points multiplier cannot go below 1x");

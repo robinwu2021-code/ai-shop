@@ -2,7 +2,7 @@
 
 // 支付中心各页签共用的小件：列表状态、状态映射、详情加载、命令执行与提示、表单字段转换。
 // 页面骨架（ListPage / ActionHost / DetailBody / ActionForm）在 components/ui，这里只放支付中心自己的胶水。
-import { majorToMinor } from "@ai-shop/core/money";
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -168,15 +168,15 @@ export function useInstanceCurrency(): string | undefined {
   return q.data?.currency;
 }
 export function amt(minor: number, currency?: string): string {
-  return currency ? money(minor, currency) : (minor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency ? money(minor, currency) : minorToMajor(minor).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 // ── 表单字段转换 ──
 export const csv = (v: unknown): string[] => String(v ?? "").split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
 export const joinCsv = (v: string[] | null | undefined) => (v ?? []).join(", ");
-/** 元 ↔ 最小单位：与 lib/utils 的 money()（固定 MINOR_UNIT=100）同一口径，界面输入与显示才对得上 */
+/** 元 ↔ 最小单位：与 lib/utils 的 money()（固定 2 位小数）同一口径，界面输入与显示才对得上 */
 export const toMinor = (v: unknown) => majorToMinor(Number(v));
-export const fromMinor = (v: number) => v / 100;
+export const fromMinor = (v: number) => minorToMajor(v);
 /** 「2026-11-20 14:30」→ UTC 毫秒（按浏览器本地时区解释）；不合法返回 NaN */
 export function parseLocalDateTime(v: unknown): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/.exec(String(v ?? "").trim());

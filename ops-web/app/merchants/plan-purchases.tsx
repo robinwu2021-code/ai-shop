@@ -1,5 +1,6 @@
 "use client";
 
+import { minorToMajor } from "@ai-shop/core/money";
 import {useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useFinancialLock} from "@/components/offline/financial-lock";
@@ -23,7 +24,7 @@ import {PlanRefundReviewPanel} from "./plan-refund-review";
 import {EntityAssistedPurchase} from "./plan-assisted-purchase";
 import {ASSISTED_PURCHASE_COPY,PLAN_PURCHASES_COPY} from "./plan-purchases-copy";
 
-const amountOf = (o: EntityPlanPurchase) => `${o.offer.price.currency} ${o.offer.price.minor / 100}`;
+const amountOf = (o: EntityPlanPurchase) => `${o.offer.price.currency} ${minorToMajor(o.offer.price.minor)}`;
 
 /**
  * 一家主体的线下购买：先列单，点开一单在**同一个抽屉里**换成这一单的核款（抽屉不叠抽屉）。
@@ -85,10 +86,10 @@ export function EntityPlanPurchaseDetail({order:o,onChanged}:{order:EntityPlanPu
  }
  async function lookup(){if(!attempt)return;await perform(async()=>{const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo),found=fresh.actions.find(x=>x.actionNo===attempt.actionNo);if(found&&found.status!=="ACCEPTED")a(null);markAbsent(!found);});}
  const status=(s:string)=>c[s as keyof typeof c]??s;
- return <section className="border rounded-card p-3 mt-3 space-y-2"><strong>{o.offer.name}</strong><p>{o.orderNo} · {o.purchaseSource==="OPERATOR"?c.operator:c.merchant}</p><p>{o.offer.price.currency} {o.offer.price.minor/100} · {status(o.status)}</p>
+ return <section className="border rounded-card p-3 mt-3 space-y-2"><strong>{o.offer.name}</strong><p>{o.orderNo} · {o.purchaseSource==="OPERATOR"?c.operator:c.merchant}</p><p>{o.offer.price.currency} {minorToMajor(o.offer.price.minor)} · {status(o.status)}</p>
   {o.instructions&&<p>{Object.values(o.instructions.instructions).join(" · ")}</p>}
   {o.actions.map(x=><p key={x.actionNo}>{status(x.status)} · {x.reason}</p>)}
-  {o.claims.map(x=><div key={x.claimNo}><p>{status(x.status)} · {x.declaration.amount.currency} {x.declaration.amount.minor/100} · {x.reviewNote}</p><Button variant="outline" onClick={()=>perform(async()=>{const r=await api.entityPlanEvidenceUrl(o.entityNo,o.orderNo,x.declaration.evidenceKey);window.open(r.url,"_blank","noopener,noreferrer");})}>{c.buyerProof}</Button></div>)}
+  {o.claims.map(x=><div key={x.claimNo}><p>{status(x.status)} · {x.declaration.amount.currency} {minorToMajor(x.declaration.amount.minor)} · {x.reviewNote}</p><Button variant="outline" onClick={()=>perform(async()=>{const r=await api.entityPlanEvidenceUrl(o.entityNo,o.orderNo,x.declaration.evidenceKey);window.open(r.url,"_blank","noopener,noreferrer");})}>{c.buyerProof}</Button></div>)}
   {attempt?<div><p role="status">{c.unknown}</p><Button disabled={busy} onClick={lookup}>{c.lookup}</Button>{absent&&<Button disabled={busy} onClick={()=>confirm(attempt)}>{c.retry}</Button>}</div>:null}
   {!attempt&&<div className="flex gap-2">
    {(claim||direct)&&canConfirm&&<Button disabled={busy} onClick={()=>{e("");showConfirm(true);}}>{c.confirm}</Button>}

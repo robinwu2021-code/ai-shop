@@ -1,7 +1,8 @@
+import { parseMajorText } from "@ai-shop/core/money";
+/** 比 parseMajorText 严：不收千分位、空白与「12.」 */
 export function fixedMinor(raw:string,scale:number):number {
  if(!Number.isInteger(scale)||scale<0||scale>3||!/^\d+(\.\d+)?$/.test(raw))throw Error('amount');
- const [whole,fraction='']=raw.split('.');if(fraction.length>scale)throw Error('amount');
- const value=Number(whole)*10**scale+Number(fraction.padEnd(scale,'0'));
+ const value=Number(parseMajorText(raw,scale)??NaN);
  if(!Number.isSafeInteger(value))throw Error('amount');return value;
 }
 export function dateFilter(start:string,end:string):{startDate?:string;endDate?:string} {

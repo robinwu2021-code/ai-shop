@@ -1,14 +1,17 @@
 // 期望值取自抽取前各端旧实现的真实输出，不是照新代码写的。
 import { describe, expect, it } from "vitest";
 import {
+  bpToPercent,
   formatMoney,
   groupedMajor,
   groupedMajorOfMinorText,
   majorOfMinorText,
   majorToMinor,
+  minorToMajor,
   minorUnitsOf,
   parseMajorText,
   percentOfBp,
+  percentToBp,
   toMajorText,
 } from "../src/money";
 
@@ -51,6 +54,18 @@ describe("数字金额", () => {
 
   it("万分比固定两位小数", () => {
     expect([0, 1, 60, 250, 10000].map(percentOfBp)).toEqual(["0.00%", "0.01%", "0.60%", "2.50%", "100.00%"]);
+  });
+});
+
+describe("只换算、不定位数", () => {
+  it("最小单位 → 元，按给定小数位", () => {
+    expect([1250, 100, -1, 0].map((x) => minorToMajor(x))).toEqual([12.5, 1, -0.01, 0]);
+    expect([minorToMajor(1250, 0), minorToMajor(1250, 3)]).toEqual([1250, 1.25]);
+  });
+
+  it("万分比与百分数互转", () => {
+    expect([250, 10000, 1].map(bpToPercent)).toEqual([2.5, 100, 0.01]);
+    expect(["2.5", 100, "0.01", ""].map(percentToBp)).toEqual([250, 10000, 1, 0]);
   });
 });
 

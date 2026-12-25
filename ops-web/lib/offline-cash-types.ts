@@ -1,3 +1,4 @@
+import { groupedMajorOfMinorText, parseMajorText } from "@ai-shop/core/money";
 /** Trusted bank cash, independent of the sales quote. */
 export type CashMoney={
   /** 真实资金币种代码；不得回落为订单报价币种。 */
@@ -73,9 +74,8 @@ export function refundableClear(rows:CashReceipt[]):boolean{return rows.every(r=
 export type {CashRefundApi} from "./api/contracts/offline-cash";
 /** The payment ledger uses scale 2 for every currency, including JPY/KRW. */
 export function parseCashMajor(input:string):string|null{
- const m=input.trim().replace(/,/g,"").match(/^(\d{1,17})(?:\.(\d{0,2}))?$/);if(!m)return null;
- const minor=(m[1]+(m[2]??"").padEnd(2,"0")).replace(/^0+(?=\d)/,"");return /^(0|[1-9][0-9]{0,18})$/.test(minor)?minor:null;
+ return parseMajorText(input,2);
 }
 export function cashMoneyLabel(m:CashMoney):string{
- const padded=String(m.minor).padStart(3,"0");return `${m.currency} ${padded.slice(0,-2).replace(/\B(?=(\d{3})+(?!\d))/g,",")}.${padded.slice(-2)}`;
+ return `${m.currency} ${groupedMajorOfMinorText(String(m.minor),2)}`;
 }

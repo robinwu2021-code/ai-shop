@@ -5,14 +5,13 @@
 // 超区规则与运费模板同页，因为它们是同一个决定的两面：
 // 「这单收多少运费」与「这个地址到底发不发」——分成两页配，必然出现
 // 模板算得出运费、却根本不该配送的地址。
-import { majorToMinor } from "@ai-shop/core/money";
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
-import { MINOR_UNIT } from "@/lib/constants";
 import type { FreightDraft, FreightProvincePrice, FreightTemplate, OutOfRangeAction, OutOfRangeRule } from "@/lib/types";
 import { FreightDraftRows } from "./freight-draft-rows";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -29,7 +28,7 @@ import type { FulfillmentCopy } from "./copy";
 
 /** 表单里金额用「元」，落库前换回分 —— 让运营输入 8 而不是 800。 */
 const toMinor = (yuan: string) => majorToMinor(yuan);
-const toYuan = (minor: number) => String(minor / MINOR_UNIT);
+const toYuan = (minor: number) => String(minorToMajor(minor));
 
 interface Form {
   templateNo?: string;

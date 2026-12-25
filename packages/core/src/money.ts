@@ -53,7 +53,12 @@ export function formatMoney(minor: number, code: string): string {
 
 /** 不带千分位与符号，用于输入框回填与导出：1250 → 「12.50」 */
 export function toMajorText(minor: number, scale = 2): string {
-  return (minor / 10 ** scale).toFixed(scale);
+  return minorToMajor(minor, scale).toFixed(scale);
+}
+
+/** 最小单位 → 「元」的数值，不定位数：1250 → 12.5。给还没统一格式的地方用，新页面用 formatMoney */
+export function minorToMajor(minor: number, scale = 2): number {
+  return minor / 10 ** scale;
 }
 
 /** 「元」→ 最小单位，多出的小数位四舍五入 */
@@ -90,4 +95,14 @@ export function parseMajorText(input: string, scale: number): string | null {
 /** 万分比 → 百分比，固定两位小数：250 → 「2.50%」 */
 export function percentOfBp(bp: number): string {
   return `${toMajorText(bp)}%`;
+}
+
+/** 万分比 → 百分数的数值：250 → 2.5 */
+export function bpToPercent(bp: number): number {
+  return bp / 100;
+}
+
+/** 百分数 → 万分比：「2.5」→ 250 */
+export function percentToBp(percent: number | string): number {
+  return Math.round(Number(percent) * 100);
 }

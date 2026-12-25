@@ -3,7 +3,7 @@
 // 平台活动的两种编辑，各一个载体：
 //   - 草稿：整套规则都能改，字段多，用抽屉；只存草稿，发布是列表上单独的一步。
 //   - 已发布：商家已经照着规则报名、算过「最多承担」，后端只放开报名截止与预算，用弹窗只放这两项。
-import { majorToMinor } from "@ai-shop/core/money";
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -50,10 +50,10 @@ export function toForm(a: OpsPlatformActivity): Form {
   return {
     activityNo: a.activityNo, name: a.name,
     triggerType: (a.triggerType as Form["triggerType"]) || "NONE",
-    threshold: a.triggerType === "QTY" ? String(a.triggerQty ?? "") : ((a.triggerAmountMinor ?? 0) / 100).toString(),
-    cut: ((a.benefitAmountMinor ?? 0) / 100).toString(),
+    threshold: a.triggerType === "QTY" ? String(a.triggerQty ?? "") : minorToMajor(a.triggerAmountMinor ?? 0).toString(),
+    cut: minorToMajor(a.benefitAmountMinor ?? 0).toString(),
     startDay: day(a.startAt), endDay: day(a.endAt), deadlineDay: day(a.enrollDeadline),
-    shareBp: a.platformShareBp, budget: a.budgetMinor == null ? "" : (a.budgetMinor / 100).toString(),
+    shareBp: a.platformShareBp, budget: a.budgetMinor == null ? "" : minorToMajor(a.budgetMinor).toString(),
     minRating: a.enrollRule.minRating == null ? "" : String(a.enrollRule.minRating),
     noViolation: a.enrollRule.noViolation,
     categories: a.enrollRule.categoryNos.join(","), cities: a.enrollRule.cityCodes.join(","),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bpToPercent } from "@ai-shop/core/money";
 import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
@@ -108,7 +109,7 @@ function openOrder(no: string) {
       <text v-if="account.ratePoints && account.rateMinor" class="txt-caption rules__t">
         {{ $t("points.ruleRateRaw", { n: account.ratePoints, m: account.rateMinor, c: account.currency }) }}
       </text>
-      <text class="txt-caption rules__t">{{ $t("points.ruleCap", { n: account.deductRatioBp / 100 }) }}</text>
+      <text class="txt-caption rules__t">{{ $t("points.ruleCap", { n: bpToPercent(account.deductRatioBp) }) }}</text>
       <text v-if="account.idleDays" class="txt-caption rules__t">
         {{ $t("points.idleRule", { n: account.idleDays }) }}
       </text>

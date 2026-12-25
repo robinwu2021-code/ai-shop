@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { minorToMajor } from "@ai-shop/core/money";
 import { MERCHANT_LOGO_FALLBACK } from "@shared/utils/constants";
 // 邻里求团报价（B-11.6.3~6.5）。
 //
@@ -51,7 +52,7 @@ function start(r: GroupRequest) {
   const mine = myQuote(r);
   editing.value = r.requestNo;
   form.value = {
-    price: mine ? String(mine.priceMinor / 100) : "",
+    price: mine ? String(minorToMajor(mine.priceMinor)) : "",
     minCount: mine ? String(mine.minCount) : String(r.expectQty),
     desc: mine?.desc ?? "",
   };

@@ -1,7 +1,7 @@
 "use client";
 
 // 售后规则：极速退 + 各环节时限，同一份配置一次保存。
-import { majorToMinor } from "@ai-shop/core/money";
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { fill } from "@/lib/use-copy";
@@ -23,7 +23,7 @@ export function RuleTab({ c, canApprove }: { c: AfterSalesCopy; canApprove: bool
   // 连点开关不会丢更新（growth 页踩过那个 bug，这里是同一个模式）
   const { form: editing, set: setField, reset: resetRule } = useEditableConfig(rule.data, (d) => ({
     enabled: d.enabled,
-    maxAmount: String(d.maxAmount / 100),
+    maxAmount: String(minorToMajor(d.maxAmount)),
     withinHours: String(d.withinHours),
     replyHours: String(d.replyHours),
     shipBackDays: String(d.shipBackDays),
