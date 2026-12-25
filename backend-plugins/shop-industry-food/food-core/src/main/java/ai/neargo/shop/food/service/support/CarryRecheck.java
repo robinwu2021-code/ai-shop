@@ -1,11 +1,10 @@
-package ai.neargo.shop.food.service.impl;
+package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.DiningOrderService;
-import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import ai.neargo.shop.observability.MdcTasks;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
@@ -55,20 +54,20 @@ public final class CarryRecheck {
                         .eq(FnbOrderBatch::getEntityNo, entity)
                         .eq(FnbOrderBatch::getStoreNo, store)
                         .eq(FnbOrderBatch::getBatchNo, batchNo)));
-        if (batch == null || !DiningTransactionRecoveryServiceImpl.ORDER_PENDING.contains(batch.getStatus())) return true;
+        if (batch == null || !OrderRecoveryLease.ORDER_PENDING.contains(batch.getStatus())) return true;
         var now = UtcTime.now(clock);
         var until = now.plus(LEASE);
         if (!DataScopeContext.executeWithoutScope(() -> lease.claim(batch.getId(), entity, store,
-                batch.getNextRecoveryAt(), DiningTransactionRecoveryServiceImpl.ORDER_PENDING,
+                batch.getNextRecoveryAt(), OrderRecoveryLease.ORDER_PENDING,
                 until.minus(JUST_STARTED), until))) return false;
         var answer = new CompletableFuture<Void>();
         // 等不到就先回；那次查询照样做完、照样落定
         Thread.ofVirtual().name("food-carry-check").start(MdcTasks.wrap(() -> {
             try {
-                String status = FoodStuckOrderServiceImpl.recoverOrder(orders.get(), entity, store, batchNo);
-                if (status != null && !DiningTransactionRecoveryServiceImpl.ORDER_PENDING.contains(status))
+                String status = OriginalOrderRecovery.recover(orders.get(), entity, store, batchNo);
+                if (status != null && !OrderRecoveryLease.ORDER_PENDING.contains(status))
                     DataScopeContext.executeWithoutScope(() -> lease.finish(batch.getId(), entity, store, until,
-                            DiningTransactionRecoveryServiceImpl.FINISHED));
+                            OrderRecoveryLease.FINISHED));
                 answer.complete(null);
             } catch (Throwable failure) {
                 LOG.info("[food] 批次 {} 再查一次没有结果：{}", batchNo, failure.toString());

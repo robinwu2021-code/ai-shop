@@ -90,7 +90,7 @@
 |---|---|
 | `BusinessCloseContracts`（food-api） | `Issue` 加 8 个可空字段；新增清单、再查的请求与返回 |
 | 新 `service/support/CarriedItems`（food-core） | 找原单、判断办完没有、列未办完的；日结与清单共用 |
-| 新 `service/impl/CarryRecheck`（food-core） | 再查一次：抢租约、补查、最多等 8 秒 |
+| 新 `service/support/CarryRecheck`（food-core） | 再查一次：抢租约、补查、最多等 8 秒 |
 | 两个 `…OperationsMapper` | 营运事项、预订、交接按编号查状态 |
 | `BusinessDayFacts#incoming`、`#carriedOrders` | 改用 `CarriedItems` |
 | `BusinessCloseService` 与实现、内部接口、远程实现 | 加 `openCarries`、`checkCarry` |

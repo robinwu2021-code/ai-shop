@@ -25,6 +25,8 @@ import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.FoodStuckOrderService;
 import ai.neargo.shop.food.service.OrderExceptionService;
+import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import ai.neargo.shop.food.service.support.OriginalOrderRecovery;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Duration;
@@ -69,7 +71,7 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
                 .isNotNull(FnbOrderBatch::getFrozenRequest)
-                .in(FnbOrderBatch::getStatus, DiningTransactionRecoveryServiceImpl.ORDER_PENDING)
+                .in(FnbOrderBatch::getStatus, OrderRecoveryLease.ORDER_PENDING)
                 .ne(FnbOrderBatch::getPayMode, "CHANNEL")
                 .lt(FnbOrderBatch::getCreatedAt, before)
                 .orderByAsc(FnbOrderBatch::getId).last("LIMIT 100")))
@@ -81,7 +83,7 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
                 .isNotNull(FnbSettlement::getRequestSnapshot)
                 .in(FnbSettlement::getStatus, DiningTransactionRecoveryServiceImpl.CHECKOUT_PENDING)
                 .and(q -> q.isNull(FnbSettlement::getNextRecoveryAt).or()
-                        .lt(FnbSettlement::getNextRecoveryAt, DiningTransactionRecoveryServiceImpl.FINISHED))
+                        .lt(FnbSettlement::getNextRecoveryAt, OrderRecoveryLease.FINISHED))
                 .lt(FnbSettlement::getCreatedAt, before)
                 .orderByAsc(FnbSettlement::getId).last("LIMIT 100")))
                 .forEach(row -> result.add(new StuckVO(CHECKOUT, row.getSettlementNo(), row.getStatus(),
@@ -110,7 +112,7 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
     @Override
     public StuckVO retry(String entity, String store, String actor, String kind, String sourceNo) {
         return switch (kind) {
-            case ORDER_BATCH -> done(kind, sourceNo, recoverOrder(orders, entity, store, sourceNo));
+            case ORDER_BATCH -> done(kind, sourceNo, OriginalOrderRecovery.recover(orders, entity, store, sourceNo));
             case CHECKOUT -> done(kind, sourceNo, checkout.recoverOriginal(entity, store, sourceNo).status());
             case RETURN -> done(kind, sourceNo, afterSales.recoverOriginal(entity, store, sourceNo).status());
             case ORDER_EXCEPTION -> {
@@ -139,18 +141,6 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
                             OrderExceptionContracts.CLOSE, reason)).status());
             default -> throw BizException.of(ErrorCode.BAD_REQUEST);
         };
-    }
-
-    /** 按原请求补查一次下单结果；零售从来没有这张单的，标失败。回批次现在的状态。 */
-    static String recoverOrder(DiningOrderService orders, String entity, String store, String batchNo) {
-        try {
-            var result = orders.recoverOriginal(entity, store, batchNo);
-            return result == null ? null : result.status();
-        } catch (BizException absent) {
-            if (absent.errorCode() != ErrorCode.NOT_FOUND || !orders.settleRejected(entity, store, batchNo))
-                throw absent;
-            return "FAILED";
-        }
     }
 
     private ExceptionVO exception(String entity, String store, String number) {
