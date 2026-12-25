@@ -719,13 +719,51 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.sql.update("UPDATE fnb_business_day SET starts_at=?,ends_at=? WHERE day_no=?", now.minusHours(1),
                     now.plusHours(1), next.dayNo());
             refused(ErrorCode.CONFLICT, () -> c.service.adjust("E", "S", "A",
-                    new AdjustmentReq(signed.closeNo(), signed.dayNo(), "ROOT-B1", "原因", "批"), "K1"));
-            var request = new AdjustmentReq(signed.closeNo(), next.dayNo(), "ROOT-B1", "原因", "批");
+                    new AdjustmentReq(signed.closeNo(), signed.dayNo(), "ROOT-B1", "原因", "SF2"), "K1"));
+            var request = new AdjustmentReq(signed.closeNo(), next.dayNo(), "ROOT-B1", "原因", "SF2");
             var first = c.service.adjust("E", "S", "A", request, "K2");
             assertThat(c.service.adjust("E", "S", "A", request, "K3").operationNo()).isEqualTo(first.operationNo());
             assertThat(c.count("fnb_close_adjustment")).isEqualTo(1);
+            refused(ErrorCode.CONFLICT, () -> c.service.adjust("E", "S", "A",
+                    new AdjustmentReq(signed.closeNo(), next.dayNo(), "ROOT-B1", "原因", "SF3"), "K4"));
+            assertThat(c.sql.queryForObject("SELECT approval_ref FROM fnb_close_adjustment", String.class))
+                    .isEqualTo("CHOSEN_BY_PROPOSER:SF2");
+            assertThat(c.service.adjustments("E", "S", "A", signed.closeNo())).singleElement().satisfies(row -> {
+                assertThat(row.adjustmentNo()).isEqualTo(first.operationNo());
+                assertThat(row.dayNo()).isEqualTo(next.dayNo());
+                assertThat(row.coreReference()).isEqualTo("ROOT-B1");
+                assertThat(row.proposerNo()).isEqualTo("A");
+                assertThat(row.approverNo()).isEqualTo("SF2");
+                assertThat(row.approvalKind()).isEqualTo("CHOSEN_BY_PROPOSER");
+                assertThat(row.createdAt()).isCloseTo(java.time.Instant.now(),
+                        org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MINUTES));
+            });
+            refused(ErrorCode.NOT_FOUND, () -> c.service.adjustments("E", "S", "A", "NONE"));
+            // 以前随手填的批准编号照原文列出来，不说成是选的同意人
+            c.sql.update("UPDATE fnb_close_adjustment SET approval_ref='批'");
+            assertThat(c.service.adjustments("E", "S", "A", signed.closeNo())).singleElement().satisfies(row -> {
+                assertThat(row.approverNo()).isEqualTo("批");
+                assertThat(row.approvalKind()).isNull();
+            });
             assertThat(c.service.get("E", "S", "A", signed.closeNo())).isEqualTo(signed);
             assertThat(c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(1), "CNY")).issues()).isEmpty();
+        });
+    }
+
+    /** 单号打错，或是别天的单：说得出是找不到单，不叫人重试 */
+    @Test
+    void correctionNeedsAnOrderOfThatDay() {
+        run(c -> {
+            c.prepaid("B1", "PAID", 1200, 1200, 0);
+            c.day();
+            var signed = c.sign(c.preview());
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var now = LocalDateTime.now(ZoneOffset.UTC);
+            c.sql.update("UPDATE fnb_business_day SET starts_at=?,ends_at=? WHERE day_no=?", now.minusHours(1),
+                    now.plusHours(1), next.dayNo());
+            refused(ErrorCode.FOOD_ADJUST_ORDER_MISSING, () -> c.service.adjust("E", "S", "A",
+                    new AdjustmentReq(signed.closeNo(), next.dayNo(), "TYPO", "原因", "SF2"), "K1"));
+            assertThat(c.count("fnb_close_adjustment")).isZero();
         });
     }
 

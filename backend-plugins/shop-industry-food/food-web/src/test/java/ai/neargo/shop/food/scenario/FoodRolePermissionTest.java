@@ -37,6 +37,7 @@ import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
+import ai.neargo.shop.spi.merchant.StoreStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -133,7 +134,11 @@ class FoodRolePermissionTest {
             post("/biz/x/food/business-day/close/confirm",
                     "{\"closeNo\":\"CL1\",\"snapshotHash\":\"%s\"}".formatted("a".repeat(64))));
     private static final Call ADJUST_CLOSE = post("/biz/x/food/business-day/close/adjust", """
-            {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approvalRef":"A1"}""");
+            {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approverNo":"SF2"}""");
+
+    private static final Call ADJUSTMENTS =
+            post("/biz/x/food/business-day/close/adjustment/list", "{\"closeNo\":\"CL1\"}");
+    private static final Call APPROVERS = post("/biz/x/food/business-day/close/approver/list", "{}");
 
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
@@ -187,7 +192,8 @@ class FoodRolePermissionTest {
                 ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
         verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
-        verify("FNB_MANAGER", List.of(ADJUST_CLOSE), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(ADJUSTMENTS), REACHED);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
                 .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
                         BizPerms.PRINT_DEVICE, BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE)
@@ -209,10 +215,12 @@ class FoodRolePermissionTest {
     void closingTheDay() {
         verify(BizPerms.FINANCE, CLOSE_DAY, REACHED);
         verify(BizPerms.FINANCE, List.of(ADJUST_CLOSE), REACHED);
+        verify(BizPerms.FINANCE, List.of(APPROVERS), OK);
         for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
             verify(staff, List.of(DAY_REPORT), REACHED);
             verify(staff, CLOSE_DAY, NO_PERMISSION);
-            verify(staff, List.of(ADJUST_CLOSE), NO_PERMISSION);
+            verify(staff, List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
+            verify(staff, List.of(ADJUSTMENTS), REACHED);
         }
     }
 
@@ -389,6 +397,11 @@ class FoodRolePermissionTest {
         @Bean
         StaffOperatorPort operators() {
             return (merchantNo, principal, staffSession) -> "MCH-" + principal;
+        }
+
+        @Bean
+        StoreStaffPort storeStaff() {
+            return (merchantNo, storeNo, permCode) -> List.of(new StoreStaffPort.StoreStaff("SF2", "陈店长"));
         }
 
         @Bean
