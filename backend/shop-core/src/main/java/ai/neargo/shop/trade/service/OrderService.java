@@ -118,11 +118,11 @@ public interface OrderService {
     }
 
     /**
-     * 关闭超时未支付的订单并释放库存（R7）。
+     * 关闭超时未支付的订单并释放库存（R7）。一单一个事务，关不掉的记日志、下一轮再试，不影响其余。
      * 由定时任务调用；参数化「当前时间」是为了让测试不必真等 15 分钟。
      *
      * @param now 判定基准时间（毫秒）
-     * @return 关闭的订单数
+     * @return 真正关掉的合并支付单数，不含跳过与失败的
      */
     int closeExpiredOrders(long now);
 
