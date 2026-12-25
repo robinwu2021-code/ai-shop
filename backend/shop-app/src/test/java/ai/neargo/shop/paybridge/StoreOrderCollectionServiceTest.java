@@ -21,6 +21,7 @@ import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import java.util.List;
@@ -249,6 +250,23 @@ class StoreOrderCollectionServiceTest {
                 .thenReturn(new CollectView("PO9", "t", 1L, "u", 10000L, "TWD", "S", "S"));
         assertThat(service.collect("M1", "ST1", "U1", quick(10000L, "FD-1", null)).attemptNo()).isNull();
         verify(pay).collect("ST1", 10000L, "午餐", 30, "FD-1", null, "REQ-QUICK-0001");
+    }
+
+    /** 后付点菜单由结帐单收：出码、付款链接、「＋收款」都不收，也不当成别的业务单号另建一笔无主的收款 */
+    @Test
+    void aBatchOrderIsCollectedOnItsBill() {
+        quickPayWired();
+        sub.setAdmissionKind("LEGACY_FUNDED");
+        sub.setCaller("FOOD");
+        sub.setOrderKind(OrdSubOrder.DINE_BATCH);
+        for (var expected : Map.of("UNPAID", ErrorCode.STORE_ORDER_COLLECT_ON_BILL,
+                "PAID", ErrorCode.STORE_ORDER_STATE_INVALID).entrySet()) {
+            sub.setPayState(expected.getKey());
+            assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), expected.getValue());
+            assertCode(() -> service.collect("M1", "ST1", "U1", quick(10000L, "OS1", "QR")), expected.getValue());
+        }
+        verifyNoInteractions(pay, attempts);
+        assertThat(StoreOrderGate.COUNTER_KNOWN).as("查单时认得出来").contains("order_kind = 'DINE_BATCH'");
     }
 
     @Test
