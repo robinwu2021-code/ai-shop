@@ -25,5 +25,8 @@ public interface SequenceNumbers {
      */
     Range allocate(String prefix, int size);
 
+    /** 按名字领一个计数器原值（从 1 起只增不减），不加前缀和日期；门店代码用 */
+    long nextValue(String name);
+
     record Range(String prefix, long start, long end) {}
 }

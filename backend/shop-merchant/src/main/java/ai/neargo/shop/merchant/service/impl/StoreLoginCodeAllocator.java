@@ -3,7 +3,7 @@ package ai.neargo.shop.merchant.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.service.StoreLoginCodes;
-import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import java.time.Clock;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -13,7 +13,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -22,7 +21,7 @@ import org.springframework.stereotype.Service;
  * 第 9001 个号回到 1000，回绕不需要任何状态。
  *
  * <ul>
- *   <li>游标 = {@code sys_sequence.store_login_code}，经 {@code coreDocumentNumbers.claimSegment(name, 1)} 在独立事务里领：
+ *   <li>游标 = {@code sys_number_range} 的 {@code shop/store_login_code}，经 {@link SequenceNumbers#nextValue} 在独立连接里领：
  *       多实例、多线程不会拿到同一个值；外层建店事务回滚时不退回（跳一个号，允许）。</li>
  *   <li>月份固定按 {@code Asia/Taipei} 取：服务器在 UTC 时，台湾 1 日 0–8 点不能算到上个月。</li>
  *   <li>撞码（同月内转满一圈才会）：唯一索引拒绝 → 领下一个号。连续 9000 次都撞 = 当月用尽：留空、记 ERROR，不抛错。</li>
@@ -48,9 +47,9 @@ public class StoreLoginCodeAllocator implements StoreLoginCodes {
 
     @Autowired
     public StoreLoginCodeAllocator(MchStoreMapper stores,
-                                   @Qualifier("coreDocumentNumbers") JdbcDocumentNumberRepository numbers,
+                                   SequenceNumbers numbers,
                                    ObjectProvider<Clock> clock) {
-        this(stores, () -> numbers.claimSegment(SEQ, 1)[0], clock.getIfAvailable(Clock::systemUTC));
+        this(stores, () -> numbers.nextValue(SEQ), clock.getIfAvailable(Clock::systemUTC));
     }
 
     StoreLoginCodeAllocator(MchStoreMapper stores, LongSupplier cursor, Clock clock) {

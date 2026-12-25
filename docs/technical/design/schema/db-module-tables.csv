@@ -636,6 +636,7 @@ module,usage,database_cn,database,table,name_cn
 公共能力,主用,基础能力库,n_common,sys_dict_item,统一字典
 公共能力,主用,基础能力库,n_common,sys_approval,轻量审批
 公共能力,主用,基础能力库,n_common,sys_sequence,发号
+公共能力,主用,基础能力库,n_common,sys_number_range,发号计数（CosId）
 公共能力,主用,基础能力库,n_common,sys_document_number,单据号登记
 公共能力,主用,基础能力库,n_common,sys_audit_log,统一审计
 公共能力,主用,基础能力库,n_common,sys_setting,系统设置
