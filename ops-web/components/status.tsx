@@ -344,9 +344,10 @@ export function GroupStatusBadge({ value }: { value: GroupStatus }) {
 export function useDemandStatusMap(): StatusMap<DemandStatus> {
   const { t } = useI18n();
   return {
-    OPEN: { label: t("demandStatus.OPEN"), tone: "warning" },
-    QUOTING: { label: t("demandStatus.QUOTING"), tone: "info" },
-    CHOSEN: { label: t("demandStatus.CHOSEN"), tone: "success" },
+    COLLECTING: { label: t("demandStatus.COLLECTING"), tone: "warning" },
+    QUOTED: { label: t("demandStatus.QUOTED"), tone: "info" },
+    LOCKED: { label: t("demandStatus.LOCKED"), tone: "success" },
+    CONFIRMED: { label: t("demandStatus.CONFIRMED"), tone: "success" },
     CLOSED: { label: t("demandStatus.CLOSED"), tone: "muted" },
   };
 }

@@ -12,9 +12,10 @@ export interface GroupApi {
   listQuotes(q?: PageQ & { demandNo?: string }): Promise<Page<Quote>>;
   /**
    * 人肉指派商家报价（P-8.2.2，初期靠运营撮合）。
-   * 同一需求同一商家只能有一条报价；毁约 ≥3 次的商家禁止报价（ADR-003 信用约束）。
+   * `validDays` 报价有效天数，从提交那一刻算。
+   * 同一需求同一商家只有一条报价：再报一次等于改价并留痕；毁约 ≥3 次的商家禁止报价（ADR-003 信用约束）。
    */
-  assignQuote(v: { demandNo: string; merchantNo: string; price: number; minQty: number; validTo: string }): Promise<Quote>;
+  assignQuote(v: { demandNo: string; merchantNo: string; price: number; minQty: number; validDays: number }): Promise<void>;
   /**
    * 改价（P-8.2.4）：留痕并公示，超过阈值禁止再改。
    *
@@ -22,6 +23,6 @@ export interface GroupApi {
    * 改价历史是公示给用户看的，一笔没有说明的平台改价解释不了。
    */
   changeQuotePrice(quoteNo: string, price: number, reason: string): Promise<Quote>;
-  /** 标记毁约（P-8.2.5）：累计进商家信用档案。 */
-  markQuoteBreached(quoteNo: string): Promise<Quote>;
+  /** 标记毁约（P-8.2.5）：累计进商家信用档案。`detail` 写事实，必填（后端空值返回 10400）。 */
+  markQuoteBreached(quoteNo: string, detail: string): Promise<Quote>;
 }

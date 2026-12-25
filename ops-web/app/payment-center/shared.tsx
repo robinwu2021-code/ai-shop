@@ -43,6 +43,12 @@ export function useTabList<T, F extends Record<string, string | boolean>>(
   };
 }
 
+/** 端点一次回全量的列表：按页签的 page / size 在本地切页，否则翻页控件只换数字、行不变。 */
+export function slicePage<T>(rows: T[], q: Record<string, string | number | boolean | undefined>): PayPage<T> {
+  const page = Number(q.page), size = Number(q.size);
+  return { records: rows.slice((page - 1) * size, page * size), total: rows.length };
+}
+
 /**
  * 当前运营在 near-pay 的员工号（/me/access 的 operatorNo）。审批的申请人 / 认领人、告警认领人、接入申请提交人
  * 在 near-pay 都记员工号（ST-…），拿登录名比永远不相等 —— 「批准」「释放」「撤回」这类「是不是我」的按钮要用它判断。
@@ -120,6 +126,15 @@ export function useStatusMap(prefix: string, values: readonly string[], tones: R
   return React.useMemo(() => Object.fromEntries(values.map((v) => [v, { label: c[`st_${prefix}_${v}`] ?? v, tone: tones[v] ?? "muted" }])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [c, prefix, values.join(",")]);
+}
+
+/** near-pay 明确答复「没有这份资料」（404）。别的失败一律不能说成没有。 */
+export const isNotFound = (e: unknown) => e instanceof PayOpsError && e.status === 404;
+
+/** 不走 DetailLoader 的查询失败时用：说清原因、能重试。 */
+export function LoadError({ q }: { q: { error: unknown; refetch: () => unknown } }) {
+  const c = usePc();
+  return <ErrorState error={new Error(errorText(q.error, c))} onRetry={() => void q.refetch()} />;
 }
 
 /** 抽屉里取详情：加载中骨架、失败可重试 —— 不渲染空内容让人以为数据是空的（列表与抽屉规范 §4）。 */

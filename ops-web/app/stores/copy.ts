@@ -65,7 +65,7 @@ const zh = {
   colCode: "码值",
   colSize: "贴纸尺寸",
   colPrinted: "已印",
-  colScanCount: "累计扫码",
+  colScanCount: "近 {n} 天扫码",
 
   printedUnset: "未登记",
   colStore: "门店",
@@ -191,7 +191,7 @@ const en: typeof zh = {
   colCode: "Code",
   colSize: "Sticker size",
   colPrinted: "Printed",
-  colScanCount: "Total scans",
+  colScanCount: "Scans (last {n} days)",
 
   printedUnset: "Not recorded",
   colStore: "Store",

@@ -8,7 +8,7 @@ import { DetailBody } from "@/components/ui/detail-drawer";
 import { PayListPage } from "@/app/payment-center/_kit/pay-kit";
 import type { AdapterRow } from "@/app/payment-center/_api/types";
 import { useCopy } from "@/lib/use-copy";
-import { joinCsv, usePc, useTabList } from "./shared";
+import { joinCsv, slicePage, usePc, useTabList } from "./shared";
 import { MENU_V2_COPY } from "./menu-v2-copy";
 
 const NAME = "adapters";
@@ -16,10 +16,7 @@ const NAME = "adapters";
 export function AdaptersTab({ header }: { header: React.ReactNode }) {
   const c = usePc();
   const m = useCopy(MENU_V2_COPY);
-  const list = useTabList<AdapterRow, Record<string, never>>(NAME, {}, async (api) => {
-    const rows = await api.channels.adapters();
-    return { records: rows, total: rows.length };
-  });
+  const list = useTabList<AdapterRow, Record<string, never>>(NAME, {}, async (api, q) => slicePage(await api.channels.adapters(), q));
   const actions: ActionSpec<AdapterRow>[] = [{
     key: "view", label: c.view, kind: "drawer", width: "w-[560px]", title: (r) => r?.adapterCode ?? "",
     render: (ctx) => {

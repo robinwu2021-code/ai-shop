@@ -50,8 +50,14 @@ public interface MerchantGovernService {
     /** 恢复：清空归档时间。商家不存在报 NOT_FOUND。 */
     void unarchive(String merchantNo);
 
-    /** 违规记录列表。不传 {@code merchantNo} 就是全平台。 */
-    List<ViolationVO> violations(String merchantNo);
+    /**
+     * 违规记录列表，三个条件都可空、同时给就取交集。
+     *
+     * @param merchantNo 不传就是全平台
+     * @param type       违规类型
+     * @param keyword    违规单号 / 商家编号 / 商家名 / 事实说明，包含即命中
+     */
+    List<ViolationVO> violations(String merchantNo, String type, String keyword);
 
     /**
      * 记一条违规处置。

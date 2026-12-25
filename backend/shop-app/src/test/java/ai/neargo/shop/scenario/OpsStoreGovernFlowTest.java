@@ -287,6 +287,10 @@ class OpsStoreGovernFlowTest {
         JsonNode row = json.readTree(violations).get("data").get("records").get(0);
         assertThat(row.get("storeNo").asString()).isEqualTo(storeNo);
         assertThat(row.get("action").asString()).isEqualTo("STORE_OFFLINE");
+        // 类型与关键字（事实说明）都作用在全部记录上，不对的条件一条不出
+        assertThat(violationTotal(ops, merchantNo, "SERVICE", "卫生投诉")).isEqualTo(1);
+        assertThat(violationTotal(ops, merchantNo, "BREACH", "卫生投诉")).isZero();
+        assertThat(violationTotal(ops, merchantNo, "SERVICE", "没有这句话")).isZero();
 
         // 解除 → 已停业消失、货架原样回来
         mvc().perform(post("/ops/store/restore").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"storeNo\":\"" + storeNo + "\"}")
@@ -296,6 +300,14 @@ class OpsStoreGovernFlowTest {
         mvc().perform(get("/mp/store/" + merchantNo))
                 .andExpect(jsonPath("$.data.closed").value(false));
         assertThat(buy("13000270023", goodsNo, skuNo, 1, "so-3")).isEqualTo(0);
+    }
+
+    private int violationTotal(String ops, String merchantNo, String type, String keyword) throws Exception {
+        String body = mvc().perform(get("/ops/merchants/violations")
+                        .param("merchantNo", merchantNo).param("type", type).param("keyword", keyword)
+                        .header("Authorization", "Bearer " + ops))
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("data").get("total").asInt();
     }
 
     @Test

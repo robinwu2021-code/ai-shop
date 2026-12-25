@@ -104,7 +104,10 @@ export interface RowAction {
   disabled?: boolean;
   /** 危险动作：转 destructive 色，并自动排到分隔线之下。 */
   danger?: boolean;
-  /** 无权限等原因导致不可用时的说明。会渲染成 `title`，鼠标停留可见。 */
+  /**
+   * 说明。**灰掉时直接写在标签下面**：禁用项收不到指针也收不到焦点，写进 `title` 谁都看不到。
+   * 没灰的项仍是 `title`，鼠标停留可见。
+   */
   hint?: string;
 }
 
@@ -151,12 +154,19 @@ export function RowActions({
       key={i}
       danger={a.danger}
       disabled={a.disabled}
-      title={a.hint}
+      title={a.disabled ? undefined : a.hint}
+      // 整项半透明会把原因也压到看不清，改成只淡标签
+      className={a.disabled && a.hint ? "data-[disabled]:opacity-100" : undefined}
       // Radix 的 onSelect 带 event；对外只暴露无参回调（README：回调给值不给 event）。
       onSelect={() => a.onSelect()}
     >
       {a.icon}
-      {a.label}
+      {a.disabled && a.hint ? (
+        <span className="min-w-0 max-w-60">
+          <span className="block opacity-50">{a.label}</span>
+          <span className="block whitespace-normal txt-caption text-muted-foreground">{a.hint}</span>
+        </span>
+      ) : a.label}
     </DropdownMenuItem>
   );
 
