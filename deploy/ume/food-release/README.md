@@ -13,7 +13,7 @@
 | 3 | **任务库和调度进程还没建**。用户 12-24 定了：`.61` 新建 `n_job`，`.81` 另起调度进程，做法在 [`food-job`](../food-job/README.md)。没有它，付款、退款没回来的单没人补，见 §5。挡 F | 执行另批 |
 | 4 | **会员营销库的 V13–V16 不在本单的 13 份里**，何时跑、怎么退看[美业换包单](../beauty-next-release/README.md) §1 的表，这里不另写：V13 在 D 换包前、旧包照常营业时跑；V14、V15、V16 要停机跑，只有包里带着它们才要；V16 会让归属空着的进行中商家活动开始真的减钱，它的核对第 1 条先给业务看。看包从哪个提交打：`e67986661a` 只带 V13，`98c903ccbe` 起的 `v2` 带 V13–V15，`65715a6dbd` 起四份都带 | 和第 1 条一起定；四份都要用户另行批准 |
 | 5 | **厨房没有纸票**（R17）。店里没有 Windows 电脑（用户 12-24），电脑代理装不了；改由固定一台 Pocket 当打印代理，已开工。**顺序不能反**：先换商城的包，再给店里装带列印主机的 Pocket；反过来，会回话的打印机回报会被拒收，票会占住打印机 | 已定（用户 12-24）：等第一版做好、真打印机连打通过再开业 |
-| 6 | **按 IP 限流要认得出真实来源**（包里的 `72bec1f66e`）：换包前核对反向代理会用真实来源覆写 `X-Real-IP`，不接受外面带进来的值；否则所有人会被算成同一个来源，或被伪造绕过 | 换包前只读核对 |
+| 6 | **按 IP 限流要认得出真实来源**（原提交 `72bec1f66e`，在包里是 `2f6c7ef66a`，内容一致）：换包前核对反向代理会用真实来源覆写 `X-Real-IP`，不接受外面带进来的值；否则所有人会被算成同一个来源，或被伪造绕过 | 换包前只读核对 |
 
 原先挡着的都解开了：新商家主体审核（X32）已修；美业 `V12`、零售 `V21` 和库存服务换包，12-24 随[美业换包](../beauty-next-release/README.md)做完。
 
@@ -105,7 +105,7 @@ bash site-check.sh 66755bacf-beauty
 
 `SHOP_PRINT_ENABLED`、`SHOP_REALTIME_ENABLED`、库存归谁管，只列出现在的值，不算对错。最后列出现场设过的同类键名，用来发现本文没提到的。
 
-§4 表里的配置这次都核对过了，包括带 † 的三项。启动参数的全文仍以 `.81` 上的 `run.sh` 为准，仓库里的[副本](../v2-166-release/beauty81/run.sh)可能不同。
+§4 表里的配置这次都核对过了，包括带 † 的几项（`SHOP_PAY_ACQUIRING_MODE` 是 12-25 另外只读看的，为 `v2`）。启动参数的全文仍以 `.81` 上的 `run.sh` 为准，仓库里的[副本](../v2-166-release/beauty81/run.sh)可能不同。
 
 ### B：核对库存服务
 
@@ -209,7 +209,7 @@ HOLD=1 bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
    - 停旧包前的这一会儿冒出了别的类型：现在没有批准过的办法能让服务起来，立即联系用户和零售会话。所以第 2 步与第 3 步要紧挨着做。
 5. 在 `.81` 的窗口里敲 `0`，新包开始启动。敲别的它会继续等。
 
-**换包前必查：`run.sh` 找的包名和 `swap.sh` 放的包名要一样。** `swap.sh` 把新包放到 `releases/shop-app-v2-<新标签>.jar`；仓库里的 `run.sh` 副本找的是 `shop-app-v2-<标签>-beauty.jar`，多一个 `-beauty`。现场若也这样写，旧包停了以后新包会因为找不到文件起不来。在 `.81` 看：
+**换包前必查：`run.sh` 找的包名和 `swap.sh` 放的包名要一样。** `swap.sh` 把新包放到 `releases/shop-app-v2-<新标签>.jar`；对不上的话，旧包停了以后新包会因为找不到文件起不来。12-25 只读看过，`.81` 现场对得上；仓库里的 `run.sh` 副本原来多一个 `-beauty`，已改对。换包前仍要在 `.81` 再看一次：
 
 ```bash
 grep '^JAR=' /data0/app/ai-shop-v2-beauty/run.sh
@@ -233,7 +233,7 @@ ls -l /data0/app/ai-shop-v2-beauty/releases/ && cat /data0/app/ai-shop-v2-beauty
 
 `release-ref` 不是 `66755bacf-beauty`，说明又有人换过包，`swap.sh` 会停下。换之前再跑一次 `site-check.sh`，下表每项都要是 `✓`。
 
-**先看 `run.sh` 的命令行，再看环境变量**：同一项两边都有时，命令行的算数，改环境变量没有用。下表带 † 的，`run.sh` 副本里写在命令行上（`--shop.master-data.common-dictionary-enabled`、`--shop.modules.risk.datasource`、`--shop.risk.banned-word-table`），要改就改 `run.sh`。
+**先看 `run.sh` 的命令行，再看环境变量**：同一项两边都有时，命令行的算数，改环境变量没有用。下表带 † 的，`run.sh` 副本里写在命令行上（`--shop.master-data.common-dictionary-enabled`、`--shop.modules.risk.datasource`、`--shop.risk.banned-word-table`、`--shop.pay.acquiring.mode`），要改就改 `run.sh`。
 
 | 环境变量 | 要是什么 | 不对会怎样 |
 |---|---|---|
@@ -243,6 +243,7 @@ ls -l /data0/app/ai-shop-v2-beauty/releases/ && cat /data0/app/ai-shop-v2-beauty
 | `SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED` † | `true` | 主体审核认不出公司类型 |
 | `SHOP_MODULES_RISK_DATASOURCE`、`SHOP_RISK_BANNED_WORD_TABLE` † | 服务库的数据源名、`risk_banned_word` | 商品提交不了审核 |
 | `SHOP_PAY_ENTITY_PROFILES_ENABLED` | `true` | 主体审核的结果传不过来，主体一直不是 `ACTIVE` |
+| `SHOP_PAY_ACQUIRING_MODE` † | `v2` | 线上付款和退款全部失败 |
 | `COMMERCE_ENABLED`、`COMMERCE_STORE_CREATION_ENABLED` | `true` | 新店不是新模型（`STORE_V1`），餐饮入口开不了 |
 | `SHOP_PRINT_AGENT_TRUSTED_PROXIES`（`site-check.sh` 不查这一项，要人工看） | `192.168.3.166`，写在 `ai-shop-all-v2.env`，和换包一起重启。只写网关这一台 | 默认一个都不认：店里的打印代理配不了对，全回 401，厨房票打不出来。做法与原因见[首店打印安装](../food-job/首店打印安装.md) §5.2 |
 | `shop.inventory.remote-stock-sync.enabled` | **保持关**，不设就是关 | 打开会读写正式库没有的 `prd_store_stock_sync`，改门店库存报 500 |
