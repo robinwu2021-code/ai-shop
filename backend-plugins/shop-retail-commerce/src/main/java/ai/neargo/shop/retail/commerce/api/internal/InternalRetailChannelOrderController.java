@@ -8,6 +8,7 @@ import ai.neargo.shop.spi.commerce.RetailChannelOrderIngestInternalApi;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
 import ai.neargo.shop.spi.trade.RetailChannelOrderSourceInternalApi;
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,12 +23,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 @RestController
 public final class InternalRetailChannelOrderController {
-    private final RetailChannelOrderInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final RetailChannelOrderService orders;
     private final ObjectMapper json;
 
     public InternalRetailChannelOrderController(
-            RetailChannelOrderInternalSecurity security,
+            SystemScopedInternalCalls security,
             RetailChannelOrderService orders,
             ObjectMapper json) {
         this.security = security;

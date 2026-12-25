@@ -49597,6 +49597,15 @@
         "module": "shop-core"
       },
       {
+        "name": "Base",
+        "values": [
+          "SHARED",
+          "BASIC"
+        ],
+        "zh": "",
+        "module": "shop-base-auth"
+      },
+      {
         "name": "Basis",
         "values": [
           "ORDER_COUNT",

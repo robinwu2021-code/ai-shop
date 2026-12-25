@@ -5,6 +5,7 @@ import ai.neargo.shop.food.scope.FoodScopeCredentials;
 import ai.neargo.shop.retail.commerce.port.OriginalRetailCatalogAvailability;
 import ai.neargo.shop.spi.commerce.ChannelAvailabilitySourcePort.Query;
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,12 +21,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 @RestController
 public final class InternalRetailStoreBusinessAvailabilityController {
-    private final RetailChannelOrderInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final OriginalRetailCatalogAvailability source;
     private final ObjectMapper json;
 
     public InternalRetailStoreBusinessAvailabilityController(
-            RetailChannelOrderInternalSecurity security,
+            SystemScopedInternalCalls security,
             OriginalRetailCatalogAvailability source,
             ObjectMapper json) {
         this.security = security;

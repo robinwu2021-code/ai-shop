@@ -4,6 +4,7 @@ import ai.neargo.shop.spi.commerce.ChannelFulfillmentTriggerInternalApi;
 import ai.neargo.shop.svc.ConfigServiceLocator;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.svc.SystemScopeSigningInterceptor;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,8 +36,8 @@ public class CommerceFulfillmentTriggerClientAutoConfiguration {
                 ServiceName.COMMERCE,
                 ChannelFulfillmentTriggerInternalApi.class,
                 Duration.ofSeconds(5),
-                new FulfillmentTriggerScopeInterceptor(
-                        key, clocks.getIfAvailable(Clock::systemUTC)));
+                new SystemScopeSigningInterceptor(
+                        key, clocks.getIfAvailable(Clock::systemUTC), ScopeSignedRoutes.FULFILLMENT_TRIGGER));
     }
 
     @Bean
