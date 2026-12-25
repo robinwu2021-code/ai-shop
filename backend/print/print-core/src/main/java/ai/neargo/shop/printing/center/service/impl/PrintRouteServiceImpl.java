@@ -3,6 +3,7 @@ package ai.neargo.shop.printing.center.service.impl;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
@@ -141,8 +142,8 @@ public class PrintRouteServiceImpl implements PrintRouteService {
                     h.setVersionNo(1);
                     h.setStatus("DRAFT");
                     h.setVersion(0L);
-                    h.setCreatedAt(now());
-                    h.setUpdatedAt(now());
+                    h.setCreatedAt(UtcTime.now());
+                    h.setUpdatedAt(UtcTime.now());
                     h.setCreatedBy(a.actorNo());
                     rows.insert(h);
                     return succeeded(
@@ -176,12 +177,12 @@ public class PrintRouteServiceImpl implements PrintRouteService {
                         v.setVersionNo(last.getVersionNo() + 1);
                         v.setStatus("DRAFT");
                         v.setVersion(0L);
-                        v.setCreatedAt(now());
+                        v.setCreatedAt(UtcTime.now());
                         v.setCreatedBy(a.actorNo());
                     }
                     v.setRules(json.write(r.rules()));
                     v.setContentHash(json.freeze(r.rules()).sha256());
-                    v.setUpdatedAt(now());
+                    v.setUpdatedAt(UtcTime.now());
                     if (v.getId() == null) rows.insert(v);
                     else updated(rows.updateById(v));
                     return succeeded(
@@ -228,7 +229,7 @@ public class PrintRouteServiceImpl implements PrintRouteService {
                         }
                     }
                     require(fallback, "print.defaultRouteRequired");
-                    var at = now();
+                    var at = UtcTime.now();
                     if (current != null) {
                         current.setStatus("DISABLED");
                         current.setEffectiveTo(at);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.support;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.core.persistence.entity.PrnPrinter;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.PrinterMapper;
@@ -34,7 +35,7 @@ public final class PrinterRuntimeRows {
                         .set("blocked_reason", p.getBlockedReason())
                         .set("last_dispatch_at", p.getLastDispatchAt())
                         .set("last_sequence", p.getLastSequence())
-                        .set("updated_at", PrintSupport.now()));
+                        .set("updated_at", UtcTime.now()));
     }
 
     /** 本机下一个排队顺序号：锁打印机行后加一（新任务按此排队）。 */

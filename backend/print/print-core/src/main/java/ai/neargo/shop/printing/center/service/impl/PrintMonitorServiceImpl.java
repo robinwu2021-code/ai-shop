@@ -2,6 +2,7 @@ package ai.neargo.shop.printing.center.service.impl;
 
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
@@ -104,7 +105,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             "JOB",
                             j.getJobNo(),
                             s.storeNo(),
-                            instant(j.getUpdatedAt()),
+                            UtcTime.instant(j.getUpdatedAt()),
                             j.getVersion(),
                             true));
         }
@@ -123,7 +124,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             "REQUEST",
                             r.getRequestNo(),
                             s.storeNo(),
-                            instant(r.getUpdatedAt()),
+                            UtcTime.instant(r.getUpdatedAt()),
                             r.getVersion(),
                             false));
         var storePrinters = printers.selectList(PrintSupport.<PrnPrinter>scoped(s).eq("status", "ACTIVE"));
@@ -138,7 +139,8 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             "PRINTER",
                             p.getPrinterNo(),
                             s.storeNo(),
-                            instant(p.getHealthObservedAt() == null ? p.getUpdatedAt() : p.getHealthObservedAt()),
+                            UtcTime.instant(
+                                    p.getHealthObservedAt() == null ? p.getUpdatedAt() : p.getHealthObservedAt()),
                             p.getVersion(),
                             false));
         }
@@ -146,7 +148,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
         for (var rt : storePrinters)
             if (rt.getBlockedReason() != null
                     && rt.getLeaseUntil() != null
-                    && rt.getLeaseUntil().isBefore(now()))
+                    && rt.getLeaseUntil().isBefore(UtcTime.now()))
             out.add(
                     new AlertVO(
                             PrintAlertNotifier.key("PRINTER_BLOCKED", rt.getPrinterNo()),
@@ -155,7 +157,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             "PRINTER",
                             rt.getPrinterNo(),
                             s.storeNo(),
-                            instant(rt.getLeaseUntil()),
+                            UtcTime.instant(rt.getLeaseUntil()),
                             rt.getVersion(),
                             false));
         var backlog = new TreeMap<String, LocalDateTime>();
@@ -165,7 +167,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                                 .select("printer_no", "created_at")
                                 .in("delivery_stage", List.of("PENDING", "RETRY_WAIT"))
                                 .isNotNull("printer_no")
-                                .lt("created_at", now().minusSeconds(BACKLOG_SECONDS))
+                                .lt("created_at", UtcTime.now().minusSeconds(BACKLOG_SECONDS))
                                 .last("LIMIT 1000")))
             backlog.merge(j.getPrinterNo(), j.getCreatedAt(), (x, y) -> x.isBefore(y) ? x : y);
         backlog.forEach(
@@ -178,7 +180,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                                         "PRINTER",
                                         printerNo,
                                         s.storeNo(),
-                                        instant(oldest),
+                                        UtcTime.instant(oldest),
                                         null,
                                         false)));
         return out.stream()
@@ -221,7 +223,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             "print.alertResolved");
                     revision(j, r.expectedRevision());
                     j.setResolutionStatus("ABANDONED");
-                    j.setUpdatedAt(now());
+                    j.setUpdatedAt(UtcTime.now());
                     require(jobs.updateById(j) == 1, "print.revisionConflict");
                     notifier.jobResolved(s, j);
                     return succeeded(

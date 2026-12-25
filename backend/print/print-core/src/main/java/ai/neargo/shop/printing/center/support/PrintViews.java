@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.support;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -58,7 +59,7 @@ public final class PrintViews {
                 j.getReplacementJobNo(),
                 j.getResolutionStatus(),
                 j.getVersion(),
-                instant(j.getCreatedAt()),
+                UtcTime.instant(j.getCreatedAt()),
                 j.getDocumentKey(),
                 j.getCopyIndex(),
                 j.getRequired() == 1,
@@ -66,8 +67,8 @@ public final class PrintViews {
                 j.getRetryCount(),
                 j.getMaxRetryCount()==null?0:j.getMaxRetryCount(),
                 j.getResultEvidence(),
-                instant(j.getConfirmedAt()),
-                instant(j.getCancelRequestedAt()),
+                UtcTime.instant(j.getConfirmedAt()),
+                UtcTime.instant(j.getCancelRequestedAt()),
                 j.getLastErrorCode() == null
                         ? null
                         : new ai.neargo.shop.print.api.PrintOperationError(
@@ -76,7 +77,7 @@ public final class PrintViews {
                 j.getLastErrorCode() == null
                         ? java.util.List.of()
                         : java.util.List.of(j.getLastErrorCode()),
-                instant(j.getUpdatedAt()),
+                UtcTime.instant(j.getUpdatedAt()),
                 java.time.Instant.now(),
                 request == null ? null : request.getOrderNo(),
                 request == null ? null : request.getSubOrderNo());
@@ -92,7 +93,7 @@ public final class PrintViews {
                 r.getStatus(),
                 r.getBlockCode(),
                 r.getVersion(),
-                instant(r.getCreatedAt()));
+                UtcTime.instant(r.getCreatedAt()));
     }
 
 }
