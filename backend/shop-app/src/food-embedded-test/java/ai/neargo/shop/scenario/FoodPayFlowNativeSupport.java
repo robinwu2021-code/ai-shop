@@ -743,6 +743,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 + " AND action='HANDOVER_REPORTED'", Integer.class, batch);
     }
 
+    /** 进销存里所有物料占着的数合计 */
+    BigDecimal reserved() {
+        return FoodInventoryService.get().sql().queryForObject(
+                "SELECT COALESCE(SUM(reserved),0) FROM inv_stock_balance", BigDecimal.class);
+    }
+
     /** 进销存里所有物料的账面数合计 */
     BigDecimal ledgerOnHand() {
         return FoodInventoryService.get().sql().queryForObject("SELECT SUM(on_hand) FROM inv_stock_balance",
