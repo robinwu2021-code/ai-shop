@@ -62,13 +62,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /*
- * 跑哪些工作区。**两个都要跑** ——
+ * 跑哪些工作区。**都要跑** ——
  * ops-web 自己那 50 份测试此前一份都不在闸门里，与 packages/shared 那次是同一个形状：
  * 写守卫的人以为写完就生效了。2026-08-29 把它们跑了一遍时是全绿的（664 条断言），
  * 所以它的基线是空的 —— **空基线不是「没在管」，是「今天一条都不欠」**，
  * 从此任何一条红都会挡住推送。
  */
-const WORKSPACES = ["packages/shared", "ops-web"];
+const WORKSPACES = ["packages/core", "packages/shared", "ops-web"];
 const baselineOf = (ws) => join(ROOT, ws, "known-guard-failures.txt");
 
 /** 跑一遍，返回 `文件::用例全名` 的有序集合。 */
@@ -152,7 +152,7 @@ function readBaseline(ws) {
 }
 
 /** 每个工作区的断言下界 —— 低于它说明守卫没被真正执行（见下方注释）。 */
-const MIN_ASSERTIONS = { "packages/shared": 150, "ops-web": 300 };
+const MIN_ASSERTIONS = { "packages/core": 15, "packages/shared": 150, "ops-web": 300 };
 
 let blocked = false;
 

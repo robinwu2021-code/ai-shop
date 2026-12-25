@@ -1,4 +1,5 @@
 // 覆盖范围：认证登录 + 工作台（P-16.1）。端点前缀 /ops/**（C 端是 /mp/**）。
+import { isOtp } from "@ai-shop/core/validate";
 import { ApiError } from "../error";
 import type { LoginResp } from "@/lib/types";
 import { client } from "../http-client";
@@ -100,7 +101,7 @@ function mapLogin(raw: BackendLogin, username = ""): LoginResp {
 
 /** Complete email 2FA without adding a required method to mock DashboardApi implementations. */
 export async function verifyLoginChallenge(challenge: string, code: string): Promise<LoginResp> {
-  if (!challenge || !/^\d{6}$/.test(code)) throw new Error("A six-digit verification code is required");
+  if (!challenge || !isOtp(code)) throw new Error("A six-digit verification code is required");
   return dashboardHttp.verifyLogin(challenge, code);
 }
 

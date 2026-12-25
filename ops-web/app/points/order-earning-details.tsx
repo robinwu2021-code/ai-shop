@@ -1,4 +1,5 @@
 "use client";
+import { percentOfBp } from "@ai-shop/core/money";
 import {useQuery} from "@tanstack/react-query";
 import {api} from "@/lib/api";
 import {usePointsText} from "@/lib/points-i18n";
@@ -29,7 +30,7 @@ export function OrderEarningDetails({subOrderNo}:{subOrderNo:string}){
     {header:t("商品代码","Product code"),cell:r=>r.goodsNo},
     {header:t("品类代码","Category code"),cell:r=>r.categoryNo??"—"},
     {header:t("商品现金实付","Cash paid for goods"),cell:r=>`${r.goodsCashMinor} ${t("最小货币单位","minor units")} (${data.currency})`,numeric:true},
-    {header:t("赠送规则","Reward rule"),cell:r=>r.rule.mode==="RATIO"?`${(r.rule.value/100).toFixed(2)}%`:`${r.rule.value} ${t("积分/件","points/item")}`},
+    {header:t("赠送规则","Reward rule"),cell:r=>r.rule.mode==="RATIO"?percentOfBp(r.rule.value):`${r.rule.value} ${t("积分/件","points/item")}`},
     {header:t("命中范围","Matched scope"),cell:r=>{const trace=data.snapshot.ruleTraces?.find(x=>x.itemId===r.itemId);return trace?.matchedScope==="DEFAULT"?t("默认","Default"):trace?.matchedScope??t("历史快照","Legacy snapshot");}},
     {header:t("规则修订","Rule revision"),cell:r=>data.snapshot.ruleTraces?.find(x=>x.itemId===r.itemId)?.revision??"—",numeric:true},
    ]}/>

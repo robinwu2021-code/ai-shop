@@ -12,7 +12,7 @@ import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useUserStore } from "@/stores/user";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 
 const props = defineProps<{
   visible: boolean;

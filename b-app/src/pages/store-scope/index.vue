@@ -11,13 +11,14 @@
  *
  * 装修与获客拆去了页 B（pages/store）：那是日常会反复改的内容，和这两个决策不同频。
  */
+import { minorToMajor } from "@ai-shop/core/money";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { onBackPress, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { money } from "@shared/utils/money";
+import { money, toMinor } from "@shared/utils/money";
 import { AREA_LEVEL, FULFILLMENT_REACH, SERVICE_SCOPE } from "@shared/utils/constants";
 import { includedAreas } from "@shared/utils/coverage";
 import type { ScopePreview } from "@shared/types";
@@ -458,8 +459,7 @@ async function saveSubset(c: StoreFulfillment["channels"][number]) {
 const rule = ref<DeliveryRule | null>(null);
 const ruleOpen = ref(false);
 const ruleForm = ref({ minOrder: "", fee: "", free: "" });
-const yuan = (minor: number) => (minor / 100).toString();
-const toMinor = (s: string) => Math.round(Number(s || 0) * 100);
+const yuan = (minor: number) => minorToMajor(minor).toString();
 
 async function loadRule() {
   rule.value = await api.mDeliveryRule().catch(() => null);

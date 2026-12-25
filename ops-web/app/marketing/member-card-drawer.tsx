@@ -1,13 +1,13 @@
 "use client";
 
 // 会员卡的新建 / 编辑抽屉。启停在列表的「更多」里，这里只有保存。
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
-import { MINOR_UNIT } from "@/lib/constants";
 import type { Benefit, BenefitKind, MemberCard } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerSection, FieldGrid } from "@/components/ui/drawer";
@@ -26,7 +26,7 @@ interface Form {
 
 const toForm = (m: MemberCard): Form => ({
   cardNo: m.cardNo, name: m.name, level: String(m.level),
-  priceMonthly: String(m.priceMonthly / MINOR_UNIT),
+  priceMonthly: String(minorToMajor(m.priceMonthly)),
   benefits: m.benefits.map((b) => ({ ...b })),
 });
 
@@ -59,7 +59,7 @@ export function MemberCardDrawer({ c, card, onClose }: { c: MarketingCopy; card:
         cardNo: editing.cardNo,
         name: editing.name,
         level: Number(editing.level),
-        priceMonthly: Math.round(Number(editing.priceMonthly) * MINOR_UNIT),
+        priceMonthly: majorToMinor(editing.priceMonthly),
         benefits: editing.benefits,
       }),
     onSuccess: () => {

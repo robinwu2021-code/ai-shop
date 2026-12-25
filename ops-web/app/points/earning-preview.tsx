@@ -1,4 +1,5 @@
 "use client";
+import { percentOfBp } from "@ai-shop/core/money";
 import {useState} from "react";
 import {useMutation} from "@tanstack/react-query";
 import {api} from "@/lib/api";
@@ -40,7 +41,7 @@ function PreviewResult({context,result}:{context:EarningContext;result:Awaited<R
   <dt>{t("兑换比例","Exchange rate")}</dt><dd>{result.type?.ratePoints} {t("积分","points")} / {result.type?.rateMinor} {t("最小货币单位","minor currency units")}</dd>
   <dt>{t("命中范围","Matched scope")}</dt><dd>{result.matched.scope==="DEFAULT"?t("默认规则","Default rule"):context.categories.find(c=>c.categoryNo===result.matched.scope)?.path??result.matched.scope}</dd>
   <dt>{t("生效修订","Published revision")}</dt><dd>{result.matched.revision}</dd>
-  <dt>{t("赠送比例","Reward rate")}</dt><dd>{(result.matched.rule.value/100).toFixed(2)}%</dd>
+  <dt>{t("赠送比例","Reward rate")}</dt><dd>{percentOfBp(result.matched.rule.value)}</dd>
   <dt>{t("预计赠送积分","Estimated points")}</dt><dd>{result.points}</dd>
  </dl>;
 }

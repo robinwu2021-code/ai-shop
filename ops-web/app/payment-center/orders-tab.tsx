@@ -1,6 +1,7 @@
 "use client";
 
 // 支付订单（TR01）。行操作：查看（详情含尝试、退款、调用日志）· 补查（确认）· 人工确认到账（抽屉）· 人工结案（理由弹框）。
+import { minorToMajor } from "@ai-shop/core/money";
 import * as React from "react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -106,7 +107,7 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
               { key: "channelTradeNo", label: c.settleTradeNo, maxLength: 64 },
               { key: "reason", label: c.reasonField, type: "textarea", required: true, maxLength: 255, rows: 2, help: c.reasonHelp },
             ]}
-            initial={{ amount: ctx.row!.amountMinor / 100, paidAt: "", channelTradeNo: "", reason: "" }}
+            initial={{ amount: minorToMajor(ctx.row!.amountMinor), paidAt: "", channelTradeNo: "", reason: "" }}
             draft={operator ? { operator, page: "pay-orders", action: "manualSettle", id: ctx.row!.payOrderNo } : null}
             onSubmit={(v) => run(() => api.orders.manualSettle(ctx.row!.payOrderNo, {
               amountMinor: toMinor(v.amount), paidAt: parseLocalDateTime(v.paidAt), channelTradeNo: String(v.channelTradeNo || "") || undefined, reason: String(v.reason),

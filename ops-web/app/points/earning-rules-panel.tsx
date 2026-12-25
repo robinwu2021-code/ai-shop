@@ -1,4 +1,5 @@
 "use client";
+import { percentOfBp } from "@ai-shop/core/money";
 import {useRef,useState} from "react";
 import {useQuery,useMutation,useQueryClient} from "@tanstack/react-query";
 import {api} from "@/lib/api";
@@ -29,7 +30,7 @@ export function PointsEarningRulesPanel({canEdit}:{canEdit:boolean}) {
  const categories=context.data?.categories??[];const types=context.data?.types??[];const type=types.find(t=>t.typeCode===selected?.typeCode);
  const canCreate=canEdit&&types.some(t=>t.status==="ACTIVE");
  const name=(r:EarningRule)=>r.scope==="DEFAULT"?t("默认规则","Default rule"):categories.find(c=>c.categoryNo===r.scope)?.name??r.scope;
- const ratio=(mode:string|null,value:number|null)=>mode==="FIXED"?`${value} ${t("积分/件（原规则）","points/item (legacy)")}`:value==null?"—":`${(value/100).toFixed(2)}%`;
+ const ratio=(mode:string|null,value:number|null)=>mode==="FIXED"?`${value} ${t("积分/件（原规则）","points/item (legacy)")}`:value==null?"—":percentOfBp(value);
  const status=(r:EarningRule)=>r.activeRevision==null?(r.action==="DISABLE"?t("已停用","Disabled"):t("草稿","Draft")):r.activeRevision!==r.revision?t("生效中 · 有草稿","Published · draft changes"):t("生效中","Published");
  const editAllowed=canEdit&&type?.status==="ACTIVE";
  return <div className="space-y-5">

@@ -3,11 +3,12 @@
 // 从 `api/mock.ts`（5240 行 / 228 个接口）按域拆出来；实现一个字没改。
 // 合并在 `mocks/index.ts`，那里的类型标注保证**一个接口都不能少**。
 
+import { minorToMajor } from "@ai-shop/core/money";
 import { db, delay, nextNo, persist } from "@shared/mock/db";
 import { ApiError } from "@shared/net/http-client";
 import type { ReachScene } from "@shared/types";
 import type { ActivityConflict, BatchPeriod, BatchPeriodDetail, CouponIssueBatch, MerchantCoupon, StoreActivity } from "@shared/types";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 import {
   allMockMembers,
   belongsToMerchant,
@@ -934,7 +935,7 @@ export const marketingMock: Pick<MerchantApi,
       userCouponNo: `PU-DEMO-${hit.couponNo}`,
       couponNo: hit.couponNo,
       title: hit.title,
-      benefitText: hit.benefitMode === "CASH" ? `减 ${hit.benefitValue / 100} 元` : `兑换 ${hit.benefitRef ?? ""}`.trim(),
+      benefitText: hit.benefitMode === "CASH" ? `减 ${minorToMajor(hit.benefitValue)} 元` : `兑换 ${hit.benefitRef ?? ""}`.trim(),
       phoneTail: "1148",
       phoneMasked: "139****1148",
       expireAt: Date.now() + 7 * 86400_000,

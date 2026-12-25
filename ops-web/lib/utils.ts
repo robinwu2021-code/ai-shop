@@ -1,7 +1,8 @@
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 import { useLocaleStore } from "@/lib/stores/locale";
-import { DEFAULT_CURRENCY, MINOR_UNIT } from "@/lib/constants";
+import { DEFAULT_CURRENCY } from "@/lib/constants";
 
 /**
  * 把七档字阶登记成 tailwind-merge 的一个「冲突组」。
@@ -42,18 +43,18 @@ function localeTag() {
  * 多市场（矩阵 P-17.1.3）时 currency 由数据带下来，不要在页面写死。
  */
 export function money(minorAmount: number, currency = DEFAULT_CURRENCY) {
-  return new Intl.NumberFormat(localeTag(), { style: "currency", currency }).format((minorAmount ?? 0) / MINOR_UNIT);
+  return new Intl.NumberFormat(localeTag(), { style: "currency", currency }).format(minorToMajor(minorAmount ?? 0));
 }
 
 /** 单据金额。币种由后端给，后端也取不到时只显示数字、不带货币符号 —— 不猜成人民币。 */
 export function orderMoney(minorAmount: number, currency?: string | null) {
   return currency ? money(minorAmount, currency)
-    : new Intl.NumberFormat(localeTag(), { minimumFractionDigits: 2 }).format((minorAmount ?? 0) / MINOR_UNIT);
+    : new Intl.NumberFormat(localeTag(), { minimumFractionDigits: 2 }).format(minorToMajor(minorAmount ?? 0));
 }
 
 /** 表单里按元填的金额 → 分。填的不是「非负、最多两位小数」就给 null，由调用方拦住提交。 */
 export function yuanToMinor(input: string): number | null {
-  return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? Math.round(Number(input) * MINOR_UNIT) : null;
+  return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? majorToMinor(input) : null;
 }
 
 /** 毫秒 → `datetime-local` 输入框的值（本地时区，精确到分）。 */

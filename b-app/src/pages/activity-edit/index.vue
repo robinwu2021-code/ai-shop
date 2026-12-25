@@ -20,7 +20,7 @@ import { isoDay } from "@/shared/quick-dates";
 import { ROUTES } from "@/shared/nav";
 import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
-import { money, toMinor } from "@shared/utils/money";
+import { money, toMajor, toMinor } from "@shared/utils/money";
 import { PLAY_TEMPLATES, playOf, playOfActivity, type PlayTemplate } from "@shared/utils/play-templates";
 import type { ActivityConflict, ActivityRuleItem, AudienceItem, Goods, StoreActivity, StoreActivityDraft } from "@shared/types";
 import { ApiError } from "@shared/net/http-client";
@@ -473,7 +473,7 @@ async function loadExisting(no: string) {
   current.value = a;
   mode.value = "detail";
   const p = playOfActivity(a);
-  const yuan = (m?: number | null) => (m == null ? "" : (m / 100).toFixed(2));
+  const yuan = (m?: number | null) => (m == null ? "" : toMajor(m));
   form.value = {
     ...form.value,
     name: a.name,
@@ -497,7 +497,7 @@ async function loadExisting(no: string) {
     minQty: a.minQty == null ? "" : String(a.minQty),
     decideHours: a.decideHours == null ? "" : String(a.decideHours),
     quota: a.quota == null ? "" : String(a.quota),
-    budget: a.budgetMinor ? (a.budgetMinor / 100).toFixed(2) : "",
+    budget: a.budgetMinor ? toMajor(a.budgetMinor) : "",
     periodQuota: a.periodQuota == null ? "" : String(a.periodQuota),
   };
   // 受众存的是号：回显时现取标签与人群的名字（「沉睡 · 爱囤货」）

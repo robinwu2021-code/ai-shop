@@ -1,10 +1,29 @@
-// 门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）在 b-app / c-app 的唯一读法。
+// 门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）在各端的唯一读法。
 //
 // 后端凡返回门店都带 `state`；老后端只发 `status`（ACTIVE / READONLY / SUSPENDED）与 `planSuspended`，
 // 这里从旧字段推一份同形状的 state，页面只认 state，不再各自比较状态串。
-// ops-web 不引 packages/shared，同一套优先级在 ops-web/lib/store-state.ts 另写一份 —— 改一处就要改另一处。
 
-import type { StoreLifecycle, StoreState } from "../types/store";
+/** 门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态） */
+export type StoreLifecycle = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED";
+/** 营业：营业 / 停业 */
+export type StoreBusinessState = "OPEN" | "PAUSED";
+/** 停业原因：运营 / 主体冻结 */
+export type StorePauseReason = "OPS" | "ENTITY_FROZEN";
+/** 门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块 */
+export interface StoreState {
+  /** 生命周期 */
+  lifecycle: StoreLifecycle;
+  /** 营业状态 */
+  businessState: StoreBusinessState;
+  /** 停业原因；营业时为空 */
+  pauseReason?: StorePauseReason | null;
+  /** 是否被运营强制下线 */
+  offline: boolean;
+  /** 是否被套餐降级压成只读 */
+  planSuspended: boolean;
+  /** 能否接新单（读 mch_store.accepting_orders，唯一口径） */
+  acceptingOrders: boolean;
+}
 
 /** 门店展示标签，按优先级取第一个命中的 */
 export type StoreStateLabel =

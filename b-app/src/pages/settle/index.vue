@@ -10,6 +10,7 @@
 //      但必须分别列出来，否则店主看不懂钱去哪了。
 //
 // ⚠️ 费率与服务费口径未定（B9/B10），页面上明确标注，不装作已经定了。
+import { bpToPercent } from "@ai-shop/core/money";
 import { computed, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
@@ -86,7 +87,7 @@ function batchTone(st: string) {
 }
 
 /** 万分比 → 百分数。后端存的是万分比整数（2% = 200），直接显示会变成 200% */
-const pct = (bp: number) => `${(bp / 100).toFixed(bp % 100 === 0 ? 0 : 2)}%`;
+const pct = (bp: number) => `${bpToPercent(bp).toFixed(bp % 100 === 0 ? 0 : 2)}%`;
 
 /**
  * 快递费那一行右边的小标签。**没有要说的就不给标签**（返回空串）。

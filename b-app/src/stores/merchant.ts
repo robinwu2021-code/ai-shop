@@ -4,7 +4,7 @@ import { defineStore } from "pinia";
 import { api } from "@/api";
 import { STORAGE } from "@shared/utils/constants";
 import { getPushDevice } from "@shared/ports/push";
-import { storeStateOf } from "@shared/utils/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 import type { EntityStores, LoginReq, MerchantProfile, Store } from "@shared/types";
 
 export const useMerchantStore = defineStore("merchant", {

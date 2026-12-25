@@ -1,5 +1,6 @@
 "use client";
 
+import { isPhone } from "@ai-shop/core/validate";
 import { useRef, useState } from "react";
 import { Drawer } from "@/components/ui/drawer";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +61,7 @@ function ApplicationDialog({ returnFocus, c, canSubmit, canSelfOp, onSelfDone, o
   const storeParents = (storeChoices.data ?? []).filter(r=>r.enabled && !r.subIndustryCode);
   const storeChildren = (storeChoices.data ?? []).filter(r=>r.enabled && r.subIndustryCode && r.industryCode===storeIndustry);
   const chosenStore = storeChildren.find(r=>r.subIndustryCode===storeSubIndustry);
-  const phoneOk = policy?.recordOnly === true || (market === "CN" ? /^1[3-9]\d{9}$/.test(phone.trim()) : /^\+?\d{3,20}$/.test(phone.trim()));
+  const phoneOk = policy?.recordOnly === true || (market === "CN" ? isPhone(phone) : /^\+?\d{3,20}$/.test(phone.trim()));
   const ready = !!chosenStore && chosenStore.available!==false && !!storeName.trim() && !!storeAddress.trim() && !!policy?.marketEnabled && !context.isError && phoneOk && (phoneOwner || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim())) && !!name.trim() && !!licenseUrl.trim();
   const submit = useMutation({
     mutationFn: () => api.applyOnBehalf({

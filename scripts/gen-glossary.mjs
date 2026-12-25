@@ -414,6 +414,7 @@ function tsConstEnums(text) {
 }
 
 const TS_SURFACES = [
+  ["core", "packages/core/src"],
   ["shared", "packages/shared/src"],
   ["c-app", "c-app/src"],
   ["b-app", "b-app/src"],

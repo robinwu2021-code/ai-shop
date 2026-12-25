@@ -1,4 +1,5 @@
 "use client";
+import { toMajorText } from "@ai-shop/core/money";
 import type { PointsTypeConfig } from "@/lib/types";
 import { useState } from "react";
 import type { EarningCategory, EarningRule } from "@/lib/points-earning";
@@ -30,7 +31,7 @@ export function EarningRuleEditor({rule,categories,types,defaultTypeCode,onSubmi
   {rule&&<input type="hidden" name="scope" value={rule.scope}/>}
   <div className="grid max-w-sm grid-cols-1 items-start gap-4 sm:grid-cols-2">
    <label className="flex min-w-0 flex-col gap-2 txt-label">{t("赠送方式","Reward mode")}<Select className="w-full min-w-0" name="mode" value={mode} onChange={e=>setMode(e.target.value)}><option value="RATIO">{t("按比例赠送","Percentage")}</option><option value="NONE">{t("不赠送","No reward")}</option></Select></label>
-   {mode==="RATIO"&&<label className="flex min-w-0 flex-col gap-2 txt-label">{t("赠送比例","Reward rate")}<div className="flex items-center gap-2"><Input name="ratio" type="number" min="0" max="100" step="0.01" required defaultValue={rule?.mode==="RATIO"?(rule.value/100).toFixed(2):"1.00"}/><span className="shrink-0">%</span></div></label>}
+   {mode==="RATIO"&&<label className="flex min-w-0 flex-col gap-2 txt-label">{t("赠送比例","Reward rate")}<div className="flex items-center gap-2"><Input name="ratio" type="number" min="0" max="100" step="0.01" required defaultValue={rule?.mode==="RATIO"?toMajorText(rule.value):"1.00"}/><span className="shrink-0">%</span></div></label>}
   </div>
   <p className="txt-caption text-muted-foreground">{t("按商品现金实付金额计算，不含运费和积分抵扣部分。保存为草稿后，需要单独生效；已有订单不受影响；新增积分类型暂不自动接入订单赠送。","Calculated from cash paid for goods, excluding shipping and points deductions. Save a draft, then publish it. Existing orders are unchanged; new types are not automatically connected to orders.")}</p>
   <label className="flex min-w-0 flex-col gap-2 txt-label">{t("备注","Remark")}<Input name="remark" maxLength={500} defaultValue=""/></label>
