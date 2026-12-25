@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -80,6 +81,9 @@ class OrderDetailProgressTest {
                 new StaticListableBeanFactory().getBeanProvider(InvoicePort.class),
                 mock(PlatformTransactionManager.class), mock(StoreOrderSettlementService.class));
         ReflectionTestUtils.setField(service, "lineDelivery", delivery);
+        var steps = mock(CashSteps.class);
+        when(steps.of("TWD")).thenReturn(100L);
+        ReflectionTestUtils.setField(service, "cashSteps", steps);
 
         assertSame(progress, service.get(new Scope("E1", "S1", "OP1", false, false), "OS1").deliveries());
     }
