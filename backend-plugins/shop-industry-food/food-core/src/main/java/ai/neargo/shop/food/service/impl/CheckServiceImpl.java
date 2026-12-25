@@ -986,6 +986,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
             int partySize,
             java.util.concurrent.atomic.AtomicReference<CheckVO> before,
             java.util.concurrent.atomic.AtomicReference<List<SeatReq>> beforeSeats) {
+        if (expectedVersion != null) askTableChange(entity, store, number, null, true);
         tableOps.reseat(
                 entity,
                 store,
@@ -995,7 +996,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                 expectedVersion != null,
                 () -> {
                     if (expectedVersion == null) return;
-                    if (businessGuard != null) businessGuard.admitTableChange(entity, store, number, true);
+                    if (businessGuard != null) businessGuard.assertTableChangeNow(entity, store, number, true);
                     var check = find(entity, store, number, false);
                     if (check.getVersion() != expectedVersion.longValue()
                             || !"OPEN".equals(check.getStatus())
@@ -1005,6 +1006,21 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                     before.set(view(check));
                     beforeSeats.set(seatViews(check));
                 });
+    }
+
+    /**
+     * 开桌台事务之前问一次「这张预点单还能不能动」。这一问自己开事务，放在桌台事务里会握着一条连接又去要第二条。
+     * 问完到桌台事务之间预点单还可能变，所以桌台事务里要再核对一遍，不能只靠这一次。
+     * 桌台那一步已经做过的（同一操作号重送）不再问，照旧接着做完。
+     */
+    private void askTableChange(String entity, String store, String number, String operationNo, boolean partyChange) {
+        if (businessGuard == null
+                || operationNo != null && tableOps.findOperation(entity, store, operationNo) != null) return;
+        try {
+            businessGuard.admitTableChange(entity, store, number, partyChange);
+        } catch (ConcurrencyFailureException busy) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
     }
 
     @Override
@@ -1086,12 +1102,12 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         }
         // 部分清台：只改业务域（结束选中的占台、其余重新分配座位），订单域随后给账单加版本、记事件。
         var before = new java.util.concurrent.atomic.AtomicReference<CheckVO>();
+        askTableChange(entity, store, number, operationNo, false);
         tableOps.step(
                 entity,
                 operationNo,
                 () -> {
-                    // 先问再读：放行之后读到的版本才作数。
-                    if (businessGuard != null) businessGuard.admitTableChange(entity, store, number, false);
+                    if (businessGuard != null) businessGuard.assertTableChangeNow(entity, store, number, false);
                     var check = find(entity, store, number, false);
                     if (check.getVersion() != req.version()
                             || !"OPEN".equals(check.getStatus())
@@ -1315,12 +1331,12 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         commandScope(entity, store, actor, key);
         String operationNo = CommandBusinessKey.derive("FOPR", action, entity, store, actor, key);
         var before = new java.util.concurrent.atomic.AtomicReference<CheckVO>();
+        askTableChange(entity, store, number, operationNo, false);
         tableOps.step(
                 entity,
                 operationNo,
                 () -> {
-                    // 先问再读：放行之后读到的版本才作数。
-                    if (businessGuard != null) businessGuard.admitTableChange(entity, store, number, false);
+                    if (businessGuard != null) businessGuard.assertTableChangeNow(entity, store, number, false);
                     var check = find(entity, store, number, false);
                     if (check.getVersion() != version) throw BizException.of(ErrorCode.CONFLICT);
                     movable(check);
