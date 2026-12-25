@@ -3,6 +3,7 @@ package ai.neargo.shop.realtime;
 import ai.neargo.shop.event.broker.BrokerMessage;
 import ai.neargo.shop.event.broker.BrokerSubscription;
 import ai.neargo.shop.event.broker.MessageBroker;
+import ai.neargo.shop.observability.MdcTasks;
 
 import java.util.List;
 import java.util.Optional;
@@ -75,17 +76,19 @@ public class RealtimeBrokerSource implements DisposableBean {
 
         @Override
         public void publish(BrokerMessage message) {
-            executor.execute(() -> {
-                for (var s : subscriptions) {
-                    if (!s.spec().eventTypes().contains(message.eventType())) continue;
-                    try {
-                        s.handler().accept(message);
-                    } catch (RuntimeException e) {
-                        log.warn("realtime in-process delivery failed subscription={} cause={}", s.spec().name(),
-                                e.getClass().getSimpleName());
-                    }
+            executor.execute(MdcTasks.wrapRequest(() -> deliver(message)));
+        }
+
+        private void deliver(BrokerMessage message) {
+            for (var s : subscriptions) {
+                if (!s.spec().eventTypes().contains(message.eventType())) continue;
+                try {
+                    s.handler().accept(message);
+                } catch (RuntimeException e) {
+                    log.warn("realtime in-process delivery failed subscription={} cause={}", s.spec().name(),
+                            e.getClass().getSimpleName());
                 }
-            });
+            }
         }
 
         @Override

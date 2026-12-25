@@ -5,6 +5,7 @@ import ai.neargo.shop.event.outbox.DeliveryRef;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.RetryPolicy;
 import ai.neargo.shop.event.outbox.OutboxLease;
+import ai.neargo.shop.observability.MdcTasks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -93,7 +94,7 @@ public final class OutboxRunner implements AutoCloseable {
                     store.recoverExpired(clock.instant(), batchSize, localHandlers);
                     for (DeliveryRef ref : store.findDue(clock.instant(), batchSize, localHandlers)) {
                         if (!queued.add(ref)) { continue; }
-                        try { executor.execute(() -> runOne(ref)); }
+                        try { executor.execute(() -> deliver(ref)); }
                         catch (RuntimeException rejected) { queued.remove(ref); break; }
                     }
                 } catch (RuntimeException ex) {
@@ -101,6 +102,13 @@ public final class OutboxRunner implements AutoCloseable {
                 }
             }
         } finally { scanning.set(false); }
+    }
+
+    /** 投递是从表里扫出来的，表里没存是哪次请求发的，所以每条各生成一个请求号，不沿用扫描线程的。 */
+    private void deliver(DeliveryRef ref) {
+        try (var ignored = MdcTasks.requestScope()) {
+            runOne(ref);
+        }
     }
 
     private void runOne(DeliveryRef ref) {
