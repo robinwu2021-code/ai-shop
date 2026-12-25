@@ -22,6 +22,7 @@ import ai.neargo.shop.commerce.policy.SourceWithdrawalPolicy;
 import ai.neargo.shop.commerce.service.CommerceRecoveryService;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway.Outcome;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway.Publication;
@@ -94,7 +95,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                 workflowFailures++;
             }
         }
-        int automatic = 0, dispatched = 0, queried = 0, pending = 0, failed = workflowFailures;
+        int dispatched = 0, queried = 0, pending = 0;
         var policies =
                 db.commands.query(
                         () ->
@@ -105,13 +106,9 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                                 .le("next_check_at", UtcTime.now())
                                                 .orderByAsc("next_check_at", "id")
                                                 .last("LIMIT " + limit)));
-        for (var p : policies)
-            try {
-                if (automatic(p)) automatic++;
-            } catch (RuntimeException failure) {
-                failed++;
-                deferPolicy(p);
-            }
+        var automatic = RecoveryBatch.run(policies,
+                p -> RecoveryBatch.Outcome.of(automatic(p)), (p, failure) -> deferPolicy(p));
+        int failed = workflowFailures + automatic.failed();
         var due =
                 db.commands.query(
                         () ->
@@ -209,7 +206,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                 failed++;
                 deferRun(r);
             }
-        return new RecoveryVO(dispatched, queried, automatic, pending, failed);
+        return new RecoveryVO(dispatched, queried, automatic.done(), pending, failed);
     }
 
     private void deferRun(CimSyncRun candidate) {

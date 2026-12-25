@@ -12,6 +12,8 @@ import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.commerce.service.ResourceMappingVerificationService;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.ObjectType;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.Proof;
@@ -43,7 +45,6 @@ public final class ResourceMappingVerificationServiceImpl
 
     public VerificationBatch verifyDue(int limit) {
         require(limit >= 1 && limit <= 100);
-        int verified = 0, pending = 0, failed = 0;
         var rows =
                 data.db.commands.query(
                         () ->
@@ -60,32 +61,28 @@ public final class ResourceMappingVerificationServiceImpl
                                                                                 UtcTime.now()))
                                                 .orderByAsc("next_verification_at", "id")
                                                 .last("LIMIT " + limit)));
-        for (var row : rows)
-            try {
-                var claim = data.db.commands.atomic(() -> claim(row));
-                if (claim == null) {
-                    pending++;
-                    defer(row);
-                    continue;
-                }
-                Validation source = null;
-                Proof remote = null;
-                try {
-                    source = data.validate(claim.context(), claim.context().latest());
-                    remote = claim.gateway().query(claim.query());
-                } catch (RuntimeException unknown) {
-                    /* Outcome remains unconfirmed; only safe original proof queries may recur. */
-                }
-                Validation sourceProof = source;
-                Proof remoteProof = remote;
-                boolean ok = data.db.commands.atomic(() -> finish(claim, sourceProof, remoteProof));
-                if (ok) verified++;
-                else pending++;
-            } catch (RuntimeException failure) {
-                failed++;
+        var round = RecoveryBatch.run(rows, row -> {
+            var claim = data.db.commands.atomic(() -> claim(row));
+            if (claim == null) {
                 defer(row);
+                return Outcome.PENDING;
             }
-        return new VerificationBatch(verified, pending, failed);
+            Validation source = null;
+            Proof remote = null;
+            try {
+                source = data.validate(claim.context(), claim.context().latest());
+                remote = claim.gateway().query(claim.query());
+            } catch (RuntimeException unknown) {
+                /* Outcome remains unconfirmed; only safe original proof queries may recur. */
+            }
+            Validation sourceProof = source;
+            Proof remoteProof = remote;
+            boolean ok = data.db.commands.atomic(() -> finish(claim, sourceProof, remoteProof));
+            return Outcome.of(ok);
+        }, (row, failure) -> {
+            defer(row);
+        });
+        return new VerificationBatch(round.done(), round.pending(), round.failed());
     }
 
     private Claim claim(CimResourceMapping candidate) {
