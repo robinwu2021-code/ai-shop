@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * 订阅一个外部系统发布的交换机：本服务自己的队列 {@code queue} 按 {@code routingKeys} 绑到 {@code exchange}，
- * 超过 {@code deliveryLimit} 次仍处理失败转 {@code <queue>.dlq}。
+ * 重试 {@code deliveryLimit} 次仍处理失败转 {@code <queue>.dlq}。
  */
 public record InboundBinding(String exchange, String queue, List<String> routingKeys, int deliveryLimit) {
     public InboundBinding {
