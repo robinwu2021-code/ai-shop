@@ -12,6 +12,7 @@
 import { computed, onUnmounted, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { countdown as countdownText, wallMonthDay } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
@@ -45,9 +46,7 @@ const open = computed(() => p.value?.status === "OPEN" && p.value.cutoffAt > now
 
 const countdown = computed(() => {
   if (!p.value) return "";
-  const s = Math.max(0, Math.floor((p.value.cutoffAt - now.value) / 1000));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  return countdownText(p.value.cutoffAt - now.value);
 });
 
 function hhmm(ms: number): string {
@@ -125,12 +124,12 @@ onShow(() => {
         <template v-else-if="open">
           <text class="txt-display sh-num">{{ countdown }}</text>
           <text class="txt-sub sh-muted hero__sub">
-            {{ $t("period.countdown") }} · {{ $t("period.pickupAt", { d: p.pickupDate.slice(5), t: p.pickupFrom || "" }) }}
+            {{ $t("period.countdown") }} · {{ $t("period.pickupAt", { d: wallMonthDay(p.pickupDate), t: p.pickupFrom || "" }) }}
           </text>
         </template>
         <template v-else>
           <text class="txt-title sh-num">{{ $t("period.cutAt", { t: mdhm(p.cutoffAt) }) }}</text>
-          <text class="txt-sub sh-muted hero__sub">{{ $t("period.pickupAt", { d: p.pickupDate.slice(5), t: p.pickupFrom || "" }) }}</text>
+          <text class="txt-sub sh-muted hero__sub">{{ $t("period.pickupAt", { d: wallMonthDay(p.pickupDate), t: p.pickupFrom || "" }) }}</text>
         </template>
       </view>
 

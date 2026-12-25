@@ -8,6 +8,7 @@
 import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallMonthDay } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
@@ -47,10 +48,6 @@ function hhmm(ms: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function md(day: string): string {
-  return day.slice(5);
-}
-
 /** 绿 = 收单中或已成；黄 = 未达起订待处理；灰 = 已取消 */
 function chipCls(p: BatchPeriod): string {
   if (p.status === "SHORT") return "sh-chip--warning";
@@ -86,11 +83,11 @@ onShow(() => {
 
     <view v-for="p in shown" :key="p.periodNo" class="sh-card card" @tap="open(p)">
       <view class="sh-row sh-row--between">
-        <text class="txt-strong">{{ $t("periods.item", { d: md(p.periodDate), name: p.activityName || "" }) }}</text>
+        <text class="txt-strong">{{ $t("periods.item", { d: wallMonthDay(p.periodDate), name: p.activityName || "" }) }}</text>
         <text class="sh-chip" :class="chipCls(p)">{{ $t(`periods.status.${p.status}`) }}</text>
       </view>
       <text class="txt-sub sh-muted card__meta sh-num">
-        {{ $t("periods.meta", { t: hhmm(p.cutoffAt), p: md(p.pickupDate) }) }}
+        {{ $t("periods.meta", { t: hhmm(p.cutoffAt), p: wallMonthDay(p.pickupDate) }) }}
       </text>
       <view class="sh-row card__metric">
         <template v-if="barOf(p)">

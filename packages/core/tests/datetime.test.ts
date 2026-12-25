@@ -1,0 +1,74 @@
+// 期望值取自抽取前各端旧实现的真实输出，不是照新代码写的。
+// 结果不许受机器时区影响：用 TZ=UTC / Asia/Taipei / America/New_York 各跑一遍都要过。
+import { describe, expect, it } from "vitest";
+import {
+  countdown,
+  countdownShort,
+  dateTimeAt,
+  dayAt,
+  endOfDayAt,
+  hourMinuteAt,
+  monthDayAt,
+  timeOnDayAt,
+  wallDateTime,
+  wallDay,
+  wallMonthDay,
+  wallMonthDayTime,
+  wallTime,
+} from "../src/datetime";
+
+const T = [
+  "2026-12-31T15:59:59Z", "2026-12-31T16:00:00Z", "2026-08-05T06:30:00Z", "2028-02-28T20:00:00Z", "1970-01-01T00:00:00Z",
+].map(Date.parse).concat(NaN);
+const NAN = "NaN-NaN-NaN NaN:NaN";
+
+describe("时间戳按固定偏移显示", () => {
+  it.each([
+    [480, ["2026-12-31 23:59", "2027-01-01 00:00", "2026-08-05 14:30", "2028-02-29 04:00", "1970-01-01 08:00", NAN]],
+    [240, ["2026-12-31 19:59", "2026-12-31 20:00", "2026-08-05 10:30", "2028-02-29 00:00", "1970-01-01 04:00", NAN]],
+    [0, ["2026-12-31 15:59", "2026-12-31 16:00", "2026-08-05 06:30", "2028-02-28 20:00", "1970-01-01 00:00", NAN]],
+    [-300, ["2026-12-31 10:59", "2026-12-31 11:00", "2026-08-05 01:30", "2028-02-28 15:00", "1969-12-31 19:00", NAN]],
+  ])("偏移 %i 分钟", (offset, want) => {
+    expect(T.map((t) => dateTimeAt(t, offset))).toEqual(want);
+    expect(T.map((t) => dayAt(t, offset))).toEqual(want.map((s) => s.split(" ")[0]));
+    expect(T.map((t) => monthDayAt(t, offset))).toEqual(want.map((s) => s.split(" ")[0]!.split("-").slice(1).join("-")));
+    expect(T.map((t) => hourMinuteAt(t, offset))).toEqual(want.map((s) => s.split(" ")[1]));
+  });
+
+  it.each([
+    [480, ["2026-12-31T13:00:00.000Z", "2026-12-31T23:20:00.000Z", "2026-12-30T01:00:00.000Z"], "2026-12-31T15:59:59.999Z"],
+    [240, ["2026-12-31T17:00:00.000Z", "2027-01-01T03:20:00.000Z", "2026-12-30T05:00:00.000Z"], "2026-12-31T19:59:59.999Z"],
+    [-300, ["2027-01-01T02:00:00.000Z", "2027-01-01T12:20:00.000Z", "2026-12-30T14:00:00.000Z"], "2027-01-01T04:59:59.999Z"],
+  ])("偏移 %i 分钟：当天某个钟点、当天最后一毫秒", (offset, want, end) => {
+    const iso = (hhmm: string, d?: number) => new Date(timeOnDayAt(T[0]!, offset, hhmm, d)).toISOString();
+    expect([iso("21:00"), iso("07:20", 1), iso("9", -1)]).toEqual(want);
+    expect(new Date(endOfDayAt(T[0]!, offset)).toISOString()).toBe(end);
+  });
+});
+
+describe("倒计时", () => {
+  const MS = [-5, 0, 1, 999, 1000, 59999, 3599999, 3600000, 21084000, 360000000, NaN];
+  it("时:分:秒", () => {
+    expect(MS.map(countdown)).toEqual(["00:00:00", "00:00:00", "00:00:00", "00:00:00", "00:00:01", "00:00:59",
+      "00:59:59", "01:00:00", "05:51:24", "100:00:00", "NaN:NaN:NaN"]);
+  });
+  it("满 1 小时不显示秒", () => {
+    expect(MS.map(countdownShort)).toEqual(["00:00", "00:00", "00:00", "00:00", "00:01", "00:59",
+      "59:59", "01:00", "05:51", "100:00", "NaN:NaN"]);
+  });
+});
+
+describe("不带时区的时间串只重排，不换算", () => {
+  const S = ["2026-08-26T14:22:33", "2026-08-26 14:22:33", "2026-08-26T14:22", "2026-08-26", "", undefined, null];
+  it("年月日 时:分", () => {
+    expect(S.map(wallDateTime)).toEqual(["2026-08-26 14:22", "2026-08-26 14:22", "2026-08-26 14:22", "2026-08-26", "", "", ""]);
+  });
+  it("月日 时:分，不够长给空串", () => {
+    expect(S.map(wallMonthDayTime)).toEqual(["08-26 14:22", "08-26 14:22", "08-26 14:22", "", "", "", ""]);
+  });
+  it("单取日期、月日、时分", () => {
+    expect(wallDay("2026-08-26T14:22:33")).toBe("2026-08-26");
+    expect(wallMonthDay("2026-08-26")).toBe("08-26");
+    expect(wallTime("2026-08-26T14:22:33")).toBe("14:22");
+  });
+});

@@ -15,6 +15,7 @@
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallMonthDay } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { isoDay } from "@/shared/quick-dates";
 import { ROUTES } from "@/shared/nav";
@@ -448,7 +449,7 @@ const timeSummary = computed(() => {
     const d = form.value.weekdays.map((w) => String(t(`activities.weekday.${w}`))).join("、");
     return String(t("activities.recurring", { d, f: form.value.from, e: form.value.to }));
   }
-  return String(t("activities.range", { s: form.value.startDay.slice(5), e: form.value.endDay.slice(5) }));
+  return String(t("activities.range", { s: wallMonthDay(form.value.startDay), e: wallMonthDay(form.value.endDay) }));
 });
 
 const capSummary = computed(() => {

@@ -386,3 +386,117 @@ describe("公共核心包：换算与校验不再各写一份", () => {
     expect(Object.keys(ok).filter((f) => !hits.includes(f)), "已经换掉，从 ok 里删掉").toEqual([]);
   });
 });
+
+/**
+ * 日期时间只在 `packages/core/src/datetime.ts` 写一份：时间戳按调用方给的偏移显示，不带时区的时间串只重排。
+ *
+ * `PENDING` 是按设备时区（少数按 UTC）取年月日的存量。换成公共件会改变显示，有的还会改变查询范围与截止时刻，
+ * 在等用户定「按门店市场时区还是设备时区」（docs/technical/TDD-公共组件提取.md §7 D4）。
+ * 数字是该文件里的处数：多了是新增，少了把数字改小，换完把那一行删掉。
+ */
+describe("公共核心包：日期时间不再各写一份", () => {
+  const PENDING: Record<string, number> = {
+    "b-app/src/components/points/StorePointStatements.vue": 1,
+    "b-app/src/pages/activities/index.vue": 2,
+    "b-app/src/pages/activity-edit/index.vue": 3,
+    "b-app/src/pages/biz-mall-order/index.vue": 6,
+    "b-app/src/pages/coupon-edit/index.vue": 4,
+    "b-app/src/pages/coupon-issues/index.vue": 4,
+    "b-app/src/pages/goods-edit/index.vue": 2,
+    "b-app/src/pages/home/index.vue": 4,
+    "b-app/src/pages/income/index.vue": 7,
+    "b-app/src/pages/marketing/index.vue": 2,
+    "b-app/src/pages/member-segments/index.vue": 4,
+    "b-app/src/pages/pay-collect/index.vue": 2,
+    "b-app/src/pages/pay-flow/index.vue": 10,
+    "b-app/src/pages/period/index.vue": 4,
+    "b-app/src/pages/periods/index.vue": 2,
+    "b-app/src/pages/platform-activities/index.vue": 2,
+    "b-app/src/pages/platform-activity-apply/index.vue": 2,
+    "b-app/src/pages/qualifications/index.vue": 1,
+    "b-app/src/pages/reach-task/index.vue": 3,
+    "b-app/src/pages/reach-tasks/index.vue": 2,
+    "b-app/src/pages/schedule/index.vue": 2,
+    "b-app/src/pages/statement/index.vue": 4,
+    "b-app/src/pages/stock-report/index.vue": 5,
+    "b-app/src/pages/store-notice/index.vue": 15,
+    "b-app/src/pages/stored-value-summary/index.vue": 8,
+    "b-app/src/pages/verify/index.vue": 2,
+    "b-app/src/shared/coupon-text.ts": 2,
+    "b-app/src/shared/mall.ts": 5,
+    "b-app/src/shared/quick-dates.ts": 4,
+    "c-app/src/components/biz/biz-coupon-strip.vue": 2,
+    "c-app/src/pages/coupon-code/index.vue": 2,
+    "c-app/src/pages/coupons/index.vue": 2,
+    "c-app/src/pages/goods/index.vue": 5,
+    "c-app/src/pages/order-confirm/index.vue": 4,
+    "c-app/src/pages/order/index.vue": 4,
+    "checkout-h5/src/views/pay.ts": 1,
+    "ops-web/app/finance/channel-message-tab.tsx": 1,
+    "ops-web/app/finance/settle-stats-tab.tsx": 1,
+    "ops-web/app/mall/platform-cash-report.tsx": 3,
+    "ops-web/app/mall/platform-order-list.tsx": 3,
+    "ops-web/app/mall/shared.tsx": 1,
+    "ops-web/app/marketing/platform-forms.tsx": 6,
+    "ops-web/app/merchants/plan-refund-review.tsx": 2,
+    "ops-web/app/merchants/plans-tab.tsx": 1,
+    "ops-web/app/merchants/qualification-tab.tsx": 2,
+    "ops-web/app/payment-center/data-scopes-tab.tsx": 3,
+    "ops-web/app/points/accounts/page.tsx": 1,
+    "ops-web/app/points/adjustments.tsx": 2,
+    "ops-web/app/points/budget/page.tsx": 2,
+    "ops-web/app/points/earning-events.tsx": 1,
+    "ops-web/app/points/earning-rules-panel.tsx": 2,
+    "ops-web/app/points/manual-refunds.tsx": 2,
+    "ops-web/app/points/settlement-dialogs.tsx": 1,
+    "ops-web/app/points/settlements-tab.tsx": 2,
+    "ops-web/app/points/transactions/page.tsx": 4,
+    "ops-web/app/products/topics-tab.tsx": 2,
+    "ops-web/components/layout/api-keys.tsx": 1,
+    "ops-web/components/layout/notify-bell.tsx": 4,
+    "ops-web/lib/mall-offline-review.ts": 2,
+    "ops-web/lib/utils.ts": 3,
+    "packages/ui/src/components/sh-trace.vue": 4,
+  };
+  /** 不是在等 D4 的 */
+  const KEEP: Record<string, [number, string]> = {
+    "c-app/src/shared/stored-value-time.ts": [1, "按门店时区名显示，固定偏移表里没有的时区只能走 Intl"],
+    "b-app/src/shared/stored-value-form.ts": [1, "校验「2026-02-30」这类不存在的日期，不显示"],
+    "ops-web/lib/export-csv.ts": [1, "导出文件名取浏览器当天，偏移已交给公共件"],
+  };
+  const DEVICE_TIME = new RegExp([
+    /\.get(?:UTC)?(?:FullYear|Month|Date|Hours|Minutes)\(\)/,
+    /\.toDateString\(\)|getTimezoneOffset\(\)|toISOString\(\)\.(?:slice|substring)/,
+    /toLocale(?:Date|Time)String\(|(?:new Date\([^()]*\)|\bd)\.toLocaleString\(|DateTimeFormat\(/,
+    /\.setHours\(|new Date\([^()]*T(?:00:00:00|23:59:59|\$\{\w+\.value\}:00)/,
+  ].map((r) => r.source).join("|"), "g");
+
+  const sources = [
+    ...globSync("{b-app,c-app,checkout-h5}/src/**/*.{ts,vue}", { cwd: ROOT }),
+    ...globSync("ops-web/{app,lib,components}/**/*.{ts,tsx}", { cwd: ROOT }),
+    ...globSync("packages/{ui,shared}/src/**/*.{ts,vue}", { cwd: ROOT }),
+  ].filter((f) => !/\.test\.|\.d\.ts$|\/mocks?\/|\/mock\.ts$|^ops-web\/app\/dev\//.test(f)).map((f) => [
+    f,
+    readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, ""),
+  ] as const);
+
+  it("扫描面没有塌掉", () => {
+    for (const app of ["b-app/", "c-app/", "ops-web/", "packages/", "checkout-h5/"])
+      expect(sources.filter(([f]) => f.startsWith(app)).length, app).toBeGreaterThan(10);
+  });
+
+  it("★★ 不再新增自己取年月日、按设备时区格式化的地方", () => {
+    const found = Object.fromEntries(sources
+      .map(([f, s]) => [f, s.match(DEVICE_TIME)?.length ?? 0] as const).filter(([, n]) => n > 0));
+    const known = { ...PENDING, ...Object.fromEntries(Object.entries(KEEP).map(([f, [n]]) => [f, n])) };
+    expect(found, "新增的改用 @ai-shop/core/datetime 或 @shared/utils/datetime；减少了就改小登记数").toEqual(known);
+  });
+
+  it.each([
+    ["手写切时间串", /\.slice\((?:5|11), ?16\)|\.replace\("T", " "\)/, "wallDateTime / wallMonthDayTime / wallTime", []],
+    ["手写倒计时", /% ?3600\) ?\/ ?60/, "countdown / countdownShort",
+      ["checkout-h5/src/views/pay.ts"]], // 不足 1 小时不显示「00:」，格式与公共件不同，全仓只此一份
+  ])("★★ %s", (_, re, use, ok) => {
+    expect(sources.filter(([, s]) => re.test(s)).map(([f]) => f), `改用 @ai-shop/core/datetime 的 ${use}`).toEqual(ok);
+  });
+});

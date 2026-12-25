@@ -8,7 +8,8 @@ import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { api } from "@/api";
 import { ROUTES } from "@shared/utils/constants";
-import { countdown, datetime, money } from "@shared/utils/format";
+import { countdown } from "@ai-shop/core/datetime";
+import { datetime, money } from "@shared/utils/format";
 import { expressOrderStatusKey } from "@ai-shop/core/trace-step";
 import type { Order } from "@shared/types";
 import {

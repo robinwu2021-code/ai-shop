@@ -23,7 +23,8 @@ import { useLocationStore } from "@/stores/location";
 import { buildShareMessage, buildShareTimeline, shareImageUrl } from "@shared/ports/share";
 import { navBox as readNavBox } from "@shared/ports/capsule";
 import { CATEGORY_TYPE, FEATURES, FULFILLMENT, ROUTES, TRADE_RULES } from "@shared/utils/constants";
-import { countdown, money } from "@shared/utils/format";
+import { countdown, wallMonthDay } from "@ai-shop/core/datetime";
+import { money } from "@shared/utils/format";
 import { provinceNamesByCodes } from "@shared/utils/region";
 import {
   clearCartAnchor,
@@ -1227,7 +1228,7 @@ onShareTimeline(() =>
               :class="{ 'sh-seg--on': slotDate === s.date }"
               @tap="((slotDate = s.date), (slotTime = ''))"
             >
-              <text class="txt-bold sh-num">{{ s.date.slice(5) }}</text>
+              <text class="txt-bold sh-num">{{ wallMonthDay(s.date) }}</text>
             </view>
           </scroll-view>
 
@@ -1263,7 +1264,7 @@ onShareTimeline(() =>
           <view class="fact sh-row sh-row--between sh-row--top">
             <text class="txt-sub fact__label">{{ $t("goods.batchPickup") }}</text>
             <text class="txt-sub fact__value sh-num">
-              {{ $t("goods.batchPickupAt", { d: batch.pickupDate.slice(5), t: batch.pickupFrom || "" }) }}
+              {{ $t("goods.batchPickupAt", { d: wallMonthDay(batch.pickupDate), t: batch.pickupFrom || "" }) }}
             </text>
           </view>
           <view class="fact sh-row sh-row--between sh-row--top">

@@ -1,8 +1,6 @@
 // 通用展示格式化。金额见 shared/money，时间见 shared/datetime。
 export { money, toMajor, toMinor, currentCurrency } from "./money";
 export {
-  countdown,
-  countdownShort,
   datetime,
   hourMinute,
   isoDate,
