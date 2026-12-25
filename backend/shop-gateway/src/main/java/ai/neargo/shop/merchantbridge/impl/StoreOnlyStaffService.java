@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.merchant.dto.StaffVO;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.merchant.service.impl.TempPasswords;
@@ -14,8 +15,6 @@ import ai.neargo.shop.merchant.entity.MchLoginCredential;
 import ai.neargo.shop.merchant.service.MerchantLoginService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 
@@ -87,15 +86,7 @@ public class StoreOnlyStaffService {
             return null;
         });
         staff.markTempPassword(merchantNo, mchAccountNo, issued.expiresAt(), issuedBy);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() {
-                    temps.remember(scoped, issued);
-                }
-            });
-        } else {
-            temps.remember(scoped, issued);
-        }
+        AfterCommit.run("记住临时密码重放 " + mchAccountNo, () -> temps.remember(scoped, issued));
         return new TempPassword(issued.password(), issued.expiresAt());
     }
 
