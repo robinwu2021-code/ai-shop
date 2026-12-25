@@ -313,6 +313,8 @@ MySQL 9 已运行 HTTP、原生存储和正式环境隔离的 17 项回归，全
 - 交换机 `nearpay.results`（topic、持久），两端都可声明（幂等）；路由键 `{destination}.PAYMENT_SUCCEEDED`。
 - 消息：持久；正文与 HTTP **逐字节相同**（UTF-8）；`message_id`=事件号；头为四个 `X-Payment-*` 签名头加 `X-Event-Type`。
 - near-pay 把同一目标的 HTTP 与 MQ 合成一次投递，两条都成功才算送达，所以 ai-shop 每个事件会经两条通道各收一次，靠上面的去重。
+- **2026-12-25 修正**：D4 的投递上限此前没有生效。spring-rabbit 4.0.4 退回消息时不计投递次数，一直失败的消息会无限重投、不进死信；`backend/pom.xml` 把 `spring-amqp.version` 固定到 4.0.6 修复。上限为 N 时最多处理 N+1 次，之后原文和签名头一起留在 `<queue>.dlq`，不丢弃。由 `RabbitInboundQueuesIT`（真实 RabbitMQ，没配环境变量就跳过）覆盖。
+- **仍要注意**：重试之间没有等待，上限为 3 时 4 次处理共 7 毫秒，所以数据库短暂故障也会让消息进死信。目前没有程序读取或告警这个死信队列，要人工查看；结果能否补上，靠 HTTP 那一路的重推和收款补漏任务。
 - ai-shop 队列 `shop.payment-results`（仲裁队列，`x-delivery-limit` 缺省 5），死信交换机 `shop.payment-results.dlx` → `shop.payment-results.dlq`；绑定键缺省 `MALL.PAYMENT_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`。
 
 **配置（ai-shop）**：
