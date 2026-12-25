@@ -473,7 +473,7 @@ M2 就搬归属表，这十来条联查要先拆成两次查询，到 M5 批次�
 | 字段 | 值 |
 |---|---|
 | `scene` | `POSTPAY` / `PREPAY`；门店没有设定时为空 |
-| `joinResult` | 只在先吃后付时有值：`JOINED` 已加入、`WAITING_STAFF` 等店员确认、`NO_CHECK` 桌上没有预点单 |
+| `joinResult` | 只在先吃后付时有值：`JOINED` 已加入、`WAITING_STAFF` 等店员确认、`NO_CHECK` 空桌；`TABLE_BUSY` 桌子还占着但没有开着的预点单（正在结账，或付清了还没清台），请顾客稍等或找店员 |
 | `canOpenCheck` | `NO_CHECK` 且门店允许顾客开台 |
 
 - 自动加入只在桌上**恰好一张**开着的预点单时发生；拼桌有几张时没法替顾客选，仍等店员确认。
