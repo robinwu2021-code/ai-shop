@@ -2,43 +2,28 @@ package ai.neargo.shop.common;
 
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.Comparator;
 
 /**
  * 把一笔钱按比例摊到几行：<b>最大余数法</b>，先各自向下取整，再把差额按小数部分从大到小补上，Σ 恰等于总额。
  *
  * <p>会员营销摊活动与券、零售摊行实付用同一份：两边各写一份，同一张单的优惠与实付就会差一分。
+ * 费用分摊（{@link ai.neargo.shop.common.pricing.PricingFeeAllocation}）的入口规矩不同，算法也用这一份。
  */
 public final class ProportionalShares {
 
     private ProportionalShares() {
     }
 
-    /** 把 {@code total} 按 {@code weights} 比例分摊；权重全 0 或总额 ≤ 0 时全 0 */
+    /** 把 {@code total} 按 {@code weights} 比例分摊；负权重当 0，权重全 0 或总额 ≤ 0 时全 0 */
     public static long[] allocate(long total, long[] weights) {
-        long[] out = new long[weights.length];
-        long sumW = Arrays.stream(weights).filter(w -> w > 0).reduce(0L, Math::addExact);
-        if (total <= 0 || sumW <= 0) {
-            return out;
-        }
-        long[] rem = new long[weights.length];
-        long given = 0;
-        BigInteger totalMinor = BigInteger.valueOf(total);
-        BigInteger denominator = BigInteger.valueOf(sumW);
-        for (int i = 0; i < weights.length; i++) {
-            long w = Math.max(0, weights[i]);
-            var split = totalMinor.multiply(BigInteger.valueOf(w)).divideAndRemainder(denominator);
-            out[i] = split[0].longValueExact();
-            rem[i] = split[1].longValueExact();
-            given += out[i];
-        }
-        Integer[] order = byRemainder(rem);
-        for (int k = 0; given < total; k++) {
-            int i = order[k % order.length];
-            if (weights[i] > 0) {
-                out[i]++;
-                given++;
-            }
-        }
+        var sum = positiveSum(weights);
+        if (total <= 0 || sum.signum() == 0) return new long[weights.length];
+        var split = split(total, weights, sum);
+        long[] out = split.floors();
+        long left = total - Arrays.stream(out).sum();
+        // 差额一定少于有小数部分的行数，每行最多补一次
+        for (int k = 0; k < left; k++) out[split.order()[k]]++;
         return out;
     }
 
@@ -50,21 +35,14 @@ public final class ProportionalShares {
      */
     public static long[] allocate(long total, long[] amounts, long step) {
         if (step == 1) return allocate(total, amounts);
-        long[] out = new long[amounts.length];
-        long sum = Arrays.stream(amounts).filter(a -> a > 0).reduce(0L, Math::addExact);
-        if (total <= 0 || sum <= 0) return out;
-        if (total > sum) throw new IllegalArgumentException("Total exceeds line amounts");
-        long[] rem = new long[amounts.length];
-        long left = total;
-        var denominator = BigInteger.valueOf(sum).multiply(BigInteger.valueOf(step));
-        for (int i = 0; i < amounts.length; i++) {
-            var split = BigInteger.valueOf(total).multiply(BigInteger.valueOf(Math.max(0, amounts[i])))
-                    .divideAndRemainder(denominator);
-            out[i] = split[0].longValueExact() * step;
-            rem[i] = split[1].longValueExact();
-            left -= out[i];
-        }
-        Integer[] order = byRemainder(rem);
+        var sum = positiveSum(amounts);
+        if (total <= 0 || sum.signum() == 0) return new long[amounts.length];
+        if (BigInteger.valueOf(total).compareTo(sum) > 0) throw new IllegalArgumentException("Total exceeds line amounts");
+        var split = split(total, amounts, sum.multiply(BigInteger.valueOf(step)));
+        long[] out = split.floors();
+        for (int i = 0; i < out.length; i++) out[i] *= step;
+        long left = total - Arrays.stream(out).sum();
+        Integer[] order = split.order();
         for (int i : order) {
             if (left < step) break;
             if (out[i] + step > amounts[i]) continue;
@@ -89,10 +67,28 @@ public final class ProportionalShares {
         return Arrays.stream(allocate(total / step, shares)).map(units -> units * step).toArray();
     }
 
-    private static Integer[] byRemainder(long[] rem) {
-        Integer[] order = new Integer[rem.length];
-        Arrays.setAll(order, i -> i);
-        Arrays.sort(order, (x, y) -> rem[x] != rem[y] ? Long.compare(rem[y], rem[x]) : Integer.compare(x, y));
-        return order;
+    /** @param order 各行按小数部分从大到小，一样大的前面的行在先 */
+    private record Split(long[] floors, Integer[] order) {}
+
+    /** 最大余数法的内核：每行 {@code total × weight ÷ denominator} 向下取整，再排出差额先补给谁 */
+    private static Split split(long total, long[] weights, BigInteger denominator) {
+        long[] floors = new long[weights.length];
+        var remainders = new BigInteger[weights.length];
+        var order = new Integer[weights.length];
+        for (int i = 0; i < weights.length; i++) {
+            var parts = BigInteger.valueOf(total).multiply(BigInteger.valueOf(Math.max(0, weights[i])))
+                    .divideAndRemainder(denominator);
+            floors[i] = parts[0].longValueExact();
+            remainders[i] = parts[1];
+            order[i] = i;
+        }
+        // 对象数组的排序是稳定的：余数一样时保持原来的先后
+        Arrays.sort(order, Comparator.comparing((Integer i) -> remainders[i]).reversed());
+        return new Split(floors, order);
+    }
+
+    private static BigInteger positiveSum(long[] weights) {
+        return Arrays.stream(weights).filter(w -> w > 0).mapToObj(BigInteger::valueOf)
+                .reduce(BigInteger.ZERO, BigInteger::add);
     }
 }
