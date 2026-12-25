@@ -19,13 +19,16 @@ import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import ai.neargo.shop.observability.MdcTasks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 
 /** 「再查一次」：谁去问、等多久、问完租约怎么收（TDD-餐饮结转查询与再查 §1.3）。 */
 class CarryRecheckTest {
@@ -69,6 +72,21 @@ class CarryRecheckTest {
         answers("ACCEPTED");
         assertThat(recheck.check("E", "S", "B1")).isTrue();
         finished();
+    }
+
+    /** 后台那次查询的日志，也要找得到是哪次按的 */
+    @Test
+    void theLookupKeepsTheRequestId() {
+        batch("UNKNOWN", null);
+        var seen = new AtomicReference<String>();
+        when(orders.recoverOriginal("E", "S", "B1")).thenAnswer(call -> {
+            seen.set(MDC.get(MdcTasks.REQUEST_ID));
+            throw new IllegalStateException("零售不通");
+        });
+        try (var request = MdcTasks.requestScope("R-1")) {
+            recheck.check("E", "S", "B1");
+        }
+        assertThat(seen.get()).isEqualTo("R-1");
     }
 
     /** 还是查不到：租约留着，恢复任务两分钟后接着查 */

@@ -6,6 +6,7 @@ import ai.neargo.shop.food.scope.FoodScopeCredentials;
 import ai.neargo.shop.spi.commerce.ChannelFulfillmentSourcePort;
 import ai.neargo.shop.svc.InternalHttp;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,12 +20,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 @RestController
 public final class InternalFoodChannelFulfillmentController {
-    private final FoodCommerceInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final FoodChannelFulfillmentSourcePortImpl owner;
     private final ObjectMapper json;
 
     public InternalFoodChannelFulfillmentController(
-            FoodCommerceInternalSecurity security,
+            SystemScopedInternalCalls security,
             FoodChannelFulfillmentSourcePortImpl owner,
             ObjectMapper json) {
         this.security = security;

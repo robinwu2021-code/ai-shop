@@ -1,9 +1,8 @@
 package ai.neargo.shop.food.spi;
 
+import ai.neargo.shop.event.AfterCommit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -19,17 +18,7 @@ public class InProcessFoodDeviceRefresh implements FoodDeviceRefresh {
     @Override
     public final void signal(Signal signal) {
         if (signal == null) return;
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            send(signal);
-                        }
-                    });
-        } else {
-            send(signal);
-        }
+        AfterCommit.run("food-device-refresh", () -> send(signal));
     }
 
     private void send(Signal signal) {

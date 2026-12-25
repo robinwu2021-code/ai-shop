@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import java.util.stream.Collectors;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.common.BizDetailedException;
@@ -477,7 +478,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     var concurrent = signed(day, run.getCurrency());
                     if (concurrent != null) return close(concurrent);
                     if (!"REVIEW".equals(run.getStatus())) conflict();
-                    if (day.getEndsAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                    if (day.getEndsAt().isAfter(UtcTime.now()))
                         throw new BizDetailedException(ErrorCode.FOOD_DAY_NOT_ENDED, Map.of("endsAt", day.getEndsAt()));
                     var report = json.readValue(run.getSourceWatermark(), ReportVO.class);
                     if (!report.sourceHash().equals(current.sourceHash()))
@@ -511,7 +512,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     run.setStatus("SIGNED");
                     run.setUpdatedBy(actor);
                     run.setSignedBy(actor);
-                    run.setSignedAt(now());
+                    run.setSignedAt(UtcTime.nowTruncatedToMillis());
                     if (runs.updateById(run) != 1) conflict();
                     pointers.put(run.getCurrency(), run.getCloseNo());
                     day.setCurrentCloseRefs(json.writeValueAsString(pointers));
@@ -632,7 +633,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (!req.version().equals(row.getVersion())) conflict();
                     row.setStatus("CARRIED");
                     row.setApprovedBy(actor);
-                    row.setApprovedAt(now());
+                    row.setApprovedAt(UtcTime.nowTruncatedToMillis());
                     row.setApprovalRef("LOCAL_NONPAY:" + BizKey.next("FCPA"));
                     row.setUpdatedBy(actor);
                     if (exceptions.updateById(row) != 1) conflict();
@@ -855,7 +856,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     }
                     var originalDay = findDayNo(entity, store, original.getDayNo());
                     var currentDay = findDayNo(entity, store, req.currentDayNo());
-                    var now = LocalDateTime.now(ZoneOffset.UTC);
+                    var now = UtcTime.now();
                     if (!currentDay.getBusinessDate().isAfter(originalDay.getBusinessDate())
                             || currentDay.getStartsAt().isAfter(now)
                             || !currentDay.getEndsAt().isAfter(now)
@@ -1120,10 +1121,6 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         throw BizException.of(ErrorCode.CONFLICT);
     }
 
-    /** 只到毫秒，和库里存的一样：第一次回的与之后重放的才会相同。 */
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private <T> T transaction(Supplier<T> work) {
         if (TransactionSynchronizationManager.isActualTransactionActive())

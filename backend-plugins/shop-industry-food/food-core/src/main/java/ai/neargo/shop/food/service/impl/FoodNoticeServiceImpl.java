@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.NoticeInbox;
 import ai.neargo.shop.food.service.support.NoticeTexts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
@@ -44,7 +45,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -263,7 +263,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             row.setText(render(rule.getTemplate(), fields));
             row.setVoice(rule.getVoice());
             row.setStatus("PENDING");
-            row.setExpiresAt(utc(expires));
+            row.setExpiresAt(UtcTime.of(expires));
             row.setVersion(0L);
             row.setDeleted(0);
             row.setCreatedBy("SYSTEM");
@@ -341,7 +341,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     /** 设备来领时只清它那一家店的；没有设备来领的店靠这里收尾。先取编号再改，不长时间锁表。 */
     @Override
     public int expire(int limit) {
-        LocalDateTime now = utc(clock.instant());
+        LocalDateTime now = UtcTime.now(clock);
         return industry.execute(status -> {
             var ids = deliveries.selectList(Wrappers.<FnbNoticeDelivery>lambdaQuery()
                             .select(FnbNoticeDelivery::getId)
@@ -392,7 +392,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private List<NoticeVO> claimDeliveries(String entity, String store, String actor, String deviceNo,
             String anyKind, List<String> stations) {
         return write(() -> {
-            LocalDateTime now = utc(clock.instant());
+            LocalDateTime now = UtcTime.now(clock);
             deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
                     .set(FnbNoticeDelivery::getStatus, "EXPIRED")
                     .setSql("version=version+1")
@@ -462,7 +462,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             }
             if (!"CLAIMED".equals(row.getStatus())
                     || row.getLeaseUntil() == null
-                    || !row.getLeaseUntil().isAfter(utc(clock.instant()))) conflict();
+                    || !row.getLeaseUntil().isAfter(UtcTime.now(clock))) conflict();
             int changed = deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
                     .set(FnbNoticeDelivery::getStatus, "DONE")
                     .set(FnbNoticeDelivery::getResult, req.result())
@@ -553,21 +553,13 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
 
     private static NoticeVO notice(FnbNoticeDelivery d) {
         return new NoticeVO(d.getDeliveryNo(), d.getTargetKind(), d.getTargetRef(), d.getText(),
-                Integer.valueOf(1).equals(d.getVoice()), d.getStatus(), d.getLeaseToken(), iso(d.getLeaseUntil()),
-                iso(d.getExpiresAt()), eventType(d.getSourceEventNo()));
+                Integer.valueOf(1).equals(d.getVoice()), d.getStatus(), d.getLeaseToken(), UtcTime.iso(d.getLeaseUntil()),
+                UtcTime.iso(d.getExpiresAt()), eventType(d.getSourceEventNo()));
     }
 
     private static String text(JsonNode node, String field) {
         var value = node.get(field);
         return value == null || value.isNull() ? null : value.asString();
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
-    }
-
-    private static String iso(LocalDateTime at) {
-        return at == null ? null : at.toInstant(ZoneOffset.UTC).toString();
     }
 
     private <T> T write(Supplier<T> body) {

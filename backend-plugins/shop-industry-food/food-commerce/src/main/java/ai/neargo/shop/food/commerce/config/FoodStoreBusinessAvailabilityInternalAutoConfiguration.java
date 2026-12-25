@@ -1,9 +1,10 @@
 package ai.neargo.shop.food.commerce.config;
 
-import ai.neargo.shop.food.commerce.api.internal.FoodCommerceInternalSecurity;
 import ai.neargo.shop.food.commerce.api.internal.InternalFoodStoreBusinessAvailabilityController;
 import ai.neargo.shop.food.commerce.port.FoodStoreBusinessAvailabilitySource;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,13 +26,11 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class FoodStoreBusinessAvailabilityInternalAutoConfiguration {
     @Bean
-    @ConditionalOnBean({
-        FoodStoreBusinessAvailabilitySource.class,
-        FoodCommerceInternalSecurity.class,
-        ObjectMapper.class
-    })
+    @ConditionalOnBean(
+            value = {FoodStoreBusinessAvailabilitySource.class, ObjectMapper.class},
+            name = "foodCommerceInternalSecurity")
     InternalFoodStoreBusinessAvailabilityController internalFoodStoreBusinessAvailabilityController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             FoodStoreBusinessAvailabilitySource source,
             ObjectMapper json) {
         return new InternalFoodStoreBusinessAvailabilityController(security, source, json);

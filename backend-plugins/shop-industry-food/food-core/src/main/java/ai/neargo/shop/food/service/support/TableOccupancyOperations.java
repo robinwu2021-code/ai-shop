@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.support;
 
 import java.util.stream.Collectors;
 import java.util.ArrayList;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.common.BaseEntity;
@@ -28,7 +29,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -535,7 +535,7 @@ public final class TableOccupancyOperations {
                 return;
             }
             occupancies.insert(prepayRow(entity, tableNo, batchNo, Math.max(1, locked.getFirst().getCapacity()),
-                    startedAt == null ? now() : startedAt));
+                    startedAt == null ? UtcTime.nowTruncatedToMillis() : startedAt));
             touch(entity, locked, "SYSTEM", IDLE);
         });
     }
@@ -905,7 +905,7 @@ public final class TableOccupancyOperations {
             row.setOccupancyNo(BizKey.next("FOCC"));
             row.setTableNo(target.getKey());
             row.setSeats(target.getValue());
-            row.setStartedAt(now());
+            row.setStartedAt(UtcTime.nowTruncatedToMillis());
             row.setSharingMode(mode);
             initialize(row);
             occupancies.insert(row);
@@ -915,7 +915,7 @@ public final class TableOccupancyOperations {
     private void endOccupancies(List<FnbTableOccupancy> active, String reason) {
         for (var row : active) {
             row.setEndReason(reason);
-            row.setEndedAt(now());
+            row.setEndedAt(UtcTime.nowTruncatedToMillis());
             if (row.getVersion() == Long.MAX_VALUE || occupancies.updateById(row) != 1) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
@@ -989,13 +989,5 @@ public final class TableOccupancyOperations {
     private static void initialize(BaseEntity row) {
         row.setVersion(0L);
         row.setDeleted(0);
-    }
-
-    private static LocalDateTime now() {
-        return local(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-    }
-
-    private static LocalDateTime local(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

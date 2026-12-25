@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
@@ -1048,12 +1049,12 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     }
 
     private void update(FnbSettlement source) {
-        source.setUpdatedAt(now());
+        source.setUpdatedAt(UtcTime.now(clock));
         if (settlements.updateById(source) != 1) throw conflict();
     }
 
     private void update(FnbChargeIntent source) {
-        source.setUpdatedAt(now());
+        source.setUpdatedAt(UtcTime.now(clock));
         if (intents.updateById(source) != 1) throw conflict();
     }
 
@@ -1063,13 +1064,10 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         row.setDeleted(0);
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now(clock));
+        row.setUpdatedAt(UtcTime.now(clock));
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private IndustryCheckoutPort core() {
         var value = core.get();

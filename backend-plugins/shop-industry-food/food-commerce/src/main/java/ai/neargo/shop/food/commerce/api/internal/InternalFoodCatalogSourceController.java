@@ -9,6 +9,7 @@ import ai.neargo.shop.spi.commerce.ChannelCatalogSourceInternalApi;
 import ai.neargo.shop.spi.commerce.ChannelCatalogSourcePort.CaptureCommand;
 import ai.neargo.shop.svc.InternalHttp;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,13 +26,13 @@ import java.time.Clock;
  */
 @RestController
 public final class InternalFoodCatalogSourceController {
-    private final FoodCommerceInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final FoodCatalogSourcePortImpl owner;
     private final ObjectMapper json;
     private final Clock clock;
 
     public InternalFoodCatalogSourceController(
-            FoodCommerceInternalSecurity security,
+            SystemScopedInternalCalls security,
             FoodCatalogSourcePortImpl owner,
             ObjectMapper json,
             Clock clock) {

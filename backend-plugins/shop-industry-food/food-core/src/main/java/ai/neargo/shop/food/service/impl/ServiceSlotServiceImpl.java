@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.IndustryFollowUp;
 import ai.neargo.shop.common.BizException;
@@ -123,7 +124,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         if (scheduledAt == null
                 || !scheduledAt.isAfter(clock.instant())
                 || scheduledAt.getNano() % 1_000_000 != 0) bad();
-        var matches = industry.scheduledOrderSlots(e, store, local(scheduledAt));
+        var matches = industry.scheduledOrderSlots(e, store, UtcTime.of(scheduledAt));
         if (matches.size() != 1) conflict();
         return reserve(
                 e,
@@ -168,7 +169,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         // 在行业库确认消耗、绑批次、建定时出品单（都按目标状态或批次号可重复）。
         String claimNo = row.text("claim_no");
         LocalDateTime dispatchAt =
-                local(slot(e, store, row.text("slot_no"), false).instant("dispatch_at"));
+                UtcTime.of(slot(e, store, row.text("slot_no"), false).instant("dispatch_at"));
         followUp.afterCallerCommit(() -> consumeAndBind(e, store, actor, claimNo, cart, batch, dispatchAt));
     }
 
@@ -266,10 +267,10 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
                             e,
                             s,
                             no,
-                            local(req.startsAt()),
-                            local(req.endsAt()),
-                            local(req.orderCutoffAt()),
-                            local(req.dispatchAt()),
+                            UtcTime.of(req.startsAt()),
+                            UtcTime.of(req.endsAt()),
+                            UtcTime.of(req.orderCutoffAt()),
+                            UtcTime.of(req.dispatchAt()),
                             req.capacity(),
                             req.unit(),
                             a,
@@ -407,7 +408,7 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
                 var batches = mapper.acceptedBatchesForCart(e, store, cart);
                 if (batches.size() != 1) continue;
                 consumeAndBind(e, store, "SYSTEM", row.text("claim_no"), cart, batches.getFirst().text("batch_no"),
-                        local(slot(e, store, row.text("slot_no"), false).instant("dispatch_at")));
+                        UtcTime.of(slot(e, store, row.text("slot_no"), false).instant("dispatch_at")));
                 done++;
             } catch (RuntimeException failed) {
                 log.warn("capacity binding recovery skipped claim {}", row.text("claim_no"), failed);
@@ -553,9 +554,6 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
                 : ((LocalDateTime) v).toInstant(ZoneOffset.UTC);
     }
 
-    private static LocalDateTime local(Instant i) {
-        return LocalDateTime.ofInstant(i, ZoneOffset.UTC);
-    }
 
     private static void quantity(BigDecimal q) {
         if (q == null || q.signum() <= 0 || q.scale() > 6 || q.precision() > 18) bad();

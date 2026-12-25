@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.service.support.CommitBoundary;
 import ai.neargo.shop.food.service.support.BatchStock;
@@ -1990,7 +1991,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         row.setDeleted(0);
         row.setCreatedBy(actor);
         // 出品事件的发生时间：报表与扣料都按 UTC 读
-        row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        row.setCreatedAt(UtcTime.now());
         stampUpdate(row, actor);
     }
 

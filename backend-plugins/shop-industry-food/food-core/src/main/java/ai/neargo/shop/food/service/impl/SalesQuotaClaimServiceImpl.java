@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.SalesQuotaClaimSource;
 import ai.neargo.shop.food.dto.SalesQuotaClaimVO;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -66,7 +67,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
         SalesRestrictionPolicy.scope(source, fulfillment);
         Map<String, BigDecimal> requested = quantities(sources);
         return DataScopeContext.executeWithoutScope(() -> {
-            LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+            LocalDateTime now = UtcTime.now(clock);
             FnbStorePolicy policy = storePolicy(entity, store);
             List<SalesQuotaPort.Restriction> locked = quotas.lockStore(entity, store);
             Map<String, SalesQuotaPort.Restriction> byNo = locked.stream().collect(Collectors.toMap(
@@ -152,7 +153,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     private List<SalesQuotaClaimVO> transition(String entity, String store, String batch, String target) {
         context(entity, store, batch);
         return DataScopeContext.executeWithoutScope(() -> {
-            LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+            LocalDateTime now = UtcTime.now(clock);
             storePolicy(entity, store);
             Map<String, SalesQuotaPort.Restriction> original = quotas.lockStore(entity, store).stream()
                     .collect(Collectors.toMap(SalesQuotaPort.Restriction::restrictionNo, Function.identity()));
@@ -199,7 +200,7 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     private void updateCounters(SalesQuotaPort.Restriction row, BigDecimal reserved, BigDecimal consumed) {
         if (!decimal(reserved, false) || !decimal(consumed, false) || row.quotaQty() == null
                 || reserved.add(consumed).compareTo(row.quotaQty()) > 0) throw conflict();
-        if (!quotas.count(row, reserved, consumed, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
+        if (!quotas.count(row, reserved, consumed, UtcTime.now(clock),
                 "CHECKOUT")) throw conflict();
     }
     private Map<String, BigDecimal> quantities(List<SalesQuotaClaimSource> sources) {
