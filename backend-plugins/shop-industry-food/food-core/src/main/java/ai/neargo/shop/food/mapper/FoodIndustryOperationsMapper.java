@@ -53,7 +53,8 @@ public class FoodIndustryOperationsMapper {
         args.addAll(lineNos);
         return rows(
                 db.queryForList(
-                        "SELECT food_line_no,task_no,station_no,task_role,status,version FROM fnb_kitchen_task"
+                        "SELECT food_line_no,task_no,component_no,task_part_key,qty,station_no,task_role,status,version"
+                                + " FROM fnb_kitchen_task"
                                 + " WHERE tenant_no='MAIN' AND entity_no=? AND deleted=0 AND food_line_no IN (" + marks
                                 + ") ORDER BY food_line_no,task_no",
                         args.toArray()));
@@ -352,6 +353,25 @@ public class FoodIndustryOperationsMapper {
                     return new FoodBusinessOperationRow(row);
                 })
                 .toList();
+    }
+
+    /** 这几张交接单现在的状态，按编号取 */
+    public java.util.Map<String, String> closeHandoverStatuses(
+            String entity, String store, java.util.Collection<String> numbers) {
+        var groups = new java.util.HashMap<String, List<FoodBusinessOperationRow>>();
+        if (numbers.isEmpty()) return java.util.Map.of();
+        var args = new java.util.ArrayList<Object>(List.of(entity, store));
+        args.addAll(numbers);
+        for (var row : rows(db.queryForList(
+                "SELECT handover_no,target_type,target_no,created_by,personnel_no,handover_reason,"
+                        + "source_hash,status,version,created_at FROM ind_assignment WHERE tenant_no='MAIN' AND"
+                        + " entity_no=? AND store_no=? AND deleted=0 AND handover_no IN ("
+                        + String.join(",", java.util.Collections.nCopies(numbers.size(), "?")) + ")",
+                args.toArray())))
+            groups.computeIfAbsent(row.text("handover_no"), k -> new java.util.ArrayList<>()).add(row);
+        var result = new java.util.HashMap<String, String>();
+        groups.forEach((no, items) -> result.put(no, handoverOf(items).text("status")));
+        return result;
     }
 
     /**

@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.BundleParts;
 import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.RowTimes;
@@ -212,6 +213,14 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     @Autowired(required = false)
     public void setKitchenEvents(KitchenEventMapper kitchenEvents) {
         this.kitchenEvents = kitchenEvents;
+    }
+
+    private ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper components;
+
+    /** 装上后，套餐的制作任务带上做的是哪一样 */
+    @Autowired(required = false)
+    public void setComponents(ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper components) {
+        this.components = components;
     }
 
     @Autowired(required = false)
@@ -761,7 +770,22 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         var urges = kitchenEvents == null || kitchen.isEmpty() ? Map.<String, KitchenEventMapper.Urged>of()
                 : kitchenEvents.urged(entity, kitchen.stream().map(task -> task.text("task_no")).toList()).stream()
                         .collect(Collectors.toMap(KitchenEventMapper.Urged::taskNo, u -> u));
+        var ordered = rows.stream().collect(Collectors.toMap(CheckMapper.LineRow::foodLineNo, row -> row));
+        var parts = BundleParts.load(components, json, entity,
+                kitchen.stream().map(task -> task.text("component_no")).toList(), no -> {
+                    var row = ordered.get(no);
+                    return row == null ? null : new BundleParts.Line(row.qty(), row.displaySnapshot());
+                });
+        var partOf = new java.util.HashMap<String, BundleParts.Part>();
+        // 重做只做其中几个，不能照整行的份数；重做的任务记的是原任务号，不是组成编号
+        var remade = new java.util.HashMap<String, BigDecimal>();
         for (var task : kitchen) {
+            var part = parts.get(task.text("component_no"));
+            if (part != null) {
+                partOf.put(task.text("task_no"), part);
+                if (!task.text("component_no").equals(task.text("task_part_key")))
+                    remade.put(task.text("task_no"), task.decimal("qty"));
+            }
             var urge = urges.get(task.text("task_no"));
             tasks.computeIfAbsent(task.text("food_line_no"), k -> new java.util.ArrayList<>())
                     .add(
@@ -796,6 +820,9 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                         var all = split.stream()
                                                 .filter(p -> p.foodLineNo().equals(row.foodLineNo())).toList();
                                         var own = all.stream().filter(p -> p.checkNo().equals(number)).toList();
+                                        var qty = own.size() == all.size() ? row.qty() : own.stream()
+                                                .map(ai.neargo.shop.food.service.support.LinePortions.Portion::qty)
+                                                .reduce(BigDecimal.ZERO, BigDecimal::add);
                                         return new ai.neargo.shop.food.dto.CheckLinesVO.CheckLineVO(
                                                 row.foodLineNo(),
                                                 row.batchNo(),
@@ -803,9 +830,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                                 row.goodsNo(),
                                                 row.skuNo(),
                                                 names.get(row.goodsNo()),
-                                                own.size() == all.size() ? row.qty() : own.stream()
-                                                        .map(ai.neargo.shop.food.service.support.LinePortions.Portion::qty)
-                                                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                                                qty,
                                                 row.unit(),
                                                 row.seatNo(),
                                                 row.courseNo(),
@@ -816,7 +841,10 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                                 row.orderedAt() == null
                                                         ? null
                                                         : row.orderedAt().toInstant(ZoneOffset.UTC),
-                                                lineTasks(tasks, row.foodLineNo()),
+                                                lineTasks(tasks, row.foodLineNo()).stream()
+                                                        .map(task -> bundled(task, partOf.get(task.taskNo()), qty,
+                                                                remade.get(task.taskNo())))
+                                                        .toList(),
                                                 display.options(),
                                                 display.note(),
                                                 display.orderNote(),
@@ -830,6 +858,13 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                                                 .reduce(BigDecimal.ZERO, BigDecimal::add));
                                 })
                         .toList());
+    }
+
+    private static ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO bundled(
+            ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO task, BundleParts.Part part, BigDecimal sets,
+            BigDecimal remade) {
+        return part == null ? task : task.bundled(part.dish(), part.tastes().isEmpty() ? null : part.tastes(),
+                part.names(), remade == null ? sets : part.sets(remade), remade == null ? part.qtyFor(sets) : remade);
     }
 
     private static List<ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO> lineTasks(
