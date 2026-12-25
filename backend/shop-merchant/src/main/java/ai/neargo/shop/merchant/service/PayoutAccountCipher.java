@@ -1,14 +1,14 @@
 package ai.neargo.shop.merchant.service;
 
+import ai.neargo.shop.common.codec.AesGcm;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 
 /**
@@ -32,8 +32,6 @@ import java.util.Base64;
 public class PayoutAccountCipher {
 
     private static final int IV_LEN = 12;      // GCM 推荐 96 bit
-    private static final int TAG_BITS = 128;
-    private static final String TRANSFORM = "AES/GCM/NoPadding";
 
     private final SecureRandom random = new SecureRandom();
     private final SecretKeySpec key;
@@ -66,9 +64,7 @@ public class PayoutAccountCipher {
         try {
             byte[] iv = new byte[IV_LEN];
             random.nextBytes(iv);
-            Cipher c = Cipher.getInstance(TRANSFORM);
-            c.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] ct = c.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+            byte[] ct = AesGcm.seal(key, iv, plaintext.getBytes(StandardCharsets.UTF_8));
             byte[] out = new byte[iv.length + ct.length];
             System.arraycopy(iv, 0, out, 0, iv.length);
             System.arraycopy(ct, 0, out, iv.length, ct.length);
@@ -85,9 +81,7 @@ public class PayoutAccountCipher {
             byte[] all = Base64.getDecoder().decode(cipherBase64);
             byte[] iv = new byte[IV_LEN];
             System.arraycopy(all, 0, iv, 0, IV_LEN);
-            Cipher c = Cipher.getInstance(TRANSFORM);
-            c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] pt = c.doFinal(all, IV_LEN, all.length - IV_LEN);
+            byte[] pt = AesGcm.open(key, iv, Arrays.copyOfRange(all, IV_LEN, all.length));
             return new String(pt, StandardCharsets.UTF_8);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(

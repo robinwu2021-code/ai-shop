@@ -1,6 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
+import ai.neargo.shop.common.codec.Digests;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +28,7 @@ record OnlinePrice(String currency, List<Store> stores) {
      * 金额摘要：预览给顾客，建单时带回来核对。只含顾客看得到的钱，不含用了哪个活动。
      */
     String digest() {
-        return CheckoutDigests.hash(currency + stores.stream().map(s -> "|" + s.storeNo() + ":" + s.goodsMinor() + "+"
+        return Digests.sha256Hex(currency + stores.stream().map(s -> "|" + s.storeNo() + ":" + s.goodsMinor() + "+"
                 + s.freightMinor() + "-" + s.discountMinor() + s.lines().stream()
                         .map(l -> l.skuNo() + "*" + l.quantity() + "=" + l.paidMinor())
                         .collect(Collectors.joining(",", "[", "]"))).collect(Collectors.joining()));

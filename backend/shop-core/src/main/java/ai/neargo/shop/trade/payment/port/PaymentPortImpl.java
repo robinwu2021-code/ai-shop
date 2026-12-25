@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.payment.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.PaymentPort;
 import ai.neargo.shop.store.entity.OrdFulfillmentUnit;
@@ -26,13 +27,9 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.state.TradeStates;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -208,7 +205,7 @@ public class PaymentPortImpl implements PaymentPort {
         if (c.amountMinor() <= 0) throw bad();
         OrdPayGroup o = existing(c.scope(), c.orderNo());
         String recordNo = "PR" + hash30(o.getTenantNo() + "|" + o.getPayGroupNo() + "|" + c.requestKey());
-        String digest = hash64(c.source() + "|" + c.method() + "|" + c.amountMinor() + "|" + c.payOrderNo() + "|"
+        String digest = Digests.sha256Hex(c.source() + "|" + c.method() + "|" + c.amountMinor() + "|" + c.payOrderNo() + "|"
                 + c.tradeNo());
         OrdPayment prior = payment(o.getTenantNo(), recordNo);
         if (prior != null) {
@@ -413,15 +410,7 @@ public class PaymentPortImpl implements PaymentPort {
     }
 
     private static String hash30(String text) {
-        return hash64(text).substring(0, 30);
-    }
-
-    private static String hash64(String text) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.sha256Hex(text).substring(0, 30);
     }
 
     private static void requireScope(Scope s) {

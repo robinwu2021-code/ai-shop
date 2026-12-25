@@ -1,10 +1,9 @@
 package ai.neargo.shop.spi.entitlement;
 
+import ai.neargo.shop.common.codec.Digests;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 
 /**
  * 可信来源的稳定身份；仅供内部协议，不能代替服务鉴权、本人授权或源事实核实。
@@ -47,33 +46,29 @@ public record SourceRef(String sourceSystem, String sourceType, String sourceNo,
     }
 
     private String key(String purpose, boolean includeRevision) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            append(digest, "ENT_SOURCE_V1");
-            append(digest, purpose);
-            append(digest, sourceSystem);
-            append(digest, sourceType);
-            append(digest, sourceNo);
-            append(digest, sourceLineNo);
-            append(digest, unitIndex == null ? null : unitIndex.toString());
-            append(digest, entitlementIndex == null ? null : entitlementIndex.toString());
-            if (includeRevision) {
-                append(digest, Long.toString(sourceRevision));
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required by the Java runtime", e);
+        var framed = new ByteArrayOutputStream();
+        append(framed, "ENT_SOURCE_V1");
+        append(framed, purpose);
+        append(framed, sourceSystem);
+        append(framed, sourceType);
+        append(framed, sourceNo);
+        append(framed, sourceLineNo);
+        append(framed, unitIndex == null ? null : unitIndex.toString());
+        append(framed, entitlementIndex == null ? null : entitlementIndex.toString());
+        if (includeRevision) {
+            append(framed, Long.toString(sourceRevision));
         }
+        return Digests.sha256Hex(framed.toByteArray());
     }
 
-    private static void append(MessageDigest digest, String value) {
+    private static void append(ByteArrayOutputStream framed, String value) {
         if (value == null) {
-            digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(-1).array());
+            framed.writeBytes(ByteBuffer.allocate(Integer.BYTES).putInt(-1).array());
             return;
         }
         byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-        digest.update(bytes);
+        framed.writeBytes(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
+        framed.writeBytes(bytes);
     }
 
     private static void requireIdentity(String value) {

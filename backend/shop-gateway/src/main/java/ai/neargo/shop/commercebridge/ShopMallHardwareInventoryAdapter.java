@@ -2,12 +2,12 @@ package ai.neargo.shop.commercebridge;
 
 import ai.neargo.commerce.api.common.AsyncStatus;
 import ai.neargo.commerce.api.port.*;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.service.CoordinatedInventoryService;
 
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 
 /**
@@ -63,17 +63,9 @@ final class ShopMallHardwareInventoryAdapter implements HardwareInventoryPort {
     private static String digest(String domain, String first, String second) {
         if (first == null || first.isBlank() || second == null || second.isBlank())
             throw new IllegalArgumentException("inventory identity required");
-        try {
-            return Base64.getUrlEncoder()
-                    .withoutPadding()
-                    .encodeToString(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(
-                                            (domain + "\0" + first + "\0" + second)
-                                                    .getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(Digests.sha256((domain + "\0" + first + "\0" + second).getBytes(StandardCharsets.UTF_8)));
     }
 
     private static CoordinatedInventoryService.Reference ref(String tenant, String component) {

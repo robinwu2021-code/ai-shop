@@ -2,6 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.inventory.client.InventoryConsole;
 import ai.neargo.inventory.api.console.InventoryVOs;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +48,7 @@ class OfflineSaleRemoteTest {
 
         assertThat(doc).isEqualTo("OUT-9");
         verify(idempotency).execute(eq("pos-1"), eq(OfflineSaleRemote.SELL_ENDPOINT), eq("U1"),
-                eq(OfflineSaleRemote.sha256("S1\n柜台\n" + lines)), eq(String.class), any());
+                eq(Digests.sha256Hex("S1\n柜台\n" + lines)), eq(String.class), any());
         ArgumentCaptor<Map<String, ?>> params = ArgumentCaptor.captor();
         ArgumentCaptor<Object> body = ArgumentCaptor.captor();
         verify(console).postKeyed(eq("/docs/offline-sales"), params.capture(), eq("pos-1"), body.capture(),

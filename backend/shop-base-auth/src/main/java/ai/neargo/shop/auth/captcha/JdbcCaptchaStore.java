@@ -2,11 +2,8 @@ package ai.neargo.shop.auth.captcha;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import ai.neargo.shop.common.codec.Digests;
 import java.time.Clock;
-import java.util.HexFormat;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -28,16 +25,16 @@ public class JdbcCaptchaStore {
 
     public void save(String token, String scope, String payload, int seconds) {
         jdbc.update("INSERT INTO sys_auth_captcha_state(state_key,scope_hash,payload,expires_at) VALUES (?,?,?,?)",
-                hash(token), scope, payload, clock.millis() + seconds * 1000L);
+                Digests.sha256Hex(token), scope, payload, clock.millis() + seconds * 1000L);
     }
 
     public String consume(String token, String scope) {
         if (token == null) return null;
         return transaction.execute(status -> {
             var entries = jdbc.query("SELECT scope_hash,payload,expires_at FROM sys_auth_captcha_state WHERE state_key=? FOR UPDATE",
-                    (rs, row) -> new Entry(rs.getString(1), rs.getString(2), rs.getLong(3)), hash(token));
+                    (rs, row) -> new Entry(rs.getString(1), rs.getString(2), rs.getLong(3)), Digests.sha256Hex(token));
             if (entries.isEmpty()) return null;
-            jdbc.update("DELETE FROM sys_auth_captcha_state WHERE state_key=?", hash(token));
+            jdbc.update("DELETE FROM sys_auth_captcha_state WHERE state_key=?", Digests.sha256Hex(token));
             Entry entry = entries.getFirst();
             return entry.scope().equals(scope) && entry.expiresAt() > clock.millis() ? entry.payload() : null;
         });
@@ -45,7 +42,7 @@ public class JdbcCaptchaStore {
 
     /** Fixed-window counters are atomic across JVMs. Rejected requests retain their count. */
     public void limit(String key, int maximum) {
-        String digest = hash(key);
+        String digest = Digests.sha256Hex(key);
         long now = clock.millis();
         // Cleanup uses separate autocommit statements: holding expiry range locks while
         // inserting a counter caused an InnoDB deadlock under concurrent first requests.
@@ -59,12 +56,5 @@ public class JdbcCaptchaStore {
         if (hits > maximum) throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
     }
 
-    public static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
     private record Entry(String scope, String payload, long expiresAt) {}
 }

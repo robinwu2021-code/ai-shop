@@ -5,12 +5,12 @@ import static ai.neargo.shop.merchant.brand.ManagementModels.BrandCreate;
 import static ai.neargo.shop.merchant.brand.ManagementModels.BrandEdit;
 import static ai.neargo.shop.merchant.brand.ManagementModels.StatusChange;
 import static ai.neargo.shop.merchant.brand.ManagementModels.text;
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.BrandService;
 import ai.neargo.shop.merchant.brand.ManagementModels;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
@@ -44,7 +44,7 @@ public class BrandServiceImpl implements BrandService {
  public Map<String,Object> create(Actor a,BrandCreate c,String key){
   var name=Normalizer.normalize(text(c.name(),100),Normalizer.Form.NFC);var status=c.status()==null?"DRAFT":c.status();
   if(!Set.of("DRAFT","ACTIVE").contains(status))throw BizException.of(ErrorCode.BAD_REQUEST);validateLogo(c.logo());text(key,64);
-  var digest=hash(db.encode(c));return db.write(()->{
+  var digest=Digests.sha256Hex(db.encode(c));return db.write(()->{
    scopes.lock(a,c.managementNo());scopes.resolve(a,c.managementNo());scopes.require(a,c.managementNo(),"SPACE",c.managementNo(),"brand.manage");
    // 建品牌的幂等走统一防重（原 create_key / hash 新库已去掉，Q10）
    String command=db.commandId(a,c.managementNo(),"BRAND_CREATE",key);
@@ -94,7 +94,7 @@ public class BrandServiceImpl implements BrandService {
  private Map<String,Object> mutate(Actor a,String no,String action,String key,String body,long revision,java.util.function.IntSupplier update){
   var m=str(raw(a,no),"management_no");return db.write(()->{
   scopes.lock(a,m);var row=raw(a,no);if(!m.equals(str(row,"management_no")))throw BizException.of(ErrorCode.CONFLICT);scopes.resolve(a,m);scopes.require(a,m,"BRAND",no,"brand.manage");
-  var id=db.commandId(a,no,action,key);var digest=hash(body);var replay=db.replay(id,digest);if(replay!=null)return replay;
+  var id=db.commandId(a,no,action,key);var digest=Digests.sha256Hex(body);var replay=db.replay(id,digest);if(replay!=null)return replay;
   row=db.one("SELECT * FROM mch_brand WHERE tenant_no=? AND brand_no=? FOR UPDATE",a.tenantNo(),no);
   if(num(row,"version")!=revision||update.getAsInt()!=1)throw BizException.of(ErrorCode.CONFLICT);
   var result=db.view(raw(a,no));db.emit(a,id,no,action,digest,result);return result;

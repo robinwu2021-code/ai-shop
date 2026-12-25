@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.track;
 
+import ai.neargo.shop.common.codec.Digests;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -7,8 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -45,7 +44,6 @@ public class ShipTrackToken {
 
     private static final Logger log = LoggerFactory.getLogger(ShipTrackToken.class);
 
-    private static final String HMAC = "HmacSHA256";
     private static final long DEFAULT_TTL_DAYS = 30;
     /** 只在没配 key、且处于 {@link #DEV_PROFILES} 时使用。源码里的串等于公开，绝不能进生产 */
     private static final String DEV_KEY = "ai-shop-dev-ship-track-key-do-not-use-in-prod";
@@ -144,14 +142,7 @@ public class ShipTrackToken {
     }
 
     private byte[] hmac(byte[] data) {
-        try {
-            Mac mac = Mac.getInstance(HMAC);
-            mac.init(new SecretKeySpec(key, HMAC));
-            return mac.doFinal(data);
-        } catch (Exception e) {
-            // key 长度任意合法、算法 JDK 自带 —— 走到这里是环境坏了，不该静默
-            throw new IllegalStateException("看件令牌签名失败", e);
-        }
+        return Digests.hmacSha256(key, data);
     }
 
     private static String b64(byte[] b) {

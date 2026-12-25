@@ -4,13 +4,10 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.merchant.service.RoleCatalog;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -237,12 +234,7 @@ public class RoleCatalogImpl implements RoleCatalog {
     }
 
     private static String fingerprint(String code, int rev, String name) {
-        try {
-            byte[] bytes = (code + "/" + rev + "/" + JSON.writeValueAsString(name)).getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return Digests.sha256Hex(code + "/" + rev + "/" + JSON.writeValueAsString(name));
     }
 
     @Override

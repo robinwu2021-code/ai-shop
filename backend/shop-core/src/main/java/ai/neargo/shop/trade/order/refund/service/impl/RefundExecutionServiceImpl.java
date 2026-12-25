@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -29,12 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -107,7 +104,7 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
             require(sub.getStoreNo()!=null && !sub.getStoreNo().isBlank(),"REFUND_EXECUTION_STORE_REQUIRED");
             var frozen=new Snapshot(as,sub.getPayGroupNo(),sub.getUserNo(),sub.getStoreNo(),currency,plan);
             String payload=json.writeValueAsString(frozen);
-            store.create(as,plan.subOrderNo(),hash(payload),payload);
+            store.create(as,plan.subOrderNo(),Digests.sha256Hex(payload),payload);
             boolean versioned=closureEnabled && obligations.hasScope(sub.getPayGroupNo());
             require(store.pinClosure(as,versioned?2:1,versioned && flags.bool("refund.return-coupon",true))==1,
                     "REFUND_CLOSURE_PROTOCOL_CONFLICT");
@@ -357,11 +354,6 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
     }
     private PointsRefundPort.RefundCommand pointsCommand(Map<String,Object> row) {
         return json.readValue((String)row.get("command_json"),PointsRefundPort.RefundCommand.class);
-    }
-    private String hash(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException failure) { throw new IllegalStateException(failure); }
     }
     private long number(Map<String,Object> row,String key) { return ((Number)row.get(key)).longValue(); }
     private long nz(Long value) { return value==null?0:value; }

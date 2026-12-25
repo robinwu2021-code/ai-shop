@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -19,7 +20,6 @@ import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
 import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
@@ -102,7 +102,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
         long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
         String snapshot = ruleSnapshot(head, eval, entity, currency);
-        String version = ActivityCommandDeduplicator.hash(snapshot);
+        String version = Digests.sha256Hex(snapshot);
         var taken = quota.reserve(new Request(Counter.MERCHANT, tenant, activityNo, version, head.getName(), null, userNo,
                 orderNo, subOrderNo, entity, store, currency, 1, off, 0L, off, EntUsage.POS_ORDER, snapshot, true));
         return new Use(taken.usageNo(), version, weights, !itemOffer);
@@ -303,7 +303,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var eval = onlineEvaluate(head, shopper, lines);
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
         String snapshot = ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency());
-        String version = ActivityCommandDeduplicator.hash(snapshot);
+        String version = Digests.sha256Hex(snapshot);
         // 送的东西不是减的钱，记 0；占的预算照实记
         long amount = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType()) ? 0 : eval.off();
         var taken = quota.reserve(new Request(Counter.MERCHANT, shopper.tenantNo(), head.getActivityNo(), version,
@@ -341,7 +341,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             }
         }
         return new OnlineOffer(new Offer(head.getActivityNo(), head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
-                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency())),
+                Digests.sha256Hex(ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency())),
                 limitedPrice(head)), 0, null, gifts);
     }
 
@@ -404,7 +404,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var eval = judged.eval();
         return eval == null ? new Judged(null, judged.refusal()) : new Judged(new Offer(
                 activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
-                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head)), null);
+                Digests.sha256Hex(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head)), null);
     }
 
     @Override

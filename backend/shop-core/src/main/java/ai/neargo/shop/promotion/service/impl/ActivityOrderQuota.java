@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -18,7 +19,6 @@ import ai.neargo.shop.promotion.mapper.PmtActivityReservationMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper;
 import ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -91,7 +91,7 @@ public class ActivityOrderQuota {
         }
 
         public String sourceKey() {
-            return ActivityCommandDeduplicator.hash(counter == Counter.PUBLISHED
+            return Digests.sha256Hex(counter == Counter.PUBLISHED
                     ? String.join("|", tenantNo, activityNo, subOrderNo)
                     : String.join("|", counter.name(), tenantNo, activityNo, orderNo, entityNo, text(storeNo)));
         }
@@ -529,7 +529,7 @@ public class ActivityOrderQuota {
     }
 
     private static String payloadHash(Request r, String key) {
-        return ActivityCommandDeduplicator.hash(key + "|" + r.amountMinor());
+        return Digests.sha256Hex(key + "|" + r.amountMinor());
     }
 
     private static String text(String value) {

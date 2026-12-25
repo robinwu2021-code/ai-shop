@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.entity.MchDeviceBinding;
 import ai.neargo.shop.merchant.entity.MchStore;
@@ -13,12 +14,10 @@ import ai.neargo.shop.merchant.service.DeviceBindingService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
@@ -68,7 +67,7 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
                 // 同键同店重放：不换密钥。原文还在（10 分钟内、本实例签发、库里仍是它）就原样给回
                 Issued again = recent.get(replayKey);
                 boolean live = again != null && again.expiresAt() > System.currentTimeMillis()
-                        && sha256(again.token()).equals(row.getDeviceSecretHash());
+                        && Digests.sha256Hex(again.token()).equals(row.getDeviceSecretHash());
                 return live ? again.token() : null;
             }
             boolean fresh = row == null;
@@ -89,7 +88,7 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
             // 有权就换新密钥，旧的立即作废；没权又换了店（或已解绑）时清空，这台设备暂时不能用门店代码登录
             String token = issueSecret ? newToken() : null;
             if (!keep) {
-                row.setDeviceSecretHash(token == null ? null : sha256(token));
+                row.setDeviceSecretHash(token == null ? null : Digests.sha256Hex(token));
                 row.setSecretIssuedAt(token == null ? null : LocalDateTime.now());
                 row.setSecretIssuedBy(token == null ? null : actor(user));
             }
@@ -123,7 +122,7 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
         return row != null && MchDeviceBinding.BOUND.equals(row.getStatus()) && storeNo.equals(row.getStoreNo())
                 && row.getDeviceSecretHash() != null
                 && MessageDigest.isEqual(row.getDeviceSecretHash().getBytes(StandardCharsets.US_ASCII),
-                        sha256(deviceToken).getBytes(StandardCharsets.US_ASCII));
+                        Digests.sha256Hex(deviceToken).getBytes(StandardCharsets.US_ASCII));
     }
 
     @Override
@@ -154,15 +153,6 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
         byte[] raw = new byte[32];
         RANDOM.nextBytes(raw);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-    }
-
-    static String sha256(String token) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     @Override

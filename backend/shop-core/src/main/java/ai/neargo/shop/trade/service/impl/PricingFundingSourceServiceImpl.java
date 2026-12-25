@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -27,15 +28,11 @@ import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -258,11 +255,7 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
             terms.set(0, "PRICING_FUNDING_JOURNAL_V2");
             terms.add(row.getBasisSnapshot());
         }
-        String value = assembler.canonical(terms);
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        return Digests.sha256Hex(assembler.canonical(terms));
     }
     private void validateContext(Context context) {
         validated(() -> {

@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -8,10 +9,6 @@ import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.refund.service.RefundCouponScopeService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,14 +42,10 @@ public class RefundCouponScopeServiceImpl implements RefundCouponScopeService {
             if(used && (allocation.totalDiscount()<=0 || scope.isEmpty())) return null;
             var frozen=new Scope(orderNo,used?couponNo:null,scope);
             String payload=json.writeValueAsString(frozen);
-            if(obligations.freezeScope(orderNo,frozen.couponNo(),payload,hash(payload))!=1)
+            if(obligations.freezeScope(orderNo,frozen.couponNo(),payload,Digests.sha256Hex(payload))!=1)
                 throw new IllegalStateException("REFUND_COUPON_SCOPE_CONFLICT");
             return null;
         });
     }
     public record Scope(String orderNo,String couponNo,List<String> subOrderNos) { }
-    public static String hash(String payload) {
-        try {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));}
-        catch(NoSuchAlgorithmException failure) {throw new IllegalStateException(failure);}
-    }
 }

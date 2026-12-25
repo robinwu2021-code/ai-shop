@@ -1,22 +1,19 @@
 package ai.neargo.shop.food.scope;
 
+import ai.neargo.shop.common.codec.Digests;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 宿主签发、food-server 本地验签的短期范围凭证（{@code X-Food-Scope}），见 TDD-餐饮系统-内部调用签名凭证。
@@ -91,14 +88,10 @@ public final class FoodScopeCredentials {
 
     /** 摘要：方法 + 原始路径（含查询串）+ 请求体字节。 */
     public static String digest(String method, String pathAndQuery, byte[] body) {
-        try {
-            MessageDigest sha = MessageDigest.getInstance("SHA-256");
-            sha.update((method + "\n" + pathAndQuery + "\n").getBytes(StandardCharsets.UTF_8));
-            if (body != null) sha.update(body);
-            return HexFormat.of().formatHex(sha.digest());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        var signed = new ByteArrayOutputStream();
+        signed.writeBytes((method + "\n" + pathAndQuery + "\n").getBytes(StandardCharsets.UTF_8));
+        if (body != null) signed.writeBytes(body);
+        return Digests.sha256Hex(signed.toByteArray());
     }
 
     /** 配置值 → 密钥字节；空或短于 {@link #MIN_KEY_BYTES} 返回 {@code null}（调用方据此失败即关闭）。 */
@@ -212,12 +205,6 @@ public final class FoodScopeCredentials {
     }
 
     private static byte[] hmac(byte[] key, String data) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            return mac.doFinal(data.getBytes(StandardCharsets.US_ASCII));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.hmacSha256(key, data.getBytes(StandardCharsets.US_ASCII));
     }
 }

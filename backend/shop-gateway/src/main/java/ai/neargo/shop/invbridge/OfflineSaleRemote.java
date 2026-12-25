@@ -3,18 +3,15 @@ package ai.neargo.shop.invbridge;
 import ai.neargo.inventory.api.console.InventoryVOs;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.List;
 
 import static ai.neargo.inventory.client.InventoryConsole.params;
@@ -45,7 +42,7 @@ public class OfflineSaleRemote {
 
     public String sell(String storeNo, List<SaleLine> lines, String remark, String operator,
                        String idempotencyKey) {
-        String hash = sha256(storeNo + "\n" + remark + "\n" + lines);
+        String hash = Digests.sha256Hex(storeNo + "\n" + remark + "\n" + lines);
         try {
             return idempotency.execute(idempotencyKey, SELL_ENDPOINT, operator, hash, String.class,
                     () -> route.console(c -> c.postKeyed("/docs/offline-sales", params("storeRef", storeNo), idempotencyKey,
@@ -75,15 +72,6 @@ public class OfflineSaleRemote {
     }
 
     public record ItemRow(String skuNo, String title, String spec, int qty) {
-    }
-
-    static String sha256(String value) {
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /** 与服务 {@code ConsoleDocController.OfflineSaleReq} 同形 */

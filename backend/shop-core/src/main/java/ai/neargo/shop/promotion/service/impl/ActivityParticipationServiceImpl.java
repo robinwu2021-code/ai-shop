@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
@@ -16,7 +17,6 @@ import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.policy.ActivityEligibilityPolicy;
 import ai.neargo.shop.promotion.policy.PromotionFeatureGate;
 import ai.neargo.shop.promotion.service.ActivityParticipationService;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
@@ -78,7 +78,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
     }
     private Reserved doReserve(EntitlementContext ctx, ReserveActivity cmd) {
         // Stable source identity excludes revisions; a revised request cannot consume capacity twice.
-        String hash = ActivityCommandDeduplicator.hash(json.writeValueAsString(cmd));
+        String hash = Digests.sha256Hex(json.writeValueAsString(cmd));
         var replay = reservations.selectOne(Wrappers.<PmtActivityReservation>lambdaQuery()
                 .eq(PmtActivityReservation::getReservationType,"ACTIVITY")
                 .eq(PmtActivityReservation::getTenantNo, ctx.tenantNo())
@@ -199,7 +199,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         var row=reservations.lock(ctx.tenantNo(),no);
         var permit=json.readValue(row.getPermitSnapshot(),ParticipationPermit.class);
         if(!ref.equals(permit.sourceRef()) || binding == null
-                || !ActivityCommandDeduplicator.hash(json.writeValueAsString(binding)).equals(row.getPayloadHash())) conflict();
+                || !Digests.sha256Hex(json.writeValueAsString(binding)).equals(row.getPayloadHash())) conflict();
         String status=commit?"COMMITTED":"RELEASED";
         if(status.equals(row.getStatus())) {
             if(!Objects.equals(fact,row.getPayFactNo())) conflict(); return view(row,ref);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.svc;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.security.InternalCall;
 import ai.neargo.shop.spi.security.InternalReply;
 
@@ -13,7 +14,6 @@ import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,9 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /** Binds the complete typed request while keeping proofs, keys and contact data private. */
 public final class InternalBindings {
@@ -44,15 +41,12 @@ public final class InternalBindings {
         if (token == null || token.isBlank() || call == null) {
             throw invalid();
         }
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            String canonical = "SHOP_BOUND_INTERNAL_V1\n" + canonical(tree(call), CANONICAL_JSON);
-            return HexFormat.of()
-                    .formatHex(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException failure) {
-            throw new IllegalStateException("internal binding unavailable");
-        }
+        String canonical = "SHOP_BOUND_INTERNAL_V1\n" + canonical(tree(call), CANONICAL_JSON);
+        return HexFormat.of()
+                .formatHex(
+                        Digests.hmacSha256(
+                                token.getBytes(StandardCharsets.UTF_8),
+                                canonical.getBytes(StandardCharsets.UTF_8)));
     }
 
     /** A changed coordinate or payload must fail before consumers accept any result. */

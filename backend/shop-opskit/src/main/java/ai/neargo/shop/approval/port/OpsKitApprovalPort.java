@@ -2,13 +2,10 @@ package ai.neargo.shop.approval.port;
 
 import ai.neargo.shop.approval.opskit.ApprovalLinkStore;
 import ai.neargo.shop.approval.opskit.ApprovalSubjects;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.approval.ApprovalPort;
 import ai.neargo.shop.spi.approval.ApprovalSubmitRequested;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 import tools.jackson.databind.ObjectMapper;
@@ -58,12 +55,6 @@ public class OpsKitApprovalPort implements ApprovalPort {
     }
 
     static String eventNo(String subjectType, String subjectRef, long revision) {
-        try {
-            byte[] h = MessageDigest.getInstance("SHA-256")
-                    .digest((subjectType + ":" + subjectRef + ":" + revision).getBytes(StandardCharsets.UTF_8));
-            return "APV" + HexFormat.of().formatHex(h).substring(0, 40);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return "APV" + Digests.sha256Hex(subjectType + ":" + subjectRef + ":" + revision).substring(0, 40);
     }
 }

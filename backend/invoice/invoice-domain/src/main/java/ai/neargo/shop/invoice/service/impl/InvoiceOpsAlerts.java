@@ -1,14 +1,11 @@
 package ai.neargo.shop.invoice.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.notify.OpsAlertPort;
 import ai.neargo.shop.spi.notify.OpsAlertPort.InvoiceAttention;
 import ai.neargo.shop.spi.platform.OpsStaffPort;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.HexFormat;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,12 +84,6 @@ public class InvoiceOpsAlerts {
 
     /** {@code IVC:} + 摘要前 40 位；适配器再拼收件人，总长在 {@code msg_message.dedup_key} 的 128 以内。 */
     static String dedupKey(String code, String subject, LocalDate day) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest((code + "|" + subject + "|" + day).getBytes(StandardCharsets.UTF_8));
-            return "IVC:" + HexFormat.of().formatHex(digest).substring(0, 40);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return "IVC:" + Digests.sha256Hex(code + "|" + subject + "|" + day).substring(0, 40);
     }
 }

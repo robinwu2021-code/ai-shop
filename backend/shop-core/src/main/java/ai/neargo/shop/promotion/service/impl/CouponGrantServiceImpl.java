@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
@@ -29,7 +30,6 @@ import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityReservationMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.MemberQueryPort.Audience;
@@ -443,7 +443,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     }
 
     private static String saleKey(String orderNo, String lineNo) {
-        return ActivityCommandDeduplicator.hash(orderNo + "|" + lineNo);
+        return Digests.sha256Hex(orderNo + "|" + lineNo);
     }
 
     private void revoke(EntInstance i, String orderNo) {
@@ -474,7 +474,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             String operatorNo, String requestKey, boolean reachableOnly) {
         boolean byItems = audiences != null && !audiences.isEmpty();
         // 受众条件的摘要：同一个键换了发放对象要认得出来
-        String audienceRef = ActivityCommandDeduplicator.hash(json.writeValueAsString(
+        String audienceRef = Digests.sha256Hex(json.writeValueAsString(
                 Arrays.asList(byItems ? audiences : segmentNo, reachableOnly)));
         String batchNo = requestKey == null ? BizKey.next(BizKey.PROMO_ISSUE)
                 : BizKey.PROMO_ISSUE + digest(entityNo, couponNo, requestKey).substring(2);
@@ -796,7 +796,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
 
     /** 32 位：线上单号列就这么宽。先按 JSON 拼，字段之间不会串 */
     private String digest(String... parts) {
-        return ActivityCommandDeduplicator.hash(json.writeValueAsString(parts)).substring(0, 32);
+        return Digests.sha256Hex(json.writeValueAsString(parts)).substring(0, 32);
     }
 
     private static void changed(int rows) {

@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.points.impl;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -15,7 +16,6 @@ import org.springframework.transaction.annotation.*;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 
@@ -62,7 +62,7 @@ public class OrderPointsFactServiceImpl implements OrderPointsFactService {
                     mapper.initialize(draft.typeCode());
                     long last = mapper.lockCounter(draft.typeCode());
                     String normalized = json.writeValueAsString(draft);
-                    String hash = hash(normalized);
+                    String hash = Digests.sha256Hex(normalized);
                     require(normalized.length() <= 1000000, "POINTS_SOURCE_PAYLOAD_TOO_LARGE");
                     var prior = mapper.find(draft.eventNo());
                     if (prior != null) {
@@ -174,17 +174,6 @@ public class OrderPointsFactServiceImpl implements OrderPointsFactService {
     public List<String> pending(int limit) {
         require(limit >= 1 && limit <= 200, "POINTS_SOURCE_SCAN_INVALID");
         return DataScopeContext.executeWithoutScope(() -> mapper.pending(limit));
-    }
-
-    private static String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static void require(boolean v, String code) {

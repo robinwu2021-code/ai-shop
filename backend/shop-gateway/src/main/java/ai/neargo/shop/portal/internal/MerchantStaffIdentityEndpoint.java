@@ -12,8 +12,7 @@ import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.merchant.service.MerchantEntityService;
 import ai.neargo.shop.payclient.PayBizSourceDelegation;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import ai.neargo.shop.svc.InternalTokens;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -184,10 +183,7 @@ public class MerchantStaffIdentityEndpoint {
     }
 
     private boolean callerAllowed(String given) {
-        if (callerToken == null || callerToken.isBlank() || given == null) {
-            return false;
-        }
-        return MessageDigest.isEqual(callerToken.getBytes(StandardCharsets.UTF_8), given.getBytes(StandardCharsets.UTF_8));
+        return InternalTokens.matches(callerToken, given);
     }
 
     private static Optional<String> bearer(String authorization) {
