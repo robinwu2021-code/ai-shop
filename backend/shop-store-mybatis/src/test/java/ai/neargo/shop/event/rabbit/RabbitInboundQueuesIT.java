@@ -114,9 +114,10 @@ class RabbitInboundQueuesIT {
         long sent = System.currentTimeMillis();
         send("OTHER");
         while (!handled.containsKey("OTHER") && System.currentTimeMillis() - sent < 5_000) Thread.sleep(10);
-        assertThat(System.currentTimeMillis() - sent).as("别的消息不用等重试").isLessThan(500);
+        // 若等待占着消费线程，前面 20 条各等 500ms，至少要 10 秒才轮到它
+        assertThat(handled).as("别的消息不用等重试").containsKey("OTHER");
 
-        Thread.sleep(1_200); // 第 1 次重试（500ms）也失败了
+        Thread.sleep(Math.max(0, 1_200 - (System.currentTimeMillis() - sent))); // 第 1 次重试（500ms）也失败了
         assertThat(template.receive(queue + ".dlq", 100)).as("中断期间不进死信").isNull();
         down.set(false);
         long deadline = System.currentTimeMillis() + 10_000;

@@ -220,7 +220,7 @@ JAVA_HOME=... mvn -o -f backend/pom.xml -pl shop-app -am test
 JAVA_HOME=... mvn -o -f backend/pom.xml -pl shop-app -am test -Dtest=ArchitectureTest
 ```
 
-- `-o`（离线）**不再是必须的**（2026-10-25）：父 POM 已是 `neargo-build-parent:2.0.0-SNAPSHOT`，在公司 Nexus 上。首次构建联网并带 `-U`，之后 `-o` 只是为了快。`JAVA_HOME` 指向任一 JDK 21 即可，上面的 Homebrew 路径只是一例。
+- `-o`（离线）**不再是必须的**（2026-10-25）：父 POM 已是 `neargo-build-parent:4.0.0-SNAPSHOT`，在公司 Nexus 上。首次构建联网并带 `-U`，之后 `-o` 只是为了快。`JAVA_HOME` 指向任一 JDK 21 即可，上面的 Homebrew 路径只是一例。
 - **实际使用 `.m2` 依赖的本地 dev server**，更新其依赖时才执行对应模块的 `install`；同一 reactor 已包含的源码不因改了 `shop-core` 就重复安装。
 - **端点异常先定位产物与装配**：确认运行包确实陈旧时才清理对应模块重打包；不把 `clean` 作为每次构建或所有404的默认处理。
 - **别覆盖正在跑的 jar**：接口挂起且无日志，多半是 `mvn package` 把在跑的 jar 覆盖了。

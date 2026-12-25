@@ -61,7 +61,7 @@ import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.impl.ServiceLineRefunds;
 import ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;

@@ -21,7 +21,7 @@ import ai.neargo.shop.trade.service.DeliveryTaskCodes.Status;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.impl.CourierTaskServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;

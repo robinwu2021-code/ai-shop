@@ -12,7 +12,7 @@ import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.promotion.service.impl.ActivityPricingServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;

@@ -27,7 +27,7 @@ import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.support.StoreCalendars;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
