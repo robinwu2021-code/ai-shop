@@ -27,7 +27,7 @@ import ai.neargo.shop.printing.center.template.PrintSceneRegistry;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.*;

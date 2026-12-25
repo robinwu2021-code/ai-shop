@@ -21,7 +21,7 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Preparation;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Status;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

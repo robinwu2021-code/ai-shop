@@ -30,7 +30,7 @@ import ai.neargo.shop.trade.service.PricingFeeRuleService.SaveReq;
 import ai.neargo.shop.trade.service.impl.PricingFeeRuleServiceImpl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

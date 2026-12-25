@@ -13,7 +13,7 @@ import ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionStore;
 import ai.neargo.shop.trade.port.RefundQuantityFactsPortImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

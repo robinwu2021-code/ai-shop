@@ -3,7 +3,7 @@ package ai.neargo.shop.promotion;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityParticipantMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;

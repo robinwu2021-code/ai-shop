@@ -235,7 +235,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
         ai.neargo.shop.merchant.service.impl.MerchantStaffServiceImpl staff(
                 ai.neargo.shop.spi.user.StoreOwnershipWritePort gate) throws Exception {
             var config=new com.baomidou.mybatisplus.core.MybatisConfiguration();
-            var factory=new com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean();
+            var factory=new com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean();
             factory.setConfiguration(config);factory.setDataSource(ds);
             factory.setGlobalConfig(new com.baomidou.mybatisplus.core.config.GlobalConfig()
                     .setMetaObjectHandler(new ai.neargo.shop.common.AuditMetaObjectHandler()));

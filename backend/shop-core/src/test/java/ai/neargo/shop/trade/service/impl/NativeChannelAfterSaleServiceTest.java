@@ -25,7 +25,7 @@ import ai.neargo.shop.trade.mapper.ChannelAfterSaleMappers;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

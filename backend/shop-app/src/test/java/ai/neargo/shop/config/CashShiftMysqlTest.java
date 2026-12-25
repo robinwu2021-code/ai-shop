@@ -29,7 +29,7 @@ import ai.neargo.shop.trade.service.DayCloseService.DayView;
 import ai.neargo.shop.trade.service.impl.CashShiftServiceImpl;
 import ai.neargo.shop.trade.service.impl.DayCloseServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;

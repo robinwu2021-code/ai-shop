@@ -176,7 +176,7 @@ final class ProductionFixture {
     /** 真实的回执 Mapper，跑在给定的库上。 */
     static OperationReceiptMapper receipts(javax.sql.DataSource source) {
         try {
-            var factory = new com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean();
+            var factory = new com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean();
             factory.setDataSource(source);
             var configuration = new com.baomidou.mybatisplus.core.MybatisConfiguration();
             configuration.setMapUnderscoreToCamelCase(true);
