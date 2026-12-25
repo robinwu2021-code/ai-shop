@@ -2,9 +2,12 @@ package ai.neargo.shop.beauty.config;
 
 import ai.neargo.shop.beauty.service.impl.CustomerCheckout;
 import ai.neargo.shop.beauty.service.impl.DisplayNames;
+import ai.neargo.shop.beauty.service.impl.ItemProposalServiceImpl;
+import ai.neargo.shop.beauty.service.impl.ItemProposals;
 import ai.neargo.shop.beauty.service.impl.RedoAppointments;
 import ai.neargo.shop.beauty.service.impl.StaffDirectoryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreCapabilities;
+import ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
@@ -220,7 +223,7 @@ public class BeautySourceConfiguration {
 
     /** 到店后加项、撤单撤项（TDD-美业加项撤单与排班维护）。 */
     @Bean
-    ai.neargo.shop.beauty.service.WorkOrderItemService workOrderItemService(
+    WorkOrderItemServiceImpl workOrderItemService(
             AppointmentPersistence db,
             AppointmentAccess access,
             ai.neargo.shop.beauty.service.impl.AppointmentMatching matching,
@@ -233,9 +236,26 @@ public class BeautySourceConfiguration {
             ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
             StorePrices prices,
             BeautyNotices notices,
+            ItemProposals proposals,
+            StoreCapabilities capabilities,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl(db, access, matching, coordinator,
-                preparation, orders, tasks, bindings, checkout, query, prices, notices, clock);
+        return new WorkOrderItemServiceImpl(db, access, matching, coordinator, preparation, orders, tasks, bindings,
+                checkout, query, prices, notices, proposals, capabilities, clock);
+    }
+
+    @Bean
+    ItemProposals itemProposals(AppointmentPersistence db, BeautyMappers.ItemProposalMapper rows, DisplayNames names,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ItemProposals(db, rows, names, clock);
+    }
+
+    /** 中途加项由顾客确认（TDD-美业顾客自助付款与加项确认 §2.6）。 */
+    @Bean
+    ItemProposalServiceImpl itemProposalService(AppointmentPersistence db, AppointmentAccess access,
+            BeautyMappers.WorkOrderMapper orders, WorkOrderVisitors visitors, WorkOrderItemServiceImpl items,
+            ItemProposals proposals, StoreCapabilities capabilities, StorePrices prices, BeautyNotices notices) {
+        return new ItemProposalServiceImpl(db, access, orders, visitors, items, proposals, capabilities, prices,
+                notices);
     }
 
     /** 任务当前绑定的零售门店订单送审：开工闸门按它们付清没有放行（TDD-美业结账改走零售门店订单 规则 5）。 */
@@ -388,9 +408,10 @@ public class BeautySourceConfiguration {
             ServiceSubmissionQuery query, BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.TradeBindingMapper bindings, ServiceSubmissionServiceImpl checkout,
             StoreSaleCheckout storeSales, PricedCheckout priced, StoreCapabilities capabilities, StorePrices prices,
-            RedoAppointments redos, DisplayNames names, ObjectProvider<IndustryOrderRefundPort> refunds) {
+            RedoAppointments redos, DisplayNames names, ItemProposals proposals,
+            ObjectProvider<IndustryOrderRefundPort> refunds) {
         return new CustomerCheckout(db, visitors, query, submissions, bindings, checkout, storeSales, priced,
-                capabilities, prices, redos, names, refunds);
+                capabilities, prices, redos, names, proposals, refunds);
     }
 
     /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。轻量审批、素材存储只有嵌入部署有。 */

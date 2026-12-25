@@ -18,6 +18,8 @@ import ai.neargo.shop.beauty.entity.BtyStorePolicy;
 import ai.neargo.shop.beauty.entity.BtyStorePolicyVersion;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
+import ai.neargo.shop.beauty.entity.BtyWorkOrderPass;
+import ai.neargo.shop.beauty.entity.BtyItemProposal;
 import ai.neargo.shop.beauty.entity.IndGuestRegistration;
 import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 
@@ -2212,6 +2214,19 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
         /** 删掉整行：框架自带的删除只打标记，密文还在。 */
         @org.apache.ibatis.annotations.Delete("DELETE FROM bty_customer_allergy WHERE id=#{id}")
         int erase(@Param("id") long id);
+    }
+
+    /** 服务单码；只由 {@code WorkOrderPasses} 使用。 */
+    public interface WorkOrderPassMapper extends IndustryTableMapper<BtyWorkOrderPass> {
+        @Select("SELECT * FROM bty_work_order_pass WHERE code_hash=#{codeHash} AND deleted=0 FOR UPDATE")
+        BtyWorkOrderPass lock(@Param("codeHash") String codeHash);
+    }
+
+    /** 待确认的加项；只由 {@code ItemProposals} 使用。 */
+    public interface ItemProposalMapper extends IndustryTableMapper<BtyItemProposal> {
+        @Select("SELECT * FROM bty_item_proposal WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'"
+                + " AND proposal_no=#{proposalNo} AND deleted=0 FOR UPDATE")
+        BtyItemProposal lock(@Param("proposalNo") String proposalNo);
     }
 
     /** Scoped reception persistence; authorization remains in services. */
