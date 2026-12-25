@@ -1,7 +1,7 @@
 #!/bin/bash
-# 餐饮上线：.61 上的库脚本。用法：bash db.sh <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人|media 应用帐号>
+# 餐饮上线：.61 上的库脚本。用法：bash db.sh <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人|late|media 应用帐号>
 # 同目录要有 sql/（bash pack.sh 从仓库原文件拷来，不另抄）。连库命令可用 M、D 覆盖（本机演练用），默认走容器 mysql9 的 root。
-# 一次一份，遇错即停；要照 list 的顺序，前一份没做不能做后一份。check、verify、counts、outbox、media 只读。说明见 README.md。
+# 一次一份，遇错即停；要照 list 的顺序，前一份没做不能做后一份。check、verify、counts、outbox、late、media 只读。说明见 README.md。
 set -euo pipefail
 cd "$(dirname "$0")"
 DOCKER="sudo /opt/mysql9-runtime/docker -H unix:///run/mysql9-docker.sock"
@@ -69,6 +69,9 @@ outbox-archive) # 只归档打印控制事件；停了旧包再做，条数以�
   tail -1 "$f" | grep -q 'Dump completed' && grep -q '^INSERT INTO `sys_outbox`' "$f" || { echo '备份不完整'; exit 3; }; echo "备份 $f"
   sed "s/^SET @approved_rows = -1;/SET @approved_rows = $n;/; s/^SET @approval = '';/SET @approval = '$who';/" sql/outbox-archive.sql | my n_base
   one 没有挡启动的旧格式行 "select count(*) $BLOCKING" 0 ;;
+late) # 新包会自动退的晚到线上款，条件照 OfflinePaymentMapper.lateOnlinePayments；0 笔才往下
+  w="from n_trade_full.ord_payment p where p.tenant_no='MAIN' and p.source='ONLINE' and p.purpose='PAY' and p.exception_reason='LATE' and p.pay_order_no is not null and p.deleted=0 and coalesce(json_length(p.offline_history),0)<3 and not exists (select 1 from n_trade_full.ord_payment r where r.tenant_no='MAIN' and r.corrects_record_no=p.record_no and r.purpose='REFUND' and r.deleted=0)"
+  echo "select p.store_no,p.store_order_no,p.amount_minor,p.currency,p.received_at,p.note as biz_type $w order by p.id" | my -t --column-names; one 没有会被自动退的晚到线上款 "select count(*) $w" 0 ;;
 media) # 新包启动时要读图片记账表，读不到就起不来
   u="${2:-}"; [[ "$u" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo '要写应用帐号（.81 上 SHOP_SERVICE_DB_USER 的值）'; exit 1; }
   one 图片记账表在 "$(tab n_service file_media_asset)" 1
@@ -86,5 +89,5 @@ rollback)
   # 01、03 的回退脚本是直接删表，有数据也会删，这里先数
   for t in $(grep -oE 'DROP TABLE (IF EXISTS )?`[^`]+`' "sql/$n-rollback.sql" | cut -d'`' -f2); do one "$t 是空表" "select count(*) from $(db "$n").$t" 0; done
   run "$(db "$n")" "sql/$n-rollback.sql"; one "$n 已退回" "$(probe "$n")" 0 ;;
-*) echo "用法：$0 <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人|media 应用帐号>"; exit 1 ;;
+*) echo "用法：$0 <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人|late|media 应用帐号>"; exit 1 ;;
 esac
