@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.assembler;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
+import ai.neargo.shop.promotion.entity.MktGroupMember;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
 import ai.neargo.shop.spi.fulfillment.GroupPickupPort;
 import ai.neargo.shop.spi.marketing.GroupRulePort;
@@ -21,10 +22,11 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 送到发起人家的团：成团前别人看不到门牌，地址怎么写都一样（B13）。 */
+/** 送到发起人家的团：成团前别人看不到门牌，成团后只有参团的人看得到，地址怎么写都一样（B13）。 */
 class GroupViewAddressTest {
 
     @AfterEach
@@ -56,17 +58,41 @@ class GroupViewAddressTest {
     }
 
     @Test
-    @DisplayName("成团后给完整地址；发起人随时看得到自己填的")
-    void fullAddressOnceFormedOrForTheOwner() {
-        assertThat(seenBy("U-NEIGHBOR", MktGroupBuy.FORMED, "中山路100號5樓之2")).isEqualTo("中山路100號5樓之2");
+    @DisplayName("★★ 成团后也只有参了团的人看得到门牌：没登录、登录了但没参团的都不给")
+    void onlyMembersSeeTheDoorOnceFormed() {
+        for (String outsider : new String[]{null, "U-NEIGHBOR"}) {
+            assertThat(seenBy(outsider, MktGroupBuy.FORMED, "阳光里小区 3 幢 101")).isEqualTo("阳光里小区 3 幢（参团后显示门牌）");
+            assertThat(seenBy(outsider, MktGroupBuy.FORMED, "中山路100號5樓之2")).isEqualTo("参团后显示地址");
+        }
+        var consumer = LoginUser.consumer("U-NEIGHBOR", "x");
+        assertThat(seenBy(consumer, true, MktGroupBuy.FORMED, "中山路100號5樓之2")).isEqualTo("中山路100號5樓之2");
+        assertThat(seenBy(consumer, true, MktGroupBuy.OPEN, "中山路100號5樓之2")).isEqualTo("成团后显示地址");
+    }
+
+    @Test
+    @DisplayName("商家端与平台端成团后看得到完整地址，成团前也遮")
+    void staffSeeTheDoorOnceFormed() {
+        for (var staff : List.of(LoginUser.merchant("MA1", "x"), LoginUser.merchantByUser("U1", "x"),
+                LoginUser.operator("OP1", "x", List.of(), List.of()))) {
+            assertThat(seenBy(staff, false, MktGroupBuy.FORMED, "中山路100號5樓之2")).isEqualTo("中山路100號5樓之2");
+            assertThat(seenBy(staff, false, MktGroupBuy.OPEN, "中山路100號5樓之2")).isEqualTo("成团后显示地址");
+        }
+    }
+
+    @Test
+    @DisplayName("发起人随时看得到自己填的")
+    void theOwnerAlwaysSeesTheFullAddress() {
         assertThat(seenBy("U-OWNER", MktGroupBuy.OPEN, "中山路100號5樓之2")).isEqualTo("中山路100號5樓之2");
         assertThat(seenBy("U-NEIGHBOR", MktGroupBuy.OPEN, " ")).isEmpty();
     }
 
     private static String seenBy(String userNo, String status, String address) {
+        return seenBy(userNo == null ? null : LoginUser.consumer(userNo, "x"), false, status, address);
+    }
+
+    private static String seenBy(LoginUser user, boolean member, String status, String address) {
         SecurityContextHolder.clearContext();
-        if (userNo != null) {
-            var user = LoginUser.consumer(userNo, "x");
+        if (user != null) {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(user, null, List.of()));
         }
@@ -77,7 +103,9 @@ class GroupViewAddressTest {
         group.setGroupNo("G1");
         group.setInitiatorUserNo("U-OWNER");
         group.setStatus(status);
-        return new GroupViewAssembler(mock(GroupMemberMapper.class), mock(MerchantQueryPort.class),
+        var members = mock(GroupMemberMapper.class);
+        when(members.selectOne(any())).thenReturn(member ? new MktGroupMember() : null);
+        return new GroupViewAssembler(members, mock(MerchantQueryPort.class),
                 mock(UserQueryPort.class), mock(PickupQueryPort.class), pickups, mock(GroupRulePort.class))
                 .toGroupBuyVO(group, false).neighborPickup().address();
     }
