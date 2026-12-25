@@ -372,8 +372,9 @@ public class FoodWebAutoConfiguration {
             BusinessCloseService service,
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope,
-            FoodStaffNames names) {
-        return new BizBusinessCloseController(service, stores, scope, names);
+            FoodStaffNames names,
+            ObjectProvider<StoreStaffPort> staff) {
+        return new BizBusinessCloseController(service, stores, scope, names, staff::getIfAvailable);
     }
 
     @Bean

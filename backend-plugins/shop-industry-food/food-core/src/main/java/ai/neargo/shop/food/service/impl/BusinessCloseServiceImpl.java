@@ -317,6 +317,12 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                             .eq(FnbCloseRun::getCurrency, req.currency())
                                             .orderByDesc(FnbCloseRun::getRevision)
                                             .last("FOR UPDATE"));
+                    String snapshotHash = snapshotHash(day.getDayNo(), req.currency(), report);
+                    // 内容没变就沿用最新那份：结转要两个人，后一个人得找得到前一个人提的那条
+                    if (!history.isEmpty()
+                            && "REVIEW".equals(history.getFirst().getStatus())
+                            && snapshotHash.equals(history.getFirst().getSnapshotHash()))
+                        return close(history.getFirst());
                     int revision =
                             history.isEmpty()
                                     ? 1
@@ -329,7 +335,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     run.setRevision(revision);
                     run.setStatus("REVIEW");
                     run.setSourceWatermark(json.writeValueAsString(report));
-                    run.setSnapshotHash(snapshotHash(run.getDayNo(), req.currency(), report));
+                    run.setSnapshotHash(snapshotHash);
                     run.setCreatedBy(actor);
                     run.setUpdatedBy(actor);
                     run.setVersion(0L);
@@ -700,7 +706,10 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 row.getApprovedBy(),
                 row.getApprovedAt(),
                 row.getApprovalRef(),
-                row.getVersion());
+                row.getVersion(),
+                null,
+                null,
+                null);
     }
 
     @Override

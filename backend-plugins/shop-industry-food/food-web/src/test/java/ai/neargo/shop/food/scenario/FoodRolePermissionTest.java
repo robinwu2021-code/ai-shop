@@ -144,8 +144,10 @@ class FoodRolePermissionTest {
 
     private static final List<Call> CARRY = List.of(
             post("/biz/x/food/business-day/carry/create", """
-                    {"closeNo":"CL1","exceptionNo":"X1","version":0,"ownerNo":"U1","nextDayNo":"D2","reason":"等回执"}"""),
+                    {"closeNo":"CL1","exceptionNo":"X1","version":0,"ownerNo":"SF2","nextDayNo":"D2","reason":"等回执"}"""),
             post("/biz/x/food/business-day/carry/approve", "{\"closeNo\":\"CL1\",\"exceptionNo\":\"X1\",\"version\":1}"));
+
+    private static final Call CARRY_OWNERS = post("/biz/x/food/business-day/carry-owner/list", "{}");
 
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
@@ -202,6 +204,7 @@ class FoodRolePermissionTest {
         verify("FNB_MANAGER", List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
         verify("FNB_MANAGER", List.of(ADJUSTMENTS), REACHED);
         verify("FNB_MANAGER", CARRY, REACHED);
+        verify("FNB_MANAGER", List.of(CARRY_OWNERS), OK);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
                 .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
                         BizPerms.PRINT_DEVICE, BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE)
@@ -224,6 +227,7 @@ class FoodRolePermissionTest {
         for (String closer : List.of(BizPerms.FINANCE, BizPerms.STORE)) {
             verify(closer, CLOSE_DAY, REACHED);
             verify(closer, CARRY, REACHED);
+            verify(closer, List.of(CARRY_OWNERS), OK);
         }
         verify(BizPerms.STORE, List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
         verify(BizPerms.FINANCE, List.of(ADJUST_CLOSE), REACHED);
@@ -234,6 +238,7 @@ class FoodRolePermissionTest {
             verify(staff, List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
             verify(staff, List.of(ADJUSTMENTS), REACHED);
             verify(staff, CARRY, NO_PERMISSION);
+            verify(staff, List.of(CARRY_OWNERS), NO_PERMISSION);
         }
     }
 

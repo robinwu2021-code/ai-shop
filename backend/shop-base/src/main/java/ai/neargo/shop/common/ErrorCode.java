@@ -1702,6 +1702,8 @@ public enum ErrorCode {
     FOOD_ADJUST_ORDER_MISSING(80148, "err.food.adjust_order_missing"),
     /** 餐饮结转：提出的人自己来同意。不复用 CONFLICT：下一步是换另一位店长或老板来同意，刷新没有用 */
     FOOD_CARRY_SAME_PERSON(80149, "err.food.carry_same_person"),
+    /** 餐饮结转：选的负责人现在不行（离职、不是这家店的，或看不到订单）。下一步是重新选一位 */
+    FOOD_CARRY_OWNER_INVALID(80150, "err.food.carry_owner_invalid"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 
