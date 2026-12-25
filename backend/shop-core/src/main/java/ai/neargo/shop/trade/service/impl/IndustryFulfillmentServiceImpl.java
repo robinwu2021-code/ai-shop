@@ -7,6 +7,8 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
@@ -257,20 +259,11 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 .in(OrdFulfillment::getStatus, IndustryFulfillmentCodes.PENDING, IndustryFulfillmentCodes.DOING)
                 .apply("JSON_LENGTH(command_snapshot, '$.lines') > 0")
                 .orderByAsc(OrdFulfillment::getId).last("LIMIT " + limit)));
-        int complete = 0;
-        for (var row : pending)
-            try {
-                var command = command(row);
-                var receipt = executeExact(row, command.reference(), command);
-                if (!receipt.pending()) complete++;
-            } catch (RuntimeException unresolved) {
-                LoggerFactory.getLogger(getClass())
-                        .warn(
-                                "Original fulfillment remains pending: {}",
-                                row.getFulfillmentNo(),
-                                unresolved);
-            }
-        return complete;
+        return RecoveryBatch.run(pending, row -> {
+            var command = command(row);
+            return Outcome.of(!executeExact(row, command.reference(), command).pending());
+        }, (row, unresolved) -> LoggerFactory.getLogger(getClass())
+                .warn("Original fulfillment remains pending: {}", row.getFulfillmentNo(), unresolved)).done();
     }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
