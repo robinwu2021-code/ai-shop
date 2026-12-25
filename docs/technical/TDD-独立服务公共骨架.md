@@ -1,6 +1,6 @@
 # TDD-独立服务公共骨架
 
-> 状态：公共件与商城接入、零售已实现（2026-12-25），未合入、未部署；餐饮、美业插件内的替换未做；错误码是否对齐待用户定
+> 状态：公共件与范围内的替换已完成（2026-12-25），未部署；餐饮、美业插件内的替换按 §3 交给各自会话；错误码是否对齐待用户定
 > 关联需求：公共组件提取第 6 批（S1–S4、L1、§5 第 4 条），用户 2026-12-25 口头要求并行启动
 > 档位：1（商城接入服务新增响应头与访问日志；错误码对照待定）
 
@@ -13,6 +13,8 @@
 | AC3 | 内部接口的业务拒绝不再每个 Controller 写一份，专用状态可保留 | `InternalFailureStatus` 注解 + `InternalFailureAdvice` |
 | AC4 | 范围签名出站、入站各一个类，签名逐字节不变 | `SystemScopeSigningInterceptor`、`SystemScopedInternalCalls` |
 | AC5 | 运营登录限流语义相同才换 | 语义不同，不换（§2.4） |
+| AC6 | 内部接口「先验令牌，再定 400 / 500」的处理器不再各写一对 | `TokenFirstInternalEndpoint` 父类（§2.6） |
+| AC7 | 换掉的重复写法不再长回来 | `ArchitectureTest.serviceSkeletonIsNotCopied` + `backend/known-service-skeleton-copies.txt` |
 
 ## §1 现状与影响面
 
@@ -87,6 +89,37 @@
 
 **建议先保留现状**（`base = BASIC`，46 个接口逐码等价）。要对齐的话，应先让这些接口带错误码头、调用方按错误码名还原，再改状态。没有逐条追查这 16 个码在每个接口里是否真的会抛出。
 
+### 2.6 `TokenFirstInternalEndpoint` 是父类，不是 advice
+
+8 个内部接口各有一对相同的处理器：请求体读不懂给 400，未预料的异常给 500，都先验令牌。收成父类而不是 advice，是因为宿主里 `CommerceAccessErrors`、`PayBizExceptionHandler` 也是最高优先级且不限范围，改成 advice 后先后不确定；父类里的处理器仍算控制器自己的，优先级与原来完全相同。处理器方法不能是 `final`：控制器被代理时会读到空的令牌。
+
+## §3 替换进度
+
+| 项 | 数什么 | 总数 | 已换 | 保留 | 插件待换 |
+|---|---|---|---|---|---|
+| S1 | 独立服务的内部安全链 | 3 | 1 | 0 | 2（餐饮 1、美业 1） |
+| L1 | 访问日志登记 | 4 | 2（商城接入原来漏登记） | 0 | 2（餐饮 1、美业 1） |
+| S2 | 带本地异常处理器的内部 Controller | 68 | 8 | 17 | 43（餐饮） |
+| S3 | 范围签名的签发与校验类 | 9 | 5 | 2 | 2（餐饮） |
+| S4 | 自写的失败次数限流 | 1 | 0 | 1 | 0 |
+
+保留的原因：
+
+| 位置 | 原因 |
+|---|---|
+| S2 `InternalCustomerIdentityController`、`InternalPersonnelOperatorController` | 请求体读不懂直接给 400，不先验令牌；换了会变 401 |
+| S2 `InternalMallProviderController`、`InternalPlatstoreHostController` | 转换的是 `MallException`、`ResponseStatusException`，前者还带响应体，后者兜底是 503 |
+| S2 `InternalReportQueryController`、`InternalReportExportController`、餐饮 2 个报表 Controller | 已经共用 `ReportServiceResponses.error`，对照表不同 |
+| S2 餐饮 `InternalCatalogController`、`InternalMenuController`、`InternalSalesRestrictionController` | 同时自己接 `RuntimeException`，会抢在公共 advice 之前 |
+| S2 美业 6 个 Controller | 只把请求体读不懂转成 400，没有业务拒绝的对照；换成父类会多接走 `RuntimeException` |
+| S3 餐饮 `FoodScopeSigningInterceptor` | 按当前登录人签，不是系统身份 |
+| S3 餐饮 `FoodScopeVerificationFilter` | 全服务的入站验签，要比对主体、门店、操作人 |
+| S4 `OpsLoginGuard` | §2.4 |
+
+不计入：各端出口、回调、打印、支付转发的安全链，对外接口的本地处理器（如 `ChannelInboundCallbackController`、`StandeeOrderController`），用途不同。
+
+守门按文件记存量，只许变小。插件替换后要把 `known-service-skeleton-copies.txt` 里对应的行改小或删掉。
+
 ## §5 验收
 
 | AC | 测试 |
@@ -96,9 +129,10 @@
 | AC3 | `InternalFailureAdviceTest`；46 个 Controller 逐码对照 `FoodFailureStatusParityTest` 已交给餐饮会话 |
 | AC4 | `SystemScopeSigningInterceptorTest`（样例取自旧四个拦截器的真实输出）、`SystemScopedInternalCallsTest`、`ScopeSignedRoutesTest`、`RetailChannelOrderInternalSecurityTest`、`RetailInternalCallsWiringTest` |
 | AC5 | 未改代码 |
+| AC6 | `TokenFirstInternalEndpointTest`；8 个接口原有的 `*ApiTest` 一行未改 |
+| AC7 | `ArchitectureTest` |
 
 ## §6 没收的
 
-- 餐饮、美业插件内的替换：交给各自会话。
-- `shop-app` 里 8 个内部入口各有一对相同的「请求体读不懂 / 未知异常」处理器：先验令牌再定状态，与 S2 的业务拒绝转换不是一回事，本批没动。
+- 餐饮、美业插件内的替换：交给各自会话；保留项见 §3。
 - 美业与商城接入的错误派发没放行（§1）：要不要改由用户定，改了状态码会变。
