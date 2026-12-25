@@ -16,6 +16,21 @@
       </view>
     </view>
 
+    <view v-if="canRefund && unsettled.length" class="sh-card">
+      <text class="txt-strong">{{ t("bizPay.refund.pendingTitle") }}</text>
+      <text class="sh-hint">{{ t("bizPay.refund.pendingHint") }}</text>
+      <view v-for="p in unsettled" :key="p.key" class="sh-row--divided">
+        <view class="sh-row sh-row--between">
+          <text class="txt-caption sh-num">{{ p.storeOrderNo ?? p.payOrderNo }}</text>
+          <text class="txt-strong sh-num is-danger">-{{ money(p.amountMinor, asCurrency(p.currency)) }}</text>
+        </view>
+        <view class="sh-row sh-row--between sh-mt-xs">
+          <text class="txt-caption txt-quiet">{{ p.reason }}</text>
+          <text class="sh-link" :class="{ 'is-disabled': busy }" @tap="once(() => resume(p))">{{ t("bizPay.refund.check") }}</text>
+        </view>
+      </view>
+    </view>
+
     <view class="sh-card">
       <sh-empty v-if="!items.length" :pending="!loaded" :failed="failed" @retry="load" bare :text="String(t('bizPay.flow.empty'))"></sh-empty>
       <view v-for="i in items" :key="i.kind + i.no" class="sh-row--divided">
@@ -27,7 +42,7 @@
         </view>
         <view class="sh-row sh-row--between sh-mt-xs">
           <text class="txt-caption txt-quiet">{{ i.kind === "REFUND" ? t("bizPay.flow.refundRow") : methodLabel(i.payMethod) }} · {{ timeOf(i.at) }}</text>
-          <text v-if="i.kind === 'PAYMENT' && canRefund" class="sh-link" @tap="refund(i)">{{ t("bizPay.flow.refund") }}</text>
+          <text v-if="i.kind === 'PAYMENT' && canRefund && book" class="sh-link" :class="{ 'is-disabled': busy }" @tap="once(() => refund(i))">{{ t(pendingOf(i) ? "bizPay.refund.check" : "bizPay.flow.refund") }}</text>
         </view>
       </view>
       <text v-if="truncated" class="txt-caption txt-quiet">{{ t("bizPay.flow.truncated", { n: items.length }) }}</text>
@@ -53,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
@@ -61,8 +76,10 @@ import { useMerchantStore } from "@/stores/merchant";
 import { money, toMajor, toMinor } from "@shared/utils/money";
 import { idempotencyKey } from "@shared/net/http-client";
 import { prompt, confirm } from "@ai-shop/ui/prompt";
+import { serverAnswered } from "@ai-shop/core/pending-command";
+import { pendingRefunds, type PendingRefund, type PendingRefunds } from "@/shared/pending-refund";
 import type { CurrencyCode } from "@shared/types";
-import type { OrderRefundLeg, OrderRefundPreview, OrderRefundResultLeg, PayDailyStatement, PayRefundItem, PayStatementItem } from "@/api/pay";
+import type { OrderRefundLeg, OrderRefundPreview, OrderRefundResult, OrderRefundResultLeg, PayDailyStatement, PayRefundItem, PayStatementItem } from "@/api/pay";
 
 const { t, te } = useI18n();
 const merchant = useMerchantStore();
@@ -108,12 +125,73 @@ function methodLabel(m: string | null) {
   return m && te(key) ? t(key) : t("bizPay.method.other");
 }
 
+/** 发出去还没弄清结果的退款；没读出来之前不给点退款，免得对同一笔又开一次 */
+const pending = ref<PendingRefunds>({});
+const book = shallowRef<ReturnType<typeof pendingRefunds> | null>(null);
+const unsettled = computed(() => Object.values(pending.value));
+const pendingOf = (i: PayStatementItem) => unsettled.value.find((p) => p.payOrderNo === i.payOrderNo);
+
+async function loadPending() {
+  await Promise.all([merchant.ensureProfile(), merchant.ensureStores()]);
+  const merchantNo = merchant.profile?.merchantNo;
+  book.value = merchantNo && merchant.storeNo ? pendingRefunds(pending, merchantNo, merchant.storeNo) : null;
+}
+
+/** 从点退款到有结果只走一遍，连点不会弹两次、发两次 */
+const busy = ref(false);
+async function once(act: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await act();
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** 用原来的号、金额、原因再问一次 */
+async function resume(p: PendingRefund) {
+  const ok = await confirm({
+    title: String(t("bizPay.refund.resumeTitle", { amount: money(p.amountMinor, asCurrency(p.currency)) })),
+    hint: String(t("bizPay.refund.resumeHint")),
+    danger: true,
+  });
+  if (ok) await send(p);
+}
+
+/** 先存好退款号再发，弄清结果才删；已有待确认的就发原来那一笔 */
+async function send(draft: Omit<PendingRefund, "key">) {
+  const command = book.value!(draft.storeOrderNo ?? draft.payOrderNo);
+  try {
+    const { payOrderNo, storeOrderNo, amountMinor, reason, key } = command.begin(() => ({ ...draft, key: idempotencyKey() }));
+    if (storeOrderNo) {
+      const said = orderResult(await api.mOrderRefund({ storeOrderNo, amountMinor, reason, requestKey: key }));
+      command.clear();
+      // 要退现金、要去刷卡机的得让店员看清楚再关，不用一闪而过的提示
+      await confirm({ ...said, alert: true });
+      await load();
+    } else {
+      const r = await api.mPayRefund({ payOrderNo, amountMinor, reason, outRefundNo: key });
+      const title = String(t(`bizPay.refundStatus.${r.status}`));
+      command.clear();
+      uni.showToast({ title, icon: "none" });
+      await loadRefunds();
+    }
+  } catch (e) {
+    command.settle(e);
+    const unknown = !!pending.value[draft.storeOrderNo ?? draft.payOrderNo] && !serverAnswered(e);
+    uni.showToast({ title: String((unknown ? "" : (e as Error).message) || t(unknown ? "bizPay.refund.unknown" : "bizPay.common.failed")), icon: "none" });
+  }
+}
+
 /**
  * 从收款那一行发起退款：金额默认填这笔的全额，原因必填 ——
  * 退款单上的原因是平台复核时唯一能看到的「为什么」。
  */
 async function refund(i: PayStatementItem) {
   if (!i.payOrderNo) return;
+  const waiting = pendingOf(i);
+  if (waiting) return resume(waiting);
   // 收在门店订单上的要从订单退：一张订单可能收了好几笔，能退多少、从哪笔退由后端算
   let order: OrderRefundPreview;
   try {
@@ -123,6 +201,9 @@ async function refund(i: PayStatementItem) {
     return;
   }
   const storeOrderNo = order.storeOrderNo;
+  // 同一张订单的另一笔收款上可能有没弄清的退款
+  const sameOrder = storeOrderNo && pending.value[storeOrderNo];
+  if (sameOrder) return resume(sameOrder);
   const max = storeOrderNo ? order.refundableMinor : i.amountMinor;
   if (max <= 0) {
     uni.showToast({ title: String(t("bizPay.orderRefund.none")), icon: "none" });
@@ -142,48 +223,42 @@ async function refund(i: PayStatementItem) {
   }
   const reason = await prompt({ title: String(t("bizPay.refund.reason")), maxlength: 120 });
   if (reason == null || !reason.trim()) return;
-  if (storeOrderNo) return refundOrder(storeOrderNo, minor, reason.trim());
+  const draft = { payOrderNo: i.payOrderNo, storeOrderNo, amountMinor: minor, currency: cur.value, reason: reason.trim() };
+  if (storeOrderNo) return refundOrder(storeOrderNo, draft);
   const ok = await confirm({
     title: String(t("bizPay.refund.confirmTitle", { amount: money(minor, cur.value) })),
     hint: String(t("bizPay.refund.confirmHint")),
     danger: true,
   });
-  if (!ok) return;
-  // 一次确认一个退款单号（支付服务按它幂等，必传：扫码篇 M6b / Q5）；网络重发同一个号不会退两笔
-  const outRefundNo = idempotencyKey();
-  try {
-    const r = await api.mPayRefund({ payOrderNo: i.payOrderNo, amountMinor: minor, reason: reason.trim(), outRefundNo });
-    uni.showToast({ title: String(t(`bizPay.refundStatus.${r.status}`)), icon: "none" });
-    await loadRefunds();
-  } catch (e) {
-    uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
-  }
+  if (ok) await send(draft);
 }
 
-async function refundOrder(storeOrderNo: string, amountMinor: number, reason: string) {
-  const leg = (l: OrderRefundLeg) => String(t(`bizPay.orderRefund.route.${l.route}`, { amount: money(l.amountMinor, cur.value) }));
+const legText = (l: OrderRefundLeg) => String(t(`bizPay.orderRefund.route.${l.route}`, { amount: money(l.amountMinor, cur.value) }));
+
+async function refundOrder(storeOrderNo: string, draft: Omit<PendingRefund, "key">) {
+  let plan: OrderRefundPreview;
   try {
-    const plan = await api.mOrderRefundPreview({ storeOrderNo, amountMinor });
-    const ok = await confirm({
-      title: String(t("bizPay.refund.confirmTitle", { amount: money(amountMinor, cur.value) })),
-      hint: String(t("bizPay.orderRefund.legsHint", { legs: plan.legs.map(leg).join(" · ") })),
-      danger: true,
-    });
-    if (!ok) return;
-    const r = await api.mOrderRefund({ storeOrderNo, amountMinor, reason, requestKey: idempotencyKey() });
-    const state = (l: OrderRefundResultLeg) =>
-      l.failMessage || String(t(`bizPay.orderRefund.state.${l.nextStep === "NONE" ? l.outcome : l.nextStep}`));
-    const failed = r.legs.some((l) => l.outcome === "FAILED");
-    // 要退现金、要去刷卡机的得让店员看清楚再关，不用一闪而过的提示
-    await confirm({
-      title: String(t(failed ? "bizPay.orderRefund.failedTitle" : "bizPay.orderRefund.resultTitle")),
-      hint: r.legs.map((l) => `${leg(l)}：${state(l)}`).join("\n"),
-      alert: true,
-    });
-    await load();
+    plan = await api.mOrderRefundPreview({ storeOrderNo, amountMinor: draft.amountMinor });
   } catch (e) {
     uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
+    return;
   }
+  const ok = await confirm({
+    title: String(t("bizPay.refund.confirmTitle", { amount: money(draft.amountMinor, cur.value) })),
+    hint: String(t("bizPay.orderRefund.legsHint", { legs: plan.legs.map(legText).join(" · ") })),
+    danger: true,
+  });
+  if (ok) await send(draft);
+}
+
+/** 有几笔没退成也算有了结果：后端不会用原号重试失败的那几笔，要退得另开一次 */
+function orderResult(r: OrderRefundResult) {
+  const state = (l: OrderRefundResultLeg) =>
+    l.failMessage || String(t(`bizPay.orderRefund.state.${l.nextStep === "NONE" ? l.outcome : l.nextStep}`));
+  return {
+    title: String(t(r.legs.some((l) => l.outcome === "FAILED") ? "bizPay.orderRefund.failedTitle" : "bizPay.orderRefund.resultTitle")),
+    hint: r.legs.map((l) => `${legText(l)}：${state(l)}`).join("\n"),
+  };
 }
 
 async function loadRefunds() {
@@ -193,6 +268,7 @@ async function loadRefunds() {
 
 async function load() {
   const asked = day.value;
+  await loadPending().catch(() => { book.value = null; });
   try {
     const got = await api.mPayStatement(asked);
     if (asked !== day.value) return;
