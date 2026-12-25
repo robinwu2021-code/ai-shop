@@ -29,9 +29,10 @@ import java.util.Optional;
 public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     @Override public String requireUser(String tenant,String entity,String store,String memberNo) {
         var person = personOf(tenant, entity, store, memberNo);
-        if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (person == null) throw BizException.of(lead(tenant, entity, store, memberNo)
+                ? ErrorCode.MEMBER_ACCOUNT_REQUIRED : ErrorCode.NOT_FOUND);
         return personPort.find(person).map(PersonPort.PersonView::userNo)
-                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+                .orElseThrow(() -> BizException.of(ErrorCode.MEMBER_ACCOUNT_REQUIRED));
     }
 
     @Override public String requirePerson(String tenant, String entity, String store, String memberNo) {
@@ -42,6 +43,12 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
 
     @Override public boolean active(String tenant,String entity,String store,String memberNo) {
         return memberNo != null && personOf(tenant, entity, store, memberNo) != null;
+    }
+
+    /** 本店录过、本人还没注册的。别家的、已拉黑的不算，照旧只说找不到 */
+    private boolean lead(String tenant, String entity, String store, String memberNo) {
+        return DataScopeContext.executeWithoutScope(() ->
+                memberMapper.posMemberInStatus(tenant, entity, store, memberNo, MbrMember.LEAD)) != null;
     }
 
     /** 租户、主体、门店都在条件里；店员登录时按数据范围再收一次会收成查不到人 */

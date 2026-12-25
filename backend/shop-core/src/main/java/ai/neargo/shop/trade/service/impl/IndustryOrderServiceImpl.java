@@ -399,7 +399,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (quote.manual() != null
                 && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
             throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
-        if (quote.discounts() != null) sameMember(command, prepared);
+        String buyer = buyer(command, prepared, staff, quote.discounts() != null);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
         // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
         if (party != null && command.mode() != Mode.POSTPAY
@@ -419,10 +419,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         fulfillment,
                         declaration,
                         party,
-                        delivery);
+                        delivery,
+                        buyer);
         var current = confirmSource(command, prepared.preparationHash(), staff);
         authorizedSource(command, current, staff);
-        if (prior == null) prior = prepare(command, key, hash, prepared.source(), false, stocked(fulfillment));
+        if (prior == null) prior = prepare(command, key, hash, prepared.source(), false, stocked(fulfillment), buyer);
         exact(prior, command.identity(), hash);
         final OrdCreateIntent claim = prior;
         // Claim against cancellation before an external reserve. Recovery owns RECOVERING and
@@ -683,7 +684,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || !identity.tenantNo().equals(snapshot.scope().tenantNo())
                     || !identity.entityNo().equals(snapshot.scope().entityNo())
                     || !identity.storeNo().equals(snapshot.scope().storeNo())) throw unsupported();
-            intent = prepare(command, key, hash, snapshot, true, false);
+            intent = prepare(command, key, hash, snapshot, true, false, identity.buyerNo());
         }
         exact(intent, command.identity(), hash);
         var binding = binding(command.identity(), intent.getPayNo(), false);
@@ -822,8 +823,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         return read.get();
     }
 
-    private OrdCreateIntent prepare(
-            Command command, String key, String hash, Snapshot snapshot, boolean tombstone, boolean stocked) {
+    /** @param buyer 订单的买家（{@link #buyer}）；意图、来源、付款单、门店订单写同一个值，履约与退款要核对它们一致 */
+    private OrdCreateIntent prepare(Command command, String key, String hash, Snapshot snapshot, boolean tombstone,
+            boolean stocked, String buyer) {
         var pieces = stocked && !requiresDemandPlan(snapshot) ? pieces(snapshot) : Map.<String, Integer>of();
         try {
             return numbers.transaction(
@@ -849,7 +851,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         var intent = new OrdCreateIntent();
                         audit(intent, identity);
                         intent.setPayNo(order.value());
-                        intent.setUserNo(identity.buyerNo());
+                        intent.setUserNo(buyer);
                         if (identity.partyNo() != null) {
                             // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
                             intent.setCaller(command.source().sourceSystem());
@@ -875,7 +877,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         binding.setSubOrderNo(sub.value());
                         binding.setEntityNo(identity.entityNo());
                         binding.setStoreNo(identity.storeNo());
-                        binding.setBuyerNo(identity.buyerNo());
+                        binding.setBuyerNo(buyer);
                         binding.setActorNo(identity.actorNo());
                         binding.setPartyNo(identity.partyNo());
                         binding.setSourceSystem(command.source().sourceSystem());
@@ -938,7 +940,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var order = new OrdOrder();
         audit(order, identity);
         order.setPayGroupNo(orderNo);
-        order.setUserNo(identity.buyerNo());
+        order.setUserNo(binding.getBuyerNo());
         order.setIdentityRevision(1L);
         order.setCommunityNo(guard.communityNo());
         order.setGoodsAmount(quote.totals().goodsMinor());
@@ -963,7 +965,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         audit(sub, identity);
         sub.setPayGroupNo(orderNo);
         sub.setStoreOrderNo(binding.getSubOrderNo());
-        sub.setUserNo(identity.buyerNo());
+        sub.setUserNo(binding.getBuyerNo());
         sub.setIdentityRevision(1L);
         sub.setEntityNo(identity.entityNo());
         sub.setStoreNo(identity.storeNo());
@@ -1175,13 +1177,22 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : json.readValue(binding.getDemandPlanSnapshot(), Plan.class));
     }
 
-    /** 报价按哪位会员算的，就要由哪位下单；报价没带会员的不核对。占库存之前就拒 */
-    private void sameMember(Command command, Prepared prepared) {
+    /**
+     * 这张单的买家是谁：平常就是命令里的那位。店员代下、只给了代客方的先付单，报价算的是哪位会员就是哪位——
+     * 只认服务端存的报价，调用方指定不了。选了优惠而报价的会员与下单的人对不上，占库存之前就拒。
+     */
+    private String buyer(Command command, Prepared prepared, boolean staff, boolean discounted) {
         var identity = command.identity();
+        boolean onBehalf = staff && identity.partyNo() != null && command.mode() == Mode.PREPAY;
+        if (!onBehalf && !discounted) return identity.buyerNo();
         var stored = quotes.get(new Context(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
                 prepared.source().subjectNo(), identity.actorNo()), command.quoteNo());
-        var member = json.treeToValue(json.readTree(stored.resultSnapshot()).get("benefits"), Benefits.class).userNo();
-        if (member != null && !member.equals(identity.buyerNo())) throw conflict();
+        var benefits = json.readTree(stored.resultSnapshot()).get("benefits");
+        String member = benefits == null || benefits.isNull() ? null
+                : json.treeToValue(benefits, Benefits.class).userNo();
+        if (member == null || member.equals(identity.buyerNo())) return identity.buyerNo();
+        if (onBehalf) return member;
+        throw conflict();
     }
 
     private void occupy(OrdSubOrder order, Command command, Benefits chosen, Prepared prepared, Guard guard) {
@@ -1200,7 +1211,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             String fulfillment,
             IndustrySourceDeclaration declaration,
             Party party,
-            Delivery delivery) {
+            Delivery delivery,
+            String buyerNo) {
         if (!ownerScopes.entityActive(identity.tenantNo(), identity.entityNo())
                 || !ownerScopes.storesOwned(
                         identity.tenantNo(), identity.entityNo(), Set.of(identity.storeNo())))
@@ -1209,8 +1221,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (card == null || !card.active() || !identity.entityNo().equals(card.entityNo()))
             throw unsupported();
         var buyer =
-                party == null
-                        ? users.findActive(identity.tenantNo(), identity.buyerNo())
+                party == null || !buyerNo.isEmpty()
+                        ? users.findActive(identity.tenantNo(), buyerNo)
                                 .orElseThrow(IndustryOrderServiceImpl::unsupported)
                         : null;
         var merchant =
@@ -1249,8 +1261,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var exactQuantities = new HashMap<String, BigDecimal>();
         for (var unit : units)
             exactQuantities.merge(unit.goodsNo(), unit.quantity(), BigDecimal::add);
-        if (party != null && !limits.isEmpty()) throw unsupported();
-        purchaseLimits.requireMeasured(identity.buyerNo(), exactQuantities, limits);
+        // 限购按人数，没有买家就没法数
+        if (buyer == null && !limits.isEmpty()) throw unsupported();
+        purchaseLimits.requireMeasured(buyerNo, exactQuantities, limits);
         admission.requireOrderAllowed(
                 identity.entityNo(), quote.totals().receivableMinor(), () -> paidToday(identity));
         var deliveryOrigin =
@@ -1310,7 +1323,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         return new Guard(
                 snapshots,
                 merchant.merchantName(),
-                party == null ? buyer.nickname() : party.displayName(),
+                buyer != null ? buyer.nickname() : party.displayName(),
                 buyerConfirm,
                 traffic,
                 party == null ? userDetails.communityOf(identity.buyerNo()).orElse(null) : null,
@@ -1559,7 +1572,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                         .eq("tenant_no", identity.tenantNo())
                                         .eq("endpoint", endpoint(identity))
                                         .eq("idem_key", key)
-                                        .eq("user_no", identity.buyerNo())
+                                        // 代客方的买家由报价定，命令里没有；身份摘要已含代客方，不会认错单
+                                        .eq(identity.partyNo() == null, "user_no", identity.buyerNo())
                                         .eq("stock_authority", AUTHORITY)
                                         .eq("deleted", 0)));
     }
@@ -1570,7 +1584,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("tenant_no", identity.tenantNo())
                         .eq("entity_no", identity.entityNo())
                         .eq("store_no", identity.storeNo())
-                        .eq("buyer_no", identity.buyerNo())
+                        .eq(identity.partyNo() == null, "buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
                         .eq("order_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
@@ -1740,7 +1754,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
 
     private static void exact(OrdCreateIntent intent, Identity identity, String hash) {
         if (intent == null
-                || !identity.buyerNo().equals(intent.getUserNo())
+                || identity.partyNo() == null && !identity.buyerNo().equals(intent.getUserNo())
                 || !hash.equals(intent.getRequestHash())
                 || !AUTHORITY.equals(intent.getStockAuthority())) throw conflict();
     }

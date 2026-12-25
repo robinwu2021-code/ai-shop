@@ -84,7 +84,8 @@ public final class InternalServiceResponses {
         return switch (code) {
             case BAD_REQUEST, MEMBER_CODE_INVALID -> 400;
             case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
+            // 没跟着换包的一边照旧当「数据不存在」，不会比以前差
+            case NOT_FOUND, MEMBER_ACCOUNT_REQUIRED -> 404;
             case CONFLICT,
                     CHECKOUT_QUOTE_STALE,
                     CHECKOUT_CONFIRMATION_REQUIRED,

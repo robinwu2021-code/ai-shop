@@ -6,27 +6,35 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.paybridge.impl.OrderPaymentResultServiceImpl;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Receipt;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.policy.CurrentBuyerPolicy;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
@@ -36,11 +44,19 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -58,6 +74,7 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private MerchantOrderService merchantOrders;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
+    @Autowired private TradeMappers.OrderMapper orderRows;
     @Autowired private IndustryStoreOrderPort industryStoreOrders;
     @Autowired private PlatformOrderService platformOrders;
     @Autowired private StoreOrderService storeOrders;
@@ -261,6 +278,149 @@ class FoodPrepayCounterCollectionTest {
         orders.cancelByPlatform(untouched.pg(), "顾客来电", "OP1");
         assertThat(group(untouched.pg())).isEqualTo("CANCELLED");
         assertThat(sub(untouched.so())).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    @DisplayName("★★★ 会员线上付与店员收现金同时到：先到的算数；店员抢先时线上那笔记晚到、等自动退回，不会两笔都算收款")
+    void onlineAndCounterPaymentsArrivingTogetherAreNotBothKept() {
+        var o = foodPrepay(1000);
+        var paid = new SettlePort.PaymentReceipt("PAY-" + o.pg(), o.pg(), "U-FP", "LINEPAY", "T-" + o.pg(), 1000L,
+                "CNY", "SUCCESS", null, "PO-" + o.pg());
+        var settle = mock(SettlePort.class);
+        when(settle.successPayment(o.pg())).thenReturn(paid);
+        // 线上付款已读到「待付」、正要确认时，店员那笔先收齐
+        var repair = mock(OrderRepairPort.class);
+        doAnswer(call -> pay(o.so(), 1000)).when(repair).markPaid(eq(o.pg()), any(), any());
+        var results = new OrderPaymentResultServiceImpl(orderRows, settle, repair);
+        results.useStoreOrderCollections(null, settlements);
+
+        String fact = """
+                {"eventId":"PAYMENT_SUCCEEDED|PO-%1$s|2","eventType":"PAYMENT_SUCCEEDED","bizType":"PAY_GROUP",\
+                "payOrderNo":"PO-%1$s","outOrderNo":"%1$s","paidMinor":1000,"currency":"CNY"}""".formatted(o.pg());
+        assertThat(results.receive(fact).status()).isEqualTo("APPLIED");
+        assertThat(results.receive(fact).status()).as("再推一次不会多记").isEqualTo("IGNORED");
+
+        assertThat(group(o.pg())).isEqualTo("PAID");
+        assertThat(jdbc.queryForList("SELECT exception_reason FROM ord_payment WHERE pay_order_no = ?", String.class,
+                "PO-" + o.pg())).as("线上那笔").containsExactly("LATE");
+        assertThat(settlements.paidMinor("FPE", "FPS", o.so(), "CNY")).isEqualTo(1000);
+    }
+
+    @Test
+    @DisplayName("★★★ 会员取消与店员收款同时到：只有一边成；取消了钱记晚到，收成了就不许取消")
+    void theCustomerCancellingWhileTheCounterCollectsNeverDoesBoth() throws Exception {
+        doReturn("U-FP").when(buyer).requireCurrentBuyer();
+        for (int round = 0; round < 6; round++) {
+            var o = foodPrepay(1000);
+            var go = new CyclicBarrier(2);
+            var cancelled = CompletableFuture.supplyAsync(() -> {
+                // 取消完要按顾客的身份回读这张单
+                signedInAsTheMember();
+                try {
+                    await(go);
+                    orders.cancel(o.pg(), "不想要了");
+                    return true;
+                } catch (BizException refused) {
+                    return false;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            var collected = CompletableFuture.supplyAsync(() -> {
+                await(go);
+                return pay(o.so(), 1000);
+            });
+            String payment = collected.get(30, TimeUnit.SECONDS);
+            boolean closed = cancelled.get(30, TimeUnit.SECONDS);
+
+            assertThat(group(o.pg())).isEqualTo(closed ? "CANCELLED" : "PAID");
+            assertThat(sub(o.so())).isEqualTo(closed ? "CANCELLED" : "WAIT_FULFILL");
+            assertThat(jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no = ?",
+                    String.class, payment)).isEqualTo(closed ? "LATE" : null);
+        }
+    }
+
+    @Test
+    @DisplayName("★★★ 店员代下、记在会员名下的先付单：付款页只有一种不可用的「到店付款」并说明原因；直接调付款接口也拒绝，不开支付单")
+    void aPrepaidOrderTakenByStaffIsPaidAtTheCounter() {
+        signedInAsTheMember();
+        doReturn("U-FP").when(buyer).requireCurrentBuyer();
+        var o = foodPrepay(1000);
+        source(o, "FOOD", "PREPAY", "U-FP", "P-1");
+
+        for (String no : List.of(o.pg(), o.so())) {
+            var shown = orders.payMethods(no);
+            assertThat(shown.configured()).as("端上据此把按钮置灰").isTrue();
+            assertThat(shown.methods()).singleElement().satisfies(m -> {
+                assertThat(m.available()).isFalse();
+                assertThat(m.unavailableReason()).contains("柜台");
+            });
+            assertThatThrownBy(() -> orders.pay(no, "LINEPAY")).isInstanceOfSatisfying(BizException.class,
+                    e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ORDER_PAY_AT_COUNTER));
+        }
+        assertThat(jdbc.queryForObject("SELECT payment_state FROM ord_industry_order_source WHERE order_no=?",
+                String.class, o.pg())).as("没有开付款").isNull();
+        pay(o.so(), 1000);
+        assertThat(group(o.pg())).isEqualTo("PAID");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"顾客自己下的餐饮单,FOOD,PREPAY,", "美业单,BEAUTY,PREPAY,", "后付点菜单,FOOD,POSTPAY,P-1"})
+    @DisplayName("★★ 别的行业单：付款页与付款接口都和以前一样")
+    void otherIndustryOrdersKeepTheirOwnCheckout(String what, String system, String mode, String party) {
+        signedInAsTheMember();
+        doReturn("U-FP").when(buyer).requireCurrentBuyer();
+        var o = foodPrepay(1000);
+        var plain = orders.payMethods(o.pg());
+        source(o, system, mode, "U-FP", party);
+        assertThat(orders.payMethods(o.pg())).isEqualTo(plain);
+        assertThatThrownBy(() -> orders.pay(o.pg(), "LINEPAY")).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
+
+    @Test
+    @DisplayName("★★ 没有行业来源的零售单：不会被说成要到柜台付")
+    void aRetailOrderIsNotSentToTheCounter() {
+        signedInAsTheMember();
+        doReturn("U-FP").when(buyer).requireCurrentBuyer();
+        var o = foodPrepay(1000);
+        jdbc.update("UPDATE ord_pay_group SET caller='RETAIL' WHERE pay_group_no=?", o.pg());
+        jdbc.update("UPDATE ord_store_order SET caller='RETAIL' WHERE store_order_no=?", o.so());
+        assertThat(orders.payMethods(o.pg()).methods()).extracting(m -> m.methodCode()).doesNotContain("COUNTER");
+        try {
+            assertThat(orders.pay(o.pg(), null).orderNo()).isEqualTo(o.pg());
+        } catch (BizException other) {
+            assertThat(other.errorCode()).isNotIn(ErrorCode.ORDER_PAY_AT_COUNTER, ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        }
+    }
+
+    private static void signedInAsTheMember() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                LoginUser.consumer("U-FP", "會員"), null, List.of()));
+    }
+
+    @AfterEach
+    void signedOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    /** 行业来源那一行；{@code party} 为空是顾客自己下的 */
+    private void source(Order o, String system, String mode, String buyerNo, String party) {
+        jdbc.update("INSERT INTO ord_industry_order_source (tenant_no, order_no, sub_order_no, entity_no, store_no,"
+                + " buyer_no, actor_no, party_no, source_system, source_type, source_no, source_version, source_hash,"
+                + " quote_no, confirmation_digest, request_hash, order_mode, status, allocations_json, created_at,"
+                + " updated_at) VALUES ('MAIN', ?, ?, 'FPE', 'FPS', ?, 'STAFF', ?, ?, 'CART', ?, 1, ?, 'PQ', ?, ?, ?,"
+                + " 'BOUND', '{\"allocations\":[]}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                o.pg(), o.so(), buyerNo, party, system, "C" + o.so(), "a".repeat(64), "b".repeat(64), "c".repeat(64),
+                mode);
+    }
+
+    private static void await(CyclicBarrier go) {
+        try {
+            go.await(20, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void assertCancelRefused(Order o) {
