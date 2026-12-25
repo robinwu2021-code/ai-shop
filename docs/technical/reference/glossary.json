@@ -51542,6 +51542,17 @@
       {
         "name": "Outcome",
         "values": [
+          "DONE",
+          "PENDING",
+          "FAILED",
+          "SKIPPED"
+        ],
+        "zh": "一条的结果。",
+        "module": "shop-base"
+      },
+      {
+        "name": "Outcome",
+        "values": [
           "REJECTED",
           "WITHDRAWN",
           "CANCELLED"
