@@ -556,16 +556,14 @@ class IndustryOrderServiceTest {
             when(preparations.staff(staffScope, source)).thenReturn(prepared);
             when(preparations.confirmStaff(staffScope, source, prepared.preparationHash()))
                     .thenReturn(prepared);
-            when(checkout.revalidateStaff(
-                            staffScope, "STAFF", source, "PQ", command.confirmationDigest()))
+            when(checkout.revalidateStaff(prepared, "STAFF", "PQ", command.confirmationDigest()))
                     .thenReturn(quote);
         } else {
             when(preparations.customer(source, command.credentials())).thenReturn(prepared);
             when(preparations.confirmCustomer(
                             source, command.credentials(), prepared.preparationHash()))
                     .thenReturn(prepared);
-            when(checkout.revalidateCustomer(
-                            source, command.credentials(), "PQ", command.confirmationDigest()))
+            when(checkout.revalidateCustomer(prepared, command.credentials(), "PQ", command.confirmationDigest()))
                     .thenReturn(quote);
         }
         when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
@@ -862,7 +860,7 @@ class IndustryOrderServiceTest {
         when(preparations.staff(scope, source)).thenReturn(prepared);
         when(preparations.confirmStaff(scope, source, prepared.preparationHash()))
                 .thenReturn(prepared);
-        when(checkout.revalidateStaff(scope, "STAFF", source, "PQ", command.confirmationDigest()))
+        when(checkout.revalidateStaff(prepared, "STAFF", "PQ", command.confirmationDigest()))
                 .thenReturn(quote);
         when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
         when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
@@ -1205,7 +1203,7 @@ class IndustryOrderServiceTest {
                 new Prepared(
                         snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64));
         when(preparations.staff(scope, source)).thenReturn(prepared);
-        when(checkout.revalidateStaff(scope, "STAFF", source, "PQ", command.confirmationDigest()))
+        when(checkout.revalidateStaff(prepared, "STAFF", "PQ", command.confirmationDigest()))
                 .thenReturn(
                         new PricingCheckoutPort.QuoteVO(
                                 "PQ",
@@ -1753,8 +1751,9 @@ class IndustryOrderServiceTest {
         var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
         var own = f.byCustomer();
         f.quotedFor("U-OTHER");
-        var priced = checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64));
-        when(checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64))).thenReturn(
+        var mine = preparations.customer(own.source(), own.credentials());
+        var priced = checkout.revalidateCustomer(mine, own.credentials(), "PQ", "a".repeat(64));
+        when(checkout.revalidateCustomer(mine, own.credentials(), "PQ", "a".repeat(64))).thenReturn(
                 new PricingCheckoutPort.QuoteVO(priced.quoteNo(), priced.status(), priced.expiresAt(),
                         priced.sourceVersion(), priced.sourceHash(), priced.currency(), priced.lines(),
                         priced.totals(), priced.confirmationDigest(), List.of(), null));
@@ -1900,7 +1899,7 @@ class IndustryOrderServiceTest {
                     new PricingCheckoutPort.TotalsVO(200, 20, 180, 0, 180, 180), "a".repeat(64));
             lenient().when(preparations.staff(scope, demo)).thenReturn(prepared);
             lenient().when(preparations.confirmStaff(scope, demo, prepared.preparationHash())).thenReturn(prepared);
-            lenient().when(checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64))).thenReturn(quote);
+            lenient().when(checkout.revalidateStaff(prepared, "STAFF", "PQ", "a".repeat(64))).thenReturn(quote);
             lenient().when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
             lenient().when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
             lenient().when(stores.cards(List.of("S"))).thenReturn(Map.of("S", new StoreDirectoryPort.StoreCard("S",
@@ -1950,11 +1949,11 @@ class IndustryOrderServiceTest {
             var staff = preparations.staff(scope, demo);
             var mine = PricingSourceFacts.freeze(scope, "U", demo, "H5", "b".repeat(64), staff.source().composition());
             var prepared = new Prepared(mine, null, null, null, staff.expiresAt(), staff.preparationHash());
-            var quote = checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64));
+            var quote = checkout.revalidateStaff(staff, "STAFF", "PQ", "a".repeat(64));
             when(preparations.customer(demo, own.credentials())).thenReturn(prepared);
             lenient().when(preparations.confirmCustomer(demo, own.credentials(), prepared.preparationHash()))
                     .thenReturn(prepared);
-            when(checkout.revalidateCustomer(demo, own.credentials(), "PQ", "a".repeat(64))).thenReturn(quote);
+            when(checkout.revalidateCustomer(prepared, own.credentials(), "PQ", "a".repeat(64))).thenReturn(quote);
             return own;
         }
 
