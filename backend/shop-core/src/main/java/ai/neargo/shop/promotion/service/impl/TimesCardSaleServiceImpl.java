@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.promotion.entity.EntGrant;
 import ai.neargo.shop.promotion.entity.EntInstance;
@@ -20,9 +21,7 @@ import ai.neargo.shop.spi.trade.TimesCardOrderPort;
 import ai.neargo.shop.spi.trade.TimesCardOrderPort.CardLine;
 import ai.neargo.shop.spi.trade.TimesCardOrderPort.OrderFact;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +93,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     private static SoldCards sold(OrderFact order, CardLine line, int owed) {
         return new SoldCards(order.storeOrderNo(), line.lineNo(), line.skuNo(), order.userNo(), order.entityNo(),
-                order.storeNo(), utc(order.orderedAt()), utc(order.paidAt()), owed);
+                order.storeNo(), UtcTime.of(order.orderedAt()), UtcTime.of(order.paidAt()), owed);
     }
 
     @Override
@@ -119,7 +118,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     @Override
     public int recoverPending(int limit) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         List<PmtActivityReservation> stuck = DataScopeContext.executeWithoutScope(() ->
                 reservations.pendingCards(TENANT, now, limit));
         for (PmtActivityReservation hold : stuck) {
@@ -142,7 +141,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     @Override
     public void requireSellable(String entityNo, Collection<String> skuNos, boolean buyerKnown) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         for (String skuNo : skuNos) {
             EntTemplate card = DataScopeContext.executeWithoutScope(() ->
                     templates.cardSoldBy(TENANT, entityNo, skuNo, now));
@@ -161,7 +160,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     @Override
     public void requireDefined(String entityNo, Collection<String> skuNos) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         for (String skuNo : skuNos) {
             EntTemplate card = skuNo == null ? null : DataScopeContext.executeWithoutScope(() ->
                     templates.cardSoldBy(TENANT, entityNo, skuNo, now));
@@ -197,9 +196,5 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
             }
             return null;
         });
-    }
-
-    private static LocalDateTime utc(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
     }
 }

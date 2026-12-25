@@ -3,12 +3,10 @@
 # 闸门：ArchitectureTest.utcTimeGoesThroughUtcTime。格式：<相对仓库根的路径> <处数>。新代码一律用
 # ai.neargo.shop.common.time.UtcTime（shop-base）。截断到毫秒的用带 TruncatedToMillis 的方法，不要与不截断的互换。
 #
-# 三类，处理方式不同：
+# 两类，处理方式不同：
 #   1. **长期保留**：secret 的两个文件不依赖 shop-base，不要为了删行去加依赖；OrderPaymentTimes 遇空抛异常、
 #      CouponWalletServiceImpl.millis 遇空返回 0，都与 UtcTime 的「空进空出」不同。
-#   2. **待办（商城）**：AuditLogPortImpl、ActivityOrderQuota、ActivityParticipationServiceImpl、CouponUseServiceImpl、
-#      TimesCardSaleServiceImpl，等事务后动作那一批合并后替换，换完删行。
-#   3. **待办（backend-plugins/ 下的餐饮与美业）**：由各插件自己的会话替换，换完把对应行改小或删掉。
+#   2. **待办（backend-plugins/ 下的餐饮与美业）**：由各插件自己的会话替换，换完把对应行改小或删掉。
 #
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/booking/policy/RsvPlatformJoin.java 2
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/booking/service/impl/BeautyBookingServiceImpl.java 2
@@ -77,10 +75,5 @@ backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/s
 backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/UpcomingReservations.java 1
 backend/secret/secret-core/src/main/java/ai/neargo/secret/core/DigestCredentialVerifier.java 1
 backend/secret/secret-spring-boot-starter/src/main/java/ai/neargo/secret/boot/SecretAuditFill.java 2
-backend/shop-core/src/main/java/ai/neargo/shop/platform/port/AuditLogPortImpl.java 1
-backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityOrderQuota.java 1
-backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityParticipationServiceImpl.java 2
-backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/CouponUseServiceImpl.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/CouponWalletServiceImpl.java 1
-backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/TimesCardSaleServiceImpl.java 4
 backend/shop-core/src/main/java/ai/neargo/shop/trade/payment/OrderPaymentTimes.java 2

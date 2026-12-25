@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
@@ -30,8 +31,6 @@ import ai.neargo.shop.spi.promotion.ActivityParticipationPort.ReserveActivity;
 import ai.neargo.shop.spi.promotion.ActivityParticipationPort.State;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
@@ -136,7 +135,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         row.setCurrency(cmd.currency());row.setQuotaUnits(cmd.quantity());row.setBudgetAmount(amount);row.setStatus("RESERVED");
         row.setPermitSnapshot(json.writeValueAsString(permit));row.setPayloadHash(hash);
         row.setVersion(0L); row.setDeleted(0); row.setCreatedBy(ctx.actorNo());row.setUpdatedBy(ctx.actorNo());
-        row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));row.setUpdatedAt(row.getCreatedAt());
+        row.setCreatedAt(UtcTime.now());row.setUpdatedAt(row.getCreatedAt());
         row.setDeadline(row.getCreatedAt().plusMinutes(15));changed(reservations.insert(row));
         return new Reserved(permit, true);
     }
@@ -251,7 +250,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
                         row.getTenantNo(), row.getReservationNo());
             } finally {
                 if (!settled) reservations.defer(row.getTenantNo(), row.getReservationNo(),
-                        LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5));
+                        UtcTime.now().plusMinutes(5));
             }
         }
         return count;
