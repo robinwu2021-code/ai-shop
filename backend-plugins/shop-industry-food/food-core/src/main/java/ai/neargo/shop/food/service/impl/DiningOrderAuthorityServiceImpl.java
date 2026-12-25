@@ -107,10 +107,13 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
         boolean tableParty = cart.sessionNo() == null && command.credentials() == null
                 && (cart.checkNo() != null || command.mode() == Mode.PREPAY
                         || "PICKUP".equals(cart.fulfillment()));
-        if (id.partyNo() == null
-                || !tableParty && !id.partyNo().equals(cart.sessionNo())
-                || id.buyerNo() != null && !id.buyerNo().isEmpty()
-                || cart.buyerNo() != null) throw forbidden();
+        // 挂着桌单的堂食车是整桌共用的（X69）：不看谁建的，顾客要是出示凭证的那个会话；在不在这张桌单上在下面核对
+        boolean shared = cart.checkNo() != null && "DINE_IN".equals(cart.fulfillment()) && command.mode() == Mode.POSTPAY;
+        if (id.partyNo() == null) throw forbidden();
+        boolean owner = shared
+                ? command.credentials() == null || id.partyNo().equals(command.credentials().sessionNo())
+                : tableParty || id.partyNo().equals(cart.sessionNo()) && cart.buyerNo() == null;
+        if (!owner || id.buyerNo() != null && !id.buyerNo().isEmpty()) throw forbidden();
         var party = identities.party(id.entityNo(), id.storeNo(), id.partyNo());
         if (!id.entityNo().equals(party.entityNo())
                 || !id.storeNo().equals(party.storeNo())
