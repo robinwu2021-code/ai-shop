@@ -6,6 +6,7 @@ import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import ai.neargo.shop.observability.MdcTasks;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Duration;
@@ -62,7 +63,7 @@ public final class CarryRecheck {
                 until.minus(JUST_STARTED), until))) return false;
         var answer = new CompletableFuture<Void>();
         // 等不到就先回；那次查询照样做完、照样落定
-        Thread.ofVirtual().name("food-carry-check").start(() -> {
+        Thread.ofVirtual().name("food-carry-check").start(MdcTasks.wrap(() -> {
             try {
                 String status = FoodStuckOrderServiceImpl.recoverOrder(orders.get(), entity, store, batchNo);
                 if (status != null && !DiningTransactionRecoveryServiceImpl.ORDER_PENDING.contains(status))
@@ -73,7 +74,7 @@ public final class CarryRecheck {
                 LOG.info("[food] 批次 {} 再查一次没有结果：{}", batchNo, failure.toString());
                 answer.completeExceptionally(failure);
             }
-        });
+        }));
         try {
             answer.get(wait.toMillis(), TimeUnit.MILLISECONDS);
             return true;
