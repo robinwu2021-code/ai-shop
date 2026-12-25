@@ -38,8 +38,6 @@ public final class BizKey {
     public static final String ACTIVITY_VERSION = "AV";
     /** 购物车行（ord_cart_item.cart_item_no） */
     public static final String CART_ITEM = "CRT";
-    /** App 外收款记录（{@code ord_payment} 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
-    public static final String OFFLINE_RECORD = "OFR";
     /** 商家自送的配送任务（{@code ord_fulfillment.fulfillment_no}，TDD-自送配送任务指派） */
     public static final String DELIVERY_TASK = "DLT";
     /** 门店的临时停售与限量规则（{@code prd_sales_quota.restriction_no}，TDD-限量与临时停售） */
@@ -151,7 +149,6 @@ public final class BizKey {
     public static final String TOPIC = "TP";
     public static final String STORE = "ST";
     public static final String MERCHANT_STAFF = "SF";
-    public static final String GROUP_BUY = "GB";
     public static final String GROUP_REQUEST = "GR";
     public static final String QUOTE = "Q";
     public static final String COUPON = "CP";

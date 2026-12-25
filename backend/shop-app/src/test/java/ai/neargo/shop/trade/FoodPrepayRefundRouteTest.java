@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.CollectionStatusPort;
@@ -79,6 +80,7 @@ class FoodPrepayRefundRouteTest {
     @Autowired private StoreOrderSplitService splits;
     @Autowired private MerchantOrderService orders;
     @Autowired private OfflinePaymentMapper payments;
+    @Autowired private SequenceNumbers numbers;
     @Autowired private SubOrderMapper subOrders;
     @Autowired private tools.jackson.databind.ObjectMapper json;
     @Autowired @Qualifier(ai.neargo.shop.common.config.ModuleDataSources.TRADE_TX_MANAGER)
@@ -135,6 +137,7 @@ class FoodPrepayRefundRouteTest {
         when(markets.find("TW")).thenReturn(Optional.of(
                 new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true)));
         var service = new OfflineRecordServiceImpl(payments, subOrders, merchants, markets, mock(UserQueryPort.class), tx);
+        service.setSequenceNumbers(numbers);
         service.setOwnershipWrites(mock(StoreOwnershipWritePort.class));
         service.setStoreSettlements(settlements);
         service.setCollectionAttempts(attemptBeans);

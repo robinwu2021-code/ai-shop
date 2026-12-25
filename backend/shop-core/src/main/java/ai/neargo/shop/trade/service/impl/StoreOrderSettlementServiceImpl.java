@@ -1,11 +1,12 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -166,6 +167,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     private final ObjectProvider<PaidCollectionPort> paidCollections;
     private final ObjectProvider<InvoicePort> invoices;
     private final TransactionTemplate writes;
+
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
+    }
 
     public StoreOrderSettlementServiceImpl(OrderMapper orders, SubOrderMapper subOrders, OfflinePaymentMapper offlinePayments,
             EventPublisher events, ObjectProvider<PaidCollectionPort> paidCollections,
@@ -332,7 +340,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setPayChannel(c.payChannel());
             row.setMethod(PaymentMethods.known(c.paymentMethod()) ? c.paymentMethod() : null);
             row.setPayEntry(c.payEntry());
-            String recordNo = BizKey.next(BizKey.OFFLINE_RECORD);
+            String recordNo = numbers.next(BizNumber.OFFLINE_RECORD);
             try {
                 offlinePayments.insertCollection(row, recordNo, OrderPaymentTimes.utc(c.paidAt(), java.time.Clock.systemUTC()));
             } catch (DuplicateKeyException concurrent) {
@@ -388,7 +396,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), sub.getCurrency(), r.method(),
+                    numbers.next(BizNumber.OFFLINE_RECORD), -r.refundMinor(), sub.getCurrency(), r.method(),
                     // 支付单号不落在退款行上（uk_ord_payment_pay_order_no 只给收款行），靠 corrects_record_no 指回原收款
                     sub.getStoreOrderNo(), r.source(), null, r.payChannel(), r.requestKey(),
                     r.correctsRecordNo(), r.kind(), r.refundedAt(), operator));
@@ -495,7 +503,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return null;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
+                    numbers.next(BizNumber.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
                     sub.getStoreOrderNo(), Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
                     (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
                     operator == null || operator.length() > 32 ? null : operator));
@@ -541,7 +549,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (first == null || first.getEntityNo() == null) return false;
         try {
             int n = unscoped(() -> offlinePayments.insertLateOnline(first.getEntityNo(), first.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), paidMinor, currency, payGroupNo, first.getStoreOrderNo(),
+                    numbers.next(BizNumber.OFFLINE_RECORD), paidMinor, currency, payGroupNo, first.getStoreOrderNo(),
                     payOrderNo, payChannel, bizType, OrderPaymentTimes.utc(java.time.Instant.now())));
             log.warn("[store-order] 线上单 {} 已关，付款 {}（{}）晚到，记异常 LATE 待自动退回", payGroupNo, payOrderNo,
                     paidMinor);
@@ -565,7 +573,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return true;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
+                    numbers.next(BizNumber.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
                     sub.getStoreOrderNo(), Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo,
                     (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
                     operator == null || operator.length() > 32 ? null : operator));
@@ -779,7 +787,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
         unscoped(() -> offlinePayments.insertTerminalRefund(sub.getEntityNo(), sub.getStoreNo(),
-                BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), sub.getCurrency(), sub.getStoreOrderNo(), r.payChannel(), r.refundNo(), offlinePayments.collectionRecordNo(r.payOrderNo()),
+                numbers.next(BizNumber.OFFLINE_RECORD), -r.refundMinor(), sub.getCurrency(), sub.getStoreOrderNo(), r.payChannel(), r.refundNo(), offlinePayments.collectionRecordNo(r.payOrderNo()),
                 note, r.refundedAt(), operator));
         return sub;
     }

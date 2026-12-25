@@ -2,9 +2,10 @@ package ai.neargo.shop.promotion.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
@@ -49,6 +50,13 @@ public class GroupJoinPortImpl implements GroupJoinPort {
     @Autowired(required = false)
     public void setGroupNotifier(GroupSettleNotifier n) {
         this.groupNotifier = n;
+    }
+
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
     }
 
     public GroupJoinPortImpl(GroupBuyMapper groupMapper, GroupMemberMapper memberMapper,
@@ -120,7 +128,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
         GroupRulePort.GroupRule rule = requireRule(snap);
 
         MktGroupBuy g = new MktGroupBuy();
-        g.setGroupNo(BizKey.next(BizKey.GROUP_BUY));
+        g.setGroupNo(numbers.next(BizNumber.GROUP_BUY));
         g.setInitiatorUserNo(userNo);
         g.setActivityNo(rule.activityNo());
         g.setGoodsNo(snap.goodsNo());

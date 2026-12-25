@@ -40034,13 +40034,6 @@
       },
       {
         "host": "BizKey",
-        "name": "OFFLINE_RECORD",
-        "value": "OFR",
-        "zh": "App 外收款记录（ord_payment 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "DELIVERY_TASK",
         "value": "DLT",
         "zh": "商家自送的配送任务（ord_fulfillment.fulfillment_no，TDD-自送配送任务指派）",
@@ -40470,13 +40463,6 @@
         "host": "BizKey",
         "name": "MERCHANT_STAFF",
         "value": "SF",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "GROUP_BUY",
-        "value": "GB",
         "zh": "",
         "module": "shop-base"
       },
@@ -49638,6 +49624,8 @@
           "SUB_ORDER",
           "AFTER_SALE",
           "INVOICE_REQUEST",
+          "OFFLINE_RECORD",
+          "GROUP_BUY",
           "ACTIVITY",
           "COUPON_TEMPLATE",
           "STOCK_ALIGNMENT",

@@ -2946,7 +2946,7 @@ public class OrderServiceImpl implements OrderService {
             if (shares[i] <= 0) continue;
             try {
                 payGroupLedger.insertPayGroupShare(sub.getEntityNo(), sub.getStoreNo(),
-                        ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
+                        numbers.next(BizNumber.OFFLINE_RECORD), shares[i],
                         sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
                         sub.getStoreOrderNo(), payOrderNo, channel, method, at);
                 markOverpaid(sub, payOrderNo);
