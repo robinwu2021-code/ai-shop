@@ -18,6 +18,7 @@ const zh = {
   lead: "线索",
 
   personTitle: "人档 {no}",
+  personNotFound: "没有编号为 {no} 的人档，请核对编号",
   personHint: "一份人档串起他在几家店的会员身份 —— 这正是人档存在的理由",
   noAccount: "还没注册账号",
   reveal: "查看完整手机号",
@@ -68,6 +69,7 @@ const en: typeof zh = {
   lead: "Lead",
 
   personTitle: "Person {no}",
+  personNotFound: "No person record {no}. Check the number",
   personHint: "One person record ties together their memberships across stores",
   noAccount: "Not registered yet",
   reveal: "Reveal full phone",

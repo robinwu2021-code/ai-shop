@@ -60,7 +60,7 @@ export function ListPage<T>(props: ListPageProps<T>) {
   const pageKeys = new Set((props.pageActions ?? []).map((a) => a.key));
   const pageButtons = host.available(null).filter((a) => pageKeys.has(a.key));
   const firstRowAction = props.actions[0]?.key;
-  const rowKeys = React.useMemo(() => new Set(props.actions.map((a) => a.key)), [props.actions]);
+  const rowKeys = React.useMemo(() => new Set(props.actions.filter((a) => !a.detailOnly).map((a) => a.key)), [props.actions]);
 
   const columns: Column<T>[] = [
     ...props.columns,

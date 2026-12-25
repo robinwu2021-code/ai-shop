@@ -307,6 +307,7 @@ const zh = {
   toastAuthSaved: "授权范围已更新",
 
   actionGrantVerify: "授予认证标",
+  grantBlocked: "毁约 {n} 次，不能授予认证标",
   actionRevokeVerify: "撤销认证标",
   confirmGrantTitle: "授予认证标？",
   confirmGrantDesc: "「{name}」将在 C 端商品与店铺页显示认证标识。",
@@ -356,6 +357,8 @@ const zh = {
   tierCompany: "企业",
 
   searchPlaceholder: "搜索商家编号 / 名称 / 联系人",
+  searchViolations: "搜索商家编号 / 名称 / 违规单号",
+  quickPickMore: "共 {n} 家符合，这里只列前 {shown} 家，其余请用搜索缩小",
   filterStatus: "按状态筛选",
   filterStatusAll: "全部状态",
   filterTier: "按主体筛选",
@@ -1007,6 +1010,7 @@ const en: typeof zh = {
   toastAuthSaved: "Granted scope updated",
 
   actionGrantVerify: "Grant badge",
+  grantBlocked: "{n} breaches — badge cannot be granted",
   actionRevokeVerify: "Revoke badge",
   confirmGrantTitle: "Grant the verified badge?",
   confirmGrantDesc: "“{name}” will show the verified mark on listings and its storefront.",
@@ -1056,6 +1060,8 @@ const en: typeof zh = {
   tierCompany: "Company",
 
   searchPlaceholder: "Search merchant no. / name / contact",
+  searchViolations: "Search merchant no. / name / violation no.",
+  quickPickMore: "{n} merchants match; only the first {shown} are shown — search to narrow down",
   filterStatus: "Filter by status",
   filterStatusAll: "All statuses",
   filterTier: "Filter by entity type",

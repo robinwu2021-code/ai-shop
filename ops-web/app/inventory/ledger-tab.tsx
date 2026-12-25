@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { HelpNote } from "@/components/ui/help-note";
+import { ErrorState } from "@/components/ui/misc";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { InventoryCopy } from "./copy";
 
@@ -131,7 +132,7 @@ export function LedgerTab({ c }: { c: InventoryCopy }) {
         <section className="space-y-3 rounded-card border p-4">
           <h2 className="txt-title">{c.invTraceTitle} · <span className="tabular-nums">{traceOrder}</span></h2>
           {trace.isLoading && <Notice tone="muted">{c.invLedgerSearch}…</Notice>}
-          {trace.error && <Notice tone="danger">{c.invLedgerNotice}</Notice>}
+          {trace.error && <ErrorState error={trace.error} onRetry={() => void trace.refetch()} />}
           {trace.data && trace.data.reservations.length === 0 && <Notice tone="muted">{c.invTraceEmpty}</Notice>}
           {trace.data && (
             <div className="space-y-1 rounded-field border p-3 txt-caption">
@@ -192,6 +193,7 @@ export function LedgerTab({ c }: { c: InventoryCopy }) {
         * 概况条（M5）。**「没搬进来」与「搬了但一笔没记」要分开说** ——
         * 前者去看投影链路，后者去催商家，而在下面那张表上两者都是一片空白。
         */}
+      {q && digest.error && <ErrorState error={digest.error} onRetry={() => void digest.refetch()} />}
       {q && digest.data === null && !digest.isPending && (
         <Notice tone="danger">{fill(c.invDigestNoOwner, { no: q.entityNo })}</Notice>
       )}

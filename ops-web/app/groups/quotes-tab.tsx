@@ -1,6 +1,6 @@
 "use client";
 
-// 报价与改价记录。改价要填新价 + 理由，用弹窗；记毁约没有要填的，走确认框。
+// 报价与改价记录。改价要填新价 + 理由，用弹窗；记毁约只填事实，走带说明的确认框。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -32,7 +32,7 @@ export function QuotesTab({ c, canManage }: { c: GroupsCopy; canManage: boolean 
   const list = useQuery({ queryKey: ["quotes", q], queryFn: () => api.listQuotes(q) });
 
   const breach = useMutation({
-    mutationFn: (quoteNo: string) => api.markQuoteBreached(quoteNo),
+    mutationFn: (v: { quoteNo: string; detail: string }) => api.markQuoteBreached(v.quoteNo, v.detail),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["quotes"] }); notify.success(c.toastBreachLogged); },
   });
   const { confirm, dialog } = useConfirm();
@@ -41,7 +41,10 @@ export function QuotesTab({ c, canManage }: { c: GroupsCopy; canManage: boolean 
     desc: c.confirmBreachDesc,
     danger: true,
     confirmText: c.confirmBreachOk,
-    action: () => breach.mutateAsync(x.quoteNo),
+    // 后端要求写事实：没有事实的毁约记录，商家申诉时站不住
+    requireReason: true,
+    reasonHint: c.breachReasonHint,
+    action: (reason) => breach.mutateAsync({ quoteNo: x.quoteNo, detail: reason }),
   });
 
   const columns: Column<Quote>[] = [

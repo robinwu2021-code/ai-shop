@@ -6,12 +6,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
+import { usePaging } from "@/lib/use-paging";
 import { fmtTime } from "@/lib/utils";
 import { MERCHANT_TRANSITIONS } from "@/lib/types";
 import type { Merchant, Violation, ViolationAction, ViolationType } from "@/lib/types";
-import { DataTable, type Column } from "@/components/ui/data-table";
+import type { Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field } from "@/components/ui/drawer";
 import { FilterSelect } from "@/components/ui/filter-select";
+import { PagedTable } from "@/components/ui/paged-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toolbar } from "@/components/ui/toolbar";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,9 @@ import { violationActionMap, violationTypeMap } from "./violation-maps";
 import { useI18n } from "@/lib/i18n";
 import { storeStateOf } from "@/lib/store-state";
 
+/** 快捷按钮只铺前几家：再多就把表格挤出视野了，其余靠搜索缩小 */
+const QUICK_PICKS = 8;
+
 /** 违规处置与封禁：动作在这里，依据在信用档案那一页。 */
 export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
   const qc = useQueryClient();
@@ -34,15 +39,22 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
   const actionMap = violationActionMap(c);
   const [keyword, setKeyword] = useState("");
   const [type, setType] = useState("");
+  const { page, setPage, size, setSize } = usePaging();
   const [target, setTarget] = useState<Merchant | null>(null);
   const [form, setForm] = useState<{ type: ViolationType; action: ViolationAction; detail: string; storeNo: string }>({
     type: "BREACH", action: "WARN", detail: "", storeNo: "",
   });
 
-  const violations = useQuery({ queryKey: ["violations", "all"], queryFn: () => api.listViolations() });
+  const q = { keyword, type, page, size };
+  const violations = useQuery({ queryKey: ["violations", q], queryFn: () => api.listViolations(q) });
   const merchants = useQuery({
     queryKey: ["merchants", "ban", keyword],
-    queryFn: () => api.listMerchants({ keyword, size: 100 }),
+    queryFn: () => api.listMerchants({ keyword, size: QUICK_PICKS }),
+  });
+  // 被封禁的单独查：从上面那几家里挑，排在后面的封禁商家就没有解封入口了
+  const suspended = useQuery({
+    queryKey: ["merchants", "banned", keyword],
+    queryFn: () => api.listMerchants({ keyword, status: "SUSPENDED", size: 100 }),
   });
 
   /*
@@ -82,8 +94,6 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
     },
   });
 
-  const rows = (violations.data?.records ?? []).filter((v) => !type || v.type === type);
-
   const columns: Column<Violation>[] = [
     { header: c.colViolationNo, cell: (v) => v.violationNo, numeric: true, align: "start" },
     { header: c.colName, cell: (v) => v.merchantName },
@@ -96,25 +106,30 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
     { header: c.colOperator, cell: (v) => v.operator },
   ];
 
-  const banned = (merchants.data?.records ?? []).filter((m) => m.status === "SUSPENDED");
+  const banned = suspended.data?.records ?? [];
 
   return (
     <>
-      <Toolbar search={keyword} onSearch={setKeyword} searchPlaceholder={c.searchPlaceholder}>
-        <FilterSelect aria-label={c.filterViolationType} value={type} onChange={setType}
+      <Toolbar search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchViolations}>
+        <FilterSelect aria-label={c.filterViolationType} value={type} onChange={(v) => { setType(v); setPage(1); }}
           options={typeMap} allLabel={c.filterViolationTypeAll} />
       </Toolbar>
 
       {/* 先选商家再记违规：从「商家」出发而不是从「新建一条记录」出发，
           是因为处置的第一步永远是确认对象，而不是填表 */}
       {canBan && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          {(merchants.data?.records ?? []).slice(0, 8).map((m) => (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {(merchants.data?.records ?? []).map((m) => (
             <Button key={m.merchantNo} size="sm" variant="outline"
               onClick={() => { setTarget(m); setForm({ type: "BREACH", action: "WARN", detail: "", storeNo: "" }); }}>
               {fill(c.btnRecordFor, { name: m.name })}
             </Button>
           ))}
+          {(merchants.data?.total ?? 0) > QUICK_PICKS && (
+            <span className="txt-caption text-muted-foreground">
+              {fill(c.quickPickMore, { n: merchants.data!.total, shown: QUICK_PICKS })}
+            </span>
+          )}
         </div>
       )}
 
@@ -135,9 +150,9 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
         </div>
       )}
 
-      <DataTable
-        columns={columns} rows={rows} loading={violations.isLoading}
-        error={violations.error} onRetry={() => violations.refetch()}
+      <PagedTable
+        query={violations} page={page} size={size} onPage={setPage} onSize={setSize}
+        columns={columns} loading={violations.isLoading}
         rowKey={(v) => v.violationNo}
         empty={c.emptyViolation}
       />

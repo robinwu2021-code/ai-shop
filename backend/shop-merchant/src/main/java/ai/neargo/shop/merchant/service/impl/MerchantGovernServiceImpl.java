@@ -6,6 +6,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Keywords;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
 import ai.neargo.shop.merchant.entity.MchStore;
@@ -309,7 +310,7 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
     }
 
     @Override
-    public List<ViolationVO> violations(String merchantNo) {
+    public List<ViolationVO> violations(String merchantNo, String type, String keyword) {
         /*
          * **不绕过**：这是运营端的全量处置队列（merchantNo 可空 = 全平台），
          * 正是数据域该起作用的地方。这一页上有商家名、门店名与处置理由 ——
@@ -320,7 +321,11 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
         List<MchViolation> rows = violations.list(merchantNo);
         return rows.stream().map(v -> new ViolationVO(v.getViolationNo(), v.getEntityNo(),
                 nameOf(v.getEntityNo()), v.getStoreNo(), v.getType(), v.getAction(), v.getDetail(),
-                v.getOperatorNo(), v.getAt() == null ? 0L : v.getAt())).toList();
+                v.getOperatorNo(), v.getAt() == null ? 0L : v.getAt()))
+                .filter(v -> type == null || type.isBlank() || type.equals(v.type()))
+                // 商家名不在违规表上，换好名字再比
+                .filter(v -> Keywords.hit(keyword, v.violationNo(), v.merchantNo(), v.merchantName(), v.detail()))
+                .toList();
     }
 
     @Override
