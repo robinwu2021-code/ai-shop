@@ -34,7 +34,7 @@ get() { # get 键：取算数的那个
 show() { # 只有认得的开关值才原样显示
   if [ -z "$SET" ]; then echo '没设'
   elif [ -z "$VAL" ]; then echo "空（$SRC）"
-  elif grep -qxE 'true|false|unified|legacy|PLATFORM|INVENTORY|DUAL|sys_grant|sys_document_number|design|service61|risk_banned_word|embedded' <<< "$VAL"; then echo "$VAL（$SRC）"
+  elif grep -qxE 'true|false|v2|unified|legacy|PLATFORM|INVENTORY|DUAL|sys_grant|sys_document_number|design|service61|risk_banned_word|embedded' <<< "$VAL"; then echo "$VAL（$SRC）"
   else echo "有值，不显示（$SRC）"; fi
 }
 must() { get "$1"; if [ "$VAL" = "$2" ]; then ok "$1 = $(show)"; else no "$1 = $(show)，要是 $2"; fi; }
@@ -67,6 +67,7 @@ must SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED true
 filled SHOP_MODULES_RISK_DATASOURCE
 must SHOP_RISK_BANNED_WORD_TABLE risk_banned_word
 must SHOP_PAY_ENTITY_PROFILES_ENABLED true
+must SHOP_PAY_ACQUIRING_MODE v2
 must COMMERCE_ENABLED true
 must COMMERCE_STORE_CREATION_ENABLED true
 

@@ -1,5 +1,7 @@
 package ai.neargo.shop.support;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.entitlement.EntitlementCapabilityPort;
 import ai.neargo.shop.spi.trade.PricingFundingCapabilities;
 import org.springframework.context.annotation.Primary;
@@ -11,7 +13,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>测试没有 near-pay 进程，远程实现连不上会把活动页、预置推荐一并打成 500。这里按删支付域前内嵌实现读的同一组开关回答：
  * {@code shop.pay.entitlement.catalog|issue|use.enabled}、{@code shop.pay.paid-card.enabled}，缺省都是关 ——
- * 与原先测试库里「权益没开」的表现一致。精确定价能力按删支付域前的保守口径给快照（{@link FakeNearPayPricing}）。
+ * 与原先测试库里「权益没开」的表现一致。精确定价能力那个接口 near-pay 已经删掉，这里同样回 404：谁再去调，测试就会红。
  */
 @Primary
 @Component
@@ -31,8 +33,7 @@ public class FakeNearPayEntitlementCapability implements EntitlementCapabilityPo
 
     @Override
     public PricingFundingCapabilities.Snapshot pricing(PricingFundingCapabilities.Scope scope) {
-        return FakeNearPayPricing.inspect(PricingFundingCapabilities.Family.ORDER_COUPON, scope,
-                on("shop.pay.entitlement.use.enabled"));
+        throw BizException.of(ErrorCode.NOT_FOUND);
     }
 
     private boolean on(String key) {
