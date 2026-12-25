@@ -1330,7 +1330,7 @@
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/store-order/outcome` | `@perm.canBiz('biz:order:view')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
+| GET | `/biz/store-order/outcome` | `@perm.canAnyBiz('biz:order:view','biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
 | POST | `/biz/store-order/quote/confirm` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
 | POST | `/biz/store-order/quote/create` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
 | GET | `/biz/store-order/quote/get` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |

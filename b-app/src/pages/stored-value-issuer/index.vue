@@ -5,6 +5,8 @@ import {useI18n} from 'vue-i18n';
 import {api} from '@/api';
 import {useMerchantStore} from '@/stores/merchant';
 import {idempotencyKey} from '@shared/net/http-client';
+import {uniPendingCommand} from '@shared/ports/pending-command';
+import {REJECTED_OR_BLOCKED_CODES,rejectedWith} from '@ai-shop/core/pending-command';
 import type {IssuerView,IssuerConfiguration,IssuerRoute,StoreIssuerOptions} from '@/api/stored-value-issuers';
 import type {PaymentMerchant,ManagementGrant} from '@/api/management-types';
 const {t}=useI18n();const merchant=useMerchantStore();
@@ -16,7 +18,9 @@ const brandInactive=ref(false);
 const canPrepare=ref(false),needsPrepare=ref(false),brandReady=ref(false);
 const activation=ref<{key:string;expectedRevision:number}|null>(null);
 const pending=ref<Pending|null>(null);let generation=0,originStore='';
-const storage=computed(()=>`sv-issuer:${management.value}:${type.value}:${no.value}`);
+const storage=()=>`sv-issuer:${management.value}:${type.value}:${no.value}`;
+const configuring=uniPendingCommand(pending,storage,{save:'memory-first',rejected:rejectedWith(REJECTED_OR_BLOCKED_CODES),decode:raw=>{const p=JSON.parse(String(raw)) as Pending;return p.key&&p.configuration?p:null;}});
+const activating=uniPendingCommand(activation,()=>storage()+':activation',{save:'memory-first'});
 const locked=computed(()=>busy.value||!!pending.value);
 const entityName=computed(()=>entities.value.find(e=>e.entityNo===entity.value)?.name||entity.value);
 const scopeLabel=computed(()=>t(type.value==='BRAND'?'issuer.brandScope':'issuer.storeScope'));
@@ -42,13 +46,12 @@ async function load(){
    // Profile access is optional: an issuer reader need not also hold brand-profile permission.
    try{const brand=await api.mBrand(no.value);if(!live(token))return;brandInactive.value=brand.status==='INACTIVE';}catch{}
    if(!live(token))return;
-   const original=uni.getStorageSync(storage.value+':activation');activation.value=original?JSON.parse(String(original)):null;
+   activation.value=null;activating.restore();
   }
   if(result.issuer){const v=result.issuer;restore({...v,expectedRevision:v.revision});}
   else{name.value=t(type.value==='BRAND'?'issuer.brandScope':'issuer.storeScope');entity.value='';routes.value=[];}
   try{if(brandInactive.value){entities.value=[];canEdit.value=false;return;}const list=await api.mSvIssuerEntities(management.value,type.value,no.value);if(!live(token))return;entities.value=list;canEdit.value=list.length>0;}catch{canEdit.value=false;}
-  const saved=uni.getStorageSync(storage.value);
-  if(saved&&canEdit.value){const p=JSON.parse(String(saved)) as Pending;if(p.key&&p.configuration){pending.value=p;restore(p.configuration);}}
+  const saved=canEdit.value&&configuring.restore();if(saved)restore(saved.configuration);
  }catch(e){if(live(token)){denied.value=[10403,70006].includes((e as {code?:number}).code||0);failed.value=!denied.value;error.value=(e as Error).message;}}
  finally{if(token===generation)loading.value=false;}
 }
@@ -90,27 +93,23 @@ async function save(){
  if(busy.value||!canEdit.value||!live(generation)||!valid.value)return;busy.value=true;error.value='';
  const token=generation;
  try{
-  if(!pending.value){
-   const body=configuration();
-   if(issuer.value){const impact=await api.mSvIssuerImpact(issuer.value.issuerNo,{managementNo:management.value,configuration:body});if(!live(token))return;if(!impact.allowed){error.value=impact.blockers.map(code=>t('issuer.blockers.'+code)).join(' · ');return;}}
-   pending.value={configuration:body,key:idempotencyKey(),issuerNo:issuer.value?.issuerNo||null};uni.setStorageSync(storage.value,JSON.stringify(pending.value));
-  }
-  const p=pending.value;const body={managementNo:management.value,configuration:p.configuration};
+  const draft=configuration();
+  if(!pending.value&&issuer.value){const impact=await api.mSvIssuerImpact(issuer.value.issuerNo,{managementNo:management.value,configuration:draft});if(!live(token))return;if(!impact.allowed){error.value=impact.blockers.map(code=>t('issuer.blockers.'+code)).join(' · ');return;}}
+  const p=configuring.begin(()=>({configuration:draft,key:idempotencyKey(),issuerNo:issuer.value?.issuerNo||null}));const body={managementNo:management.value,configuration:p.configuration};
   const result=p.issuerNo?await api.mSvIssuerVersion(p.issuerNo,body,p.key):await api.mSvConfigureIssuer(type.value,no.value,body,p.key);
-  if(!live(token))return;issuer.value=result;pending.value=null;uni.removeStorageSync(storage.value);restore({...result,expectedRevision:result.revision});
+  if(!live(token))return;issuer.value=result;configuring.clear();restore({...result,expectedRevision:result.revision});
  }catch(e){
   if(!live(token))return;error.value=(e as Error).message;
-  const code=(e as {code?:number}).code;
-  if(code&&[10400,10403,10404,10409,70006,40040].includes(code)){pending.value=null;uni.removeStorageSync(storage.value);}
+  configuring.settle(e);
  }finally{if(token===generation)busy.value=false;}
 }
 async function activateBrand(){
- if(busy.value||type.value!=='BRAND'||!canEdit.value||!issuer.value||!brandReady.value&&!activation.value)return;
+ const target=issuer.value;if(busy.value||type.value!=='BRAND'||!canEdit.value||!target||!brandReady.value&&!activation.value)return;
  busy.value=true;error.value='';
  try{
-  if(!activation.value){activation.value={key:idempotencyKey(),expectedRevision:issuer.value.revision};uni.setStorageSync(storage.value+':activation',JSON.stringify(activation.value));}
-  await api.mSvBrandActivate(no.value,{managementNo:management.value,expectedRevision:activation.value.expectedRevision},activation.value.key);
-  activation.value=null;uni.removeStorageSync(storage.value+':activation');await load();
+  const p=activating.begin(()=>({key:idempotencyKey(),expectedRevision:target.revision}));
+  await api.mSvBrandActivate(no.value,{managementNo:management.value,expectedRevision:p.expectedRevision},p.key);
+  activating.clear();await load();
  }catch(e){error.value=(e as Error).message;}finally{busy.value=false;}
 }
 watch(()=>merchant.storeNo,()=>{if(originStore&&type.value==='STORE'&&originStore!==merchant.storeNo){generation++;failed.value=true;error.value=t('storedValue.leaveStore');canEdit.value=false;choosingEntity.value=false;choosingRoute.value=false;}});

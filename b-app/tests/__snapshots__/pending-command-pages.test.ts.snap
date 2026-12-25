@@ -1,0 +1,1306 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`'储值充值' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "可重新开始，记录已清",
+  "10500": "可重新开始，记录已清",
+  "40040": "可重新开始，记录已清",
+  "401": "可重新开始，记录已清",
+  "70006": "可重新开始，记录已清",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "可重新开始，记录已清",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'储值充值' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv.offline.v3:M1:S1:MCH:A",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv.offline.v3:M1:S1:MCH:A",
+    ],
+  },
+}
+`;
+
+exports[`'储值充值' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv.offline.v3:M1:S1:MCH:A",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvConfirmOffline [{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"KEY1"]",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'储值充值' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv.offline.v3:M1:S1:MCH:A = {"PERSON:STORE":{"body":{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"key":"KEY1","customer":{"customerRef":"REF","expiresAt":"2026-12-25T01:00:00Z","displayName":"Lin","phoneMasked":"138","memberNo":"MEM1","pendingScope":"PERSON","maskedName":"L*"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"progress":null}}",
+    "发 mSvConfirmOffline [{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "—— 重试",
+    "发 mSvConfirmOffline [{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "存 sv.offline.v3:M1:S1:MCH:A = {"PERSON:STORE":{"body":{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"key":"KEY1","customer":{"customerRef":"REF","expiresAt":"2026-12-25T01:00:00Z","displayName":"Lin","phoneMasked":"138","memberNo":"MEM1","pendingScope":"PERSON","maskedName":"L*"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"progress":{"rechargeNo":"R1","status":"CREDITED","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}}",
+    "清 sv.offline.v3:M1:S1:MCH:A",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'储值充值' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "发 mSvResolveRecharge [{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "发 mSvCancelCreate [{"storeNo":"S1","customerRef":"REF","scopeType":"STORE","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "清 sv.offline.v3:M1:S1:MCH:A",
+    "—— 已重进 {"待确认":false,"落盘":[]}",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'储值充值（旧页）' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "待确认，记录保留",
+  "10403": "待确认，记录保留",
+  "10404": "待确认，记录保留",
+  "10409": "待确认，记录保留",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'储值充值（旧页）' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv.recharge:M1:S1",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv.recharge:M1:S1",
+    ],
+  },
+}
+`;
+
+exports[`'储值充值（旧页）' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv.recharge:M1:S1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'储值充值（旧页）' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":null}",
+    "发 mSvCreateRecharge [{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "—— 重试",
+    "发 mSvCreateRecharge [{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":{"rechargeNo":"R1","status":"WAIT_COLLECTION","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}",
+    "发 mSvSubmit ["R1",{"expectedRevision":2,"actualAmountMinor":10000,"collectionMethod":"CASH","receiptNo":"RC1"},"KEY2"]",
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":{"rechargeNo":"R1","status":"SUBMITTED","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}",
+    "发 mSvReceive ["R1",{"expectedRevision":2,"receiptNo":"RC1","confirmationNote":""},"KEY3"]",
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":{"rechargeNo":"R1","status":"CREDITED","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}",
+    "清 sv.recharge:M1:S1",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'储值充值（旧页）' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "发 mSvResolveRecharge [{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "发 mSvResolveRecharge [{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "—— 已重进 {"待确认":true,"落盘":["sv.recharge:M1:S1"]}",
+    "发 mSvCreateRecharge [{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"KEY1"]",
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":{"rechargeNo":"R1","status":"WAIT_COLLECTION","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}",
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":{"rechargeNo":"R1","status":"SUBMITTED","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}",
+    "存 sv.recharge:M1:S1 = {"body":{"storeNo":"S1","customerRef":"REF","planNo":"P1","versionNo":"V1"},"plan":{"planNo":"P1","versionNo":"V1","storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000,"totalAmountMinor":13000,"status":"ACTIVE"},"name":"L*","receiptNo":"RC1","method":"CASH","keys":{"create":"KEY1","submit":"KEY2","receive":"KEY3","cancel":"KEY4"},"current":{"rechargeNo":"R1","status":"CREDITED","revision":2,"storeNo":"S1","currency":"CNY","creditedTotalMinor":13000}}",
+    "清 sv.recharge:M1:S1",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'储值消费' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "可重新开始，记录已清",
+  "10500": "可重新开始，记录已清",
+  "40040": "可重新开始，记录已清",
+  "401": "可重新开始，记录已清",
+  "70006": "可重新开始，记录已清",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "可重新开始，记录已清",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'储值消费' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": null,
+    "待确认": false,
+    "落盘": [
+      "sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+    ],
+  },
+  "空对象": {
+    "加载失败": null,
+    "待确认": false,
+    "落盘": [
+      "sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+    ],
+  },
+}
+`;
+
+exports[`'储值消费' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+    "存失败 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+    "抛出 quota",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvConsumptionPreview [{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"KEY1"]",
+    "存失败 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+    "抛出 quota",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'储值消费' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE = {"key":"KEY1","body":{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"preview":null}",
+    "发 mSvConsumptionPreview [{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"KEY1"]",
+    "存 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE = {"key":"KEY1","body":{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"preview":null,"unknown":true}",
+    "发 mSvConsumptionResolve [{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"KEY1"]",
+    "—— 重试",
+    "发 mSvConsumptionPreview [{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"KEY1"]",
+    "存 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE = {"key":"KEY1","body":{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"preview":{"service":{"serviceOrderNo":"SO1","status":"WAIT_AUTH","items":[],"payment":null,"confirmation":{"orderRevision":1}},"quote":{"redeemable":true}},"unknown":true}",
+  ],
+  "待确认": true,
+  "落盘": [
+    "sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+  ],
+}
+`;
+
+exports[`'储值消费' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "发 mSvConsumptionPreview [{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"KEY1"]",
+    "存 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE = {"key":"KEY1","body":{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"preview":{"service":{"serviceOrderNo":"SO1","status":"WAIT_AUTH","items":[],"payment":null,"confirmation":{"orderRevision":1}},"quote":{"redeemable":true}},"unknown":true}",
+    "—— 已重进 {"待确认":true,"落盘":["sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE"]}",
+    "发 mSvConsumptionPreview [{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"KEY1"]",
+    "存 sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE = {"key":"KEY1","body":{"storeNo":"S1","customerRef":"REF","issuerRef":"IR","accountRef":"AR","items":[{"skuNo":"SKU1","quantity":2}]},"preview":{"service":{"serviceOrderNo":"SO1","status":"WAIT_AUTH","items":[],"payment":null,"confirmation":{"orderRevision":1}},"quote":{"redeemable":true}},"unknown":true}",
+  ],
+  "待确认": true,
+  "落盘": [
+    "sv.consume.v1:MCH%3AA:M1:S1:PERSON:STORE",
+  ],
+}
+`;
+
+exports[`'储值规则' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'储值规则' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-policy-pending:M1:CNY",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-policy-pending:M1:CNY",
+    ],
+  },
+}
+`;
+
+exports[`'储值规则' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-policy-pending:M1:CNY",
+    "—— 再点一次 {"待确认":false,"落盘":[]}",
+    "存失败 sv-policy-pending:M1:CNY",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'储值规则' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-policy-pending:M1:CNY = {"no":"P1","revision":4,"key":"KEY1","body":{"managementNo":"M1","targetType":"SPACE","targetNo":"M1","currency":"CNY","rules":{"allowIssue":true,"requireApproval":true,"maxBonusBps":2000,"maxPaidMinor":100000,"maxBonusMinor":20000,"maxActiveDays":365,"maxOutstandingMinor":1000000}}}",
+    "发 mSvPolicyEdit ["P1",{"managementNo":"M1","edit":{"rules":{"allowIssue":true,"requireApproval":true,"maxBonusBps":2000,"maxPaidMinor":100000,"maxBonusMinor":20000,"maxActiveDays":365,"maxOutstandingMinor":1000000},"expectedRevision":4}},"KEY1"]",
+    "—— 重试",
+    "发 mSvPolicyEdit ["P1",{"managementNo":"M1","edit":{"rules":{"allowIssue":true,"requireApproval":true,"maxBonusBps":2000,"maxPaidMinor":100000,"maxBonusMinor":20000,"maxActiveDays":365,"maxOutstandingMinor":1000000},"expectedRevision":4}},"KEY1"]",
+    "清 sv-policy-pending:M1:CNY",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'储值规则' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-policy-pending:M1:CNY"]}",
+    "发 mSvPolicyEdit ["P1",{"managementNo":"M1","edit":{"rules":{"allowIssue":true,"requireApproval":true,"maxBonusBps":2000,"maxPaidMinor":100000,"maxBonusMinor":20000,"maxActiveDays":365,"maxOutstandingMinor":1000000},"expectedRevision":4}},"KEY1"]",
+    "清 sv-policy-pending:M1:CNY",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'发行方配置' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "可重新开始，记录已清",
+  "401": "待确认，记录保留",
+  "70006": "可重新开始，记录已清",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "可重新开始，记录已清",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'发行方配置' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-issuer:M1:BRAND:B1",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv-issuer:M1:BRAND:B1",
+    ],
+  },
+}
+`;
+
+exports[`'发行方配置' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-issuer:M1:BRAND:B1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvIssuerVersion ["I1",{"managementNo":"M1","configuration":{"name":"Brand","settlementEntityNo":"E1","collectionMode":"CENTRALIZED","clearingMode":"PRINCIPAL_COMPONENT","debitAllocationMode":"PRO_RATA","currency":"CNY","marketZone":"Asia/Shanghai","routes":[{"paymentMerchantNo":null,"entityNo":"E1","storeNo":null,"channel":"MERCHANT_OFFLINE","scene":"OFFLINE"}],"expectedRevision":5}},"KEY1"]",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'发行方配置' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-issuer:M1:BRAND:B1 = {"configuration":{"name":"Brand","settlementEntityNo":"E1","collectionMode":"CENTRALIZED","clearingMode":"PRINCIPAL_COMPONENT","debitAllocationMode":"PRO_RATA","currency":"CNY","marketZone":"Asia/Shanghai","routes":[{"paymentMerchantNo":null,"entityNo":"E1","storeNo":null,"channel":"MERCHANT_OFFLINE","scene":"OFFLINE"}],"expectedRevision":5},"key":"KEY1","issuerNo":"I1"}",
+    "发 mSvIssuerVersion ["I1",{"managementNo":"M1","configuration":{"name":"Brand","settlementEntityNo":"E1","collectionMode":"CENTRALIZED","clearingMode":"PRINCIPAL_COMPONENT","debitAllocationMode":"PRO_RATA","currency":"CNY","marketZone":"Asia/Shanghai","routes":[{"paymentMerchantNo":null,"entityNo":"E1","storeNo":null,"channel":"MERCHANT_OFFLINE","scene":"OFFLINE"}],"expectedRevision":5}},"KEY1"]",
+    "—— 重试",
+    "发 mSvIssuerVersion ["I1",{"managementNo":"M1","configuration":{"name":"Brand","settlementEntityNo":"E1","collectionMode":"CENTRALIZED","clearingMode":"PRINCIPAL_COMPONENT","debitAllocationMode":"PRO_RATA","currency":"CNY","marketZone":"Asia/Shanghai","routes":[{"paymentMerchantNo":null,"entityNo":"E1","storeNo":null,"channel":"MERCHANT_OFFLINE","scene":"OFFLINE"}],"expectedRevision":5}},"KEY1"]",
+    "清 sv-issuer:M1:BRAND:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'发行方配置' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-issuer:M1:BRAND:B1"]}",
+    "发 mSvIssuerVersion ["I1",{"managementNo":"M1","configuration":{"name":"Brand","settlementEntityNo":"E1","collectionMode":"CENTRALIZED","clearingMode":"PRINCIPAL_COMPONENT","debitAllocationMode":"PRO_RATA","currency":"CNY","marketZone":"Asia/Shanghai","routes":[{"paymentMerchantNo":null,"entityNo":"E1","storeNo":null,"channel":"MERCHANT_OFFLINE","scene":"OFFLINE"}],"expectedRevision":5}},"KEY1"]",
+    "清 sv-issuer:M1:BRAND:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'品牌启用' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "待确认，记录保留",
+  "10403": "待确认，记录保留",
+  "10404": "待确认，记录保留",
+  "10409": "待确认，记录保留",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'品牌启用' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-issuer:M1:BRAND:B1:activation",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": true,
+    "落盘": [
+      "sv-issuer:M1:BRAND:B1:activation",
+    ],
+  },
+}
+`;
+
+exports[`'品牌启用' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-issuer:M1:BRAND:B1:activation",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvBrandActivate ["B1",{"managementNo":"M1","expectedRevision":5},"KEY1"]",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'品牌启用' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-issuer:M1:BRAND:B1:activation = {"key":"KEY1","expectedRevision":5}",
+    "发 mSvBrandActivate ["B1",{"managementNo":"M1","expectedRevision":5},"KEY1"]",
+    "—— 重试",
+    "发 mSvBrandActivate ["B1",{"managementNo":"M1","expectedRevision":5},"KEY1"]",
+    "清 sv-issuer:M1:BRAND:B1:activation",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'品牌启用' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-issuer:M1:BRAND:B1:activation"]}",
+    "发 mSvBrandActivate ["B1",{"managementNo":"M1","expectedRevision":5},"KEY1"]",
+    "清 sv-issuer:M1:BRAND:B1:activation",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'商城售后' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "待确认，记录保留",
+  "10403": "待确认，记录保留",
+  "10404": "待确认，记录保留",
+  "10409": "待确认，记录保留",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "可重新开始，记录已清",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'商城售后' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 mall-after-sale:S1:O1",
+    "存失败 mall-after-sale:S1:O1:sent",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "存失败 mall-after-sale:S1:O1:sent",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'商城售后' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 mall-after-sale:S1:O1 = object:{"refundNo":"r-my284qo0-i","sourcePeriodNos":["SP1"],"reason":"ok","cashAmount":{"currency":"CNY","minor":"100"}}",
+    "存 mall-after-sale:S1:O1:sent = object:true",
+    "发 mMallRefund ["S1","O1",{"refundNo":"r-my284qo0-i","sourcePeriodNos":["SP1"],"reason":"ok","cashAmount":{"currency":"CNY","minor":"100"}}]",
+    "—— 重试",
+    "存 mall-after-sale:S1:O1:sent = object:true",
+    "发 mMallRefund ["S1","O1",{"refundNo":"r-my284qo0-i","sourcePeriodNos":["SP1"],"reason":"ok","cashAmount":{"currency":"CNY","minor":"100"}}]",
+    "清 mall-after-sale:S1:O1",
+    "清 mall-after-sale:S1:O1:sent",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'商城售后' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["mall-after-sale:S1:O1","mall-after-sale:S1:O1:sent"]}",
+    "存 mall-after-sale:S1:O1:sent = object:true",
+    "发 mMallRefund ["S1","O1",{"refundNo":"r-my284qo0-i","sourcePeriodNos":["SP1"],"reason":"ok","cashAmount":{"currency":"CNY","minor":"100"}}]",
+    "清 mall-after-sale:S1:O1",
+    "清 mall-after-sale:S1:O1:sent",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'新建储值方案' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "可重新开始，记录已清",
+  "401": "待确认，记录保留",
+  "70006": "可重新开始，记录已清",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "可重新开始，记录已清",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'新建储值方案' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv.plan:M1:S1",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv.plan:M1:S1",
+    ],
+  },
+}
+`;
+
+exports[`'新建储值方案' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv.plan:M1:S1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "存失败 sv.plan:M1:S1",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'新建储值方案' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv.plan:M1:S1 = {"body":{"storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000},"key":"KEY1"}",
+    "发 mSvCreatePlan [{"storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000},"KEY1"]",
+    "—— 重试",
+    "存 sv.plan:M1:S1 = {"body":{"storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000},"key":"KEY1"}",
+    "发 mSvCreatePlan [{"storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000},"KEY1"]",
+    "清 sv.plan:M1:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'新建储值方案' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv.plan:M1:S1"]}",
+    "存 sv.plan:M1:S1 = {"body":{"storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000},"key":"KEY1"}",
+    "发 mSvCreatePlan [{"storeNo":"S1","name":"Plan","currency":"CNY","paidAmountMinor":10000,"bonusAmountMinor":3000},"KEY1"]",
+    "清 sv.plan:M1:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动保存' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "待确认，记录保留",
+  "10403": "待确认，记录保留",
+  "10404": "待确认，记录保留",
+  "10409": "待确认，记录保留",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'活动保存' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-activity-pending:M1:STORE:S1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-activity-pending:M1:STORE:S1",
+    ],
+  },
+}
+`;
+
+exports[`'活动保存' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-activity-pending:M1:STORE:S1",
+    "—— 再点一次 {"待确认":false,"落盘":[]}",
+    "存失败 sv-activity-pending:M1:STORE:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动保存' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-activity-pending:M1:STORE:S1 = {"kind":"SAVE","no":"A1","revision":1,"definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"storeParticipationScope":{"mode":"STORES","refs":["S1"]},"audienceRef":null,"schedule":{"type":"ONE_OFF","startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai","weekdays":[],"from":null,"to":null},"rule":{"schemaVersion":1,"trigger":{"type":"NONE","amountMinor":null,"quantity":null},"benefits":[],"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000,"redemptionScope":{"mode":"STORES","refs":["S1"]}}]},"quotaLimit":null,"budgetLimitMinor":null,"perUserLimit":2147483647,"currency":"CNY"},"key":"KEY2","submit":false}",
+    "发 mSvActivitySave ["S1","A1",{"managementNo":"M1","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"storeParticipationScope":{"mode":"STORES","refs":["S1"]},"audienceRef":null,"schedule":{"type":"ONE_OFF","startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai","weekdays":[],"from":null,"to":null},"rule":{"schemaVersion":1,"trigger":{"type":"NONE","amountMinor":null,"quantity":null},"benefits":[],"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000,"redemptionScope":{"mode":"STORES","refs":["S1"]}}]},"quotaLimit":null,"budgetLimitMinor":null,"perUserLimit":2147483647,"currency":"CNY"},"expectedRevision":1},"KEY2"]",
+    "—— 重试",
+    "发 mSvActivitySave ["S1","A1",{"managementNo":"M1","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"storeParticipationScope":{"mode":"STORES","refs":["S1"]},"audienceRef":null,"schedule":{"type":"ONE_OFF","startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai","weekdays":[],"from":null,"to":null},"rule":{"schemaVersion":1,"trigger":{"type":"NONE","amountMinor":null,"quantity":null},"benefits":[],"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000,"redemptionScope":{"mode":"STORES","refs":["S1"]}}]},"quotaLimit":null,"budgetLimitMinor":null,"perUserLimit":2147483647,"currency":"CNY"},"expectedRevision":1},"KEY2"]",
+    "清 sv-activity-pending:M1:STORE:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动保存' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "发 mSvActivity ["S1","A1",{"managementNo":"M1","currency":"CNY"}]",
+    "—— 已重进 {"待确认":true,"落盘":["sv-activity-pending:M1:STORE:S1"]}",
+    "发 mSvActivitySave ["S1","A1",{"managementNo":"M1","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"storeParticipationScope":{"mode":"STORES","refs":["S1"]},"audienceRef":null,"schedule":{"type":"ONE_OFF","startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai","weekdays":[],"from":null,"to":null},"rule":{"schemaVersion":1,"trigger":{"type":"NONE","amountMinor":null,"quantity":null},"benefits":[],"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000,"redemptionScope":{"mode":"STORES","refs":["S1"]}}]},"quotaLimit":null,"budgetLimitMinor":null,"perUserLimit":2147483647,"currency":"CNY"},"expectedRevision":1},"KEY2"]",
+    "清 sv-activity-pending:M1:STORE:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动停止' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "待确认，记录保留",
+  "10403": "待确认，记录保留",
+  "10404": "待确认，记录保留",
+  "10409": "待确认，记录保留",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'活动停止' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-activity-pending:M1:BRAND:B1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-activity-pending:M1:BRAND:B1",
+    ],
+  },
+}
+`;
+
+exports[`'活动停止' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-activity-pending:M1:BRAND:B1",
+    "—— 再点一次 {"待确认":false,"落盘":[]}",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动停止' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-activity-pending:M1:BRAND:B1 = {"kind":"STOP","no":"A1","revision":1,"key":"KEY2","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"currency":"CNY","schedule":{"startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai"},"rule":{"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000}]}}}",
+    "发 mSvBrandActivityStop ["B1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY2"]",
+    "发 mSvBrandActivity ["B1","A1",{"managementNo":"M1","currency":"CNY"}]",
+    "—— 重试",
+    "发 mSvBrandActivityStop ["B1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY2"]",
+    "清 sv-activity-pending:M1:BRAND:B1",
+    "发 mSvBrandActivity ["B1","A1",{"managementNo":"M1","currency":"CNY"}]",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动停止' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-activity-pending:M1:BRAND:B1"]}",
+    "发 mSvBrandActivityStop ["B1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY2"]",
+    "清 sv-activity-pending:M1:BRAND:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动复制' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "待确认，记录保留",
+  "10403": "待确认，记录保留",
+  "10404": "待确认，记录保留",
+  "10409": "待确认，记录保留",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'活动复制' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-activity-pending:M1:STORE:S1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-activity-pending:M1:STORE:S1",
+    ],
+  },
+}
+`;
+
+exports[`'活动复制' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-activity-pending:M1:STORE:S1",
+    "抛出 quota",
+    "—— 再点一次 {"待确认":false,"落盘":[]}",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动复制' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-activity-pending:M1:STORE:S1 = {"kind":"COPY","no":"A1","revision":1,"key":"KEY2","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"currency":"CNY","schedule":{"startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai"},"rule":{"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000}]}}}",
+    "发 mSvActivityCopy ["S1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY2"]",
+    "—— 重试",
+    "发 mSvActivityCopy ["S1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY2"]",
+    "清 sv-activity-pending:M1:STORE:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动复制' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-activity-pending:M1:STORE:S1"]}",
+    "发 mSvActivityCopy ["S1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY2"]",
+    "清 sv-activity-pending:M1:STORE:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动审批' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'活动审批' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-approval-pending:M1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-approval-pending:M1",
+    ],
+  },
+}
+`;
+
+exports[`'活动审批' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "发 mSvApproval ["AP1","M1"]",
+    "存失败 sv-approval-pending:M1",
+    "—— 再点一次 {"待确认":false,"落盘":[]}",
+    "存失败 sv-approval-pending:M1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动审批' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "发 mSvApproval ["AP1","M1"]",
+    "存 sv-approval-pending:M1 = {"no":"AP1","key":"KEY1","body":{"managementNo":"M1","decision":{"decision":"APPROVE","reason":"Reviewed","expectedRevision":2}}}",
+    "发 mSvApprovalDecide ["AP1",{"managementNo":"M1","decision":{"decision":"APPROVE","reason":"Reviewed","expectedRevision":2}},"KEY1"]",
+    "发 mSvApproval ["AP1","M1"]",
+    "—— 重试",
+    "发 mSvApprovalDecide ["AP1",{"managementNo":"M1","decision":{"decision":"APPROVE","reason":"Reviewed","expectedRevision":2}},"KEY1"]",
+    "清 sv-approval-pending:M1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动审批' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "发 mSvApproval ["AP1","M1"]",
+    "—— 已重进 {"待确认":true,"落盘":["sv-approval-pending:M1"]}",
+    "发 mSvApprovalDecide ["AP1",{"managementNo":"M1","decision":{"decision":"APPROVE","reason":"Reviewed","expectedRevision":2}},"KEY1"]",
+    "清 sv-approval-pending:M1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动提交' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'活动提交' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-activity-pending:M1:STORE:S1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-activity-pending:M1:STORE:S1",
+    ],
+  },
+}
+`;
+
+exports[`'活动提交' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-activity-pending:M1:STORE:S1",
+    "—— 再点一次 {"待确认":false,"落盘":[]}",
+    "存失败 sv-activity-pending:M1:STORE:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动提交' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-activity-pending:M1:STORE:S1 = {"kind":"SAVE","no":"A1","revision":1,"definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"storeParticipationScope":{"mode":"STORES","refs":["S1"]},"audienceRef":null,"schedule":{"type":"ONE_OFF","startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai","weekdays":[],"from":null,"to":null},"rule":{"schemaVersion":1,"trigger":{"type":"NONE","amountMinor":null,"quantity":null},"benefits":[],"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000,"redemptionScope":{"mode":"STORES","refs":["S1"]}}]},"quotaLimit":null,"budgetLimitMinor":null,"perUserLimit":2147483647,"currency":"CNY"},"key":"KEY2","submit":true}",
+    "发 mSvActivitySave ["S1","A1",{"managementNo":"M1","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"storeParticipationScope":{"mode":"STORES","refs":["S1"]},"audienceRef":null,"schedule":{"type":"ONE_OFF","startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai","weekdays":[],"from":null,"to":null},"rule":{"schemaVersion":1,"trigger":{"type":"NONE","amountMinor":null,"quantity":null},"benefits":[],"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000,"redemptionScope":{"mode":"STORES","refs":["S1"]}}]},"quotaLimit":null,"budgetLimitMinor":null,"perUserLimit":2147483647,"currency":"CNY"},"expectedRevision":1},"KEY2"]",
+    "存 sv-activity-pending:M1:STORE:S1 = {"kind":"SUBMIT","no":"A1","revision":1,"key":"KEY3","definition":{"name":"Offer","scene":"RECHARGE","templateCode":"AP008","templateVersion":1,"currency":"CNY","schedule":{"startAt":"2026-12-24T00:00:00Z","endAt":"2027-01-24T00:00:00Z","zone":"Asia/Shanghai"},"rule":{"tiers":[{"tierNo":"T1","payAmountMinor":10000,"bonusAmountMinor":2000}]}}}",
+    "发 mSvActivitySubmit ["S1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY3"]",
+    "发 mSvActivity ["S1","A1",{"managementNo":"M1","currency":"CNY"}]",
+    "—— 重试",
+    "发 mSvActivitySubmit ["S1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY3"]",
+    "清 sv-activity-pending:M1:STORE:S1",
+    "发 mSvActivity ["S1","A1",{"managementNo":"M1","currency":"CNY"}]",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'活动提交' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "发 mSvActivity ["S1","A1",{"managementNo":"M1","currency":"CNY"}]",
+    "—— 已重进 {"待确认":true,"落盘":["sv-activity-pending:M1:STORE:S1"]}",
+    "发 mSvActivitySubmit ["S1","A1",{"managementNo":"M1","currency":"CNY","expectedRevision":1},"KEY3"]",
+    "清 sv-activity-pending:M1:STORE:S1",
+    "发 mSvActivity ["S1","A1",{"managementNo":"M1","currency":"CNY"}]",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'涉资金换品牌' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'涉资金换品牌' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-brand-financial:MCH%3AA:M1:S1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-brand-financial:MCH%3AA:M1:S1",
+    ],
+  },
+}
+`;
+
+exports[`'涉资金换品牌' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-brand-financial:MCH%3AA:M1:S1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "存失败 sv-brand-financial:MCH%3AA:M1:S1",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'涉资金换品牌' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-brand-financial:MCH%3AA:M1:S1 = {"body":{"managementNo":"M1","toBrandNo":"B2","expectedStoreRevision":7,"reason":"management.configureBrand"},"key":"KEY1"}",
+    "发 mSvFinancialBrandStart ["S1",{"managementNo":"M1","toBrandNo":"B2","expectedStoreRevision":7,"reason":"management.configureBrand"},"KEY1"]",
+    "—— 重试",
+    "存 sv-brand-financial:MCH%3AA:M1:S1 = {"body":{"managementNo":"M1","toBrandNo":"B2","expectedStoreRevision":7,"reason":"management.configureBrand"},"key":"KEY1"}",
+    "发 mSvFinancialBrandStart ["S1",{"managementNo":"M1","toBrandNo":"B2","expectedStoreRevision":7,"reason":"management.configureBrand"},"KEY1"]",
+    "清 sv-brand-financial:MCH%3AA:M1:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'涉资金换品牌' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-brand-financial:MCH%3AA:M1:S1"]}",
+    "存 sv-brand-financial:MCH%3AA:M1:S1 = {"body":{"managementNo":"M1","toBrandNo":"B2","expectedStoreRevision":7,"reason":"management.configureBrand"},"key":"KEY1"}",
+    "发 mSvFinancialBrandStart ["S1",{"managementNo":"M1","toBrandNo":"B2","expectedStoreRevision":7,"reason":"management.configureBrand"},"KEY1"]",
+    "清 sv-brand-financial:MCH%3AA:M1:S1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'生成结算单' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'生成结算单' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": true,
+    "待确认": false,
+    "落盘": [
+      "sv-generation:MCH%3AA:M1",
+    ],
+  },
+  "空对象": {
+    "加载失败": true,
+    "待确认": true,
+    "落盘": [
+      "sv-generation:MCH%3AA:M1",
+    ],
+  },
+}
+`;
+
+exports[`'生成结算单' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-generation:MCH%3AA:M1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvSettlementGenerate [{"managementNo":"M1","issuerNo":"I1","periodFrom":"2026-11-01","periodTo":"2026-12-01","currency":"CNY"},"KEY1"]",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'生成结算单' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-generation:MCH%3AA:M1 = {"body":{"managementNo":"M1","issuerNo":"I1","periodFrom":"2026-11-01","periodTo":"2026-12-01","currency":"CNY"},"key":"KEY1"}",
+    "发 mSvSettlementGenerate [{"managementNo":"M1","issuerNo":"I1","periodFrom":"2026-11-01","periodTo":"2026-12-01","currency":"CNY"},"KEY1"]",
+    "—— 重试",
+    "发 mSvSettlementGenerate [{"managementNo":"M1","issuerNo":"I1","periodFrom":"2026-11-01","periodTo":"2026-12-01","currency":"CNY"},"KEY1"]",
+    "清 sv-generation:MCH%3AA:M1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'生成结算单' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-generation:MCH%3AA:M1"]}",
+    "发 mSvSettlementGenerate [{"managementNo":"M1","issuerNo":"I1","periodFrom":"2026-11-01","periodTo":"2026-12-01","currency":"CNY"},"KEY1"]",
+    "清 sv-generation:MCH%3AA:M1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'登记结算付款' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'登记结算付款' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv-finance-pending:MCH%3AA:M1:B1",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv-finance-pending:MCH%3AA:M1:B1",
+    ],
+  },
+}
+`;
+
+exports[`'登记结算付款' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-finance-pending:MCH%3AA:M1:B1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvSettlementPaymentResolution ["B1","M1","KEY1"]",
+    "发 mSvSettlementRegister ["B1",{"managementNo":"M1","expectedRevision":3,"amountMinor":1000,"paidAt":"2026-12-25T00:00:00.000Z","method":"TRANSFER","receiptReference":"PRIVATE","evidenceRefs":[]},"KEY1"]",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'登记结算付款' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-finance-pending:MCH%3AA:M1:B1 = {"resourceNo":"B1","billNo":"B1","key":"KEY1","actorKey":"MCH:A","kind":"register","body":{"managementNo":"M1","expectedRevision":3,"amountMinor":1000,"paidAt":"2026-12-25T00:00:00.000Z","method":"TRANSFER","receiptReference":"","evidenceRefs":[]}}",
+    "发 mSvSettlementPaymentResolution ["B1","M1","KEY1"]",
+    "发 mSvSettlementRegister ["B1",{"managementNo":"M1","expectedRevision":3,"amountMinor":1000,"paidAt":"2026-12-25T00:00:00.000Z","method":"TRANSFER","receiptReference":"PRIVATE","evidenceRefs":[]},"KEY1"]",
+    "—— 重试",
+    "发 mSvSettlementPaymentResolution ["B1","M1","KEY1"]",
+    "发 mSvSettlementRegister ["B1",{"managementNo":"M1","expectedRevision":3,"amountMinor":1000,"paidAt":"2026-12-25T00:00:00.000Z","method":"TRANSFER","receiptReference":"PRIVATE","evidenceRefs":[]},"KEY1"]",
+    "清 sv-finance-pending:MCH%3AA:M1:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'登记结算付款' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-finance-pending:MCH%3AA:M1:B1"]}",
+    "发 mSvSettlementPaymentResolution ["B1","M1","KEY1"]",
+    "发 mSvSettlementRegister ["B1",{"managementNo":"M1","expectedRevision":3,"amountMinor":1000,"paidAt":"2026-12-25T00:00:00.000Z","method":"TRANSFER","receiptReference":"PRIVATE","evidenceRefs":[]},"KEY1"]",
+    "清 sv-finance-pending:MCH%3AA:M1:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'结算争议' > 每种错误之后记录还在不在 1`] = `
+{
+  "-1": "待确认，记录保留",
+  "10400": "可重新开始，记录已清",
+  "10403": "可重新开始，记录已清",
+  "10404": "可重新开始，记录已清",
+  "10409": "可重新开始，记录已清",
+  "10410": "待确认，记录保留",
+  "10500": "待确认，记录保留",
+  "40040": "待确认，记录保留",
+  "401": "待确认，记录保留",
+  "70006": "待确认，记录保留",
+  "QUOTE_EXPIRED": "待确认，记录保留",
+  "外来对象带 10409": "待确认，记录保留",
+  "普通异常": "待确认，记录保留",
+}
+`;
+
+exports[`'结算争议' > 设备上的记录坏了 1`] = `
+{
+  "截断": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv-finance-pending:MCH%3AA:M1:B1",
+    ],
+  },
+  "空对象": {
+    "加载失败": false,
+    "待确认": false,
+    "落盘": [
+      "sv-finance-pending:MCH%3AA:M1:B1",
+    ],
+  },
+}
+`;
+
+exports[`'结算争议' > 设备存不进去时 1`] = `
+{
+  "tape": [
+    "存失败 sv-finance-pending:MCH%3AA:M1:B1",
+    "—— 再点一次 {"待确认":true,"落盘":[]}",
+    "发 mSvSettlementDispute ["B1",{"managementNo":"M1","expectedRevision":3,"side":"PAYEE","reason":"wrong"},"KEY1"]",
+  ],
+  "待确认": true,
+  "落盘": [],
+}
+`;
+
+exports[`'结算争议' > 超时后原样重试，成功后清掉 1`] = `
+{
+  "tape": [
+    "存 sv-finance-pending:MCH%3AA:M1:B1 = {"resourceNo":"B1","billNo":"B1","key":"KEY1","actorKey":"MCH:A","kind":"dispute","body":{"managementNo":"M1","expectedRevision":3,"side":"PAYEE","reason":"wrong"}}",
+    "发 mSvSettlementDispute ["B1",{"managementNo":"M1","expectedRevision":3,"side":"PAYEE","reason":"wrong"},"KEY1"]",
+    "—— 重试",
+    "发 mSvSettlementDispute ["B1",{"managementNo":"M1","expectedRevision":3,"side":"PAYEE","reason":"wrong"},"KEY1"]",
+    "清 sv-finance-pending:MCH%3AA:M1:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
+
+exports[`'结算争议' > 超时后离开再进来，沿用设备上的记录 1`] = `
+{
+  "tape": [
+    "—— 已重进 {"待确认":true,"落盘":["sv-finance-pending:MCH%3AA:M1:B1"]}",
+    "发 mSvSettlementDispute ["B1",{"managementNo":"M1","expectedRevision":3,"side":"PAYEE","reason":"wrong"},"KEY1"]",
+    "清 sv-finance-pending:MCH%3AA:M1:B1",
+  ],
+  "待确认": false,
+  "落盘": [],
+}
+`;
