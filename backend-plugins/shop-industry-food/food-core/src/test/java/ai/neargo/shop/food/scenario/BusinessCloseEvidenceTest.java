@@ -1096,7 +1096,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             refused(ErrorCode.FOOD_DAY_UNRESOLVED, () -> c.sign(renewed));
             refused(ErrorCode.FOOD_CARRY_SAME_PERSON, () -> approve(c, renewed, "B3", "MAKER"));
             approve(c, renewed, "B3", "CHECKER");
-            assertThat(c.preview()).isEqualTo(renewed);
+            sameClose(c.preview(), renewed);
             c.sign(renewed);
             assertThat(c.dayStatus()).isEqualTo("CLOSED");
             assertThat(c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(1), "CNY")).issues())
@@ -1148,7 +1148,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             assertThat(row.status()).isEqualTo("OPEN");
             assertThat(row.ownerNo()).isNull();
             assertThat(row.approvedBy()).isNull();
-            assertThat(c.preview()).as("没有新的提案就不再另建").isEqualTo(renewed);
+            sameClose(c.preview(), renewed);
             refused(ErrorCode.FOOD_DAY_UNRESOLVED, () -> c.sign(renewed));
             c.owners.add("OWNER");
             propose(c, renewed, "B1", later.dayNo());
@@ -1378,6 +1378,12 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             assertThat(c.sql.queryForObject("SELECT COUNT(*) FROM fnb_close_balance WHERE metric_code LIKE 'POS%'",
                     Integer.class)).isZero();
         });
+    }
+
+    /** 同一份、没有另建；数量按数值比：刚预览的是 2.000000，MySQL 的 JSON 列存过再读是 2.0 */
+    private static void sameClose(CloseVO actual, CloseVO expected) {
+        assertThat(actual).usingRecursiveComparison()
+                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class).isEqualTo(expected);
     }
 
     private static void refused(ErrorCode code, Runnable action) {
