@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
@@ -130,6 +131,7 @@ class PaymentReceivedAtTest {
         when(subOrders.selectList(any())).thenReturn(List.of(order));
         ReflectionTestUtils.setField(service, "subOrderMapper", subOrders);
         ReflectionTestUtils.setField(service, "payGroupLedger", payments);
+        ReflectionTestUtils.setField(service, "numbers", new CountingNumbers());
         var group = new OrdOrder();
         group.setPayGroupNo("PG1");
         group.setCurrency("TWD");
@@ -292,6 +294,7 @@ class PaymentReceivedAtTest {
     private StoreOrderSettlementServiceImpl settlement() {
         var service = new StoreOrderSettlementServiceImpl(mock(TradeMappers.OrderMapper.class), orders, payments,
                 mock(EventPublisher.class), only(PaidCollectionPort.class, null), only(InvoicePort.class, null), manager);
+        service.setSequenceNumbers(new CountingNumbers());
         ReflectionTestUtils.setField(service, "refundPlans", mock(StoreOrderRefundMapper.class));
         return service;
     }

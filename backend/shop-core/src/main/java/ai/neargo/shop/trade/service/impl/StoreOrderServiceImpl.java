@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
@@ -398,17 +399,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .notExists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=ord_store_order.store_order_no"
                         + " AND p.purpose=" + Sql.PAY + " AND p.status=" + Sql.CONFIRMED + " AND p.deleted=0")
                 .orderByAsc("id").last("LIMIT " + Math.max(1, limit))));
-        int cancelled = 0;
-        for (var order : abandoned) {
-            try {
-                cancel(new Scope(order.getEntityNo(), order.getStoreNo(), "SYSTEM", false, false), order.getStoreOrderNo(),
-                        "QUICK_PAY_TIMEOUT");
-                cancelled++;
-            } catch (RuntimeException e) {
-                log.warn("[store-order] 快捷支付 {} 这一轮不取消：{}", order.getStoreOrderNo(), e.toString());
-            }
-        }
-        return cancelled;
+        return RecoveryBatch.run(abandoned, order -> {
+            cancel(new Scope(order.getEntityNo(), order.getStoreNo(), "SYSTEM", false, false), order.getStoreOrderNo(),
+                    "QUICK_PAY_TIMEOUT");
+            return RecoveryBatch.Outcome.DONE;
+        }, (order, e) -> log.warn("[store-order] 快捷支付 {} 这一轮不取消：{}", order.getStoreOrderNo(), e.toString())).done();
     }
 
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */
@@ -787,6 +782,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 sub.getClientOrderNo(), status(sub), sub.getCurrency(), sub.getPayAmount(),
                 paid.getOrDefault(sub.getStoreOrderNo(), 0L), sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(),
                 lineMinor.get(sub.getStoreOrderNo()))).toList();
+    }
+
+    @Override
+    public java.util.Optional<SaleAmounts> byClientOrderNo(Scope scope, String clientOrderNo) {
+        var sub = unscoped(() -> byClientNo(scope, clientOrderNo));
+        return sub == null ? java.util.Optional.empty() : amounts(List.of(sub.getStoreOrderNo())).stream().findFirst();
     }
 
     /** 开票品名没填时给菜名、服务名（先付单建单时只有它）；要不要补开票资料仍只看开票品名 */

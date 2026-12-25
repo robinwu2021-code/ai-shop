@@ -31,6 +31,17 @@ public final class CollectionEntry {
     /** 出码的出示形式（{@code present_as}） */
     public static final String QR = "QR", LINK = "LINK", STANDEE = "STANDEE";
 
+    /**
+     * 收款尝试的发起人（{@code operator_no}）不是员工时记的标记：顾客扫立牌自己付、没有店员在场的付款链接
+     */
+    public static final String BY_STANDEE = "STANDEE", UNATTENDED = "SYSTEM";
+    private static final Set<String> NOT_STAFF = Set.of(BY_STANDEE, UNATTENDED);
+
+    /** 发起收款的店员；不是店员发起的为空 */
+    public static String staffOf(String startedBy) {
+        return startedBy == null || NOT_STAFF.contains(startedBy) ? null : startedBy;
+    }
+
     private CollectionEntry() {
     }
 

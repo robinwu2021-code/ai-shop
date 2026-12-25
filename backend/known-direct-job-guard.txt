@@ -1,0 +1,16 @@
+# 任务里自行把整轮异常转成失败结果的主代码 —— **只准变短，不准变长**。
+#
+# 闸门：ArchitectureTest.jobRoundsAreGuardedInOnePlace。格式：<相对仓库根的路径> <处数>。
+# 新代码用 ai.neargo.shop.job.JobResults.guarded（shop-base）。
+#
+#   ReportDailyRollupJob  失败说明里带异常原文，并且要先记日志，**长期保留**
+#   backend-plugins/ 下的由餐饮、美业会话替换，换完删行
+#
+backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/AppointmentRecoveryJob.java 1
+backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/BeautyNoticeJob.java 1
+backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/BeautyStoreSaleRecoveryJob.java 1
+backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/ReceptionRecoveryJob.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/DiningTransactionRecoveryJob.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodMaintenanceJobs.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodNoticeExpiryJob.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/reportbridge/ReportDailyRollupJob.java 1

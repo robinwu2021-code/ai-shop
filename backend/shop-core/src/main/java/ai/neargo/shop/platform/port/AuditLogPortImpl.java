@@ -6,6 +6,7 @@ import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.platform.entity.SysAuditLog;
 import ai.neargo.shop.platform.entity.SysAuditRecord;
 import ai.neargo.shop.platform.mapper.PlatformMappers.AuditLogMapper;
@@ -228,9 +229,9 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
     private void submit(SysAuditLog row) {
         try {
             if (waitForWrite) {
-                writer.submit(() -> write(row)).get(30, TimeUnit.SECONDS);
+                writer.submit(MdcTasks.wrap(() -> write(row))).get(30, TimeUnit.SECONDS);
             } else {
-                writer.execute(() -> write(row));
+                writer.execute(MdcTasks.wrap(() -> write(row)));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

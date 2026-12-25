@@ -54,6 +54,12 @@ public interface StoreOrderService {
      */
     List<SaleAmounts> amounts(java.util.Collection<String> storeOrderNos);
 
+    /**
+     * 按建单时的端上单号找，查法与 {@link #create} 认重放的同一个：只认本店的门店零售单，已付、已取消的也回。
+     * 没有就是空，别的门店用过同一个号也是空（TDD-收银读端补字段与小修 §2.17）。
+     */
+    java.util.Optional<SaleAmounts> byClientOrderNo(Scope scope, String clientOrderNo);
+
     /** @param lineMinor 各行金额合计；没有行为空 */
     record SaleAmounts(String entityNo, String storeNo, String storeOrderNo, String clientOrderNo, String status,
             String currency, long totalMinor, long paidMinor, long refundedMinor, Long lineMinor) {}

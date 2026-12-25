@@ -21,6 +21,8 @@ PT	ai-shop	SEQ6	10	N	营销活动，含平台活动与裂变
 PC	ai-shop	SEQ6	10	N	券模板，含次卡与品牌券
 IAL	ai-shop	SEQ6	10	N	库存对齐批次
 BRC	ai-shop	SEQ6	10	N	门店进出连锁
+OFR	ai-shop	SEQ6	100	N	收款记录，含退款与冲正行（Pocket 按 OFR 开头认现金记录）
+GB	ai-shop	SEQ6	10	N	团购单
 # ---- ai-shop：单据号服务现有前缀（旧格式，待迁）
 PR	ai-shop	LEGACY	100	N	储值充值单
 SV	ai-shop	LEGACY	100	N	储值凭证
@@ -60,7 +62,6 @@ M	ai-shop	LEGACY	1	N	商户号（只对新建的生效）
 ST	ai-shop	LEGACY	1	N	门店号（只对新建的生效）
 SF	ai-shop	LEGACY	1	N	员工号（只对新建的生效）
 MB	ai-shop	LEGACY	10	N	会员
-OFR	ai-shop	LEGACY	100	N	现金收款记录
 MO	ai-shop	PLANNED	20	N	商城订单
 MQ	ai-shop	PLANNED	20	N	报价
 MR	ai-shop	PLANNED	10	N	商城退款

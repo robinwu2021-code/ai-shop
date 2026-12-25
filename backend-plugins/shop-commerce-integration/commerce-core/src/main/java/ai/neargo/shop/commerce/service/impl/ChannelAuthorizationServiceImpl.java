@@ -28,6 +28,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.commerce.ChannelAuthorizationGateway;
 import ai.neargo.shop.spi.commerce.ChannelAuthorizationGateway.AuthorizationContext;
 import ai.neargo.shop.spi.commerce.ChannelAuthorizationGateway.AuthorizationQuery;
@@ -606,103 +608,98 @@ public class ChannelAuthorizationServiceImpl
                                                                                                         UtcTime.now())))
                                                 .orderByAsc("id")
                                                 .last("LIMIT " + limit)));
-        int completed = 0;
-        for (var candidate : due) {
-            var work = commands.atomic(() -> claimRecovery(candidate));
-            if (work == null) continue;
-            try {
-                if ("REVOKE".equals(work.operation().getOperationType())) {
-                    var revision =
-                            commands.query(
-                                    () ->
-                                            revision(
-                                                    candidate.getEntityNo(),
-                                                    candidate.getAccountNo(),
-                                                    candidate.getRequestRef()));
-                    var query =
-                            new RevocationContext(
-                                    candidate.getOperationNo(),
-                                    candidate.getEntityNo(),
-                                    candidate.getAccountNo(),
-                                    candidate.getProfileNo(),
-                                    work.account().getExternalAccountRef(),
-                                    revision.getAuthorizationNo(),
-                                    revision.getCredentialRef());
-                    var result = gateway(candidate.getProfileNo()).queryRevocation(query);
-                    if (result == null
-                            || !query.equals(result.query())
-                            || result.status() != RecoveryStatus.FOUND
-                            || result.revocation() == null
-                            || !result.revocation().confirmed())
-                        throw new IllegalStateException("Revocation remains uncertain");
-                    CommerceValidation.text(result.originalReceiptRef(), 256);
-                    CommerceValidation.text(result.revocation().receiptRef(), 256);
-                    finishRevoke(work.operation(), result.originalReceiptRef(), false);
-                    completed++;
+        return RecoveryBatch.runClaimed(due, limit, row -> commands.atomic(() -> claimRecovery(row)), work -> {
+            if ("REVOKE".equals(work.operation().getOperationType())) {
+                var revision =
+                        commands.query(
+                                () ->
+                                        revision(
+                                                work.operation().getEntityNo(),
+                                                work.operation().getAccountNo(),
+                                                work.operation().getRequestRef()));
+                var query =
+                        new RevocationContext(
+                                work.operation().getOperationNo(),
+                                work.operation().getEntityNo(),
+                                work.operation().getAccountNo(),
+                                work.operation().getProfileNo(),
+                                work.account().getExternalAccountRef(),
+                                revision.getAuthorizationNo(),
+                                revision.getCredentialRef());
+                var result = gateway(work.operation().getProfileNo()).queryRevocation(query);
+                if (result == null
+                        || !query.equals(result.query())
+                        || result.status() != RecoveryStatus.FOUND
+                        || result.revocation() == null
+                        || !result.revocation().confirmed())
+                    throw new IllegalStateException("Revocation remains uncertain");
+                CommerceValidation.text(result.originalReceiptRef(), 256);
+                CommerceValidation.text(result.revocation().receiptRef(), 256);
+                finishRevoke(work.operation(), result.originalReceiptRef(), false);
+                return Outcome.DONE;
+            } else {
+                var op = work.operation();
+                var query =
+                        new AuthorizationQuery(
+                                op.getOperationNo(),
+                                op.getEntityNo(),
+                                op.getAccountNo(),
+                                op.getProfileNo(),
+                                work.account().getExternalAccountRef(),
+                                op.getCreatedBy(),
+                                op.getReturnTargetCode(),
+                                op.getCallbackConsumedAt() != null);
+                var result = gateway(op.getProfileNo()).queryAuthorization(query);
+                if (result == null
+                        || !query.equals(result.query())
+                        || result.status() == null
+                        || result.status() == RecoveryStatus.UNKNOWN)
+                    throw new IllegalStateException("Authorization remains uncertain");
+                CommerceValidation.text(result.originalReceiptRef(), 256);
+                if (result.status() == RecoveryStatus.TERMINAL_FAILED) {
+                    if (result.start() != null || result.grant() != null) conflict();
+                    finishAbandoned(work, result.originalReceiptRef());
+                    return Outcome.DONE;
+                } else if (query.callbackConsumed()) {
+                    if (result.start() != null) conflict();
+                    validateGrant(work.account(), result.grant());
+                    finishGrant(
+                            new CallbackWork(work.account(), op, true),
+                            result.grant(),
+                            "SUCCEEDED");
+                    return Outcome.DONE;
                 } else {
-                    var op = work.operation();
-                    var query =
-                            new AuthorizationQuery(
-                                    op.getOperationNo(),
-                                    op.getEntityNo(),
-                                    op.getAccountNo(),
-                                    op.getProfileNo(),
-                                    work.account().getExternalAccountRef(),
-                                    op.getCreatedBy(),
-                                    op.getReturnTargetCode(),
-                                    op.getCallbackConsumedAt() != null);
-                    var result = gateway(op.getProfileNo()).queryAuthorization(query);
-                    if (result == null
-                            || !query.equals(result.query())
-                            || result.status() == null
-                            || result.status() == RecoveryStatus.UNKNOWN)
-                        throw new IllegalStateException("Authorization remains uncertain");
-                    CommerceValidation.text(result.originalReceiptRef(), 256);
-                    if (result.status() == RecoveryStatus.TERMINAL_FAILED) {
-                        if (result.start() != null || result.grant() != null) conflict();
-                        finishAbandoned(work, result.originalReceiptRef());
-                        completed++;
-                    } else if (query.callbackConsumed()) {
-                        if (result.start() != null) conflict();
-                        validateGrant(work.account(), result.grant());
-                        finishGrant(
-                                new CallbackWork(work.account(), op, true),
-                                result.grant(),
-                                "SUCCEEDED");
-                        completed++;
-                    } else {
-                        if (result.grant() != null
-                                || result.start() == null
-                                || op.getExpiresAt() == null
-                                || !op.getExpiresAt().isAfter(UtcTime.now())) conflict();
-                        AuthorizationUrlPolicy.validateStateHash(
-                                result.start().authorizationUrl(),
-                                op.getCallbackStateHash(),
-                                gateway(op.getProfileNo()));
-                        CommerceValidation.text(result.start().receiptRef(), 256);
-                        finishBegin(
-                                op,
-                                result.start().authorizationUrl(),
-                                result.originalReceiptRef(),
-                                false);
-                    }
-                }
-            } catch (RuntimeException unavailable) {
-                try {
-                    if ("REVOKE".equals(work.operation().getOperationType()))
-                        finishRevoke(work.operation(), null, true);
-                    else if (work.operation().getCallbackConsumedAt() != null)
-                        finishGrant(
-                                new CallbackWork(work.account(), work.operation(), true),
-                                null,
-                                "UNKNOWN");
-                    else finishBegin(work.operation(), null, null, true);
-                } catch (RuntimeException superseded) {
-                    /* A callback/new fence now owns the original operation. */
+                    if (result.grant() != null
+                            || result.start() == null
+                            || op.getExpiresAt() == null
+                            || !op.getExpiresAt().isAfter(UtcTime.now())) conflict();
+                    AuthorizationUrlPolicy.validateStateHash(
+                            result.start().authorizationUrl(),
+                            op.getCallbackStateHash(),
+                            gateway(op.getProfileNo()));
+                    CommerceValidation.text(result.start().receiptRef(), 256);
+                    finishBegin(
+                            op,
+                            result.start().authorizationUrl(),
+                            result.originalReceiptRef(),
+                            false);
                 }
             }
-        }
-        return completed;
+            return Outcome.PENDING;
+        }, (work, unavailable) -> {
+            try {
+                if ("REVOKE".equals(work.operation().getOperationType()))
+                    finishRevoke(work.operation(), null, true);
+                else if (work.operation().getCallbackConsumedAt() != null)
+                    finishGrant(
+                            new CallbackWork(work.account(), work.operation(), true),
+                            null,
+                            "UNKNOWN");
+                else finishBegin(work.operation(), null, null, true);
+            } catch (RuntimeException superseded) {
+                /* A callback/new fence now owns the original operation. */
+            }
+        }).done();
     }
 
     private RecoveryWork claimRecovery(CimOperation candidate) {

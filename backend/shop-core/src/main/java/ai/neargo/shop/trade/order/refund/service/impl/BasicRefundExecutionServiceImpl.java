@@ -2,6 +2,8 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
 import ai.neargo.shop.spi.settle.RefundDispatchResult;
 import ai.neargo.shop.spi.settle.RefundRequest;
@@ -168,15 +170,10 @@ public class BasicRefundExecutionServiceImpl implements BasicRefundExecutionServ
 
     @Override
     public int recoverDue(long now, int limit) {
-        int attempted = 0;
-        for (OrdRefundExecution row : store.due(now, limit)) {
-            try {
-                recover(row.getExecutionNo());
-                attempted++;
-            } catch (RuntimeException failure) {
-                log.warn("refund recovery {} retained: {}", row.getExecutionNo(), failure.getClass().getSimpleName());
-            }
-        }
-        return attempted;
+        return RecoveryBatch.run(store.due(now, limit), row -> {
+            recover(row.getExecutionNo());
+            return Outcome.DONE;
+        }, (row, failure) -> log.warn("refund recovery {} retained: {}", row.getExecutionNo(),
+                failure.getClass().getSimpleName())).done();
     }
 }

@@ -109,15 +109,14 @@ class CloseRaceReleaseTest {
                 .andExpect(status().isOk());
         assertThat(paymentStatus(payNo)).isEqualTo("PAID");
 
-        // 关单接着拿旧数据关（closeOne 是包级方法，按真实入口的写法反射调用）
+        // 关单接着拿旧数据关（closeOne 与 CloseCause 都是包级的，按到点关单的写法反射调用）
         Object target = org.springframework.aop.support.AopUtils.isAopProxy(orderService)
                 ? ((org.springframework.aop.framework.Advised) orderService).getTargetSource().getTarget()
                 : orderService;
-        // 关单原因是包内的 CloseCause；到点关单用的是它的 TIMED_OUT
-        Class<?> causeType = Class.forName("ai.neargo.shop.trade.service.impl.CloseCause");
-        var timedOut = causeType.getDeclaredField("TIMED_OUT");
+        Class<?> cause = Class.forName("ai.neargo.shop.trade.service.impl.CloseCause");
+        var timedOut = cause.getDeclaredField("TIMED_OUT");
         timedOut.setAccessible(true);
-        var m = target.getClass().getDeclaredMethod("closeOne", OrdOrder.class, causeType);
+        var m = target.getClass().getDeclaredMethod("closeOne", OrdOrder.class, cause);
         m.setAccessible(true);
         assertThat(m.invoke(target, stale, timedOut.get(null))).isEqualTo(false);
 

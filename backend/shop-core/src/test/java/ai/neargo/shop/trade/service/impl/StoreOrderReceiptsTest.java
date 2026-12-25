@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Operation;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Payment;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Receipt;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -19,6 +20,7 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
 import ai.neargo.shop.trade.payment.StoreReceiptStatus;
+import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.support.StoreCalendars;
 import java.time.Clock;
 import java.time.Instant;
@@ -130,19 +132,35 @@ class StoreOrderReceiptsTest {
     void paymentLinesNameTheSameCollector() {
         offline("R1", "CASH", 100, 1);
         collected("R2", "PO-2", 200, 2, "SUCCEEDED");
-        var sub = new OrdSubOrder();
-        sub.setTenantNo("MAIN");
-        sub.setEntityNo("E1");
-        sub.setStoreNo("S1");
-        sub.setStoreOrderNo("SO1");
-        var lines = new StoreSaleDetail(db.payments,
-                new StaticListableBeanFactory().getBeanProvider(InvoicePort.class)).payments(sub);
+        var lines = detail().payments(sale());
 
         assertThat(receipts.named("E1", lines, List.of()).payments())
                 .extracting(Payment::kind, Payment::operatorNo, Payment::operatorName, Payment::confirmedBy,
                         Payment::confirmedByName, Payment::refundRoute)
                 .containsExactly(tuple("OFFLINE", "SF-1", "阿明", "SF-1", "阿明", "CASH"),
                         tuple("ONLINE", "SF-1", "阿明", null, null, "ORIGINAL"));
+    }
+
+    /**
+     * 操作纪录的「收款成功」与付款明细同一个人（TDD-收银读端补字段与小修 §2.18）；顾客扫立牌、没有店员在场的付款链接
+     * 没有操作人；退款仍是办退款的人；异常收款是系统核对出来的，没有人
+     */
+    @Test
+    void theCollectedLineSaysWhoStartedIt() {
+        offline("R1", "CASH", 100, 1);
+        collected("R2", "PO-2", 200, 2, "SUCCEEDED");
+        collected("R3", "PO-3", 300, 3, "SUCCEEDED");
+        startedBy("PO-3", CollectionEntry.BY_STANDEE);
+        collected("R4", "PO-4", 400, 4, "SUCCEEDED");
+        startedBy("PO-4", CollectionEntry.UNATTENDED);
+        collected("R5", "PO-5", 500, 5, "EXCEPTION");
+        paidBack("B2", "R2", 200, RefundKind.REFUND);
+
+        assertThat(receipts.named("E1", List.of(), detail().operations(sale())).operations())
+                .extracting(Operation::action, Operation::operatorNo, Operation::operatorName)
+                .containsExactly(tuple("SALE_PAID", "SF-1", "阿明"), tuple("SALE_PAID", "SF-1", "阿明"),
+                        tuple("SALE_PAID", null, null), tuple("SALE_PAID", null, null),
+                        tuple("SALE_PAYMENT_EXCEPTION", null, null), tuple("SALE_REFUNDED", "SF-2", null));
     }
 
     @Test
@@ -152,6 +170,23 @@ class StoreOrderReceiptsTest {
     }
 
     // ------------------------------------------------------------------ 夹具
+
+    private StoreSaleDetail detail() {
+        return new StoreSaleDetail(db.payments, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class));
+    }
+
+    private static OrdSubOrder sale() {
+        var sub = new OrdSubOrder();
+        sub.setTenantNo("MAIN");
+        sub.setEntityNo("E1");
+        sub.setStoreNo("S1");
+        sub.setStoreOrderNo("SO1");
+        return sub;
+    }
+
+    private void startedBy(String payOrderNo, String operatorNo) {
+        db.sql.update("UPDATE ord_terminal_payment SET operator_no=? WHERE pay_order_no=?", operatorNo, payOrderNo);
+    }
 
     private List<Receipt> of(String status) {
         var sub = new OrdSubOrder();

@@ -3,6 +3,7 @@ import ai.neargo.shop.reportbridge.port.ReportExportPortAdapter;
 
 import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.media.MediaStore;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.report.dao.ReportExportTaskDao;
 import ai.neargo.shop.report.service.ReportQueryService;
 import ai.neargo.shop.reportbridge.service.ReportArtifactStore;
@@ -27,7 +28,8 @@ public class ReportExportConfiguration {
     ThreadPoolTaskExecutor reportExportTaskExecutor() {
         var executor=new ThreadPoolTaskExecutor();executor.setCorePoolSize(2);executor.setMaxPoolSize(2);
         executor.setQueueCapacity(32);executor.setThreadNamePrefix("report-export-");
-        executor.setWaitForTasksToCompleteOnShutdown(false);executor.setAwaitTerminationSeconds(2);return executor;
+        executor.setWaitForTasksToCompleteOnShutdown(false);executor.setAwaitTerminationSeconds(2);
+        executor.setTaskDecorator(MdcTasks::wrap);return executor;
     }
     @Bean ReportArtifactStore reportArtifactStore(ObjectProvider<MediaStore> stores) { return new MediaReportArtifactStore(stores); }
     @Bean ReportExportService reportExportService(ReportExportTaskDao tasks,ReportQueryService query,ReportArtifactStore files,

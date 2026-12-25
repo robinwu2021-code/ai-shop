@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 public class StandeeOrderService {
 
     /** 记在订单操作员上：不是员工收的 */
-    static final String OPERATOR = "STANDEE";
+    static final String OPERATOR = CollectionEntry.BY_STANDEE;
 
     public record Issued(String payOrderNo, String token, long expireAt) {
     }

@@ -40034,13 +40034,6 @@
       },
       {
         "host": "BizKey",
-        "name": "OFFLINE_RECORD",
-        "value": "OFR",
-        "zh": "App 外收款记录（ord_payment 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "DELIVERY_TASK",
         "value": "DLT",
         "zh": "商家自送的配送任务（ord_fulfillment.fulfillment_no，TDD-自送配送任务指派）",
@@ -40470,13 +40463,6 @@
         "host": "BizKey",
         "name": "MERCHANT_STAFF",
         "value": "SF",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "GROUP_BUY",
-        "value": "GB",
         "zh": "",
         "module": "shop-base"
       },
@@ -49638,6 +49624,8 @@
           "SUB_ORDER",
           "AFTER_SALE",
           "INVOICE_REQUEST",
+          "OFFLINE_RECORD",
+          "GROUP_BUY",
           "ACTIVITY",
           "COUPON_TEMPLATE",
           "STOCK_ALIGNMENT",
@@ -49890,6 +49878,15 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "CreateState",
+        "values": [
+          "CREATED",
+          "NOT_CREATED"
+        ],
+        "zh": "建成了。",
+        "module": "shop-core"
       },
       {
         "name": "CurrentState",
@@ -51537,6 +51534,17 @@
           "UNKNOWN"
         ],
         "zh": "事务怎么结束的。",
+        "module": "shop-base"
+      },
+      {
+        "name": "Outcome",
+        "values": [
+          "DONE",
+          "PENDING",
+          "FAILED",
+          "SKIPPED"
+        ],
+        "zh": "一条的结果。",
         "module": "shop-base"
       },
       {
@@ -58075,6 +58083,14 @@
       "module": "shop-base"
     },
     {
+      "host": "MdcTasks",
+      "name": "REQUEST_ID",
+      "type": "String",
+      "value": "\"requestId\"",
+      "zh": "MDC 里请求号的键。",
+      "module": "shop-base"
+    },
+    {
       "host": "DictItem",
       "name": "LANG_ZH_CN",
       "type": "String",
@@ -62096,6 +62112,14 @@
       "type": "String",
       "value": "\"QR\", LINK = \"LINK\", STANDEE = \"STANDEE\"",
       "zh": "出码的出示形式（present_as）",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionEntry",
+      "name": "BY_STANDEE",
+      "type": "String",
+      "value": "\"STANDEE\", UNATTENDED = \"SYSTEM\"",
+      "zh": "收款尝试的发起人（operator_no）不是员工时记的标记：顾客扫立牌自己付、没有店员在场的付款链接",
       "module": "shop-core"
     },
     {

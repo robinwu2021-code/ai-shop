@@ -1134,9 +1134,11 @@ class BizEndpointPermTest {
      * 都要读这份快递公司清单（TDD-商户App快递公司 E6）。
      *
      * <p>{@code /biz/offline-record/outcome}：能收现金或能登记其他付款的都要能查这笔有没有记上。
+     *
+     * <p>{@code /biz/store-order/outcome}：能看单或能建单的都要能查这张单建成没有，收银员只有建单权限。
      */
     private static final Set<String> ANY_OF = Set.of("/biz/register/holds", "/biz/dashboard/todo", "/biz/express/companies",
-            "/biz/offline-record/outcome");
+            "/biz/offline-record/outcome", "/biz/store-order/outcome");
 
     /*
      * 注册开店与商城（commerce）。三类判权都不进 REQUIRED，因为它们不是一个固定的 BizPerms 码：

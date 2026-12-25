@@ -75,6 +75,47 @@
         }
       }
     },
+    "/biz/store-order/outcome": {
+      "get": {
+        "operationId": "getStoreOrderCreateOutcome",
+        "summary": "按建单时的端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）。只读；没有是正常的回答，不报错；两个权限都没有回 70006",
+        "x-permission": "biz:order:view | biz:order:create（有其一）",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "clientOrderNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+            },
+            "description": "建单时送的 clientOrderNo，一字不差"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ApiResult envelope; data is CreateOutcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateOutcome"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/biz/store-orders/{storeOrderNo}/invoice-data": {
       "put": {
         "operationId": "fillStoreOrderInvoiceData",
@@ -801,6 +842,70 @@
           "discountMinor": {
             "type": "integer",
             "description": "Order discount total, already deducted from totalMinor; 0 when there is none."
+          }
+        }
+      },
+      "CreateOutcome": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "NOT_CREATED"
+            ],
+            "description": "CREATED 建成了；NOT_CREATED 此刻没有（含别的门店用过同一个号），迟到的建单请求仍可能到"
+          },
+          "order": {
+            "type": "object",
+            "nullable": true,
+            "description": "单现在的样子；没建成为空。AWAITING_PAYMENT 且 paidMinor=0 的才可以去取消",
+            "required": [
+              "storeOrderNo",
+              "status",
+              "currency",
+              "totalMinor",
+              "paidMinor",
+              "refundedMinor"
+            ],
+            "properties": {
+              "storeOrderNo": {
+                "type": "string",
+                "description": "门店订单号"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AWAITING_PAYMENT",
+                  "PAID",
+                  "CANCELLED",
+                  "REFUNDED"
+                ],
+                "description": "与门店订单详情同一口径"
+              },
+              "currency": {
+                "type": "string",
+                "description": "币种"
+              },
+              "totalMinor": {
+                "type": "integer",
+                "format": "int64",
+                "description": "应收，最小货币单位"
+              },
+              "paidMinor": {
+                "type": "integer",
+                "format": "int64",
+                "description": "已收"
+              },
+              "refundedMinor": {
+                "type": "integer",
+                "format": "int64",
+                "description": "已退"
+              }
+            }
           }
         }
       },

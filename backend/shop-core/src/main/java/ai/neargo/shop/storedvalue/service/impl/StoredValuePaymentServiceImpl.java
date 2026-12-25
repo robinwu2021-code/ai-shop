@@ -6,6 +6,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.Attempt;
@@ -254,20 +256,17 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         List<SvUseIntent> due = intents.selectList(ours().eq(SvUseIntent::getStatus, SvUseIntent.HELD)
                 .lt(SvUseIntent::getUpdatedAt, LocalDateTime.now().minusSeconds(RECOVER_AFTER_SECONDS))
                 .orderByAsc(SvUseIntent::getUpdatedAt).last("LIMIT " + limit));
-        int done = 0;
-        for (SvUseIntent i : due) {
-            try {
-                finish(i.getOperationNo());
-                done++;
-            } catch (RuntimeException e) {
-                log.warn("[stored-value] 付款 {} 还没做完", i.getOperationNo(), e);
-                // 排到后面去，别让一笔坏的占着每轮的位置
-                intents.update(move(i, SvUseIntent.HELD, SvUseIntent.HELD));
-            }
-        }
+        var round = RecoveryBatch.run(due, i -> {
+            finish(i.getOperationNo());
+            return Outcome.DONE;
+        }, (i, e) -> {
+            log.warn("[stored-value] 付款 {} 还没做完", i.getOperationNo(), e);
+            // 排到后面去，别让一笔坏的占着每轮的位置
+            intents.update(move(i, SvUseIntent.HELD, SvUseIntent.HELD));
+        });
         long stuck = intents.selectCount(ours().eq(SvUseIntent::getStatus, SvUseIntent.HELD)
                 .lt(SvUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis().minusMinutes(STUCK_MINUTES)));
-        return new Recovered(done, due.size() - done, stuck);
+        return new Recovered(round.done(), round.failed(), stuck);
     }
 
     // ---- 三步 ----

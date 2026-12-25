@@ -6,6 +6,7 @@ import ai.neargo.shop.common.ExpressCompanies;
 import ai.neargo.shop.fulfillment.dto.FreightTemplateVO;
 import ai.neargo.shop.fulfillment.entity.FulFreightTemplate;
 import ai.neargo.shop.fulfillment.service.FreightDraftService;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.spi.fulfillment.ExpressPickupPort;
 import org.springframework.stereotype.Service;
 
@@ -73,14 +74,14 @@ public class FreightDraftServiceImpl implements FreightDraftService {
         List<ProvincePrice> rows;
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             Map<String, CompletableFuture<ProvincePrice>> fs = new LinkedHashMap<>();
-            PROVINCES.forEach((region, dest) -> fs.put(region, CompletableFuture.supplyAsync(() -> {
+            PROVINCES.forEach((region, dest) -> fs.put(region, CompletableFuture.supplyAsync(MdcTasks.wrapSupplier(() -> {
                 Optional<ExpressPickupPort.Quote> q1 = port.quote(carrier, origin, dest, firstWeightGram, false);
                 Optional<ExpressPickupPort.Quote> q2 = port.quote(carrier, origin, dest,
                         firstWeightGram + addWeightGram, false);
                 Long first = q1.map(ExpressPickupPort.Quote::priceMinor).orElse(null);
                 Long add = first == null || q2.isEmpty() ? null : Math.max(0L, q2.get().priceMinor() - first);
                 return new ProvincePrice(region, first, add);
-            }, pool)));
+            }), pool)));
             rows = fs.values().stream().map(CompletableFuture::join).toList();
         }
         return build(origin, carrier, firstWeightGram, addWeightGram, rows);

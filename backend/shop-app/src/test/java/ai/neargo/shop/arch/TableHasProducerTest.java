@@ -78,6 +78,11 @@ class TableHasProducerTest {
         // 已核实：有意让范围
         // stl_withdraw 已于 2026-09-02（V288）落地 B 端申请入口，从本表移除 —— 闸门自己报的陈行
         NO_PRODUCER.put("mkt_campaign", "旧营销活动：建改入口已删、算价只认 pmt_activity，表与 6 个类随代码-09 收尾一起删");
+        // 交易库设计表：实体与 Mapper 按设计生成在前，零售这几张还没有代码写
+        NO_PRODUCER.put("ord_cart", "购物车只用行表 ord_cart_item，头表没有代码读写（泛零售功能清单 GR-O01）");
+        NO_PRODUCER.put("ord_item_component", "建单还不认组合商品，行组成没有代码写（泛零售功能清单 GR-O21）");
+        NO_PRODUCER.put("ord_offline_draft", "离线补传现在直接建单，要不要先收下再处理待定（泛零售待处理功能 G25）");
+        NO_PRODUCER.put("cmt_arrival_batch", "社区团购到货批次；团购代收还没启用，开不开另定（TDD-交易库迁移补齐在用表）");
         // 门店交易库目标形态表：实体与 Mapper 由设计 DDL 生成（ed7b39e555，M0），业务代码还没换到这些表上。
         // 出处：零售-功能接口库表对齐 §4（「没碰到的 28 张……要等换表才会落到这些设计表」）、零售域-旧表新表对照。
         // 换表做到哪张，闸门会报陈行，届时删那一行
@@ -85,15 +90,8 @@ class TableHasProducerTest {
                 "chn_order")) {
             NO_PRODUCER.put(t, "渠道五张目标表：渠道接入现在还写 cim_* 等旧表（零售域-旧表新表对照「切（先修 DDL）/ 先并再切」），换表未做");
         }
-        NO_PRODUCER.put("ord_cart", "购物车头表没有代码读写，现在只写行 ord_cart_item（泛零售-功能清单 GR-O01）；"
-                + "餐饮 fnb_check_cart 并入未做（零售域-旧表新表对照）");
-        NO_PRODUCER.put("ord_item_component", "行组成表没有代码用（泛零售-功能清单 GR-O21）；组合商品随零售-任务清单 G03，"
-                + "餐饮 fnb_order_component 并入未做");
-        NO_PRODUCER.put("ord_offline_draft", "离线补传现在直接建单，「先收下再处理」这一层等用户定（零售-任务清单 G25 / D30）："
-                + "要就接上，不要就从目标形态拿掉");
         NO_PRODUCER.put("ord_payment_redemption_item", "外部凭证核销明细：现在由渠道插件写旧表 cim_redemption_item，"
                 + "换表未做（零售域-旧表新表对照）");
-        NO_PRODUCER.put("cmt_arrival_batch", "社区团购到货批次：旧表 ful_batch 换表未做（零售域-旧表新表对照、零售域-缺表清单 S8）");
         NO_PRODUCER.put("prn_device_log", "打印设备日志：2026-12-08 用户定新增（TDD-多数据源与发票打印对齐新库 §变更记录 D1–D7），"
                 + "表与实体已建（4ac68ac411），写入与查询随打印 M4 的 /device/print/v1/logs（打印中心-API设计）");
         // ord_after_sale_item 已于第 5 步 5.5（行级申请 MybatisAfterSaleLineStore）有生产者，本登记随之移除

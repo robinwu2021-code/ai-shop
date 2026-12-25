@@ -22,6 +22,10 @@ public enum BizNumber {
     AFTER_SALE("AS"),
     /** 开票申请；驳回后重填沿用原号 */
     INVOICE_REQUEST("IRQ"),
+    /** 收款记录（{@code ord_payment}）：现金、线下转账、线上到账分摊，以及对应的退款与冲正行。Pocket 靠 OFR 开头认现金记录，前缀不能改 */
+    OFFLINE_RECORD("OFR"),
+    /** 团购单，每开一个团一个。团详情匿名可看、号可以猜到，不能拿「知道团号」当权限 */
+    GROUP_BUY("GB"),
     /** 营销活动，含平台活动与裂变；改活动、出新版本都沿用原号 */
     ACTIVITY("PT"),
     /** 券模板，含次卡、品牌券；出新版本沿用原号 */

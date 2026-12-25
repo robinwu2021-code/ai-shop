@@ -2,6 +2,8 @@ package ai.neargo.shop.printing.center.export;
 
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.file.export.FileExport;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
 
 import ai.neargo.shop.spi.printing.*;
@@ -46,36 +48,30 @@ public class PrintExportCleanupJob {
                                 .le("expires_at", UtcTime.now())
                                 .orderByAsc("updated_at", "id")
                                 .last("LIMIT " + budget.maxItems()));
-        int done = 0, failed = 0;
-        for (var e : due) {
-            try {
-                int claimed =
-                        exports.update(
-                                null,
-                                new UpdateWrapper<FileExport>()
-                                        .eq("id", e.getId())
-                                        .eq("status", e.getStatus())
-                                        .eq(e.getRetryCount() != null, "retry_count", e.getRetryCount())
-                                        .isNull(e.getRetryCount() == null, "retry_count")
-                                        .isNull("object_deleted_at")
-                                        .set("status", "EXPIRED")
-                                        .set("updated_at", UtcTime.now()));
-                if (claimed == 1) {
-                    store.delete(e.getObjectKey());
+        var round = RecoveryBatch.run(due, e -> {
+            int claimed =
                     exports.update(
                             null,
                             new UpdateWrapper<FileExport>()
                                     .eq("id", e.getId())
-                                    .eq("status", "EXPIRED")
+                                    .eq("status", e.getStatus())
+                                    .eq(e.getRetryCount() != null, "retry_count", e.getRetryCount())
+                                    .isNull(e.getRetryCount() == null, "retry_count")
                                     .isNull("object_deleted_at")
-                                    .set("object_deleted_at", UtcTime.now())
+                                    .set("status", "EXPIRED")
                                     .set("updated_at", UtcTime.now()));
-                    done++;
-                }
-            } catch (Exception ex) {
-                failed++;
-            }
-        }
+            if (claimed != 1) return Outcome.SKIPPED;
+            store.delete(e.getObjectKey());
+            exports.update(
+                    null,
+                    new UpdateWrapper<FileExport>()
+                            .eq("id", e.getId())
+                            .eq("status", "EXPIRED")
+                            .isNull("object_deleted_at")
+                            .set("object_deleted_at", UtcTime.now())
+                            .set("updated_at", UtcTime.now()));
+            return Outcome.DONE;
+        }, (e, failure) -> { });
         exports.delete(
                 new QueryWrapper<FileExport>()
                         .eq("module", "PRINT")
@@ -85,6 +81,6 @@ public class PrintExportCleanupJob {
                         .notIn("source_type", ExportSourceType.INVOICE_PROOF.name(),
                                 ExportSourceType.INVOICE_DETAIL.name())
                         .lt("created_at", UtcTime.now().minusDays(180)));
-        return new PrintWorkReport(due.size(), done, failed, due.size() == budget.maxItems());
+        return new PrintWorkReport(due.size(), round.done(), round.failed(), due.size() == budget.maxItems());
     }
 }
