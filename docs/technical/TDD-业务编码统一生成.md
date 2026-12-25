@@ -451,7 +451,7 @@ String documentNo = numbers.bind(DocumentType.SV_RECHARGE, source, reserved);
 | 事务外预留、写入同事务绑定 | 显式入口 advisor／编排门面；嵌套复用外层预算，不在业务事务中续号 | PayRightsWorkbenchReservationTest、StoredValueStorePlanFlowTest |
 | 每次事实创建取号，重试不换号 | 原业务幂等检查保留，绑定按租户／类型／来源系统／资源／原号唯一 | PayRightsPointsNumberingTest、StockReconcileProtectionTest |
 | 短号可展示和查单，历史单兼容 | DTO 可空字段、批量投影、解析短号后执行原作用域检查 | StoredValueRecordAliasLookupTest、PayRightsReadProjectionTest、LegacyCouponMigrationImportReadNumberTest |
-| 订单不再四位取模，旧链接兼容 | 新 OD／OS 同时作为实际订单身份和映射号；明确支付引用解析 | OrderCreationNumberReservationsTest、BuyerOrderReferenceResolverTest、ConsumerOrderFlowTest |
+| 订单不再四位取模，旧链接兼容 | 新 OD／OS 同时作为实际订单身份和映射号；明确支付引用解析 | OrderCancelNumberReservationsTest、BuyerOrderReferenceResolverTest、ConsumerOrderFlowTest |
 | 默认页面不再暴露冗长内部流水 | B／C／Ops 现有相关页面及导出使用显式人工号字段 | 三端定向展示测试和类型检查；源码创建点守卫 |
 
 ### 12.2 模块接入矩阵

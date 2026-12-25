@@ -9,7 +9,7 @@ import ai.neargo.shop.realtime.RealtimeSubscriber;
 import ai.neargo.shop.realtime.core.inbox.RealtimeInbox;
 import ai.neargo.shop.realtime.core.mapper.RtInboxMapper;
 
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import java.io.IOException;
 import java.sql.Connection;

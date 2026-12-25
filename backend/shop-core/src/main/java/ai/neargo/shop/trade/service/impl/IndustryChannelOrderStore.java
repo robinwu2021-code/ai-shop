@@ -9,9 +9,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Cancellation;
@@ -51,7 +49,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -72,9 +69,11 @@ public final class IndustryChannelOrderStore {
     final ChannelPolicyMapper policies;
     final ChannelPreparationMapper preparations;
     final ObjectMapper json;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final TransactionTemplate read;
     private final TransactionTemplate write;
+    /** 建单：缺省隔离级别，与 {@link #write} 的串行化不同 */
+    private final TransactionTemplate create;
     final Clock clock;
     private ChannelFundingHistoryMapper fundingHistory;
 
@@ -95,7 +94,7 @@ public final class IndustryChannelOrderStore {
             ChannelPolicyMapper policies,
             ChannelPreparationMapper preparations,
             ObjectMapper json,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers,
+            SequenceNumbers numbers,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this(
                 imports,
@@ -116,7 +115,7 @@ public final class IndustryChannelOrderStore {
             ChannelPolicyMapper policies,
             ChannelPreparationMapper preparations,
             ObjectMapper json,
-            DocumentNumberCoordinator numbers,
+            SequenceNumbers numbers,
             PlatformTransactionManager manager,
             Clock clock) {
         this.imports = imports;
@@ -130,6 +129,7 @@ public final class IndustryChannelOrderStore {
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        create = new TransactionTemplate(manager);
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
     }
@@ -325,77 +325,56 @@ public final class IndustryChannelOrderStore {
         var ref = facts.reference();
         ensureGuard(ref);
         try {
-            return DataScopeContext.executeWithoutScope(
-                    () ->
-                            numbers.transaction(
-                                    Map.of(
-                                            DocumentType.TRADE_ORDER,
-                                            1,
-                                            DocumentType.TRADE_SUBORDER,
-                                            1),
-                                    () -> {
-                                        ownershipWrites.lockAndCheck(ref.scope().tenantNo(), ref.scope().entityNo(), ref.scope().storeNo());
-                                        activeGuard(ref);
-                                        var prior = find(ref, true);
-                                        if (prior != null) return prior;
-                                        var order = numbers.takeReserved(DocumentType.TRADE_ORDER);
-                                        var sub = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
-                                        var row = new OrdChannelImport();
-                                        audit(row, ref.scope());
-                                        row.setAdmissionNo(BizKey.next("OCI"));
-                                        row.setEntityNo(ref.scope().entityNo());
-                                        row.setStoreNo(ref.scope().storeNo());
-                                        row.setSourceSystem(ref.sourceSystem());
-                                        row.setSourceNo(ref.sourceNo());
-                                        row.setSourceVersion(ref.sourceVersion());
-                                        row.setSourceHash(ref.sourceHash());
-                                        row.setImportRef(ref.importRef());
-                                        row.setQuoteNo(BizKey.next("OCQ"));
-                                        row.setChannelStoreKey(
-                                                facts.data().channel().channelStoreKey());
-                                        row.setExternalOrderRef(facts.data().externalOrderRef());
-                                        row.setExternalOrderKey(
-                                                PricingSnapshotHash.of(
-                                                        facts.data().externalOrderRef()));
-                                        row.setOrderNo(order.value());
-                                        row.setSubOrderNo(sub.value());
-                                        row.setStatus(OrdIndustryOrderSource.WAITING_FUNDING);
-                                        row.setFundingStatus(OrdIndustryOrderSource.UNCONFIRMED);
-                                        row.setReservedMinor(0L);
-                                        row.setFence(0L);
-                                        imports.insert(row);
-                                        var quote = new OrdChannelQuote();
-                                        audit(quote, ref.scope());
-                                        quote.setQuoteNo(row.getQuoteNo());
-                                        quote.setEntityNo(row.getEntityNo());
-                                        quote.setStoreNo(row.getStoreNo());
-                                        quote.setAdmissionNo(row.getAdmissionNo());
-                                        quote.setSourceSnapshot(
-                                                json.writeValueAsString(facts.data()));
-                                        quote.setSourceHash(ref.sourceHash());
-                                        quote.setCurrency(facts.data().currency());
-                                        quote.setMerchantReceivableMinor(
-                                                facts.data().totals().merchantReceivableMinor());
-                                        quote.setCustomerPayableMinor(
-                                                facts.data().totals().customerPayableMinor());
-                                        quote.setSourceReceiptRef(facts.receiptRef());
-                                        quotes.insert(quote);
-                                        numbers.bindReserved(
-                                                new DocumentSource(
-                                                        ref.scope().tenantNo(),
-                                                        "CORE",
-                                                        "TRADE_ORDER",
-                                                        row.getOrderNo()),
-                                                order);
-                                        numbers.bindReserved(
-                                                new DocumentSource(
-                                                        ref.scope().tenantNo(),
-                                                        "CORE",
-                                                        "TRADE_SUBORDER",
-                                                        row.getSubOrderNo()),
-                                                sub);
-                                        return row;
-                                    }));
+            return DataScopeContext.executeWithoutScope(() -> ownershipWrites.withStoreLock(
+                    ref.scope().tenantNo(), ref.scope().entityNo(), ref.scope().storeNo(),
+                    () -> create.execute(tx -> {
+                        activeGuard(ref);
+                        var prior = find(ref, true);
+                        if (prior != null) return prior;
+                        String orderNo = numbers.next("OD");
+                        String subNo = numbers.next("OS");
+                        var row = new OrdChannelImport();
+                        audit(row, ref.scope());
+                        row.setAdmissionNo(BizKey.next("OCI"));
+                        row.setEntityNo(ref.scope().entityNo());
+                        row.setStoreNo(ref.scope().storeNo());
+                        row.setSourceSystem(ref.sourceSystem());
+                        row.setSourceNo(ref.sourceNo());
+                        row.setSourceVersion(ref.sourceVersion());
+                        row.setSourceHash(ref.sourceHash());
+                        row.setImportRef(ref.importRef());
+                        row.setQuoteNo(BizKey.next("OCQ"));
+                        row.setChannelStoreKey(
+                                facts.data().channel().channelStoreKey());
+                        row.setExternalOrderRef(facts.data().externalOrderRef());
+                        row.setExternalOrderKey(
+                                PricingSnapshotHash.of(
+                                        facts.data().externalOrderRef()));
+                        row.setOrderNo(orderNo);
+                        row.setSubOrderNo(subNo);
+                        row.setStatus(OrdIndustryOrderSource.WAITING_FUNDING);
+                        row.setFundingStatus(OrdIndustryOrderSource.UNCONFIRMED);
+                        row.setReservedMinor(0L);
+                        row.setFence(0L);
+                        imports.insert(row);
+                        var quote = new OrdChannelQuote();
+                        audit(quote, ref.scope());
+                        quote.setQuoteNo(row.getQuoteNo());
+                        quote.setEntityNo(row.getEntityNo());
+                        quote.setStoreNo(row.getStoreNo());
+                        quote.setAdmissionNo(row.getAdmissionNo());
+                        quote.setSourceSnapshot(
+                                json.writeValueAsString(facts.data()));
+                        quote.setSourceHash(ref.sourceHash());
+                        quote.setCurrency(facts.data().currency());
+                        quote.setMerchantReceivableMinor(
+                                facts.data().totals().merchantReceivableMinor());
+                        quote.setCustomerPayableMinor(
+                                facts.data().totals().customerPayableMinor());
+                        quote.setSourceReceiptRef(facts.receiptRef());
+                        quotes.insert(quote);
+                        return row;
+                    })));
         } catch (DuplicateKeyException duplicate) {
             var prior = query(() -> find(ref, false));
             if (prior == null) throw BizException.of(ErrorCode.CONFLICT);

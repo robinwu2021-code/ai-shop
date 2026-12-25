@@ -1,6 +1,6 @@
 # ai-shop backend
 
-模块化单体（Spring Boot 4.0.x + Java 21）。架构与取舍见 [TDD-backend](../docs/technical/design/TDD-backend.md)，
+模块化单体（Spring Boot 4.2.x + Java 21）。架构与取舍见 [TDD-backend](../docs/technical/design/TDD-backend.md)，
 端点全集见 [API清单](../docs/technical/reference/API清单.md)，分层现状见 [后端分层清单](../docs/technical/reference/后端分层清单.md)（生成物）。
 
 ## 构建
@@ -14,12 +14,12 @@ JAVA_HOME=<任一 JDK 21 的 Home> mvn -f backend/pom.xml test
 ```
 
 框架包在公司 Nexus（`nexus.neargo.ai`，public 组）。`~/.m2/settings.xml` 里配好 server 与仓库、
-账号走环境变量，**不进仓库**。**首次构建要联网并带 `-U`**（拉 `2.0.0-SNAPSHOT` 与插件）；之后可 `-o` 离线。
+账号走环境变量，**不进仓库**。**首次构建要联网并带 `-U`**（拉 `4.0.0-SNAPSHOT` 与插件）；之后可 `-o` 离线。
 SNAPSHOT 会被框架方重发，行为变了先 `-U` 重拉再判断。
 
-继承 `ai.neargo:neargo-build-parent:2.0.0-SNAPSHOT`，由其继承的 `neargo-bom:2.0.0-SNAPSHOT` 统一管理框架依赖。`neargo-common-*` 等 `ai.neargo` 构件只允许 `2.0.0-SNAPSHOT`，包含传递依赖；项目自身的 `ai.neargo.shop` 模块版本保持独立。
+继承 `ai.neargo:neargo-build-parent:4.0.0-SNAPSHOT`，由其继承的 `neargo-parent:4.0.0-SNAPSHOT` 统一管理框架依赖。`neargo-common-*` 等 `ai.neargo` 构件只允许 `4.0.0-SNAPSHOT`，包含传递依赖；项目自身的 `ai.neargo.shop` 模块版本保持独立。
 
-首次构建前，构建环境需已安装或能从配置仓库解析 neargo-framework 的 `2.0.0-SNAPSHOT` 构件（BOM、构建父 POM、框架聚合 POM及公共模块）。项目不再使用旧 `neargo-parent:1.0.0-SNAPSHOT`。不要通过命令行或模块 POM 覆盖回 1.x，Maven Enforcer 会拒绝。
+首次构建前，构建环境需已安装或能从配置仓库解析框架（源码在 Codeup `ai-neargo/ai-neargo` 的 `4.0.0` 分支）的 `4.0.0-SNAPSHOT` 构件（`neargo-parent`、构建父 POM 及公共模块）。项目不再使用旧 `neargo-parent:1.0.0-SNAPSHOT`。不要通过命令行或模块 POM 覆盖回 1.x，Maven Enforcer 会拒绝。
 
 ## 模块
 

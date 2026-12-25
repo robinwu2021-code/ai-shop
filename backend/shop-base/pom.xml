@@ -103,9 +103,9 @@
         <!--
             Ehcache 3：会话的**单机持久化**形态（shop.auth.token-store=ehcache）。
 
-            版本由 Spring Boot BOM 管（4.0.7 → 3.11.1），这里与父 POM 都不写。
+            版本由 Spring Boot BOM 管（4.2.1 → 3.12.0），这里与父 POM 都不写。
             此前这里钉着 3.12.0，但在 shop-app 里从未生效 —— 根工程继承的 BOM 会覆盖
-            传递依赖声明的版本，fat jar 与线上装的一直是 3.11.1；2026-09-06 撤掉，
+            传递依赖声明的版本，fat jar 当时装的一直是 3.11.1（Boot 4.0.7）；2026-09-06 撤掉，
             让模块测试与发布物跑同一个版本。要偏离 BOM，去 backend/pom.xml 用 ehcache3.version
             覆盖并写明原因，别在这里写版本。
 

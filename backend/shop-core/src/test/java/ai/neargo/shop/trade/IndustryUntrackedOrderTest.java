@@ -23,8 +23,7 @@ import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch;
@@ -132,6 +131,18 @@ class IndustryUntrackedOrderTest {
         verify(f.pieces).reserve(f.stock, List.of(new InventoryReservationPort.Line("BEER", "S", 1, f.subNo)), 900,
                 mode == Mode.POSTPAY ? 3 : 2);
         assertThat(f.intent.get().getStockNeedsJson()).contains("BEER").doesNotContain("NOODLE");
+    }
+
+    /** 意图与来源绑定是交易表，由交易库的事务管理器一起回滚；主库分开时不能留下只有意图的半张单 */
+    @Test
+    void aFailedPlacementRollsTheTradeTransactionBack() {
+        var f = new Fixture(Mode.POSTPAY, dish("NOODLE"));
+        when(f.bindings.insert(any(OrdIndustryOrderSource.class))).thenThrow(new IllegalStateException("写不进去"));
+
+        assertThatThrownBy(() -> f.service.placeForDiningRoom(f.command, "K")).hasMessage("写不进去");
+
+        assertThat(f.intent.get()).isNotNull();
+        verify(f.manager).rollback(any());
     }
 
     /** 清单里可以没有不记库存的菜；记库存的少了一道照旧拒绝 */
@@ -252,6 +263,8 @@ class IndustryUntrackedOrderTest {
         final PriceQuoteService quotes = mock(PriceQuoteService.class);
         final PricingCheckoutService checkout = mock(PricingCheckoutService.class);
         final AtomicReference<OrdCreateIntent> intent = new AtomicReference<>();
+        final IndustryOrderSourceMapper bindings = mock(IndustryOrderSourceMapper.class);
+        final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         final AtomicReference<OrdIndustryOrderSource> binding = new AtomicReference<>();
         final List<Dish> dishes;
         final Command command;
@@ -342,7 +355,6 @@ class IndustryUntrackedOrderTest {
             when(intents.lock(orderNo)).thenAnswer(call -> intent.get());
             when(intents.selectOne(any())).thenAnswer(call -> intent.get());
             when(intents.updateById(any(OrdCreateIntent.class))).thenReturn(1);
-            var bindings = mock(IndustryOrderSourceMapper.class);
             when(bindings.insert(any(OrdIndustryOrderSource.class)))
                     .thenAnswer(call -> keep(binding, call.getArgument(0)));
             when(bindings.selectOne(any())).thenAnswer(call -> binding.get());
@@ -362,7 +374,6 @@ class IndustryUntrackedOrderTest {
                 ((OrdItem) call.getArgument(0)).setId(ids.getAndUpdate(id -> id + 1));
                 return 1;
             });
-            var manager = mock(PlatformTransactionManager.class);
             when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
             var managed = mock(InvManagedPort.class);
             when(managed.managedSkus(any())).thenAnswer(call -> {
@@ -376,7 +387,10 @@ class IndustryUntrackedOrderTest {
                     owners(), stores(), merchants(), users(), mock(UserQueryPort.class), mock(AdmissionPort.class),
                     attribution(), mock(PurchaseLimitGuard.class), closeRules(), manager,
                     IndustrySourceFixture.registry(IndustrySourceFixture.DEMO), managed);
-            result.setOwnershipWrites(mock(StoreOwnershipWritePort.class));
+            var ownership = mock(StoreOwnershipWritePort.class);
+            when(ownership.withStoreLock(any(), any(), any(), any()))
+                    .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
+            result.setOwnershipWrites(ownership);
             var cas = mock(StatusCasMapper.class);
             when(cas.orderStatus(any())).thenReturn("WAIT_PAY");
             when(cas.casOrder(any(), any(), any(), any())).thenReturn(1);
@@ -402,13 +416,10 @@ class IndustryUntrackedOrderTest {
             return goods;
         }
 
-        private DocumentNumberCoordinator numbers() {
-            var numbers = mock(DocumentNumberCoordinator.class);
-            when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, DAY, orderNo));
-            when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, DAY, subNo));
-            when(numbers.transaction(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+        private SequenceNumbers numbers() {
+            var numbers = mock(SequenceNumbers.class);
+            when(numbers.next("OD")).thenReturn(orderNo);
+            when(numbers.next("OS")).thenReturn(subNo);
             return numbers;
         }
 

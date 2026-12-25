@@ -42,7 +42,7 @@ import ai.neargo.shop.trade.order.refund.service.RefundableQuery;
 import ai.neargo.shop.trade.order.refund.service.impl.PointsRefundResourceServiceImpl;
 import ai.neargo.shop.trade.order.refund.service.impl.RefundPreparationServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

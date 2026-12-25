@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
@@ -25,7 +25,7 @@ import ai.neargo.shop.trade.mapper.ChannelAfterSaleMappers;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,7 +105,7 @@ class NativeChannelAfterSaleServiceTest {
                         session.getMapper(TradeMappers.ChannelPolicyMapper.class),
                         session.getMapper(TradeMappers.ChannelPreparationMapper.class),
                         json,
-                        mock(DocumentNumberCoordinator.class),
+                        mock(SequenceNumbers.class),
                         new DataSourceTransactionManager(ds),
                         Clock.fixed(now, ZoneOffset.UTC));
         store.setOwnershipWrites(mock(StoreOwnershipWritePort.class));

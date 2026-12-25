@@ -227,7 +227,7 @@ class PointsOrderRefundNativeRaceTest {
         @Bean
         SqlSessionFactory sqlSessionFactory(DataSource ds) throws Exception {
             var factory =
-                    new com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean();
+                    new com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean();
             factory.setDataSource(ds);
             return factory.getObject();
         }

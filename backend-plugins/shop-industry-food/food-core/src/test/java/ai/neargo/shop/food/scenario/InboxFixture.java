@@ -8,7 +8,7 @@ import ai.neargo.shop.realtime.core.RealtimeProperties;
 import ai.neargo.shop.realtime.core.inbox.RealtimeInbox;
 import ai.neargo.shop.realtime.core.mapper.RtInboxMapper;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;

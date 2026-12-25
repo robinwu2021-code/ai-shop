@@ -19,10 +19,14 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /** 拼团对外视图的装配：团 + 商家简介 + 发起人 + 自提点 + 参团的邻居 + 我那一单。 */
 @Component
 public class GroupViewAssembler {
+
+    /** 楼栋：编号后面跟着幢、栋、号楼、座（含繁体）。 */
+    private static final Pattern BUILDING = Pattern.compile("[\\p{Nd}A-Za-z一二三四五六七八九十]\\s*(?:[幢栋棟座]|[号號]\\s*[楼樓])");
 
     private final GroupMemberMapper memberMapper;
     private final MerchantQueryPort merchantPort;
@@ -52,8 +56,8 @@ public class GroupViewAssembler {
         var neighbor = groupPickupPort.findByGroup(g.getGroupNo())
                 .map(np -> new GroupVOs.NeighborPickupVO(np.pickupNo(), np.groupNo(), np.name(),
                         // 成团前只到楼栋，成团后才给完整门牌（B13）——
-                        // 未成团的团不该暴露发起人住址，哪怕参团者已经付了钱
-                        MktGroupBuy.FORMED.equals(g.getStatus()) ? np.address() : maskAddress(np.address()),
+                        // 未成团的团不该暴露发起人住址，哪怕参团者已经付了钱；发起人看自己填的不遮
+                        owner || MktGroupBuy.FORMED.equals(g.getStatus()) ? np.address() : maskAddress(np.address()),
                         np.timeSlot(), np.receivedAt()))
                 .orElse(null);
         int minCount = nz(g.getMinCount());
@@ -93,13 +97,16 @@ public class GroupViewAssembler {
         return mb == null ? null : mb.getSubOrderNo();
     }
 
-    /** 「阳光里小区 3 幢 101」→「阳光里小区 3 幢（成团后显示门牌）」 */
+    /**
+     * 「阳光里小区 3 幢 101」→「阳光里小区 3 幢（成团后显示门牌）」。
+     * 地址是发起人手填的，写法不定：<b>认不出楼栋就整段不给</b>，不能原样返回。
+     */
     private static String maskAddress(String address) {
         if (address == null || address.isBlank()) {
             return "";
         }
-        int cut = Math.max(address.lastIndexOf('幢'), address.lastIndexOf('栋'));
-        return cut < 0 ? address : address.substring(0, cut + 1) + "（成团后显示门牌）";
+        var building = BUILDING.matcher(address);
+        return building.find() ? address.substring(0, building.end()) + "（成团后显示门牌）" : "成团后显示地址";
     }
 
     /** 参团的邻居（展示用）。人数不多，一次查完即可 —— 团本来就是几十人的量级。 */

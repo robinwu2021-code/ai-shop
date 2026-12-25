@@ -15,9 +15,7 @@ import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
@@ -237,7 +235,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private final PricingSourceService sources;
     private final OutboxEventBus events;
     private final ObjectProvider<InventoryReservationPort> inventoryProviders;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final GoodsQueryPort goods;
     private final MerchantScopeFactsPort ownerScopes;
     private final StoreDirectoryPort stores;
@@ -269,7 +267,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             PricingSourceService sources,
             OutboxEventBus events,
             ObjectProvider<InventoryReservationPort> inventoryProviders,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers,
+            SequenceNumbers numbers,
             GoodsQueryPort goods,
             MerchantScopeFactsPort ownerScopes,
             StoreDirectoryPort stores,
@@ -829,14 +827,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private OrdCreateIntent prepare(Command command, String key, String hash, Snapshot snapshot, boolean tombstone,
             boolean stocked, String buyer) {
         var pieces = stocked && !requiresDemandPlan(snapshot) ? pieces(snapshot) : Map.<String, Integer>of();
+        var identity = command.identity();
         try {
-            return numbers.transaction(
-                    Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1),
-                    () -> {
-                        ownershipWrites.lockAndCheck(command.identity().tenantNo(), command.identity().entityNo(), command.identity().storeNo());
-                        var order = numbers.takeReserved(DocumentType.TRADE_ORDER);
-                        var sub = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
-                        var identity = command.identity();
+            return ownershipWrites.withStoreLock(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
+                    () -> transaction(() -> {
+                        String orderNo = numbers.next("OD");
+                        String subNo = numbers.next("OS");
                         var needs =
                                 pieces.entrySet().stream()
                                         .map(
@@ -845,14 +841,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                                 e.getKey(),
                                                                 e.getValue(),
                                                                 identity.storeNo(),
-                                                                sub.value(),
+                                                                subNo,
                                                                 command.mode() == Mode.POSTPAY
                                                                         ? 3
                                                                         : 2))
                                         .toList();
                         var intent = new OrdCreateIntent();
                         audit(intent, identity);
-                        intent.setPayNo(order.value());
+                        intent.setPayNo(orderNo);
                         intent.setUserNo(buyer);
                         if (identity.partyNo() != null) {
                             // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
@@ -875,8 +871,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         var binding = new OrdIndustryOrderSource();
                         audit(binding, identity);
                         binding.setInventoryOwner(frozenOwner);
-                        binding.setOrderNo(order.value());
-                        binding.setSubOrderNo(sub.value());
+                        binding.setOrderNo(orderNo);
+                        binding.setSubOrderNo(subNo);
                         binding.setEntityNo(identity.entityNo());
                         binding.setStoreNo(identity.storeNo());
                         binding.setBuyerNo(buyer);
@@ -894,16 +890,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         binding.setOrderMode(command.mode().name());
                         binding.setStatus(tombstone ? "RELEASED" : "PREPARED");
                         bindings.insert(binding);
-                        numbers.bindReserved(
-                                new DocumentSource(
-                                        identity.tenantNo(), "CORE", "TRADE_ORDER", order.value()),
-                                order);
-                        numbers.bindReserved(
-                                new DocumentSource(
-                                        identity.tenantNo(), "CORE", "TRADE_SUBORDER", sub.value()),
-                                sub);
                         return intent;
-                    });
+                    }));
         } catch (DuplicateKeyException concurrent) {
             var existing = intent(command.identity(), key);
             if (existing == null) throw conflict();

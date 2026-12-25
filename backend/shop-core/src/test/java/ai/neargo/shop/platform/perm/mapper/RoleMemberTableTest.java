@@ -47,7 +47,7 @@ class RoleMemberTableTest {
         var interceptor = new MybatisPlusInterceptor();
         interceptor.addInnerInterceptor(new RoleMemberTable(table));
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor());
-        var factory = new com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean();
+        var factory = new com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean();
         factory.setDataSource(source);
         factory.setConfiguration(config);
         factory.setGlobalConfig(global);

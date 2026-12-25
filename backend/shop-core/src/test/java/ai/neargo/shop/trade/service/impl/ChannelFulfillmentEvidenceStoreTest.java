@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.trade.IndustryChannelFulfillmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
@@ -19,7 +19,7 @@ import ai.neargo.shop.trade.port.IndustryChannelFulfillmentSourcePortImpl;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -133,7 +133,7 @@ class ChannelFulfillmentEvidenceStoreTest {
                         session.getMapper(TradeMappers.ChannelPolicyMapper.class),
                         session.getMapper(TradeMappers.ChannelPreparationMapper.class),
                         json,
-                        mock(DocumentNumberCoordinator.class),
+                        mock(SequenceNumbers.class),
                         manager,
                         Clock.systemUTC());
         store.setOwnershipWrites(mock(StoreOwnershipWritePort.class));

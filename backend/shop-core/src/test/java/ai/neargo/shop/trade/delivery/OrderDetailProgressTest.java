@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.CashSteps;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
@@ -81,7 +81,7 @@ class OrderDetailProgressTest {
         when(subs.selectOne(any())).thenReturn(order);
         var service = new StoreOrderServiceImpl(mock(TradeMappers.OrderMapper.class), subs,
                 mock(TradeMappers.OrderItemMapper.class), null, mock(GoodsQueryPort.class),
-                mock(GoodsPricingPolicyPort.class), null, mock(DocumentNumberCoordinator.class),
+                mock(GoodsPricingPolicyPort.class), null, mock(SequenceNumbers.class),
                 new StaticListableBeanFactory().getBeanProvider(InvoicePort.class),
                 mock(PlatformTransactionManager.class), mock(StoreOrderSettlementService.class));
         ReflectionTestUtils.setField(service, "lineDelivery", delivery);

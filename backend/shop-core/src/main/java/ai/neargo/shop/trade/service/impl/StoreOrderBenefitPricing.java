@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.ManualOff;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.ActivityMode;
@@ -190,8 +191,7 @@ final class StoreOrderBenefitPricing {
     static DiscountView reprice(String kind, Long amountMinor, Integer payableRateBp, String reason, long base,
             long step) {
         long off = !CounterQuoteService.MANUAL_PERCENT.equals(kind) ? amountMinor
-                : step == 1 ? base - (Math.multiplyExact(base, (long) payableRateBp) + 5_000) / 10_000
-                : Math.multiplyExact(base, 10_000L - payableRateBp) / 10_000;
+                : ManualOff.percent(base, payableRateBp, step);
         return new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, reason, off);
     }
 

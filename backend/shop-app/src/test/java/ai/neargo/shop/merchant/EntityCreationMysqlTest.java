@@ -19,7 +19,7 @@ import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
 import ai.neargo.shop.spi.platform.MasterDataPort;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
