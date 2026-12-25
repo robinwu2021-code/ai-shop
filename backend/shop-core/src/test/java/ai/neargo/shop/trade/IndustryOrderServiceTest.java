@@ -1678,6 +1678,70 @@ class IndustryOrderServiceTest {
                 && sale.lines().getFirst().enforce()));
     }
 
+    /** 店员代下、只给了代客方：报价算的是哪位会员，四处的买家、限购、显示的顾客名就都是他；代客方照旧留着 */
+    @Test
+    void staffOrderForAPartyBelongsToTheMemberInTheQuote() {
+        markets("TWD");
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        f.limited(3);
+        f.quotedFor("U");
+
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+
+        assertThat(List.of(f.intent.get().getUserNo(), f.binding.get().getBuyerNo(), f.order.get().getUserNo(),
+                f.sub.get().getUserNo())).containsOnly("U");
+        assertThat(f.binding.get().getPartyNo()).isEqualTo("WALK_IN");
+        assertThat(f.sub.get().getBuyerNickname()).isEqualTo("Buyer");
+        verify(limits).requireMeasured(eq("U"), any(), eq(Map.of("G", 3)));
+    }
+
+    /** 报价没带会员的散客单与以前一样：没有买家，显示代客方的名字 */
+    @Test
+    void staffOrderForAPartyWithoutAMemberStaysAnonymous() {
+        markets("TWD");
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+        assertThat(List.of(f.intent.get().getUserNo(), f.binding.get().getBuyerNo(), f.order.get().getUserNo(),
+                f.sub.get().getUserNo())).containsOnly("");
+        assertThat(f.sub.get().getBuyerNickname()).isEqualTo("Walk-in");
+    }
+
+    @Test
+    void anAnonymousPartyStillCannotBuyWhatIsLimitedPerPerson() {
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        f.limited(3);
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 报价之后会员的帐号停用了：不建单 */
+    @Test
+    void aMemberWhoseAccountIsNoLongerActiveCannotBeTheBuyer() {
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        f.quotedFor("U-GONE");
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 顾客自己下单：报价算的是别的会员就拒绝，不能借这条路把单记到别人名下 */
+    @Test
+    void aCustomerCannotPlaceAQuotePricedForAnotherMember() {
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        var own = f.byCustomer();
+        f.quotedFor("U-OTHER");
+        var priced = checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64));
+        when(checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64))).thenReturn(
+                new PricingCheckoutPort.QuoteVO(priced.quoteNo(), priced.status(), priced.expiresAt(),
+                        priced.sourceVersion(), priced.sourceHash(), priced.currency(), priced.lines(),
+                        priced.totals(), priced.confirmationDigest(), List.of(), null));
+        assertThatThrownBy(() -> service.placeForService(own, "OWN", Fulfillments.STORE_VERIFY, false))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
     /** 实物商品不走到店服务；试算单的币种必须就是来源价格的币种 */
     @ParameterizedTest
     @CsvSource({"NORMAL,TWD", "VIRTUAL,TWD", "CARD,TWD", "SERVICE,CNY"})
@@ -1818,6 +1882,25 @@ class IndustryOrderServiceTest {
             documents();
         }
 
+        /** 这张报价算的是哪位会员 */
+        void quotedFor(String userNo) {
+            lenient().when(quotes.get(any(), eq("PQ"))).thenReturn(stored(userNo));
+        }
+
+        private static PricingQuoteCommands.QuoteVO stored(String userNo) {
+            String result = userNo == null ? "{}" : "{\"benefits\":{\"userNo\":\"" + userNo + "\"}}";
+            return new PricingQuoteCommands.QuoteVO("PQ", "READY", Instant.now().plusSeconds(120).toString(),
+                    "a".repeat(64), "b".repeat(64), "c".repeat(64), "{}", "{}", "{}", result, null);
+        }
+
+        /** 这件每人限购几份 */
+        void limited(int perUser) {
+            when(goods.snapshot(List.of("SKU"), Map.of("E", "S"))).thenReturn(Map.of("SKU",
+                    new GoodsQueryPort.SkuSnapshot("SKU", "G", "E", "Service", null, "60min", "SERVICE", "CATEGORY",
+                            200, 0, true, List.of(Fulfillments.STORE_VERIFY), null, null, "NORMAL", perUser, null,
+                            "S")));
+        }
+
         /** 同一张单由登录顾客自己下 */
         Command byCustomer() {
             var demo = IndustrySourceFixture.DEMO_SOURCE;
@@ -1858,6 +1941,7 @@ class IndustryOrderServiceTest {
                 ((OrdItem) call.getArgument(0)).setId(10L);
                 return 1;
             });
+            quotedFor(null);
             lenient().when(quotes.retain(any(), eq("PQ"), eq(orderNo))).thenReturn(new PricingQuoteCommands.QuoteVO(
                     "PQ", "READY", Instant.now().plusSeconds(120).toString(), "a".repeat(64), "b".repeat(64),
                     "c".repeat(64), "{}", "{}", "{}", "{}", orderNo));

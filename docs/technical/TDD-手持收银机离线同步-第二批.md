@@ -57,7 +57,7 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | AC6 | Given 送来的 `totalMinor` 与服务端按行算出的不一致 Then 400 `OFFLINE_ORDER_TOTAL_MISMATCH`，不落单 | 新错误码 + i18n |
 | AC7 | Given `orderedAt` 早于 30 天或晚于现在 5 分钟 Then 400 `OFFLINE_ORDER_TIME_INVALID` | Q3 |
 | AC8 | Given 订单已导入 When 用 `POST /biz/payment/offline-records`（`orderNo`=子单号，`receivedAt`=离线收款时间）记满金额 Then 订单转已付，`paid_at` 取该笔收款的 `receivedAt`；**不重印小票、不推送「新订单」** | `StoreOrderSettlementServiceImpl#settle`、`OrderPrintFactRecorder`、`NotificationConsumer` 按渠道跳过 |
-| AC9 | Given 带 `memberNo` Then 订单挂上该会员（只能是本店可挂的正式会员）。**2026-12-25 用户改定**：挂不上的（没有顾客账号、不存在、不是本店的、已拉黑）单照收、不挂会员，会员号写进订单备注，回应的 `memberNo` 为空；以后注册了也不自动补挂。只认 10404，查会员时的其他错误照抛，等机台重送。见[零售-离线补传遇到没有顾客账号的会员](零售-离线补传遇到没有顾客账号的会员.md) | `StoreOrderServiceImpl#offlineMemberUser` |
+| AC9 | Given 带 `memberNo` Then 订单挂上该会员（只能是本店可挂的正式会员）。**2026-12-25 用户改定**：挂不上的（没有顾客账号、不存在、不是本店的、已拉黑）单照收、不挂会员，会员号写进订单备注，回应的 `memberNo` 为空；以后注册了也不自动补挂。只认 10404 与 40050，查会员时的其他错误照抛，等机台重送。见[零售-离线补传遇到没有顾客账号的会员](零售-离线补传遇到没有顾客账号的会员.md) | `StoreOrderServiceImpl#offlineMemberUser` |
 | ~~AC10~~ | ~~积分入账~~ —— Q1 审定本批不做，另立一项 | — |
 | AC12 | Given 断网时收了整桌的现金（`trade=DINE`、`sourceRef=T-{桌号}`）When 补传 Then 那桌还没结的帐对得上就结帐并回结帐建的门店订单，收款记在它上面，付清后自动关桌；对不上（换了客人、拼桌、金额或币别不同、已收过一部分、还有没受理完的菜）照旧另记一张，不拒收 | `OfflineTableBillPort`（餐饮实现 `OfflineTableBillPortImpl` → `DiningPostpayCheckout#checkoutPaid`） |
 | AC11 | 下单人、设备、离线时间可查：订单上存 `operator_no`（离线时的店员）、`device_no`、`ordered_at` | 迁移加列 |

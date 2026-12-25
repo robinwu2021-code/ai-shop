@@ -246,13 +246,11 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 && !PaymentPort.FOOD_CHECK.equals(bizType)) {
             return ignored(eventId, sha, orderNo, bizType + " result not routed here");
         }
-        OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo)));
+        OrdOrder order = orderOf(orderNo);
         if (order == null) return ignored(eventId, sha, orderNo, "order not found");
         if (OrdOrder.PAID.equals(order.getStatus())) {
             // 餐饮点餐 M9 步骤 7c：店员已当面收齐、合并支付单带当面收款标记 —— 这笔线上付款是第二笔，记晚到、自动原路退
-            if (settlements != null && order.getPayTradeNo() != null
-                    && order.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) {
+            if (collectedAtCounter(order)) {
                 return latePayment(eventId, sha, orderNo, payOrderNo, bizType, paid, order);
             }
             return new Ack(eventId, sha, "DUPLICATE", null);
@@ -282,7 +280,23 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         }
         // 交易号用回查结果的：markPaid 内部会再回查一次并核对渠道与交易号（查单补上渠道交易号前见 G2）
         repair.markPaid(orderNo, receipt.payChannel(), receipt.tradeNo());
+        // 上面读到待付之后，店员可能刚好当面收齐：markPaid 见到已付就不再动，这笔要当第二笔退回去，否则顾客付了两次
+        OrdOrder settled = orderOf(orderNo);
+        if (settled != null && collectedAtCounter(settled)) {
+            return latePayment(eventId, sha, orderNo, payOrderNo, bizType, paid, settled);
+        }
         return new Ack(eventId, sha, "APPLIED", null);
+    }
+
+    private OrdOrder orderOf(String orderNo) {
+        return DataScopeContext.executeWithoutScope(() -> orders.selectOne(
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo)));
+    }
+
+    /** 付清这张单的是店员当面收的钱，不是线上付款 */
+    private boolean collectedAtCounter(OrdOrder order) {
+        return settlements != null && order.getPayTradeNo() != null
+                && order.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
     }
 
     /**
