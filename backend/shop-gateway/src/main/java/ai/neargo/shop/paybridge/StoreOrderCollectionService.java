@@ -144,6 +144,10 @@ public class StoreOrderCollectionService {
                 .eq("store_order_no", orderNo).apply(StoreOrderGate.COUNTER_KNOWN)));
         if (sub != null && StoreOrderGate.historicalManual(sub) && !StoreOrderGate.counter(sub))
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (sub != null && StoreOrderGate.billed(sub)) {
+            throw BizException.of(StoreOrderGate.awaitingBill(sub) ? ErrorCode.STORE_ORDER_COLLECT_ON_BILL
+                    : ErrorCode.STORE_ORDER_STATE_INVALID);
+        }
         return sub;
     }
 

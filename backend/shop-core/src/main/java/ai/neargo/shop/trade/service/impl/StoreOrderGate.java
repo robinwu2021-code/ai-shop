@@ -29,9 +29,12 @@ public final class StoreOrderGate {
     /** 到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单、旧人工收款单 */
     public static final String ATTACHABLE = "(" + COLLECTABLE + " OR " + INDUSTRY_PREPAY + ")";
 
-    /** 更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）也认出来：它不能收款，入口要明确拒绝，不能当成不认识的单号把钱记成无主的 */
+    /**
+     * 更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）与后付点菜单也认出来：它们不能收款，入口要明确拒绝，
+     * 不能当成不认识的单号把钱记成无主的
+     */
     public static final String COUNTER_KNOWN = "(" + ATTACHABLE + " OR admission_kind = '"
-            + StoreOrderValues.Admission.MANUAL_OFFLINE + "')";
+            + StoreOrderValues.Admission.MANUAL_OFFLINE + "' OR order_kind = '" + OrdSubOrder.DINE_BATCH + "')";
 
     /**
      * 能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单，以及策略表里
@@ -63,6 +66,16 @@ public final class StoreOrderGate {
         return StoreOrderIndustryPolicy.industry(sub.getCaller())
                 && StoreOrderValues.Admission.LEGACY_FUNDED.equals(sub.getAdmissionKind())
                 && StoreOrderService.KIND_NORMAL.equals(sub.getOrderKind());
+    }
+
+    /** 后付点菜单：钱由结帐单收，它自己从来不收 */
+    public static boolean billed(OrdSubOrder sub) {
+        return OrdSubOrder.DINE_BATCH.equals(sub.getOrderKind());
+    }
+
+    /** 还没结帐的后付点菜单：单独收了钱，结帐时会再收一次 */
+    public static boolean awaitingBill(OrdSubOrder sub) {
+        return billed(sub) && "UNPAID".equals(sub.getPayState());
     }
 
     /** 到店服务的行业先付单：付清进履约中、可走门店统一退款并按行退 */

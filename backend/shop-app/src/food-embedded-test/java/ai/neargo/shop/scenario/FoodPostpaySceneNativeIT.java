@@ -133,8 +133,26 @@ class FoodPostpaySceneNativeIT extends FoodPayFlowNativeSupport {
         assertThat(bill(into).path("payableMinor").asLong()).isEqualTo(4 * dishPrice());
 
         for (String batch : List.of(moved, own)) serveAll(batch);
-        payCash(checkout(into.check()), 4 * dishPrice(), null);
+        for (String batch : List.of(moved, own)) refusedBeforeCheckout(batch);
+        String order = checkout(into.check());
+        payCash(order, 4 * dishPrice(), null);
+        assertThat(tradeSql().queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_order_no=?",
+                Long.class, order)).as("结帐单照常收现金").isEqualTo(4 * dishPrice());
         assertClosed(into.check());
+    }
+
+    /** 结帐前的点菜单不能单独收：记现金、「＋收款」都拒，一笔钱也没记上 */
+    private void refusedBeforeCheckout(String batch) throws Exception {
+        String order = sql.queryForObject("SELECT store_order_no FROM " + ind("fnb_core_order_binding")
+                + " WHERE batch_no=?", String.class, batch);
+        for (var ask : Map.of("/biz/payment/offline-records", Map.of("amountMinor", 10000, "currency", "TWD", "method",
+                "CASH", "orderNo", order), "/biz/payment/collection", Map.of("amountMinor", 10000, "subject", "native",
+                "bizNo", order, "presentAs", "QR", "requestKey", host.key())).entrySet()) {
+            var refused = host.request("POST", ask.getKey(), ask.getValue(), staff, host.key());
+            assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(20052);
+        }
+        assertThat(tradeSql().queryForObject("SELECT COUNT(*) FROM ord_payment WHERE store_order_no=?", Long.class, order))
+                .isZero();
     }
 
     /** SF-08：按金额分好又取消，改成各付各的菜 */
