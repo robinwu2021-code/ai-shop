@@ -428,7 +428,7 @@ export function StorageTab({ c, canPurge }: { c: SystemCopy; canPurge: boolean }
             { header: c.stColOwner, cell: (r: MediaReclaimable) => storeLabel(r.storeNo) },
             { header: c.stColSize, cell: (r: MediaReclaimable) => mb(r.bytes) },
             { header: c.stColItemStatus, cell: (r: MediaReclaimable) => (
-              // PURGED = 已删；仍是 RECLAIMABLE = 这一张失败了，重跑会接着删它
+              // PURGED = 已删；仍是 RECLAIM = 这一张失败了，重跑会接着删它
               <Badge tone={r.status === "PURGED" ? "success" : "warning"}>
                 {r.status === "PURGED" ? c.stItemPurged : c.stItemPending}
               </Badge>

@@ -274,12 +274,12 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("prd_store_catalog", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
-         * —— 图片资产记账 sys_media_asset：**刻意不登记**（TDD-图片存储与空间回收）——
+         * —— 图片资产记账 file_media_asset：**刻意不登记**（TDD-图片存储与空间回收）——
          *
          * 它带 entity_no 与 store_no 两个归属列，看着该登记。一开始也确实登记了
          * MERCHANT → entity_no，然后被 MediaUploadFlowTest 当场按住：
          *
-         *     UPDATE sys_media_asset SET status=? WHERE id=? AND 1 = 0
+         *     UPDATE file_media_asset SET status=? WHERE id=? AND 1 = 0
          *
          * 上传的第三步（PENDING → ACTIVE）影响 0 行，记账行永远停在 PENDING。
          * 这正是类注释第 2 条说的 fail-closed —— 而它的表现恰好是最难查的那种：
@@ -583,7 +583,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          *   RefundSplitBackPortImpl —— 注释写明「售后单的属主是买家，运营看的是全量」
          *   SettleSourcePortImpl    —— 结算取数，判「这单还有没有未了的售后」
          *   TradeStatsPortImpl      —— 跨主体统计
-         * 这一点是先查过再登记的：上一张（sys_media_asset）就是没查漏了
+         * 这一点是先查过再登记的：上一张（file_media_asset）就是没查漏了
          * MediaScanner 那条必须全量的路径，登记后 5 条红。
          *
          * <p>SELF → user_no 一并登记：售后单的属主本来就是买家，

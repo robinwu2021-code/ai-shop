@@ -22,7 +22,7 @@ export const mediaReclaimable: MediaReclaimable[] = [
     bytes: 412_000, width: 1200, height: 1200,
     uploadedBy: "M202601001", createdAt: "2026-03-12T09:12:00", markedAt: "2026-08-14T03:20:00",
     reason: "曾被「商品 · 主图（G202603001）」引用，2026-06-04T11:02:00 后失去引用",
-    status: "RECLAIMABLE",
+    status: "RECLAIM",
   },
   {
     assetKey: "M202601001/ST202601001/goods/202607/3ad81f60c2ee4b19.png",
@@ -30,7 +30,7 @@ export const mediaReclaimable: MediaReclaimable[] = [
     bytes: 288_000, width: 900, height: 900,
     uploadedBy: "M202601001", createdAt: "2026-07-30T16:40:00", markedAt: "2026-08-14T03:20:00",
     reason: "从未被引用",
-    status: "RECLAIMABLE",
+    status: "RECLAIM",
   },
   {
     assetKey: "M202601001/legacy-7c1e9a20.png",
@@ -38,7 +38,7 @@ export const mediaReclaimable: MediaReclaimable[] = [
     bytes: 1_040_000, width: 1600, height: 1200,
     uploadedBy: null, createdAt: "2025-11-02T10:05:00", markedAt: "2026-08-14T03:20:00",
     reason: "从未被引用",
-    status: "RECLAIMABLE",
+    status: "RECLAIM",
   },
 ];
 

@@ -26,11 +26,13 @@ spec.loader.exec_module(legacy)
 DBS = ['n_base', 'n_trade_full', 'n_industry', 'n_member', 'n_service', 'n_inventory_svc', 'n_secret']
 HANDLE_DB = {'main': 'n_base', 'platform': 'n_base', 'common': 'n_base', 'job': 'n_base', 'trade': 'n_trade_full',
              'product': 'n_trade_full', 'industry': 'n_industry', 'memberMarketing': 'n_member', 'invoice': 'n_service',
-             'notification': 'n_service', 'print': 'n_service', 'risk': 'n_service', 'secret': 'n_secret'}
+             'notification': 'n_service', 'print': 'n_service', 'risk': 'n_service',
+             'media': 'n_service', 'secret': 'n_secret'}
 MARKERS = {'PlatformTableMapper': 'platform', 'PlatformSqlMapper': 'platform', 'TradeTableMapper': 'trade',
            'TradeSqlMapper': 'trade', 'ProductTableMapper': 'product', 'IndustryTableMapper': 'industry',
            'MemberMarketingTableMapper': 'memberMarketing', 'MemberMarketingSqlMapper': 'memberMarketing',
-           'CommonTableMapper': 'common', 'RiskTableMapper': 'risk', 'JobTableMapper': 'job'}
+           'CommonTableMapper': 'common', 'RiskTableMapper': 'risk', 'JobTableMapper': 'job',
+           'MediaTableMapper': 'media'}
 EXPLICIT = {'ConfigRevisionMapper': 'industry'}  # 配置类里用 MapperFactoryBean 单独注册的
 MODE_SWITCH = {'AuditLogMapper'}  # 旧结构映射，按 schema-mode 切换，设计库走 AuditRecordMapper
 SKIP = ('backend/pay/', 'backend/inventory/')

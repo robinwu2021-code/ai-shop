@@ -260,7 +260,6 @@ sys_banned_word
 sys_idempotent
 sys_industry
 sys_legal_form
-sys_media_asset
 sys_merchant_plan_def
 sys_notify_log
 sys_region
