@@ -20,6 +20,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.commerce.ChannelInboundGateway;
 import ai.neargo.shop.spi.commerce.ChannelInboundHandler;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
@@ -29,14 +30,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -132,7 +130,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 || ack.body() == null
                 || ack.body().length() > 4096)
             throw new IllegalStateException("Invalid protocol ACK");
-        String payloadHash = sha(message.bytes()),
+        String payloadHash = Digests.sha256Hex(message.bytes()),
                 dedupe = ChannelIdentity.hash(verified.dedupeIdentity());
         db.commands.atomic(
                 () -> {
@@ -363,7 +361,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 || !"VERIFIED".equals(receipt.getSignatureResult()))
             throw new IllegalStateException("Missing immutable original callback receipt");
         var bytes = Base64.getDecoder().decode(receipt.getPayloadBase64());
-        if (!sha(bytes).equals(row.getPayloadHash())
+        if (!Digests.sha256Hex(bytes).equals(row.getPayloadHash())
                 || !row.getPayloadHash().equals(receipt.getPayloadHash()))
             throw new IllegalStateException("Original callback bytes changed");
         var revision =
@@ -655,13 +653,5 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 row.getAttemptNo(),
                 row.getResultRef(),
                 row.getVersion());
-    }
-
-    private static String sha(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException(unavailable);
-        }
     }
 }
