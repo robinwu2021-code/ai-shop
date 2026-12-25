@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -71,8 +72,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -270,7 +269,9 @@ public class CatalogServiceImpl implements CatalogService {
                                                                 .eq(
                                                                         FnbGuestSession
                                                                                 ::getTokenHash,
-                                                                        hash(access))
+                                                                        Digests.sha256(
+                                                                                access.getBytes(
+                                                                                        StandardCharsets.UTF_8)))
                                                                 .isNull(
                                                                         FnbGuestSession
                                                                                 ::getRevokedAt)
@@ -822,15 +823,6 @@ public class CatalogServiceImpl implements CatalogService {
 
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MILLIS);
-    }
-
-    private static byte[] hash(String raw) {
-        try {
-            return MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private static void noTransaction() {

@@ -6,13 +6,9 @@ import ai.neargo.shop.food.dto.BundlePublicationSnapshot;
 import ai.neargo.shop.food.dto.PublicationSnapshot;
 import ai.neargo.shop.food.dto.PublicationMarketContext;
 import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
+import ai.neargo.shop.idem.IdempotencyScope;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -213,16 +209,7 @@ public final class PublicationDocuments {
                 .readValue(document);
         String canonical = json.writer().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
                 .writeValueAsString(normalize(tree));
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (String value : List.of("config-publication:v1", canonical)) {
-                byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array()); digest.update(bytes);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return IdempotencyScope.requestHash("config-publication:v1", canonical);
     }
     private static Object normalize(Object value) {
         if (value instanceof Map<?,?> map) {

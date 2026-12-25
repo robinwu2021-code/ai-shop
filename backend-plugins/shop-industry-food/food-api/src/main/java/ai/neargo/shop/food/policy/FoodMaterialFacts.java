@@ -1,11 +1,8 @@
 package ai.neargo.shop.food.policy;
 
+import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort.MaterialFact;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 
 /** Explicit restaurant exact-unit facts; historical inventory fact hashes keep their original contract. */
 public final class FoodMaterialFacts {
@@ -22,8 +19,7 @@ public final class FoodMaterialFacts {
     }
     public static String hash(String item,String entity,String name,String unit,Integer weighed) {
         if(item==null||entity==null||name==null||unit==null||weighed==null)throw new IllegalArgumentException("Incomplete local material identity");
-        try{var hash=MessageDigest.getInstance("SHA-256");for(var value:new String[]{"FOOD_LOCAL_MATERIAL_V1",entity,item,name,unit,weighed.toString(),"FOOD_LOCAL","BASE_ONLY","EXACT_DECIMAL_6"}){
-            var bytes=value.getBytes(StandardCharsets.UTF_8);hash.update(ByteBuffer.allocate(4).putInt(bytes.length).array());hash.update(bytes);
-        }return HexFormat.of().formatHex(hash.digest());}catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+        return IdempotencyScope.requestHash("FOOD_LOCAL_MATERIAL_V1",entity,item,name,unit,
+                weighed.toString(),"FOOD_LOCAL","BASE_ONLY","EXACT_DECIMAL_6");
     }
 }
