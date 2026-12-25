@@ -40,6 +40,16 @@ show() { # 只有认得的开关值才原样显示
 must() { get "$1"; if [ "$VAL" = "$2" ]; then ok "$1 = $(show)"; else no "$1 = $(show)，要是 $2"; fi; }
 mustnot() { get "$1"; if [ "$VAL" = "$2" ]; then no "$1 = $(show)，$3"; else ok "$1 = $(show)"; fi; }
 filled() { get "$1"; if [ -n "$VAL" ]; then ok "$1 = $(show)"; else no "$1 = $(show)，要有值"; fi; }
+# 收单凭证：键要一字不差（退款按大写取），并且写在 properties 文件里（环境变量绑不进去）。只说有没有，不显示内容
+cred() {
+  local key="shop.pay.internal-caller-credentials.$1" hit other
+  hit=$(awk -F'\t' -v k="$key=" '$1 ~ /\.properties$/ && index($2, k) == 1 { l = $1 "\t" substr($0, length($1) + 2 + length(k)) } END { print l }' <<< "$ALL")
+  if [ -n "${hit#*	}" ]; then ok "$key = 有值（${hit%%	*}）"; return; fi
+  other=$(awk -F'\t' -v w="$(norm "$key")" '{ k = $2; sub(/=.*/, "", k); s = k; gsub(/[._-]/, "", s); if (toupper(s) == w) printf "%s%s（%s）", (n++ ? "、" : ""), k, $1 }' <<< "$ALL")
+  if [ -n "$hit" ]; then no "$key = 空（${hit%%	*}）"
+  elif [ -n "$other" ]; then no "$key 没有；只有 $other，写法或位置不对，不算"
+  else no "$key 没有"; fi
+}
 look() { get "$1"; echo "· $1 = $(show)"; }
 
 echo '— 版本'
@@ -70,6 +80,10 @@ must SHOP_PAY_ENTITY_PROFILES_ENABLED true
 must SHOP_PAY_ACQUIRING_MODE v2
 must COMMERCE_ENABLED true
 must COMMERCE_STORE_CREATION_ENABLED true
+
+echo '— 收单调用方凭证（不显示内容）'
+cred MALL
+cred FOOD
 
 echo '— 餐饮与任务（现在都该没开）'
 mustnot SHOP_FOOD_ENABLED true '餐饮已经开着'
