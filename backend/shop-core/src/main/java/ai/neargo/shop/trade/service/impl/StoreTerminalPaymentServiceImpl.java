@@ -140,6 +140,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
+        if (onlineCheckout != null) onlineCheckout.requireNotPaidOnline(storeOrderNo);
         // ADR-071 Q2：同单有待付的收款码 / 付款链接就先作废它；顾客可能正在付款时不发起
         if (collections != null && !collections.revokeFor(scope.storeNo(), storeOrderNo, cmd.splitShareNo(),
                 scope.operatorNo())) {

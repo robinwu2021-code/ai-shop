@@ -22,6 +22,7 @@ import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
+import ai.neargo.shop.trade.service.impl.OnlineCheckoutGate;
 import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Instant;
@@ -32,6 +33,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
@@ -58,6 +60,9 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     private final StoreOrderRefundService refunds;
     private final BusinessPrintFactService prints;
     private final TransactionTemplate writes;
+    /** 顾客线上已付成的先付单不再扣余额；单测装配可为空 */
+    @Autowired(required = false)
+    private OnlineCheckoutGate onlineCheckout;
 
     public StoredValueTenderPortImpl(StoredValueTenderMapper rows, StoreOwnershipWritePort ownership,
             TerminalPaymentMapper attempts, SubOrderMapper orders, StoreOrderSettlementService settlements,
@@ -128,6 +133,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
 
     @Override
     public Attempt open(OpenCmd cmd) {
+        if (onlineCheckout != null) onlineCheckout.requireNotPaidOnline(cmd.storeOrderNo());
         if (!collections.revokeFor(cmd.storeNo(), cmd.storeOrderNo(), null, cmd.operatorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }

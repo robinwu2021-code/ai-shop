@@ -162,7 +162,10 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
-        if (cmd.orderNo() != null && onlineCheckout != null) onlineCheckout.requireNotAwaitingOnline(cmd.orderNo());
+        if (cmd.orderNo() != null && onlineCheckout != null) {
+            onlineCheckout.requireNotAwaitingOnline(cmd.orderNo());
+            onlineCheckout.requireNotPaidOnline(cmd.orderNo());
+        }
         if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo(), cmd.splitShareNo());
         if (cmd.orderNo() != null && onlineCheckout != null) {
             onlineCheckout.closeBeforePartial(cmd.orderNo(), cmd.amountMinor());

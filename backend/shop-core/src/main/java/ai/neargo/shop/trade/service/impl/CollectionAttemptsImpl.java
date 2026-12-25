@@ -99,7 +99,10 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     public Begun begin(String entityNo, String storeNo, String storeOrderNo, String presentAs, String attemptNo,
                        long amountMinor, String currency, Instant expireAt, String operatorNo, String shareNo) {
         String entry = CollectionEntry.ofPresentAs(presentAs);
-        if (onlineCheckout != null) onlineCheckout.closeBeforePartial(storeOrderNo, amountMinor);
+        if (onlineCheckout != null) {
+            onlineCheckout.requireNotPaidOnline(storeOrderNo);
+            onlineCheckout.closeBeforePartial(storeOrderNo, amountMinor);
+        }
         return unscoped(() -> writes.execute(tx -> {
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                     .eq("store_no", storeNo).eq("store_order_no", storeOrderNo).last("FOR UPDATE"));
