@@ -24,8 +24,8 @@
 | `originalRef` | 最早那件的编号：批次号、营运事项号、预订单号、交接号 | §4 |
 | `originalDate` | 那件的营业日，`yyyy-MM-dd` | §4 |
 | `originalReason` | `ORDER_PENDING`、`OPERATION_CASE`、`SERVICE_FORM`、`HANDOVER` | §4 |
-| `ownerNo`、`carryReason` | 最近一次结转定的负责人、原因 | `fnb_close_exception` |
-| `ownerName` | 姓名 | 读的时候查，查不到不返回，页面显示编号 |
+| `ownerNo`、`proposedBy`、`carryReason` | 最近一次结转定的负责人、谁提出的、原因 | `fnb_close_exception` |
+| `ownerName`、`proposedByName` | 姓名 | 读的时候查，查不到不返回，页面显示编号 |
 
 `sourceRef` 仍是结转编号，`handleAt` 不变。
 **姓名不写进日结快照**：写进去的话，有人改名就会变成「日结内容变了」，要重新预览。
@@ -33,18 +33,46 @@
 ### 1.2 `POST /biz/x/food/business-day/carry/list`
 
 请求 `{}`。返回 `{ "all": true, "items": [...] }`，`all` 说明拿到的是全店还是只有自己的。每条：
-`exceptionNo`、`currency`、`originalRef`、`originalDate`、`originalReason`、`ownerNo`、`ownerName`、`carryReason`、`carriedTo`（留到哪个营业日）、`state`（见 1.3）。
+`exceptionNo`、`currency`、`originalRef`、`originalDate`、`originalReason`、`ownerNo`、`ownerName`、`proposedBy`、`proposedByName`（「陳店長 交給你」用这个）、`carryReason`、`carriedTo`（留到哪个营业日）、`outcome`、`state`（见 1.3）。
 
 ### 1.3 `POST /biz/x/food/business-day/carry/check`（再查一次）
 
 请求 `{ "exceptionNo": "…" }`。路径末段用已登记的 `check`。重复点没有副作用，不要 `Idempotency-Key`。
-返回 `{ "resolved": false, "checked": true, "state": "UNKNOWN", "item": {...} }`：
+返回 `{ "resolved": false, "checked": true, "outcome": "UNKNOWN", "state": "UNKNOWN", "item": {...} }`。
 
-| 情况 | `resolved` | `checked` | `state` |
+- `outcome`：结果是哪一种，**Pocket 只看它决定写什么**，不用自己认 `state`。
+- `state`：批次或那件事的原状态，全部可能的值见下表。
+- `resolved`：算不算办完，办完就从清单消掉。
+- `checked`：这次有没有真的查到。零售不通、超过 8 秒、后台正在查同一张，都是 false，`outcome` 照现在的状态给。
+
+**送单没落定的（`ORDER_PENDING`）**
+
+| `outcome` | `state` | `resolved` | 意思 | 店员要做什么 |
+|---|---|---|---|---|
+| `SENT` | `ACCEPTED` | true | 已送到厨房 | 不用做 |
+| `NOT_SENT` | `FAILED` | true | 确定没送到，没有这张单 | 见下 |
+| `CANCELLED` | `CANCELLED` | true | 单已撤掉 | 不用做 |
+| `WAIT_PAY` | `BOUND` | false | 先付单建成了，等客人付款，还没送厨房 | 收款，或等超时自动关单 |
+| `UNKNOWN` | `PREPARED`、`PLACING`、`UNKNOWN`、`CANCEL_PENDING`（撤单中） | false | 还是查不到 | 过一会儿再按 |
+
+比你要的三种多两种：`WAIT_PAY` 单成了但厨房没收到，算进哪一边都会让店员误会；`CANCELLED` 是有人撤的，不是没送成。
+
+**确定没送到之后**（建议）：算办完，消掉。系统已经放回限量、解开那辆购物车，菜还留在车里，**不会自动重送**。
+这时通常已经隔天，客人走了，什么都不用做；客人还在、还要吃的，店员重新送一次。菜当时已经用别的方式做给客人了的，要补点一张单再收款，不然这笔没有记录。
+页面建议写：「厨房沒有收到這張單，也沒有收錢。客人還要的話，請重新點一次」。
+
+**其他三种，没有「送厨房」，「再查一次」只重读状态**
+
+| 哪种 | `outcome`=`DONE`，`resolved`=true | `outcome`=`PENDING`，`resolved`=false | 还没办完时显示 |
 |---|---|---|---|
-| 查清：单成了、没成、已撤，或那件事办完了 | true | true | 批次或事项的最终状态 |
-| 查了，还没有结果 | false | true | 现在的状态 |
-| 没查成：零售不通，或后台正在查同一张 | false | false | 现在的状态 |
+| 营运事项 `OPERATION_CASE` | `RESOLVED` | `OPEN`、`RECOVERING` | 這件事還沒處理完 |
+| 宴席、放题 `SERVICE_FORM` | `LEFT`、`CANCELLED`、`NO_SHOW` | `BOOKED`、`ACTIVE`、`CANCELLING` | 預訂還沒結束 |
+| 交接 `HANDOVER` | `ACCEPTED`、`CANCELLED` | `PROPOSED` | 等對方接手 |
+
+办完的一律显示「已處理完」。首店没开营运事项和宴席，只会遇到送单和交接。
+
+**已经办完的再按**：回 `resolved=true` 和最终状态，不回 10404，不管是别人办的还是后台查清的。谁办完的没有记录，页面不要写人名。
+那条之后又结转过一次的，拿旧编号来按也一样，按原单现在的状态回。
 
 - **送单没落定的**：用原请求向零售补查一次，走恢复任务同一段代码（`FoodStuckOrderServiceImpl#recoverOrder`），不会另下一张单。
   先抢恢复任务的租约（2 分钟），两台手机或后台同时查，只有一个真的去查。
@@ -58,7 +86,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `BusinessCloseContracts`（food-api） | `Issue` 加 6 个可空字段；新增清单、再查的请求与返回 |
+| `BusinessCloseContracts`（food-api） | `Issue` 加 8 个可空字段；新增清单、再查的请求与返回 |
 | 新 `service/support/CarriedItems`（food-core） | 找原单、判断办完没有、列未办完的；日结与清单共用 |
 | `BusinessDayFacts#incoming` | 改用 `CarriedItems` |
 | `BusinessCloseService` 与实现、内部接口、远程实现 | 加 `openCarries`、`checkCarry` |
@@ -69,8 +97,10 @@
 - 进门：`biz:order:view`，能当负责人的人都有。
 - 有 `biz:finance` 或 `biz:store`：全店的。与预览、签核同一条线。
 - 其余：只有 `ownerNo` 等于自己员工编号的。请求里没有「看全部」这种参数。
-- 再查别人的那条：回 10404，与编号不存在一样，不透露有这条。
+- 没有「看全部」权限的人，再查**负责人不是自己**的那条：回 10404，与编号不存在一样。自己的、或能关帐的，办完了照样回已完成。
 - 负责人离职的，能关帐的人仍看得到。
+- 能选谁当负责人（`carry-owner/list`，不改）：本店在职、有 `biz:order:view` 的人都列，老板在内。餐饮店长、收银、服务员三个角色都有，自建角色勾了也算；不看他打不打得开日结页。
+  所以「我的」里的入口服务员、收银员也能用：1.2、1.3 只要 `biz:order:view`，不要求日结权限。
 
 ## §4 资料从哪来，为什么不会越查越慢
 
@@ -95,7 +125,7 @@
 | 1 | 连续结转 3 天，仍指回最早那件；查询次数与 1 天相同 | 单元 |
 | 2 | 旧快照没有新字段，仍找得到原单；旧日结摘要不变 | 单元 |
 | 3 | 负责人只看自己的，店长、财务看全部；再查别人的回 10404 | 接口 |
-| 4 | 再查：成单、没成、仍不明、零售不通、两台同时查 | 单元 + 整链 |
+| 4 | 再查：上面每种 `outcome`、零售不通、超过 8 秒、两台同时查、办完了再按 | 单元 + 整链 |
 | 5 | 查清后清单与没签的日结都不再列，已签的不变 | 整链 |
 | 6 | 餐饮独立部署时，两个接口经内部请求结果相同 | 传输测试 |
 
