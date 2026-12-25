@@ -88,6 +88,7 @@ public class InternalBusinessCloseController {
             case CONFLICT -> 409;
             case FOOD_DAY_CHANGED -> 412;
             case FOOD_DAY_UNRESOLVED -> 423;
+            case FOOD_CARRY_SAME_PERSON -> 424;
             case FOOD_DAY_NOT_ENDED -> 425;
             case FOOD_DAY_UNCOLLECTED -> 428;
             default -> 500;

@@ -135,6 +135,11 @@ class FoodRolePermissionTest {
     private static final Call ADJUST_CLOSE = post("/biz/x/food/business-day/close/adjust", """
             {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approvalRef":"A1"}""");
 
+    private static final List<Call> CARRY = List.of(
+            post("/biz/x/food/business-day/carry/create", """
+                    {"closeNo":"CL1","exceptionNo":"X1","version":0,"ownerNo":"U1","nextDayNo":"D2","reason":"等回执"}"""),
+            post("/biz/x/food/business-day/carry/approve", "{\"closeNo\":\"CL1\",\"exceptionNo\":\"X1\",\"version\":1}"));
+
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
 
@@ -187,6 +192,7 @@ class FoodRolePermissionTest {
                 ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
         verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
+        verify("FNB_MANAGER", CARRY, REACHED);
         verify("FNB_MANAGER", List.of(ADJUST_CLOSE), NO_PERMISSION);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
                 .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
@@ -205,13 +211,18 @@ class FoodRolePermissionTest {
     }
 
     @Test
-    @DisplayName("日结：财务或店长都能关；服务员、收银员能看报表不能关；更正只给财务")
+    @DisplayName("日结：财务或店长都能关、能结转；服务员、收银员能看报表不能关也不能结转；更正只给财务")
     void closingTheDay() {
-        verify(BizPerms.FINANCE, CLOSE_DAY, REACHED);
+        for (String closer : List.of(BizPerms.FINANCE, BizPerms.STORE)) {
+            verify(closer, CLOSE_DAY, REACHED);
+            verify(closer, CARRY, REACHED);
+        }
+        verify(BizPerms.STORE, List.of(ADJUST_CLOSE), NO_PERMISSION);
         verify(BizPerms.FINANCE, List.of(ADJUST_CLOSE), REACHED);
         for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
             verify(staff, List.of(DAY_REPORT), REACHED);
             verify(staff, CLOSE_DAY, NO_PERMISSION);
+            verify(staff, CARRY, NO_PERMISSION);
             verify(staff, List.of(ADJUST_CLOSE), NO_PERMISSION);
         }
     }

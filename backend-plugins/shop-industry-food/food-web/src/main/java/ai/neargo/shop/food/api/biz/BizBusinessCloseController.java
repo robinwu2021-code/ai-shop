@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 /**
  * Store-authorized non-cash reports and closing evidence.
  *
- * <p>开营业日、预览、签核店长也能做；关账后的更正与结转动的是账，只给财务（TDD-餐饮角色权限与待授权入桌 §2）。
+ * <p>开营业日、预览、签核、结转店长也能做，结转要两个不同的人；关账后的更正只给财务（TDD-餐饮角色权限与待授权入桌 §2）。
  */
 @RestController
 @Profile("api")
@@ -126,7 +126,7 @@ public class BizBusinessCloseController {
         return service.exceptions(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo());
     }
     @PostMapping("/biz/x/food/business-day/carry/create")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public ExceptionVO proposeCarry(@Valid @RequestBody CarryCreateReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
@@ -135,7 +135,7 @@ public class BizBusinessCloseController {
                 new ProposeCarryReq(body.version(),body.ownerNo(),body.nextDayNo(),body.reason()),key);
     }
     @PostMapping("/biz/x/food/business-day/carry/approve")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public ExceptionVO approveCarry(@Valid @RequestBody CarryApproveReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);

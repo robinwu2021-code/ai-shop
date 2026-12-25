@@ -4,16 +4,21 @@ import java.time.LocalDate;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.foodclient.RemoteBusinessCloseService;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi;
+import ai.neargo.svc.client.CallOutcome;
+import ai.neargo.svc.client.ServiceCallException;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -47,5 +52,14 @@ class BusinessCloseCarryTransportTest {
         verify(api).approveCarry(new BusinessCloseInternalApi.ApproveCarryCommand(
                 "E","S","CHECKER","C","X",approved,"A"));
         verify(api).exceptions(new BusinessCloseInternalApi.GetQuery("E","S","READER","C"));
+    }
+    /** 提的人自己来批：跨服务也认得出原因，不变成「请刷新」。 */
+    @Test void keepsTheSamePersonReason() {
+        var api=mock(BusinessCloseInternalApi.class);
+        when(api.approveCarry(any())).thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR,"FOOD",424,"same"));
+        assertThatThrownBy(() -> new RemoteBusinessCloseService(api)
+                .approveCarry("E","S","MAKER","C","X",new ApproveCarryReq(4L),"A"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_CARRY_SAME_PERSON));
     }
 }

@@ -664,7 +664,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var proposed = c.service.proposeCarry("E", "S", "MAKER", preview.closeNo(), row.exceptionNo(), proposal, "P");
             assertThat(proposed.status()).isEqualTo("ASSIGNED");
             var approve = new ApproveCarryReq(proposed.version());
-            refused(ErrorCode.CONFLICT, () -> c.service.approveCarry("E", "S", "MAKER", preview.closeNo(),
+            refused(ErrorCode.FOOD_CARRY_SAME_PERSON, () -> c.service.approveCarry("E", "S", "MAKER", preview.closeNo(),
                     row.exceptionNo(), approve, "A1"));
             refused(ErrorCode.CONFLICT, () -> c.service.approveCarry("E", "S", "CHECKER", preview.closeNo(),
                     row.exceptionNo(), new ApproveCarryReq(proposed.version() + 1), "A2"));
