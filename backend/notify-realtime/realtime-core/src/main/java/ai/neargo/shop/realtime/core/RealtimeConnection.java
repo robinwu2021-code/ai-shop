@@ -1,5 +1,6 @@
 package ai.neargo.shop.realtime.core;
 
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.realtime.RealtimeSubscriber;
 
 import java.io.IOException;
@@ -53,7 +54,7 @@ final class RealtimeConnection {
         this.writeTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(properties.getWriteTimeoutMs());
         this.onClosed = onClosed;
         this.pending = new ArrayBlockingQueue<>(properties.getQueueCapacity());
-        this.writer = Thread.ofVirtual().name("realtime-sse-writer").unstarted(this::write);
+        this.writer = Thread.ofVirtual().name("realtime-sse-writer").unstarted(MdcTasks.wrap(this::write));
         emitter.onCompletion(this::stop);
         emitter.onTimeout(this::stop);
         emitter.onError(e -> stop());
@@ -135,12 +136,12 @@ final class RealtimeConnection {
         log.info("realtime SSE disconnected client={} store={} cause={}", subscriber.clientCode(),
                 subscriber.storeNo(), reason.getClass().getSimpleName());
         // 完成时 Spring 要拿发送锁，不能在共享的 ticker / 扇出线程上做
-        Thread.ofVirtual().name("realtime-sse-abort").start(() -> {
+        Thread.ofVirtual().name("realtime-sse-abort").start(MdcTasks.wrap(() -> {
             try {
                 emitter.completeWithError(reason);
             } catch (IllegalStateException alreadyCompleting) {
                 // 已在完成中
             }
-        });
+        }));
     }
 }

@@ -4,6 +4,7 @@ import ai.neargo.shop.event.broker.BrokerDeadLetterException;
 import ai.neargo.shop.event.broker.InboundBinding;
 import ai.neargo.shop.event.broker.InboundMessage;
 import ai.neargo.shop.event.broker.InboundQueues;
+import ai.neargo.shop.observability.MdcTasks;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,7 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Exchange;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageListener;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
@@ -182,16 +184,7 @@ public class RabbitInboundQueues implements InboundQueues, SmartLifecycle {
     private void startContainer(RabbitAdmin admin, Registered r) {
         var c = new SimpleMessageListenerContainer(connections);
         c.setQueueNames(r.binding().queue());
-        c.setMessageListener(m -> {
-            try {
-                r.handler().accept(toInbound(m));
-            } catch (BrokerDeadLetterException e) {
-                // 永久失败：不重投，直接转死信
-                throw new AmqpRejectAndDontRequeueException(e.getMessage(), e);
-            } catch (RuntimeException e) {
-                retryLater(r.binding(), m, e);
-            }
-        });
+        c.setMessageListener(listener(r.binding(), r.handler()));
         c.setAcknowledgeMode(AcknowledgeMode.AUTO);
         c.setDefaultRequeueRejected(true);
         c.setPrefetchCount(10);
@@ -199,6 +192,26 @@ public class RabbitInboundQueues implements InboundQueues, SmartLifecycle {
         c.setAmqpAdmin(admin);
         c.start();
         containers.add(c);
+    }
+
+    /** 外部消息没有我们的请求号，每收一次生成一个；失败日志也要带，所以包在最外。 */
+    MessageListener listener(InboundBinding binding, Consumer<InboundMessage> handler) {
+        return m -> {
+            try (var ignored = MdcTasks.requestScope()) {
+                consume(binding, handler, m);
+            }
+        };
+    }
+
+    private void consume(InboundBinding binding, Consumer<InboundMessage> handler, Message m) {
+        try {
+            handler.accept(toInbound(m));
+        } catch (BrokerDeadLetterException e) {
+            // 永久失败：不重投，直接转死信
+            throw new AmqpRejectAndDontRequeueException(e.getMessage(), e);
+        } catch (RuntimeException e) {
+            retryLater(binding, m, e);
+        }
     }
 
     private void declare(RabbitAdmin admin, List<Registered> list) {

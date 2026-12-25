@@ -1,9 +1,7 @@
-package ai.neargo.shop.obs;
+package ai.neargo.shop.observability;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.config.obs.OperationLogAdvisor;
-import ai.neargo.shop.observability.OperationLog;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;

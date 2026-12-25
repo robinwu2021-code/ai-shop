@@ -8,6 +8,8 @@ import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.entity.EntLedger;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -267,19 +269,15 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
                 Wrappers.<EntUseIntent>lambdaQuery().eq(EntUseIntent::getTenantNo, TENANT)
                         .eq(EntUseIntent::getStatus, EntUseIntent.HELD).eq(EntUseIntent::getSourceType, EntUseIntent.ORDER)
                         .lt(EntUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis()).orderByAsc(EntUseIntent::getExpiresAt).last("LIMIT " + limit)));
-        int settled = 0;
-        for (EntUseIntent intent : stuck) {
-            try {
-                boolean placed = orders.placed(TENANT, intent.getSourceNo());
-                run(ownTx, () -> placed ? settle(intent.getOperationNo()) : release(intent.getOperationNo()));
-                settled++;
-            } catch (RuntimeException failed) {
-                log.warn("[券] 占用恢复失败，5 分钟后再试 operation={}", intent.getOperationNo(), failed);
-                run(ownTx, () -> intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
-                        .set(EntUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis().plusMinutes(5))));
-            }
-        }
-        return settled;
+        return RecoveryBatch.run(stuck, intent -> {
+            boolean placed = orders.placed(TENANT, intent.getSourceNo());
+            run(ownTx, () -> placed ? settle(intent.getOperationNo()) : release(intent.getOperationNo()));
+            return Outcome.DONE;
+        }, (intent, failed) -> {
+            log.warn("[券] 占用恢复失败，5 分钟后再试 operation={}", intent.getOperationNo(), failed);
+            run(ownTx, () -> intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
+                    .set(EntUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis().plusMinutes(5))));
+        }).done();
     }
 
     // ---- 订单侧问这一单用了哪张券 ----

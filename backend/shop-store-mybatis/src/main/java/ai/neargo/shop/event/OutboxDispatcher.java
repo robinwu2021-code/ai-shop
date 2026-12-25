@@ -11,6 +11,7 @@ import ai.neargo.shop.event.broker.MessageBroker;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.spi.pay.CallSources;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
@@ -116,23 +117,28 @@ public class OutboxDispatcher {
 
         int sent = 0;
         for (SysOutbox event : pending) {
-            Boolean delivered = perEventTransaction.execute(status -> {
-                SysOutbox current = mapper.selectById(event.getId());
-                if (current == null || !SysOutbox.PENDING.equals(current.getStatus())) return false;
-                try {
-                    deliver(current);
-                    current.setStatus(SysOutbox.SENT);
-                    current.setSentAt(LocalDateTime.now());
-                    mapper.updateById(current);
-                    return true;
-                } catch (RuntimeException e) {
-                    onFailure(current, e, now);
-                    return false;
-                }
-            });
-            if (Boolean.TRUE.equals(delivered)) sent++;
+            try (var ignored = MdcTasks.requestScope()) {
+                if (dispatchScanned(event.getId(), now)) sent++;
+            }
         }
         return sent;
+    }
+
+    private boolean dispatchScanned(Long id, LocalDateTime now) {
+        return Boolean.TRUE.equals(perEventTransaction.execute(status -> {
+            SysOutbox current = mapper.selectById(id);
+            if (current == null || !SysOutbox.PENDING.equals(current.getStatus())) return false;
+            try {
+                deliver(current);
+                current.setStatus(SysOutbox.SENT);
+                current.setSentAt(LocalDateTime.now());
+                mapper.updateById(current);
+                return true;
+            } catch (RuntimeException e) {
+                onFailure(current, e, now);
+                return false;
+            }
+        }));
     }
 
     /**

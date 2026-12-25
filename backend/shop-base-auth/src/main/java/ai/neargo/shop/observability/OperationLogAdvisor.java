@@ -1,8 +1,7 @@
-package ai.neargo.shop.config.obs;
+package ai.neargo.shop.observability;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.AfterCommit;
-import ai.neargo.shop.observability.OperationLog;
 import java.util.concurrent.TimeUnit;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.slf4j.LoggerFactory;
@@ -16,6 +15,10 @@ import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/**
+ * {@link OperationLog} 的切面：每次调用在日志名 {@code operation} 下写一行结局，有事务就等它结束再写。
+ * 商城靠组件扫描装上；独立服务的扫描范围各不相同，没扫到的用 {@code @Import} 引入本类。
+ */
 @Component
 @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 public class OperationLogAdvisor extends DefaultPointcutAdvisor {
@@ -32,7 +35,7 @@ public class OperationLogAdvisor extends DefaultPointcutAdvisor {
                 annotation = invocation.getMethod().getAnnotation(OperationLog.class);
             }
             String event = annotation.value();
-            String requestId = MDC.get("requestId");
+            String requestId = MDC.get(MdcTasks.REQUEST_ID);
             long start = System.nanoTime();
             Object result;
             try {

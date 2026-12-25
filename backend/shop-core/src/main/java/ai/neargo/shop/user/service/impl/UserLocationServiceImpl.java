@@ -1,6 +1,7 @@
 package ai.neargo.shop.user.service.impl;
 
 import ai.neargo.shop.common.Geo;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.user.entity.UsrAccount;
 import ai.neargo.shop.user.mapper.UserMappers.UserMapper;
 import ai.neargo.shop.user.service.UserLocationService;
@@ -60,7 +61,7 @@ public class UserLocationServiceImpl implements UserLocationService {
         if (userNo == null || userNo.isBlank()) {
             return;
         }
-        writer.execute(() -> safeWrite(userNo, latE6, lngE6, regionCode, place, communityNo));
+        writer.execute(MdcTasks.wrap(() -> safeWrite(userNo, latE6, lngE6, regionCode, place, communityNo)));
     }
 
     private void safeWrite(String userNo, int latE6, int lngE6,

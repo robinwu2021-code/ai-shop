@@ -1,5 +1,6 @@
 package ai.neargo.shop.event;
 
+import ai.neargo.shop.observability.MdcTasks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -113,7 +114,7 @@ public class OutboxPump {
         if (!enabled) {
             return;
         }
-        lineOf(aggregateId, id).execute(() -> runOne(id, aggregateId));
+        lineOf(aggregateId, id).execute(MdcTasks.wrapRequest(() -> runOne(id, aggregateId)));
     }
 
     /**
@@ -136,7 +137,7 @@ public class OutboxPump {
                  * **这一步不能省**：去掉定时轮之后，不自己排的话这条事件
                  * 要等到下次进程启动才会被补扫捞到。
                  */
-                retryTimer.schedule(() -> submit(id, aggregateId),
+                retryTimer.schedule(MdcTasks.wrap(() -> submit(id, aggregateId)),
                         r.retryAfter().toMillis(), TimeUnit.MILLISECONDS);
             }
         } catch (RuntimeException e) {

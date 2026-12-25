@@ -2,6 +2,8 @@ package ai.neargo.shop.media;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -152,30 +154,22 @@ public class MediaPurgeService {
                 .eq(SysMediaAsset::getPurgeBatchNo, batch.getBatchNo())
                 .ne(SysMediaAsset::getStatus, SysMediaAsset.PURGED));
 
-        int purged = 0;
-        int failed = 0;
-        for (SysMediaAsset a : targets) {
+        var round = RecoveryBatch.run(targets, a -> {
             // Recheck the actual target, including jobs queued before this retention policy
             // existed.
-            if (SysMediaAsset.OFFLINE_RECEIPT.equals(a.getBizType())) {
-                failed++;
-                continue;
-            }
-            try {
-                mediaStore.delete(List.of(a.getAssetKey()));
-                SysMediaAsset upd = new SysMediaAsset();
-                upd.setId(a.getId());
-                upd.setStatus(SysMediaAsset.PURGED);
-                upd.setPurgedAt(LocalDateTime.now());
-                upd.setUpdatedAt(LocalDateTime.now());
-                assetMapper.updateById(upd);
-                purged++;
-            } catch (Exception e) {
-                // 单张失败不中断整批：它留在批次里，运营可以重跑
-                log.warn("回收失败，留在批次 {} 里可重跑：{}", batch.getBatchNo(), a.getAssetKey(), e);
-                failed++;
-            }
-        }
+            if (SysMediaAsset.OFFLINE_RECEIPT.equals(a.getBizType())) return Outcome.FAILED;
+            mediaStore.delete(List.of(a.getAssetKey()));
+            SysMediaAsset upd = new SysMediaAsset();
+            upd.setId(a.getId());
+            upd.setStatus(SysMediaAsset.PURGED);
+            upd.setPurgedAt(LocalDateTime.now());
+            upd.setUpdatedAt(LocalDateTime.now());
+            assetMapper.updateById(upd);
+            return Outcome.DONE;
+            // 单张失败不中断整批：它留在批次里，运营可以重跑
+        }, (a, e) -> log.warn("回收失败，留在批次 {} 里可重跑：{}", batch.getBatchNo(), a.getAssetKey(), e));
+        int purged = round.done();
+        int failed = round.failed();
 
         SysMediaPurgeBatch upd = new SysMediaPurgeBatch();
         upd.setId(batch.getId());

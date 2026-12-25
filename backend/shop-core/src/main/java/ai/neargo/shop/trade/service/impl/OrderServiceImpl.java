@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
@@ -3845,18 +3846,11 @@ public class OrderServiceImpl implements OrderService {
             return 0;
         }
         // Each child transaction re-reads all current package deadlines and after-sale facts.
-        int n = 0;
-        for (OrdSubOrder sub : shipped) {
-            try {
-                if (receiptCompleter.completeAuto(sub.getStoreOrderNo(), now, shippedDays, signedDays)) {
-                    n++;
-                }
-            } catch (RuntimeException e) {
-                // 单笔代理事务已回滚；一张异常单不截断后续到期订单。
-                log.error("[order] 自动收货失败 subOrder={}", sub.getStoreOrderNo(), e);
-            }
-        }
-        return n;
+        // 单笔代理事务已回滚；一张异常单不截断后续到期订单。
+        return RecoveryBatch.run(shipped,
+                sub -> RecoveryBatch.Outcome.of(
+                        receiptCompleter.completeAuto(sub.getStoreOrderNo(), now, shippedDays, signedDays)),
+                (sub, e) -> log.error("[order] 自动收货失败 subOrder={}", sub.getStoreOrderNo(), e)).done();
     }
 
     // ---------------------------------------------------------------- 拆单

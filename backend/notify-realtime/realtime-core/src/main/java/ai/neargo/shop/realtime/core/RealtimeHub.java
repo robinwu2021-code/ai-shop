@@ -3,6 +3,7 @@ package ai.neargo.shop.realtime.core;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.realtime.DeliveryClass;
 import ai.neargo.shop.realtime.RealtimeNotice;
 import ai.neargo.shop.realtime.RealtimeRegistry;
@@ -103,7 +104,7 @@ public class RealtimeHub implements DisposableBean {
         catchUp(c);
         connections.add(c);
         c.start();
-        if (hasMessages(c)) ticker.execute(() -> pump(s.entityNo(), s.storeNo()));
+        if (hasMessages(c)) ticker.execute(MdcTasks.wrap(() -> pump(s.entityNo(), s.storeNo())));
         return emitter;
     }
 
@@ -137,7 +138,7 @@ public class RealtimeHub implements DisposableBean {
         for (var c : connections) {
             var refs = c.subscriber.refs();
             if (c.open() && !refs.isEmpty() && RealtimeRouter.matches(n, c.subscriber, c.bizCodes)
-                    && !refs.containsAll(n.target().values())) ticker.execute(() -> recheck(c));
+                    && !refs.containsAll(n.target().values())) ticker.execute(MdcTasks.wrap(() -> recheck(c)));
         }
     }
 

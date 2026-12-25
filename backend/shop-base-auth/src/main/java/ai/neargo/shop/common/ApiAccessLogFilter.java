@@ -1,6 +1,7 @@
 package ai.neargo.shop.common;
 
 import ai.neargo.job.api.JobHttpPaths;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.spi.pay.CallSourceCodec;
 import ai.neargo.shop.spi.pay.CallSources;
 import ai.neargo.shop.spi.pay.InternalHeaders;
@@ -15,12 +16,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.core.Ordered;
 import org.springframework.util.AntPathMatcher;
@@ -137,21 +136,13 @@ public class ApiAccessLogFilter extends OncePerRequestFilter {
                     .map(source -> source.traceId()).orElse(null);
         }
         return CallSources.isTraceId(inherited)
-                ? inherited : UUID.randomUUID().toString().replace("-", "");
+                ? inherited : MdcTasks.newRequestId();
     }
 
     private static void filterWithRequestId(HttpServletRequest request, HttpServletResponse response,
                                             FilterChain chain, String requestId) throws ServletException, IOException {
-        String previousId = MDC.get("requestId");
-        MDC.put("requestId", requestId);
-        try {
+        try (var ignored = MdcTasks.requestScope(requestId)) {
             chain.doFilter(request, response);
-        } finally {
-            if (previousId == null) {
-                MDC.remove("requestId");
-            } else {
-                MDC.put("requestId", previousId);
-            }
         }
     }
 
