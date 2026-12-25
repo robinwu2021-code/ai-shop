@@ -1283,6 +1283,29 @@ class ArchitectureTest {
 
     private static final Path DIRECT_TX_SYNC_BASELINE = Path.of("..", "known-direct-tx-sync.txt");
 
+    /** 行业侧「先看是不是自己行业的单、再读字段」只有一份；各写一份的后果是漏了过滤就会动到别的行业的单（TDD-公共组件提取 B2）。 */
+    @Test
+    @DisplayName("门店订单事件按来源过滤只走 StoreOrderEvent（存量只减不增）")
+    void storeOrderEventsAreFilteredByCallerInOnePlace() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(Pattern.compile("\\.path\\(\\s*\"caller\"\\s*\\)"),
+                "ai/neargo/shop/spi/trade/StoreOrderEvent.java", DIRECT_CALLER_FILTER_BASELINE,
+                "改用 ai.neargo.shop.spi.trade.StoreOrderEvent.ofCaller；投递方式留在消费者里");
+    }
+
+    private static final Path DIRECT_CALLER_FILTER_BASELINE = Path.of("..", "known-direct-caller-filter.txt");
+
+    /** 任务整轮抛异常时「写一句话、原因只留异常类名」走 {@code JobResults.guarded}（TDD-公共组件提取 B1）。 */
+    @Test
+    @DisplayName("任务整轮兜底只走 JobResults.guarded（存量只减不增）")
+    void jobRoundsAreGuardedInOnePlace() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(
+                Pattern.compile("JobResult\\.failed\\([^;]*getClass\\(\\)\\.getSimpleName\\(\\)\\s*\\)"),
+                "ai/neargo/shop/job/JobResults.java", DIRECT_JOB_GUARD_BASELINE,
+                "改用 ai.neargo.shop.job.JobResults.guarded");
+    }
+
+    private static final Path DIRECT_JOB_GUARD_BASELINE = Path.of("..", "known-direct-job-guard.txt");
+
     /**
      * 独立服务的骨架只有一份：安全链走 {@code InternalServerSecurity}，访问日志走 {@code ApiAccessLogFilter.registration}，
      * 范围签名走 {@code SystemScopeSigningInterceptor} / {@code SystemScopedInternalCalls}，内部接口的异常转换走

@@ -5,6 +5,8 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.job.JobSupport;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.trade.service.AfterSaleRuleService;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -125,15 +127,9 @@ public class AfterSaleTimeoutJob implements JobHandler {
      * 且 job 的结果只显示一个异常，看不出真正处置了几笔。
      */
     private int each(List<String> nos, java.util.function.Consumer<String> action, String what) {
-        int n = 0;
-        for (String no : nos) {
-            try {
-                action.accept(no);
-                n++;
-            } catch (RuntimeException e) {
-                log.warn("[after-sale] {} 失败 {}：{}", what, no, e.getMessage());
-            }
-        }
-        return n;
+        return RecoveryBatch.run(nos, no -> {
+            action.accept(no);
+            return Outcome.DONE;
+        }, (no, e) -> log.warn("[after-sale] {} 失败 {}：{}", what, no, e.getMessage())).done();
     }
 }

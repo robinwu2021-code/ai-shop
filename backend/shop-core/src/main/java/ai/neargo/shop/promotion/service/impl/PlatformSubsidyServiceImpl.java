@@ -6,6 +6,8 @@ import ai.neargo.shop.common.MybatisPages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.Dispatched;
 import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.Filter;
 import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.MerchantScope;
@@ -191,23 +193,16 @@ public class PlatformSubsidyServiceImpl implements PlatformSubsidyService {
                     .eq(PmtPlatformSubsidy::getStatus, PmtPlatformSubsidy.PENDING)
                     .orderByAsc(PmtPlatformSubsidy::getId).last("LIMIT " + limit));
             Set<String> blocked = new HashSet<>();
-            int sent = 0;
-            int failed = 0;
-            for (PmtPlatformSubsidy row : pending) {
-                if (blocked.contains(row.getStoreOrderNo())) {
-                    continue;
-                }
-                try {
-                    settlement.submit(entry(row));
-                    markSent(row);
-                    sent++;
-                } catch (RuntimeException e) {
-                    log.warn("[平台补贴] 没送成，下一轮重试 {}", row.getEntryNo(), e);
-                    blocked.add(row.getStoreOrderNo());
-                    failed++;
-                }
-            }
-            return new Dispatched(sent, failed);
+            var round = RecoveryBatch.run(pending, row -> {
+                if (blocked.contains(row.getStoreOrderNo())) return Outcome.SKIPPED;
+                settlement.submit(entry(row));
+                markSent(row);
+                return Outcome.DONE;
+            }, (row, e) -> {
+                log.warn("[平台补贴] 没送成，下一轮重试 {}", row.getEntryNo(), e);
+                blocked.add(row.getStoreOrderNo());
+            });
+            return new Dispatched(round.done(), round.failed());
         });
     }
 

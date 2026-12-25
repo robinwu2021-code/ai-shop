@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -444,37 +445,38 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         List<OrdTerminalRefund> due = unscoped(() -> refunds.selectList(new QueryWrapper<OrdTerminalRefund>()
                 .in("status", OPEN).lt("created_at", cutoff).lt("updated_at", cutoff)
                 .orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
-        int done = 0;
-        for (OrdTerminalRefund row : due) {
+        return RecoveryBatch.run(due, row -> {
             try {
-                if (UNSENT.contains(row.getStatus())) {
-                    if (row.getCreatedAt() != null && row.getCreatedAt().isBefore(now().minus(UNSENT_LIMIT))) {
-                        settleUnsent(row);
-                    } else {
-                        sync(row);
-                    }
-                    done++;
-                } else if (deadline(row) != null && deadline(row).isBefore(cutoff)) {
-                    Optional<Status> remote = port().query(row.getEntityNo(), row.getRefundNo(), row.getRefundAttemptNo());
-                    remote.ifPresent(s -> applyRemote(row, s));
-                    OrdTerminalRefund after = reload(row.getRefundAttemptNo());
-                    // near-pay 已经送出去的（处理中、待人工确认）钱可能已退，不能当过期放掉可退额，推后再查
-                    if (remote.isPresent() && !PREPARED.equals(remote.get().status())) {
-                        if (OUTSTANDING.contains(after.getStatus())) touch(after);
-                    } else if (OUTSTANDING.contains(after.getStatus()) && !booking(after)
-                            && update(row.getRefundAttemptNo(), OUTSTANDING, EXPIRED, w -> w.set("fail_code", null))) {
-                        log.info("[terminal-refund] 过了执行时限未执行 attempt={} refund={}", row.getRefundAttemptNo(),
-                                row.getRefundNo());
-                    }
-                    done++;
-                }
+                return reconcile(row, cutoff);
             } catch (BizException rejected) {
-                done++;   // 重发预建被明确拒绝：行已置 FAILED
-            } catch (RuntimeException e) {
-                log.warn("[terminal-refund] 补偿失败 attempt={} cause={}", row.getRefundAttemptNo(), e.toString());
+                return RecoveryBatch.Outcome.DONE;   // 重发预建被明确拒绝：行已置 FAILED
             }
+        }, (row, e) -> log.warn("[terminal-refund] 补偿失败 attempt={} cause={}", row.getRefundAttemptNo(),
+                e.toString())).done();
+    }
+
+    private RecoveryBatch.Outcome reconcile(OrdTerminalRefund row, LocalDateTime cutoff) {
+        if (UNSENT.contains(row.getStatus())) {
+            if (row.getCreatedAt() != null && row.getCreatedAt().isBefore(now().minus(UNSENT_LIMIT))) {
+                settleUnsent(row);
+            } else {
+                sync(row);
+            }
+            return RecoveryBatch.Outcome.DONE;
         }
-        return done;
+        if (deadline(row) == null || !deadline(row).isBefore(cutoff)) return RecoveryBatch.Outcome.SKIPPED;
+        Optional<Status> remote = port().query(row.getEntityNo(), row.getRefundNo(), row.getRefundAttemptNo());
+        remote.ifPresent(s -> applyRemote(row, s));
+        OrdTerminalRefund after = reload(row.getRefundAttemptNo());
+        // near-pay 已经送出去的（处理中、待人工确认）钱可能已退，不能当过期放掉可退额，推后再查
+        if (remote.isPresent() && !PREPARED.equals(remote.get().status())) {
+            if (OUTSTANDING.contains(after.getStatus())) touch(after);
+        } else if (OUTSTANDING.contains(after.getStatus()) && !booking(after)
+                && update(row.getRefundAttemptNo(), OUTSTANDING, EXPIRED, w -> w.set("fail_code", null))) {
+            log.info("[terminal-refund] 过了执行时限未执行 attempt={} refund={}", row.getRefundAttemptNo(),
+                    row.getRefundNo());
+        }
+        return RecoveryBatch.Outcome.DONE;
     }
 
     /**
