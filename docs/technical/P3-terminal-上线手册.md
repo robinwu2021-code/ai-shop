@@ -125,7 +125,9 @@ sudo $B/run.sh restart
 
 ### 3.3a 收单调用方凭据（2026-12-11 C1 联调补）
 
-ai-shop 调 NearPay 收单接口前在本机检查 `shop.pay.internal-caller-credentials.MALL`，缺了直接报 `PAY_INTERNAL_CALLER_NOT_CONFIGURED: MALL`，请求不发出。**必须写在配置文件里**（如 `conf/payment-sse.private.properties`）：Spring Boot 4 下环境变量 `SHOP_PAY_INTERNAL_CALLER_CREDENTIALS_MALL` 绑不进凭据 Map（代码缺陷，待修）。
+ai-shop 调 NearPay 收单接口前在本机检查 `shop.pay.internal-caller-credentials.MALL`，缺了直接报 `PAY_INTERNAL_CALLER_NOT_CONFIGURED: MALL`，请求不发出。写在配置文件里（如 `conf/payment-sse.private.properties`）或环境变量 `SHOP_PAY_INTERNAL_CALLER_CREDENTIALS_MALL` 都可以，键不分大小写；**两处都写时环境变量那把生效**，所以只留一处，登记哈希时以生效的那把为准。启动日志出现 `[near-pay] shop.pay.internal-caller-credentials.MALL 未配置` 就是缺了。
+
+2026-12-25 之前的包（含首店包）没有这些：只写环境变量绑不进、键写成小写退款发不出去，必须在配置文件里写大写的 `MALL`。
 
 ```bash
 sudo grep -c "^shop.pay.internal-caller-credentials.MALL=" $B/conf/payment-sse.private.properties   # 应为 1

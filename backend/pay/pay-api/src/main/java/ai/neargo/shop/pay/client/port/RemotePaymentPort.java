@@ -69,11 +69,7 @@ public class RemotePaymentPort implements PaymentPort {
     }
 
     private String credential(String app) {
-        String c = credentials.get(app);
-        if (c == null || c.isBlank()) {
-            throw new IllegalStateException("PAY_INTERNAL_CALLER_NOT_CONFIGURED: " + app);
-        }
-        return c;
+        return InternalCallerCredentials.require(credentials, app);
     }
 
     private <T> T unwrap(Supplier<PortResult<T>> call) {
