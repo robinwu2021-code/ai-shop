@@ -566,11 +566,12 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /**
      * 门店销售单已入账的一笔收款（订单详情的付款明细）；终端收款连尝试表取实际付款方式与渠道交易号。
+     * {@code operatorNo} 是收款人，口径同 {@link StoreOrderReceiptMapper}：记账的人，没有就取发起收款的人。
      * 付款时间依次取 {@code attemptPaidAt}（尝试表，服务端本地时间）、{@code receivedAt}（UTC）、{@code createdAt}（服务端本地时间）
      */
     record SalePayment(String payOrderNo, String payChannel, long amountMinor, LocalDateTime attemptPaidAt,
             LocalDateTime receivedAt, LocalDateTime createdAt, String actor, String paymentMethod, String channelTradeNo,
-            String payEntry, String refundRoute) {}
+            String payEntry, String refundRoute, String operatorNo) {}
 
     @Select("SELECT p.pay_order_no, p.pay_channel, p.amount_minor, t.paid_at AS attempt_paid_at,"
             + " p.received_at, p.created_at,"
@@ -578,7 +579,8 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " CASE WHEN p.pay_entry='SCAN_CUSTOMER' THEN p.pay_entry"
             + " ELSE COALESCE(t.entry, p.pay_entry) END AS pay_entry,"
             + " CASE WHEN p.pay_order_no IS NULL THEN 'CASH'"
-            + " WHEN t.terminal_no IS NOT NULL THEN 'TERMINAL' ELSE 'ORIGINAL' END AS refund_route"
+            + " WHEN t.terminal_no IS NOT NULL THEN 'TERMINAL' ELSE 'ORIGINAL' END AS refund_route,"
+            + " COALESCE(p.recorded_by, t.operator_no) AS operator_no"
             + " FROM ord_payment p"
             + " LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no"
             + " WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}"

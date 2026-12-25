@@ -193,6 +193,47 @@ class OnlineOrderDeskTest {
     }
 
     @Test
+    @DisplayName("详情：操作人与收款人的姓名一次取完；顾客、平台做的不取名，查不到的为空")
+    void fullNamesTheStaffInOneLookup() {
+        payment.setOfflineConfirmedAt(1L);
+        payment.setOfflineConfirmedBy(CLERK);
+        when(logs.selectList(any())).thenReturn(List.of(
+                StatusLogStore.row("SO2", "WAIT_PAY", OrderLogAction.ORDER_PLACED.note(), OrdStatusLog.BY_USER, CLERK),
+                StatusLogStore.row("SO2", "WAIT_FULFILL", OrderLogAction.PREPARATION_STARTED.note(),
+                        OrdStatusLog.BY_MERCHANT, "SF-2"),
+                StatusLogStore.row("SO2", "WAIT_FULFILL", OrderLogAction.PREPARATION_STARTED.note(),
+                        OrdStatusLog.BY_MERCHANT, "E1"),
+                StatusLogStore.row("SO2", "CANCELLED", OrderLogAction.PAYMENT_TIMED_OUT.note(), OrdStatusLog.BY_SYSTEM,
+                        null)));
+        MerchantQueryPort merchants = mock();
+        when(merchants.staffDisplayNames("E1", Set.of(CLERK, "SF-2", "E1")))
+                .thenReturn(Map.of(CLERK, "小陈", "SF-2", "阿明"));
+        service.setStoreReceipts(new StoreOrderReceipts(mock(), mock(), merchants));
+
+        var full = service.full("E1", "S1", "SO2");
+
+        assertThat(full.operations()).extracting(MerchantOrderFullVO.Operation::operatorNo,
+                        MerchantOrderFullVO.Operation::operatorName)
+                .containsExactly(tuple(CLERK, null), tuple("SF-2", "阿明"), tuple("E1", null), tuple(null, null));
+        assertThat(full.payments()).singleElement().returns(CLERK, MerchantOrderFullVO.Payment::operatorNo)
+                .returns("小陈", MerchantOrderFullVO.Payment::operatorName);
+        verify(merchants, times(1)).staffDisplayNames(any(), any());
+    }
+
+    @Test
+    @DisplayName("详情：顾客线上自己付的没有收款人")
+    void anOnlinePaymentHasNoCollector() {
+        payment.setPaidAt(1L);
+        payment.setPayTradeNo("T1");
+        service.setStoreReceipts(new StoreOrderReceipts(mock(), mock(), mock()));
+
+        assertThat(service.full("E1", "S1", "SO2").payments()).singleElement()
+                .returns("ONLINE", MerchantOrderFullVO.Payment::kind)
+                .returns(null, MerchantOrderFullVO.Payment::operatorNo)
+                .returns(null, MerchantOrderFullVO.Payment::operatorName);
+    }
+
+    @Test
     @DisplayName("详情：带出这笔付款共几张子单、整笔应付；各行付款仍是这张子单的")
     void fullShowsHowManyOrdersThePaymentCovers() {
         payment.setOfflineConfirmedAt(1L);
