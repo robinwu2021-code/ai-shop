@@ -78,8 +78,8 @@
     "/biz/store-order/outcome": {
       "get": {
         "operationId": "getStoreOrderCreateOutcome",
-        "summary": "按建单时的端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）。只读；没有是正常的回答，不报错；没有权限回 70006",
-        "x-permission": "biz:order:view",
+        "summary": "按建单时的端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）。只读；没有是正常的回答，不报错；两个权限都没有回 70006",
+        "x-permission": "biz:order:view | biz:order:create（有其一）",
         "parameters": [
           {
             "name": "X-Store-No",
