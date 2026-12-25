@@ -103,6 +103,8 @@ class OrderCloseRuleFlowTest {
     @Test
     @DisplayName("★★ 没配过时返回出厂默认值 15 分钟 —— 参数表少一行不该让整个页面打不开")
     void defaultsWhenNeverConfigured() throws Exception {
+        // 「没配过」要自己造出来：本类别的用例会存这份配置，而方法的先后不归这条用例管
+        jdbc.update("DELETE FROM sys_setting WHERE setting_key = ?", "trade.close-rule");
         String ops = TestLogin.admin(mvc(), json);
         mvc().perform(get("/ops/payments/close-rule").header("Authorization", "Bearer " + ops))
                 .andExpect(status().isOk())

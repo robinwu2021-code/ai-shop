@@ -7,6 +7,8 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderCancelled;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -111,9 +113,13 @@ class CloseRaceReleaseTest {
         Object target = org.springframework.aop.support.AopUtils.isAopProxy(orderService)
                 ? ((org.springframework.aop.framework.Advised) orderService).getTargetSource().getTarget()
                 : orderService;
-        var m = target.getClass().getDeclaredMethod("closeOne", OrdOrder.class, String.class);
+        // 关单原因是包内的 CloseCause；到点关单用的是它的 TIMED_OUT
+        Class<?> causeType = Class.forName("ai.neargo.shop.trade.service.impl.CloseCause");
+        var timedOut = causeType.getDeclaredField("TIMED_OUT");
+        timedOut.setAccessible(true);
+        var m = target.getClass().getDeclaredMethod("closeOne", OrdOrder.class, causeType);
         m.setAccessible(true);
-        m.invoke(target, stale, "支付超时");
+        assertThat(m.invoke(target, stale, timedOut.get(null))).isEqualTo(false);
 
         verify(couponPort, never()).release(anyString());
         verify(events, never()).publish(any(StoreOrderCancelled.class));
@@ -229,9 +235,10 @@ class CloseRaceReleaseTest {
 
         Object target = ((org.springframework.aop.framework.Advised) orderService).getTargetSource().getTarget();
         var m = target.getClass().getDeclaredMethod("cancelPayment", OrdOrder.class, String.class, Actor.class,
-                String.class, String.class);
+                String.class, StatusNote.class);
         m.setAccessible(true);
-        assertThatThrownBy(() -> m.invoke(target, stale, "不想要了", Actor.BUYER, stale.getUserNo(), "订单已取消"))
+        assertThatThrownBy(() -> m.invoke(target, stale, "不想要了", Actor.BUYER, stale.getUserNo(),
+                OrderLogAction.ORDER_CANCELLED_BY_BUYER.note("不想要了")))
                 .hasCauseInstanceOf(BizException.class);
 
         assertThat(paymentStatus(payNo)).isEqualTo("PAID");

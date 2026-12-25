@@ -215,15 +215,13 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
      * 先判过失败、后来才到成功的也改回已退。
      */
     @Update("UPDATE ord_refund_obligation o"
-            + " JOIN ord_payment p ON p.tenant_no='MAIN' AND p.corrects_record_no=o.source_no AND p.purpose=" + REFUND
-            + " AND p.deleted=0"
-            + " LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN'"
-            + " AND t.refund_attempt_no=o.authority_proof"
             + " SET o.state='SUCCEEDED',o.error_code=NULL,o.finished_at=#{now},o.version=o.version+1"
             + " WHERE o.tenant_no='MAIN' AND o.store_order_no=#{storeOrderNo} AND o.execution_no LIKE 'SRX%'"
-            + " AND o.deleted=0"
-            + " AND o.state<>'SUCCEEDED' AND p.request_key=CASE WHEN o.kind='CARD' THEN t.refund_no"
-            + " ELSE o.authority_proof END ")
+            + " AND o.deleted=0 AND o.state<>'SUCCEEDED' AND EXISTS(SELECT 1 FROM ord_payment p"
+            + " WHERE p.tenant_no='MAIN' AND p.corrects_record_no=o.source_no AND p.purpose=" + REFUND
+            + " AND p.deleted=0 AND ((o.kind='CARD' AND p.request_key IN (SELECT t.refund_no"
+            + " FROM ord_terminal_refund t WHERE t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof))"
+            + " OR ((o.kind IS NULL OR o.kind<>'CARD') AND p.request_key=o.authority_proof)))")
     int closeRecorded(String storeOrderNo, long now);
 
     /** 退款流水属于哪一次退款；没有计划（直接在终端上退）、退款号还没记到计划上的回 null */

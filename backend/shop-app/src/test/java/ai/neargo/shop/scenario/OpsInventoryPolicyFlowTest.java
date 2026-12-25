@@ -28,7 +28,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>三条断言：<b>没配过时给默认值</b>（不是 0，0 意味着「随时可以切」）、
  * <b>越界拒</b>、<b>写完读得回来</b>。
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        // 进销存入口只在配了库存服务地址时装配（TDD-进销存独立服务与多业态 §2.36）；这里只走商城本地的设置与治理，不会真连服务
+        "shop.inventory.service.base-url=http://127.0.0.1:9",
+        "shop.inventory.service.app-key=test-key",
+        "shop.inventory.service.app-secret=test-secret",
+})
 @ActiveProfiles("test")
 class OpsInventoryPolicyFlowTest {
 

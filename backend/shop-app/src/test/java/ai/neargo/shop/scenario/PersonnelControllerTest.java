@@ -2,6 +2,7 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,6 +23,9 @@ import ai.neargo.shop.auth.MerchantTokenAuthFilter;
 import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
+import ai.neargo.shop.gateway.biz.ApiActionGuard;
+import ai.neargo.shop.gateway.core.resource.BizLegacyPolicy;
+import ai.neargo.shop.gateway.iam.resource.JdbcResourceStore;
 import ai.neargo.shop.merchant.service.PersonnelService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.lang.reflect.Proxy;
@@ -134,6 +138,17 @@ class PersonnelControllerTest {
         MemoryTokenStore tokens() { return new MemoryTokenStore(Duration.ofMinutes(5)); }
         @Bean("perm")
         PermChecker perm(ObjectProvider<LivePermResolver> resolver) { return new PermChecker(resolver); }
+        /**
+         * 控制器 12-16 起写的是 {@code @apiActionGuard.check()}（库里的规则与旧规则双判）。这里没有库：
+         * 库里那一份用旧规则表（biz-p0-legacy.tsv）里同一条顶上，两边一致，判的仍是 biz:store:admin。
+         */
+        @Bean("apiActionGuard")
+        ApiActionGuard apiActionGuard() {
+            var store = mock(JdbcResourceStore.class);
+            when(store.fixedPermission(anyString(), anyString(), anyString())).thenAnswer(call ->
+                    BizLegacyPolicy.find(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+            return new ApiActionGuard(store, List.of());
+        }
         @Bean
         Errors errors() { return new Errors(); }
         @Bean

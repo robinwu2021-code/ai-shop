@@ -87,7 +87,7 @@ class FunctionPointPermAlignmentTest {
     @Test
     @DisplayName("★★★ 登记的功能点须有本地端点或已接线的跨系统菜单工作区")
     void everyRegisteredPointHasAnEndpointOrNativePaymentPage() throws IOException {
-        Set<String> registered = registeredPermCodes();
+        Set<String> registered = registeredOpsPermCodes();
         assertThat(registered).as("一条功能点都没读到 —— 测试库没跑迁移？").isNotEmpty();
 
         Set<String> unimplemented = new TreeSet<>(registered);
@@ -148,6 +148,21 @@ class FunctionPointPermAlignmentTest {
         return new TreeSet<>(jdbc.sql("""
                         SELECT DISTINCT perm_code FROM sys_function_point
                          WHERE deleted = 0 AND perm_code IS NOT NULL AND perm_code <> ''
+                        """)
+                .query(String.class).list());
+    }
+
+    /**
+     * 只取运营端的功能点。商家端的岗位权限（V762 起也登记在这张表，挂在 {@code end_code='BIZ'} 的功能下）
+     * 走 {@code @perm.canBiz}、{@code @apiActionGuard.check()} 与方法体里的 {@code ctx.can}，
+     * 本类的扫描认不出这三种写法；它们由 {@code BizEndpointPermTest}、{@code ApiActionGuardTest} 另管。
+     */
+    private Set<String> registeredOpsPermCodes() {
+        return new TreeSet<>(jdbc.sql("""
+                        SELECT DISTINCT p.perm_code FROM sys_function_point p
+                         WHERE p.deleted = 0 AND p.perm_code IS NOT NULL AND p.perm_code <> ''
+                           AND NOT EXISTS (SELECT 1 FROM sys_function f
+                                            WHERE f.function_code = p.function_code AND f.end_code = 'BIZ')
                         """)
                 .query(String.class).list());
     }

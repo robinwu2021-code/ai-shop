@@ -43,7 +43,9 @@
             "roleCodes": [
               "OWNER"
             ],
-            "storeCount": 0
+            "storeCount": 0,
+            "managementNo": null,
+            "isDefault": true
           },
           "userNo": "<USR>"
         }
@@ -171,7 +173,9 @@
           "roleCodes": [
             "OWNER"
           ],
-          "storeCount": 1
+          "storeCount": 1,
+          "managementNo": null,
+          "isDefault": true
         },
         "userNo": "<USR>"
       }
@@ -495,7 +499,9 @@
           "roleCodes": [
             "OWNER"
           ],
-          "storeCount": 1
+          "storeCount": 1,
+          "managementNo": null,
+          "isDefault": true
         },
         "userNo": "<USR>"
       }
@@ -569,56 +575,6 @@
       "code": 0,
       "msg": "success",
       "data": [
-        {
-          "payChannel": "WECHAT",
-          "channelName": "微信支付",
-          "applyStatus": "NONE",
-          "canReceiveMoney": false,
-          "payMerchantNo": null,
-          "subMchidMasked": null,
-          "settleAccountType": null,
-          "settleAccountMasked": null,
-          "rejectReason": null,
-          "missing": [
-            "settleAccountType",
-            "settleAccount",
-            "licenses"
-          ],
-          "submitted": false,
-          "appliedAt": null,
-          "activatedAt": null,
-          "storeNo": "",
-          "channelMerchantId": null,
-          "sandbox": null,
-          "channelStatus": null,
-          "pendingReason": null,
-          "enabledStores": null
-        },
-        {
-          "payChannel": "ALIPAY",
-          "channelName": "支付宝",
-          "applyStatus": "NONE",
-          "canReceiveMoney": false,
-          "payMerchantNo": null,
-          "subMchidMasked": null,
-          "settleAccountType": null,
-          "settleAccountMasked": null,
-          "rejectReason": null,
-          "missing": [
-            "settleAccountType",
-            "settleAccount",
-            "licenses"
-          ],
-          "submitted": false,
-          "appliedAt": null,
-          "activatedAt": null,
-          "storeNo": "",
-          "channelMerchantId": null,
-          "sandbox": null,
-          "channelStatus": null,
-          "pendingReason": null,
-          "enabledStores": null
-        },
         {
           "payChannel": "TEST",
           "channelName": "测试渠道",
