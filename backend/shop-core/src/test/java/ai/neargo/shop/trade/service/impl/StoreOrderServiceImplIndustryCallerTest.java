@@ -17,7 +17,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.EventPublisher;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
@@ -108,8 +108,8 @@ class StoreOrderServiceImplIndustryCallerTest {
         ReflectionTestUtils.setField(service, "benefits", mock(OrderBenefitPort.class));
         ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
         var today = LocalDate.now();
-        when(numbers.next("OS")).thenReturn(
-                ai.neargo.shop.numbering.DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, today, 1));
+        when(numbers.next(BizNumber.SUB_ORDER)).thenReturn(
+                BizNumber.SUB_ORDER.format(today, 1));
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(3)).get());
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(pricing.taxClasses(any(), any())).thenReturn(Map.of());

@@ -87,7 +87,6 @@ class DocumentNumberStoreTest {
         generator.reserve(DocumentType.SV_RECHARGE,date);
         new TransactionTemplate(manager).executeWithoutResult(tx->
             assertThatThrownBy(()->generator.reserve(DocumentType.SV_RECHARGE,date)).isInstanceOf(IllegalStateException.class));
-        assertThatThrownBy(()->generator.reserve(DocumentType.MARKETING_ACTIVITY,date)).isInstanceOf(IllegalArgumentException.class);
         var n=generator.reserve(DocumentType.SV_RECHARGE,date);
         assertThatThrownBy(()->repository.bind(DocumentType.SV_RECHARGE,new DocumentSource("T","PAY","R","S"),n)).isInstanceOf(IllegalStateException.class);
     }
@@ -101,26 +100,6 @@ class DocumentNumberStoreTest {
             assertThat(a.get(10,TimeUnit.SECONDS)).isEqualTo(b.get(10,TimeUnit.SECONDS));
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_document_number",Integer.class)).isEqualTo(1);
-    }
-    @Test void bothOwnersShareOneTablePairButOnlyAcceptTheirOwnTypes() {
-        var coreRepository=new JdbcDocumentNumberRepository(DocumentOwner.CORE,manager);
-        var core=new SegmentDocumentNumberGenerator(coreRepository,new DocumentNumberProperties(ZoneId.of("Asia/Shanghai"),2));
-        assertThat(core.reserve(DocumentType.MARKETING_ACTIVITY,date).value()).isEqualTo("PT20261020000001");
-        assertThat(generator.reserve(DocumentType.SV_RECHARGE,date).value()).isEqualTo("PR20261020000001");
-        assertThat(jdbc.queryForList("SELECT seq_name FROM sys_sequence ORDER BY seq_name",String.class))
-            .containsExactly("doc:PR:20261020","doc:PT:20261020");
-        var coreSource=new DocumentSource("MAIN","CORE","ACTIVITY","A1");
-        var paySource=new DocumentSource("MAIN","PAY","SV_RECHARGE","R1");
-        var coreNo=core.reserve(DocumentType.MARKETING_ACTIVITY,date);
-        var payNo=generator.reserve(DocumentType.SV_RECHARGE,date);
-        new TransactionTemplate(manager).executeWithoutResult(tx->{
-            coreRepository.bind(DocumentType.MARKETING_ACTIVITY,coreSource,coreNo);
-            repository.bind(DocumentType.SV_RECHARGE,paySource,payNo);
-        });
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_document_number",Integer.class)).isEqualTo(2);
-        assertThat(repository.resolve("MAIN",DocumentType.SV_RECHARGE,payNo.value())).contains(paySource);
-        assertThatThrownBy(()->core.reserve(DocumentType.SV_RECHARGE,date)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(()->repository.findBySource(DocumentType.MARKETING_ACTIVITY,coreSource)).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void singlePhysicalConnectionRejectsNestedReservationBeforeAcquiringAnotherConnection() {
         var ds=new org.springframework.jdbc.datasource.SingleConnectionDataSource(
@@ -139,18 +118,5 @@ class DocumentNumberStoreTest {
         assertThatThrownBy(()->generator.reserve(DocumentType.SV_RECHARGE,date,10001)).isInstanceOf(IllegalArgumentException.class);
         jdbc.update("INSERT INTO sys_sequence(seq_name,next_value) VALUES(?,?)","doc:SV:20261020",Long.MAX_VALUE-1);
         assertThatThrownBy(()->generator.reserve(DocumentType.SV_VOUCHER,date)).isInstanceOf(IllegalStateException.class);
-    }
-
-    /** 单据号服务里 format=SEQ6 的类型（OD、OS）走统一号码工具，其余类型仍是旧格式、仍按天计数 */
-    @Test void sequencedDocumentTypesUseTheSharedToolAndLegacyTypesDoNot() throws Exception {
-        CosIdSequencesTest.createTable(jdbc);
-        var core=new JdbcDocumentNumberRepository(DocumentOwner.CORE,manager);
-        try(var sequences=new CosIdSequences(jdbc.getDataSource(),Clock.systemUTC())) {
-            var g=new SegmentDocumentNumberGenerator(core,new DocumentNumberProperties(ZoneId.of("Asia/Taipei"),3),sequences);
-            assertThat(g.reserve(DocumentType.TRADE_ORDER,LocalDate.of(2026,12,14)).value()).isEqualTo("OD261214000001");
-            assertThat(g.reserve(DocumentType.TRADE_ORDER,LocalDate.of(2026,12,15)).value()).isEqualTo("OD261215000002");
-            assertThat(g.reserve(DocumentType.MARKETING_ACTIVITY,date).value()).isEqualTo("PT20261020000001");
-        }
-        assertThat(jdbc.queryForList("SELECT seq_name FROM sys_sequence",String.class)).containsExactly("doc:PT:20261020");
     }
 }

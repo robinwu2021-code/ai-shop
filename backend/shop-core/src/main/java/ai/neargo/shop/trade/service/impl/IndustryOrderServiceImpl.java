@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -827,8 +828,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         try {
             return ownershipWrites.withStoreLock(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
                     () -> transaction(() -> {
-                        String orderNo = numbers.next("OD");
-                        String subNo = numbers.next("OS");
+                        String orderNo = numbers.next(BizNumber.ORDER);
+                        String subNo = numbers.next(BizNumber.SUB_ORDER);
                         var needs =
                                 pieces.entrySet().stream()
                                         .map(

@@ -257,14 +257,14 @@ class ModuleDataSourceRegistrarTest {
                     assertThat(context.getBean(ModuleDataSources.COMMON_SQL_SESSION_FACTORY))
                             .isSameAs(context.getBean("sqlSessionFactory"));
 
-                    var numbers = new DocumentNumberCoordinator(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
+                    var numbers = new DocumentNumberCoordinator(new JdbcDocumentNumberRepository(DocumentOwner.PAY,
                             context.getBean("transactionManager", DataSourceTransactionManager.class)),
                             NO_GENERATOR, context.getBean("transactionManager", PlatformTransactionManager.class));
                     var platform = new TransactionTemplate(
                             context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER, PlatformTransactionManager.class));
                     // 过了事务检查，才会走到「没有预留号」—— 说明登记会加入平台事务
                     assertThatThrownBy(() -> platform.executeWithoutResult(
-                                    status -> numbers.takeReserved(DocumentType.MARKETING_ACTIVITY)))
+                                    status -> numbers.takeReserved(DocumentType.SV_RECHARGE)))
                             .hasMessageContaining("Missing pre-transaction document reservation");
                 });
     }
@@ -274,13 +274,13 @@ class ModuleDataSourceRegistrarTest {
     void separate_pool_does_not_satisfy_the_primary_bound_numbering() {
         runner.withPropertyValues(SERVICE).withPropertyValues("shop.modules.common.datasource=service")
                 .run(context -> {
-                    var numbers = new DocumentNumberCoordinator(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
+                    var numbers = new DocumentNumberCoordinator(new JdbcDocumentNumberRepository(DocumentOwner.PAY,
                             context.getBean("transactionManager", DataSourceTransactionManager.class)),
                             NO_GENERATOR, context.getBean("transactionManager", PlatformTransactionManager.class));
                     var platform = new TransactionTemplate(
                             context.getBean(ModuleDataSources.PLATFORM_TX_MANAGER, PlatformTransactionManager.class));
                     assertThatThrownBy(() -> platform.executeWithoutResult(
-                                    status -> numbers.takeReserved(DocumentType.MARKETING_ACTIVITY)))
+                                    status -> numbers.takeReserved(DocumentType.SV_RECHARGE)))
                             .hasMessageContaining("Bind must join the owning service transaction");
                 });
     }

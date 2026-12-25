@@ -18,8 +18,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.codec.Digests;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
@@ -176,8 +175,8 @@ class StoreSalePlacementTest {
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
-        when(numbers.next("OS")).thenAnswer(a ->
-                DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, LocalDate.now(), sequence.incrementAndGet()));
+        when(numbers.next(BizNumber.SUB_ORDER)).thenAnswer(a ->
+                BizNumber.SUB_ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> {
             trace.add("归属锁" + a.getArgument(1) + "/" + a.getArgument(2) + inTransaction());
             return a.<Supplier<?>>getArgument(3).get();
@@ -340,7 +339,7 @@ class StoreSalePlacementTest {
     }
 
     private static String numbered(String text) {
-        return text.replaceAll(DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, LocalDate.now(), 1)
+        return text.replaceAll(BizNumber.SUB_ORDER.format(LocalDate.now(), 1)
                 .replaceAll("\\d+$", "") + "\\d*?0*([1-9])(?!\\d)", "#$1");
     }
 

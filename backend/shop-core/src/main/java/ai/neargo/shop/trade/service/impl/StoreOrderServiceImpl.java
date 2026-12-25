@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -584,7 +585,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     private String insert(Scope scope, CreateCmd cmd, String keyHash, String replaces, Plan plan,
             java.util.concurrent.atomic.AtomicReference<String> locked) {
-        String subNo = numbers.next("OS");
+        String subNo = numbers.next(BizNumber.SUB_ORDER);
         String memberNo = cmd.memberNo();
         String memberUser = memberNo == null ? null
                 : posMembers.userOf(TENANT, scope.entityNo(), scope.storeNo(), memberNo);

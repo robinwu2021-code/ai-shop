@@ -13,9 +13,9 @@ class NumberPrefixRegistryTest {
         assertThat(registry.entries()).extracting(NumberPrefixRegistry.Entry::prefix).doesNotHaveDuplicates();
         for(var type:DocumentType.values())
             assertThat(registry.find(type.prefix())).as(type.name()).isPresent();
-        // 本轮切到新格式的五个
-        for(var p:List.of("OD","OS","TPA","TRA","MGA"))
-            assertThat(registry.require(p).sequenced()).as(p).isTrue();
+        // 业务号的计数键不重复，带前缀的都登记为 SEQ6（没登记时 step 会报错）
+        assertThat(BizNumber.values()).extracting(BizNumber::key).doesNotHaveDuplicates();
+        assertThat(BizNumber.values()).allSatisfy(type->assertThat(type.step()).isPositive());
         // 只有 Pocket 离线前缀开放号段
         assertThat(registry.entries().stream().filter(NumberPrefixRegistry.Entry::offline)
                 .map(NumberPrefixRegistry.Entry::prefix).collect(Collectors.toSet()))
@@ -24,7 +24,6 @@ class NumberPrefixRegistryTest {
     /** 状态口径（与 NearPay 一致）：本系统用工具发号的前缀须为 SEQ6，否则启动失败；RESERVED 可登记、不能发号 */
     @Test void issuedPrefixesMustBeSeq6AndReservedIsAccepted() {
         var registry=NumberPrefixRegistry.get();
-        registry.requireSequenced(List.of("OD","OS","TPA","TRA","MGA","L","SH","DE","CM","EX"));
         assertThatThrownBy(()->registry.requireSequenced(List.of("MB"))).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SEQ6");
         assertThat(registry.require("PO").sequenced()).isTrue();

@@ -53,10 +53,10 @@ class SequenceSegmentLockMysqlTest {
     @EnumSource(Shape.class)
     void aSequenceThatExists(Shape shape) throws Exception {
         create(shape);
-        repository().claim(DocumentType.AFTER_SALE, DAY, SIZE);
+        repository().claim(DocumentType.SV_RECHARGE, DAY, SIZE);
 
         var claimed = together(this::repository,
-                (instance, round) -> instance.claim(DocumentType.AFTER_SALE, DAY, SIZE));
+                (instance, round) -> instance.claim(DocumentType.SV_RECHARGE, DAY, SIZE));
 
         assertThat(claimed).hasSize(INSTANCES * THREADS_EACH * ROUNDS);
         assertAdjacent(claimed, SIZE + 1, SIZE);
@@ -69,7 +69,7 @@ class SequenceSegmentLockMysqlTest {
         create(shape);
 
         var claimed = together(this::repository, (instance, round) ->
-                tagged(round, instance.claim(DocumentType.AFTER_SALE, DAY.plusDays(round), SIZE)));
+                tagged(round, instance.claim(DocumentType.SV_RECHARGE, DAY.plusDays(round), SIZE)));
 
         assertEachRound(claimed, SIZE);
     }
@@ -78,9 +78,9 @@ class SequenceSegmentLockMysqlTest {
     @Test
     void aCosIdCounterThatExists() throws Exception {
         create(Shape.NAME_IS_UNIQUE);
-        cosId().nextValue("lock_test");
+        cosId().reserveOne("lock_test");
 
-        var claimed = together(this::cosId, (instance, round) -> one(instance.nextValue("lock_test")));
+        var claimed = together(this::cosId, (instance, round) -> one(instance.reserveOne("lock_test")));
 
         assertThat(claimed).hasSize(INSTANCES * THREADS_EACH * ROUNDS);
         assertAdjacent(claimed, 2, 1);
@@ -91,7 +91,7 @@ class SequenceSegmentLockMysqlTest {
         create(Shape.NAME_IS_UNIQUE);
 
         var claimed = together(this::cosId, (instance, round) ->
-                tagged(round, one(instance.nextValue("lock_test_" + round))));
+                tagged(round, one(instance.reserveOne("lock_test_" + round))));
 
         assertEachRound(claimed, 1);
     }
@@ -164,7 +164,7 @@ class SequenceSegmentLockMysqlTest {
 
     /** 一个实例：自己的连接、自己的事务管理器 */
     private JdbcDocumentNumberRepository repository() {
-        return new JdbcDocumentNumberRepository(DocumentOwner.CORE, new DataSourceTransactionManager(data()));
+        return new JdbcDocumentNumberRepository(DocumentOwner.PAY, new DataSourceTransactionManager(data()));
     }
 
     private CosIdSequences cosId() {

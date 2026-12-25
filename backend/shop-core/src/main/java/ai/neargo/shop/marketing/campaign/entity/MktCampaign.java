@@ -1,7 +1,6 @@
 package ai.neargo.shop.marketing.campaign.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
@@ -20,9 +19,6 @@ import lombok.Setter;
 @Setter
 @TableName("mkt_campaign")
 public class MktCampaign extends BaseEntity {
-    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
-    private String documentNo;
-
 
     /** 店铺券：用户领取后在结算页抵扣。 */
     public static final String COUPON = "COUPON";

@@ -1588,10 +1588,8 @@ class IndustryServiceOrderMysqlTest {
 
     private ai.neargo.shop.numbering.SequenceNumbers numbers() {
         var numbers = mock(ai.neargo.shop.numbering.SequenceNumbers.class);
-        when(numbers.next(any())).thenAnswer(call -> ai.neargo.shop.numbering.DocumentNumberFormatter.format(
-                "OD".equals(call.getArgument(0)) ? ai.neargo.shop.numbering.DocumentType.TRADE_ORDER
-                        : ai.neargo.shop.numbering.DocumentType.TRADE_SUBORDER,
-                LocalDate.now(), SEQUENCE.incrementAndGet()));
+        when(numbers.next(any())).thenAnswer(call -> call.<ai.neargo.shop.numbering.BizNumber>getArgument(0)
+                .format(LocalDate.now(), SEQUENCE.incrementAndGet()));
         return numbers;
     }
 

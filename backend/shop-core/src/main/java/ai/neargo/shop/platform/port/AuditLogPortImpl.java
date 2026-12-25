@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.platform.entity.SysAuditLog;
 import ai.neargo.shop.platform.entity.SysAuditRecord;
 import ai.neargo.shop.platform.mapper.PlatformMappers.AuditLogMapper;
@@ -265,7 +266,7 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
             return DataScopeContext.executeWithoutScope(() -> records.selectCount(Wrappers.<SysAuditRecord>lambdaQuery()
                     .eq(SysAuditRecord::getSourceSystem, SOURCE)
                     .eq(SysAuditRecord::getAction, action)
-                    .ge(SysAuditRecord::getOccurredAt, utc(since))));
+                    .ge(SysAuditRecord::getOccurredAt, UtcTime.of(since))));
         }
         return auditLogs.selectCount(Wrappers.<SysAuditLog>lambdaQuery()
                 .eq(SysAuditLog::getOpAction, action)
@@ -286,7 +287,7 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
         r.setResourceType(RESOURCE_TYPE);
         r.setResourceNo(cut(row.getTarget(), 64));
         r.setReason(cut(row.getDetail(), 255));
-        r.setOccurredAt(utc(row.getAt() == null ? System.currentTimeMillis() : row.getAt()));
+        r.setOccurredAt(UtcTime.of(row.getAt() == null ? System.currentTimeMillis() : row.getAt()));
         r.setCritical(row.getCritical());
         r.setClientIp(cut(row.getIp(), 64));
         r.setClientType(cut(row.getClientType(), 16));
@@ -315,9 +316,6 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
         return row;
     }
 
-    static LocalDateTime utc(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
-    }
 
     /** 列有长度上限：超长截断并记日志（审计宁可短一点也要落下） */
     private static String cut(String value, int max) {

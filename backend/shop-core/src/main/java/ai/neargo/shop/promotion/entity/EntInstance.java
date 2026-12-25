@@ -1,7 +1,6 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
 import lombok.Getter;
@@ -19,9 +18,6 @@ public class EntInstance extends BaseEntity {
 
     /** 到店券的券号 = 前缀 + 8 位核销码 */
     public static final String STORE_CODE_PREFIX = "SC";
-
-    @TableField(exist = false)
-    private String documentNo;
 
     private String instanceNo;
     private String templateVersionNo;

@@ -492,6 +492,17 @@ class ArchitectureTest {
                 .check(classes);
     }
 
+    /** 旧的单据号登记类只为 NearPay 的编译依赖留着，ai-shop 自己不能再用（TDD-号码生成换CosId §14）。 */
+    @Test
+    @DisplayName("旧单据号登记类只在 numbering 包里互相引用")
+    void legacyDocumentNumbersAreNotUsed() {
+        noClasses().that().resideOutsideOfPackages("ai.neargo.shop.numbering", "ai.neargo.shop.numbering.store")
+                .should().dependOnClassesThat().haveNameMatching("ai\\.neargo\\.shop\\.numbering\\."
+                        + "(store\\.)?(.*Document(Number.*|Owner|Source|Type))")
+                .because("ai-shop 的业务号都在 BizNumber 里，经 SequenceNumbers 取")
+                .check(classes);
+    }
+
     /**
      * 桥接包不得直接引用业务域的 Mapper 与实体（零售评审 C17、§4.7；任务 T8.13）。
      *
@@ -1265,26 +1276,8 @@ class ArchitectureTest {
     @Test
     @DisplayName("事务后动作只走 AfterCommit，不得自行 registerSynchronization（存量只减不增）")
     void transactionCallbacksGoThroughAfterCommit() throws IOException {
-        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
-        Pattern direct = Pattern.compile("\\bregisterSynchronization\\s*\\(");
-        Map<String, Integer> counts = new HashMap<>();
-        Map<String, List<String>> hits = new HashMap<>();
-        for (String root : List.of("backend", "backend-plugins")) {
-            try (var paths = Files.walk(repo.resolve(root))) {
-                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
-                        .filter(x -> x.toString().contains("/src/main/"))
-                        .filter(x -> !x.endsWith("ai/neargo/shop/event/AfterCommit.java")).toList()) {
-                    String text = Files.readString(f, StandardCharsets.UTF_8);
-                    String key = repo.relativize(f).toString();
-                    direct.matcher(text).results().forEach(m -> {
-                        counts.merge(key, 1, Integer::sum);
-                        hits.computeIfAbsent(key, k -> new ArrayList<>())
-                                .add("第 " + (text.substring(0, m.start()).lines().count()) + " 行");
-                    });
-                }
-            }
-        }
-        ArchBaseline.assertCountsOnlyShrink(counts, hits, DIRECT_TX_SYNC_BASELINE,
+        ArchBaseline.assertMatchesOnlyShrink(Pattern.compile("\\bregisterSynchronization\\s*\\("),
+                "ai/neargo/shop/event/AfterCommit.java", DIRECT_TX_SYNC_BASELINE,
                 "提交后做一件事用 AfterCommit.run，提交或回滚都要收尾用 AfterCommit.onOutcome");
     }
 

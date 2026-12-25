@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.product.StockPort.ReturnLine;
 import ai.neargo.shop.spi.product.StockPort.ReturnQuality;
@@ -79,10 +78,6 @@ class AfterSaleReturnReceiptTest {
         when(storeRefunds.accept(any(), any(), any())).thenReturn(true);
         service = build();
         service.setAfterSaleLines(lines);
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> switch (call.getMethod().getName()) {
-            case "load", "loadOne" -> call.getArgument(3);
-            default -> null;
-        }));
         service.setBasicRefundExecution(mock(BasicRefundExecutionService.class), mock(RefundableQuery.class));
         service.setStoreRefunds(storeRefunds, null);
     }

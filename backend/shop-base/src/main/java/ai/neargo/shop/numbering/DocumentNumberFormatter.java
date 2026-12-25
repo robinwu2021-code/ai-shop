@@ -11,7 +11,7 @@ import java.util.Optional;
  * <ul>
  *   <li><b>新格式 SEQ6</b>：前缀 + yyMMdd + 6 位（000001–999999）。序号按前缀全局计数、不按天归零，满 999999 回到 000001；
  *       日期段只标出号那天。注册表里 format=SEQ6 的前缀用它。</li>
- *   <li><b>旧格式</b>：前缀 + yyyyMMdd + ≥6 位，按天计数。还没迁的单据类型继续用；旧号原样保留。</li>
+ *   <li><b>旧格式</b>：前缀 + yyyyMMdd + ≥6 位，按天计数。只有 NearPay 还在发；旧号原样保留。</li>
  * </ul>
  * 解析一律两种都认（{@link #isValid}、{@link #dateOf}）：新号比旧号短（14/15 位 vs ≥16 位），不会撞号。
  */
@@ -22,9 +22,9 @@ public final class DocumentNumberFormatter {
     public static final long SEQ6_MAX=999_999L;
     private DocumentNumberFormatter() { }
 
+    /** 旧格式，只给 NearPay 用 */
     public static String format(DocumentType type, LocalDate date, long sequence) {
         Objects.requireNonNull(type); Objects.requireNonNull(date);
-        if(sequenced(type))return formatSeq6(type.prefix(),date,sequence);
         if(sequence<1 || date.getYear()<1 || date.getYear()>9999)
             throw new IllegalArgumentException("Unsupported document date or sequence");
         String number=type.prefix()+DATE.format(date)+String.format(Locale.ROOT,"%0"+type.minimumSequenceWidth()+"d",sequence);
@@ -44,11 +44,6 @@ public final class DocumentNumberFormatter {
     public static long display(long sequence) {
         if(sequence<1)throw new IllegalArgumentException("Sequence must be positive");
         return (sequence-1)%SEQ6_MAX+1;
-    }
-
-    /** 这个单据类型现在是否按新格式发号（注册表 format=SEQ6） */
-    public static boolean sequenced(DocumentType type) {
-        return NumberPrefixRegistry.get().require(type.prefix()).sequenced();
     }
 
     public static boolean isValid(DocumentType type, String number) {
