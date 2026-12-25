@@ -19,6 +19,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.service.StoreOperationService;
@@ -215,6 +216,20 @@ class FoodPolicyApiTest {
                     assertThat(actor).isEqualTo("staff");
                     assertThat(key).isEqualTo("calendar-original");
                     return new OperationVO("CA1", "SUCCEEDED", req.version()+1, "CAL1");
+                }
+                public ServiceCalendarDaysVO calendar(String entity, String store) {
+                    assertThat(entity).isEqualTo("E");
+                    assertThat(store).isEqualTo("A");
+                    return new ServiceCalendarDaysVO(LocalDate.of(2026,10,20), List.of(
+                            new ServiceCalendarDaysVO.Day(LocalDate.of(2026,10,21),"OPEN",List.of("22:00-23:00"),3)));
+                }
+                public OperationVO removeCalendar(String entity, String store, LocalDate day, String actor,
+                        Long version, String key) {
+                    assertThat(entity).isEqualTo("E");
+                    assertThat(store).isEqualTo("A");
+                    assertThat(actor).isEqualTo("staff");
+                    assertThat(key).isEqualTo("calendar-original");
+                    return new OperationVO("CA2", "SUCCEEDED", 0, "CAL1");
                 }
                 public OperationVO saveTradingOptions(String entity, String store, String actor,
                         SaveTradingOptionsReq req, String key) {

@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.OperationVO;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.spi.ServiceCalendarInternalApi;
 import jakarta.validation.Valid;
@@ -29,6 +30,17 @@ public class InternalServiceCalendarController {
     public OperationVO saveCalendar(@Valid @RequestBody ServiceCalendarInternalApi.Command command) {
         return service.saveCalendar(command.entityNo(), command.storeNo(), command.localDate(), command.actorNo(),
                 command.calendar(), command.idempotencyKey());
+    }
+
+    @PostMapping(ServiceCalendarInternalApi.LIST_PATH)
+    public ServiceCalendarDaysVO calendar(@Valid @RequestBody ServiceCalendarInternalApi.Lookup lookup) {
+        return service.calendar(lookup.entityNo(), lookup.storeNo());
+    }
+
+    @PostMapping(ServiceCalendarInternalApi.REMOVE_PATH)
+    public OperationVO removeCalendar(@Valid @RequestBody ServiceCalendarInternalApi.Removal removal) {
+        return service.removeCalendar(removal.entityNo(), removal.storeNo(), removal.localDate(), removal.actorNo(),
+                removal.version(), removal.idempotencyKey());
     }
 
     /** Preserves business failures across the shared HTTP transport without returning query or row contents. */
