@@ -27,9 +27,9 @@
 
 | 接口（一律 POST） | 谁能用 |
 |---|---|
-| `/biz/x/food/business-day/close/adjustment/list` | 看得到订单的人（`biz:order:view`），与看日结单一样 |
-| `/biz/x/food/business-day/close/approver/list` | 财务（`biz:finance`），首店只有老板 |
-| `/biz/x/food/business-day/close/adjust` | 财务（`biz:finance`），不变 |
+| `/biz/x/food/business-day/close-adjustment/list` | 看得到订单的人（`biz:order:view`），与看日结单一样 |
+| `/biz/x/food/business-day/close-approver/list` | 财务（`biz:finance`），首店只有老板 |
+| `/biz/x/food/business-day/close/adjust` | 财务（`biz:finance`），不变；网址是原来就有的，也不改名 |
 
 门店都取自登录身份。
 

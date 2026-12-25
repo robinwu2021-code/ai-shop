@@ -68,7 +68,7 @@ public class BizServiceCalendarController {
     }
 
     /** 那天改回照平常营业。 */
-    @PostMapping("/biz/x/food/calendar/remove")
+    @PostMapping("/biz/x/food/calendar/delete")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     public OperationVO removeCalendar(@Valid @RequestBody RemoveCalendarReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {

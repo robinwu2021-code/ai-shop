@@ -300,25 +300,26 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
         policy(owner);
         String manager = staff(owner, "13900009911", "native manager", "biz:store", "biz:order:view");
         String clerk = staff(owner, "13900009912", "native clerk", "biz:order:view");
-        String base = "/biz/x/food/business-day/close/";
+        String base = "/biz/x/food/business-day/";
         var date = LocalDate.now(ZoneOffset.UTC).minusDays(5);
         post("/biz/x/food/business-day/open", Map.of("businessDate", date.toString()), owner, key());
-        var close = post(base + "preview", Map.of("businessDate", date.toString(), "currency", "CNY"), owner, key());
+        var close = post(base + "close/preview", Map.of("businessDate", date.toString(), "currency", "CNY"), owner,
+                key());
         String closeNo = close.path("closeNo").asString();
-        post(base + "confirm", Map.of("closeNo", closeNo, "snapshotHash", close.path("snapshotHash").asString()),
+        post(base + "close/confirm", Map.of("closeNo", closeNo, "snapshotHash", close.path("snapshotHash").asString()),
                 owner, key());
         var today = Instant.now().minus(4, ChronoUnit.HOURS).atZone(ZoneOffset.UTC).toLocalDate();
         String dayNo = post("/biz/x/food/business-day/open", Map.of("businessDate", today.toString()), owner, key())
                 .path("dayNo").asString();
 
-        var approvers = post(base + "approver/list", Map.of(), owner, null);
+        var approvers = post(base + "close-approver/list", Map.of(), owner, null);
         var numbers = new java.util.ArrayList<String>();
         approvers.path("approvers").forEach(one -> numbers.add(one.path("staffNo").asString()));
         assertThat(numbers).contains(manager).doesNotContain(clerk);
         String self = sql.queryForObject("SELECT mch_account_no FROM mch_account WHERE entity_no='M0001'"
                 + " AND is_owner=1 AND deleted=0 LIMIT 1", String.class);
         assertThat(numbers).doesNotContain(self, "SF-M0001");
-        assertThat(call("POST", base + "approver/list", Map.of(), token(manager), null).path("code").asInt())
+        assertThat(call("POST", base + "close-approver/list", Map.of(), token(manager), null).path("code").asInt())
                 .isEqualTo(70006);
 
         String order = "SO" + key().replace("-", "").substring(0, 20);
@@ -338,7 +339,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                 + " VALUES('M0001',NOW(3),'T',NOW(3),'T',?,?,?,?,'BOUND')", "B" + batch, batch, "R" + batch, order);
         var added = adjust(owner, closeNo, dayNo, order, manager);
         assertThat(added.path("code").asInt()).as(added.toString()).isZero();
-        var rows = post(base + "adjustment/list", Map.of("closeNo", closeNo), token(clerk), null);
+        var rows = post(base + "close-adjustment/list", Map.of("closeNo", closeNo), token(clerk), null);
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).path("coreReference").asString()).isEqualTo(order);
         assertThat(rows.get(0).path("approverName").asString()).isEqualTo("native manager");
@@ -372,7 +373,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(days).hasSize(1);
             assertThat(days.get(0).path("localDate").asString()).isEqualTo(day);
             assertThat(days.get(0).path("intervals").get(0).asString()).isEqualTo("11:00-15:00");
-            post(base + "remove", Map.of("localDate", day, "version", 2), owner, key());
+            post(base + "delete", Map.of("localDate", day, "version", 2), owner, key());
             assertThat(post(base + "list", Map.of(), owner, null).path("days")).isEmpty();
         }
     }

@@ -137,8 +137,8 @@ class FoodRolePermissionTest {
             {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approverNo":"SF2"}""");
 
     private static final Call ADJUSTMENTS =
-            post("/biz/x/food/business-day/close/adjustment/list", "{\"closeNo\":\"CL1\"}");
-    private static final Call APPROVERS = post("/biz/x/food/business-day/close/approver/list", "{}");
+            post("/biz/x/food/business-day/close-adjustment/list", "{\"closeNo\":\"CL1\"}");
+    private static final Call APPROVERS = post("/biz/x/food/business-day/close-approver/list", "{}");
 
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);

@@ -47,7 +47,7 @@
 新加的日子 `version` 传 0，改的传查到的版本。公休时 `intervals` 传空数组，改营业时间时至少一段。
 时段超出平常营业时间不报错，但超出的部分不会营业，所以画面要自己先挡。
 
-### 2.3 照平常营业 `POST /biz/x/food/calendar/remove`
+### 2.3 照平常营业 `POST /biz/x/food/calendar/delete`
 
 请求头带 `Idempotency-Key`。请求体：`localDate`、`version`。
 

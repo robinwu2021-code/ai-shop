@@ -75,7 +75,7 @@ public class BizCloseAdjustmentController {
         return service.adjust(c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), body, key);
     }
 
-    @PostMapping("/biz/x/food/business-day/close/adjustment/list")
+    @PostMapping("/biz/x/food/business-day/close-adjustment/list")
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
     public List<AdjustmentVO> adjustments(@Valid @RequestBody CloseReq body, HttpServletRequest request) {
         var c = scope.current(request);
@@ -86,7 +86,7 @@ public class BizCloseAdjustmentController {
         return rows.stream().map(row -> row.withNames(staffNames)).toList();
     }
 
-    @PostMapping("/biz/x/food/business-day/close/approver/list")
+    @PostMapping("/biz/x/food/business-day/close-approver/list")
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
     public ApproversVO approvers(HttpServletRequest request) {
         var c = scope.current(request);

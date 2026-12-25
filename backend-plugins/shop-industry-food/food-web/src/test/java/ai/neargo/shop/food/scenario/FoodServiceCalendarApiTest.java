@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class FoodServiceCalendarApiTest {
     private static final String LIST = "/biz/x/food/calendar/list";
     private static final String UPDATE = "/biz/x/food/calendar/update";
-    private static final String REMOVE = "/biz/x/food/calendar/remove";
+    private static final String REMOVE = "/biz/x/food/calendar/delete";
     private static final String CLOSED =
             "{\"localDate\":\"2026-10-20\",\"mode\":\"CLOSED\",\"intervals\":[],\"version\":0}";
     private static final String DROP = "{\"localDate\":\"2026-10-20\",\"version\":1}";
