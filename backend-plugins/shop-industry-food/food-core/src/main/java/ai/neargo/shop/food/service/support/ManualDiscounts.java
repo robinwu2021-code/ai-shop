@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.ManualOff;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningManualDiscount;
@@ -57,8 +58,7 @@ public class ManualDiscounts {
     static long off(DiningManualDiscount manual, long goods, long fee, String currency, long step) {
         if (!manual.isShapeValid()) throw BizException.of(ErrorCode.BAD_REQUEST);
         long asked = DiningManualDiscount.AMOUNT.equals(manual.kind()) ? manual.amountMinor()
-                : step == 1 ? goods - (Math.multiplyExact(goods, (long) manual.payableRateBp()) + 5_000) / 10_000
-                : Math.multiplyExact(goods, 10_000L - manual.payableRateBp()) / 10_000;
+                : ManualOff.percent(goods, manual.payableRateBp(), step);
         long off = CashStepPolicy.floor(asked, step);
         // 整单免费走赠菜，不走折扣：至少收 1 元
         if (off <= 0 || off > goods || goods + fee - off < least(currency))

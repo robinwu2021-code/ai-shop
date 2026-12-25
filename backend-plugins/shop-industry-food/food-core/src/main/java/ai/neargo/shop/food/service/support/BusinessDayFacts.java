@@ -7,6 +7,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.entity.FnbLineGift;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Gifts;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CumulativeShares;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
@@ -48,7 +49,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -414,17 +414,10 @@ public final class BusinessDayFacts {
 
     /** 这几批在一张结帐单里分到的那份：先乘后除、累计取整，各天加起来正好等于整张。 */
     static long share(long total, List<FnbSettlementItem> items, Set<String> mine) {
-        long listed = items.stream().mapToLong(FnbSettlementItem::getDueAmount).reduce(0, Math::addExact);
-        if (listed == 0) return 0;
-        long seen = 0, given = 0, result = 0;
-        for (var item : items) {
-            seen = Math.addExact(seen, item.getDueAmount());
-            long upTo = BigDecimal.valueOf(total).multiply(BigDecimal.valueOf(seen))
-                    .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
-            if (mine.contains(batchOf(item)))
-                result += upTo - given;
-            given = upTo;
-        }
+        long[] shares = CumulativeShares.allocate(total,
+                items.stream().mapToLong(FnbSettlementItem::getDueAmount).toArray(), 1);
+        long result = 0;
+        for (int i = 0; i < shares.length; i++) if (mine.contains(batchOf(items.get(i)))) result += shares[i];
         return result;
     }
 
