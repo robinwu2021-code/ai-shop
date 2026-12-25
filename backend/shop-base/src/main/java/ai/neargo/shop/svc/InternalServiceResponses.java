@@ -90,6 +90,7 @@ public final class InternalServiceResponses {
                     CHECKOUT_QUOTE_STALE,
                     CHECKOUT_CONFIRMATION_REQUIRED,
                     MANAGED_SERVICE_COMPLETION_BLOCKED,
+                    ORDER_PAY_AT_COUNTER,
                     CHECKOUT_OPERATION_REJECTED ->
                     409;
             case CHECKOUT_UNSUPPORTED_SELECTION, BEAUTY_SEARCH_INCOMPLETE -> 422;

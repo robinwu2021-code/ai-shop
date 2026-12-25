@@ -39,6 +39,7 @@ import java.util.Collection;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -131,6 +132,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         this.onlinePayments = onlinePayments;
     }
 
+    /** 收部分款时核对线上付款已关；测试里手工构造时可以没有 */
+    private OnlineCheckoutGate onlineCheckout;
+
+    @Autowired(required = false)
+    public void setOnlineCheckout(OnlineCheckoutGate onlineCheckout) {
+        this.onlineCheckout = onlineCheckout;
+    }
+
     private static final Logger log = LoggerFactory.getLogger(StoreOrderSettlementServiceImpl.class);
     static final String CHANNEL_MIXED = "MIXED";
     static final String CHANNEL_COLLECT = "COLLECT";
@@ -185,6 +194,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         requireNoTerminalCharge(sub);
         requireWithinDue(sub, record.getAmountMinor());
+        if (onlineCheckout != null) onlineCheckout.requireClosed(sub, paidMinor(sub.getEntityNo(), sub.getStoreNo(),
+                sub.getStoreOrderNo(), sub.getCurrency()));
         if (split != null)
             split.applyPayment(sub.getStoreOrderNo(), record.getRecordNo(), record.getAmountMinor(), shareNo, null);
         settle(sub, offline(sub) ? receivedAt.toEpochMilli() : System.currentTimeMillis());
@@ -450,8 +461,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String reason = (String) col(row, "exception_reason");
         if (AbnormalReason.LATE.equals(reason) || AbnormalReason.DUPLICATE.equals(reason)) return true;
         if (!AbnormalReason.AMOUNT_MISMATCH.equals(reason)) return false;
-        return unscoped(() -> offlinePayments.abnormalPayments(null, null, payOrderNo, false, 1)).stream()
-                .anyMatch(p -> p.returnMinor() == refundMinor)
+        return Objects.equals(unscoped(() -> offlinePayments.pendingReturn(recordNo)), refundMinor)
                 && unscoped(() -> refundPlans.inFlight(recordNo)) == 0;
     }
 
@@ -499,7 +509,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Override
     public boolean recordOnlineRefund(String payOrderNo, String refundNo, long refundMinor,
                                       java.time.LocalDateTime refundedAt, String operator) {
-        if (recordLateOnlineReturn(payOrderNo, refundNo, refundMinor, refundedAt, operator)) return true;
+        var exceptional = unscoped(() -> offlinePayments.lateOnlineRow(payOrderNo));
+        if (exceptional != null && isReturn(exceptional, payOrderNo, refundNo, refundMinor)
+                && recordLateOnlineReturn(payOrderNo, refundNo, refundMinor, refundedAt, operator)) return true;
         var leg = unscoped(() -> refundPlans.onlineLeg(payOrderNo, refundNo));
         if (leg == null) return false;
         recordOrderRefund(new OrderRefund(leg.storeOrderNo(), Source.ONLINE, leg.method(), payOrderNo, leg.payChannel(),
@@ -546,7 +558,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     sub.getStoreOrderNo(), Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo,
                     (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
                     operator == null || operator.length() > 32 ? null : operator));
-            log.info("[store-order] 线上晚到付款 {} 已原路退回 {}：{}", payOrderNo, refundNo, refundMinor);
+            log.info("[store-order] 线上异常付款 {}（{}）已原路退回 {}：{}", payOrderNo, col(row, "exception_reason"), refundNo,
+                    refundMinor);
             return true;
         }));
     }

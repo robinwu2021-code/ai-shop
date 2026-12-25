@@ -35,13 +35,24 @@ public interface OnlinePaymentService {
     void closeAfterCommit(String payGroupNo, boolean industry, String reason);
 
     /**
+     * 现在就关掉支付单，不等提交（店员要先收部分款时用）；要调支付服务，不能放在事务里。
+     *
+     * @return 确定关掉了，或根本没有支付单；已付成、结果不明、支付服务没回都是 {@code false}
+     */
+    boolean closeNow(String payGroupNo, boolean industry, String reason);
+
+    /**
      * 已付的线上单原路退一部分或全部（TDD-餐饮付款后退菜退款）。支付单按当前业务类型查，查不到再按切换前的旧类型，
      * 与关单同一口径；没装支付服务时返回 {@code null}。
      */
     PaymentPort.RefundHandle refund(boolean industry, String payOrderNo, long amountMinor, String outRefundNo,
                                     String operatorNo, String reason);
 
-    /** 晚到付款原路退全额（订单改造 C7 / G4）；系统操作员发起，外部退款号由调用方按支付单号算（重发幂等） */
+    /**
+     * 线上异常付款原路退：晚到的退全额（订单改造 C7 / G4），多收的退多出的部分。外部退款号由调用方按支付单号算（重发幂等）。
+     *
+     * @param bizType 晚到那一行上记着；多收的行没记（空），只出现在行业先付单，按 {@link #refund} 的办法找支付单
+     */
     PaymentPort.RefundHandle refundLate(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
                                         String operatorNo, String reason);
 }
