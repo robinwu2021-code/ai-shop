@@ -12,7 +12,7 @@ import type { ActionSpec } from "@/components/ui/action-host";
 import type { Column } from "@/components/ui/data-table";
 import { PayListPage, PayRefCell } from "@/app/payment-center/_kit/pay-kit";
 import { PROFILE_STATUSES, type MerchantRow } from "@/app/payment-center/_api/types";
-import { fmtTime } from "@/lib/utils";
+import { fmtMarketTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, useRun, useStatusMap, useTabList, usePc } from "./shared";
 import { EntityMoreForm, EntityPanel } from "./merchant-workspace";
 import { erLabel, useErc } from "./entity-review";
@@ -58,7 +58,7 @@ export function MerchantChangesTab({ header }: { header: React.ReactNode }) {
                     { label: c.purpose, value: purposeMap[p.purpose]?.label ?? p.purpose },
                     { label: c.market, value: p.market },
                     { label: c.submittedBy, value: p.submittedBy },
-                    { label: c.submittedAt, value: fmtTime(p.submittedAt) },
+                    { label: c.submittedAt, value: fmtMarketTime(p.submittedAt, p.market) },
                   ] },
                   { title: c.sectionProfileFields, content: <MiniTable rows={fields} rowKey={([k]) => k} empty={c.emptyProfileFields} columns={[
                     { header: c.fieldName, cell: ([k]) => <span className="font-mono txt-caption">{k}</span> },
@@ -94,7 +94,7 @@ export function MerchantChangesTab({ header }: { header: React.ReactNode }) {
     { header: er.colRegLast4, cell: (r) => (r.registrationNoLast4 ? <span className="font-mono">{r.registrationNoLast4}</span> : "—") },
     { header: er.colApplyStore, cell: (r) => (r.applyStoreNo ? `${r.applyStoreName ?? ""} ${r.applyStoreNo}`.trim() : "—") },
     { header: er.colApplyChannels, cell: (r) => (r.applyChannels?.length ? r.applyChannels.map((x) => twChannelLabel(tw, x)).join("、") : "—") },
-    { header: er.colSubmittedAt, cell: (r) => (r.submittedAt ? fmtTime(r.submittedAt) : "—") },
+    { header: er.colSubmittedAt, cell: (r) => (r.submittedAt ? fmtMarketTime(r.submittedAt, r.market) : "—") },
     { header: c.latestRevision, numeric: true, cell: (r) => r.latestProfile?.revision ?? "—" },
     { header: c.colStatus, cell: (r) => (r.latestProfile ? <StatusBadge value={r.latestProfile.reviewStatus} map={profileMap} /> : "—") },
   ];

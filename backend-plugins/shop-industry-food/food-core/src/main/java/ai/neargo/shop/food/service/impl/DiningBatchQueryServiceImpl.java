@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -15,9 +16,6 @@ import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,8 +77,8 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
                 return new DiningBatchSummaryVO(row.batchNo(),row.storeNo(),row.originalCheckNo(),
                     current.getOrDefault(row.batchNo(),List.of()).stream().distinct().sorted().toList(),
                     row.membershipAuthoritative(),row.status(),row.orderSource(),row.businessDate(),row.fulfillment(),
-                    row.payMode(),row.quoteNo(),row.quoteHash(),instant(row.createdAt()),instant(row.acceptedAt()),
-                    instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()),
+                    row.payMode(),row.quoteNo(),row.quoteHash(),UtcTime.instant(row.createdAt()),UtcTime.instant(row.acceptedAt()),
+                    UtcTime.instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()),
                     table(row.tableNo(),ordered.tableNo()),ordered.quotedAmountMinor(),ordered.currency(),ordered.items(),
                     ordered.partyName()); }).toList();
             return PageData.of(records,total,page,size);
@@ -108,7 +106,7 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
             return new CustomerBatchVO(row.batchNo(),row.storeNo(),card==null?null:card.storeName(),
                     table(row.tableNo(),ordered.tableNo()),
                     row.fulfillment(),row.status(),row.orderNo()==null?null:statuses.get(row.orderNo()),
-                    ordered.quotedAmountMinor(),ordered.currency(),instant(row.createdAt()),ordered.items());
+                    ordered.quotedAmountMinor(),ordered.currency(),UtcTime.instant(row.createdAt()),ordered.items());
         }).toList(),found.total(),page,size);
     }
     /** 零售暂时读不到不挡列表：顾客点进单子时会再读一次。 */
@@ -125,7 +123,6 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
     private static final Logger LOG=LoggerFactory.getLogger(DiningBatchQueryServiceImpl.class);
     /** 现在的桌：换过桌的以批次上的为准，早先没记的退到下单时的 */
     private static String table(String current,String ordered) { return current==null?ordered:current; }
-    private static Instant instant(LocalDateTime value) { return value==null?null:value.toInstant(ZoneOffset.UTC); }
     private static void key(String value) {
         if(value==null || value.isBlank() || value.length()>32 || !value.equals(value.strip())
                 || value.codePoints().anyMatch(Character::isISOControl)) bad();

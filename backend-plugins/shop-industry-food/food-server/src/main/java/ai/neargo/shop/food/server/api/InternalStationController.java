@@ -1,15 +1,13 @@
 package ai.neargo.shop.food.server.api;
 
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.OperationVO;
-import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
-import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
-import ai.neargo.shop.food.dto.StationContracts.UpdateStationReq;
-import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
@@ -17,9 +15,7 @@ import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.spi.StationInternalApi;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC)
 public class InternalStationController {
     private final StationService service;
     public InternalStationController(StationService service) { this.service=service; }
@@ -60,16 +57,5 @@ public class InternalStationController {
     @PostMapping(StationInternalApi.GET_ROUTES_PATH)
     public StationRoutesVO getRoutes(@Valid @RequestBody StationInternalApi.GetQuery c) {
         return service.getRoutes(c.entityNo(),c.storeNo(),c.configNo());
-    }
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status=switch(failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
-            default -> 500;
-        };
-        return ResponseEntity.status(status).build();
     }
 }

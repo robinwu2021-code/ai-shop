@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -85,5 +86,34 @@ class OnlinePaymentServiceImplTest {
         service(false).close(p3, "PG3", false, "逾期");
         verify(p3).closePayment("MALL_ORDER", "PG3", "逾期");
         verify(p3, never()).closePayment(eq("PAY_GROUP"), any(), any());
+    }
+
+    /** 晚到付款没记业务类型（只有行业先付单会）：开关开着按 near-pay 认的类型退，切换前建的单退回旧类型 */
+    @Test
+    void aLateRefundWithoutATypeLooksItUpWhenUnified() {
+        when(port.queryPayment("PAY_GROUP", "PO1")).thenReturn(new PaymentPort.PaymentHandle(null, "PO1", "SUCCEEDED"));
+        assertThat(lateRefundType(true, "PO1", null)).isEqualTo("PAY_GROUP");
+        assertThat(lateRefundType(true, "PO-BEFORE-SWITCH", null)).isEqualTo("FOOD_CHECK");
+    }
+
+    @Test
+    void aLateRefundWithoutATypeIsAnIndustryOrderWhenNotUnified() {
+        assertThat(lateRefundType(false, "PO1", null)).isEqualTo("FOOD_CHECK");
+    }
+
+    @Test
+    void aLateRefundKeepsTheTypeItWasRecordedWith() {
+        assertThat(lateRefundType(true, "PO1", "MALL_ORDER")).isEqualTo("MALL_ORDER");
+        assertThat(lateRefundType(false, "PO1", "PAY_GROUP")).isEqualTo("PAY_GROUP");
+        verify(port, never()).queryPayment(any(), any());
+    }
+
+    /** 退款送给 near-pay 的业务类型 */
+    private String lateRefundType(boolean unified, String payOrderNo, String recorded) {
+        service(unified).refundLate(recorded, payOrderNo, 1000, "LTR1", "SYSTEM", "晚到");
+        var cmd = ArgumentCaptor.forClass(PaymentPort.InternalRefundCmd.class);
+        verify(port, atLeastOnce()).requestRefund(cmd.capture());
+        assertThat(cmd.getValue().payOrderNo()).isEqualTo(payOrderNo);
+        return cmd.getValue().bizType();
     }
 }

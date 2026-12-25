@@ -15,6 +15,7 @@ import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
 import { money } from "@shared/utils/money";
 import type { PlatformActivity } from "@shared/types";
+import { monthDay } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const tt = (k: string, a?: Record<string, unknown>) => String(t(k, a ?? {}));
@@ -56,8 +57,7 @@ const maxMerchant = computed(() => (a.value?.perOrderMerchantMinor ?? 0) * (Numb
 
 function md(ms?: number | null): string {
   if (!ms) return "";
-  const d = new Date(ms);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return monthDay(ms);
 }
 
 const ruleText = computed(() => {

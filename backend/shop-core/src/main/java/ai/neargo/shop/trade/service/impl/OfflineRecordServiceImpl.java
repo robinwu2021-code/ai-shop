@@ -82,7 +82,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     /**
      * 门店零售单的付清判断（TDD-统一订单与开票资料 AC7）。只对 {@code admission_kind='STORE_SALE'} 的子单生效，
-     * 其他订单号照决策 D3「只记、不改订单」，但零售线上单还在等线上付款时拒收（用户 2026-12-25 定）。
+     * 其他订单号照决策 D3「只记、不改订单」，但零售线上单还在等线上付款时拒收（用户 2026-12-25 定），
+     * 后付点菜单还没结帐时也拒收（X79）。
      */
     private StoreOrderSettlementService storeSettlements;
     @Autowired
@@ -491,18 +492,22 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /**
-     * 订单视角的 orderNo 就是子单号；这里只校验归属本店，不改它的状态（已拍板 D3）——
+     * 订单视角的 orderNo 就是子单号；这里校验归属本店、不是还没结帐的点菜单，不改它的状态（已拍板 D3）——
      * 唯一例外是门店零售单，由 {@link StoreOrderSettlementService} 在写入事务里判付清。
      */
     private String requireOwnOrder(Scope scope, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getPayGroupNo)
+                        .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getPayGroupNo,
+                                OrdSubOrder::getOrderKind, OrdSubOrder::getPayState)
                         .eq(OrdSubOrder::getStoreOrderNo, orderNo)
                         .eq(OrdSubOrder::getEntityNo, scope.entityNo())
                         .eq(OrdSubOrder::getStoreNo, scope.storeNo())));
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        if (StoreOrderGate.awaitingBill(row)) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECT_ON_BILL);
         }
         // 订单改造 K3：单店零售单没有合并支付单，收款记录的 pay_group_no 留空
         return row.getPayGroupNo();

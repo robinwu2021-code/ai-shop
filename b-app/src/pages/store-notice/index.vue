@@ -13,6 +13,8 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { confirm } from "@ai-shop/ui/prompt";
+import { todayAtLocal } from "@shared/utils/datetime";
+import { dayAndTime, isToday } from "@/shared/notice-time";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -90,11 +92,9 @@ const TTL_OPTIONS = [
 ] as const;
 type TtlKey = (typeof TTL_OPTIONS)[number]["key"];
 
-/** 今天 23:59:59 —— 「今天有效」说的是今天结束，不是「24 小时后」 */
+/** 门店当地今天 23:59:59 —— 「今天有效」说的是今天结束，不是「24 小时后」 */
 function endOfToday() {
-  const d = new Date();
-  d.setHours(23, 59, 59, 999);
-  return d.getTime();
+  return todayAtLocal("00:00", 1) - 1;
 }
 
 const ttlKey = ref<TtlKey>("forever");
@@ -107,24 +107,13 @@ function pickTtl(k: TtlKey) {
 /** 到期时刻的人话。只在设了有效期时出现 —— 「长期」没有到期这回事 */
 const untilText = computed(() => {
   const at = until.value;
-  if (!at) return "";
-  const d = new Date(at);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  const hh = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return t("store.ttl.until", {
-    s: sameDay ? `${t("store.ttl.todayAt")} ${hh}` : `${d.getMonth() + 1}/${d.getDate()} ${hh}`,
-  });
+  return at ? t("store.ttl.until", { s: dayAndTime(at, t("store.ttl.todayAt")) }) : "";
 });
 
 /** 送审时刻的人话。与到期时刻同一套写法（今天只给时分） */
 const pendingAt = computed(() => {
   const at = pending.value?.submittedAt;
-  if (!at) return "";
-  const d = new Date(at);
-  const hh = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return d.toDateString() === new Date().toDateString()
-    ? `${t("store.ttl.todayAt")} ${hh}`
-    : `${d.getMonth() + 1}/${d.getDate()} ${hh}`;
+  return at ? dayAndTime(at, t("store.ttl.todayAt")) : "";
 });
 
 /** 常用里不重复列正在编辑的这条 */
@@ -136,7 +125,7 @@ const failed = ref(false);
 
 async function load() {
   try {
-    await merchant.ensureStores().catch(() => null);
+    await merchant.ensureStoreTimeZone().catch(() => null);
     const s = await api.mStore();
     text.value = s.announcement ?? "";
     until.value = s.announcementUntil ?? null;
@@ -150,7 +139,7 @@ async function load() {
     savedUntil.value = until.value;
     const at = until.value;
     ttlKey.value = !at ? "forever"
-      : new Date(at).toDateString() === new Date().toDateString() ? "today" : "d3";
+      : isToday(at) ? "today" : "d3";
     loaded.value = true;
     failed.value = false;
   } catch {

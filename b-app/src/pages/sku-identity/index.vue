@@ -11,6 +11,7 @@
  */
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { dayAt } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { canPickFile, pickCsvFile, saveCsv } from "@/utils/csv-file";
@@ -30,7 +31,7 @@ async function doExport() {
   busy.value = true;
   try {
     const res = await api.mSkuIdentityExport();
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = dayAt(Date.now(), 0);
     saveCsv(res.csv, `${String(t("skuIdentity.title"))}-${stamp}.csv`, t);
   } catch (e) {
     uni.showToast({ title: (e as Error).message, icon: "none" });

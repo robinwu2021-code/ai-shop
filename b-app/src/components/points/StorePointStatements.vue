@@ -6,6 +6,7 @@ import { confirm as confirmDialog } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
 import { api } from "@/api";
 import type { StorePointStatement, StorePointStatementChange, StorePointStatementLinePage } from "@shared/types";
+import { isoDate } from "@shared/utils/datetime";
 const props = defineProps<{ typeCode: string; typeName?: string; storeNo: string; targetStatement?: string }>();
 const merchant = useMerchantStore();
 const { t } = useI18n();
@@ -100,7 +101,11 @@ const stateLabels: Record<string, string> = {
 function stateLabel(state: string) {
   return t(Object.hasOwn(stateLabels, state) ? stateLabels[state]! : "points.statementStateUnknown");
 }
-function date(at: number) { return new Date(at).toLocaleDateString(); }
+/** 日子按门店当地算，写法仍跟设备语言走 */
+function date(at: number) {
+  const [y, m, d] = isoDate(at).split("-").map(Number);
+  return new Date(y!, m! - 1, d!).toLocaleDateString();
+}
 </script>
 <template>
   <view class="sh-card sh-mt-sm sh-stack">

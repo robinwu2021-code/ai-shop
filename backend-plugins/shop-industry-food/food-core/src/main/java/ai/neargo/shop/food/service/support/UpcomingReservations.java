@@ -2,12 +2,12 @@ package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -33,7 +33,7 @@ public final class UpcomingReservations {
     public void requireFree(String entity, FnbTable table, Instant at, Instant reservedUntil) {
         var store = reservations.store(entity, table.getStoreNo());
         var until = reservedUntil == null ? at.plus(Duration.ofMinutes(holdMinutes(store))) : reservedUntil;
-        var next = reservations.nearest(entity, table.getStoreNo(), table.getTableNo(), utc(at), utc(until));
+        var next = reservations.nearest(entity, table.getStoreNo(), table.getTableNo(), UtcTime.of(at), UtcTime.of(until));
         if (next == null) {
             return;
         }
@@ -47,9 +47,5 @@ public final class UpcomingReservations {
         var names = new ArrayList<String>();
         if (store != null) json.readTree(store.capabilities()).forEach(item -> names.add(item.asString()));
         return StoreSeatingOptions.reservationHoldMinutes(names);
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

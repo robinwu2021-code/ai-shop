@@ -1,3 +1,4 @@
+import { zoneOfMarket } from "@ai-shop/core/datetime";
 import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
@@ -74,4 +75,11 @@ export function fmtTime(at?: string | number | null) {
   if (at === null || at === undefined || at === "" || at === 0) return "-";
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "-" : d.toLocaleString(localeTag());
+}
+
+/** 同 {@link fmtTime}，按这一行所属市场的当地时间；市场没给或不认识时与 fmtTime 相同 */
+export function fmtMarketTime(at: string | number | null | undefined, market: string | null | undefined) {
+  const timeZone = zoneOfMarket(market);
+  const plain = fmtTime(at);
+  return timeZone && plain !== "-" ? new Date(at!).toLocaleString(localeTag(), { timeZone }) : plain;
 }

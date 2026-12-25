@@ -44,12 +44,18 @@ public interface CheckBusinessGuardService {
     }
 
     /**
-     * 桌台改动（换台、并台、部分清台、改人数）写桌台之前问一次「这张预点单还能不能动」，
-     * partyChange 为真（改人数）时另要求没有在用的服务单。桌台一步在行业库的事务里，预点单在交易库：
-     * 同 {@link #admitPlacement}，在预点单自己的短事务里锁行再读，不依赖、也不加入调用方的事务。
-     * 调用方可以带着行业库事务进来，但不能已经锁着这张预点单。
+     * 桌台改动（换台、并台、部分清台、改人数）开桌台事务之前问一次「这张预点单还能不能动」，
+     * partyChange 为真（改人数）时另要求没有在用的服务单。
+     * 同 {@link #admitPlacement}，在预点单自己的短事务里锁行再读，读完就放锁。
+     * 调用方不能带着事务进来：那样会握着一条连接又去要第二条。
      */
     void admitTableChange(String entity, String store, String check, boolean partyChange);
+
+    /**
+     * 同一套条件，在桌台事务里再核对一遍：{@link #admitTableChange} 问完就放锁，之后预点单还可能被冻结或结掉。
+     * 用调用方的事务，只读不锁预点单行。
+     */
+    void assertTableChangeNow(String entity, String store, String check, boolean partyChange);
 
     /**
      * 批次受理并提交之后再作废一次分摊方案，同样在自己的短事务里先锁预点单行：

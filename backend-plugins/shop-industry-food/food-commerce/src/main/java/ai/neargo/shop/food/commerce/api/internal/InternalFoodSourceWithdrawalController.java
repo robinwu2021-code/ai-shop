@@ -10,6 +10,7 @@ import ai.neargo.shop.spi.commerce.ChannelSourceWithdrawalInternalApi;
 import ai.neargo.shop.spi.commerce.ChannelSourceWithdrawalProvider;
 import ai.neargo.shop.svc.InternalHttp;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,13 +23,13 @@ import java.time.Clock;
 
 @RestController
 public final class InternalFoodSourceWithdrawalController {
-    private final FoodCommerceInternalSecurity security;
+    private final SystemScopedInternalCalls security;
     private final FoodSourceWithdrawalProvider owner;
     private final ObjectMapper json;
     private final Clock clock;
 
     public InternalFoodSourceWithdrawalController(
-            FoodCommerceInternalSecurity security,
+            SystemScopedInternalCalls security,
             FoodSourceWithdrawalProvider owner,
             ObjectMapper json,
             Clock clock) {

@@ -28,7 +28,7 @@ import { firstBuyableSku } from "@shared/utils/goods";
 import { flyToCart, tapPoint } from "@/shared/fly";
 import { money } from "@shared/utils/money";
 import { distance } from "@shared/utils/format";
-import { hourMinute, isoDate } from "@shared/utils/datetime";
+import { hourMinute, isoDate, monthDay } from "@shared/utils/datetime";
 import { buildShareMessage, buildShareTimeline, shareImageUrl } from "@shared/ports/share";
 import { thumb } from "@shared/utils/media-thumb";
 import { navBox as readNavBox } from "@shared/ports/capsule";
@@ -391,7 +391,7 @@ const noticeAt = computed(() => {
   const day = isoDate(at);
   if (day === today) return t("store.noticeAt", { s: `${t("store.noticeToday")} ${hourMinute(at)}` });
   if (day === isoDate(Date.now() - 86_400_000)) return t("store.noticeAt", { s: t("store.noticeYesterday") });
-  return t("store.noticeAt", { s: day.slice(5) });
+  return t("store.noticeAt", { s: monthDay(at) });
 });
 
 // ---------------------------------------------------------------- 分享

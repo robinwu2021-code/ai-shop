@@ -10,6 +10,7 @@ import { computed, ref, watch } from "vue";
 import { ROUTES } from "@/shared/nav";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import type { Carrier, StockBalance, StockLocation, StockTransfer, TransferStatus } from "@shared/types";
@@ -348,10 +349,6 @@ function statusChip(status: TransferStatus): string {
   return "sh-chip--primary";
 }
 
-/** 「08-26 07:30」。切片不解析 —— 后端发的是不带时区的 LocalDateTime */
-function at(iso?: string): string {
-  return iso && iso.length >= 16 ? iso.slice(5, 16).replace("T", " ") : "";
-}
 
 onShow(load);
 </script>
@@ -389,10 +386,10 @@ onShow(load);
           时就别出现。
         -->
         <text v-if="doc.status === 'SHIPPED'" class="txt-caption">
-          {{ $t("transfer.shippedAt", { at: at(doc.shippedAt) }) }}
+          {{ $t("transfer.shippedAt", { at: wallMonthDayTime(doc.shippedAt) }) }}
         </text>
         <text v-else-if="doc.status === 'RECEIVED'" class="txt-caption">
-          {{ $t("transfer.receivedAt", { at: at(doc.receivedAt) }) }}
+          {{ $t("transfer.receivedAt", { at: wallMonthDayTime(doc.receivedAt) }) }}
         </text>
 
         <!--

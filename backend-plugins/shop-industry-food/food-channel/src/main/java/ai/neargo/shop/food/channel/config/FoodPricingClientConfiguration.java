@@ -8,6 +8,7 @@ import ai.neargo.shop.food.channel.port.CoreIndustryOrderPortImpl;
 import ai.neargo.shop.food.channel.port.CoreIndustryOrderRefundPortImpl;
 import ai.neargo.shop.food.channel.port.CoreIndustryStoreOrderPortImpl;
 import ai.neargo.shop.food.channel.port.CoreIndustryTableFeePortImpl;
+import ai.neargo.shop.food.channel.port.CoreStoreMoneyPortImpl;
 import ai.neargo.shop.food.channel.port.CorePricingCheckoutPortImpl;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderInternalApi;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
@@ -25,6 +26,8 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderInternalApi;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryTableFeeInternalApi;
 import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.spi.trade.StoreMoneyInternalApi;
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutInternalApi;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.svc.InternalHttp;
@@ -124,6 +127,19 @@ public class FoodPricingClientConfiguration {
     @ConditionalOnMissingBean(IndustryTableFeePort.class)
     IndustryTableFeePort coreIndustryTableFeePort(ObjectProvider<IndustryTableFeeInternalApi> api) {
         return new CoreIndustryTableFeePortImpl(api::getObject);
+    }
+
+    /** 日结的收银另收 */
+    @Bean
+    @Lazy
+    StoreMoneyInternalApi storeMoneyInternalApi(InternalHttp http) {
+        return http.client(ServiceName.PLATFORM, StoreMoneyInternalApi.class, Duration.ofSeconds(5));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(StoreMoneyPort.class)
+    StoreMoneyPort coreStoreMoneyPort(ObjectProvider<StoreMoneyInternalApi> api) {
+        return new CoreStoreMoneyPortImpl(api::getObject);
     }
 
     /** 付款后退菜的退款与库存放回 */

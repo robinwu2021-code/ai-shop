@@ -7,6 +7,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api, IS_MOCK } from "@/lib/api";
+import { wallDateTime } from "@ai-shop/core/datetime";
 import type {
   EInvoiceChannelAccounts, EInvoiceChannelRequest, EInvoiceChannelRequestStatus,
 } from "@/lib/api/invoice-types";
@@ -103,7 +104,7 @@ function Requests({ c, verify, credential }: { c: Copy; verify: boolean; credent
     { header: c.reqChannel, cell: (r) => r.channelCode },
     { header: c.reqContact, cell: (r) => [r.contactName, r.contactPhone].filter(Boolean).join(" · ") || "—" },
     { header: c.reqHandler, cell: (r) => r.handlerNo ?? "—" },
-    { header: c.reqCreatedAt, cell: (r) => r.createdAt?.replace("T", " ").slice(0, 16) ?? "—" },
+    { header: c.reqCreatedAt, cell: (r) => r.createdAt == null ? "—" : wallDateTime(r.createdAt) },
     { header: "", cell: (r) => <div className="flex gap-2">
       {verify && r.status === "SUBMITTED" && <Button size="sm" variant="outline" disabled={busy}
         onClick={() => void run(() => api.eInvoiceClaimChannelRequest(r.requestNo), (x) => { setSelected(x.requestNo); return `${x.requestNo}: ${c.reqClaimed}`; })}>{c.reqClaim}</Button>}

@@ -9,6 +9,8 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
@@ -48,6 +50,15 @@ public interface BusinessCloseInternalApi {
     @PostExchange("/internal/food/business-close/approve-carry")
     ExceptionVO approveCarry(@RequestBody ApproveCarryCommand command);
 
+    @PostExchange("/internal/food/business-close/open-carries")
+    CarryList openCarries(@RequestBody CarriesQuery command);
+    @PostExchange("/internal/food/business-close/check-carry")
+    CarryCheck checkCarry(@RequestBody CheckCarryCommand command);
+
+    record CarriesQuery(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
+            @NotBlank @Size(max=32) String actor, boolean all) { }
+    record CheckCarryCommand(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
+            @NotBlank @Size(max=32) String actor, boolean all, @NotBlank @Size(max=32) String exceptionNo) { }
     record ProposeCarryCommand(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotBlank @Size(max=32) String closeNo,
             @NotBlank @Size(max=32) String exceptionNo, @NotNull @Valid ProposeCarryReq request,

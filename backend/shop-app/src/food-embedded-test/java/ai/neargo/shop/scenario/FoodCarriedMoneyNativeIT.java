@@ -6,11 +6,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 
-import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import tools.jackson.databind.JsonNode;
@@ -22,12 +20,13 @@ import java.util.Map;
 
 /** 送单没落定、两个人同意留到隔天，之后才成单收到的钱，日结要正好算一次（TDD-餐饮结转查询与再查 §6）。 */
 class FoodCarriedMoneyNativeIT extends FoodPayFlowNativeSupport {
+    private static final String CHECK = "/biz/x/food/business-day/carry/check";
+
     @MockitoSpyBean IndustryOrderPort retail;
-    @Autowired DiningTransactionRecoveryService recovery;
 
     @Override String payPolicy() { return "PREPAY"; }
 
-    /** 零售建成了单、回话丢了 → 留到隔天 → 查清成单 → 收款 → 隔天补收一次 → 退一道，退在退的那天 */
+    /** 零售建成了单、回话丢了 → 留到隔天 → 负责人再查一次，查清成单 → 收款 → 隔天补收一次 → 退一道，退在退的那天 */
     @Test
     void moneyOfAnOrderFoundTheNextDayIsCountedOnce() throws Exception {
         var before = retailMoney();
@@ -50,12 +49,29 @@ class FoodCarriedMoneyNativeIT extends FoodPayFlowNativeSupport {
         moveToEndedDay(day, List.of(batch), List.of());
         var origin = previewDay(day);
         assertThat(unresolved(origin, "issues")).containsExactly(Map.entry(batch, "ORDER_PENDING"));
-        carry(origin, next);
+        var owner = colleague(role("biz:order:view"), STORE);
+        carry(origin, next, owner.no());
         var first = signed(origin, false);
 
         sql.update("UPDATE " + ind("fnb_order_batch") + " SET next_recovery_at=NULL WHERE batch_no=?", batch);
-        recovery.recoverDue(100);
-        assertThat(status(batch)).as("补查找到原来那张单").isEqualTo("BOUND");
+        var mine = openCarries(owner.token());
+        assertThat(mine.path("all").asBoolean()).isFalse();
+        assertThat(mine.path("items")).hasSize(1);
+        var item = mine.path("items").get(0);
+        assertThat(item.path("originalRef").asString()).isEqualTo(batch);
+        assertThat(item.path("originalDate").asString()).isEqualTo(day.toString());
+        assertThat(item.path("outcome").asString()).isEqualTo("UNKNOWN");
+        String exceptionNo = item.path("exceptionNo").asString();
+        var other = colleague(role("biz:order:view"), STORE);
+        assertThat(openCarries(other.token()).path("items")).as("不是自己负责的看不到").isEmpty();
+        assertThat(host.request("POST", CHECK, Map.of("exceptionNo", exceptionNo), other.token(), host.key())
+                .path("code").asInt()).isEqualTo(10404);
+
+        var answer = host.post(CHECK, Map.of("exceptionNo", exceptionNo), owner.token(), host.key());
+        assertThat(answer.path("checked").asBoolean()).as(answer.toString()).isTrue();
+        assertThat(answer.path("outcome").asString()).as("负责人再查一次，找到原来那张单").isEqualTo("WAIT_PAY");
+        assertThat(answer.path("resolved").asBoolean()).isFalse();
+        assertThat(status(batch)).isEqualTo("BOUND");
         assertThat(unresolved(previewDay(next), "issues")).as("还没付，继续留着").containsValue("CARRIED").hasSize(1);
 
         var order = sql.queryForMap("SELECT store_order_no,pay_amount FROM ord_store_order WHERE store_order_no="
@@ -66,6 +82,10 @@ class FoodCarriedMoneyNativeIT extends FoodPayFlowNativeSupport {
         acceptPaid(batch, storeOrder);
         sql.update("UPDATE " + ind("fnb_order_batch") + " SET accepted_at=? WHERE batch_no=?", next.atTime(12, 0), batch);
 
+        assertThat(openCarries(staff).path("items")).as("办完就消掉").isEmpty();
+        var done = host.post(CHECK, Map.of("exceptionNo", exceptionNo), owner.token(), host.key());
+        assertThat(done.path("resolved").asBoolean()).isTrue();
+        assertThat(done.path("outcome").asString()).isEqualTo("SENT");
         var found = previewDay(next);
         assertThat(unresolved(found, "issues")).isEmpty();
         var second = signed(found, false);
@@ -105,7 +125,7 @@ class FoodCarriedMoneyNativeIT extends FoodPayFlowNativeSupport {
     }
 
     /** 店员提出、另一位主管同意，把那天唯一没落定的一件留到下一天 */
-    private void carry(JsonNode close, LocalDate next) throws Exception {
+    private void carry(JsonNode close, LocalDate next, String owner) throws Exception {
         var target = host.post("/biz/x/food/business-day/open", Map.of("businessDate", next.toString()), staff,
                 host.key());
         var manager = colleague(role("biz:finance", "biz:order:view"), STORE);
@@ -114,10 +134,14 @@ class FoodCarriedMoneyNativeIT extends FoodPayFlowNativeSupport {
                 .get(0);
         String exceptionNo = issue.path("exceptionNo").asString();
         var proposed = host.post("/biz/x/food/business-day/carry/create", Map.of("closeNo", closeNo, "exceptionNo",
-                exceptionNo, "version", issue.path("version").asLong(), "ownerNo", manager.no(), "nextDayNo",
+                exceptionNo, "version", issue.path("version").asLong(), "ownerNo", owner, "nextDayNo",
                 target.path("dayNo").asString(), "reason", "明天接着查"), staff, host.key());
         host.post("/biz/x/food/business-day/carry/approve", Map.of("closeNo", closeNo, "exceptionNo", exceptionNo,
                 "version", proposed.path("version").asLong()), manager.token(), host.key());
+    }
+
+    private JsonNode openCarries(String token) throws Exception {
+        return host.post("/biz/x/food/business-day/carry/list", Map.of(), token, host.key());
     }
 
     private JsonNode reportOf(LocalDate day) throws Exception {

@@ -6,6 +6,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Task;
+import ai.neargo.shop.job.JobResults;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 
@@ -99,14 +100,12 @@ public class FoodMaintenanceJobs {
         @Override public String name() { return name; }
 
         @Override public JobResult run(JobInvocation invocation) {
-            try {
+            return JobResults.guarded("FOOD " + task + " unavailable", () -> {
                 var report = service.run(task, limit);
                 String detail = task + ": processed=" + report.processed() + ", pending=" + report.pending();
                 return report.pending() == 0 ? JobResult.ok(detail)
                         : JobResult.failed(detail, "FOOD_" + task + "_PENDING");
-            } catch (RuntimeException unavailable) {
-                return JobResult.failed("FOOD " + task + " unavailable", unavailable.getClass().getSimpleName());
-            }
+            });
         }
     }
 }

@@ -1,9 +1,10 @@
 package ai.neargo.shop.food.commerce.config;
 
-import ai.neargo.shop.food.commerce.api.internal.FoodCommerceInternalSecurity;
 import ai.neargo.shop.food.commerce.api.internal.InternalFoodSourceWithdrawalController;
 import ai.neargo.shop.food.commerce.port.FoodSourceWithdrawalProvider;
 
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,13 +27,11 @@ import java.time.Clock;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class FoodWithdrawalInternalAutoConfiguration {
     @Bean
-    @ConditionalOnBean({
-        FoodCommerceInternalSecurity.class,
-        FoodSourceWithdrawalProvider.class,
-        ObjectMapper.class
-    })
+    @ConditionalOnBean(
+            value = {FoodSourceWithdrawalProvider.class, ObjectMapper.class},
+            name = "foodCommerceInternalSecurity")
     InternalFoodSourceWithdrawalController internalFoodSourceWithdrawalController(
-            FoodCommerceInternalSecurity security,
+            @Qualifier("foodCommerceInternalSecurity") SystemScopedInternalCalls security,
             FoodSourceWithdrawalProvider owner,
             ObjectMapper json) {
         return new InternalFoodSourceWithdrawalController(security, owner, json, Clock.systemUTC());

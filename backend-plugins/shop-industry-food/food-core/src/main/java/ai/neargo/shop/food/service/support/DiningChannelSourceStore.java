@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -169,7 +170,7 @@ public final class DiningChannelSourceStore {
     }
 
     LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        return UtcTime.now(clock);
     }
 
     void stamp(BaseEntity row, String entity) {

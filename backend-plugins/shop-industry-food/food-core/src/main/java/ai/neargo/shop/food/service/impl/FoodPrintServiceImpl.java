@@ -22,6 +22,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.PrintFactMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -33,6 +34,7 @@ import ai.neargo.shop.food.policy.KitchenTicketWords;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.support.BundleParts;
 import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.NoticeTexts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
@@ -137,7 +139,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
 
     /** 点单一侧的表（只读）；{@code checks}、{@code portions} 用来认一道菜现在归哪桌、几份。 */
     public record Orders(OrderBatchMapper batches, OrderLineMapper lines, SettlementMapper settlements,
-            CheckMapper checks, LinePortions portions) { }
+            CheckMapper checks, LinePortions portions, OrderComponentMapper components) { }
 
     /** 桌台与门店策略（行业库，只读）：桌号、时区；先付桌还在用餐的批次，用来认加菜。 */
     public record Places(TableOccupancyMapper occupancies, TableMapper tables, StorePolicyMapper policies,
@@ -208,6 +210,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         var stationNames = stationNames(entity, made.stream().map(FnbKitchenTask::getStationNo).toList());
         var byStation = new TreeMap<String, List<FnbKitchenTask>>();
         made.forEach(task -> byStation.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
+        var parts = parts(entity, made, lines);
         String table = tableLabel(entity, batch);
         Instant at = utc(batch.getAcceptedAt());
         var rows = new ArrayList<FnbPrintFact>();
@@ -232,11 +235,12 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 item.put("title", title(line, titles));
                 item.put("quantity", quantity(task.getQty()));
                 item.put("unit", unit(line));
-                describe(item, line);
+                describe(item, line, parts.get(task.getComponentNo()));
                 if ("HELD".equals(task.getStatus())) prependNote(item, "等叫");
                 printed.add(item);
             }
             orderNote(printed.getFirst(), lines.get(tasks.getFirst().getFoodLineNo()), words);
+            bundleNotes(tasks, printed, parts, words);
             rows.add(fact(entity, store, original == null ? KITCHEN_RELEASE : KITCHEN_ADDITION, batchNo, station,
                     at, fields, Map.of("lines", printed)));
         });
@@ -315,7 +319,9 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         item.put("title", title(line, titles));
         item.put("quantity", quantity(qty == null ? task.getQty() : qty));
         item.put("unit", unit(line));
-        describe(item, line);
+        var parts = parts(entity, List.of(task), line == null ? Map.of() : Map.of(line.getFoodLineNo(), line));
+        describe(item, line, parts.get(task.getComponentNo()));
+        if (!parts.isEmpty()) bundleNotes(List.of(task), List.of(item), parts, words(entity, store));
         return announce(save(entity, List.of(fact(entity, store, type, eventNo, station, Instant.now(), fields,
                 Map.of("lines", List.of(item))))));
     }
@@ -488,6 +494,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         orderLines(entity, batchNos.stream().distinct().toList()).forEach(line -> lines.put(line.getFoodLineNo(), line));
         var titles = titles(entity, store, lines.values().stream().map(FnbOrderLine::getGoodsNo).toList());
         var stationNames = stationNames(entity, tasks.stream().map(FnbKitchenTask::getStationNo).toList());
+        var parts = parts(entity, tasks, lines);
+        var words = parts.isEmpty() ? null : words(entity, store);
         var grouped = new TreeMap<String, List<FnbKitchenTask>>();
         tasks.forEach(task -> grouped.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
         var rows = new ArrayList<FnbPrintFact>();
@@ -499,10 +507,11 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 item.put("lineRef", task.getTaskNo());
                 item.put("title", title(line, titles));
                 item.put("unit", unit(line));
-                describe(item, line);
+                describe(item, line, parts.get(task.getComponentNo()));
                 each.accept(task, item);
                 printed.add(item);
             }
+            bundleNotes(dishes, printed, parts, words);
             var fields = new TreeMap<String, Object>();
             fields.put("stationNo", station);
             fields.put("stationName", stationNames.getOrDefault(station, station));
@@ -848,10 +857,43 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     /** 厨房看的一行：选了什么印在菜名后，菜的备注印在下一行（打印约定的 variant、preparationNote）。 */
-    private void describe(Map<String, Object> item, FnbOrderLine line) {
+    private void describe(Map<String, Object> item, FnbOrderLine line, BundleParts.Part part) {
         var display = display(line);
-        putText(item, "variant", display.optionText());
+        if (part != null) item.put("title", part.dish());
+        putText(item, "variant", part == null ? display.optionText() : part.tastes());
         putText(item, "preparationNote", display.note());
+    }
+
+    /** 任务里属于套餐的几样（组成编号 → 那一样）；没有套餐是空的。 */
+    private Map<String, BundleParts.Part> parts(String entity, List<FnbKitchenTask> tasks,
+            Map<String, FnbOrderLine> lines) {
+        return BundleParts.load(orders.components(), json, entity,
+                tasks.stream().map(FnbKitchenTask::getComponentNo).toList(), no -> {
+                    var line = lines.get(no);
+                    return line == null ? null : new BundleParts.Line(line.getQty(), line.getDisplaySnapshot());
+                });
+    }
+
+    /** 套餐的其余菜印成小字；同一份套餐在这张票上有几样的，只印在最后一样下面。 */
+    private static void bundleNotes(List<FnbKitchenTask> tasks, List<? extends Map<String, Object>> printed,
+            Map<String, BundleParts.Part> parts, KitchenTicketWords words) {
+        if (parts.isEmpty()) return;
+        var last = new HashMap<String, Integer>();
+        var together = new HashMap<String, List<String>>();
+        for (int i = 0; i < tasks.size(); i++) {
+            var part = parts.get(tasks.get(i).getComponentNo());
+            if (part == null) continue;
+            last.put(tasks.get(i).getFoodLineNo(), i);
+            together.computeIfAbsent(tasks.get(i).getFoodLineNo(), ignored -> new ArrayList<>()).add(part.skuNo());
+        }
+        last.forEach((line, i) -> {
+            var part = parts.get(tasks.get(i).getComponentNo());
+            var item = printed.get(i);
+            var here = together.get(line);
+            String text = words.bundle(here.size(), part.sets(new BigDecimal((String) item.get("quantity"))),
+                    part.others(new HashSet<>(here)).stream().map(OrderLineDisplay.BundleDish::text).toList());
+            item.merge("preparationNote", text, (note, ignored) -> note + "；" + text);
+        });
     }
 
     /** 整单备注没有单独的栏位，印在每张单第一道菜的备注里。 */

@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -1150,6 +1151,26 @@ public class FoodBusinessOperationsMapper {
                         entity,
                         store,
                         check));
+    }
+
+    /** 这几件营运事项现在的状态，按编号取 */
+    public Map<String, String> closeCaseStatuses(String entity, String store, Collection<String> numbers) {
+        return features.operationCases() ? statuses("fnb_operation_case", "case_no", entity, store, numbers) : Map.of();
+    }
+
+    /** 这几张宴席、放题单现在的状态，按编号取 */
+    public Map<String, String> closeFormStatuses(String entity, String store, Collection<String> numbers) {
+        return features.serviceForms() ? statuses("fnb_service_form", "form_no", entity, store, numbers) : Map.of();
+    }
+
+    private Map<String, String> statuses(String table, String no, String entity, String store,
+            Collection<String> numbers) {
+        var result = new HashMap<String, String>();
+        if (numbers.isEmpty()) return result;
+        main.query("SELECT " + no + ",status FROM " + table + " WHERE entity_no=? AND store_no=? AND " + no + " IN "
+                        + marks(numbers), row -> { result.put(row.getString(1), row.getString(2)); },
+                args(numbers, entity, store));
+        return result;
     }
 
     public List<FoodBusinessOperationRow> closeServiceForms(

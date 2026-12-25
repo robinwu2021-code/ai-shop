@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.BottleCustodyContracts.Custody;
 import ai.neargo.shop.food.dto.BottleCustodyContracts.Deposit;
 import ai.neargo.shop.food.dto.BottleCustodyContracts.Movement;
@@ -35,9 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -191,7 +190,7 @@ public final class BottleCustodyServiceImpl implements BottleCustodyService {
                             || row.getRemainingQty().compareTo(request.quantity()) < 0
                             || !row.getCustomerNo().equals(request.recipientNo())
                             || "CONSUME".equals(request.action())
-                                    && !row.getExpiresAt().isAfter(now())) throw conflict();
+                                    && !row.getExpiresAt().isAfter(UtcTime.nowTruncatedToMillis(clock))) throw conflict();
                     var remaining = row.getRemainingQty().subtract(request.quantity());
                     if (custodies.update(
                                     Wrappers.<FnbBottleCustody>update()
@@ -205,7 +204,7 @@ public final class BottleCustodyServiceImpl implements BottleCustodyService {
                                             .set(
                                                     "status",
                                                     remaining.signum() == 0 ? "CLOSED" : "ACTIVE")
-                                            .set("updated_at", now())
+                                            .set("updated_at", UtcTime.nowTruncatedToMillis(clock))
                                             .set("updated_by", actor)
                                             .setSql("version=version+1"))
                             != 1) throw conflict();
@@ -414,8 +413,8 @@ public final class BottleCustodyServiceImpl implements BottleCustodyService {
         row.setTenantNo("MAIN");
         row.setVersion(0L);
         row.setDeleted(0);
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.nowTruncatedToMillis(clock));
+        row.setUpdatedAt(UtcTime.nowTruncatedToMillis(clock));
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
     }
@@ -424,10 +423,6 @@ public final class BottleCustodyServiceImpl implements BottleCustodyService {
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> action.get()));
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(
-                clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
-    }
 
     private static void scope(String entity, String store) {
         text(entity, 32);

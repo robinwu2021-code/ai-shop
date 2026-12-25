@@ -3600,19 +3600,24 @@ public class OrderServiceImpl implements OrderService {
      * <p>不设条数上限，关不掉的单不会占住别人的名额。
      */
     @Override
-    public int closeExpiredOrders(long now) {
+    public RecoveryBatch.Tally closeExpiredOrders(long now) {
         creationRecovery.recoverAbandoned(now);
         List<OrdOrder> expired = orderMapper.selectList(unpaidPast(now).apply(DineBatchMapper.NOT_DINE_BATCH_GROUP));
         return RecoveryBatch.run(expired,
-                order -> RecoveryBatch.Outcome.of(Boolean.TRUE.equals(
-                        closeTransactions.execute(tx -> closeExpired(order.getPayGroupNo(), now)))),
-                (order, e) -> {
-                    if (e instanceof BizException biz && biz.errorCode() == ErrorCode.ORDER_POINTS_MANUAL_REQUIRED) {
-                        log.warn("[close] {} 历史积分待人工处理，不自动关闭", order.getPayGroupNo());
-                    } else {
-                        log.error("[close] {} 超时关单失败，已回滚这一单，下一轮再试", order.getPayGroupNo(), e);
-                    }
-                }).done();
+                order -> closeInOwnTransaction(order.getPayGroupNo(), now),
+                (order, e) -> log.error("[close] {} 超时关单失败，已回滚这一单，下一轮再试", order.getPayGroupNo(), e));
+    }
+
+    private RecoveryBatch.Outcome closeInOwnTransaction(String orderNo, long now) {
+        try {
+            return RecoveryBatch.Outcome.of(
+                    Boolean.TRUE.equals(closeTransactions.execute(tx -> closeExpired(orderNo, now))));
+        } catch (BizException e) {
+            if (e.errorCode() != ErrorCode.ORDER_POINTS_MANUAL_REQUIRED) throw e;
+            // 等人处理，重试也不会好：算失败的话任务会一直红
+            log.warn("[close] {} 历史积分待人工处理，不自动关闭", orderNo);
+            return RecoveryBatch.Outcome.PENDING;
+        }
     }
 
     /** 扫到之后可能已经付款、取消或改了到期时间：锁住再看一眼，仍待付且到期才关。付款也是先锁这一行 */

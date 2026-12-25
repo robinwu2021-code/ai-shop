@@ -1,6 +1,9 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus.On;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
@@ -8,12 +11,9 @@ import ai.neargo.shop.food.dto.CheckGiftContracts.GiftResultVO;
 import ai.neargo.shop.food.dto.CheckGiftContracts.GiftVO;
 import ai.neargo.shop.food.service.CheckGiftService;
 import ai.neargo.shop.food.spi.CheckGiftInternalApi;
-import ai.neargo.shop.svc.InternalServiceResponses;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC, fallback = 409, coded = true, on = {
+        @On(status = 503, codes = ErrorCode.PRICING_OWNER_UNSUPPORTED)})
 public class InternalCheckGiftController {
     private final CheckGiftService service;
 
@@ -43,23 +45,5 @@ public class InternalCheckGiftController {
     @PostMapping(CheckGiftInternalApi.LIST_PATH)
     public PageData<GiftVO> list(@Valid @RequestBody CheckGiftInternalApi.Query c) {
         return service.list(c.entityNo(), c.storeNo(), c.actorNo(), c.definition());
-    }
-
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        return refusal(failure);
-    }
-
-    /** 状态码与错误码名字，转发那侧照名字还原 */
-    static ResponseEntity<Void> refusal(BizException failure) {
-        int status = switch (failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case PRICING_OWNER_UNSUPPORTED -> 503;
-            default -> 409;
-        };
-        return ResponseEntity.status(status)
-                .header(InternalServiceResponses.ERROR_CODE_HEADER, failure.errorCode().name()).build();
     }
 }

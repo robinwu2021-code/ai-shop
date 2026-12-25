@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.event.PayloadOutboxConsumer;
 import ai.neargo.shop.food.service.OrderExceptionService;
+import ai.neargo.shop.spi.trade.StoreOrderEvent;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,14 +37,14 @@ public class DirectRefundEventConsumer extends PayloadOutboxConsumer {
 
     @Override
     protected void consume(String eventType, String body) {
-        var payload = json.readTree(body);
-        if (!DiningPaidEventConsumer.FOOD.equals(payload.path("caller").asString(null))) return;
+        StoreOrderEvent.ofCaller(json, body, DiningPaidEventConsumer.FOOD).ifPresent(this::record);
+    }
+
+    private void record(StoreOrderEvent event) {
         var outside = new TransactionTemplate(outboxManager.getObject());
         outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
         outside.executeWithoutResult(suspended -> exceptions.getObject().recordRefund(
-                payload.path("entityNo").asString(null), payload.path("storeNo").asString(null),
-                payload.path("storeOrderNo").asString(null), payload.path("refundNo").asString(null),
-                payload.path("refundMinor").asLong(), payload.path("refundedMinorTotal").asLong(),
-                payload.path("currency").asString(null), payload.path("refundOrderNo").asString(null)));
+                event.entityNo(), event.storeNo(), event.storeOrderNo(), event.refundNo(), event.refundMinor(),
+                event.refundedMinorTotal(), event.currency(), event.refundOrderNo()));
     }
 }

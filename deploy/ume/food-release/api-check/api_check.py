@@ -285,7 +285,7 @@ def main():
     ops = flow.ops(); run = str(int(time.time()))[-7:]
     with ThreadPoolExecutor(2) as pool:
         shops = list(pool.map(lambda x: flow.open_and_trade('+8869' + run + str(x[0]), x[1], ops), enumerate(('POSTPAY', 'PREPAY'))))
-    day = (flow.now() + datetime.timedelta(hours=8)).date().isoformat()
+    day = (flow.now() + datetime.timedelta(hours=4)).date().isoformat()   # 台湾时间，换日 04:00（shop_flow 开店时设的）
     log = open(flow.LOG, errors='replace'); log.seek(0, 2)
     with ThreadPoolExecutor(2) as pool: done = [x for one in pool.map(lambda s: sweep(s, day, rows), shops) for x in one]
     time.sleep(2); by_rid, loose = read_log(log)
