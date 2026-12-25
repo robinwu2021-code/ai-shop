@@ -154,7 +154,7 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                         return new Store(catalogEntity, number, "Store", null, catalogStatus, "always", "address",
                                 new StoreSalesCatalogPort.Snapshot(catalogEntity, number, null, 0, null, 0, null,
                                         false, null,
-                                        null));
+                                        null), null);
                     }
                     @Override public Service service(String store, String sku) {
                         outside();

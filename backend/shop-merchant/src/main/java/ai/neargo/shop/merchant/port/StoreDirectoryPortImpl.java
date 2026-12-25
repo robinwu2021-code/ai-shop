@@ -235,6 +235,7 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
                 Objects.requireNonNullElse(s.getAddress(), ""),
                 s.getLatE6(), s.getLngE6(),
                 s.getRating() == null ? 0d : s.getRating() / 10d,
-                s.getRatingCount() == null ? 0 : s.getRatingCount());
+                s.getRatingCount() == null ? 0 : s.getRatingCount(),
+                s.getPublicPhone() == null || s.getPublicPhone().isBlank() ? null : s.getPublicPhone());
     }
 }

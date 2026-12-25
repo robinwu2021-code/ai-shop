@@ -137,7 +137,8 @@ public final class AppointmentBoardReader {
         boolean confirmed = BtyAppointment.CONFIRMED.equals(root.getStatus()) && plan != null;
         String blocked = confirmed ? cancelBlocked(root, plan, rows) : null;
         return new MyBookingVO(root.getStoreNo(), store == null ? null : store.storeName(),
-                store == null || store.address() == null || store.address().isBlank() ? null : store.address(), root.getStartAt().atOffset(ZoneOffset.UTC),
+                store == null || store.address() == null || store.address().isBlank() ? null : store.address(),
+                store == null ? null : store.publicPhone(), root.getStartAt().atOffset(ZoneOffset.UTC),
                 root.getEndAt().atOffset(ZoneOffset.UTC), items(plan, work, services, people, rows.requested),
                 plan == null ? null : price(plan, work, rows.redos.get(root.getAppointmentNo())), currency,
                 root.getTimezone(),
