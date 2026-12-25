@@ -287,6 +287,14 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(1, eventsOf(order, "STORE_ORDER_REFUNDED").size());
         samePaid(order, eventsOf(order, "STORE_ORDER_REFUNDED").getFirst());
 
+        // X57：退过一项的单按净收开票
+        var invoiced = context.getBean(ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl.class).load(
+                new ai.neargo.shop.spi.invoice.InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER",
+                order.subOrderNo());
+        assertEquals(TOTAL - 3_300, invoiced.totalMinor());
+        assertEquals(TOTAL - 3_300, invoiced.lines().stream().mapToLong(l -> l.amountMinor()).sum());
+        assertEquals("退款|-3300", invoiced.lines().getLast().name() + "|" + invoiced.lines().getLast().amountMinor());
+
         // 退款推进过版本号：拿旧版本记履约会被拒，重读后照常做完
         assertConflict(() -> fulfillments.fulfill(command(order, started.subOrderVersion(), Map.of(a, 2, b, 1)), "F2-OLD"));
         assertConflict(() -> done(order, "F2-OVER", Map.of(a, 3, b, 1)));

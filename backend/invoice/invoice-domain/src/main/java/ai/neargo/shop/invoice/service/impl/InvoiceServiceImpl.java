@@ -389,6 +389,14 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     @Override
+    public long refundedBeforeIssue(Scope scope, String invoiceNo) {
+        return -lines.selectList(new QueryWrapper<IvcInvoiceLine>().eq("tenant_no", scope.tenantNo())
+                        .eq("invoice_no", require(scope, invoiceNo).getInvoiceNo())).stream()
+                .filter(l -> InvoiceSourcePort.Line.isRefund(l.getSourceLineRef()))
+                .mapToLong(IvcInvoiceLine::getAmountMinor).sum();
+    }
+
+    @Override
     public InvoiceVO get(Scope scope, String invoiceNo) {
         return view(require(scope, invoiceNo), true);
     }

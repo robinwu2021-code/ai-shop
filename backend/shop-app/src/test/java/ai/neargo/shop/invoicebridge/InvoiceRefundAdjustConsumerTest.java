@@ -49,11 +49,11 @@ class InvoiceRefundAdjustConsumerTest {
 
     @Test
     void handsTheRefundToTheInvoiceDomainWithTheStoreScope() {
-        when(port.adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyBoolean()))
+        when(port.adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyLong(), anyBoolean()))
                 .thenReturn(new RefundAdjustment(RefundAdjustment.ALLOWANCE, "IV1", "AL1"));
         consumer.consume(event("SO1", true));
         verify(port).adjustForRefund(new InvoicePort.Scope("MAIN", "E1", "S1", "SYSTEM"), "SUB_ORDER", "SO1", "RF1",
-                300, true);
+                300, 1000, true);
         assertThatThrownBy(() -> consumer.consume(event("SO2", false))).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -62,14 +62,14 @@ class InvoiceRefundAdjustConsumerTest {
         for (ErrorCode code : new ErrorCode[] {ErrorCode.INVOICE_ALLOWANCE_EXCEEDED, ErrorCode.INVOICE_STATE_INVALID,
                 ErrorCode.INVOICE_VOID_PERIOD_CLOSED, ErrorCode.INVOICE_REGIME_NOT_ENABLED}) {
             doThrow(new BizException(code)).when(port)
-                    .adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyBoolean());
+                    .adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyLong(), anyBoolean());
             consumer.consume(event("SO1", false));
         }
         doThrow(new BizException(ErrorCode.INVOICE_KEY_UNAVAILABLE)).when(port)
-                .adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyBoolean());
+                .adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyLong(), anyBoolean());
         assertThatThrownBy(() -> consumer.consume(event("SO1", false))).isInstanceOf(BizException.class);
         doThrow(new IllegalStateException("db down")).when(port)
-                .adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyBoolean());
+                .adjustForRefund(any(), anyString(), anyString(), anyString(), anyLong(), anyLong(), anyBoolean());
         assertThatThrownBy(() -> consumer.consume(event("SO1", false))).isInstanceOf(IllegalStateException.class);
     }
 }

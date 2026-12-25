@@ -74,8 +74,8 @@ public class InvoicePortImpl implements InvoicePort {
 
     @Override
     public RefundAdjustment adjustForRefund(Scope scope, String sourceType, String sourceNo, String refundNo,
-            long refundMinor, boolean full) {
-        var done = refundAdjustment(scope, sourceType, sourceNo, refundNo);
+            long refundMinor, long refundedThroughMinor, boolean full) {
+        var done = refundAdjustment(scope, sourceType, sourceNo, refundNo, refundedThroughMinor);
         if (done.isPresent()) return done.get();
         var active = invoices.activeOf(scope, sourceType, sourceNo);
         if (active.isEmpty()) return RefundAdjustment.none();
@@ -94,7 +94,7 @@ public class InvoicePortImpl implements InvoicePort {
 
     @Override
     public Optional<RefundAdjustment> refundAdjustment(Scope scope, String sourceType, String sourceNo,
-            String refundNo) {
+            String refundNo, long refundedThroughMinor) {
         String reason = RefundAdjustment.reason(refundNo);
         var page = invoices.list(scope, new InvoiceQuery(null, null, sourceType, sourceNo, 1, 100));
         if (page.records().isEmpty()) return Optional.of(RefundAdjustment.none());
@@ -109,7 +109,10 @@ public class InvoicePortImpl implements InvoicePort {
                         allowance.get().allowanceNo()));
             }
         }
-        return Optional.empty();
+        // 开票时已经退掉的，票里扣过了，再折让就扣了两次
+        return invoices.activeOf(scope, sourceType, sourceNo)
+                .filter(active -> refundedThroughMinor <= invoices.refundedBeforeIssue(scope, active.invoiceNo()))
+                .map(active -> RefundAdjustment.none());
     }
 
     private static boolean allowed(InvoiceVO invoice, String action) {
