@@ -243,6 +243,24 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                                 .path("code")
                                 .asInt())
                 .isEqualTo(80149);
+        // 同意之前这天又多了一件：另建一份，提案带过去；旧的那份不再收
+        String late = pending(date);
+        close = post("/biz/x/food/business-day/close/preview",
+                Map.of("businessDate", date.toString(), "currency", "CNY"), reviewer, key());
+        assertThat(close.path("closeNo")).isNotEqualTo(theirs.path("closeNo"));
+        assertThat(call("POST", approvePath, approve, reviewer, key()).path("code").asInt()).isEqualTo(80123);
+        sql.update("UPDATE fnb_operation_case SET status='RESOLVED',active_source=NULL,resolution_hash=source_hash,"
+                + "resolution_reason='native' WHERE case_no=?", late);
+        close = post("/biz/x/food/business-day/close/preview",
+                Map.of("businessDate", date.toString(), "currency", "CNY"), owner, key());
+        issue = item(close.path("closeNo").asString(), source, reviewer);
+        assertThat(issue.path("status").asString()).isEqualTo("ASSIGNED");
+        assertThat(issue.path("proposedBy")).isEqualTo(assigned.path("proposedBy"));
+        assertThat(issue.path("ownerName")).isEqualTo(assigned.path("ownerName"));
+        approve = Map.of("closeNo", close.path("closeNo").asString(), "exceptionNo",
+                issue.path("exceptionNo").asString(), "version", issue.path("version").asLong());
+        sign = Map.of("closeNo", close.path("closeNo").asString(), "snapshotHash",
+                close.path("snapshotHash").asString());
         String approvalKey = key();
         var carried = post(approvePath, approve, reviewer, approvalKey);
         assertThat(carried.path("status").asString()).isEqualTo("CARRIED");
@@ -347,6 +365,68 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_close_run") + " r JOIN "
                     + ind("fnb_business_day") + " d ON d.day_no=r.day_no WHERE d.store_no=? AND d.business_date=?",
                     Integer.class, STORE, date)).isEqualTo(1);
+        }
+    }
+
+    private String pending(LocalDate date) {
+        String source = "NC" + key().replace("-", "").substring(0, 20), hash = PricingSnapshotHash.of(source);
+        var at = date.atTime(12, 0);
+        sql.update("INSERT INTO fnb_operation_case(entity_no,store_no,case_no,source_kind,source_no,active_source,"
+                + "owner_no,status,source_hash,reason,created_at,created_by,updated_at,updated_by)"
+                + " VALUES('M0001',?,?,'PRINT_JOB',?,?,'SF-M0001','OPEN',?,'native pending',?,'SF-M0001',?,'SF-M0001')",
+                STORE, source, source, hash, hash, at, at);
+        return source;
+    }
+
+    private JsonNode item(String closeNo, String source, String token) throws Exception {
+        return post("/biz/x/food/business-day/exception/list", Map.of("closeNo", closeNo), token, null).valueStream()
+                .filter(row -> source.equals(row.path("sourceRef").asString())).findFirst().orElseThrow();
+    }
+
+    /** 一台手机在旧单上提出，另一台正好重新预览：提成了就一定在新单上，没提成就明说，不会不见 */
+    @Test
+    void aProposalMadeWhileTheDayChangesIsNeverLost() throws Exception {
+        String owner = token("SF-M0001");
+        policy(owner);
+        String base = "/biz/x/food/business-day/";
+        String manager = staff(owner, "13900009921", "native closer", "biz:store", "biz:order:view");
+        for (int round = 0; round < 8; round++) {
+            var date = LocalDate.now(ZoneOffset.UTC).minusDays(60 - round * 2);
+            var body = Map.of("businessDate", date.toString(), "currency", "CNY");
+            String next = post(base + "open", Map.of("businessDate", date.plusDays(1).toString()), owner, key())
+                    .path("dayNo").asString();
+            String source = pending(date);
+            String old = post(base + "close/preview", body, owner, key()).path("closeNo").asString();
+            var row = item(old, source, owner);
+            var proposal = Map.of("closeNo", old, "exceptionNo", row.path("exceptionNo").asString(),
+                    "version", row.path("version").asLong(), "ownerNo", manager, "nextDayNo", next, "reason", "native");
+            pending(date);
+            var gate = new CyclicBarrier(2);
+            JsonNode proposed;
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var propose = pool.submit(() -> {
+                    gate.await();
+                    return call("POST", base + "carry/create", proposal, owner, key());
+                });
+                var preview = pool.submit(() -> {
+                    gate.await();
+                    return call("POST", base + "close/preview", body, token(manager), key());
+                });
+                proposed = propose.get();
+                assertThat(preview.get().path("code").asInt()).isIn(0, 10409);
+            }
+            String renewed = post(base + "close/preview", body, owner, key()).path("closeNo").asString();
+            assertThat(renewed).isNotEqualTo(old);
+            var kept = item(renewed, source, owner);
+            if (proposed.path("code").asInt() == 0) {
+                assertThat(kept.path("status").asString()).isEqualTo("ASSIGNED");
+                assertThat(kept.path("ownerName").asString()).isEqualTo("native closer");
+            } else {
+                assertThat(proposed.path("code").asInt()).as(proposed.toString()).isIn(80123, 10409);
+                assertThat(kept.path("status").asString()).isEqualTo("OPEN");
+                assertThat(call("POST", base + "carry/create", proposal, owner, key()).path("code").asInt())
+                        .isEqualTo(80123);
+            }
         }
     }
 

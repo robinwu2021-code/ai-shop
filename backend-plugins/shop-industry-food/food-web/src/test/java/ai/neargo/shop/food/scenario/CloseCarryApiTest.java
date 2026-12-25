@@ -12,11 +12,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.spi.merchant.StoreStaffPort;
 import ai.neargo.shop.spi.merchant.StoreStaffPort.StoreStaff;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +111,18 @@ class CloseCarryApiTest {
                     .andExpect(jsonPath("$.data[0].ownerName").doesNotExist())
                     .andExpect(jsonPath("$.data[0].proposedByName").doesNotExist())
                     .andExpect(jsonPath("$.data[0].approvedByName").doesNotExist());
+        });
+    }
+
+    /** 预览时把现在能当负责人的人一起交过去 */
+    @Test
+    void previewPassesWhoCanStillOwnACarry() {
+        runner.run(c -> {
+            staff(c);
+            var service = c.getBean(BusinessCloseService.class);
+            call(c, "close/preview", "{\"businessDate\":\"2026-12-22\",\"currency\":\"TWD\"}");
+            verify(service).preview("E", "A", "boss", new PreviewReq(LocalDate.of(2026, 12, 22), "TWD"),
+                    List.of("SF2", "SF3"), "key");
         });
     }
 
