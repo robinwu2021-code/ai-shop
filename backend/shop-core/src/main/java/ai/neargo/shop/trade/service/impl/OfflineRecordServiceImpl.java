@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +23,6 @@ import ai.neargo.shop.spi.user.UserQueryPort.UserBrief;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.payment.OfflineReceipt;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OfflineReceiptEvent;
@@ -151,7 +151,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         }
         requireStep(cmd.amountMinor(), market.currency(), market);
         if (cmd.splitShareNo() != null && cmd.orderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         String requestHash = requestHash(scope, cmd);
         OfflineReceipt prior = findKey(scope, keyHash);
         if (prior != null) {
@@ -162,7 +162,10 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
-        if (cmd.orderNo() != null && onlineCheckout != null) onlineCheckout.requireNotAwaitingOnline(cmd.orderNo());
+        if (cmd.orderNo() != null && onlineCheckout != null) {
+            onlineCheckout.requireNotAwaitingOnline(cmd.orderNo());
+            onlineCheckout.requireNotPaidOnline(cmd.orderNo());
+        }
         if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo(), cmd.splitShareNo());
         if (cmd.orderNo() != null && onlineCheckout != null) {
             onlineCheckout.closeBeforePartial(cmd.orderNo(), cmd.amountMinor());
@@ -189,7 +192,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     @Override
     public Optional<KeyedRecord> byKey(Scope scope, String idempotencyKey) {
-        return Optional.ofNullable(findKey(scope, CheckoutDigests.hash(idempotencyKey)))
+        return Optional.ofNullable(findKey(scope, Digests.sha256Hex(idempotencyKey)))
                 .map(row -> new KeyedRecord(views(List.of(row), market(scope)).getFirst(), row.getSplitShareNo()));
     }
 
@@ -506,7 +509,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     /** 首次请求的摘要：同一键换了操作人或任一字段都算不同体。实收时间按请求原样（不传就是不传）。 */
     private static String requestHash(Scope scope, RecordCmd cmd) {
-        return CheckoutDigests.hash(String.join("\u0001",
+        return Digests.sha256Hex(String.join("\u0001",
                 scope.actorNo(),
                 Long.toString(cmd.amountMinor()),
                 cmd.currency(),
@@ -562,7 +565,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     // ------------------------------------------------------------------ 读
 
     private static String canonicalKey(Scope scope, String hash) {
-        return CheckoutDigests.hash("MAIN|" + scope.entityNo() + "|" + scope.storeNo() + "|" + hash);
+        return Digests.sha256Hex("MAIN|" + scope.entityNo() + "|" + scope.storeNo() + "|" + hash);
     }
 
     private OfflineReceipt findKey(Scope scope, String keyHash) {

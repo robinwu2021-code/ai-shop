@@ -151,6 +151,23 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service.evaluate("E", "A", "S1", "POS", "DINE_IN").blocked()).as("出了范围就不加").isTrue();
         });
     }
+    /** 整份菜单一次问完，和逐道问得到的一样；没设限的也要有答案 */
+    @Test void askingForManyAtOnceAnswersTheSameAsOneByOne() {
+        run(c -> {
+            c.service.manage("E", "A", "U", req("QUOTA", null, null, null), "quota");
+            c.service.manage("E", "A", "U", new SalesRestrictionReq("S2", "SOLD_OUT", null, null, null, null,
+                    null, null, "out", null, null), "out");
+            var skus = List.of("S1", "S2", "S3");
+            var all = c.service.evaluateAll("E", "A", skus, "POS", "DINE_IN");
+            assertThat(all.keySet()).containsExactlyInAnyOrderElementsOf(skus);
+            for (String sku : skus)
+                assertThat(all.get(sku)).isEqualTo(c.service.evaluate("E", "A", sku, "POS", "DINE_IN"));
+            assertThat(all.get("S2").blocked()).isTrue();
+            assertThat(all.get("S3").blocked()).isFalse();
+            assertThatThrownBy(() -> c.service.evaluateAll("E", "A", List.of(), "WEB", "DINE_IN"))
+                    .isInstanceOf(RuntimeException.class);
+        });
+    }
     @Test void dailyQuotaUsesOriginalStoreCutoffAndRestoresAtItsEnd() {
         run(c -> {
             c.fixture.sql().update("UPDATE ind_store_policy SET timezone='Asia/Shanghai',cutover_minute=240");

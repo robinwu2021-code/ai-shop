@@ -47,7 +47,7 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
-import ai.neargo.shop.numbering.store.PrefixSequences;
+import ai.neargo.shop.numbering.store.CosIdSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
@@ -123,6 +123,7 @@ import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -5172,9 +5173,9 @@ class StoreOrderMysqlTest {
             var unitDdl = Pattern.compile("CREATE TABLE `ord_fulfillment_unit` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
                     .matcher(design);
             if (unitDdl.find()) jdbc.execute(unitDdl.group());
-            // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
-            jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
-                    + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
+            // 统一号码工具的计数器（22 号 D1，基础库的 sys_number_range；这里与交易表同库即可）
+            jdbc.execute("CREATE TABLE sys_number_range(range_key varchar(255) PRIMARY KEY, next_value bigint NOT NULL,"
+                    + " sealed boolean NOT NULL DEFAULT FALSE)");
             for (var col : jdbc.queryForList("SELECT table_name t, column_name c FROM information_schema.columns"
                     + " WHERE table_schema=DATABASE() AND is_nullable='NO' AND column_default IS NULL"
                     + " AND extra NOT LIKE '%auto_increment%'")) {
@@ -5986,9 +5987,9 @@ class StoreOrderMysqlTest {
         }
 
         /** 22 号 D1：TPA、TRA 走统一号码工具（前缀 + yyMMdd + 6 位） */
-        static PrefixSequences sequences(PlatformTransactionManager tx) {
-            return new PrefixSequences(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
-                    (DataSourceTransactionManager) tx), ZoneId.of("Asia/Taipei"));
+        static CosIdSequences sequences(PlatformTransactionManager tx) {
+            return new CosIdSequences(((DataSourceTransactionManager) tx).getDataSource(),
+                    Clock.system(ZoneId.of("Asia/Taipei")));
         }
 
         @Bean

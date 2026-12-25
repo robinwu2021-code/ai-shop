@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -40,7 +41,6 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
@@ -210,7 +210,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         String replaces = cmd.replacesStoreOrderNo() == null ? null
                 : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
         var plan = plan(scope, cmd);
-        var keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        var keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
         var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
@@ -283,7 +283,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     /** 餐饮整桌：标成离线单的是结帐建的门店订单，不另建；{@code operation_no} 改记这次的幂等键，关桌后重送也认得。对不上回空 */
     private OfflineImportResult importToTableBill(Scope scope, OfflineImportCmd cmd, String memberUser) {
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         var prior = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash)
                 .eq("pay_scene", SCENE_OFFLINE).last("LIMIT 1")));
         if (prior != null) {
@@ -333,7 +333,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView create(Scope scope, CreateCmd cmd) {
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         var prior = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
         if (prior != null) return view(scope, prior);
         var reused = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
@@ -849,7 +849,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView fillInvoiceData(Scope scope, String storeOrderNo, FillCmd cmd) {
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         var order = unscoped(() -> requireOrder(scope, storeOrderNo));
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);

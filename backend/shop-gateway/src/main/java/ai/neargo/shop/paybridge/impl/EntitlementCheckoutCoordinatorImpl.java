@@ -2,13 +2,13 @@ package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.paybridge.EntitlementCheckoutCoordinator;
 import ai.neargo.shop.paybridge.EntitlementOrderCoordinator;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.PaymentAttemptFactsPort;
 import ai.neargo.shop.trade.dto.AuthorizationCommand;
 import ai.neargo.shop.trade.dto.AuthorizationView;
-import ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy;
 import ai.neargo.shop.trade.service.EntitlementAuthorizationService;
 import ai.neargo.shop.trade.service.EntitlementOrderQuoteService;
 import ai.neargo.shop.trade.service.EntitlementOrderUseService;
@@ -34,7 +34,7 @@ public class EntitlementCheckoutCoordinatorImpl implements EntitlementCheckoutCo
     @Override public AuthorizationView confirm(EntitlementContext ctx, String order, AuthorizationCommand c) {
         var selected = quotes.selection(ctx.tenantNo(), ctx.actorNo(), order, c.quoteRef());
         if (selected == null) return authorizations.confirm(ctx.tenantNo(), ctx.actorNo(), order, c);
-        String operation = "CU" + EntitlementServiceSnapshotPolicy.hash(c.quoteRef()).substring(0, 60);
+        String operation = "CU" + Digests.sha256Hex(c.quoteRef()).substring(0, 60);
         var existing = uses.find(ctx.tenantNo(), selected.source().entityNo(), operation);
         if (existing == null && payments.hasAnyAttempt(ctx.tenantNo(), order)) {
             throw BizException.of(ErrorCode.CONFLICT);

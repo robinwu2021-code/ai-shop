@@ -119,6 +119,8 @@
         <s2.version>2.0.0</s2.version>
         <!-- 支付渠道管线的熔断与隔离（开发计划 P4 · TDD-支付服务-I2渠道统一封装 S2）。Boot BOM 不管 -->
         <resilience4j.version>2.3.0</resilience4j.version>
+        <!-- 发号引擎（TDD-号码生成换CosId）：只用核心库与 JDBC 存储，不用它的 starter（那个要 Boot 4.2.1） -->
+        <cosid.version>5.1.3</cosid.version>
     </properties>
 
     <dependencyManagement>
@@ -205,6 +207,16 @@
                 <groupId>io.github.resilience4j</groupId>
                 <artifactId>resilience4j-bulkhead</artifactId>
                 <version>${resilience4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>me.ahoo.cosid</groupId>
+                <artifactId>cosid-core</artifactId>
+                <version>${cosid.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>me.ahoo.cosid</groupId>
+                <artifactId>cosid-store-jdbc</artifactId>
+                <version>${cosid.version}</version>
             </dependency>
             <!-- 只为 dependencyConvergence 收敛：钉的是今天本来就胜出的那个版本 -->
             <dependency>

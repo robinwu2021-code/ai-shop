@@ -43,6 +43,23 @@ class RabbitInboundQueuesTest {
                         org.assertj.core.groups.Tuple.tuple("shop.payment-results.dlx", "shop.payment-results", "shop.payment-results.dlq"));
     }
 
+    /** 线上已有同名队列：参数一变就声明失败，所以间隔只能放在另外的队列上。 */
+    @Test
+    void retryDelaysLiveInSeparateQueuesAndLeaveTheWorkQueueArgumentsAlone() {
+        var binding = new InboundBinding("nearpay.results", "shop.payment-results", List.of("MALL.PAYMENT_SUCCEEDED"), 5);
+        var work = RabbitInboundQueues.topology(binding).getDeclarablesByType(Queue.class).stream()
+                .filter(q -> q.getName().equals("shop.payment-results")).findFirst().orElseThrow();
+        assertThat(work.getArguments()).containsOnlyKeys("x-queue-type", "x-delivery-limit",
+                "x-dead-letter-exchange", "x-dead-letter-routing-key");
+        var retry = RabbitInboundQueues.retryQueues("shop.payment-results", RabbitInboundQueues.RETRY_DELAYS);
+        assertThat(retry).extracting(Queue::getName)
+                .containsExactly("shop.payment-results.retry.5000ms", "shop.payment-results.retry.30000ms");
+        assertThat(retry.getFirst().getArguments())
+                .containsEntry("x-queue-type", "quorum").containsEntry("x-message-ttl", 5000)
+                .containsEntry("x-dead-letter-exchange", "").containsEntry("x-dead-letter-routing-key", "shop.payment-results")
+                .containsEntry("x-dead-letter-strategy", "at-least-once").containsEntry("x-overflow", "reject-publish");
+    }
+
     @Test
     void messageKeepsIdRoutingKeyHeadersAndRawUtf8Body() {
         var props = new MessageProperties();

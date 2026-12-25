@@ -27,6 +27,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,6 +55,7 @@ import java.util.TimeZone;
 import java.util.UUID;
 
 import javax.imageio.ImageIO;
+import javax.sql.DataSource;
 
 /**
  * Real private bytes and owner rows, with cleanup limited to this test class's own UUID directory.
@@ -72,6 +75,12 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
     @Autowired private WebApplicationContext context;
     @Autowired private ObjectMapper json;
     @Autowired private ReceiptEvidencePort evidence;
+    @Autowired @Qualifier("mediaDataSource") private DataSource mediaDb;
+
+    /** 图片记账表在平台服务库，不在主库（TDD-图片记账换到服务库） */
+    private JdbcTemplate ledger() {
+        return new JdbcTemplate(mediaDb);
+    }
 
     @AfterEach
     void resetByteObserver() {
@@ -97,21 +106,21 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
     @Test
     void unboundReceiptEvidenceSurvivesScannerAndExplicitOrFilteredPurge() throws Exception {
         String key = upload();
-        jdbc.update(
-                "UPDATE sys_media_asset SET created_at=? WHERE asset_key=?",
+        ledger().update(
+                "UPDATE file_media_asset SET created_at=? WHERE asset_key=?",
                 LocalDateTime.now().minusDays(30),
                 key);
         scanner.scan();
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT status FROM sys_media_asset WHERE asset_key=?",
+                        ledger().queryForObject(
+                                "SELECT status FROM file_media_asset WHERE asset_key=?",
                                 String.class,
                                 key))
                 .isEqualTo("ACTIVE");
         assertThat(bytes.exists(key)).isTrue();
         // Even an old erroneous queued/reclaimable state may never make this dedicated purpose
         // deletable.
-        jdbc.update("UPDATE sys_media_asset SET status='RECLAIMABLE' WHERE asset_key=?", key);
+        ledger().update("UPDATE file_media_asset SET status='RECLAIM' WHERE asset_key=?", key);
         assertThatThrownBy(() -> purge.submit(List.of(key), null, null, "test-operator", "test"))
                 .isInstanceOf(BizException.class);
         var filter = new MediaPurgeService.Filter(entity, store, true, null);
@@ -130,8 +139,8 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
                         + "total_bytes,purged_count,failed_count,created_at,updated_at)"
                     + " VALUES (?,'test-operator','test','QUEUED',1,1,0,0,NOW(),NOW())",
                 batch);
-        jdbc.update(
-                "UPDATE sys_media_asset SET status='RECLAIMABLE',purge_batch_no=? WHERE"
+        ledger().update(
+                "UPDATE file_media_asset SET status='RECLAIM',purge_batch_no=? WHERE"
                         + " asset_key=?",
                 batch,
                 key);
@@ -141,8 +150,8 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
         purge.runQueued();
         assertThat(bytes.exists(key)).isTrue();
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT status FROM sys_media_asset WHERE asset_key=?",
+                        ledger().queryForObject(
+                                "SELECT status FROM file_media_asset WHERE asset_key=?",
                                 String.class,
                                 key))
                 .isNotEqualTo("PURGED");
@@ -160,13 +169,13 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
                     throws Exception {
         String existing = upload();
         String absent = entity + "/" + store + "/offline_receipt/202610/absent.png";
-        jdbc.update(
-                "UPDATE sys_media_asset SET status='PENDING',created_at=? WHERE asset_key=?",
+        ledger().update(
+                "UPDATE file_media_asset SET status='PENDING',created_at=? WHERE asset_key=?",
                 LocalDateTime.now().minusDays(1),
                 existing);
-        jdbc.update(
+        ledger().update(
                 "INSERT INTO"
-                    + " sys_media_asset(asset_key,entity_no,store_no,biz_type,bytes,status,"
+                    + " file_media_asset(asset_key,entity_no,store_no,biz_type,bytes,status,"
                         + "uploaded_by,created_at,updated_at)"
                     + " VALUES (?,?,?,'OFFLINE_RECEIPT',1,'PENDING',?,?,NOW())",
                 absent,
@@ -176,14 +185,14 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
                 LocalDateTime.now().minusDays(1));
         new MediaReconcileJob(assets, bytes, null, 0).run(null);
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT status FROM sys_media_asset WHERE asset_key=?",
+                        ledger().queryForObject(
+                                "SELECT status FROM file_media_asset WHERE asset_key=?",
                                 String.class,
                                 existing))
                 .isEqualTo("ACTIVE");
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT status FROM sys_media_asset WHERE asset_key=?",
+                        ledger().queryForObject(
+                                "SELECT status FROM file_media_asset WHERE asset_key=?",
                                 String.class,
                                 absent))
                 .isEqualTo("PENDING");
@@ -219,8 +228,8 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
             String key = response.path("data").path("evidenceRef").asString();
             assertThat(key).startsWith(entity + "/" + store + "/offline_receipt/");
             assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT uploaded_by FROM sys_media_asset WHERE asset_key=?",
+                            ledger().queryForObject(
+                                    "SELECT uploaded_by FROM file_media_asset WHERE asset_key=?",
                                     String.class,
                                     key))
                     .isEqualTo(actor);
@@ -247,8 +256,8 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
                                     .getContentAsString());
             assertThat(revoked.path("code").asInt()).isNotZero();
             assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM sys_media_asset WHERE entity_no=?"
+                            ledger().queryForObject(
+                                    "SELECT COUNT(*) FROM file_media_asset WHERE entity_no=?"
                                             + " AND biz_type='OFFLINE_RECEIPT'",
                                     Long.class,
                                     entity))
@@ -285,8 +294,8 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
         assertThat(first.uploadedAt()).isBetween(before, Instant.now());
         assertThat(first.uploadedByAccountNo()).isEqualTo(actor);
         assertThat(first.factHash()).hasSize(64);
-        jdbc.update(
-                "UPDATE sys_media_asset SET updated_at=? WHERE asset_key=?",
+        ledger().update(
+                "UPDATE file_media_asset SET updated_at=? WHERE asset_key=?",
                 LocalDateTime.now(),
                 key);
         assertThat(evidence.verify(query)).isEqualTo(first);
@@ -305,18 +314,18 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
         var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         assertThatThrownBy(() -> tx.execute(status -> evidence.verify(query)))
                 .isInstanceOf(IllegalStateException.class);
-        jdbc.update("UPDATE sys_media_asset SET status='PENDING' WHERE asset_key=?", key);
+        ledger().update("UPDATE file_media_asset SET status='PENDING' WHERE asset_key=?", key);
         assertThatThrownBy(() -> evidence.verify(query)).isInstanceOf(BizException.class);
-        jdbc.update(
-                "UPDATE sys_media_asset SET status='ACTIVE',biz_type='GOODS' WHERE asset_key=?",
+        ledger().update(
+                "UPDATE file_media_asset SET status='ACTIVE',biz_type='GOODS' WHERE asset_key=?",
                 key);
         assertThatThrownBy(() -> evidence.verify(query)).isInstanceOf(BizException.class);
-        jdbc.update("UPDATE sys_media_asset SET biz_type='OFFLINE_RECEIPT' WHERE asset_key=?", key);
+        ledger().update("UPDATE file_media_asset SET biz_type='OFFLINE_RECEIPT' WHERE asset_key=?", key);
         Files.delete(DIRECTORY.resolve(key));
         assertThatThrownBy(() -> evidence.verify(query)).isInstanceOf(BizException.class);
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM sys_media_asset WHERE asset_key=?",
+                        ledger().queryForObject(
+                                "SELECT COUNT(*) FROM file_media_asset WHERE asset_key=?",
                                 Long.class,
                                 key))
                 .isEqualTo(1L);
@@ -362,14 +371,14 @@ class ReceiptEvidenceFlowTest extends CheckoutFlowFixture {
                                     .getContentAsString());
             assertThat(generic.path("code").asInt()).isZero();
             assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT biz_type FROM sys_media_asset WHERE uploaded_by=?",
+                            ledger().queryForObject(
+                                    "SELECT biz_type FROM file_media_asset WHERE uploaded_by=?",
                                     String.class,
                                     buyer))
                     .isEqualTo("EVIDENCE");
             assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM sys_media_asset WHERE entity_no=?"
+                            ledger().queryForObject(
+                                    "SELECT COUNT(*) FROM file_media_asset WHERE entity_no=?"
                                             + " AND biz_type='OFFLINE_RECEIPT'",
                                     Long.class,
                                     entity))

@@ -2,8 +2,10 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Operation;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Payment;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Receipt;
+import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper.ReceiptRow;
@@ -60,10 +62,20 @@ public class StoreOrderReceipts {
         }).sorted(Comparator.comparing(Receipt::at)).toList();
     }
 
-    /** 付款明细补上确认人的姓名 */
-    public List<Payment> named(String entityNo, List<Payment> payments) {
-        var names = names(entityNo, payments.stream().map(Payment::confirmedBy));
-        return payments.stream().map(p -> p.confirmedBy() == null ? p : p.named(names.get(p.confirmedBy()))).toList();
+    record Named(List<Payment> payments, List<Operation> operations) { }
+
+    /** 付款明细与操作纪录补上人的姓名，合在一起只查一次 */
+    Named named(String entityNo, List<Payment> payments, List<Operation> operations) {
+        var names = names(entityNo, Stream.concat(
+                payments.stream().flatMap(p -> Stream.of(p.confirmedBy(), p.operatorNo()).filter(Objects::nonNull)),
+                operations.stream().map(StoreOrderReceipts::staffNo)));
+        return new Named(payments.stream().map(p -> p.named(names)).toList(),
+                operations.stream().map(o -> staffNo(o) == null ? o : o.named(names.get(staffNo(o)))).toList());
+    }
+
+    /** 店里的人做的才有。柜台单的行没有 {@code operatorType}，都是店里做的 */
+    private static String staffNo(Operation o) {
+        return o.operatorType() == null || OrdStatusLog.BY_MERCHANT.equals(o.operatorType()) ? o.operatorNo() : null;
     }
 
     private Map<String, String> names(String entityNo, Stream<String> operatorNos) {

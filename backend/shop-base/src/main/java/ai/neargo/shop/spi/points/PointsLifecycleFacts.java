@@ -1,9 +1,8 @@
 package ai.neargo.shop.spi.points;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.points.PointsFactPort.LifecycleFact;
 
-import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.util.*;
 import java.util.function.Function;
 
@@ -25,17 +24,7 @@ public final class PointsLifecycleFacts {
         unsigned.put("lines", f.lines());
         unsigned.put("occurredAt", f.occurredAt());
         if (f.payment() != null) unsigned.put("payment", f.payment());
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(
-                                            serialize
-                                                    .apply(unsigned)
-                                                    .getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.sha256Hex(serialize.apply(unsigned));
     }
 
     public static LifecycleFact sign(LifecycleFact f, Function<Object, String> serialize) {

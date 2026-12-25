@@ -2,16 +2,13 @@ package ai.neargo.shop.payclient;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.paysync.NearPayStoreProfile;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -106,11 +103,7 @@ public final class PayServiceApplyRequests {
     private static String digest(PaySourceLinkApi.Profile p) {
         String canonical = String.join("\u0001", p.purpose(), n(p.legalName()), n(p.registrationNo()),
                 n(p.registeredAddress()), n(p.representativeName()), n(p.contactPhone()));
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(canonical);
     }
 
     private static String n(String s) { return s == null ? "" : s; }

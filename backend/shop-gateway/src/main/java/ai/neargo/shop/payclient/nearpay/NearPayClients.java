@@ -8,17 +8,22 @@ import ai.neargo.shop.pay.client.PayOpsInternalApi;
 import ai.neargo.shop.pay.client.PaySettleInternalApi;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
 import ai.neargo.shop.pay.client.PaymentInternalApi;
+import ai.neargo.shop.pay.client.port.InternalCallerCredentials;
+import ai.neargo.shop.pay.client.port.RemotePaymentPort;
 import ai.neargo.shop.payclient.PayCallerHeaders;
 import ai.neargo.shop.payclient.PayEntityProfileApi;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
 import ai.neargo.shop.payclient.PayStoreOnboardingApi;
 import ai.neargo.shop.payclient.SandboxPaymentReadApi;
+import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.report.ReportPaymentFactsInternalApi;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.InternalServiceInterceptor;
 import ai.neargo.shop.svc.ServiceName;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,6 +45,10 @@ import org.springframework.core.env.Environment;
 public class NearPayClients {
 
     private static final Logger log = LoggerFactory.getLogger(NearPayClients.class);
+
+    private static final String CREDENTIALS = "shop.pay.internal-caller-credentials";
+    private static final String MALL = RemotePaymentPort.appOf(PaymentPort.MALL_ORDER);
+    private static final String FOOD = RemotePaymentPort.appOf(PaymentPort.FOOD_CHECK);
 
     /** near-pay 内部调用的读超时 */
     static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
@@ -130,7 +139,7 @@ public class NearPayClients {
                 PayCallerHeaders.of(env.getProperty("shop.pay.internal-caller"), credentials(env)));
     }
 
-    /** 启动自检：缺内部令牌或调用方码时说清楚，而不是等第一次调用失败 */
+    /** 启动自检：缺内部令牌、调用方码或收退款凭据时说清楚，而不是等第一次调用失败 */
     @Bean
     Object nearPayAuthCheck(Environment env) {
         if (isBlank(env.getProperty("shop.services.internal-token"))) {
@@ -139,13 +148,35 @@ public class NearPayClients {
         if (isBlank(env.getProperty("shop.pay.internal-caller"))) {
             log.warn("[near-pay] shop.pay.internal-caller 未配置：调用不带 X-Internal-Caller，near-pay 按调用方放行的端点会拒绝");
         }
+        var credentials = credentials(env);
+        if (InternalCallerCredentials.find(credentials, MALL).isEmpty()) {
+            log.warn("[near-pay] {}.{} 未配置：线上收款、刷卡、查单与退款都发不出去", CREDENTIALS, MALL);
+        }
+        // 餐饮单只有没开统一业务类型时才用自己的调用方码，见 OnlinePaymentService#bizType
+        if (env.getProperty("shop.food.enabled", Boolean.class, false)
+                && !env.getProperty("shop.order.online-pay.unified", Boolean.class, false)
+                && InternalCallerCredentials.find(credentials, FOOD).isEmpty()) {
+            log.warn("[near-pay] {}.{} 未配置：餐饮单的线上收款与退款发不出去", CREDENTIALS, FOOD);
+        }
         return new Object();
     }
 
-    /** 各调用方的凭据：{@code shop.pay.internal-caller-credentials.<调用方码>}，部署环境给，不进仓库 */
+    /**
+     * 各调用方的凭据：{@code shop.pay.internal-caller-credentials.<调用方码>}，部署环境给，不进仓库。
+     *
+     * <p>只写在环境变量 {@code SHOP_PAY_INTERNAL_CALLER_CREDENTIALS_<码>} 里的绑不进 Map：Boot 从变量名还原不出
+     * {@code internal-caller-credentials} 里的横线，枚举不到这一项，按全名取却取得到。所以用得到的几个码再按名字补一次。
+     */
     public static Map<String, String> credentials(Environment env) {
-        return Binder.get(env)
-                .bind("shop.pay.internal-caller-credentials", Bindable.mapOf(String.class, String.class)).orElse(Map.of());
+        Map<String, String> all = new LinkedHashMap<>(Binder.get(env)
+                .bind(CREDENTIALS, Bindable.mapOf(String.class, String.class)).orElse(Map.of()));
+        Stream.of(MALL, FOOD, env.getProperty("shop.pay.internal-caller", "").trim())
+                .filter(code -> !code.isEmpty() && InternalCallerCredentials.find(all, code).isEmpty())
+                .forEach(code -> {
+                    String value = env.getProperty(CREDENTIALS + "." + code);
+                    if (!isBlank(value)) all.put(code, value);
+                });
+        return all;
     }
 
     private static boolean isBlank(String s) {

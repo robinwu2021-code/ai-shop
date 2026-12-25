@@ -282,19 +282,44 @@ class StoreFeatureMatrixTest {
         var features = StoreFeatureMatrix.forBusinessType(service).features();
         var booking = features.stream()
                 .filter(x -> x.featureCode().equals("SVC_BOOKING")).findFirst().orElseThrow();
-        // 开发计划 B4：与美业 / 共用人员接口的实际判权一致——服务项目、门店政策 biz:store；人员、资源、排班 biz:store:admin
+        // 与接口的实际判权一致：服务项目、门店政策、房间、班次 biz:store；技师建档与登录账号 biz:store:admin
         var catalog = features.stream().filter(x -> x.featureCode().equals("SVC_CATALOG")).findFirst().orElseThrow();
         assertEquals(List.of(BizPerms.STORE), catalog.usePerms());
         assertEquals("NONE", catalog.roles().get("MANAGER"));
         var schedule = features.stream().filter(x -> x.featureCode().equals("SVC_SCHEDULE")).findFirst().orElseThrow();
-        assertEquals(List.of(BizPerms.STORE_ADMIN), schedule.usePerms());
+        assertEquals(List.of(BizPerms.STORE, BizPerms.STORE_ADMIN), schedule.usePerms());
+        assertEquals(List.of(BizPerms.STORE_ADMIN), schedule.managePerms());
         assertEquals("MANAGE", schedule.roles().get("OWNER"));
-        assertEquals("NONE", schedule.roles().get("MANAGER"), "人员、排班接口只给 biz:store:admin");
+        assertEquals("NONE", schedule.roles().get("MANAGER"), "预置店长没有 biz:store");
         assertEquals(PlanTier.PRO, booking.minTier());
         assertEquals("NONE", booking.roles().get("MANAGER"));
         assertEquals("NONE", booking.roles().get("CLERK"));
         assertEquals("NONE", booking.roles().get("PICKER"));
         assertEquals("NONE", booking.roles().get("CS"));
+    }
+
+    @Test
+    @DisplayName("★ 排班：biz:store 能用不能管，biz:store:admin 能管；没开通服务业的门店给了码也不能用")
+    void scheduleOpensWithStorePermission() {
+        var catalog = new PlanCatalog("SERVICE", 3L, "PUBLISHED", List.of(
+                plan(PlanTier.FREE, List.of(BIZ)), plan(PlanTier.PRO, List.of(BIZ, "END_SERVICE"))));
+        var opened = freeStore(false, right("END_SERVICE", "ACTIVE", null));
+        var store = byCode(StoreFeatureMatrix.forStore(opened, catalog, Set.of(BizPerms.STORE),
+                PayActivation.ACTIVE).features()).get("SVC_SCHEDULE");
+        assertEquals("AVAILABLE", store.status());
+        assertTrue(store.canUse());
+        assertFalse(store.canManage(), "建技师、登录账号仍要 biz:store:admin");
+        var admin = byCode(StoreFeatureMatrix.forStore(opened, catalog, Set.of(BizPerms.STORE_ADMIN),
+                PayActivation.ACTIVE).features()).get("SVC_SCHEDULE");
+        assertTrue(admin.canUse());
+        assertTrue(admin.canManage());
+        var unpaid = byCode(StoreFeatureMatrix.forStore(freeStore(false, right("END_SERVICE", "NOT_PURCHASED", null)),
+                catalog, Set.of(BizPerms.STORE), PayActivation.ACTIVE).features()).get("SVC_SCHEDULE");
+        assertEquals("NEED_PLAN", unpaid.status());
+        assertFalse(unpaid.canUse());
+        var food = byCode(StoreFeatureMatrix.forStore(freeStore(false, right(FNB, "ACTIVE", null)), fnbCatalog(),
+                Set.of(BizPerms.STORE), PayActivation.ACTIVE).features());
+        assertFalse(food.containsKey("SVC_SCHEDULE"), "餐饮门店不会多出排班入口");
     }
 
     @Test

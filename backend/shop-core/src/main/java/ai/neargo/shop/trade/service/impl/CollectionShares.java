@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import java.util.Collection;
@@ -17,13 +18,13 @@ final class CollectionShares {
 
     /** 收款码、付款链接的请求摘要 */
     static String collectDigest(String entry, long amountMinor, String currency, String shareNo) {
-        return StoreTerminalPaymentServiceImpl.sha256(entry + "|" + amountMinor + "|" + currency + suffix(shareNo));
+        return Digests.sha256Hex(entry + "|" + amountMinor + "|" + currency + suffix(shareNo));
     }
 
     /** 指定终端收款的请求摘要；{@code amountMinor} 按请求原样，没给就是空 */
     static String terminalDigest(String terminalNo, Long amountMinor, String currency, String productCode,
             String shareNo) {
-        return StoreTerminalPaymentServiceImpl.sha256(terminalNo + "|" + (amountMinor == null ? "" : amountMinor) + "|"
+        return Digests.sha256Hex(terminalNo + "|" + (amountMinor == null ? "" : amountMinor) + "|"
                 + currency + "|" + productCode + suffix(shareNo));
     }
 

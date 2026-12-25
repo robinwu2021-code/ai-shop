@@ -8,6 +8,7 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.product.service.AiGoodsService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.svc.InternalTokens;
 import ai.neargo.shop.trade.service.AiMetricsService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -431,12 +432,7 @@ public class AiDataEndpoint {
     // ---------------------------------------------------------------- 外壳与小工具
 
     private boolean authorized(String given) {
-        if (given == null || token == null || token.isBlank()) {
-            return false;
-        }
-        return java.security.MessageDigest.isEqual(
-                given.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return InternalTokens.matches(token, given);
     }
 
     private static ResponseEntity<Map<String, Object>> unauthorized() {

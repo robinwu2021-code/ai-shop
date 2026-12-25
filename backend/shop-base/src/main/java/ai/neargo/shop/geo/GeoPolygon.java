@@ -1,5 +1,6 @@
 package ai.neargo.shop.geo;
 
+import ai.neargo.shop.common.codec.Digests;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -12,9 +13,6 @@ import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 import org.locationtech.jts.geom.util.GeometryFixer;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,7 +51,7 @@ public final class GeoPolygon {
         this.prepared = PreparedGeometryFactory.prepare(geometry);
         this.bbox = geometry.getEnvelopeInternal();
         this.normalizedJson = toJson(vertices);
-        this.fingerprint = sha256Hex32(normalizedJson);
+        this.fingerprint = Digests.sha256Hex(normalizedJson).substring(0, 32);
     }
 
     /**
@@ -228,18 +226,5 @@ public final class GeoPolygon {
             sb.append('[').append(pts.get(i)[0]).append(',').append(pts.get(i)[1]).append(']');
         }
         return sb.append(']').toString();
-    }
-
-    private static String sha256Hex32(String s) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(32);
-            for (int i = 0; i < 16; i++) {
-                sb.append(Character.forDigit((d[i] >> 4) & 0xF, 16)).append(Character.forDigit(d[i] & 0xF, 16));
-            }
-            return sb.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
     }
 }

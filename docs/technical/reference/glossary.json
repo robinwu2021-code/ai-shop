@@ -37482,6 +37482,13 @@
       "package": "ai.neargo.shop.file.export"
     },
     {
+      "table": "file_media_asset",
+      "class": "SysMediaAsset",
+      "zh": "图片资产记账。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.media"
+    },
+    {
       "table": "ful_batch",
       "class": "FulBatch",
       "zh": "到货批次：自提点按「哪一天到的货」把子单归堆，站长按堆签收。",
@@ -39160,13 +39167,6 @@
       "zh": "商家主体类型注册表。",
       "module": "shop-core",
       "package": "ai.neargo.shop.platform.entity"
-    },
-    {
-      "table": "sys_media_asset",
-      "class": "SysMediaAsset",
-      "zh": "图片资产记账。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.media"
     },
     {
       "table": "sys_media_purge_batch",
@@ -49142,7 +49142,7 @@
       {
         "host": "SysMediaAsset",
         "name": "RECLAIMABLE",
-        "value": "RECLAIMABLE",
+        "value": "RECLAIM",
         "zh": "扫描判定无人引用，进待回收清单。",
         "module": "shop-store-mybatis"
       },
@@ -63277,6 +63277,14 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "MEDIA",
+      "type": "String",
+      "value": "\"media\"",
+      "zh": "服务库上的图片记账 file_media_asset：上传、扫描、回收、凭证核对都读写它。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MEMBER_MARKETING_BINDING",
       "type": "String",
       "value": "\"shop.modules.member-marketing.datasource\"",
@@ -63605,9 +63613,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "MEDIA_TX_MANAGER",
+      "type": "String",
+      "value": "\"mediaTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "MEDIA_DATA_SOURCE",
+      "type": "String",
+      "value": "\"mediaDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "MEDIA_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"mediaSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS, MEDIA)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },
@@ -63740,19 +63772,19 @@
       "module": "shop-store-mybatis"
     },
     {
+      "host": "CosIdSequences",
+      "name": "ISSUED",
+      "type": "List<String>",
+      "value": "List.of(\"OD\", \"OS\", \"TPA\", \"TRA\", \"MGA\", \"L\", \"SH\", \"DE\", \"CM\", \"EX\")",
+      "zh": "本系统经本工具发号的前缀。",
+      "module": "shop-store-mybatis"
+    },
+    {
       "host": "JdbcDocumentNumberRepository",
       "name": "LEGACY_REGISTER",
       "type": "String",
       "value": "\"core_document_number\", DESIGN_REGISTER=\"sys_document_number\"",
       "zh": "单据号登记表的旧名（旧版全量库、测试库）。",
-      "module": "shop-store-mybatis"
-    },
-    {
-      "host": "PrefixSequences",
-      "name": "ISSUED",
-      "type": "java.util.List<String>",
-      "value": "java.util.List.of(\"OD\", \"OS\", \"TPA\", \"TRA\", \"MGA\", \"L\", \"SH\", \"DE\", \"CM\", \"EX\")",
-      "zh": "本系统经本工具发号的前缀（22 号 D1 本轮：OD、OS、TPA、TRA、MGA，与 Pocket 离线号段 L、SH、DE、CM、EX）。",
       "module": "shop-store-mybatis"
     },
     {
@@ -63792,7 +63824,8 @@
         "cos.version": "5.6.245",
         "jts.version": "1.20.0",
         "s2.version": "2.0.0",
-        "resilience4j.version": "2.3.0"
+        "resilience4j.version": "2.3.0",
+        "cosid.version": "5.1.3"
       },
       "managed": [
         "ai.neargo.commerce:commerce-api",
@@ -63815,6 +63848,8 @@
         "com.tngtech.archunit:archunit-junit5",
         "io.github.resilience4j:resilience4j-bulkhead",
         "io.github.resilience4j:resilience4j-circuitbreaker",
+        "me.ahoo.cosid:cosid-core",
+        "me.ahoo.cosid:cosid-store-jdbc",
         "net.javacrumbs.shedlock:shedlock-provider-jdbc-template",
         "net.javacrumbs.shedlock:shedlock-spring",
         "org.apache.pdfbox:pdfbox",

@@ -1,9 +1,6 @@
 package ai.neargo.shop.merchant.paysync;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import ai.neargo.shop.common.codec.Digests;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -85,12 +82,7 @@ public final class NearPayStoreProfile {
     }
 
     static String hash(Map<String, Object> profile) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsString(new TreeMap<>(profile)).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(JSON.writeValueAsString(new TreeMap<>(profile)));
     }
 
     private static void put(Map<String, Object> m, String key, String value) {

@@ -2,11 +2,8 @@ package ai.neargo.shop.auth;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -161,12 +158,7 @@ public record BizContext(String merchantNo, Set<String> pickupNos, Set<String> g
     public String permissionVersion() {
         String canonical = merchantNo + "\n" + currentStoreNo + "\n" + owner + "\n"
                 + String.join("\n", new TreeSet<>(effectivePerms()));
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.sha256Hex(canonical);
     }
 
     /**

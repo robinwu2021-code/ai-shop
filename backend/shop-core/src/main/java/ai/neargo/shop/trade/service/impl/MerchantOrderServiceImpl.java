@@ -326,8 +326,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
+            var named = named(sub, storeSaleDetail.payments(sub), storeSaleDetail.operations(sub));
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                    named(sub, storeSaleDetail.payments(sub)), storeSaleDetail.operations(sub),
+                    named.payments(), named.operations(),
                     storeSaleDetail.invoice(sub), lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
                     sub.getPayState(), receiptsOf(sub));
         }
@@ -342,11 +343,12 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
                     main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(), null,
                     OfflineReceiptCodes.shownMethod(
-                            offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null));
+                            offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null,
+                    main.getOfflineConfirmedBy(), null));
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
                     main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null, null,
-                    storeSaleDetail == null ? null : storeSaleDetail.onlineMethod(sub), null, null));
+                    storeSaleDetail == null ? null : storeSaleDetail.onlineMethod(sub), null, null, null, null));
         } else if (main == null && sub.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", null, nz(sub.getPayAmount()),
                     sub.getPaidAt(), null, sub.getStoreOrderNo(), null));
@@ -358,7 +360,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         .orderByAsc(OrdStatusLog::getAt).orderByAsc(OrdStatusLog::getId))).stream()
                 .map(l -> new MerchantOrderFullVO.Operation(l.getAt() == null ? 0L : l.getAt(), l.getEvent(),
                         l.getFromStatus(), l.getStatus(), l.getLabel(), l.getOperatorType(), l.getOperatorNo(),
-                        l.getActionCode(), StatusLogStore.params(l)))
+                        l.getActionCode(), StatusLogStore.params(l.getActionParams()), null))
                 .toList();
 
         MerchantOrderFullVO.Invoice invoice = null;
@@ -371,8 +373,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         r.getTitle(), r.getInvoiceNo(), r.getIssuedAt(), nz(r.getAmountMinor()));
             }
         }
+        var named = named(sub, payments, operations);
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                named(sub, payments), operations, invoice, lineDelivery.progressOf(sub),
+                named.payments(), named.operations(), invoice, lineDelivery.progressOf(sub),
                 paymentExceptions.ofStore(sub), payGroup, sub.getPayState(), receipts);
     }
 
@@ -382,8 +385,10 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 : main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
     }
 
-    private List<MerchantOrderFullVO.Payment> named(OrdSubOrder sub, List<MerchantOrderFullVO.Payment> payments) {
-        return storeReceipts == null ? payments : storeReceipts.named(sub.getEntityNo(), payments);
+    private StoreOrderReceipts.Named named(OrdSubOrder sub, List<MerchantOrderFullVO.Payment> payments,
+                                           List<MerchantOrderFullVO.Operation> operations) {
+        return storeReceipts == null ? new StoreOrderReceipts.Named(payments, operations)
+                : storeReceipts.named(sub.getEntityNo(), payments, operations);
     }
 
     private List<MerchantOrderFullVO.Receipt> receiptsOf(OrdSubOrder sub) {

@@ -2,9 +2,9 @@ package ai.neargo.shop.promotion.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.member.BrandAudienceSnapshotPort;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Source;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.BrandCouponService;
 import ai.neargo.shop.spi.entitlement.BrandCouponSourcePort;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
@@ -76,7 +76,7 @@ public class BrandCouponSourcePortImpl implements BrandCouponSourcePort {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         Source source = sources.sourceFact(tenantNo, issuerEntityNo, scope.refs().getFirst());
-        if (!source.definitionHash().equals(ActivityCommandDeduplicator.hash(json.writeValueAsString(definition)))) {
+        if (!source.definitionHash().equals(Digests.sha256Hex(json.writeValueAsString(definition)))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return source;

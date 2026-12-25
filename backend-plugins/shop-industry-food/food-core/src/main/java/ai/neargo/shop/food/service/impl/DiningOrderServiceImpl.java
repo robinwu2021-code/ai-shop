@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
@@ -478,8 +479,28 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }
     }
 
+    private static final List<String> STAFF_SOURCES = List.of("POS", "WAITER");
+
+    /** 后付桌上那辆整桌共用的车：同桌顾客和店员谁都能送，这一批记送的人（TDD-餐饮后付桌共用购物车谁都能送）。 */
+    private static boolean sharedCheckCart(FnbCheckCart cart, String payMode) {
+        return "POSTPAY".equals(payMode) && cart.getCheckNo() != null && "DINE_IN".equals(cart.getFulfillment());
+    }
+
+    /** 店员送的批次。共用车的来源是建车那一方的，要看是谁送的。 */
+    private static boolean placedByStaff(FnbOrderBatch batch) {
+        return "MERCHANT".equals(batch.getActorRealm())
+                && (STAFF_SOURCES.contains(batch.getSource())
+                        || batch.getCheckNo() != null && "DINE_IN".equals(batch.getFulfillment()));
+    }
+
     @Override
     public DiningOrderBatchVO staffPlace(
+            String entity, String store, String actor, CreateStaffDiningOrderReq req, String key,
+            DiningPlaceAuthority authority) {
+        return PriceFactsReuse.during(() -> placeStaff(entity, store, actor, req, key, authority));
+    }
+
+    private DiningOrderBatchVO placeStaff(
             String entity, String store, String actor, CreateStaffDiningOrderReq req, String key,
             DiningPlaceAuthority authority) {
         outside();
@@ -508,11 +529,12 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (!store.equals(authorized.storeNo())) throw missing();
         var cart = sql(() -> cart(store, req.cartNo(), false));
         if (!entity.equals(cart.getEntityNo())) throw missing();
-        if (!List.of("POS", "WAITER").contains(cart.getOrderSource())
+        final boolean shared = sharedCheckCart(cart, req.payMode());
+        if (!shared && !STAFF_SOURCES.contains(cart.getOrderSource())
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(cart.getFulfillment())
                 || "DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null && !prepay
                 || prepay && ("DELIVERY".equals(cart.getFulfillment()) || cart.getCheckNo() != null)
-                || cart.getBuyerNo() != null && !Objects.equals(req.buyerNo(), cart.getBuyerNo())
+                || !shared && cart.getBuyerNo() != null && !Objects.equals(req.buyerNo(), cart.getBuyerNo())
                 || req.partyNo() != null
                         && (!req.partyNo().equals(cart.getSessionNo())
                                 || cart.getBuyerNo() != null)) throw unsupported();
@@ -520,7 +542,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         final boolean pickup = "PICKUP".equals(cart.getFulfillment());
         if (anonymous && (!prepay && !"DINE_IN".equals(cart.getFulfillment()) && !(pickup && takeawayPostpay)
-                || cart.getSessionNo() != null)) throw BizException.of(ErrorCode.BAD_REQUEST);
+                || !shared && cart.getSessionNo() != null)) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (req.partyName() != null && (!anonymous || cart.getCheckNo() != null))
             throw BizException.of(ErrorCode.BAD_REQUEST);
         // 店员的外带车：零售能收后付外带的钱之前（开关关着）只收先付
@@ -534,6 +556,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         FnbOrderBatch batch;
         if (existing != null) {
             replay(existing, hash, req.buyerNo(), req.cartNo());
+            // 重放时零售可能不再来要清单，不接着用
+            PriceFactsReuse.stop();
             if (!actor.equals(existing.getOperatorNo())
                     || !"MERCHANT".equals(existing.getActorRealm())) {
                 throw conflict();
@@ -615,6 +639,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         .withManualApprovedBy(discountApprover(batch));
         if (deferred(batch)) {
             if (!"ACCEPTED".equals(batch.getStatus())) {
+                PriceFactsReuse.renew();
                 holdStock(batch, command);
                 bind(batch, null);
             }
@@ -702,7 +727,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         return null;
                                     }
                                     if (!"POSTPAY".equals(batch.getPayMode())
-                                            || !List.of("POS", "WAITER").contains(batch.getSource())
+                                            || !placedByStaff(batch)
                                             || !List.of("PICKUP", "DINE_IN", "DELIVERY")
                                                     .contains(batch.getFulfillment())
                                             || !List.of("PREPARED", "PLACING", "UNKNOWN")
@@ -748,7 +773,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || !FnbReturn.CANCEL_PENDING.equals(batch.getStatus())
                 || cancellation(batch) == null
                 || binding(batch) != null
-                || !List.of("POS", "WAITER").contains(batch.getSource())
+                || !placedByStaff(batch)
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(batch.getFulfillment()))
             throw unsupported();
         var expected =
@@ -924,6 +949,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     @Override
     public DiningOrderBatchVO customerPlace(
             String store, CartAccess access, CreateDiningOrderReq req, String key) {
+        return PriceFactsReuse.during(() -> placeCustomer(store, access, req, key));
+    }
+
+    private DiningOrderBatchVO placeCustomer(
+            String store, CartAccess access, CreateDiningOrderReq req, String key) {
         outside();
         request(req);
         CartInputPolicy.key(store);
@@ -935,8 +965,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         // 先付桌车是同桌共用的：谁提交谁付，提交人要登录，不必是建车的人（TDD-餐饮先付堂食 §2.1）。
         String table = "DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null
                 ? carts.prepayTable(cart.getEntityNo(), store, cart.getCartNo()) : null;
-        if ((table == null ? !Objects.equals(access.buyerNo(), cart.getBuyerNo()) : access.buyerNo() == null)
-                || !List.of("H5", "QR", "KIOSK").contains(cart.getOrderSource())
+        // 后付桌车也是同桌共用，店员也往里加菜：在座的都能送，不看谁建的；人在不在这张桌单上，上面读车时核对过。
+        final boolean shared = sharedCheckCart(cart, req.payMode());
+        if (!shared && (table == null ? !Objects.equals(access.buyerNo(), cart.getBuyerNo()) : access.buyerNo() == null)
+                || !shared && !List.of("H5", "QR", "KIOSK").contains(cart.getOrderSource())
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(cart.getFulfillment())
                 || access.buyerNo() == null && !"POSTPAY".equals(req.payMode()))
             throw unsupported();
@@ -955,6 +987,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         FnbOrderBatch batch;
         if (existing != null) {
             replay(existing, hash, access.buyerNo(), req.cartNo());
+            // 重放时零售可能不再来要清单，不接着用
+            PriceFactsReuse.stop();
             batch = existing;
         } else {
             var source = source(req.cartNo(), req.version());
@@ -1020,6 +1054,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         "H5");
         if (deferred(batch)) {
             if (!"ACCEPTED".equals(batch.getStatus())) {
+                PriceFactsReuse.renew();
                 holdStock(batch, command);
                 bind(batch, null);
             }

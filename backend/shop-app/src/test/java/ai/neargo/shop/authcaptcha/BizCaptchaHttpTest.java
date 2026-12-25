@@ -6,6 +6,7 @@ import ai.neargo.shop.auth.captcha.impl.BizCaptchaServiceImpl;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.user.service.EmailOtpService;
 import java.util.Map;
 import java.util.UUID;
@@ -108,7 +109,7 @@ class BizCaptchaHttpTest {
                 "scene",scene,"businessKey",business),null);
         assertThat(issued.path("code").asInt()).as(issued.toString()).isZero();
         var c = json.treeToValue(issued.path("data"),BizCaptchaService.Challenge.class);
-        String payload = jdbc.queryForObject("SELECT payload FROM sys_auth_captcha_state WHERE state_key=?",String.class,JdbcCaptchaStore.hash(c.challengeId()));
+        String payload = jdbc.queryForObject("SELECT payload FROM sys_auth_captcha_state WHERE state_key=?",String.class,Digests.sha256Hex(c.challengeId()));
         int x = Math.round(json.readTree(payload).path("validData").path("percentage").floatValue()*c.backgroundImageWidth());
         var verified = postJson("/biz/auth/captcha/verify",Map.of("challengeId",c.challengeId(),"action","OTP_SEND","principal",phone,
                 "scene",scene,"businessKey",business,"track",BizCaptchaServiceTest.track(c,x)),null);
@@ -141,7 +142,7 @@ class BizCaptchaHttpTest {
         var c = json.treeToValue(issued.path("data"), BizCaptchaService.Challenge.class);
         assertThat(issued.path("data").has("randomX")).isFalse();
         String state = jdbc.queryForObject("SELECT payload FROM sys_auth_captcha_state WHERE state_key=?",
-                String.class, JdbcCaptchaStore.hash(c.challengeId()));
+                String.class, Digests.sha256Hex(c.challengeId()));
         int x = Math.round(json.readTree(state).path("validData").path("percentage").floatValue()*c.backgroundImageWidth());
         var track = BizCaptchaServiceTest.track(c,x);
         var verified = postJson("/biz/auth/captcha/verify",Map.of("action","LOGIN","principal",principal,

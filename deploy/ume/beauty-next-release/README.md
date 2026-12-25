@@ -32,7 +32,10 @@
 | 1 | `n_trade_full` | [`55`](../v2-166-release/55-trade-pricing-definition-versions.sql)（代码 `V22`） | 换包前，旧包照常营业 | 美业每次送审都报错。不要再跑 `V22` 本身，两者是同一份改动 |
 | 2 | `n_member` | [`V13`](../../../backend/shop-core/src/main/resources/db/n_member/V13__target_constraints.sql) | 换包前，旧包照常营业 | 新旧包都能跑在它上面；不跑，重复的会员设置、券、名额没有唯一键兜底 |
 | 3 | `n_member` | [`V14`](../../../backend/shop-core/src/main/resources/db/n_member/V14__amount_columns.sql)、[`V15`](../../../backend/shop-core/src/main/resources/db/n_member/V15__time_columns.sql)、[`V16`](../../../backend/shop-core/src/main/resources/db/n_member/V16__column_defaults.sql) | 只有 B 要。**停了旧包、起新包之前**，按顺序 | 不跑 V14、V15：会员、活动、储值全部报错。不跑 V16：商家自己建的活动显示进行中，但一单都不减 |
+| 4 | `n_base` | [`30`](../n-base-four-domains/30-number-range.sql) 发号计数搬到新表（代码 `V793`） | **这次不用**：`79b838413a-food` 不带发号改动。包里带 `b8287a233c`（12-25 合入 `v2`）就必须跑：换包前，旧包照常营业。**没有执行过，执行要用户批准** | 新包一取号就报错，下单、开新店都失败 |
 | — | `n_base` | [`56`](../v2-166-release/56-platform-user-address.sql) 顾客地址 | 等用户定放哪个库 | 正式库现在就没有这张表，不是这次新增的问题，不挡换包 |
+
+第 4 份怎么跑（[TDD §12.4](../../../docs/technical/TDD-号码生成换CosId.md)）：先备份 `n_base.sys_sequence`；从跑脚本到新包起来，暂停开新店；脚本最后一段 `missing`、`behind` 都是 0 才换包。可以重复跑，隔了几天才换包就在换包前再跑一次。换回旧包时库不用动。先看包里带不带：`git merge-base --is-ancestor b8287a233c <打包提交> && echo 要跑`。
 
 配置只多一项 `SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES`，默认 `FOOD`，不用配。**不要加 `BEAUTY_SERVICE`**，加了美业送审会换一条路走。也不要给美业门店建定价配置：near-pay 12-04 删掉了券能力接口，没带 `53ed41d35b` 的包（包括 `66755bacf-beauty`）走那条路时，送审试算会回 10404。按现有记录没有美业门店启用，线上没有另外查。
 
@@ -48,6 +51,21 @@
 | 退回 | 换回旧包，库不动 | 先恢复 `n_member`，**丢掉换包后写的会员数据** |
 
 这次要跑的：餐饮目录的 `db.sh` 跑 `55`；会员营销库用这里的 [`member-db.sh`](member-db.sh)。
+
+### 次卡商品会不会被拦：换包前查一次
+
+新包多一条上架检查：次卡（疗程卡）商品的每个在用规格都要绑次卡定义，绑的定义也不能是停用的。已经在架的不会自动下架，但改完重新发布、下架后再上架都会被拦，要先补定义。
+
+只读查询 [`times-card-check.sql`](times-card-check.sql)，在 `.61` 执行，要能读 `n_trade_full`、`n_member`、`n_base`。每次跑都要用户批准。
+
+**12-25 餐饮会话在正式库跑过（`f095277756` 那一份），没有门店受影响**：在架次卡商品 0 个，会被拦的 0 个；正式库当时一共 4 个商品，没有次卡。换包当天如果已有门店新建了次卡商品，再跑一次：
+
+| 结果 | 怎么办 |
+|---|---|
+| 第 1 段 `blocked` 是 0 | 没有门店受影响，往下做 |
+| 不是 0 | 不挡换包。把第 2 段列出的门店和商品告诉用户，请门店先在次卡页补好定义（`no_card`），或重新启用（`card_off`） |
+
+12-25 在本机 MySQL 9.7、设计库的表结构上用 12 个造出来的商品验过：没绑、定义没到生效时间、绑在别的主体、最新一版停用的都数得到；绑好的、停用规格没绑的、没有规格的、下架或已删的不算；同一商品在两家店在架列两行。
 
 ### 会员营销库：换包前跑 V13
 
@@ -209,7 +227,7 @@ MySQL 9.7.4，按 V1–V12 建库，50 张表都有数据，其中一张 20 万�
 | 0 | `n_base` | [`29-beauty-manager-check.sql`](../n-base-four-domains/29-beauty-manager-check.sql) | 只读，要批准 |
 | 1 | `n_base` | [`V12__beauty_manager_template.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql) | 含这次代码的包换上、V787 与 `28` 号跑过，并核对过 `SHOP_PRINT_ENABLED` 是 `true`（12-24 在 `.81` 看过是，执行前再看一次）。早跑不会出错，只是门店看不到这个角色 |
 
-只新增一个角色，现有角色和员工都不变；店主自己给店长换上才生效。和 V10、V11 谁先谁后都行。先备份五张表（清单见审查单）；退回是在运营端关闭模板。`db.sh`、`pack.sh` 没收这两份。
+只新增一个角色，现有角色和员工都不变；店主自己给店长换上才生效。**店里的 Pocket 要先换成含 `a8f0f41b` 的版本，店主再换角色**：旧版会让店长看到「技師」，点进去名单却被拒。和 V10、V11 谁先谁后都行。先备份五张表（清单见审查单）；退回是在运营端关闭模板。`db.sh`、`pack.sh` 没收这两份。
 
 ## 配置
 

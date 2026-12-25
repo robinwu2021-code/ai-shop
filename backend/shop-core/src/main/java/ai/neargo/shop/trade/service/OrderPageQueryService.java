@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
@@ -91,8 +92,9 @@ public interface OrderPageQueryService {
                      String payOrderNo, String refundNo, String operatorNo, String approverNo, String failCode,
                      Long createdAt, Long settledAt) { }
 
+    /** 一行状态记录；{@code action}、{@code params} 同商家端完整详情的操作纪录（{@link MerchantOrderFullVO.Operation}） */
     record OpsEvent(String event, String fromStatus, String status, String label, String operatorType, String operatorNo,
-                    Long at) { }
+                    Long at, String action, Map<String, String> params) { }
 
     /**
      * @param deliveries        每行服务做了几份，没有登记过的给空数组

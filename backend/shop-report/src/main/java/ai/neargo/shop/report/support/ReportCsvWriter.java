@@ -1,9 +1,6 @@
 package ai.neargo.shop.report.support;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import ai.neargo.shop.spi.report.ReportExportPort.Snapshot;
 
@@ -47,9 +44,5 @@ public final class ReportCsvWriter {
             target.append('"').append(value.replace("\"","\"\"")).append('"');
         }
         target.append("\r\n");
-    }
-    public static String checksum(byte[] bytes) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 }

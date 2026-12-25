@@ -1,16 +1,25 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.paybridge.LateCollectionReturnJob;
 import ai.neargo.shop.spi.pay.PaymentPort;
+import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.payment.OnlinePaymentService;
+import ai.neargo.shop.trade.service.CollectionAttempts;
+import ai.neargo.shop.trade.service.IndustryTransactionRecoveryService;
+import ai.neargo.svc.client.CallOutcome;
+import ai.neargo.svc.client.ServiceCallException;
 
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.DisplayName;
@@ -21,10 +30,12 @@ import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
+import java.util.function.Consumer;
 
 /**
  * 店员先收部分现金、顾客又要在线上付全额（零售-先收部分现金再线上付全额.md）：顾客扫码下先付单，店员与顾客都走真接口。
@@ -36,6 +47,9 @@ class FoodPrepayPartialCashNativeIT extends FoodPayFlowNativeSupport {
 
     @Autowired private OfflinePaymentMapper payments;
     @Autowired private OnlinePaymentService online;
+    @Autowired private IndustryTransactionRecoveryService recovery;
+    @Autowired private CollectionAttempts attempts;
+    @Autowired private StoredValueTenderPort storedValue;
 
     @Override String payPolicy() { return "PREPAY"; }
 
@@ -99,13 +113,83 @@ class FoodPrepayPartialCashNativeIT extends FoodPayFlowNativeSupport {
         assertThat(received(order)).containsExactly(tuple("OFFLINE", CASH, null),
                 tuple("ONLINE", due(order), "AMOUNT_MISMATCH"));
         assertThat(refundable(order)).isEqualTo(due(order));
-        var job = new LateCollectionReturnJob(payments, settlements, refunds, Clock.systemUTC());
-        job.setOnline(online);
-        job.run(null);
-        job.run(null);
+        returnLateMoney();
+        returnLateMoney();
         assertThat(sql.queryForList("SELECT -amount_minor FROM ord_payment WHERE store_order_no=? AND purpose='REFUND'"
                 + " AND note='RETURN' AND deleted=0", Long.class, storeOrder(order))).containsExactly(CASH);
         assertThat(refundable(order)).isEqualTo(due(order));
+    }
+
+    @Test
+    @DisplayName("★★★ 线上已付成、商城还不知道：店员收现金、出收款码、扣储值都拒，订单当场转成线上已付，只有一笔钱")
+    void nothingIsTakenOnceTheCustomerHasPaidOnline() throws Exception {
+        for (long part : new long[] {0, CASH}) {
+            var order = customerPlace();
+            pay(settle(order), order.buyer());
+            nearPay.markPaid(root(order));
+            assertThat(storeOrderStatus(storeOrder(order))).as("商城还不知道").isEqualTo("WAIT_PAY");
+
+            assertThat(cash(order, part == 0 ? due(order) : part))
+                    .isEqualTo(ErrorCode.STORE_ORDER_STATE_INVALID.code());
+            assertThat(received(order)).containsExactly(tuple("ONLINE", due(order), null));
+            acceptPaid(order.placed().path("batchNo").asString(), storeOrder(order));
+        }
+        refusedOncePaidOnline(order -> attempts.begin("M0001", STORE, storeOrder(order), "QR",
+                "SOC" + storeOrder(order), due(order), "TWD", Instant.now().plusSeconds(600), "native"));
+        refusedOncePaidOnline(order -> storedValue.open(new StoredValueTenderPort.OpenCmd("M0001", STORE,
+                storeOrder(order), due(order), "TWD", "SV" + storeOrder(order), "sha", "native", 5)));
+    }
+
+    private void refusedOncePaidOnline(Consumer<CustomerOrder> collect) throws Exception {
+        var order = customerPlace();
+        pay(settle(order), order.buyer());
+        nearPay.markPaid(root(order));
+        assertThatThrownBy(() -> collect.accept(order)).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.STORE_ORDER_STATE_INVALID));
+        assertThat(received(order)).containsExactly(tuple("ONLINE", due(order), null));
+    }
+
+    @Test
+    @DisplayName("★★ 付款页打开了、还没付：店员照样收得齐现金，付款页随后关掉")
+    void anUnpaidPageDoesNotStopTheCounter() throws Exception {
+        var order = customerPlace();
+        pay(settle(order), order.buyer());
+        assertThat(cash(order, due(order))).isZero();
+        assertThat(received(order)).containsExactly(tuple("OFFLINE", due(order), null));
+        acceptPaid(order.placed().path("batchNo").asString(), storeOrder(order));
+    }
+
+    @Test
+    @DisplayName("★★★ 收现金时问不到支付服务，只好照收：线上其实已付成，后来自己查到的，也记晚到并自动退全额")
+    void aPaymentFoundByAskingGoesBackLikeAPushedOne() throws Exception {
+        for (boolean customerReturns : new boolean[] {true, false}) {
+            var order = customerPlace();
+            var settlement = settle(order);
+            pay(settlement, order.buyer());
+            nearPay.markPaid(root(order));
+            payDown(true);
+            assertThat(cash(order, due(order))).isZero();
+            payDown(false);
+
+            // 顾客回到付款页，或后台的付款恢复任务，都会去问支付服务
+            for (int again = 0; again < 2; again++) {
+                long now = System.currentTimeMillis() + again * 600_000L;
+                if (customerReturns) assertThat(askedByCustomer(settlement, order)).isZero();
+                else assertThat(recovery.recoverDue(now, 200).failed()).isZero();
+            }
+            assertThat(received(order)).containsExactly(tuple("OFFLINE", due(order), null),
+                    tuple("ONLINE", due(order), "LATE"));
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_payment_resolution WHERE pay_no=?", Integer.class,
+                    root(order))).as("不留没人能处理的人工单").isZero();
+            assertThat(refundable(order)).isEqualTo(due(order));
+
+            returnLateMoney();
+            returnLateMoney();
+            assertThat(sql.queryForList("SELECT -amount_minor FROM ord_payment WHERE store_order_no=? AND"
+                    + " purpose='REFUND' AND note='RETURN' AND deleted=0", Long.class, storeOrder(order)))
+                    .containsExactly(due(order));
+            acceptPaid(order.placed().path("batchNo").asString(), storeOrder(order));
+        }
     }
 
     @Test
@@ -155,6 +239,24 @@ class FoodPrepayPartialCashNativeIT extends FoodPayFlowNativeSupport {
         assertThat(nearPay.paid(root(order)).amountMinor()).as("线上收的是全额").isEqualTo(due(order));
         assertThat(host.ok("GET", "/mp/order/" + root(order) + "/pay-result", null, order.buyer().token())
                 .path("status").asString()).isEqualTo("PAID");
+    }
+
+    /** 问 near-pay 付没付的那一步连不上 */
+    private void payDown(boolean down) {
+        if (down) doThrow(new ServiceCallException(CallOutcome.TIMEOUT, "PAY", 0, "down")).when(nearPay).query(any());
+        else doCallRealMethod().when(nearPay).query(any());
+    }
+
+    /** 顾客回到付款页查一次，回业务码 */
+    private int askedByCustomer(JsonNode settlement, CustomerOrder order) throws Exception {
+        return host.request("GET", "/mp/x/food/settlements/" + settlement.path("settlementNo").asString(), null,
+                order.buyer().token(), null).path("code").asInt();
+    }
+
+    private void returnLateMoney() {
+        var job = new LateCollectionReturnJob(payments, settlements, refunds, Clock.systemUTC());
+        job.setOnline(online);
+        job.run(null);
     }
 
     private long refundable(CustomerOrder order) throws Exception {

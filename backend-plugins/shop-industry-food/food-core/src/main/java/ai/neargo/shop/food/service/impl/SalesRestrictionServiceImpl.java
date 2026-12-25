@@ -31,8 +31,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -159,26 +163,39 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
 
     @Override public SalesRestrictionEvaluationVO evaluate(String entity, String store, String sku,
             String source, String fulfillment) {
-        context(entity, store); MenuDefinitionPolicy.key(sku); MenuDefinitionPolicy.key(source);
+        return evaluateAll(entity, store, List.of(sku), source, fulfillment).get(sku);
+    }
+
+    @Override public Map<String, SalesRestrictionEvaluationVO> evaluateAll(String entity, String store,
+            Collection<String> skus, String source, String fulfillment) {
+        context(entity, store); skus.forEach(MenuDefinitionPolicy::key); MenuDefinitionPolicy.key(source);
         MenuDefinitionPolicy.key(fulfillment);
         SalesRestrictionPolicy.scope(source, fulfillment);
+        if (skus.isEmpty()) return Map.of();
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var now = now();
-            var selected = rows.uncleared(entity, store, List.of(sku), false).stream()
+            var bySku = rows.uncleared(entity, store, skus, false).stream()
                     .filter(r -> !r.startsAt().isAfter(now) && (r.expiresAt() == null || r.expiresAt().isAfter(now))
                             && overlap(r.orderSource(), source) && overlap(r.fulfillment(), fulfillment))
-                    .map(r -> view(OwnQuotaClaims.before(r), now)).toList();
-            BigDecimal remaining = null; boolean blocked = false;
-            for (var r : selected) {
-                if ("SOLD_OUT".equals(r.mode())) blocked = true;
-                else {
-                    var available = r.quota().subtract(r.reservedQty()).subtract(r.consumedQty());
-                    remaining = remaining == null ? available : remaining.min(available);
-                    if (available.signum() == 0) blocked = true;
-                }
-            }
-            return new SalesRestrictionEvaluationVO(blocked, remaining, false, now.toInstant(ZoneOffset.UTC), selected);
+                    .map(r -> view(OwnQuotaClaims.before(r), now))
+                    .collect(Collectors.groupingBy(SalesRestrictionVO::skuNo));
+            var result = new HashMap<String, SalesRestrictionEvaluationVO>();
+            for (String sku : skus) result.put(sku, evaluation(bySku.getOrDefault(sku, List.of()), now));
+            return result;
         }));
+    }
+
+    private static SalesRestrictionEvaluationVO evaluation(List<SalesRestrictionVO> selected, LocalDateTime now) {
+        BigDecimal remaining = null; boolean blocked = false;
+        for (var r : selected) {
+            if ("SOLD_OUT".equals(r.mode())) blocked = true;
+            else {
+                var available = r.quota().subtract(r.reservedQty()).subtract(r.consumedQty());
+                remaining = remaining == null ? available : remaining.min(available);
+                if (available.signum() == 0) blocked = true;
+            }
+        }
+        return new SalesRestrictionEvaluationVO(blocked, remaining, false, now.toInstant(ZoneOffset.UTC), selected);
     }
     private FnbStorePolicy storePolicy(String entity, String store) {
         // 门店策略在行业库，订单侧（主库事务）只读不锁（TDD-餐饮域迁移新库 §8-Q3 方案 A）：

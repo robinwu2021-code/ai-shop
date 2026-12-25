@@ -60,7 +60,7 @@ public final class MediaKeys {
      * 「一直吃到句子末尾的另一个 .jpg」这种贪婪匹配。
      *
      * 前导的 `/`、`uploads/`、`media/`、`cos-private/` 都是可选的：剥掉之后剩下的就与
-     * sys_media_asset.asset_key 同形。都可选，是为了同时吃下
+     * file_media_asset.asset_key 同形。都可选，是为了同时吃下
      * 「/uploads/k」「/k」「k」三种，也就是两个 provider 的四个出口。
      * `cos-private/` 是私有图签名地址经应用服务器的那一段（ADR-026）：签名地址本不该入库，
      * 但客户端把显示用的地址原样提交回来时，要抠得回 key。
@@ -81,7 +81,7 @@ public final class MediaKeys {
                 || SysMediaAsset.EVIDENCE.equalsIgnoreCase(segments[2]);
     }
 
-    /** 抠出全部 key（与 {@code sys_media_asset.asset_key} 同形，不带任何前缀）。 */
+    /** 抠出全部 key（与 {@code file_media_asset.asset_key} 同形，不带任何前缀）。 */
     public static Set<String> extract(String text) {
         Set<String> keys = new LinkedHashSet<>();
         if (text == null || text.isEmpty()) {

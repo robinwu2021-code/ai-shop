@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.TaxSettingDefinition;
@@ -34,11 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -288,7 +285,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
         if (key == null || key.isBlank() || key.length() > 128) throw bad();
         String endpoint =
                 "TAX_SETTING:"
-                        + hash(
+                        + Digests.sha256Hex(
                                 json.writeValueAsString(
                                         Arrays.asList(
                                                 context.tenantNo(),
@@ -296,7 +293,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
                                                         ? null
                                                         : context.entityNo(),
                                                 operation)));
-        String requestHash = hash(json.writeValueAsString(request));
+        String requestHash = Digests.sha256Hex(json.writeValueAsString(request));
         for (int attempt = 0; ; attempt++) {
             try {
                 return transactions.execute(
@@ -335,17 +332,6 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
 
     private String merchantKey(Context context) {
         return "pricing.tax.merchant." + context.entityNo();
-    }
-
-    private String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private static BizException bad() {

@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
@@ -184,7 +185,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             version.setEndsAt(definition.schedule().endAt() == null ? null : utc(definition.schedule().endAt()));
             version.setMarketZone(definition.schedule().zone());
             String snapshot = json.writeValueAsString(new PublishedSnapshot(definition, audience));
-            version.setRuleSnapshot(snapshot); version.setRuleHash(ActivityCommandDeduplicator.hash(snapshot));
+            version.setRuleSnapshot(snapshot); version.setRuleHash(Digests.sha256Hex(snapshot));
             version.setPublishedBy(actor.actorNo()); version.setPublishedAt(now());
             changed(versions.insert(version));
             writeScopeAndTiers(actor, version, definition, audience);
@@ -228,7 +229,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             if (publishDraft) {
                 // Same transactions as the status command, which keeps its own stable reply.
                 publish(actor, activityNo, expectedRevision,
-                        "PUB" + ActivityCommandDeduplicator.hash(requestKey).substring(0, 48));
+                        "PUB" + Digests.sha256Hex(requestKey).substring(0, 48));
             }
             var row = owned(actor, activityNo, true); revision(row, publishDraft ? expectedRevision + 1 : expectedRevision);
             if (publishDraft) return view(row);

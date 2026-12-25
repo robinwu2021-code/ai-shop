@@ -2,15 +2,12 @@ package ai.neargo.shop.promotion.service;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.spi.entitlement.ContractChecks;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort.ConcurrentRequestException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
@@ -57,7 +54,7 @@ public class ActivityCommandDeduplicator {
     }
 
     private String digest(ActivityActor actor, Object payload) {
-        return hash(json.writeValueAsString(
+        return Digests.sha256Hex(json.writeValueAsString(
                 Arrays.asList(actor.tenantNo(), actor.entityNo(), actor.actorNo(), payload)));
     }
 
@@ -66,15 +63,6 @@ public class ActivityCommandDeduplicator {
             ContractChecks.id(value);
         } catch (IllegalArgumentException invalid) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-    }
-
-    public static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
         }
     }
 }

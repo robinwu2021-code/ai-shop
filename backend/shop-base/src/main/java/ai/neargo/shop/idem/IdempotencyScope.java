@@ -2,13 +2,11 @@ package ai.neargo.shop.idem;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 
 /** Strict opt-in contract for new retail/food/beauty commands; legacy executor overloads remain unchanged. */
 public final class IdempotencyScope {
@@ -50,8 +48,8 @@ public final class IdempotencyScope {
                     output.write(value);
                 }
             }
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()));
-        } catch (IOException | NoSuchAlgorithmException ex) {
+            return Digests.sha256Hex(bytes.toByteArray());
+        } catch (IOException ex) {
             throw new IllegalStateException("Cannot encode idempotency contract", ex);
         }
     }

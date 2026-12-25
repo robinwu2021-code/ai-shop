@@ -853,6 +853,20 @@ class CartServiceTest extends FoodWriteGuardFixture {
     private static OrderLineInput inCourse(String course) {
         return new OrderLineInput("L1","MENU","ITEM","REV","GOODS","SKU",BigDecimal.ONE,null,course,List.of(),List.of());
     }
+    @Test void lineReferenceLongerThanTheQuoteColumnIsRejectedWhenAddedButOldOnesCanStillBeRemoved() {
+        run(t -> {
+            String cart=cart(t);String fits="L".repeat(32);String tooLong="L".repeat(33);
+            assertThat(t.service.replaceLine("E","A",cart,fits,"staff",new ReplaceCartLineReq(line(fits),0L),"fits")
+                    .version()).isEqualTo(1L);
+            assertThatThrownBy(() -> t.service.replaceLine("E","A",cart,tooLong,"staff",
+                    new ReplaceCartLineReq(line(tooLong),1L),"long")).isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+            // 收紧以前加进车里的长行号：看得到，也删得掉
+            t.f.sql().update("UPDATE fnb_check_cart_item SET source_line_ref=? WHERE cart_no=?",tooLong,cart);
+            assertThat(t.service.archiveLine("E","A",cart,tooLong,"staff",new CartVersionReq(1L),"drop").version())
+                    .isEqualTo(2L);
+        });
+    }
     @Test void createsOneSharedCartAndKeepsSameSkuDifferentSourceLines() {
         run(t -> {
             String cart=cart(t);

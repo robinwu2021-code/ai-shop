@@ -96,7 +96,7 @@ class ModuleTxManagerConventionTest {
 
     /**
      * 交易包（shop-core trade）里留在主库句柄上的部分（路径片段）：积分这一轮不接（TDD-零售域对齐门店交易库 §2.11），
-     * 开票申请归发票、序号段归基础能力库。新加的类默认算门店交易库的。
+     * 开票申请归发票。新加的类默认算门店交易库的。
      * 订单打印事实（biz_print_fact）在交易库（Print M2 起走交易句柄），调用方都在交易事务里：不豁免 ——
      * 曾整包豁免，MANDATORY 没点名句柄，交易库单独成源的 .81 上门店单付清全部回滚（2026-12-11 C1）。
      */
@@ -104,7 +104,6 @@ class ModuleTxManagerConventionTest {
             "/shop/trade/order/points/",
             "/shop/trade/order/refund/service/impl/PointsRefundResourceServiceImpl.java",
             "/shop/trade/service/impl/InvoiceRequestServiceImpl.java",
-            "/shop/trade/support/SeqSegmentSource.java",
             // 物流（运单、轨迹、承运商）归平台服务库；同类里只有运费模板那两个方法点名交易句柄
             "/shop/fulfillment/service/impl/LogisticsServiceImpl.java");
 
@@ -206,5 +205,11 @@ class ModuleTxManagerConventionTest {
         assertThat(ModuleDataSources.LOGISTICS_SQL_SESSION_FACTORY)
                 .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.LOGISTICS));
         assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.LOGISTICS);
+        assertThat(ModuleDataSources.MEDIA_TX_MANAGER).isEqualTo(ModuleDataSources.txManager(ModuleDataSources.MEDIA));
+        assertThat(ModuleDataSources.MEDIA_DATA_SOURCE)
+                .isEqualTo(ModuleDataSources.dataSource(ModuleDataSources.MEDIA));
+        assertThat(ModuleDataSources.MEDIA_SQL_SESSION_FACTORY)
+                .isEqualTo(ModuleDataSources.sqlSessionFactory(ModuleDataSources.MEDIA));
+        assertThat(ModuleDataSources.MODULES).contains(ModuleDataSources.MEDIA);
     }
 }

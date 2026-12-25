@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.dto;
 
 import ai.neargo.shop.food.dto.DiningDeliveryContracts.SaveReq;
+import ai.neargo.shop.food.policy.CartInputPolicy;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -26,7 +27,7 @@ public final class CartCommands {
 
     public record ReplaceLine(
             @NotBlank @Size(max = 32) String cartNo,
-            @NotBlank @Size(max = 64) String sourceLineRef,
+            @NotBlank @Size(max = CartInputPolicy.MAX_LINE_REF) String sourceLineRef,
             @JsonUnwrapped @Valid @NotNull ReplaceCartLineReq change) {
     }
 
@@ -53,7 +54,7 @@ public final class CartCommands {
 
     public record CustomerReplaceLine(
             @NotBlank @Size(max = 32) String cartNo,
-            @NotBlank @Size(max = 64) String sourceLineRef,
+            @NotBlank @Size(max = CartInputPolicy.MAX_LINE_REF) String sourceLineRef,
             @Size(max = 32) String sessionNo,
             @JsonUnwrapped @Valid @NotNull ReplaceCartLineReq change) {
     }

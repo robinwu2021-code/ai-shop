@@ -591,7 +591,8 @@ final class FoodChannelVerticalMenuFixture {
         return no;
     }
 
-    private String child() throws Exception {
+    /** 再上一道能单卖的菜，回规格号 */
+    String child() throws Exception {
         var f = original;
         String store = FoodNonPaymentNativeHttpIT.STORE;
         var gm = f.context.getBean(GoodsMapper.class);

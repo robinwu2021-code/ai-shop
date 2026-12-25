@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -70,7 +71,7 @@ public class RefundObligationServiceImpl implements RefundObligationService {
             var row=mapper.scope(execution.orderNo());
             require(row!=null,"REFUND_COUPON_SCOPE_REQUIRED");
             String payload=(String)row.get("payload_json");
-            require(RefundCouponScopeServiceImpl.hash(payload).equals(row.get("input_hash")),"REFUND_COUPON_SCOPE_CORRUPT");
+            require(Digests.sha256Hex(payload).equals(row.get("input_hash")),"REFUND_COUPON_SCOPE_CORRUPT");
             var scope=json.readValue(payload,Scope.class);
             require(execution.orderNo().equals(scope.orderNo()),"REFUND_COUPON_SCOPE_CONFLICT");
             boolean eligible=execution.returnCoupon() && scope.couponNo()!=null
@@ -143,7 +144,7 @@ public class RefundObligationServiceImpl implements RefundObligationService {
             String error=null;
             try {
                 String payload=(String)row.get("payload_json");
-                require(RefundCouponScopeServiceImpl.hash(payload).equals(row.get("input_hash")),"REFUND_OBLIGATION_INPUT_CORRUPT");
+                require(Digests.sha256Hex(payload).equals(row.get("input_hash")),"REFUND_OBLIGATION_INPUT_CORRUPT");
                 var scope=json.readValue(payload,Scope.class);
                 benefits.releaseCoupon(scope.orderNo()); // Same original order, including retries after a lost acknowledgement.
                 proof="COUPON_RELEASE:"+scope.orderNo();

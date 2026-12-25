@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.service.CollectionEntry;
+import ai.neargo.shop.trade.service.OrderPageQueryService.OpsEvent;
 import ai.neargo.shop.trade.service.OrderPageQueryService.OpsPayment;
 import ai.neargo.shop.trade.service.OrderPageQueryService.OpsRow;
 import ai.neargo.shop.trade.service.OrderPageQueryService.Query;
@@ -122,6 +124,17 @@ class OpsStoreOrderRowTest {
                 Map.of("record_no", "R2", "source", Source.STORE_COLLECT, "method", "CARD")));
         assertThat(service.opsDetail("SO1").payments()).extracting(OpsPayment::method)
                 .containsExactly("EXTERNAL_POS", "CARD");
+    }
+
+    /** 代号与参数同商家端完整详情；加代号之前的旧行为空，参数是空对象 */
+    @Test
+    void theTimelineCarriesTheSameActionCodesAsTheMerchantDetail() {
+        when(details.timeline("SO1")).thenReturn(List.of(Map.of("label", "已下单，待付款"),
+                Map.of("label", "商家取消：卖完了", "action_code", "ORDER_CANCELLED_BY_MERCHANT",
+                        "action_params", "{\"reason\":\"卖完了\"}")));
+        assertThat(service.opsDetail("SO1").timeline()).extracting(OpsEvent::label, OpsEvent::action, OpsEvent::params)
+                .containsExactly(tuple("已下单，待付款", null, Map.of()),
+                        tuple("商家取消：卖完了", "ORDER_CANCELLED_BY_MERCHANT", Map.of("reason", "卖完了")));
     }
 
     private OpsRow row() {

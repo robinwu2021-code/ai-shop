@@ -1,13 +1,10 @@
 package ai.neargo.shop.spi.product;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.product.StockDispositionPort.Need;
 import ai.neargo.shop.spi.product.StockDispositionPort.Original;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.TreeMap;
 
@@ -77,12 +74,12 @@ public final class StockDispositionContract {
                     .append(field(n.fulfillmentRef()))
                     .append(field(Integer.toString(n.quantity())));
         }
-        return hash(value.toString());
+        return Digests.sha256Hex(value.toString());
     }
 
     /** Stable command identity survives retries and current provider configuration changes. */
     public static String operationNo(Original original) {
-        return hash(
+        return Digests.sha256Hex(
                 "STOCK_CONFIRM_V1"
                         + field(original.tenantNo())
                         + field(original.orderNo())
@@ -93,7 +90,7 @@ public final class StockDispositionContract {
 
     public static String reservationOperationNo(Original original) {
         validate(original);
-        return hash(
+        return Digests.sha256Hex(
                 "STOCK_RESERVE_V1"
                         + field(original.tenantNo())
                         + field(original.entityNo())
@@ -128,17 +125,6 @@ public final class StockDispositionContract {
     public static void requireOperation(Original original, String operationNo) {
         if (original == null || !operationNo(original).equals(operationNo)) {
             throw new IllegalArgumentException("stock operation does not match original");
-        }
-    }
-
-    public static String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
         }
     }
 

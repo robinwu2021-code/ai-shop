@@ -1,11 +1,8 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -131,12 +128,6 @@ public class PricingSeedServiceImpl implements PricingSeedService {
     }
 
     private static String templateCode(SeedPlan plan, TemplateDraft draft) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(
-                    (plan.seedVersion() + "\n" + draft.sourceTemplateNo()).getBytes(StandardCharsets.UTF_8));
-            return "SEED_" + HexFormat.of().formatHex(hash).substring(0, 24);
-        } catch (NoSuchAlgorithmException error) {
-            throw new IllegalStateException(error);
-        }
+        return "SEED_" + Digests.sha256Hex(plan.seedVersion() + "\n" + draft.sourceTemplateNo()).substring(0, 24);
     }
 }

@@ -8,7 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Payment;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Receipt;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /** 一张门店订单收过的每一笔（TDD-Pocket只读数据补充 §7.3），直接跑 SQL */
 class StoreOrderReceiptsTest {
@@ -120,6 +123,26 @@ class StoreOrderReceiptsTest {
                         tuple("PO-3", StoreReceiptStatus.RECEIVED, 0L, 30L),
                         tuple("PO-5", StoreReceiptStatus.ABNORMAL, 0L, 0L),
                         tuple("PO-6", StoreReceiptStatus.RETURNED, 0L, 600L));
+    }
+
+    /** 付款明细的收款人与上面同一口径：手记的是记账的人，终端刷卡是发起的人；确认人仍只有手记的有 */
+    @Test
+    void paymentLinesNameTheSameCollector() {
+        offline("R1", "CASH", 100, 1);
+        collected("R2", "PO-2", 200, 2, "SUCCEEDED");
+        var sub = new OrdSubOrder();
+        sub.setTenantNo("MAIN");
+        sub.setEntityNo("E1");
+        sub.setStoreNo("S1");
+        sub.setStoreOrderNo("SO1");
+        var lines = new StoreSaleDetail(db.payments,
+                new StaticListableBeanFactory().getBeanProvider(InvoicePort.class)).payments(sub);
+
+        assertThat(receipts.named("E1", lines, List.of()).payments())
+                .extracting(Payment::kind, Payment::operatorNo, Payment::operatorName, Payment::confirmedBy,
+                        Payment::confirmedByName, Payment::refundRoute)
+                .containsExactly(tuple("OFFLINE", "SF-1", "阿明", "SF-1", "阿明", "CASH"),
+                        tuple("ONLINE", "SF-1", "阿明", null, null, "ORIGINAL"));
     }
 
     @Test

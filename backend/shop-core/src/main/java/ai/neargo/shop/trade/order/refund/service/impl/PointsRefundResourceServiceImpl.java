@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -113,7 +114,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                                     full,
                                     lines);
                     String payload = json.writeValueAsString(command);
-                    String hash = RefundCouponScopeServiceImpl.hash(payload);
+                    String hash = Digests.sha256Hex(payload);
                     String proof = needed ? null : "STOCK_POLICY:" + as.getAfterSaleNo();
                     boolean pending = needed && !lines.isEmpty();
                     tasks.createCanonical(no, as.getAfterSaleNo(), child.getStoreOrderNo(), "STOCK",
@@ -158,7 +159,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
         String error;
         try {
             String payload=(String)row.get("payload_json");
-            require(RefundCouponScopeServiceImpl.hash(payload).equals(row.get("input_hash")),"POINTS_RESOURCE_INPUT_CONFLICT");
+            require(Digests.sha256Hex(payload).equals(row.get("input_hash")),"POINTS_RESOURCE_INPUT_CONFLICT");
             var command=json.readValue(payload,Command.class);
             require(Objects.equals(authority,command.authority()),"STOCK_SOURCE_AUTHORITY_MISMATCH");
             // 归还与「已完成」同一个事务提交（TDD-退款后归还补全 §2.8）：记不上就撤回这次归还，同一张退款只还一次
@@ -250,7 +251,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                         Objects.equals(afterSaleNo, command.afterSaleNo())
                                 && Objects.equals(command.subOrderNo(), child.getStoreOrderNo())
                                 && Objects.equals(command.orderNo(), child.getPayGroupNo())
-                                && RefundCouponScopeServiceImpl.hash(payload)
+                                && Digests.sha256Hex(payload)
                                         .equals(row.get("input_hash"))
                                 && command.lines() != null;
             } catch (RuntimeException malformed) {

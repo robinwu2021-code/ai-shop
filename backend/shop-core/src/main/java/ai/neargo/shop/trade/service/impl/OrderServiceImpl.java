@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
@@ -102,7 +103,6 @@ import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.policy.OnlinePricing;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderStatusView;
-import ai.neargo.shop.trade.support.OrderNoGenerator;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
@@ -181,7 +181,6 @@ public class OrderServiceImpl implements OrderService {
      */
     private final CloseRuleService closeRuleService;
     private final ShipmentTraceQueryPort shipmentTracePort;
-    private final OrderNoGenerator orderNoGenerator;
     @org.springframework.beans.factory.annotation.Autowired
     @org.springframework.beans.factory.annotation.Qualifier("coreDocumentNumberCoordinator")
     private DocumentNumberCoordinator documentNumbers;
@@ -532,7 +531,6 @@ public class OrderServiceImpl implements OrderService {
                             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
                             CloseRuleService closeRuleService,
                             ShipmentTraceQueryPort shipmentTracePort,
-                            OrderNoGenerator orderNoGenerator,
                             ai.neargo.shop.trade.order.refund.service.RefundCouponScopeService refundCouponScopes) {
         this.refundCouponScopes=refundCouponScopes;
         this.payModeService = payModeService;
@@ -545,7 +543,6 @@ public class OrderServiceImpl implements OrderService {
         this.admissionPort = admissionPort;
         this.closeRuleService = closeRuleService;
         this.shipmentTracePort = shipmentTracePort;
-        this.orderNoGenerator = orderNoGenerator;
         this.itemMapper = itemMapper;
         this.cartMapper = cartMapper;
         this.goodsPort = goodsPort;
@@ -2557,14 +2554,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private static String pointsRequestHash(String userNo, CreateOrderCommand cmd) {
-        try {
-            byte[] body = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
-                    java.util.List.of(userNo, cmd));
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(body);
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
+                java.util.List.of(userNo, cmd)));
     }
 
     // ---------------------------------------------------------------- 支付

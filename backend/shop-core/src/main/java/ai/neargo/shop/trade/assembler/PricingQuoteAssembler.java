@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.assembler;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PricingFeeEngine;
 import ai.neargo.shop.common.pricing.PricingFeeTaxEngine;
@@ -25,14 +26,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -259,11 +257,11 @@ public class PricingQuoteAssembler {
         economics.put("result", json.readTree(result));
         var asked = new TreeMap<String, Object>(Map.of("source", request.source(), "intent", request.intent()));
         if (request.benefits() != null) asked.put("selection", request.benefits().selection());
-        String requestHash = hash(canonical(asked));
+        String requestHash = Digests.sha256Hex(canonical(asked));
         return new Prepared(
-                hash(facts),
+                Digests.sha256Hex(facts),
                 requestHash,
-                hash(canonical(economics)),
+                Digests.sha256Hex(canonical(economics)),
                 facts,
                 config,
                 plan,
@@ -386,7 +384,7 @@ public class PricingQuoteAssembler {
     }
 
     public String scopeHash(Context context) {
-        return hash(
+        return Digests.sha256Hex(
                 canonical(
                         Arrays.asList(
                                 context.tenantNo(),
@@ -397,7 +395,7 @@ public class PricingQuoteAssembler {
 
     public String commandHash(SaveReq request) {
         bounds(request);
-        if (request.orchestrationHash() == null) return hash(canonical(request));
+        if (request.orchestrationHash() == null) return Digests.sha256Hex(canonical(request));
         // Server-derived remaining lifetime decreases on retry; all immutable economic inputs still
         // bind the key.
         var command = new TreeMap<String, Object>();
@@ -416,11 +414,11 @@ public class PricingQuoteAssembler {
         command.put("orchestrationHash", request.orchestrationHash());
         if (request.feePlan() != null) command.put("feePlan", request.feePlan());
         if (request.benefits() != null) command.put("benefits", request.benefits());
-        return hash(canonical(command));
+        return Digests.sha256Hex(canonical(command));
     }
 
     public String unitRef(PricingPortion portion) {
-        return hash(canonical(portion));
+        return Digests.sha256Hex(canonical(portion));
     }
 
     public String canonical(Object value) {
@@ -468,17 +466,6 @@ public class PricingQuoteAssembler {
 
     private static void require(boolean valid) {
         if (!valid) throw new IllegalArgumentException("Invalid or non-conserving quote evidence");
-    }
-
-    private String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private long[] values(Amounts a) {

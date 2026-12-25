@@ -11,14 +11,11 @@ import static ai.neargo.shop.trade.order.entity.OrdRefundExecution.UNKNOWN;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.CanonicalRefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.CanonicalRefundExecutionMapper.CashRow;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,7 +51,7 @@ public class CanonicalRefundExecutionJournal {
         validateIdentity(row);
         var frozen = Frozen.from(row);
         String payload = json.writeValueAsString(frozen);
-        require(mapper.insert(storage(row, payload, digest(payload), 0)) == 1);
+        require(mapper.insert(storage(row, payload, Digests.sha256Hex(payload), 0)) == 1);
         row.setVersion(0L);
     }
 
@@ -106,7 +103,7 @@ public class CanonicalRefundExecutionJournal {
 
     private OrdRefundExecution decode(Map<String, Object> stored) {
         String payload = (String) stored.get("payload_json");
-        require(payload != null && digest(payload).equals(stored.get("input_hash")));
+        require(payload != null && Digests.sha256Hex(payload).equals(stored.get("input_hash")));
         var frozen = json.readValue(payload, Frozen.class);
         var progress = json.readValue((String) stored.get("result_json"), Progress.class);
         var row = new OrdRefundExecution();
@@ -125,7 +122,7 @@ public class CanonicalRefundExecutionJournal {
                 && Objects.equals(frozen.currency(), row.getCurrency())
                 && Objects.equals(frozen.amountMinor(), row.getAmountMinor()));
         validateIdentity(row);
-        var projected = storage(row, payload, digest(payload), progress.version());
+        var projected = storage(row, payload, Digests.sha256Hex(payload), progress.version());
         require(Objects.equals(projected.sourceNo(), stored.get("source_no"))
                 && Objects.equals(projected.state(), stored.get("state"))
                 && Objects.equals(projected.proof(), stored.get("authority_proof"))
@@ -157,15 +154,6 @@ public class CanonicalRefundExecutionJournal {
 
     private static String source(OrdRefundExecution row) {
         return row.getOriginPaymentNo() == null ? row.getAfterSaleNo() : row.getOriginPaymentNo();
-    }
-
-    private static String digest(String value) {
-        try {
-            byte[] bytes = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(bytes);
-        } catch (NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException(unavailable);
-        }
     }
 
     private static void require(boolean valid) {
