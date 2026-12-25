@@ -10,6 +10,7 @@ import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningPricingService;
+import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.Selection;
@@ -35,7 +36,8 @@ public class DiningPricingServiceImpl implements DiningPricingService {
     @Override public QuoteVO staffQuote(String entity, String store, String actor, DiningQuoteReq r, String key) {
         request(r); staff(entity, store, actor, r.cartNo(), r.version());
         var selection = r.selection() == null ? Selection.none() : r.selection();
-        var quote = pricing().quoteStaff(scope(entity, store), actor, source(r.cartNo(), r.version()), selection, key);
+        var quote = PriceFactsReuse.during(() -> pricing().quoteStaff(scope(entity, store), actor,
+                source(r.cartNo(), r.version()), selection, key));
         // 试算不要授权，下单时才核（与后付结帐相同）
         return applied(selection, quote);
     }
@@ -57,8 +59,8 @@ public class DiningPricingServiceImpl implements DiningPricingService {
         var cart = customer(access, r.cartNo(), r.version());
         if (!store.equals(cart.storeNo())) throw BizException.of(ErrorCode.FORBIDDEN);
         var selection = r.selection() == null ? Selection.none() : r.selection();
-        return applied(selection, pricing().quoteCustomer(source(r.cartNo(), r.version()), credentials(access),
-                selection, key));
+        return applied(selection, PriceFactsReuse.during(() -> pricing().quoteCustomer(
+                source(r.cartNo(), r.version()), credentials(access), selection, key)));
     }
     @Override public QuoteVO staffGet(String entity, String store, String actor, String cart, long version,
             String quote) {
@@ -72,13 +74,13 @@ public class DiningPricingServiceImpl implements DiningPricingService {
     @Override public QuoteVO staffConfirm(String entity, String store, String actor, String quote,
             DiningQuoteConfirmReq r) {
         confirm(r); staff(entity, store, actor, r.cartNo(), r.version());
-        return pricing().revalidateStaff(scope(entity, store), actor, source(r.cartNo(), r.version()), quote,
-                r.confirmationDigest());
+        return PriceFactsReuse.during(() -> pricing().revalidateStaff(scope(entity, store), actor,
+                source(r.cartNo(), r.version()), quote, r.confirmationDigest()));
     }
     @Override public QuoteVO customerConfirm(CartAccess access, String quote, DiningQuoteConfirmReq r) {
         confirm(r); customer(access, r.cartNo(), r.version());
-        return pricing().revalidateCustomer(source(r.cartNo(), r.version()), credentials(access), quote,
-                r.confirmationDigest());
+        return PriceFactsReuse.during(() -> pricing().revalidateCustomer(source(r.cartNo(), r.version()),
+                credentials(access), quote, r.confirmationDigest()));
     }
     private void staff(String entity, String store, String actor, String cart, long version) {
         CartInputPolicy.key(entity); CartInputPolicy.key(store); CartInputPolicy.key(actor);

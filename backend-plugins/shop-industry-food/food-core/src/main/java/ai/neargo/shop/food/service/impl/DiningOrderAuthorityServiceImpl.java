@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.service.support.DiningChannelModifierDemand;
+import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -156,7 +157,12 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
 
     @Override
     public Plan demandPlan(Command command, String orderNo, String subOrderNo) {
-        return plan(command, orderNo, subOrderNo);
+        try {
+            return plan(command, orderNo, subOrderNo);
+        } finally {
+            // 零售拿清单去占库存，占完要再核对一遍才落单：那一遍必须是现查的
+            PriceFactsReuse.renew();
+        }
     }
 
     @Override

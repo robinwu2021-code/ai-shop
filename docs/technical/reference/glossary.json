@@ -63783,19 +63783,19 @@
       "module": "shop-store-mybatis"
     },
     {
+      "host": "CosIdSequences",
+      "name": "ISSUED",
+      "type": "List<String>",
+      "value": "List.of(\"OD\", \"OS\", \"TPA\", \"TRA\", \"MGA\", \"L\", \"SH\", \"DE\", \"CM\", \"EX\")",
+      "zh": "本系统经本工具发号的前缀。",
+      "module": "shop-store-mybatis"
+    },
+    {
       "host": "JdbcDocumentNumberRepository",
       "name": "LEGACY_REGISTER",
       "type": "String",
       "value": "\"core_document_number\", DESIGN_REGISTER=\"sys_document_number\"",
       "zh": "单据号登记表的旧名（旧版全量库、测试库）。",
-      "module": "shop-store-mybatis"
-    },
-    {
-      "host": "PrefixSequences",
-      "name": "ISSUED",
-      "type": "java.util.List<String>",
-      "value": "java.util.List.of(\"OD\", \"OS\", \"TPA\", \"TRA\", \"MGA\", \"L\", \"SH\", \"DE\", \"CM\", \"EX\")",
-      "zh": "本系统经本工具发号的前缀（22 号 D1 本轮：OD、OS、TPA、TRA、MGA，与 Pocket 离线号段 L、SH、DE、CM、EX）。",
       "module": "shop-store-mybatis"
     },
     {
@@ -63831,11 +63831,13 @@
         "opskit.version": "0.1.0-SNAPSHOT",
         "archunit.version": "1.3.0",
         "inventory.version": "1.0.0-SNAPSHOT",
+        "spring-amqp.version": "4.0.6",
         "shedlock.version": "6.9.0",
         "cos.version": "5.6.245",
         "jts.version": "1.20.0",
         "s2.version": "2.0.0",
-        "resilience4j.version": "2.3.0"
+        "resilience4j.version": "2.3.0",
+        "cosid.version": "5.1.3"
       },
       "managed": [
         "ai.neargo.commerce:commerce-api",
@@ -63858,6 +63860,8 @@
         "com.tngtech.archunit:archunit-junit5",
         "io.github.resilience4j:resilience4j-bulkhead",
         "io.github.resilience4j:resilience4j-circuitbreaker",
+        "me.ahoo.cosid:cosid-core",
+        "me.ahoo.cosid:cosid-store-jdbc",
         "net.javacrumbs.shedlock:shedlock-provider-jdbc-template",
         "net.javacrumbs.shedlock:shedlock-spring",
         "org.apache.pdfbox:pdfbox",

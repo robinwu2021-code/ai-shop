@@ -19,7 +19,7 @@ import tools.jackson.core.JacksonException;
  * {@code MERCHANT_COLLECTION.*} 交 {@link PaymentResultIntake}（回执去重），{@code MALL.*} 交
  * {@link OrderPaymentResultService}（回查后入账，幂等）。
  *
- * <p>验签失败、格式不符、门店不可信这类永久错误直接转死信；数据库等暂时错误退回重投，超上限进死信。
+ * <p>验签失败、格式不符、门店不可信这类永久错误直接转死信；数据库等暂时错误隔一段时间重试，超上限进死信。
  */
 @Slf4j
 public class PaymentResultMqConsumer {

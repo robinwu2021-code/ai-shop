@@ -111,6 +111,9 @@
         <archunit.version>1.3.0</archunit.version>
         <!-- 进销存独立服务的版本线（ADR-046，仓库 ../inventory）。发布到 Nexus 后换成发布版 -->
         <inventory.version>1.0.0-SNAPSHOT</inventory.version>
+        <!-- 覆盖 Boot BOM（4.0.7 → 4.0.4）：spring-rabbit 4.0.4 退回失败消息时不计投递次数，仲裁队列的投递上限不生效，
+             坏消息无限重投、不进死信；4.0.6 修复。Boot 升到 4.0.9 及以上时删掉，否则会把新版本拉回来。 -->
+        <spring-amqp.version>4.0.6</spring-amqp.version>
         <shedlock.version>6.9.0</shedlock.version>
         <cos.version>5.6.245</cos.version>
         <!-- 可见范围几何：JTS 做多边形解析/含边界精判，S2 做网格覆盖；两者纯 Java、无 JNI（ADR-034） -->
@@ -118,6 +121,8 @@
         <s2.version>2.0.0</s2.version>
         <!-- 支付渠道管线的熔断与隔离（开发计划 P4 · TDD-支付服务-I2渠道统一封装 S2）。Boot BOM 不管 -->
         <resilience4j.version>2.3.0</resilience4j.version>
+        <!-- 发号引擎（TDD-号码生成换CosId）：只用核心库与 JDBC 存储，不用它的 starter（那个要 Boot 4.2.1） -->
+        <cosid.version>5.1.3</cosid.version>
     </properties>
 
     <dependencyManagement>
@@ -204,6 +209,16 @@
                 <groupId>io.github.resilience4j</groupId>
                 <artifactId>resilience4j-bulkhead</artifactId>
                 <version>${resilience4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>me.ahoo.cosid</groupId>
+                <artifactId>cosid-core</artifactId>
+                <version>${cosid.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>me.ahoo.cosid</groupId>
+                <artifactId>cosid-store-jdbc</artifactId>
+                <version>${cosid.version}</version>
             </dependency>
             <!-- 只为 dependencyConvergence 收敛：钉的是今天本来就胜出的那个版本 -->
             <dependency>
