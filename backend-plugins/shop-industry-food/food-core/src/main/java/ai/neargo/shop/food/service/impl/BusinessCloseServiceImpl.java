@@ -1058,7 +1058,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         if (!all) open.keySet().removeIf(one -> !actor.equals(one.row().getOwnerNo()));
         var states = facts.carried().glance(entity, store, actor, open.keySet());
         return new CarryList(all, open.entrySet().stream()
-                .map(one -> carryItem(one.getKey(), one.getValue(), CarriedItems.of(states, one.getKey())))
+                .map(one -> carryItem(actor, one.getKey(), one.getValue(), CarriedItems.of(states, one.getKey())))
                 .filter(item -> !item.outcome().resolved())
                 .sorted(Comparator.comparing(CarryItem::originalDate).thenComparing(CarryItem::exceptionNo)).toList());
     }
@@ -1071,15 +1071,16 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         if (found == null || !all && !actor.equals(found.row().getOwnerNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         boolean checked = !found.order() || recheck != null && recheck.check(entity, store, found.ref());
         var state = CarriedItems.of(carried.glance(entity, store, actor, List.of(found)), found);
-        var item = carryItem(found, carried.day(entity, store, found.row().getNextDayNo()), state);
+        var item = carryItem(actor, found, carried.day(entity, store, found.row().getNextDayNo()), state);
         return new CarryCheck(state.resolved(), checked && state.known(), state.outcome(), state.state(), item);
     }
 
-    private static CarryItem carryItem(CarriedItems.Carried one, FnbBusinessDay to, CarriedItems.State state) {
+    private static CarryItem carryItem(
+            String actor, CarriedItems.Carried one, FnbBusinessDay to, CarriedItems.State state) {
         var row = one.row();
         return new CarryItem(row.getExceptionNo(), one.run().getCurrency(), one.ref(), one.date(), one.reason(),
                 row.getOwnerNo(), null, row.getProposedBy(), null, row.getDispositionReason(), to.getBusinessDate(),
-                state.outcome(), state.state());
+                state.outcome(), state.state(), actor.equals(row.getOwnerNo()));
     }
 
     private void scope(String entity, String store, String actor) {

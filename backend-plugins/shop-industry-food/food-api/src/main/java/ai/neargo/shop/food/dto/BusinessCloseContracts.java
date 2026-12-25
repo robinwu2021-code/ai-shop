@@ -337,6 +337,7 @@ public final class BusinessCloseContracts {
      *
      * @param carriedTo 留到哪个营业日
      * @param state     那件事自己的状态；查不到了就没有
+     * @param mine      是不是交给看的这个人
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record CarryItem(
@@ -352,10 +353,12 @@ public final class BusinessCloseContracts {
             String carryReason,
             LocalDate carriedTo,
             CarryOutcome outcome,
-            String state) {
+            String state,
+            boolean mine) {
         public CarryItem withNames(Map<String, String> names) {
             return new CarryItem(exceptionNo, currency, originalRef, originalDate, originalReason, ownerNo,
-                    names.get(ownerNo), proposedBy, names.get(proposedBy), carryReason, carriedTo, outcome, state);
+                    names.get(ownerNo), proposedBy, names.get(proposedBy), carryReason, carriedTo, outcome, state,
+                    mine);
         }
     }
 

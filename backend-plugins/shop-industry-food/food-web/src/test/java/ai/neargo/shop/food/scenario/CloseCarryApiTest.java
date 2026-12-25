@@ -138,7 +138,7 @@ class CloseCarryApiTest {
             when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E", Set.of("SF2", "boss")))
                     .thenReturn(Map.of("boss", "王小明"));
             var item = new CarryItem("X1", "TWD", "B1", LocalDate.of(2026, 12, 23), "ORDER_PENDING", "SF2", null, "boss",
-                    null, "等回执", LocalDate.of(2026, 12, 25), CarryOutcome.WAIT_PAY, "BOUND");
+                    null, "等回执", LocalDate.of(2026, 12, 25), CarryOutcome.WAIT_PAY, "BOUND", true);
             when(service.openCarries("E", "A", "boss", true)).thenReturn(new CarryList(true, List.of(item)));
             when(service.checkCarry("E", "A", "boss", true, "X1"))
                     .thenReturn(new CarryCheck(false, true, CarryOutcome.WAIT_PAY, "BOUND", item));
@@ -151,6 +151,7 @@ class CloseCarryApiTest {
                     .andExpect(jsonPath("$.data.items[0].outcome").value("WAIT_PAY"))
                     .andExpect(jsonPath("$.data.items[0].proposedByName").value("王小明"))
                     .andExpect(jsonPath("$.data.items[0].ownerNo").value("SF2"))
+                    .andExpect(jsonPath("$.data.items[0].mine").value(true))
                     .andExpect(jsonPath("$.data.items[0].ownerName").doesNotExist());
             call(c, "carry/check", "{\"exceptionNo\":\"X1\"}")
                     .andExpect(jsonPath("$.data.resolved").value(false))

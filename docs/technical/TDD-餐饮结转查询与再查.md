@@ -33,7 +33,7 @@
 ### 1.2 `POST /biz/x/food/business-day/carry/list`
 
 请求 `{}`。返回 `{ "all": true, "items": [...] }`，`all` 说明拿到的是全店还是只有自己的。每条：
-`exceptionNo`、`currency`、`originalRef`、`originalDate`、`originalReason`、`ownerNo`、`ownerName`、`proposedBy`、`proposedByName`（「陳店長 交給你」用这个）、`carryReason`、`carriedTo`（留到哪个营业日）、`outcome`、`state`（见 1.3）。
+`exceptionNo`、`currency`、`originalRef`、`originalDate`、`originalReason`、`ownerNo`、`ownerName`、`proposedBy`、`proposedByName`（「陳店長 交給你」用这个）、`carryReason`、`carriedTo`（留到哪个营业日）、`mine`（是不是交给现在看的这个人）、`outcome`、`state`（见 1.3）。
 
 ### 1.3 `POST /biz/x/food/business-day/carry/check`（再查一次）
 

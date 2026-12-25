@@ -857,6 +857,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             });
             assertThat(all(c).all()).isTrue();
             assertThat(all(c).items()).singleElement().satisfies(i -> {
+                assertThat(i.mine()).as("老板看得到，但不是交给他的").isFalse();
+                assertThat(mine(c, "OWNER").items().getFirst().mine()).isTrue();
                 assertThat(List.of(i.originalRef(), i.originalDate(), i.originalReason(), i.ownerNo(), i.proposedBy(),
                         i.carryReason(), i.carriedTo(), i.currency(), i.state())).containsExactly("B1", DAY,
                         "ORDER_PENDING", "OWNER", "MAKER", "明天接着查", DAY.plusDays(3), "CNY", "UNKNOWN");
