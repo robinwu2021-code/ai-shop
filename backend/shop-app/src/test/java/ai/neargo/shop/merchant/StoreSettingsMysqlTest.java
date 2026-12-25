@@ -9,7 +9,7 @@ import ai.neargo.shop.merchant.service.PayMerchantMirror;
 import ai.neargo.shop.merchant.service.impl.StoreSettingsServiceImpl;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

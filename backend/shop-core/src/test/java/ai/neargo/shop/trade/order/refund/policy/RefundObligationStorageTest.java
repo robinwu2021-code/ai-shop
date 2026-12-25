@@ -16,7 +16,7 @@ import ai.neargo.shop.trade.order.refund.service.RefundExecutionStore;
 import ai.neargo.shop.trade.order.refund.service.impl.RefundCouponScopeServiceImpl.Scope;
 import ai.neargo.shop.trade.order.refund.service.impl.RefundObligationServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

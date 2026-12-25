@@ -224,7 +224,7 @@ pages/
 
 | 关注点 | 选型 |
 |--------|------|
-| 语言/框架 | **Java 21 + Spring Boot 4.0.x**（继承 `ai.neargo:neargo-parent`） |
+| 语言/框架 | **Java 21 + Spring Boot 4.2.x**（继承 `ai.neargo:neargo-parent`） |
 | 形态 | **模块化单体（modulith）**，`api` 接口层 + `svc-*` 实现层，可按需裂解为微服务 |
 | ORM | MyBatis-Plus |
 | 存储 | MySQL / MariaDB（主）· Redis（缓存/分布式锁/库存扣减）· 对象存储（图片/视频） |

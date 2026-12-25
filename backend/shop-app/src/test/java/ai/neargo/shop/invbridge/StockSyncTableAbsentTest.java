@@ -32,7 +32,7 @@ import ai.neargo.shop.store.mapper.CatalogMappers.SellableRuleMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

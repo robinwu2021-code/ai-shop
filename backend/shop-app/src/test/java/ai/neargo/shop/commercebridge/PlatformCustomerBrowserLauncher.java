@@ -13,7 +13,7 @@ import ai.neargo.shop.portal.ops.OpsOperatingEntityController;
 import ai.neargo.shop.portal.service.*;
 import ai.neargo.shop.portal.service.impl.CustomerReportingServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Duration;

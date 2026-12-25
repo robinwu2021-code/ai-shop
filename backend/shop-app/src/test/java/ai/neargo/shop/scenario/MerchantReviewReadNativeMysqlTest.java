@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import java.util.UUID;
 import java.util.List;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.product.review.mapper.ReviewMappers.ReviewMapper;

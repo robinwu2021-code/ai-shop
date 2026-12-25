@@ -10,7 +10,7 @@
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-boot.version>4.0.7</spring-boot.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
         <nimbus-jose-jwt.version>10.4</nimbus-jose-jwt.version>
     </properties>
 
