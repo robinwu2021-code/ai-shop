@@ -7,6 +7,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
@@ -64,6 +66,13 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     @Autowired(required = false)
     private OnlineCheckoutGate onlineCheckout;
 
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
+    }
+
     public StoredValueTenderPortImpl(StoredValueTenderMapper rows, StoreOwnershipWritePort ownership,
             TerminalPaymentMapper attempts, SubOrderMapper orders, StoreOrderSettlementService settlements,
             CollectionAttempts collections, StoreOrderSplitService splits,
@@ -86,7 +95,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     public String recordRecharge(RechargeReceipt r) {
         String recorded = rows.rechargeRecordNo(r.entityNo(), r.storeNo(), r.rechargeNo());
         if (recorded != null) return recorded;
-        String recordNo = BizKey.next(BizKey.OFFLINE_RECORD);
+        String recordNo = numbers.next(BizNumber.OFFLINE_RECORD);
         String hash = Digests.sha256Hex(String.join("|", r.rechargeNo(), Long.toString(r.amountMinor()),
                 r.currency(), r.method()));
         try {
@@ -114,7 +123,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         writes.executeWithoutResult(tx -> {
             // 改到了才记负数行；改不到说明已经冲正过，或根本没记过收款
             if (rows.markRechargeReversed(entityNo, storeNo, rechargeNo) == 0) return;
-            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, BizKey.next(BizKey.OFFLINE_RECORD),
+            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, numbers.next(BizNumber.OFFLINE_RECORD),
                     UtcTime.of(at),
                     operatorNo) != 1) throw BizException.of(ErrorCode.CONFLICT);
         });
