@@ -16,6 +16,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.pay.CollectionStatusPort;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
@@ -299,15 +301,9 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
         List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
                 .in("status", UNRESOLVED).in("entry", CollectionEntry.COLLECT).lt("created_at", cutoff)
                 .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
-        int done = 0;
-        for (OrdTerminalPayment row : due) {
-            try {
-                if (settle(port, row)) done++;
-            } catch (RuntimeException e) {
-                log.warn("[collection-attempt] 对账回查失败 attempt={} cause={}", row.getAttemptNo(), e.toString());
-            }
-        }
-        return done;
+        return RecoveryBatch.run(due, row -> Outcome.of(settle(port, row)),
+                (row, e) -> log.warn("[collection-attempt] 对账回查失败 attempt={} cause={}", row.getAttemptNo(),
+                        e.toString())).done();
     }
 
     private boolean settle(CollectionStatusPort port, OrdTerminalPayment row) {

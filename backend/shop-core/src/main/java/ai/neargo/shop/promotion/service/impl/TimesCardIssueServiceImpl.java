@@ -3,6 +3,8 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.promotion.dto.TimesCardIssueReason;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardIssueFailureVO;
 import ai.neargo.shop.promotion.entity.EntGrant;
@@ -29,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -127,7 +130,6 @@ public class TimesCardIssueServiceImpl implements TimesCardIssueService {
 
     @Override
     public Reissued reissue(Instant paidFrom, Instant paidTo, int limit) {
-        int failed = 0;
         List<String> unaligned = unaligned(paidFrom.toEpochMilli(), paidTo.toEpochMilli(), limit);
         List<String> unissued = DataScopeContext.executeWithoutScope(() -> grants.selectList(
                         Wrappers.<EntGrant>lambdaQuery().eq(EntGrant::getTenantNo, TENANT)
@@ -137,18 +139,12 @@ public class TimesCardIssueServiceImpl implements TimesCardIssueService {
                                 // 每试一次更新时间都会变，总发不出去的排到后面，不挡着别的
                                 .orderByAsc(EntGrant::getUpdatedAt, EntGrant::getId).last("LIMIT " + limit)))
                 .stream().map(EntGrant::getSourceNo).distinct().filter(no -> !unaligned.contains(no)).toList();
-        for (List<String> batch : List.of(unaligned, unissued)) {
-            for (String orderNo : batch) {
-                try {
-                    sales.sync(orderNo);
-                } catch (RuntimeException e) {
-                    // 一单出错不挡着别的单；没发出去的已经留了记录，下一轮再试
-                    failed++;
-                    log.warn("[次卡] 补发失败，下一轮再试 order={}", orderNo, e);
-                }
-            }
-        }
-        return new Reissued(unaligned.size() + unissued.size(), failed);
+        // 没发出去的已经留了记录，下一轮再试
+        var round = RecoveryBatch.run(Stream.concat(unaligned.stream(), unissued.stream()).toList(), orderNo -> {
+            sales.sync(orderNo);
+            return Outcome.DONE;
+        }, (orderNo, e) -> log.warn("[次卡] 补发失败，下一轮再试 order={}", orderNo, e));
+        return new Reissued(round.examined(), round.failed());
     }
 
     /** 处理过的单每一行都有发放记录，下一轮不会再挑出来，所以不用另记处理到哪 */

@@ -17,6 +17,8 @@ import ai.neargo.shop.common.pricing.TaxEngine;
 import ai.neargo.shop.common.pricing.TaxLineResult;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
@@ -610,19 +612,10 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         outside();
         if (limit < 1 || limit > 200) throw bad();
         var pending = sql(() -> persistence.pending(limit));
-        int completed = 0;
-        for (var row : pending)
-            try {
-                var r = execute(row, resume(row, reference(row)));
-                if (!r.pending()) completed++;
-            } catch (RuntimeException unknown) {
-                LoggerFactory.getLogger(getClass())
-                        .warn(
-                                "Unpaid amendment recovery unresolved: {}",
-                                row.amendmentNo(),
-                                unknown);
-            }
-        return completed;
+        return RecoveryBatch.run(pending,
+                row -> Outcome.of(!execute(row, resume(row, reference(row))).pending()),
+                (row, unknown) -> LoggerFactory.getLogger(getClass())
+                        .warn("Unpaid amendment recovery unresolved: {}", row.amendmentNo(), unknown)).done();
     }
 
     private record FeeMoney(
