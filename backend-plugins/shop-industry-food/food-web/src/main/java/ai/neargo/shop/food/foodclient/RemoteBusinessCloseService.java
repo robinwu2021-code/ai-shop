@@ -12,6 +12,8 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
@@ -26,6 +28,8 @@ import ai.neargo.shop.food.spi.BusinessCloseInternalApi.PreviewCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.GetQuery;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.SignCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.AdjustCommand;
+import ai.neargo.shop.food.spi.BusinessCloseInternalApi.CarriesQuery;
+import ai.neargo.shop.food.spi.BusinessCloseInternalApi.CheckCarryCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.ProposeCarryCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.ApproveCarryCommand;
 import ai.neargo.shop.svc.ServiceName;
@@ -73,6 +77,12 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
     @Override public ExceptionVO approveCarry(String entity,String store,String actor,String closeNo,
             String exceptionNo,ApproveCarryReq request,String key) {
         return call(() -> api.approveCarry(new ApproveCarryCommand(entity,store,actor,closeNo,exceptionNo,request,key)));
+    }
+    @Override public CarryList openCarries(String entity,String store,String actor,boolean all) {
+        return call(() -> api.openCarries(new CarriesQuery(entity,store,actor,all)));
+    }
+    @Override public CarryCheck checkCarry(String entity,String store,String actor,boolean all,String exceptionNo) {
+        return call(() -> api.checkCarry(new CheckCarryCommand(entity,store,actor,all,exceptionNo)));
     }
     private <T> T call(Supplier<T> operation) {
         try { return ServiceCalls.call(ServiceName.FOOD,operation); }

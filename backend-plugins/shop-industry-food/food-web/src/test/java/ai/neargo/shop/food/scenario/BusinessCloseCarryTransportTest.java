@@ -15,6 +15,9 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryOutcome;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
@@ -85,6 +88,22 @@ class BusinessCloseCarryTransportTest {
                 .approveCarry("E","S","CHECKER","C","X",new ApproveCarryReq(4L),"A"))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_DAY_CHANGED));
+    }
+    /** 看全店还是只看自己的、查不到的，经内部请求都一样 */
+    @Test void forwardsTheOpenItemsAndTheRecheck() {
+        var api=mock(BusinessCloseInternalApi.class);
+        var service=new RemoteBusinessCloseService(api);
+        var list=new CarryList(false,List.of());
+        var answer=new CarryCheck(true,true,CarryOutcome.SENT,"ACCEPTED",null);
+        when(api.openCarries(new BusinessCloseInternalApi.CarriesQuery("E","S","SF2",false))).thenReturn(list);
+        when(api.checkCarry(new BusinessCloseInternalApi.CheckCarryCommand("E","S","SF2",false,"X"))).thenReturn(answer);
+        when(api.checkCarry(new BusinessCloseInternalApi.CheckCarryCommand("E","S","SF3",false,"X")))
+                .thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR,"FOOD",404,"missing"));
+        assertThat(service.openCarries("E","S","SF2",false)).isEqualTo(list);
+        assertThat(service.checkCarry("E","S","SF2",false,"X")).isEqualTo(answer);
+        assertThatThrownBy(() -> service.checkCarry("E","S","SF3",false,"X"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
     }
     /** 提的人自己来批：跨服务也认得出原因，不变成「请刷新」。 */
     @Test void keepsTheSamePersonReason() {

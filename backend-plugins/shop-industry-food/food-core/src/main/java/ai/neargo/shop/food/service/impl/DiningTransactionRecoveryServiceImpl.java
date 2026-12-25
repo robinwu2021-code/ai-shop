@@ -382,6 +382,8 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             return Outcome.COMPLETE;
         } catch (RuntimeException ownerUnavailableOrConflict) {
             // No second key/charge or cancellation inference; another due record can now advance.
+            LOG.warn("FOOD {} recovery failed, retried after the lease: {} {}", row.kind(), row.number(),
+                    ownerUnavailableOrConflict.toString());
             return Outcome.FAILED;
         }
     }

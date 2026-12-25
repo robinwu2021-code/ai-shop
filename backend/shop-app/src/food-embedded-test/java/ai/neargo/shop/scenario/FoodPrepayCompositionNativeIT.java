@@ -40,6 +40,7 @@ class FoodPrepayCompositionNativeIT extends FoodPayFlowNativeSupport {
 
         collect(storeOrder, 2 * SET);
         var tasks = sentToStations(batch, dish);
+        boardNamesEachDish(tasks);
 
         var before = onHand();
         String first = tasks.getFirst().get("task_no").toString();
@@ -188,6 +189,29 @@ class FoodPrepayCompositionNativeIT extends FoodPayFlowNativeSupport {
         assertThat(tasks).extracting(task -> task.get("station_no")).doesNotHaveDuplicates();
         assertThat(tasks).allSatisfy(task -> assertThat((BigDecimal) task.get("qty")).isEqualByComparingTo("2"));
         return tasks;
+    }
+
+    /** 看板上套餐的两样各写自己的菜名，带同一份的菜与份数；加料的任务照旧。 */
+    private void boardNamesEachDish(List<Map<String, Object>> tasks) throws Exception {
+        var bySku = new HashMap<String, JsonNode>();
+        for (var made : tasks)
+            for (var task : host.post("/biz/x/food/task/list", Map.of("storeNo", STORE, "stationNo",
+                    made.get("station_no"), "size", 100), staff, null).path("records"))
+                if (made.get("task_no").equals(task.path("taskNo").asString()))
+                    bySku.put(made.get("sku_no").toString(), task);
+        assertThat(bySku).hasSize(3);
+        var dishes = bySku.entrySet().stream().filter(e -> e.getValue().has("componentTitle")).toList();
+        assertThat(dishes).as("套餐两样，加料那个不带").hasSize(2);
+        var names = dishes.stream().map(e -> e.getValue().path("componentTitle").asString()).toList();
+        for (var dish : dishes) {
+            // 商品名是 native + 规格号去掉 NS 前缀
+            assertThat(dish.getValue().path("componentTitle").asString())
+                    .startsWith("native " + dish.getKey().substring(2));
+            assertThat(dish.getValue().path("componentOptionText").asString()).as("整份选的加料").startsWith("native ");
+            assertThat(dish.getValue().path("bundleItems")).extracting(JsonNode::asString)
+                    .containsExactlyInAnyOrderElementsOf(names);
+            assertThat(dish.getValue().path("bundleQty").asInt()).isEqualTo(2);
+        }
     }
 
     private static BigDecimal onHand() {

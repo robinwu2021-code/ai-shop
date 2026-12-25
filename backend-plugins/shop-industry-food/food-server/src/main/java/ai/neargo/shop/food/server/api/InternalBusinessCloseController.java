@@ -12,6 +12,8 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import java.util.List;
 import ai.neargo.shop.food.dto.OperationVO;
@@ -22,6 +24,8 @@ import ai.neargo.shop.food.spi.BusinessCloseInternalApi.PreviewCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.GetQuery;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.SignCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.AdjustCommand;
+import ai.neargo.shop.food.spi.BusinessCloseInternalApi.CarriesQuery;
+import ai.neargo.shop.food.spi.BusinessCloseInternalApi.CheckCarryCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.ProposeCarryCommand;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi.ApproveCarryCommand;
 import jakarta.validation.Valid;
@@ -91,5 +95,14 @@ public class InternalBusinessCloseController {
     @PostMapping("/internal/food/business-close/approve-carry")
     public ExceptionVO approveCarry(@Valid @RequestBody ApproveCarryCommand c) {
         return service.approveCarry(c.entity(),c.store(),c.actor(),c.closeNo(),c.exceptionNo(),c.request(),c.key());
+    }
+
+    @PostMapping("/internal/food/business-close/open-carries")
+    public CarryList openCarries(@Valid @RequestBody CarriesQuery c) {
+        return service.openCarries(c.entity(),c.store(),c.actor(),c.all());
+    }
+    @PostMapping("/internal/food/business-close/check-carry")
+    public CarryCheck checkCarry(@Valid @RequestBody CheckCarryCommand c) {
+        return service.checkCarry(c.entity(),c.store(),c.actor(),c.all(),c.exceptionNo());
     }
 }

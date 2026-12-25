@@ -4,13 +4,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.InternalFailureAdvice;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCheck;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryOutcome;
 import ai.neargo.shop.food.server.api.InternalBusinessCloseController;
 import ai.neargo.shop.food.service.BusinessCloseService;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -29,5 +34,22 @@ class InternalCloseCarryApiTest {
                                 {"entity":"E","store":"S","actor":"A","closeNo":"C","exceptionNo":"X",
                                  "request":{"version":1},"key":"K"}"""))
                 .andExpect(status().is(424));
+    }
+
+    /** 只看自己的那个开关、枚举结果，进出内部请求都不能丢 */
+    @Test
+    void carriesTheScopeAndTheOutcome() throws Exception {
+        var service = mock(BusinessCloseService.class);
+        when(service.openCarries("E", "S", "SF2", false)).thenReturn(new CarryList(false, List.of()));
+        when(service.checkCarry("E", "S", "SF2", false, "X"))
+                .thenReturn(new CarryCheck(true, true, CarryOutcome.SENT, "ACCEPTED", null));
+        var mvc = MockMvcBuilders.standaloneSetup(new InternalBusinessCloseController(service)).build();
+        mvc.perform(post("/internal/food/business-close/open-carries").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entity\":\"E\",\"store\":\"S\",\"actor\":\"SF2\",\"all\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.all").value(false));
+        mvc.perform(post("/internal/food/business-close/check-carry").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"entity\":\"E\",\"store\":\"S\",\"actor\":\"SF2\",\"all\":false,"
+                                + "\"exceptionNo\":\"X\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SENT"));
     }
 }

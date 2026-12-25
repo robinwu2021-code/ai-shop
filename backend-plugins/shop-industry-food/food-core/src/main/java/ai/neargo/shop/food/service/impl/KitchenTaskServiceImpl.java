@@ -64,6 +64,7 @@ import ai.neargo.shop.food.service.FoodStationRuntimeService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.support.HandoverReports;
+import ai.neargo.shop.food.service.support.BundleParts;
 import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.PaidCheckTables;
@@ -621,14 +622,21 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                         .in(FnbOrderLine::getFoodLineNo, queue.stream().map(TaskVO::foodLineNo).distinct().toList()))
                 .forEach(line -> rows.put(line.getFoodLineNo(), line));
         var shown = source.of(entity, store, heads, rows.values());
+        var parts = BundleParts.load(components, json, entity, queue.stream().map(TaskVO::componentNo).toList(), no -> {
+            var line = rows.get(no);
+            return line == null ? null : new BundleParts.Line(line.getQty(), line.getDisplaySnapshot());
+        });
         return queue.stream().map(t -> {
             var line = rows.get(t.foodLineNo());
             String options = OrderLineDisplay.read(json, line.getDisplaySnapshot()).optionText();
-            return new TaskVO(t.taskNo(), t.ticketNo(), t.batchNo(), t.foodLineNo(), t.componentNo(), t.stationNo(),
+            var named = new TaskVO(t.taskNo(), t.ticketNo(), t.batchNo(), t.foodLineNo(), t.componentNo(), t.stationNo(),
                     t.taskRole(), t.routeVersion(), t.qty(), t.makingQty(), t.readyQty(), t.servedQty(), t.voidQty(),
                     t.status(), t.seatNo(), t.courseNo(), t.version(), t.ticketKind(), t.originalTicketNo(),
                     shown.titles().get(line.getGoodsNo()), shown.specs().get(line.getSkuNo()),
                     options.isEmpty() ? null : options, shown.tables().get(t.batchNo()));
+            var part = parts.get(t.componentNo());
+            return part == null ? named : named.bundled(part.dish(), part.tastes().isEmpty() ? null : part.tastes(),
+                    part.names(), part.sets(t.qty()));
         }).toList();
     }
 
