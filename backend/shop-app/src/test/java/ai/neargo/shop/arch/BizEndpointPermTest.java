@@ -319,6 +319,7 @@ class BizEndpointPermTest {
                     put("/biz/store-order/quote/get", BizPerms.ORDER_CREATE);
                     put("/biz/store-order/quote/confirm", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
+                    put("/biz/store-order/outcome", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
                     put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);
                     // 指定终端收款：复用收银台收款码（TDD-门店销售单指定终端收款，J-3）

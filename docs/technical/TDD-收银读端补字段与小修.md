@@ -1,6 +1,6 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入；§2.15 于 2026-12-24 补，后端已实现，未合入；§2.16 于 2026-12-25 补，已实现，未合入；§2.17、§2.18 于 2026-12-25 补，已确认，实现中）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入；§2.15 于 2026-12-24 补，后端已实现，未合入；§2.16 于 2026-12-25 补，已实现，未合入；§2.17、§2.18 于 2026-12-25 补，已实现，未合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
 创建：2026-12-23 · 最后更新：2026-12-25
 
@@ -557,10 +557,10 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC24 | `CollectOutcomeTest#anotherStoresKeyLooksUnused`、`#aColleagueSeesItAndTheReceiptsOwnOrderWins`；`BizCollectOutcomeTest`（两个权限码、门店准入表）；`BizEndpointPermTest` 守住注解真的在 | ✅ |
 | AC25 | `OnlineOrderDeskTest#fullNamesTheStaffInOneLookup` | ✅ |
 | AC26 | `StoreOrderReceiptsTest#paymentLinesNameTheSameCollector`（直接跑 SQL，H2）、`StoreSalePaymentsTest#offlinePaymentsSayHowTheyWerePaid`、`OnlineOrderDeskTest#anOnlinePaymentHasNoCollector`、`#fullNamesTheStaffInOneLookup`（只查一次） | ✅ |
-| AC27 | `StoreOrderByClientNoTest#theOrderIsFoundByTheNumberItWasCreatedWith`、`#paidAndCancelledOrdersAreStillFound` | 待跑 |
-| AC28 | `StoreOrderByClientNoTest#anotherStoreOrMerchantLooksUnused`；`BizStoreOrderOutcomeTest#notCreatedIsAnAnswerNotAnError` | 待跑 |
-| AC29 | `BizStoreOrderOutcomeTest`（注解里的码、门店准入表、入参格式）；`BizEndpointPermTest` | 待跑 |
-| AC30 | `StoreOrderReceiptsTest#theCollectedLineSaysWhoStartedIt`（直接跑 SQL，H2） | 待跑 |
+| AC27 | `StoreOrderByClientNoTest#theOrderIsFoundByTheNumberItWasCreatedWith`、`#paidAndCancelledOrdersAreStillFound` | ✅ |
+| AC28 | `StoreOrderByClientNoTest#anotherStoreOrMerchantLooksUnused`；`BizStoreOrderOutcomeTest#notCreatedIsAnAnswerNotAnError` | ✅ |
+| AC29 | `BizStoreOrderOutcomeTest`（注解里的码、门店准入表、入参格式）；`BizEndpointPermTest` | ✅ |
+| AC30 | `StoreOrderReceiptsTest#theCollectedLineSaysWhoStartedIt`（直接跑 SQL，H2） | ✅ |
 | §2.13 退款的方式 | `StoreOrderMysqlTest#refundsOfACollectionStayOnTheLineOfItsPaymentMethod`、`#lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush`，修之前都是红的 | ✅ MySQL 9.7 |
 | §2.13 运营端两张详情 | `FoodPrepayCounterCollectionTest#bothOpsDetailsShowTheFeeTheDishAndHowItWasPaid`，没有改代码，钉住现状 | ✅ |
 | §2.14 补 | `StoreEmployeeLoginFlowTest#platformRoleNamesFollowTheLanguage`，修之前是红的 | ✅ |
@@ -578,3 +578,5 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 §2.15（2026-12-24）改到的文件与模块设计一致。没有验证：没权限时真的回 70006（单测只核对注解里的两个码）、真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
 
 §2.16（2026-12-25）改到的文件与模块设计一致，另把 `StatusLogStore#params` 的入参由整行换成那一列的文字，运营端也用它。没有验证：真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
+
+§2.17、§2.18（2026-12-25）改到的文件与模块设计一致。随新端点重出了网关接口清单、权限矩阵与对照表。本机缺升级后的框架（`neargo-build-parent` 4.0.0-SNAPSHOT）与 CosId，编译和单测是在一份框架退回 2.0.0-SNAPSHOT、发号类换成替身的临时副本上跑的。没有验证：升级后框架下的编译、没权限时真的回 70006（单测只核对注解里的码）、真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
