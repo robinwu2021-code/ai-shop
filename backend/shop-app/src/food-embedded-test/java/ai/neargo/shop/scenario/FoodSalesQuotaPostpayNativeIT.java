@@ -55,7 +55,7 @@ class FoodSalesQuotaPostpayNativeIT extends FoodSalesQuotaNativeSupport {
         assertThat(named).as("看板读桌台明细：套餐两样各写自己的菜名").hasSize(2).allSatisfy(task -> {
             assertThat(task.path("bundleItems")).hasSize(2);
             assertThat(task.path("bundleQty").asInt()).isEqualTo(2);
-            assertThat(task.path("componentQty").asInt()).isEqualTo(2);
+            assertThat(task.path("qty").asInt()).isEqualTo(2);
         });
     }
 }

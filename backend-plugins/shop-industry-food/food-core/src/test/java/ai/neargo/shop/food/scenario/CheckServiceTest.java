@@ -1023,6 +1023,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE fnb_check_line_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),task_no VARCHAR(32),component_no VARCHAR(32),"
+                +"task_part_key VARCHAR(32),qty DECIMAL(18,6),"
                 +"food_line_no VARCHAR(32),station_no VARCHAR(32) DEFAULT 'S1',task_role VARCHAR(16) DEFAULT 'MAKE',status VARCHAR(16),"
                 +"version BIGINT DEFAULT 0,deleted INT DEFAULT 0)");
     }
@@ -1115,8 +1116,11 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
             var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
             batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","2");line(f,"L2","B1","G1","1");
-            task(f,"KT1","L1","HOT","MAKE","QUEUED",0);task(f,"KT2","L2","HOT","MAKE","QUEUED",0);
-            f.sql().update("UPDATE fnb_kitchen_task SET component_no='CW' WHERE task_no='KT1'");
+            task(f,"KT1","L1","HOT","MAKE","VOIDED",0);task(f,"KT2","L2","HOT","MAKE","QUEUED",0);
+            task(f,"KT3","L1","HOT","MAKE","QUEUED",0);
+            f.sql().update("UPDATE fnb_kitchen_task SET component_no='CW',task_part_key='CW',qty=6 WHERE task_no='KT1'");
+            // KT3 是 KT1 重做一个
+            f.sql().update("UPDATE fnb_kitchen_task SET component_no='CW',task_part_key='KT1',qty=1 WHERE task_no='KT3'");
             f.sql().update("UPDATE fnb_order_line SET display_snapshot='{\"selections\":[],\"options\":[\"鸡翅 ×3\",\"红茶\"],\"bundle\":"
                     +"[{\"skuNo\":\"WING\",\"name\":\"鸡翅\",\"qty\":3},{\"skuNo\":\"TEA\",\"name\":\"红茶\",\"qty\":1}]}' WHERE food_line_no='L1'");
             var wing=new ai.neargo.shop.food.entity.FnbOrderComponent();wing.setComponentNo("CW");wing.setFoodLineNo("L1");
@@ -1127,8 +1131,12 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var lines=s.listLines("E","A",check.checkNo()).lines();
             var hot=lines.getFirst().tasks().getFirst();
             assertThat(hot.componentTitle()).isEqualTo("鸡翅");assertThat(hot.componentOptionText()).isNull();
-            assertThat(hot.bundleItems()).containsExactly("鸡翅","红茶");
-            assertThat(hot.bundleQty()).isEqualByComparingTo("2");assertThat(hot.componentQty()).isEqualByComparingTo("6");
+            assertThat(hot.bundleItems()).containsExactly("鸡翅","鸡翅","鸡翅","红茶");
+            assertThat(hot.status()).as("作废的也带").isEqualTo("VOIDED");
+            assertThat(hot.bundleQty()).isEqualByComparingTo("2");assertThat(hot.qty()).isEqualByComparingTo("6");
+            var again=lines.getFirst().tasks().get(1);
+            assertThat(again.componentTitle()).isEqualTo("鸡翅");assertThat(again.bundleItems()).hasSize(4);
+            assertThat(again.bundleQty()).as("重做一个算一份").isEqualByComparingTo("1");assertThat(again.qty()).isEqualByComparingTo("1");
             assertThat(lines.get(1).tasks()).containsExactly(new CheckLinesVO.KitchenTaskVO("KT2","HOT","MAKE","QUEUED",0,0,null));
             org.mockito.Mockito.verify(components,org.mockito.Mockito.times(1)).selectList(any());
         });

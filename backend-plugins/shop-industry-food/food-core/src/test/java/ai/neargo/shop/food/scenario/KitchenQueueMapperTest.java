@@ -123,7 +123,7 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
         verify(parts,times(1)).selectList(any());
         var hot=queue.stream().filter(t -> t.taskNo().equals("NEW_HOT")).findFirst().orElseThrow();
         assertThat(hot.componentTitle()).isEqualTo("鸡翅");assertThat(hot.componentOptionText()).isEqualTo("少辣");
-        assertThat(hot.bundleItems()).containsExactly("鸡翅","红茶");assertThat(hot.bundleQty()).isEqualByComparingTo("2");
+        assertThat(hot.bundleItems()).containsExactly("鸡翅","鸡翅","鸡翅","红茶");assertThat(hot.bundleQty()).isEqualByComparingTo("2");
         assertThat(hot.title()).isEqualTo("宫保鸡丁");assertThat(hot.optionText()).isEqualTo("少辣、鸡翅 ×3");
         // 重做一个也算一份套餐
         sql.update("UPDATE fnb_kitchen_task SET qty=1 WHERE task_no='NEW_HOT'");

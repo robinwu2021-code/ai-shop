@@ -61,12 +61,12 @@ public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> 
             @JsonInclude(JsonInclude.Include.NON_NULL) String componentTitle,
             /** 整份套餐选的口味与加料，没有不带。 */
             @JsonInclude(JsonInclude.Include.NON_NULL) String componentOptionText,
-            /** 同一份套餐的全部菜名，含这一样。 */
+            /** 同一份套餐的全部菜名，含这一样；一份里有几个就列几次。 */
             @JsonInclude(JsonInclude.Include.NON_NULL) List<String> bundleItems,
-            /** 这桌几份套餐。 */
+            /** 几份套餐：照这桌的份数，重做的照重做的份数。 */
             @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal bundleQty,
-            /** 这桌这一样共几个。 */
-            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal componentQty) {
+            /** 这一样共几个，与 {@code bundleQty} 同一口径。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal qty) {
         public KitchenTaskVO(String taskNo, String stationNo, String taskRole, String status, long version,
                 int urgeCount, Instant lastUrgedAt) {
             this(taskNo, stationNo, taskRole, status, version, urgeCount, lastUrgedAt, null, null, null, null, null);

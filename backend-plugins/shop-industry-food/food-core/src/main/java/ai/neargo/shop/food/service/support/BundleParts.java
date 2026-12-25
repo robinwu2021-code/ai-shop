@@ -36,8 +36,9 @@ public final class BundleParts {
      */
     public record Part(String skuNo, String dish, String tastes, List<OrderLineDisplay.BundleDish> dishes,
             BigDecimal qty, BigDecimal lineQty) {
+        /** 一份套餐的全部菜名，一份里有几个就列几次；不是整数个的只列一次。 */
         public List<String> names() {
-            return dishes.stream().map(OrderLineDisplay.BundleDish::name).toList();
+            return dishes.stream().flatMap(dish -> Collections.nCopies(times(dish.qty()), dish.name()).stream()).toList();
         }
 
         /** 做这么多个是几份套餐的量，不整除时进一。 */
@@ -75,6 +76,10 @@ public final class BundleParts {
                             display.tasteText(), display.bundle(), row.getQty(), owner.qty())));
         }
         return result;
+    }
+
+    private static int times(BigDecimal qty) {
+        return positive(qty) && qty.stripTrailingZeros().scale() <= 0 ? qty.intValue() : 1;
     }
 
     private static boolean positive(BigDecimal value) {
