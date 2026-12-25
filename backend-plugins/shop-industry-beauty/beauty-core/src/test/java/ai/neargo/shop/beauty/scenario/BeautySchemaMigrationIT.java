@@ -290,11 +290,11 @@ class BeautySchemaMigrationIT {
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
-                "12:SQL:1"), history());
+                "12:SQL:1", "13:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(13, history().size());
+        assertEquals(14, history().size());
         // 与按设计 DDL（测试夹具）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
@@ -318,7 +318,7 @@ class BeautySchemaMigrationIT {
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
-                "12:SQL:1"), history());
+                "12:SQL:1", "13:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }
@@ -370,7 +370,7 @@ class BeautySchemaMigrationIT {
     /**
      * 新包在第二批脚本执行前后都能启动（没有历史表时只按实体列核对）：.61 是 root 手工执行、先换包后删列，
      * 停在 V7、V8、V9 的库都要过得去。旧列删掉之前新列已补齐，之后仍在。
-     * 散客登记的 V11 先于 V10（甚至先于 V8）手工执行也成立；V12（补做排的预约）同样。
+     * 散客登记的 V11 先于 V10（甚至先于 V8）手工执行也成立；V12（补做排的预约）、V13（过敏提醒）同样。
      * 少执行其中一份，新包都拒绝启动。
      */
     @Test
@@ -390,6 +390,10 @@ class BeautySchemaMigrationIT {
         refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
         assertTrue(refused.getMessage().contains("redo_appointment_no"), refused.getMessage());
         byHand(sql, "V12__redo_appointment.sql");
+        refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("bty_customer_allergy"), refused.getMessage());
+        byHand(sql, "V13__customer_allergy.sql");
+        byHand(sql, "V13__customer_allergy.sql"); // 可以重跑
         sql.execute("RENAME TABLE kept_history TO " + BeautySchemaCheck.HISTORY);
         for (String version : java.util.List.of("7", "8", "9", "10")) {
             beautyFlyway(version).migrate();

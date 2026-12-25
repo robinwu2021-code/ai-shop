@@ -175,7 +175,7 @@ class BeautyBm04AssemblyTest {
                     BeautyMappers.StorePolicyMapper.class,
                     BeautyMappers.StorePolicyVersionMapper.class,
                     BeautyMappers.ReceptionOperationMapper.class,
-                    BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.GuestRegistrationMapper.class,
+                    BeautyMappers.GuestClaimReceiptMapper.class, BeautyMappers.GuestRegistrationMapper.class, BeautyMappers.CustomerAllergyMapper.class,
                     BeautyMappers.ArrivalChallengeMapper.class,
                     BeautyMappers.WorkOrderMapper.class,
                     BeautyMappers.ServiceTaskMapper.class,
