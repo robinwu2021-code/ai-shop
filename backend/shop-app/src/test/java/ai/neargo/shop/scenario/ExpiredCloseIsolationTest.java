@@ -1,9 +1,15 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.job.api.JobResult;
+import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.job.JobSupport;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
+import ai.neargo.shop.job.SysJobRun;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
@@ -13,17 +19,20 @@ import ai.neargo.shop.spi.trade.OrderEvents.OrderPaid;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderCancelled;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.TestLogin;
+import ai.neargo.shop.trade.job.OrderAutoCloseJob;
 import ai.neargo.shop.trade.order.entity.OrdPaymentResolution;
 import ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Draft;
 import ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Phase;
 import ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Placement;
 import ai.neargo.shop.trade.service.OrderService;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -101,6 +110,8 @@ class ExpiredCloseIsolationTest {
     @Autowired private ActivityService activities;
     @Autowired private CouponTemplateService coupons;
     @Autowired private OrderService orders;
+    @Autowired private JobSupport jobs;
+    @Autowired private JobSupport.JobRunMapper jobRuns;
     @MockitoSpyBean private CouponPort couponPort;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private FakeNearPay nearPay;
@@ -129,7 +140,7 @@ class ExpiredCloseIsolationTest {
             var soft = new SoftAssertions();
             for (int round = 1; round <= 2; round++) {
                 Object outcome = closeExpired();
-                soft.assertThat(outcome).as("第 %d 轮关掉几单", round).isEqualTo(round == 1 ? 2 : 0);
+                soft.assertThat(outcome).as("第 %d 轮关掉几单、没关掉几单", round).isEqualTo(new Tally(round == 1 ? 2 : 0, 0, 1));
                 for (Placed p : batch) {
                     soft.assertThat(state(p, activity))
                             .as("第 %d 轮后，第 %d 张（%s）", round, batch.indexOf(p), p == broken ? "坏单" : "好单")
@@ -154,7 +165,7 @@ class ExpiredCloseIsolationTest {
             }
 
             repair(fault, broken);
-            assertThat(closeExpired()).as("修好之后下一轮就关得掉").isEqualTo(1);
+            assertThat(closeExpired()).as("修好之后下一轮就关得掉").isEqualTo(new Tally(1, 0, 0));
             assertThat(state(broken, activity)).isEqualTo(State.closed(false));
         } finally {
             reset(couponPort, events, nearPay);
@@ -193,7 +204,7 @@ class ExpiredCloseIsolationTest {
                 return call.callRealMethod();
             }).when(couponPort).release(first.payNo());
 
-            assertThat(closeExpired()).isEqualTo(1);
+            assertThat(closeExpired()).as("付成的、改期的只是不该关，不算失败").isEqualTo(new Tally(1, 2, 0));
 
             assertThat(betweenOrders.get()).isCompletedWithValue(null);
             assertThat(state(first, activity)).isEqualTo(State.closed(false));
@@ -229,7 +240,7 @@ class ExpiredCloseIsolationTest {
             }
             payment.get(30, TimeUnit.SECONDS);
 
-            assertThat(closing.get(30, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(closing.get(30, TimeUnit.SECONDS)).isEqualTo(new Tally(1, 1, 0));
             assertPaid(paid, activity);
             assertThat(state(other, activity)).isEqualTo(State.closed(false));
         });
@@ -249,7 +260,7 @@ class ExpiredCloseIsolationTest {
                 return call.callRealMethod();
             }).when(couponPort).release(order.payNo());
 
-            assertThat(closeExpired()).isEqualTo(1);
+            assertThat(closeExpired()).isEqualTo(new Tally(1, 0, 0));
 
             assertThatThrownBy(() -> late.get().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(BizException.class);
             assertThat(state(order, activity)).isEqualTo(State.closed(false));
@@ -284,7 +295,7 @@ class ExpiredCloseIsolationTest {
                     return closeExpired();
                 }, pool);
                 go.countDown();
-                int closed = (int) closing.get(60, TimeUnit.SECONDS);
+                int closed = ((Tally) closing.get(60, TimeUnit.SECONDS)).done();
                 for (var payment : payments) {
                     assertThat(payment.get(60, TimeUnit.SECONDS)).as("付款没成只能是因为单已关，不能是死锁或别的异常")
                             .satisfiesAnyOf(e -> assertThat(e).isNull(), e -> assertThat(e).isInstanceOf(BizException.class));
@@ -301,6 +312,97 @@ class ExpiredCloseIsolationTest {
                 assertThat(closed + paid).as("关了 %d 张，付了 %d 张", closed, paid).isEqualTo(batch.size());
             }
         });
+    }
+
+    /** 任务的两个入口：独立调度器拿返回值，{@code @Scheduled} 只留下运行记录 */
+    enum Entry { INVOKED, TIMER }
+
+    /** 一轮任务留下的结果。定时入口失败时说明记在 error 里 */
+    private record Report(boolean failed, String text) { }
+
+    private Report runJob(Entry entry) {
+        var job = new OrderAutoCloseJob(orders, jobs);
+        if (entry == Entry.INVOKED) {
+            JobResult r = job.run(null);
+            return new Report(r.status() == JobStatus.FAILED, r.detail());
+        }
+        // 记录表更新时不写 null，上一轮的文字会留着：先清掉，读到的才是这一轮写的
+        jdbc.update("update sys_job_run set detail = null, error = null where job_name = 'order-auto-close'");
+        job.close();
+        SysJobRun row = lastRun();
+        boolean failed = SysJobRun.FAILED.equals(row.getStatus());
+        return new Report(failed, failed ? row.getError().replace("java.lang.IllegalStateException: ", "") : row.getDetail());
+    }
+
+    private SysJobRun lastRun() {
+        return jobRuns.selectOne(Wrappers.<SysJobRun>lambdaQuery().eq(SysJobRun::getJobName, "order-auto-close"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Entry.class)
+    @DisplayName("★★★ 有单关不掉：任务报失败并写明几单，其余照关；修好后恢复成功")
+    void jobFailsWhileAnOrderCannotBeClosed(Entry entry) throws Exception {
+        inActivity(activity -> {
+            var batch = payingBatch(activity, 3);
+            Placed broken = batch.get(1);
+            corrupt(Fault.UNEXPECTED_EXCEPTION, broken);
+
+            assertThat(runJob(entry)).isEqualTo(new Report(true, "2 笔超时未支付订单已关闭，1 笔没关掉，下一轮再试"));
+            assertThat(state(batch.get(0), activity)).isEqualTo(State.closed(false));
+            assertThat(state(batch.get(2), activity)).isEqualTo(State.closed(false));
+            assertThat(state(broken, activity)).isEqualTo(State.open(false));
+            assertThat(runJob(entry)).isEqualTo(new Report(true, "0 笔超时未支付订单已关闭，1 笔没关掉，下一轮再试"));
+            if (entry == Entry.TIMER) assertThat(lastRun().getConsecutiveFailures()).isEqualTo(2);
+
+            repair(Fault.UNEXPECTED_EXCEPTION, broken);
+            assertThat(runJob(entry)).isEqualTo(new Report(false, "1 笔超时未支付订单已关闭"));
+            if (entry == Entry.TIMER) assertThat(lastRun().getConsecutiveFailures()).isZero();
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(Entry.class)
+    @DisplayName("★★★ 全部关掉、一单都没有：结果与说明照旧")
+    void jobReportsAsBeforeWhenNothingFails(Entry entry) throws Exception {
+        inActivity(activity -> {
+            payingBatch(activity, 2);
+            assertThat(runJob(entry)).isEqualTo(new Report(false, "2 笔超时未支付订单已关闭"));
+            assertThat(runJob(entry)).isEqualTo(new Report(false, null));
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(Entry.class)
+    @DisplayName("★★★ 只有历史积分待人工处理的单：不关、不算失败")
+    void legacyPointsWaitingForStaffIsNotAFailure(Entry entry) throws Exception {
+        inActivity(activity -> {
+            Placed manual = payingBatch(activity, 1).getFirst();
+            doThrow(BizException.of(ErrorCode.ORDER_POINTS_MANUAL_REQUIRED)).when(couponPort).release(manual.payNo());
+
+            assertThat(runJob(entry)).isEqualTo(new Report(false, null));
+            assertThat(state(manual, activity)).as("已做的一半要回滚").isEqualTo(State.open(false));
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(Entry.class)
+    @DisplayName("★★★ 只有该跳过的单：不关、不算失败")
+    void skippedOrdersAreNotFailures(Entry entry) throws Exception {
+        inActivity(activity -> {
+            Placed offline = payingBatch(activity, 1).getFirst();
+            admission(offline, "MANUAL_OFFLINE");
+            try {
+                assertThat(runJob(entry)).isEqualTo(new Report(false, null));
+                assertThat(state(offline, activity)).isEqualTo(State.open(false));
+            } finally {
+                admission(offline, "LEGACY_FUNDED");
+            }
+        });
+    }
+
+    private void admission(Placed p, String kind) {
+        assertThat(jdbc.update("update ord_pay_group set admission_kind = ? where pay_group_no = ?", kind, p.payNo()))
+                .isEqualTo(1);
     }
 
     private interface Scene {
@@ -356,7 +458,7 @@ class ExpiredCloseIsolationTest {
         }
     }
 
-    /** 关了几单；整轮抛异常时返回那个异常 */
+    /** 这一轮的计数；整轮抛异常时返回那个异常 */
     private Object closeExpired() {
         try {
             return orders.closeExpiredOrders(System.currentTimeMillis());
