@@ -127,12 +127,6 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         + " WHERE tenant_no=#{tenant} AND quote_no=#{quoteNo} AND deleted=0")
     int recordFacts(String tenant, String quoteNo, String memberNo);
 
-    /** 建单之后才知道会员是谁：补进订单那张报价。订单没有报价时碰不到任何行 */
-    @Update("UPDATE ord_price_quote SET facts_snapshot=" + FACTS_SNAPSHOT + ",version=version+1"
-        + " WHERE tenant_no=#{tenant} AND quote_no=(SELECT s.quote_no FROM ord_store_order s WHERE s.tenant_no=#{tenant}"
-        + " AND s.store_order_no=#{subNo} AND s.deleted=0) AND engine_spec_version IN " + SALE_ENGINES + " AND deleted=0")
-    int rememberMember(String tenant, String subNo, String memberNo);
-
     @Update("""
         UPDATE ord_store_order SET quote_no=#{quoteNo}
         WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND COALESCE(pay_group_no,store_order_no)=#{orderNo}

@@ -27,6 +27,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverLine;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.KitchenTaskScope;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
@@ -873,63 +874,86 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 req,
                 TicketVO.class,
                 () -> {
-                    var original = lockedTask(entity, store, taskNo);
-                    if (req.version() == null || !req.version().equals(original.getVersion()))
-                        throw conflict();
-                    var parent = head(entity, original.getTicketNo());
-                    var children =
-                            tickets.selectList(
-                                    Wrappers.<FnbKitchenTicket>lambdaQuery()
-                                            .eq(FnbKitchenTicket::getEntityNo, entity)
-                                            .eq(
-                                                    FnbKitchenTicket::getOriginalTicketNo,
-                                                    parent.getTicketNo())
-                                            .eq(FnbKitchenTicket::getKind, "REMAKE"));
-                    BigDecimal prior = BigDecimal.ZERO;
-                    for (var child : children)
-                        for (var task : ticketTasks(entity, child.getTicketNo())) {
-                            if (taskNo.equals(task.getTaskPartKey()))
-                                prior = prior.add(task.getQty());
-                        }
-                    if (prior.add(req.qty()).compareTo(loss(entity, taskNo)) > 0) throw conflict();
-                    var head = new FnbKitchenTicket();
-                    stamp(head, actor);
-                    head.setEntityNo(entity);
-                    head.setTicketNo(BizKey.next("FKIT"));
-                    head.setBatchNo(parent.getBatchNo());
-                    head.setKind("REMAKE");
-                    head.setOriginalTicketNo(parent.getTicketNo());
-                    head.setDispatchKey(operation(entity, store, key));
-                    head.setStatus("QUEUED");
-                    tickets.insert(head);
-                    var task = new FnbKitchenTask();
-                    stamp(task, actor);
-                    task.setEntityNo(entity);
-                    task.setTaskNo(BizKey.next("FTSK"));
-                    task.setTicketNo(head.getTicketNo());
-                    task.setFoodLineNo(original.getFoodLineNo());
-                    task.setComponentNo(original.getComponentNo());
-                    task.setStationNo(original.getStationNo());
-                    task.setRouteVersion(original.getRouteVersion());
-                    task.setTaskRole(original.getTaskRole());
-                    task.setTaskPartKey(taskNo);
-                    task.setQty(req.qty());
-                    task.setMakingQty(BigDecimal.ZERO);
-                    task.setReadyQty(BigDecimal.ZERO);
-                    task.setServedQty(BigDecimal.ZERO);
-                    task.setVoidQty(BigDecimal.ZERO);
-                    task.setStatus("QUEUED");
-                    tasks.insert(task);
-                    append(
-                            entity,
-                            actor,
-                            taskNo,
-                            "REMAKE",
-                            req.qty(),
-                            req.reason(),
-                            operation(entity, store, key));
-                    return ticket(entity, head);
+                    if (!req.version().equals(lockedTask(entity, store, taskNo).getVersion())) throw conflict();
+                    return openRemake(entity, store, actor, taskNo, req.qty(), req.reason(), key);
                 });
+    }
+
+    @Override
+    public TicketVO lossRemake(String entity, String store, String actor, LossRemakeReq req, String key) {
+        context(entity, store);
+        id(actor);
+        key(key);
+        if (req == null || req.version() == null || req.version() < 0 || req.version() == Long.MAX_VALUE) throw bad();
+        id(req.taskNo());
+        KitchenQuantityPolicy.positive(req.qty());
+        reason("LOSS", req.reason());
+        return command(entity, store, actor, key, "LOSS_REMAKE", req.taskNo(), req, TicketVO.class, () -> {
+            // 报损与重做单同一个事务：提交后看桌子时，重做的已经在排队
+            perform(entity, store, actor, req.taskNo(),
+                    new TaskActionReq(req.version(), "LOSS", req.qty(), req.reason()),
+                    FoodCommandFingerprint.hash("loss-remake:v1", key));
+            return openRemake(entity, store, actor, req.taskNo(), req.qty(), req.reason(), key);
+        });
+    }
+
+    /** 照原任务开一张重做单，份数不能超过已报损还没重做的。 */
+    private TicketVO openRemake(String entity, String store, String actor, String taskNo, BigDecimal qty,
+            String reason, String key) {
+        var original = lockedTask(entity, store, taskNo);
+        var parent = head(entity, original.getTicketNo());
+        var children =
+                tickets.selectList(
+                        Wrappers.<FnbKitchenTicket>lambdaQuery()
+                                .eq(FnbKitchenTicket::getEntityNo, entity)
+                                .eq(
+                                        FnbKitchenTicket::getOriginalTicketNo,
+                                        parent.getTicketNo())
+                                .eq(FnbKitchenTicket::getKind, "REMAKE"));
+        BigDecimal prior = BigDecimal.ZERO;
+        for (var child : children)
+            for (var task : ticketTasks(entity, child.getTicketNo())) {
+                if (taskNo.equals(task.getTaskPartKey()))
+                    prior = prior.add(task.getQty());
+            }
+        if (prior.add(qty).compareTo(loss(entity, taskNo)) > 0) throw conflict();
+        var head = new FnbKitchenTicket();
+        stamp(head, actor);
+        head.setEntityNo(entity);
+        head.setTicketNo(BizKey.next("FKIT"));
+        head.setBatchNo(parent.getBatchNo());
+        head.setKind("REMAKE");
+        head.setOriginalTicketNo(parent.getTicketNo());
+        head.setDispatchKey(operation(entity, store, key));
+        head.setStatus("QUEUED");
+        tickets.insert(head);
+        var task = new FnbKitchenTask();
+        stamp(task, actor);
+        task.setEntityNo(entity);
+        task.setTaskNo(BizKey.next("FTSK"));
+        task.setTicketNo(head.getTicketNo());
+        task.setFoodLineNo(original.getFoodLineNo());
+        task.setComponentNo(original.getComponentNo());
+        task.setStationNo(original.getStationNo());
+        task.setRouteVersion(original.getRouteVersion());
+        task.setTaskRole(original.getTaskRole());
+        task.setTaskPartKey(taskNo);
+        task.setQty(qty);
+        task.setMakingQty(BigDecimal.ZERO);
+        task.setReadyQty(BigDecimal.ZERO);
+        task.setServedQty(BigDecimal.ZERO);
+        task.setVoidQty(BigDecimal.ZERO);
+        task.setStatus("QUEUED");
+        tasks.insert(task);
+        append(
+                entity,
+                actor,
+                taskNo,
+                "REMAKE",
+                qty,
+                reason,
+                operation(entity, store, key));
+        return ticket(entity, head);
     }
 
     @Override

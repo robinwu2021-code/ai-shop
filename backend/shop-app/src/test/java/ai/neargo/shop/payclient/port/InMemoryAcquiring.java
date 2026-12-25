@@ -24,6 +24,7 @@ public final class InMemoryAcquiring implements AcquiringOrderApi {
         CreateOrder cmd;
         String no;
         String status = "CREATED";
+        String method;
         final List<AttemptView> attempts = new ArrayList<>();
     }
 
@@ -69,7 +70,13 @@ public final class InMemoryAcquiring implements AcquiringOrderApi {
 
     /** 顾客在渠道付完 */
     public void pay(String outOrderNo) {
+        pay(outOrderNo, null);
+    }
+
+    /** @param method near-pay 查单回的付款方式；没声明的产品为空 */
+    public void pay(String outOrderNo, String method) {
         Order o = find(outOrderNo);
+        o.method = method;
         o.status = "SUCCEEDED";
         o.attempts.add(with(o.attempts.removeLast(), "SUCCEEDED"));
     }
@@ -146,6 +153,7 @@ public final class InMemoryAcquiring implements AcquiringOrderApi {
     private static OrderView view(Order o) {
         return new OrderView(o.no, o.cmd.bizType(), o.cmd.bizNo(), o.cmd.outOrderNo(), o.cmd.owner(), o.status,
                 o.cmd.amountMinor(), o.cmd.currency(), "SUCCEEDED".equals(o.status) ? o.cmd.amountMinor() : 0,
-                List.copyOf(o.attempts), o.attempts.isEmpty() ? null : o.attempts.getLast().platformProduct());
+                List.copyOf(o.attempts), o.attempts.isEmpty() ? null : o.attempts.getLast().platformProduct(),
+                null, null, null, null, null, null, o.method);
     }
 }

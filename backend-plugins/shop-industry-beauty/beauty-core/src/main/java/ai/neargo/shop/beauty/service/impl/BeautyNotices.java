@@ -6,6 +6,7 @@ import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
+import ai.neargo.shop.beauty.entity.BtyItemProposal;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
@@ -188,6 +189,27 @@ public final class BeautyNotices {
         publish(new BusinessNotice(BusinessNotice.SERVICE_TASK, root.getEntityNo(), root.getStoreNo(), null,
                 List.of(person), null, title, body, WORK_ORDER, task.getWorkOrderNo()), person, task.getTaskNo(),
                 version);
+    }
+
+    // ---------------------------------------------------------------- 加项确认
+
+    /** 请顾客确认加一项。散客没有账号可发，由店员出示服务单码。 */
+    void itemProposed(BtyItemProposal row) {
+        after(() -> customer(BusinessNotice.SERVICE_APPOINTMENT,
+                db.root(row.getEntityNo(), row.getStoreNo(), row.getAppointmentNo()), "有一項加項等你確認",
+                added(row) + "，" + money(row.getCurrency(), row.getPriceMinor()) + "，約多 " + row.getAddedMinutes()
+                        + " 分鐘。請在 10 分鐘內確認，不確認就不會加。", row.getProposalNo()));
+    }
+
+    /** 顾客同意或不同意：告诉前台。 */
+    void itemDecided(BtyItemProposal row, boolean agreed) {
+        after(() -> frontDesk(row.getEntityNo(), row.getStoreNo(), agreed ? "顧客同意加項" : "顧客不加這一項",
+                added(row) + (agreed ? " 已加到服務單。" : " 沒有加，原來的服務單不變。"), row.getAppointmentNo(),
+                row.getProposalNo()));
+    }
+
+    private String added(BtyItemProposal row) {
+        return services(row.getEntityNo(), row.getStoreNo(), List.of(row.getGoodsNo()));
     }
 
     // ---------------------------------------------------------------- 超时与冲突

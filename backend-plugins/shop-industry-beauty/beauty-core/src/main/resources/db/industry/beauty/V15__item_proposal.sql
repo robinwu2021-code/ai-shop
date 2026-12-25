@@ -1,0 +1,47 @@
+-- 待确认的加项（TDD-美业顾客自助付款与加项确认 §2.6）：只加一张表，不碰现有的表。
+-- 与换包前的包共存；可以重跑。必须在换包之前执行，否则新包启动核对缺表，起不来。
+
+SET NAMES utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `bty_item_proposal` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体',
+  `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店',
+  `proposal_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '待确认加项号',
+  `work_order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加到哪一张服务单',
+  `appointment_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '服务单所属的预约',
+  `sku_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加的服务',
+  `goods_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加的服务所属商品，显示名称用',
+  `personnel_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '店员指定的技师，没指定为空',
+  `requested_personnel_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '顾客指定的技师，没指定为空',
+  `start_at` datetime DEFAULT NULL COMMENT '店员指定的开始时间（UTC），没指定为空，接在正在做的后面',
+  `price_minor` bigint NOT NULL COMMENT '顾客看到的价格，最小货币单位',
+  `currency` char(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '币种',
+  `added_minutes` int NOT NULL COMMENT '顾客看到的增加分钟数',
+  `planned_end_at` datetime NOT NULL COMMENT '发起时预计这一项做完的时刻（UTC）',
+  `status` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'PENDING 等确认、CONFIRMED 已加、DECLINED 不加、EXPIRED 过期、WITHDRAWN 店员收回',
+  `open_key` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '等确认时填服务单号，其余为空：一张服务单同时只有一条',
+  `expires_at` datetime(3) NOT NULL COMMENT '过了这个时刻没确认就作废（UTC）',
+  `decided_kind` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'CUSTOMER 顾客本人、STAFF 店员；没处理或过期为空',
+  `decided_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '谁确认、拒绝或收回的',
+  `decided_at` datetime(3) DEFAULT NULL COMMENT '处理时刻（UTC）',
+  `confirm_reason` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '店员代确认的原因：VERBAL、NO_PHONE、OTHER',
+  `confirm_note` varchar(200) DEFAULT NULL COMMENT '店员代确认的说明',
+  `request_key_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '发起请求的防重键摘要',
+  `request_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '发起请求的内容摘要',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `version` bigint NOT NULL DEFAULT '1' COMMENT '版本',
+  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_bty_item_proposal_no` (`tenant_no`, `proposal_no`),
+  UNIQUE KEY `uk_bty_item_proposal_open` (`tenant_no`, `open_key`),
+  UNIQUE KEY `uk_bty_item_proposal_request` (`tenant_no`, `request_key_hash`),
+  KEY `idx_bty_item_proposal_order` (`tenant_no`, `work_order_no`, `id`),
+  CONSTRAINT `ck_bty_item_proposal_status` CHECK (`status` IN ('PENDING','CONFIRMED','DECLINED','EXPIRED','WITHDRAWN')),
+  CONSTRAINT `ck_bty_item_proposal_open` CHECK ((`status` = 'PENDING') = (`open_key` IS NOT NULL)),
+  CONSTRAINT `ck_bty_item_proposal_decided` CHECK ((`status` IN ('CONFIRMED','DECLINED','WITHDRAWN')) = (`decided_by` IS NOT NULL) AND (`decided_by` IS NULL) = (`decided_kind` IS NULL) AND (`decided_by` IS NULL) = (`decided_at` IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='待确认的加项：店员发起、顾客同意后才加到服务单';

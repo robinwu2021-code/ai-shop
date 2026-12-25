@@ -789,6 +789,7 @@ H2用于快速DAO语义，原生MySQL用于迁移/约束/锁/CAS/事务读取，
 | CHECK_OPEN_COUNT | 当前未关闭就餐单数 | asOf时刻原owner确认未关闭的有效check；不能解释为未收金额 | 实时/L |
 | ORDER_ORIGINAL_DUE_AMOUNT | 原订单应收 | 按核心原单唯一分配汇总原始应收，原值冻结；非充值/押金工具款 | 原单/A |
 | ORDER_EFFECTIVE_DUE_AMOUNT | 当前有效应收 | 原单应收＋CORE已经生效的应收更正；只统计当前原金额的累计视图，不另与更正重复相加 | 原单/A |
+| ORDER_TABLE_FEE_AMOUNT | 整桌附加费 | 先吃后付的堂食结帐时收的服务费、茶位费、低消差额，不在 ORDER_TRANSACTED_AMOUNT 里，两者相加等于结帐单应收；没有就不出这一项。见《TDD-餐饮后付批次零售订单收尾》§3.5 | 原单/A |
 | RECEIVABLE_ADJUSTMENT_AMOUNT | 当日应收更正额 | 原CORE已应用更正事件有符号金额SUM；建议/申请/审批中不计入 | 更正发生日/A |
 | RETURN_REQUEST_COUNT | 当日退餐申请数 | 原退餐申请业务号去重，包含未决状态并分列；不是退款笔数 | 申请发生日/A |
 | RETURN_EXECUTED_QTY | 当日已执行退餐量 | 原行已生效处理的数量，按CANCEL/LOSS/KEEP与单位分别展示；KEEP不自动减少交付量或应收 | 处理发生日/A |

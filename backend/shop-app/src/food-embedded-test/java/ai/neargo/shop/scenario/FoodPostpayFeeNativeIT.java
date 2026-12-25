@@ -2,8 +2,10 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
+import ai.neargo.shop.trade.service.MerchantOrderService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
@@ -72,7 +74,16 @@ class FoodPostpayFeeNativeIT extends FoodPayFlowNativeSupport {
                 order)).containsExactlyInAnyOrder(
                         "服务费:" + TABLE_FEE + ":STANDARD", "茶位费:" + people(table.check()) * TEA + ":STANDARD",
                         "低消补差:1000:STANDARD");
+        long daily = dailyTraded();
+        if (served) assertThat(retailReported("ORDER_TABLE_FEE_AMOUNT", batches)).as("没付清不算").isZero();
         collect(order, goods + fee);
+        assertThat(dailyTraded() - daily).as("零售日报的成交本来就是应收").isEqualTo(goods + fee);
+        // 不建零售订单的批次，零售的报表来源还不认，见 TDD-餐饮后付不建零售单-C方案 §3.6
+        if (served) {
+            assertThat(retailReported("ORDER_TRANSACTED_AMOUNT", batches)).isEqualTo(goods);
+            assertThat(retailReported("ORDER_TABLE_FEE_AMOUNT", batches)).as("收三批只算一次").isEqualTo(fee);
+            assertThat(retailReported("ORDER_TABLE_FEE_AMOUNT", List.of(batches.getLast()))).as("归第一批的那天").isZero();
+        }
         if (served) assertClosed(table.check());
         else assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?",
                 settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
@@ -99,6 +110,13 @@ class FoodPostpayFeeNativeIT extends FoodPayFlowNativeSupport {
                 host.checkVersion(into.check())), "reason", "native merge"), staff, host.key());
         assertThat(people(into.check())).isEqualTo(people);
         assertThat(bill(into).path("feeMinor").asLong()).isEqualTo(TABLE_FEE + people * TEA);
+    }
+
+    /** 零售日报（{@code /biz/report/daily} 的底数）今天的成交 */
+    private long dailyTraded() {
+        var today = BusinessCalendar.current().today();
+        return context.getBean(MerchantOrderService.class).dailyStoreAggregates(today, today).stream()
+                .filter(day -> STORE.equals(day.storeNo())).mapToLong(MerchantOrderService.DailyAgg::gmvMinor).sum();
     }
 
     private int people(String check) {

@@ -72,6 +72,19 @@ class ReportQueryServiceTest {
         var r=service.query(q); assertThat(r.complete()).isFalse();
         assertThat(r.rows().getFirst().fact().value().unknownReason()).isEqualTo("METRIC_NOT_OBSERVED");
     }
+    /** 没有附加费的店，日报加上这一项也不会变成「还不知道」 */
+    @Test void dayWithoutTableFeeStaysCompleteAndIsZeroInAChosenCurrency() {
+        when(storage.readDays(scope,from,from.plusDays(1),1)).thenReturn(List.of(day(from,120,"AED",Coverage.COMPLETE)));
+        var codes=Set.of(CODE,"ORDER_TABLE_FEE_AMOUNT");
+        var result=service.query(new Query(List.of(scope),from,from.plusDays(1),1,"OPERATING_ORDER_DAY",codes,Map.of(),Mode.DAILY,10,"ACTOR"));
+        assertThat(result.complete()).isTrue();
+        assertThat(result.rows()).singleElement().satisfies(r->assertThat(r.fact().metricCode()).isEqualTo(CODE));
+        result=service.query(new Query(List.of(scope),from,from.plusDays(1),1,"OPERATING_ORDER_DAY",codes,Map.of("currency","AED"),Mode.DAILY,10,"ACTOR"));
+        assertThat(result.rows()).anySatisfy(r->{
+            assertThat(r.fact().metricCode()).isEqualTo("ORDER_TABLE_FEE_AMOUNT");
+            assertThat(r.fact().value().amountMinor()).isZero();
+        });
+    }
     @Test void weeklyTrendAggregatesDailyValuesInTheSameIsoWeek() {
         when(storage.readDays(scope,from,from.plusDays(2),1)).thenReturn(List.of(day(from,120,"AED",Coverage.COMPLETE),day(from.plusDays(1),80,"AED",Coverage.COMPLETE)));
         var result=service.query(query(Mode.WEEKLY,2,10));

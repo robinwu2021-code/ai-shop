@@ -176,7 +176,7 @@ class Index:
                     self.impl.setdefault(i.strip().split("<")[0], n)
         self.fields = {n: self._fields(head + " " + body) for n, (_, _, head, body) in self.cls.items()}
         self.methods = {n: self._methods(blank_strings(body)) for n, (_, _, _, body) in self.cls.items()}
-        # Controller 先核对门店再给服务的小方法：at(门店).xxx()
+        # Controller 里给服务的小方法：at(门店).xxx()、service().xxx()
         self.returns = {(n, v): t for n, (_, _, _, body) in self.cls.items() for t, v in re.findall(r"\bprivate (\w+Service) (\w+)\(", body)}
         self.mappers = {}
         for n, (_, _, head, body) in self.cls.items():
@@ -316,7 +316,7 @@ class Tracer:
         for x in chain:
             if x == "this" or x in BEAN:
                 continue
-            at = self.ix.fields.get(at, {}).get(x) or self.ix.fields.get(self.ix.outer.get(at), {}).get(x) or (x if x in self.ix.cls else None)
+            at = self.ix.fields.get(at, {}).get(x) or self.ix.fields.get(self.ix.outer.get(at), {}).get(x) or self.ix.returns.get((at, x)) or (x if x in self.ix.cls else None)
             if at is None:
                 return None
         return at

@@ -235,6 +235,107 @@
         },
         "description": "Selected-store STORE_ADMIN, identical permission to BASIC. Non-null contact fields allow clearing to empty and are trimmed. CONTACT content version checked atomically under ownership lock; BASIC/HOURS versions do not cover contacts. EDIT_CONTACT is advertised only to STORE_ADMIN."
       }
+    },
+    "/biz/store/settings/public-phone": {
+      "post": {
+        "operationId": "saveStorePublicPhone",
+        "security": [
+          {
+            "merchantBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Existing envelope: code=0 success; business codes 10400/10403/10404/10409 reject invalid input/ownership/unknown request/changed intent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "profile",
+                        "sectionVersions",
+                        "allowedActions"
+                      ],
+                      "properties": {
+                        "profile": {
+                          "type": "object",
+                          "properties": {
+                            "publicPhone": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "additionalProperties": true
+                        },
+                        "sectionVersions": {
+                          "type": "object",
+                          "required": [
+                            "BASIC",
+                            "HOURS",
+                            "CONTACT",
+                            "PUBLIC_PHONE"
+                          ],
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "allowedActions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion",
+                  "publicPhone"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "publicPhone": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^[0-9+().#\\s-]*$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Selected-store STORE_ADMIN, identical permission to BASIC. Non-null contact fields allow clearing to empty and are trimmed. CONTACT content version checked atomically under ownership lock; BASIC/HOURS versions do not cover contacts. EDIT_CONTACT is advertised only to STORE_ADMIN."
+      }
     }
   },
   "components": {

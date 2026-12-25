@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbLineGift;
@@ -204,6 +205,35 @@ class PaidCheckTablesTest extends FoodWriteGuardFixture {
             r.act("L1", "SERVE");
             assertThat(r.turnover("T1")).isEqualTo("TO_CLEAN");
             assertThatThrownBy(() -> service.courses("E", "S", "C1")).isInstanceOf(BizException.class);
+        });
+    }
+
+    /** 只剩一道，报损并重做一次做完：桌子留着等重做的，上完才转；只报损的照旧马上转 */
+    @Test
+    void theLastDishLostAndRemadeKeepsThePaidTable() {
+        room(r -> {
+            r.seat("T1", "C1");
+            r.batch("B1", "C1");
+            r.dish("B1", "L1", null, "SERVED");
+            r.dish("B1", "L2", null, "READY");
+            r.status("C1", "CLOSED");
+            var service = r.kitchen().service();
+            var remade = service.lossRemake("E", "S", "A", new LossRemakeReq("TL2", 0L, BigDecimal.ONE, "打翻了"), "K1")
+                    .tasks().getFirst();
+            assertThat(r.turnover("T1")).isEqualTo("IN_USE");
+            assertThat(r.releasable("C1")).as("每分钟的扫描也不放").isFalse();
+            long version = remade.version();
+            for (String action : new String[] {"START", "READY", "SERVE"})
+                service.act("E", "S", "A", remade.taskNo(),
+                        new TaskActionReq(version++, action, BigDecimal.ONE, "test"), action);
+            assertThat(r.turnover("T1")).isEqualTo("TO_CLEAN");
+
+            r.seat("T2", "C2");
+            r.batch("B2", "C2");
+            r.dish("B2", "L3", null, "READY");
+            r.status("C2", "CLOSED");
+            r.act("L3", "LOSS");
+            assertThat(r.turnover("T2")).isEqualTo("TO_CLEAN");
         });
     }
 

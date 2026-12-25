@@ -799,6 +799,7 @@ class BizEndpointPermTest {
                     put("/biz/store/settings/basic", BizPerms.STORE_ADMIN);
                     // 联系人与基本资料同档：改的是对外展示的主体联系信息
                     put("/biz/store/settings/contact", BizPerms.STORE_ADMIN);
+                    put("/biz/store/settings/public-phone", BizPerms.STORE_ADMIN);
                     put("/biz/store/settings/hours", BizPerms.STORE);
                     put("/biz/store/status", BizPerms.STORE_ADMIN);
                     put("/biz/store/default", BizPerms.STORE_ADMIN);

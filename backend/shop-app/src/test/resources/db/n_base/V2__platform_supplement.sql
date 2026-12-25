@@ -534,3 +534,6 @@ ALTER TABLE `mch_entity` ADD COLUMN `invoice_usage` varchar(24) DEFAULT NULL COM
 
 -- 主体审核后的支付商户号（正式迁移 db/n_base/V5__mch_entity_pay_merchant_no.sql）
 ALTER TABLE `mch_entity` ADD COLUMN `pay_merchant_no` varchar(64) DEFAULT NULL COMMENT 'near-pay 商户号' AFTER `pay_registration_no`;
+
+-- 门店对外电话（正式迁移 db/n_base/V11__mch_store_public_phone.sql）
+ALTER TABLE `mch_store` ADD COLUMN `public_phone` varchar(32) DEFAULT NULL COMMENT '对外电话，顾客看得到；店主自己填' AFTER `contact_phone`;

@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.AvailabilityQuery;
@@ -51,7 +52,8 @@ public final class AppointmentAvailabilityServiceImpl implements AppointmentAvai
     private PublicAvailabilityVO searchPublic(PublicAvailabilityQuery q, BeautyBooking.Target own) {
         var result = search(new AvailabilityQuery(q.storeNo(), q.items(), q.from(), q.to(), q.requestedPersonnelNo(),
                 null, q.stepMinutes()), true, own);
-        return new PublicAvailabilityVO(result.candidates(), result.expiresAt(), result.complete());
+        return new PublicAvailabilityVO(result.candidates(), result.expiresAt(), result.complete(),
+                result.reason());
     }
     private AvailabilityVO search(AvailabilityQuery q, boolean publicOnly, BeautyBooking.Target own) {
         if (q.from() == null || q.to() == null || !q.to().isAfter(q.from())
@@ -63,16 +65,20 @@ public final class AppointmentAvailabilityServiceImpl implements AppointmentAvai
         try {
             search = matching.search(scope, publicOnly, q.items(), q.requestedAssignments(), q.requestedPersonnelNo(),
                     own);
-        } catch (BizException unsaleable) {
-            if (unsaleable.errorCode() != ErrorCode.CONFLICT) { throw unsaleable; }
-            return new AvailabilityVO(List.of(), OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1), true);
+        } catch (BizException changed) {
+            if (changed.errorCode() != ErrorCode.CONFLICT) { throw changed; }
+            return new AvailabilityVO(List.of(), OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1), false,
+                    BeautyReasons.reasonOf(changed));
         }
         List<AppointmentPreviewVO> result = new ArrayList<>();
         OffsetDateTime at = q.from();
         boolean complete = true;
         int checked = 0;
+        int open = 0;
+        int outside = 0;
         for (; at.isBefore(q.to()) && checked < 48; at = at.plusMinutes(q.stepMinutes()), checked++) {
             if (!search.open(at)) { continue; }
+            open++;
             try {
                 var match = search.match(at);
                 complete &= match.complete();
@@ -82,9 +88,11 @@ public final class AppointmentAvailabilityServiceImpl implements AppointmentAvai
             } catch (BizException unavailable) {
                 if (unavailable.errorCode() == ErrorCode.BEAUTY_SEARCH_INCOMPLETE) { complete = false; }
                 else if (unavailable.errorCode() != ErrorCode.CONFLICT) { throw unavailable; }
+                else if (BeautyReasons.OUTSIDE_SALE_HOURS.equals(BeautyReasons.reasonOf(unavailable))) { outside++; }
             }
         }
-        return new AvailabilityVO(result, OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1), complete &&
-                !at.isBefore(q.to()));
+        complete &= !at.isBefore(q.to());
+        return new AvailabilityVO(result, OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1), complete,
+                complete && open > 0 && outside == open ? BeautyReasons.OUTSIDE_SALE_HOURS : null);
     }
 }

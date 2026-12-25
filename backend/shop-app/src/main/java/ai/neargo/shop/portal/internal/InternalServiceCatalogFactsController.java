@@ -31,4 +31,9 @@ public class InternalServiceCatalogFactsController {
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return InternalServiceResponses.invoke(token, given, () -> facts.service(request.storeNo(), request.skuNo()));
     }
+    @PostMapping(ServiceCatalogFactsInternalApi.SERVICES_PATH)
+    public ResponseEntity<?> services(@RequestBody ServiceCatalogFactsInternalApi.StoreLookup request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> facts.services(request.storeNo()));
+    }
 }

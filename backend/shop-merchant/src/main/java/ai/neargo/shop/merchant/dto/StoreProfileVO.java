@@ -43,7 +43,9 @@ public record StoreProfileVO(String announcement, Long announcementUntil,
                              String contactName, String contactPhone,
                              ai.neargo.shop.spi.user.StoreState state,
                              /** 门店代码（19 号方案 A11）；还没发时为空 */
-                             String loginCode) {
+                             String loginCode,
+                             /** 对外电话，顾客看得到；没填为空。与 contactPhone（只给商家看）是两回事 */
+                             String publicPhone) {
 
     /**
      * 一条覆盖项。

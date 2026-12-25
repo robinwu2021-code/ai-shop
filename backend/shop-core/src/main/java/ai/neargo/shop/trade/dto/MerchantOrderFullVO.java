@@ -42,7 +42,7 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
      * @param confirmedBy   线下收款的确认人：员工号；旧端点确认的是商家号
      * @param confirmedByName 确认人在这家店填的姓名；没填过、查不到或不是员工的为空
-     * @param paymentMethod 实际付款工具；线下收的（柜台单与线上单当面收）是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，线上单走旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
+     * @param paymentMethod 实际付款工具；线下收的（柜台单与线上单当面收）是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，线上单走旧入口确认的为空；顾客线上付的是 near-pay 给的方式（LINE_PAY、CARD_WEB 等），没给或 2026-12-25 之前付的为空。CARD 本身不能区分实体刷卡和线上信用卡
      * @param payEntry 原始受理入口，旧单可空
      * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
      */

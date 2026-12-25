@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
@@ -48,6 +49,8 @@ public interface KitchenTaskService {
         throw new UnsupportedOperationException();
     }
 
+    /** 报损并开重做单，一个事务里做完：付清的桌只剩这道时，不会在中间转待清。 */
+    TicketVO lossRemake(String entity, String store, String actor, LossRemakeReq req, String key);
     TicketVO remake(String entity, String store, String actor, String task, RemakeReq req, String key);
     HandoverVO handover(String entity,String store,String actor,String batch,HandoverReq req,String key);
     CustodyReceiptVO confirmPacking(String entity,String store,String actor,String batch,PackingReq req,String key);

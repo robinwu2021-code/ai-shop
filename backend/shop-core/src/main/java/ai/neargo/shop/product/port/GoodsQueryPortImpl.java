@@ -253,8 +253,8 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
     }
 
     @Override
-    public SkuSnapshot bookingSnapshot(String entity, String store, String sku) {
-        return snapshots(List.of(sku), Map.of(entity, store), new BookingScope(entity, store)).get(sku);
+    public Map<String, SkuSnapshot> bookingSnapshots(String entity, String store, List<String> skus) {
+        return snapshots(skus, Map.of(entity, store), new BookingScope(entity, store));
     }
 
     private record BookingScope(String entity, String store) { }

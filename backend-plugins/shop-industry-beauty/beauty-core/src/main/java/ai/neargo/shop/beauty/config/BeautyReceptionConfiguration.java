@@ -4,6 +4,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.CustomerAllergyStore;
 import ai.neargo.shop.beauty.policy.CustomerOwnership;
 import ai.neargo.shop.beauty.policy.GuestCredentialCrypto;
 import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
@@ -28,6 +29,9 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StoreCapabilities;
+import ai.neargo.shop.beauty.service.impl.WorkOrderPasses;
+import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
@@ -83,9 +87,17 @@ public class BeautyReceptionConfiguration {
     @Bean ReceptionAccess receptionAccess(AppointmentAccess access, ObjectProvider<MerchantOperatorAccessPort> owner) {
         return new ReceptionAccess(access, owner);
     }
-    @Bean GuestRegistrationStore guestRegistrationStore(BeautyMappers.GuestRegistrationMapper rows,
+    @Bean GuestCredentialCrypto guestCredentialCrypto(
             @Value("${shop.member.guest.credential-key:}") String credentialKey) {
-        return new GuestRegistrationStore(rows, new GuestCredentialCrypto(credentialKey));
+        return new GuestCredentialCrypto(credentialKey);
+    }
+    @Bean GuestRegistrationStore guestRegistrationStore(BeautyMappers.GuestRegistrationMapper rows,
+            GuestCredentialCrypto crypto) {
+        return new GuestRegistrationStore(rows, crypto);
+    }
+    @Bean CustomerAllergyStore customerAllergyStore(BeautyMappers.CustomerAllergyMapper rows,
+            GuestRegistrationStore guests, GuestCredentialCrypto crypto) {
+        return new CustomerAllergyStore(rows, guests, crypto);
     }
     @Bean ReceptionIdentity receptionIdentity(ReceptionAccess access, GuestRegistrationStore guests,
             ObjectProvider<CustomerIdentityPort> customers) { return new ReceptionIdentity(access, guests, customers); }
@@ -93,9 +105,10 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.ReceptionOperationMapper operations) { return new ReceptionPreparation(db, operations); }
     @Bean GuestRegistrationServiceImpl guestRegistrationServiceImpl(AppointmentPersistence db, ReceptionAccess access,
             ReceptionIdentity identity, ReceptionPreparation preparations, GuestRegistrationStore guests,
-            BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts) {
+            BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts,
+            CustomerAllergyStore allergies) {
         return new GuestRegistrationServiceImpl(db, access, identity, preparations, guests, operations,
-                receipts);
+                receipts, allergies);
     }
     @Bean Clock beautyReceptionClock() { return Clock.systemUTC(); }
     @Bean WorkOrderPreparation workOrderPreparation(AppointmentPersistence db, AppointmentCoordinator appointments,
@@ -159,10 +172,23 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.WorkOrderMapper orders,
             ServiceSubmissionService submissions,
             WorkOrderBillService bills,
-            BeautyMappers.WorkOrderMapper contexts,
-            GuestRegistrationStore guests) {
-        return new WorkOrderServiceImpl(
-                query, db, access, orders, submissions, bills, contexts, guests);
+            WorkOrderVisitors visitors) {
+        return new WorkOrderServiceImpl(query, db, access, orders, submissions, bills, visitors);
+    }
+
+    /** 哪位顾客能看这张服务单；看、看账单、付款共用。 */
+    @Bean
+    WorkOrderVisitors workOrderVisitors(AppointmentPersistence db, AppointmentAccess access,
+            BeautyMappers.WorkOrderMapper orders, GuestRegistrationStore guests, WorkOrderPasses passes) {
+        return new WorkOrderVisitors(db, access, orders, guests, passes);
+    }
+
+    /** 服务单码（TDD-美业顾客自助付款与加项确认 §2.5）。 */
+    @Bean
+    WorkOrderPasses workOrderPasses(AppointmentPersistence db, AppointmentAccess access,
+            BeautyMappers.WorkOrderMapper orders, BeautyMappers.WorkOrderPassMapper passes,
+            StoreCapabilities capabilities, @Qualifier("beautyReceptionClock") Clock clock) {
+        return new WorkOrderPasses(db, access, orders, passes, capabilities, clock);
     }
     @Bean ReceptionCoordinator receptionCoordinator(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, ReceptionIdentity identities, CustomerOwnership ownership,

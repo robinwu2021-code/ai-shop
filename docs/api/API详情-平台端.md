@@ -10554,6 +10554,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10588,6 +10589,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10639,6 +10641,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10728,6 +10731,7 @@ _无字段_
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -17676,6 +17680,7 @@ SKU 版本行；PUBLISHED 之后只读
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |

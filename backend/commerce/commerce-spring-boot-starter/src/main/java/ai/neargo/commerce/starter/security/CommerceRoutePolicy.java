@@ -257,7 +257,7 @@ public final class CommerceRoutePolicy {
         // Settings is a selected-store namespace, not a path containing a store ID.
         if (method.equals("GET") && path.equals("/biz/store/settings")
                 || method.equals("POST") && Set.of("/biz/store/settings/basic", "/biz/store/settings/hours",
-                    "/biz/store/settings/contact").contains(path))
+                    "/biz/store/settings/contact", "/biz/store/settings/public-phone").contains(path))
             return new Route(Lane.BOOTSTRAP, null, null, null);
         for (HostRoute management : MANAGEMENT_ACCOUNT) {
             if (management.matches(method, path))

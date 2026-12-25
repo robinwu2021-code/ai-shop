@@ -151,6 +151,7 @@ final class OnlineCheckout {
     final ActivityOrderQuota quota = mock(ActivityOrderQuota.class);
     final CouponPort couponPort = mock(CouponPort.class);
     final CashSteps steps = mock(CashSteps.class);
+    final PricingMarketPolicy market = mock(PricingMarketPolicy.class);
     final MemberQueryPort grades = mock(MemberQueryPort.class);
     final PosActivitySaleMapper saleFacts = mock(PosActivitySaleMapper.class);
     final ActivityPricingServiceImpl marketing;
@@ -485,7 +486,6 @@ final class OnlineCheckout {
         ReflectionTestUtils.setField(service, "orderBenefits",
                 new OrderBenefitPortImpl(marketing, couponPort, steps, grades));
         ReflectionTestUtils.setField(service, "saleQuotes", new OnlineSaleQuote(saleFacts, steps));
-        var market = mock(PricingMarketPolicy.class);
         when(market.require(any())).thenReturn(new MarketPort.MarketBrief("M", "市场", currency, 2, "Asia/Taipei", 1, true));
         ReflectionTestUtils.setField(service, "marketPolicy", market);
         when(saleFacts.linkLine(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any())).thenReturn(1);

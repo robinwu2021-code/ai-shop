@@ -29,7 +29,7 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
         var p=profiles.profile(entity,store);
         if(p.name()==null) throw BizException.of(ErrorCode.NOT_FOUND);
         return new View(p,Map.of("BASIC",version(p.name(),p.address(),p.addressDetail()),"HOURS",version(p.openHours()),
-            "CONTACT",version(p.contactName(),p.contactPhone())));
+            "CONTACT",version(p.contactName(),p.contactPhone()),"PUBLIC_PHONE",version(p.publicPhone())));
     }
     private static String version(String... fields) {
         // Length framing distinguishes null, empty and concatenation boundaries.
@@ -60,6 +60,13 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
         updated(DataScopeContext.executeWithoutScope(()->stores.update(null,Wrappers.<MchStore>lambdaUpdate()
             .eq(MchStore::getEntityNo,entity).eq(MchStore::getStoreNo,store)
             .set(MchStore::getContactName,name.trim()).set(MchStore::getContactPhone,phone.trim()))));
+        return load(entity,store);
+    }
+    @Override @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public View publicPhone(String entity,String store,String expected,String phone) {
+        requireVersion(entity,store,"PUBLIC_PHONE",expected);
+        updated(DataScopeContext.executeWithoutScope(()->stores.update(null,Wrappers.<MchStore>lambdaUpdate()
+            .eq(MchStore::getEntityNo,entity).eq(MchStore::getStoreNo,store).set(MchStore::getPublicPhone,phone.trim()))));
         return load(entity,store);
     }
     @Override @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)

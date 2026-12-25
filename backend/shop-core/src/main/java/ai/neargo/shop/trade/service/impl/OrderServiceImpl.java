@@ -35,6 +35,7 @@ import ai.neargo.shop.spi.marketing.GroupJoinPort.GroupQuote;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -2215,6 +2216,8 @@ public class OrderServiceImpl implements OrderService {
             sub.setPayGroupNo(orderNo);
             sub.setUserNo(userNo);
             sub.setEntityNo(g.merchantNo);
+            // 与主单同一种币：投影也会从主单抄，这里写明才不靠数据库默认的台币
+            sub.setCurrency(order.getCurrency());
             /*
              * 社区冗余进子单（V137）：数据域的锚点只能是**本表上的一列**，
              * 而社区在主单上。不写这一句，接上数据域之后配了社区域的运营
@@ -2934,12 +2937,13 @@ public class OrderServiceImpl implements OrderService {
      * （同一张支付单号）。合并支付单已在本事务锁住且只在第一次转已付时走到这里；每张门店订单另有唯一键兜底。
      * 记不上只告警：这几行是给门店订单看收款与对帐的，订单付款状态以合并支付单为准，不能因此把付款回滚掉。
      */
-    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel) {
+    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel, String paymentMethod) {
         if (payGroupLedger == null || order.getPayAmount() == null || order.getPayAmount() <= 0) return;
         var subs = subOrders(order.getPayGroupNo());
         long[] shares = shares(order.getPayAmount(), subs.stream()
                 .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
         var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now());
+        String method = PaymentMethods.known(paymentMethod) ? paymentMethod : null;
         for (int i = 0; i < subs.size(); i++) {
             var sub = subs.get(i);
             if (shares[i] <= 0) continue;
@@ -2947,7 +2951,7 @@ public class OrderServiceImpl implements OrderService {
                 payGroupLedger.insertPayGroupShare(sub.getEntityNo(), sub.getStoreNo(),
                         ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
                         sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
-                        sub.getStoreOrderNo(), payOrderNo, channel, at);
+                        sub.getStoreOrderNo(), payOrderNo, channel, method, at);
             } catch (RuntimeException e) {
                 log.error("[order] 合并支付单 {} 付款分摊到 {} 记不上：{}", order.getPayGroupNo(), sub.getStoreOrderNo(),
                         e.toString());
@@ -3033,7 +3037,10 @@ public class OrderServiceImpl implements OrderService {
         order.setPayTradeNo(confirmed.tradeNo());
         order.setPaidAt(System.currentTimeMillis());
         orderMapper.updateById(order);
-        if (!offline) recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel());
+        if (!offline) {
+            recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel(),
+                    receipt == null ? null : receipt.paymentMethod());
+        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
         }

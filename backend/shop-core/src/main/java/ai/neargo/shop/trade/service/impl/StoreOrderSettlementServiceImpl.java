@@ -36,6 +36,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Currency;
 import java.util.List;
@@ -426,10 +427,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             recordReturn(row, payOrderNo, refundNo, refundMinor, refundedAt, operator);
             return true;
         }
-        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), Source.STORE_COLLECT, null, payOrderNo,
-                (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"), refundMinor,
-                RefundKind.REFUND,
-                refundedAt, operator));
+        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), Source.STORE_COLLECT,
+                (String) col(row, "method"), payOrderNo, (String) col(row, "pay_channel"), refundNo,
+                (String) col(row, "record_no"), refundMinor, RefundKind.REFUND, refundedAt, operator));
         return true;
     }
 
@@ -485,8 +485,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return null;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
-                    Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
+                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
+                    sub.getStoreOrderNo(), Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
                     (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
                     operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] {} 异常收款 {}（{}） 已原路退回 {}：{}", sub.getStoreOrderNo(), payOrderNo,
@@ -513,8 +513,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (recordLateOnlineReturn(payOrderNo, refundNo, refundMinor, refundedAt, operator)) return true;
         var leg = unscoped(() -> refundPlans.onlineLeg(payOrderNo, refundNo));
         if (leg == null) return false;
-        recordOrderRefund(new OrderRefund(leg.storeOrderNo(), Source.ONLINE, null, payOrderNo, leg.payChannel(), refundNo,
-                leg.sourceNo(), refundMinor, RefundKind.REFUND, refundedAt, operator));
+        recordOrderRefund(new OrderRefund(leg.storeOrderNo(), Source.ONLINE, leg.method(), payOrderNo, leg.payChannel(),
+                refundNo, leg.sourceNo(), refundMinor, RefundKind.REFUND, refundedAt, operator));
         return true;
     }
 
@@ -553,9 +553,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return true;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
-                    Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
-                    RefundKind.RETURN, refundedAt, operator == null || operator.length() > 32 ? null : operator));
+                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
+                    sub.getStoreOrderNo(), Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo,
+                    (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
+                    operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] 线上晚到付款 {} 已原路退回 {}：{}", payOrderNo, refundNo, refundMinor);
             return true;
         }));
@@ -797,15 +798,25 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Override
     public List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo) {
-        return unscoped(() -> offlinePayments.terminalRefunds(entityNo, subOrderNo)).stream().map(r -> {
+        var out = new ArrayList<TerminalRefundLine>();
+        long through = 0, online = unscoped(() -> offlinePayments.onlinePaid(subOrderNo));
+        for (var r : unscoped(() -> offlinePayments.orderRefunds(entityNo, subOrderNo))) {
+            long amount = ((Number) col(r, "amount_minor")).longValue();
+            String kind = (String) col(r, "kind");
+            if (!RefundKind.RETURN.equals(kind)) through += amount;
+            if (!Source.STORE_COLLECT.equals(col(r, "source"))) continue;
             Object at = col(r, "refunded_at");
             var utc = at instanceof java.sql.Timestamp t ? t.toLocalDateTime() : (java.time.LocalDateTime) at;
+            var instant = utc == null ? null : OrderPaymentTimes.instant(utc);
+            // 走售后退的线上付款没有退款行，按退成的时间排进来；口径同 refundedOf
+            long afterSale = online == 0 || instant == null ? 0 : Math.min(online,
+                    unscoped(() -> refundPlans.afterSaleRefundsBy(subOrderNo, instant.toEpochMilli())));
             // 详情里的时间不带时区，与同一响应的其他时间一样给服务端本地时间
-            return new TerminalRefundLine((String) col(r, "refund_no"), ((Number) col(r, "amount_minor")).longValue(),
-                    (String) col(r, "kind"), utc == null ? null
-                            : java.time.LocalDateTime.ofInstant(OrderPaymentTimes.instant(utc),
-                                    java.time.ZoneId.systemDefault()));
-        }).toList();
+            out.add(new TerminalRefundLine((String) col(r, "refund_no"), amount, kind, instant == null ? null
+                    : java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault()),
+                    through + afterSale));
+        }
+        return out;
     }
 
     /** 列名大小写随库（H2 转小写、MySQL 保留别名） */

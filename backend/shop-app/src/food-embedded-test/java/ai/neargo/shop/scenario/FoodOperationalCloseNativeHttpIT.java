@@ -26,9 +26,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /** Native ended-day work review. No payment execution or financial completion is implied. */
 @Import(FoodNativeHost.class)
@@ -211,7 +216,24 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         next.path("dayNo").asString(),
                         "reason",
                         "native follow-up responsibility");
+        var owners = post("/biz/x/food/business-day/carry-owner/list", Map.of(), reviewer, null);
+        assertThat(owners.valueStream().map(one -> one.path("staffNo").asString())).contains(reviewerNo);
+        assertThat(owners.valueStream().filter(one -> reviewerNo.equals(one.path("staffNo").asString())))
+                .allSatisfy(one -> assertThat(one.path("name").asString()).isEqualTo("native independent reviewer"));
+        var stranger = new HashMap<String, Object>(proposal);
+        stranger.put("ownerNo", "NOT-A-STAFF");
+        assertThat(call("POST", propose, stranger, owner, key()).path("code").asInt()).isEqualTo(80150);
         var assigned = post(propose, proposal, owner, proposalKey);
+        assertThat(assigned.path("ownerName").asString()).isEqualTo("native independent reviewer");
+        assertThat(assigned.path("proposedByName").asString()).isNotBlank();
+        // 另一位主管用自己的手机预览，看到的是同一份，里面有等他同意的那条
+        var theirs = post("/biz/x/food/business-day/close/preview",
+                Map.of("businessDate", date.toString(), "currency", "CNY"), reviewer, key());
+        assertThat(theirs).isEqualTo(close);
+        var waiting = post("/biz/x/food/business-day/exception/list",
+                Map.of("closeNo", theirs.path("closeNo").asString()), reviewer, null);
+        assertThat(waiting).hasSize(1);
+        assertThat(waiting.get(0)).isEqualTo(assigned);
         assertThat(post(propose, proposal, owner, proposalKey))
                 .isEqualTo(assigned);
         var approve = Map.of("closeNo", close.path("closeNo").asString(), "exceptionNo",
@@ -220,10 +242,11 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         call("POST", approvePath, approve, owner, key())
                                 .path("code")
                                 .asInt())
-                .isEqualTo(10409);
+                .isEqualTo(80149);
         String approvalKey = key();
         var carried = post(approvePath, approve, reviewer, approvalKey);
         assertThat(carried.path("status").asString()).isEqualTo("CARRIED");
+        assertThat(carried.path("approvedByName").asString()).isEqualTo("native independent reviewer");
         assertThat(post(approvePath, approve, reviewer, approvalKey))
                 .isEqualTo(carried);
         String signKey = key();
@@ -273,5 +296,142 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                                 reviewerNo,
                                 next.path("dayNo").asString()))
                 .isEqualTo(1);
+    }
+
+    private void policy(String owner) throws Exception {
+        if (sql.queryForObject("SELECT COUNT(*) FROM " + ind("ind_store_policy") + " WHERE store_no=?",
+                Integer.class, STORE) > 0) return;
+        post("/biz/x/food/store-policy/create", Map.of("timezone", "UTC", "cutoverMinute", 240,
+                "effectiveFrom", Instant.now().minus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS).toString(),
+                "payPolicy", "POSTPAY", "capabilities", List.of(), "version", 0), owner, key());
+    }
+
+    private String staff(String owner, String phone, String name, String... perms) throws Exception {
+        String account = post("/biz/staff", Map.of("loginPhone", phone, "displayName", name), owner, key())
+                .path("mchAccountNo").asString();
+        String role = post("/biz/roles", Map.of("name", "NF_" + key().substring(0, 6), "perms", List.of(perms)),
+                owner, key()).path("roleCode").asString();
+        post("/biz/staff/store", Map.of("mchAccountNo", account, "storeNo", STORE, "role", role, "granted", true),
+                owner, key());
+        return account;
+    }
+
+    /** 几台手机同时预览：开过营业日的都拿到同一份；没开过的可能有人要重试，但都只留一份 */
+    @Test
+    void previewingAtTheSameTimeLeavesOneClose() throws Exception {
+        String owner = token("SF-M0001");
+        policy(owner);
+        String base = "/biz/x/food/business-day/";
+        for (int round = 0; round < 6; round++) {
+            boolean opened = round % 2 == 0;
+            String date = LocalDate.now(ZoneOffset.UTC).minusDays(20 + round).toString();
+            if (opened) post(base + "open", Map.of("businessDate", date), owner, key());
+            var body = Map.of("businessDate", date, "currency", "CNY");
+            var gate = new CyclicBarrier(4);
+            var answers = new ArrayList<JsonNode>();
+            try (var pool = Executors.newFixedThreadPool(4)) {
+                var calls = new ArrayList<Future<JsonNode>>();
+                for (int i = 0; i < 4; i++)
+                    calls.add(pool.submit(() -> {
+                        gate.await();
+                        return call("POST", base + "close/preview", body, owner, key());
+                    }));
+                for (var one : calls) answers.add(one.get());
+            }
+            var codes = answers.stream().map(one -> one.path("code").asInt()).toList();
+            if (opened) assertThat(codes).as(answers.toString()).containsOnly(0);
+            else assertThat(codes).as(answers.toString()).contains(0).isSubsetOf(0, 10409);
+            String closeNo = post(base + "close/preview", body, owner, key()).path("closeNo").asString();
+            assertThat(answers.stream().filter(one -> one.path("code").asInt() == 0)
+                    .map(one -> one.path("data").path("closeNo").asString())).containsOnly(closeNo);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_close_run") + " r JOIN "
+                    + ind("fnb_business_day") + " d ON d.day_no=r.day_no WHERE d.store_no=? AND d.business_date=?",
+                    Integer.class, STORE, date)).isEqualTo(1);
+        }
+    }
+
+    /** 关帐后补记：老板提，从真的有日结权限的店员里选同意人；选自己、选没权限的人都不行 */
+    @Test
+    void lateEntryNeedsAnotherManagerChosenFromTheRealStaff() throws Exception {
+        String owner = token("SF-M0001");
+        policy(owner);
+        String manager = staff(owner, "13900009911", "native manager", "biz:store", "biz:order:view");
+        String clerk = staff(owner, "13900009912", "native clerk", "biz:order:view");
+        String base = "/biz/x/food/business-day/";
+        var date = LocalDate.now(ZoneOffset.UTC).minusDays(5);
+        post("/biz/x/food/business-day/open", Map.of("businessDate", date.toString()), owner, key());
+        var close = post(base + "close/preview", Map.of("businessDate", date.toString(), "currency", "CNY"), owner,
+                key());
+        String closeNo = close.path("closeNo").asString();
+        post(base + "close/confirm", Map.of("closeNo", closeNo, "snapshotHash", close.path("snapshotHash").asString()),
+                owner, key());
+        var today = Instant.now().minus(4, ChronoUnit.HOURS).atZone(ZoneOffset.UTC).toLocalDate();
+        String dayNo = post("/biz/x/food/business-day/open", Map.of("businessDate", today.toString()), owner, key())
+                .path("dayNo").asString();
+
+        var approvers = post(base + "close-approver/list", Map.of(), owner, null);
+        var numbers = new ArrayList<String>();
+        approvers.path("approvers").forEach(one -> numbers.add(one.path("staffNo").asString()));
+        assertThat(numbers).contains(manager).doesNotContain(clerk);
+        String self = sql.queryForObject("SELECT mch_account_no FROM mch_account WHERE entity_no='M0001'"
+                + " AND is_owner=1 AND deleted=0 LIMIT 1", String.class);
+        assertThat(numbers).doesNotContain(self, "SF-M0001");
+        assertThat(call("POST", base + "close-approver/list", Map.of(), token(manager), null).path("code").asInt())
+                .isEqualTo(70006);
+
+        String order = "SO" + key().replace("-", "").substring(0, 20);
+        for (String refused : List.of(self, clerk, "native manager")) {
+            assertThat(adjust(owner, closeNo, dayNo, order, refused).path("code").asInt()).as(refused)
+                    .isEqualTo(80147);
+        }
+        assertThat(adjust(owner, closeNo, dayNo, order, manager).path("code").asInt()).isEqualTo(80148);
+        String batch = "FB" + key().replace("-", "").substring(0, 20);
+        sql.update("INSERT INTO " + ind("fnb_order_batch") + "(entity_no,created_at,created_by,updated_at,updated_by,"
+                + "batch_no,store_no,request_key,request_hash,source,operator_no,status,frozen_request,cart_no,"
+                + "cart_version,quote_ref,quote_hash,business_date,policy_no,fulfillment,pay_mode,actor_realm,"
+                + "quota_claim_refs) VALUES('M0001',NOW(3),'T',NOW(3),'T',?,?,?,REPEAT('a',64),'STAFF','T','CANCELLED',"
+                + "'{}','C1',1,'Q1',REPEAT('a',64),?,'P1','PICKUP','PREPAY','MERCHANT','[]')", batch, STORE, batch, date);
+        sql.update("INSERT INTO " + ind("fnb_core_order_binding") + "(entity_no,created_at,created_by,updated_at,"
+                + "updated_by,binding_no,batch_no,payment_root_no,store_order_no,status)"
+                + " VALUES('M0001',NOW(3),'T',NOW(3),'T',?,?,?,?,'BOUND')", "B" + batch, batch, "R" + batch, order);
+        var added = adjust(owner, closeNo, dayNo, order, manager);
+        assertThat(added.path("code").asInt()).as(added.toString()).isZero();
+        var rows = post(base + "close-adjustment/list", Map.of("closeNo", closeNo), token(clerk), null);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).path("coreReference").asString()).isEqualTo(order);
+        assertThat(rows.get(0).path("approverName").asString()).isEqualTo("native manager");
+        assertThat(rows.get(0).path("approvalKind").asString()).isEqualTo("CHOSEN_BY_PROPOSER");
+        assertThat(rows.get(0).path("proposerName").asString()).isNotBlank();
+        assertThat(Duration.between(Instant.parse(rows.get(0).path("createdAt").asString()), Instant.now()).abs())
+                .isLessThan(Duration.ofMinutes(5));
+    }
+
+    private JsonNode adjust(String token, String closeNo, String dayNo, String order, String approver)
+            throws Exception {
+        return call("POST", "/biz/x/food/business-day/close/adjust", Map.of("originalCloseNo", closeNo,
+                "currentDayNo", dayNo, "coreReference", order, "reason", "native late entry",
+                "approverNo", approver), token, key());
+    }
+
+    /** 公休与特殊日期：加、查、照平常营业、再加同一天 */
+    @Test
+    void specialDaysCanBeAddedListedAndPutBack() throws Exception {
+        String owner = token("SF-M0001");
+        policy(owner);
+        String base = "/biz/x/food/calendar/", day = LocalDate.now(ZoneOffset.UTC).plusDays(20).toString();
+        assertThat(post(base + "list", Map.of(), owner, null).path("days")).isEmpty();
+        for (int round = 0; round < 2; round++) {
+            post(base + "update", Map.of("localDate", day, "mode", "CLOSED", "intervals", List.of(), "version", 0),
+                    owner, key());
+            var changed = post(base + "update", Map.of("localDate", day, "mode", "OPEN",
+                    "intervals", List.of("11:00-15:00"), "version", 1), owner, key());
+            assertThat(changed.path("version").asLong()).isEqualTo(2);
+            var days = post(base + "list", Map.of(), owner, null).path("days");
+            assertThat(days).hasSize(1);
+            assertThat(days.get(0).path("localDate").asString()).isEqualTo(day);
+            assertThat(days.get(0).path("intervals").get(0).asString()).isEqualTo("11:00-15:00");
+            post(base + "delete", Map.of("localDate", day, "version", 2), owner, key());
+            assertThat(post(base + "list", Map.of(), owner, null).path("days")).isEmpty();
+        }
     }
 }

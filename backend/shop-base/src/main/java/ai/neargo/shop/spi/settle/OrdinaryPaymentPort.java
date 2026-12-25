@@ -20,10 +20,21 @@ public interface OrdinaryPaymentPort {
 
     record Lookup(boolean found, Attempt payment) { }
 
-    /** Original reference and ledger facts; missing historical amount/currency are not synthesized. */
+    /**
+     * Original reference and ledger facts; missing historical amount/currency are not synthesized.
+     *
+     * @param paymentMethod 实际付款方式（{@link ai.neargo.shop.spi.pay.PaymentMethods}），支付侧没给为空
+     */
     record Attempt(String paymentNo, String outTradeNo, String orderNo, String userNo,
                    String entityNo, String payChannel, String tradeNo, Long amountMinor,
-                   String currency, String status, String documentNo) { }
+                   String currency, String status, String documentNo, String paymentMethod) {
+        public Attempt(String paymentNo, String outTradeNo, String orderNo, String userNo,
+                       String entityNo, String payChannel, String tradeNo, Long amountMinor,
+                       String currency, String status, String documentNo) {
+            this(paymentNo, outTradeNo, orderNo, userNo, entityNo, payChannel, tradeNo, amountMinor,
+                    currency, status, documentNo, null);
+        }
+    }
 
     enum ChannelStatus { UNKNOWN, NOT_FOUND, UNPAID, PAID }
 

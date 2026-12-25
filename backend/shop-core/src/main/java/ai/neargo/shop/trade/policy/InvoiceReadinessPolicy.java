@@ -69,17 +69,34 @@ public final class InvoiceReadinessPolicy {
     }
 
     /**
-     * 准备度：已开票 &gt; 有退款 &gt; 缺资料 &gt; 未付清 &gt; 可开票。
+     * 准备度：已开票 &gt; 退款后没有可开的 &gt; 缺资料 &gt; 未付清 &gt; 可开票。只退过一部分的照样可开，开的是净收。
      *
      * <p>缺资料排在未付清前面：结账页上最要紧的是「先补品名、课税别」，付没付清收款那边自己显示。
+     *
+     * @param step 币种的步长，见 {@link #refundBlocks}
      */
-    public static String state(OrdSubOrder sub, boolean issued, List<Missing> missing) {
+    public static String state(OrdSubOrder sub, List<OrdItem> items, long step, boolean issued, List<Missing> missing) {
         if (issued) return ISSUED;
-        if (OrdSubOrder.REFUNDED.equals(sub.getStatus())
-                || sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0) return REFUNDED;
+        if (refundBlocks(sub, items, step)) return REFUNDED;
         if (!missing.isEmpty()) return NEEDS_INFO;
         if (!OrdSubOrder.PAID.contains(sub.getStatus())) return NOT_PAID;
         return READY;
+    }
+
+    /**
+     * 因为退款现在不能开票：整单退完、没有净收，或退款还在途。
+     *
+     * <p>餐饮按菜退，定下退款时先把金额记到行上，钱退成才记到单上；行上比单上多的那段时间就是在途，
+     * 这时开票会把正要退的钱也开进去。行上带的零头先收到币种步长再比，退款自己也是这样算的。
+     */
+    public static boolean refundBlocks(OrdSubOrder sub, List<OrdItem> items, long step) {
+        long refunded = minor(sub.getRefundedMinor());
+        return OrdSubOrder.REFUNDED.equals(sub.getStatus()) || refunded > 0 && refunded >= minor(sub.getPayAmount())
+                || items.stream().mapToLong(i -> minor(i.getRefundedMinor())).sum() / step * step > refunded;
+    }
+
+    private static long minor(Long value) {
+        return value == null ? 0 : value;
     }
 
     /** 库内课税别 → 对外 taxType；不在发票范围（OUT_OF_SCOPE / 未知 / 空）返回 null，即「待补」。 */

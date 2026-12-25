@@ -35,9 +35,13 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     List<Sold> sold(@Param("entity") String entity, @Param("stores") Collection<String> stores,
                     @Param("days") DayRange days);
 
-    /** 一行收款记录算哪种方式。收款表别名 {@code p}；班次汇总也用它，两处不会说成两种方式 */
-    String METHOD = "CASE WHEN p.biz_type='" + RECHARGE + "' THEN '" + RECHARGE + "' ELSE COALESCE(p.method,"
-            + " CASE p.source WHEN " + ONLINE + " THEN 'ONLINE' ELSE 'OTHER' END) END";
+    /**
+     * 一行收款记录算哪种方式。收款表别名 {@code p}；班次汇总也用它，两处不会说成两种方式。
+     * 线上收款一律归 {@code ONLINE}，不看记下的方式：旧的线上收款没有记，走旧售后退的
+     * （{@link #onlineRefunds}）也只能归这一行，拆开会收在一行、退在另一行。
+     */
+    String METHOD = "CASE WHEN p.biz_type='" + RECHARGE + "' THEN '" + RECHARGE + "' WHEN p.source="
+            + ONLINE + " THEN 'ONLINE' ELSE COALESCE(p.method,'OTHER') END";
 
     /** 退出去的一行，不含退回的异常收款 */
     String IS_REFUND = "0 > p.amount_minor AND NOT (p.purpose=" + REFUND + " AND COALESCE(p.note,'')=" + RETURN + ")";

@@ -48,6 +48,7 @@
 | `shop.gateway.rate-limit.enabled` | `SHOP_RATE_LIMIT_ENABLED` | `true` |
 | 查时段的 `limit` | `SHOP_RATE_LIMIT_BEAUTY_AVAILABILITY` | `60` |
 | 技师名单的 `limit` | `SHOP_RATE_LIMIT_BEAUTY_STAFF` | `60` |
+| 可约项目清单的 `limit`（随 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md) 加） | `SHOP_RATE_LIMIT_BEAUTY_SERVICE` | `60` |
 
 - 库表、权限码、词条：无。
 
@@ -82,7 +83,7 @@
 | AC2 | `PathRateLimitFilterTest#eachAddressAndEachPathHasItsOwnQuota` |
 | AC3 | `PathRateLimitFilterTest#forgedForwardedForDoesNotBuyMoreQuota`、`#directClientCannotForgeRealIp`、`#encodedPathAndHeadShareTheQuota` |
 | AC4 | `PathRateLimitFilterTest#requestsWithoutAClientAddressDoNotShareOneQuota`、`ClientMetaTest#internalAddressMeansTheClientIsUnknown` |
-| AC5 | `PathRateLimitFlowTest#onlyTheTwoBeautyQueriesAreLimitedByDefault`、`PathRateLimitOffTest` |
+| AC5 | `PathRateLimitFlowTest#onlyTheThreeBeautyQueriesAreLimitedByDefault`、`PathRateLimitOffTest` |
 | AC6 | `PathRateLimitFlowTest#refusesOnTheRealChain` |
 
 2026-12-24 本机，都通过：`PathRateLimitFilterTest` 6、`PathRateLimitFlowTest` 2、`PathRateLimitOffTest` 1、`GatewayEndClosedTest` 1、`ClientMetaTest` 5、`InMemoryRateLimiterTest` 7、`StandeeOrderControllerTest` 5、`ClientIpSingleSourceTest` 1、`ArchitectureTest` 36（跳过 1）。装上下文的三类用 H2 跑。

@@ -50,8 +50,9 @@ class PaymentCurrencyConfirmationTest {
         when(sources.selectOne(any())).thenReturn(source);
         when(owner.query(new OrdinaryPaymentPort.Reference("O", "U", "OUT"))).thenReturn(
                 new OrdinaryPaymentPort.Lookup(true, new OrdinaryPaymentPort.Attempt("P", "OUT", "O", "U", "E",
-                        "WECHAT", "T", 10500L, "AED", "SUCCESS", null)));
+                        "WECHAT", "T", 10500L, "AED", "SUCCESS", null, "WECHAT_PAY")));
         var proof = service.requireConfirmed(order("AED"), "WECHAT", "T");
+        assertThat(proof.receipt().paymentMethod()).as("行业单也把付款方式带过来").isEqualTo("WECHAT_PAY");
         clearInvocations(owner, sources);
         service.verifyConfirmed(order("AED"), proof);
         verifyNoInteractions(payments, owner, sources, resolutions);
