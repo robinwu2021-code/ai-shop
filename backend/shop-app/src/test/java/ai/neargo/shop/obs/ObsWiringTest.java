@@ -1,7 +1,7 @@
 package ai.neargo.shop.obs;
 
 import ai.neargo.shop.common.ApiAccessLogFilter;
-import ai.neargo.shop.config.obs.OperationLogAdvisor;
+import ai.neargo.shop.observability.OperationLogAdvisor;
 import ai.neargo.shop.platform.OpsApiKeyService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -4,6 +4,7 @@ import ai.neargo.shop.community.entity.GeoPlace;
 import ai.neargo.shop.community.mapper.CommunityMappers.GeoPlaceMapper;
 import ai.neargo.shop.community.support.Geohash;
 import ai.neargo.shop.community.support.MapBreaker;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.spi.platform.GeoPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.beans.factory.annotation.Value;
@@ -145,7 +146,7 @@ public class PlaceResolver {
         // L1.5：内存命中就不读 geo_place。hit_count 仍记一次，但走后台，不占这一跳。
         Hot h = hot.get(key);
         if (h != null && System.currentTimeMillis() - h.at() < hotTtlMs) {
-            refresher.execute(() -> safeTouchByKey(key));
+            refresher.execute(MdcTasks.wrap(() -> safeTouchByKey(key)));
             return Optional.of(h.place());
         }
 
@@ -168,7 +169,7 @@ public class PlaceResolver {
              * 躺很久，那就必须说。
              */
             if (mapUsable()) {
-                refresher.execute(() -> refresh(key, latE6, lngE6));
+                refresher.execute(MdcTasks.wrap(() -> refresh(key, latE6, lngE6)));
                 return Optional.of(new Place(row.getName(), row.getAddress(), row.getKind(),
                         SOURCE_PLACE_DB, false));
             }

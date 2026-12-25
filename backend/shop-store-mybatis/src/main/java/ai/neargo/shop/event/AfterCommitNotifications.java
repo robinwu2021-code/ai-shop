@@ -10,6 +10,7 @@ import ai.neargo.shop.event.broker.BrokerMessage;
 import ai.neargo.shop.event.broker.BrokerProperties;
 import ai.neargo.shop.event.broker.BrokerSubscription;
 import ai.neargo.shop.event.broker.MessageBroker;
+import ai.neargo.shop.observability.MdcTasks;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -132,7 +133,8 @@ public class AfterCommitNotifications implements DisposableBean {
         }
     }
 
-    private void run(Runnable task, SysOutbox envelope) {
+    private void run(Runnable delivery, SysOutbox envelope) {
+        Runnable task = MdcTasks.wrapRequest(delivery);
         if (!waitForDelivery) {
             executor.execute(task);
             return;
