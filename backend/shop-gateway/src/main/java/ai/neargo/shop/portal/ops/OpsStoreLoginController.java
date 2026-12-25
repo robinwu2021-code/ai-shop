@@ -4,6 +4,7 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.merchant.service.DeviceBindingService;
@@ -87,7 +88,7 @@ public class OpsStoreLoginController {
                 (rs, i) -> {
                     Timestamp at = rs.getTimestamp("at");
                     return new LoginLogVO(at == null ? 0 : at.getTime(), rs.getBoolean("success"), rs.getString("reason"),
-                            rs.getString("login_method"), rs.getString("store_no"), mask(rs.getString("mch_account_no")),
+                            rs.getString("login_method"), rs.getString("store_no"), Masks.tail(rs.getString("mch_account_no")),
                             rs.getString("device_id"), rs.getString("client_ip"));
                 }, pageArgs.toArray());
         return PageData.of(rows, total == null ? 0 : total, p, n);
@@ -104,10 +105,5 @@ public class OpsStoreLoginController {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         audit.record("DEVICE_BINDING_REVOKE", req.deviceId(), req.reason(), true);
-    }
-
-    private static String mask(String accountNo) {
-        if (accountNo == null || accountNo.length() <= 4) return accountNo;
-        return "***" + accountNo.substring(accountNo.length() - 4);
     }
 }
