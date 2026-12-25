@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.promotion.entity.EntGrant;
 import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -29,8 +30,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /** 见 {@link TimesCardSaleService}（TDD-次卡定义售卖扣次退次 §2.2、§2.3）。 */
@@ -105,21 +104,15 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
             return;     // 绑了次卡却没有买家的单，前面已经拒绝
         }
         issuing.holdSold(order.cards().stream().map(line -> sold(order, line, line.qty())).toList());
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status != STATUS_ROLLED_BACK) {
-                    return;
-                }
-                try {
-                    order.cards().forEach(line -> issuing.releaseSold(storeOrderNo, line.lineNo()));
-                } catch (RuntimeException deferred) {
-                    // 订单的结局已定，这里失败不能再影响它；占着的名额由恢复任务收尾
-                    log.warn("[次卡] 名额释放延后 order={}", storeOrderNo, deferred);
-                }
+        AfterCommit.onOutcome("次卡名额 " + storeOrderNo, outcome -> {
+            if (outcome != AfterCommit.Outcome.ROLLED_BACK) {
+                return;
+            }
+            try {
+                order.cards().forEach(line -> issuing.releaseSold(storeOrderNo, line.lineNo()));
+            } catch (RuntimeException deferred) {
+                // 订单的结局已定，这里失败不能再影响它；占着的名额由恢复任务收尾
+                log.warn("[次卡] 名额释放延后 order={}", storeOrderNo, deferred);
             }
         });
     }

@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.entity.PmtActivityReservation;
@@ -37,8 +38,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /** One member-marketing transaction owns the activity head, reservation, global budget and personal capacity. */
@@ -147,15 +146,12 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
      * reservation and give the capacity back; the same original request can then reserve again.
      */
     private void abandonIfCallerRollsBack(String tenant, String reservationNo) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCompletion(int status) {
-                if (status != STATUS_ROLLED_BACK) return;
-                try { self.getObject().abandon(tenant, reservationNo); }
-                catch (RuntimeException deferred) {
-                    // Recovery sees the reservation past its deadline; messages may carry private text.
-                    log.warn("Activity reservation abandon deferred tenant={} reservation={}", tenant, reservationNo);
-                }
+        AfterCommit.onOutcome("activity reservation " + reservationNo, outcome -> {
+            if (outcome != AfterCommit.Outcome.ROLLED_BACK) return;
+            try { self.getObject().abandon(tenant, reservationNo); }
+            catch (RuntimeException deferred) {
+                // Recovery sees the reservation past its deadline; messages may carry private text.
+                log.warn("Activity reservation abandon deferred tenant={} reservation={}", tenant, reservationNo);
             }
         });
     }
