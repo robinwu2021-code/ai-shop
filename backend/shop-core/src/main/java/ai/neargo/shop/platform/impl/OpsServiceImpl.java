@@ -36,6 +36,7 @@ import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.notify.MailTemplatePort;
@@ -213,7 +214,7 @@ public class OpsServiceImpl implements OpsService {
          */
         String ip = clientIp();
         if (loginGuard.blocked(username, ip)) {
-            log.warn("[ops] 登录被防撞库拦下 user={} ip={}", Masks.email(username), ip);
+            log.warn("[ops] 登录被防撞库拦下 user={} ip={}", Masks.email(username, MaskScope.LOG), ip);
             throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
         }
         SysOpsStaff staff = DataScopeContext.executeWithoutScope(() ->
@@ -269,7 +270,7 @@ public class OpsServiceImpl implements OpsService {
                         + "Ops sign-in code: {code} (valid for {ttlMinutes} minutes, single use).\n"
                         + "If this wasn't you, change your password now and tell an administrator.\n",
                 NotifyBizType.OTP, null);
-        return LoginResultVO.challenge(c.challenge(), Masks.email(staff.getUsername()));
+        return LoginResultVO.challenge(c.challenge(), Masks.email(staff.getUsername(), MaskScope.UNVERIFIED));
     }
 
     @Override
@@ -1345,7 +1346,7 @@ public class OpsServiceImpl implements OpsService {
          * 与 login() 那处「用户不存在与密码错误返回同一个错误」是同一条规矩。
          */
         if (staff == null || !"ACTIVE".equals(staff.getStatus())) {
-            log.info("[ops] 忘记密码：{} 不存在或已停用，静默返回", Masks.email(username));
+            log.info("[ops] 忘记密码：{} 不存在或已停用，静默返回", Masks.email(username, MaskScope.LOG));
             return;
         }
         /*

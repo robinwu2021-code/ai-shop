@@ -102,7 +102,7 @@ public class OtpStore {
         if (!limiter.tryAcquire(failKey(phone), FAIL_RULE).allowed()) {
             cache.remove(phone);
             log.warn("[otp] {} 连续输错验证码达上限，已锁定 —— 这是撞码的典型形状",
-                    Masks.phone(phone));
+                    Masks.phone(phone, MaskScope.LOG));
             throw BizException.of(ErrorCode.OTP_LOCKED, FAIL_RULE.window().toMinutes());
         }
         return false;

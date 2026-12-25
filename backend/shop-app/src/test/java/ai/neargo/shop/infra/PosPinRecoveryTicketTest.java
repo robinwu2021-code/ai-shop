@@ -122,7 +122,7 @@ class PosPinRecoveryTicketTest {
                 .as("5 次用完").isEqualTo("EXPIRED");
 
         var email = recovery.challenge(staff, caller, session, Method.EMAIL_OTP, null);
-        assertThat(email.maskedRecipient()).endsWith("alid");
+        assertThat(email.maskedRecipient()).as("验证完成前只给遮过的地址").isEqualTo("s***c@example.invalid");
         assertThat(email.resendAfterSeconds()).isEqualTo(60);
         var proof = recovery.verify(staff, caller, session, email.challengeId(), "654321", null);
         assertThat(proof.outcome()).isEqualTo("VERIFIED");

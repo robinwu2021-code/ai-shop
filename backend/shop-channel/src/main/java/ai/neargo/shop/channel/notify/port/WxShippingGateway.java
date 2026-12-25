@@ -1,5 +1,6 @@
 package ai.neargo.shop.channel.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.trade.WxShippingPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -148,8 +149,8 @@ public class WxShippingGateway implements WxShippingPort {
         if (cmd.receivedAt() <= 0) {
             return Result.fatal(-1, "缺签收时间");
         }
-        String body = "{\"merchant_id\":\"" + esc(mchId) + "\",\"merchant_trade_no\":\""
-                + esc(cmd.outTradeNo()) + "\",\"received_time\":" + cmd.receivedAt() + "}";
+        String body = "{\"merchant_id\":\"" + JsonText.escape(mchId) + "\",\"merchant_trade_no\":\""
+                + JsonText.escape(cmd.outTradeNo()) + "\",\"received_time\":" + cmd.receivedAt() + "}";
         try {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(host + "/wxa/sec/order/notify_confirm_receive?access_token=" + accessToken()))
@@ -206,8 +207,8 @@ public class WxShippingGateway implements WxShippingPort {
 
     private String buildBody(Command c) {
         StringBuilder sb = new StringBuilder(256);
-        sb.append("{\"order_key\":{\"order_number_type\":1,\"mchid\":\"").append(esc(mchId))
-                .append("\",\"out_trade_no\":\"").append(esc(c.outTradeNo())).append("\"},")
+        sb.append("{\"order_key\":{\"order_number_type\":1,\"mchid\":\"").append(JsonText.escape(mchId))
+                .append("\",\"out_trade_no\":\"").append(JsonText.escape(c.outTradeNo())).append("\"},")
                 .append("\"logistics_type\":").append(c.logisticsType()).append(',')
                 .append("\"delivery_mode\":").append(c.deliveryMode()).append(',');
         if (c.deliveryMode() == 2) { sb.append("\"is_all_delivered\":").append(c.allDelivered()).append(','); }
@@ -216,25 +217,21 @@ public class WxShippingGateway implements WxShippingPort {
         for (ShippingItem item : itemsOf(c)) {
             if (!first) { sb.append(','); }
             first = false;
-            sb.append("{\"item_desc\":\"").append(esc(trim(item.itemDesc(), 120))).append('"');
+            sb.append("{\"item_desc\":\"").append(JsonText.escape(trim(item.itemDesc(), 120))).append('"');
             if (c.logisticsType() == 1) {
-                sb.append(",\"tracking_no\":\"").append(esc(item.trackingNo()))
-                        .append("\",\"express_company\":\"").append(esc(item.expressCompany())).append('"');
+                sb.append(",\"tracking_no\":\"").append(JsonText.escape(item.trackingNo()))
+                        .append("\",\"express_company\":\"").append(JsonText.escape(item.expressCompany())).append('"');
             }
             sb.append('}');
         }
         sb.append("],\"upload_time\":\"")
                 .append(OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)).append("\",")
-                .append("\"payer\":{\"openid\":\"").append(esc(c.payerOpenid())).append("\"}}");
+                .append("\"payer\":{\"openid\":\"").append(JsonText.escape(c.payerOpenid())).append("\"}}");
         return sb.toString();
     }
 
     private static String trim(String s, int max) {
         return s.length() <= max ? s : s.substring(0, max);
-    }
-
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /** 与其它通道各管一份 stable_token：拿到的是同一个 token，而可用性不互相绑死 */

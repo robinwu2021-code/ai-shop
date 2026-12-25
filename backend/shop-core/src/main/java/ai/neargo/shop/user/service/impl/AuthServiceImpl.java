@@ -1,5 +1,7 @@
 package ai.neargo.shop.user.service.impl;
 
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpScenes;
@@ -208,12 +210,6 @@ public class AuthServiceImpl implements AuthService {
                 .eq(UsrIdentity::getIdentityType, IdentityType.PHONE)
                 .last("limit 1"));
         return id == null ? null : id.getIdentityValue();
-    }
-
-    private static String mask(String phone) {
-        return phone == null || phone.length() < 11
-                ? "***"
-                : phone.substring(0, 3) + "****" + phone.substring(7);
     }
 
     @Override
@@ -470,7 +466,7 @@ public class AuthServiceImpl implements AuthService {
                 rateLimiter.tryAcquire(rateKey, PWD_TRY_RULE);
         if (!d.allowed()) {
             log.warn("[auth] 密码登录触发限流 principal={} —— 撞库的典型形状",
-                    email ? "***@***" : mask(phone));
+                    email ? "***@***" : Masks.phone(phone, MaskScope.LOG));
             throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
         }
 

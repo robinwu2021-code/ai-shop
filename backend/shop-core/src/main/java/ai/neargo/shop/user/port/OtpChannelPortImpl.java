@@ -2,6 +2,7 @@ package ai.neargo.shop.user.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.otp.OtpScenes;
@@ -72,7 +73,7 @@ public class OtpChannelPortImpl implements OtpChannelPort {
         if (isLogin(c.scene())) {
             if (fixedOtp != null && !fixedOtp.isBlank()) { store.save(c.storageKey(), fixedOtp, c.ttl()); return; }
             if (isTest(Channel.SMS, c.recipient())) {
-                log.warn("[test-identity] 白名单手机号 {} 发码请求已跳过（未发短信）", Masks.phone(c.recipient()));
+                log.warn("[test-identity] 白名单手机号 {} 发码请求已跳过（未发短信）", Masks.phone(c.recipient(), MaskScope.LOG));
                 return;
             }
             var fixed = testPhones.fixedCodeFor(c.recipient());
@@ -82,7 +83,7 @@ public class OtpChannelPortImpl implements OtpChannelPort {
         // Preserve SMS's original activation-before-delivery behavior.
         store.save(c.storageKey(), code, c.ttl());
         if (isLogin(c.scene()) && mockPrefixes.stream().anyMatch(c.recipient()::startsWith)) {
-            log.debug("[sms-mock] otp to {} = {}", Masks.phone(c.recipient()), code);
+            log.debug("[sms-mock] otp to {} = {}", Masks.phone(c.recipient(), MaskScope.LOG), code);
             return;
         }
         if (isLogin(c.scene())) sms.sendOtp(c.recipient(), code);
@@ -90,7 +91,7 @@ public class OtpChannelPortImpl implements OtpChannelPort {
     }
     private void sendEmail(DeliveryCommand c) {
         if (isLogin(c.scene()) && isTest(Channel.EMAIL, c.recipient())) {
-            log.warn("[test-identity] 白名单邮箱 {} 发码请求已跳过（未发信）", Masks.email(c.recipient()));
+            log.warn("[test-identity] 白名单邮箱 {} 发码请求已跳过（未发信）", Masks.email(c.recipient(), MaskScope.LOG));
             return;
         }
         String code = "%06d".formatted(RANDOM.nextInt(1_000_000));
@@ -99,7 +100,7 @@ public class OtpChannelPortImpl implements OtpChannelPort {
         catch (MailPort.MailException e) { throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE); }
         // Preserve email's activation-after-success behavior and sanitized SMTP error boundary.
         store.save(c.storageKey(), code, c.ttl());
-        if (mailStub) log.debug("[mail-stub] otp to {} = {}", Masks.email(c.recipient()), code);
+        if (mailStub) log.debug("[mail-stub] otp to {} = {}", Masks.email(c.recipient(), MaskScope.LOG), code);
     }
     @Override public boolean verifyAndConsume(VerificationCommand c) {
         if (c.channel() == Channel.SMS) smsAdmission.requireSmsEnabled(c.recipient());
