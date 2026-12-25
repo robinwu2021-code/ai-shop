@@ -1,6 +1,6 @@
 # TDD · Spring Boot 4.0.7 升 4.2.1
 
-> 状态：已确认（用户 2026-12-25）· 等框架 4.0.0 发布后实施，目前只改了 §2 第 6 项 · 2026-12-25 · 依据：用户 2026-12-25「升级到更新的版本」
+> 状态：已确认（用户 2026-12-25）· 框架 4.0.0-SNAPSHOT 已发布到 Nexus，等用户定切换时间；目前只改了 §2 第 6 项 · 2026-12-25 · 依据：用户 2026-12-25「升级到更新的版本」
 
 ## 0 结论
 
@@ -12,9 +12,9 @@
 | 4.1.4 | 2027-07-31 | 没有试。4.2.1 已通过 |
 | **4.2.1** | 2027-12-31 | 通过 |
 
-配套版本：neargo-framework 4.0.0、MyBatis-Plus 3.5.19、ShedLock 7.13.0。
+配套版本：neargo-framework 4.0.0-SNAPSHOT、MyBatis-Plus 3.5.19、ShedLock 7.13.0。
 
-**上线前还差两件事**：框架 4.0.0 正式发布；在验收环境跑一遍主流程。真实 RabbitMQ 已验证通过。
+**还差两件事**：用户定切换时间；上线前在验收环境跑一遍主流程。真实 RabbitMQ 已验证通过。
 
 **验证时发现现行 4.0.7 有一个消息缺陷，升级能修好，但不应等升级**，见 §7。
 
@@ -53,8 +53,8 @@
 
 | # | 文件 | 改动 |
 |---|---|---|
-| 1 | `backend/pom.xml` | 父 POM `2.0.0-SNAPSHOT` → `4.0.0` |
-| 2 | `backend/pom.xml` | enforcer 里写死的 `2.0.0-SNAPSHOT` 改成 `4.0.0`：正则、`bannedDependencies` 和两处提示文字。不改会直接构建失败 |
+| 1 | `backend/pom.xml` | 父 POM `2.0.0-SNAPSHOT` → `4.0.0-SNAPSHOT` |
+| 2 | `backend/pom.xml` | enforcer 里写死的 `2.0.0-SNAPSHOT` 改成 `4.0.0-SNAPSHOT`：正则、`bannedDependencies` 和两处提示文字。不改会直接构建失败 |
 | 3 | `backend/pom.xml` | `shedlock.version` → `7.13.0` |
 | 4 | `backend/pom.xml` | 钉 `org.checkerframework:checker-qual:3.55.1`。新的 postgresql 驱动带 3.55.1，s2-geometry 经 guava 带 2.0.0，收敛检查会失败 |
 | 5 | 主代码 2 个、测试 67 个 | `com.baomidou.mybatisplus.extension.spring` → `com.baomidou.mybatisplus.spring`。主代码是 `PrimaryPersistenceConfiguration`、`SecretAutoConfiguration` |
@@ -74,7 +74,7 @@
 
 | 仓库 | 要改什么 |
 |---|---|
-| neargo-framework | 由独立会话负责。本地 4.0.0 已做好（Boot 4.2.1、MyBatis-Plus 3.5.19），**还没提交，也没发布到 Nexus**。`EnvironmentPostProcessor` 换了包名，它的 `neargo-common-config` 2.0.0 不能配 Boot 4.2 用 |
+| neargo-framework | 由独立会话负责。源码在 Codeup `ai-neargo/ai-neargo` 的 `4.0.0` 分支（提交 56cde6b），**4.0.0-SNAPSHOT 已发布到 Nexus**（快照 `20261225.083906-1`）。`EnvironmentPostProcessor` 换了包名，它的 `neargo-common-config` 2.0.0 不能配 Boot 4.2 用 |
 | inventory | 父 POM；ShedLock；主代码 `InventorySecretConfig`、`InventoryDataSourceConfig` 换 MyBatis-Plus 包名 |
 | NearPay | 父 POM；enforcer 写死的 `2.0.0-SNAPSHOT`；ShedLock；`EnvironmentMysqlTest` 换包名；`checker-qual` 大概率也要钉。另见下面的先后关系 |
 | platstore | 父 POM；没有发现用到换包名的类 |
@@ -88,7 +88,7 @@
 
 ## 4 执行顺序
 
-1. 框架 4.0.0 提交、评审，发布到 Nexus。用新版本号，**不覆盖 `2.0.0-SNAPSHOT`**，否则所有仓库会一起被带着升。
+1. ~~框架发布到 Nexus~~ 已发布 4.0.0-SNAPSHOT。用的是新版本号，**不覆盖 `2.0.0-SNAPSHOT`**，否则所有仓库会一起被带着升。
 2. ai-shop 按 §2 改，跑 §5 的测试。
 3. ~~用测试 RabbitMQ 跑 `RabbitMessageBrokerIT`~~ 已完成。
 4. 在验收环境部署，走一遍登录、下单、支付、退款、开票、打印、定时任务。
@@ -101,7 +101,7 @@
 
 环境：2026-12-25，macOS arm64，JDK 21.0.13，Maven 3.9.16，本机一次性 MySQL 9.7.4。依赖只下载到临时目录，没有改动 `~/.m2`，没有连正式库。
 
-分两轮：第一轮只替换公共 BOM 里的版本，框架仍是 2.0.0 的包；第二轮换成框架 4.0.0。
+分三轮：第一轮只替换公共 BOM 里的版本，框架仍是 2.0.0 的包；第二轮换成框架会话本地做的 4.0.0（源码目录已作废）；第三轮从 Nexus 取 4.0.0-SNAPSHOT（`20261225.083906-1`），**以第三轮为准**。
 
 | 内容 | 轮次 | 结果 |
 |---|---|---|
@@ -116,6 +116,12 @@
 | `commerce` 单独用 4.2.1 | 一 | 通过 |
 | 真实 RabbitMQ：`RabbitMessageBrokerIT`，两个分区和单分区 | 二 | 4.2.1 每次都通过；4.0.7 每次都有 1 条失败，见 §7 |
 | 用 `transport=rabbitmq` 打包启动 | 二 | 健康检查 UP；建了 72 条仲裁队列，57 条有消费者；发件箱一条消息经 MQ 投到消费者；MQ 重启后 57 个消费者 13 秒内全部恢复。恢复后的再次发送没有验证 |
+| 全部模块加插件的干净编译 | 三 | 通过，50 秒 |
+| 数据源、主库装配、消息单元测试、密钥、架构、数据权限、定时任务、部署隔离 | 三 | 通过 |
+| `StoreOrderMysqlTest` 168 条、`InvoiceServiceMysqlTest` 94 条、`RabbitMessageBrokerIT` 2 条（真实 MQ，两个分区） | 三 | 通过 |
+| 打包启动（api、ops，不带行业插件，事件走进程内） | 三 | 健康检查 UP，未登录访问返回 401 |
+
+第三轮测试进程结束时有一次「30 秒没退出，被强制结束」，4.0.7 跑同类测试也有，不是升级带来的。
 
 `ArchitectureTest` 4 条、`OpsLinkHealthFlowTest` 3 条在带全部插件时失败，**4.0.7 上同样失败**，与升级无关。不带插件时 `ArchitectureTest` 全过。
 
@@ -128,7 +134,7 @@
 | 消息收发在新版 `spring-rabbit` 上有差异 | 本机真实 MQ 已通过，验收环境再看一次死信队列 |
 | MyBatis-Plus 没有声明支持 Boot 4.2 | 盯它的后续版本；上线后留意数据权限和分页的 SQL |
 | MySQL 驱动跨了大版本 | 验收时重点看时间字段和批量写入。出问题可用 `mysql.version` 单独退回 9.7.0 |
-| 框架 4.0.0 是从别的分支加已发布的 POM 还原出来的，正式仓库还没找到 | 发布前由用户确认源码归属和推送位置 |
+| 框架用的是快照版本，内容可以被重新发布覆盖，同一份 ai-shop 代码前后构建可能不一样 | 上线的包记下框架快照时间戳；正式上线前最好让框架发 4.0.0 正式版 |
 
 **回滚**：换回升级前的包即可。升级本身不带库表迁移，也不改配置。用 Flyway 的服务，回滚前先确认升级期间没有执行过新迁移。代码回滚就是撤销 §2 的提交，父 POM 退回 `2.0.0-SNAPSHOT`。
 
