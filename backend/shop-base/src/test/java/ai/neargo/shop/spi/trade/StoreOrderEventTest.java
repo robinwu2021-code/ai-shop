@@ -14,6 +14,7 @@ class StoreOrderEventTest {
     @Test
     void onlyTheCallersOwnOrdersAreRead() {
         assertThat(StoreOrderEvent.ofCaller(json, "{\"caller\":\"FOOD\"}", "BEAUTY")).isEmpty();
+        assertThat(StoreOrderEvent.ofCaller(json, "{\"caller\":\"beauty\"}", "BEAUTY")).as("区分大小写").isEmpty();
         assertThat(StoreOrderEvent.ofCaller(json, "{\"caller\":null}", "BEAUTY")).isEmpty();
         assertThat(StoreOrderEvent.ofCaller(json, "{}", "BEAUTY")).isEmpty();
         assertThatThrownBy(() -> StoreOrderEvent.ofCaller(json, "不是 JSON", "BEAUTY"))
