@@ -267,3 +267,10 @@ N917	看过期没收尾的单	接口	GET /biz/x/beauty/stale-appointment/list	�
 N917	看过期没收尾的单	读表	bty_appointment bty_work_order	bty_appointment bty_work_order	一致	
 N918	看、填过敏提醒	接口	GET /biz/x/beauty/customer-allergy/get；POST /biz/x/beauty/customer-allergy/save；POST /biz/x/beauty/customer-allergy/delete	有	一致	
 N918	看、填过敏提醒	写表	bty_customer_allergy	bty_customer_allergy	一致	
+N919	顾客看账单、自己付	接口	GET /mp/x/beauty/work-order/bill；POST /mp/x/beauty/work-order/pay	有	一致	
+N919	顾客看账单、自己付	写表	bty_service_submission	bty_service_submission	一致	
+N919	顾客看账单、自己付	零售或平台接口	IndustryStoreOrderPort.create	IndustryStoreOrderPort.create	一致	
+N919	顾客看账单、自己付	状态	送审 PLACING	常量	一致	
+N919	顾客看账单、自己付	状态	送审 AWAITING_PAYMENT	常量	一致	
+N919	顾客看账单、自己付	H5	GET /mp/x/beauty/work-order/bill	没有页面在调	未接	Q15
+N919	顾客看账单、自己付	H5	POST /mp/x/beauty/work-order/pay	没有页面在调	未接	Q15
