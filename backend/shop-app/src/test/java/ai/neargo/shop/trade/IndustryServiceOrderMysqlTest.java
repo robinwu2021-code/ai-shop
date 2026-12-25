@@ -687,8 +687,8 @@ class IndustryServiceOrderMysqlTest {
     /** 行业按门店现价建的到店单（美业默认走这条）也能按行退；行业按行查得到退了几份。只按金额退的不动份数 */
     @Test
     void storePricedServiceOrderIsRefundedByLineToo() {
-        when(context.getBean(ai.neargo.shop.spi.product.GoodsQueryPort.class).bookingSnapshot("E1", "S1", "SKU-A"))
-                .thenCallRealMethod();
+        when(context.getBean(GoodsQueryPort.class).bookingSnapshot("E1", "S1", "SKU-A"))
+                .thenReturn(sku("SKU-A", "G-A", 2_500));
         var order = store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1",
                 "BEAUTY", Fulfillments.STORE_VERIFY, "BTSU-LINE", "K-BTSU-LINE", "TWD",
                 List.of(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-1", "SKU-A", null, 2, 5_000),

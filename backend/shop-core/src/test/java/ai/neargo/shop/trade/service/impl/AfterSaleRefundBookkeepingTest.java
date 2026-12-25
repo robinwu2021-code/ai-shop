@@ -31,9 +31,12 @@ import ai.neargo.shop.trade.order.statemachine.Fired;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService.OrderRefund;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -44,6 +47,11 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /** 同一笔退款落帐：店员退的由这里还库存、发退款事件；售后退的两样都归售后，这里只记钱并交给它收尾 */
 class AfterSaleRefundBookkeepingTest {
+
+    /** 单跑这个类时没有别的类替它建过实体的列缓存 */
+    static {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrdItem.class);
+    }
 
     private final OfflinePaymentMapper payments = mock(OfflinePaymentMapper.class);
     private final EventPublisher events = mock(EventPublisher.class);
