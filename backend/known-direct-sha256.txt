@@ -8,8 +8,6 @@
 #      不要为了删这几行去加依赖；V397 是已应用的迁移，一个字符都不能改。
 #   2. backend-plugins/ 下的是**待办**：由各插件自己的会话换成 Digests，换完把对应行改小或删掉。
 #
-backend-plugins/shop-commerce-integration/commerce-api/src/main/java/ai/neargo/shop/commerce/policy/ChannelIdentity.java 1
-backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ChannelInboundServiceImpl.java 1
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/GuestCredentialCrypto.java 1
 backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/FoodMaterialFacts.java 1
 backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/PublicationDocuments.java 1

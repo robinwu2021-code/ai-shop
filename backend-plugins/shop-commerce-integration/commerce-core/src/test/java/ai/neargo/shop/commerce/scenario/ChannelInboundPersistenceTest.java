@@ -147,6 +147,32 @@ class ChannelInboundPersistenceTest {
                 });
     }
 
+    /** 入站摘要已落库且派发前重算比对：期望值由替换前的实现跑过，不得改动。 */
+    @Test
+    void payloadHashIsTakenFromTheRawBytesEvenWhenTheyAreNotUtf8() {
+        run(
+                new Gateway(),
+                new Handler(),
+                s -> {
+                    byte[] raw = {(byte) 0xff, (byte) 0xfe, 0, (byte) 0x80, (byte) 0xc3, 0x28, 0x7b};
+                    s.context()
+                            .getBean(ChannelInboundService.class)
+                            .receive(
+                                    "TEST",
+                                    "CON",
+                                    new ChannelInboundGateway.RawMessage(
+                                            raw, Map.of(), Instant.now()));
+                    for (String table : new String[] {"cim_inbound_event", "cim_inbound_receipt"})
+                        assertThat(
+                                        s.sql()
+                                                .queryForObject(
+                                                        "SELECT payload_hash FROM " + table,
+                                                        String.class))
+                                .isEqualTo(
+                                        "4047662a83b30ed4910c61bb04784664c00f27ee8c4dda07714c0e295106489d");
+                });
+    }
+
     @Test
     void invalidSignatureOrReceiptWriteFailureDoesNotAcknowledgeAnUnpersistedEvent() {
         var gateway = new Gateway();
