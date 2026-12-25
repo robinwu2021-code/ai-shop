@@ -41,6 +41,10 @@ public final class BeautyReasons {
     public static final String RESOURCE_UNAVAILABLE = "RESOURCE_UNAVAILABLE";
     /** 选的时间已经过去。 */
     public static final String PLAN_START_IN_PAST = "PLAN_START_IN_PAST";
+    /** 选的到店时间不在这个项目的售卖时段内。 */
+    public static final String OUTSIDE_SALE_HOURS = "OUTSIDE_SALE_HOURS";
+    /** 看好时间之后，项目的价格、时长或内容改过：重新选时间。 */
+    public static final String SERVICE_CHANGED = "SERVICE_CHANGED";
     /** 同一来源已经占着一段时间。 */
     public static final String CURRENT_HOLD_EXISTS = "CURRENT_HOLD_EXISTS";
     /** 延长会压到后面的预约。 */
@@ -160,6 +164,7 @@ public final class BeautyReasons {
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
             DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, SELF_CANCEL_CLOSED,
+            OUTSIDE_SALE_HOURS, SERVICE_CHANGED,
             ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
             ErrorCode.GOODS_SALE_LIMIT_SHORT.name());
 
@@ -184,6 +189,12 @@ public final class BeautyReasons {
 
     public static BizException of(ErrorCode code, String reason) {
         return new BizDetailedException(code, Map.of("reason", reason), reason);
+    }
+
+    /** 异常里带的明细码；没有为空。 */
+    public static String reasonOf(BizException failure) {
+        return failure instanceof BizDetailedException detailed
+                && detailed.details().get("reason") instanceof String reason ? reason : null;
     }
 
     /** 全部明细码：每个常量加上 {@link #RETAIL}，按字母排。 */

@@ -538,7 +538,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             var service = context.getBean(AppointmentService.class);
             assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment())
                     .isEqualTo(booked.payment());
-            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20)).records())
+            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20, null)).records())
                     .singleElement().extracting(MyAppointmentVO::payment).isEqualTo(booked.payment());
             login(LoginUser.merchant("A", "operator"));
             assertThat(service.getAppointment("E", "S", "A", booked.appointmentNo()).payment())

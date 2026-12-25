@@ -230,9 +230,9 @@ class GuestClaimReceiptIT extends BeautyExecutionFixture {
             sql.update("UPDATE bty_appointment SET guest_ref='BTG-OLD' WHERE appointment_no='ANON'");
             sql.update("UPDATE bty_appointment SET customer_ref='U2' WHERE appointment_no='OTHER_USER'");
             consumer("U1"); var service = c.getBean(AppointmentService.class);
-            var page = service.listMyAppointments("U1", new MyAppointmentQuery(null, null, null, 1, 1));
+            var page = service.listMyAppointments("U1", new MyAppointmentQuery(null, null, null, 1, 1, null));
             assertThat(page.total()).isEqualTo(2); assertThat(page.records()).hasSize(1);
-            var next = service.listMyAppointments("U1", new MyAppointmentQuery(null, null, null, 2, 1));
+            var next = service.listMyAppointments("U1", new MyAppointmentQuery(null, null, null, 2, 1, null));
             assertThat(next.total()).isEqualTo(2);
             assertThat(List.of(page.records().getFirst().appointmentNo(), next.records().getFirst().appointmentNo()))
                     .containsExactlyInAnyOrder("DIRECT", "GUEST");

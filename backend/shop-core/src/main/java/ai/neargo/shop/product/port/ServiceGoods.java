@@ -2,11 +2,14 @@ package ai.neargo.shop.product.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -56,10 +59,25 @@ public class ServiceGoods {
                 .eq(PrdGoods::getTenantNo, "MAIN").eq(PrdGoods::getEntityNo, entityNo)
                 .eq(PrdGoods::getGoodsNo, sku.getGoodsNo()).eq(PrdGoods::getStoreNo, storeNo)
                 .last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1"));
-        if (product == null || !ai.neargo.shop.product.policy.GoodsKinds.TYPE_SERVICE.equals(product.getType())) {
+        if (product == null || !GoodsKinds.TYPE_SERVICE.equals(product.getType())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         return new Resolved(product, sku);
+    }
+
+    /** 本店在售、已过审的服务在本市场的全部 SKU 号，按商品、规格的建立顺序。门店层的上下架由报价判。 */
+    public List<String> onSaleSkus(String entityNo, String storeNo) {
+        var goodsNos = goods.selectList(Wrappers.<PrdGoods>lambdaQuery().select(PrdGoods::getGoodsNo)
+                .eq(PrdGoods::getTenantNo, "MAIN").eq(PrdGoods::getEntityNo, entityNo)
+                .eq(PrdGoods::getStoreNo, storeNo).eq(PrdGoods::getType, GoodsKinds.TYPE_SERVICE)
+                .eq(PrdGoods::getOnSale, 1).eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)
+                .orderByAsc(PrdGoods::getId)).stream().map(PrdGoods::getGoodsNo).toList();
+        if (goodsNos.isEmpty()) { return List.of(); }
+        return skus.selectList(Wrappers.<PrdSku>lambdaQuery().select(PrdSku::getSkuNo, PrdSku::getGoodsNo)
+                .eq(PrdSku::getTenantNo, "MAIN").eq(PrdSku::getEntityNo, entityNo)
+                .eq(PrdSku::getMarket, homeMarket).in(PrdSku::getGoodsNo, goodsNos).orderByAsc(PrdSku::getId))
+                .stream().sorted(Comparator.comparingInt(sku -> goodsNos.indexOf(sku.getGoodsNo())))
+                .map(PrdSku::getSkuNo).toList();
     }
 
     /** 这件商品在本市场有几个 SKU（按 SKU 发布服务定义时决定写默认行还是覆盖行）。 */
