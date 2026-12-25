@@ -32,6 +32,7 @@ import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
+import ai.neargo.shop.observability.MdcTasks;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -480,7 +481,7 @@ public final class ReceptionCoordinator {
         steps.save(op);
     }
     private void publish(BtyAppointment root, BtyReceptionOperation op, long revision, String state) {
-        String requestId = MDC.get("requestId");
+        String requestId = MDC.get(MdcTasks.REQUEST_ID);
         String operationNo = op.getOperationNo();
         String appointmentNo = root.getAppointmentNo();
         AfterCommit.run("beauty.reception.state_committed", () -> LOG.info(
