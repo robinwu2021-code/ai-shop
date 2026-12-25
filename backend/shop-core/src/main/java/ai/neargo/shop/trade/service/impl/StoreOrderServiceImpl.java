@@ -230,7 +230,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (cmd.orderedAt().isBefore(now.minus(OFFLINE_WINDOW)) || cmd.orderedAt().isAfter(now.plus(OFFLINE_SKEW))) {
             throw offlineRefused("OFFLINE_ORDER_TIME_INVALID");
         }
-        boolean duplicate = unscoped(() -> byClientNo(scope, cmd.clientOrderNo())) != null;
+        var recorded = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
+        boolean duplicate = recorded != null;
         if (!duplicate) requireOfflineSellable(scope, cmd);
         long discount = cmd.lines().stream().filter(l -> !l.gift()).mapToLong(OfflineLine::discountMinor).reduce(0, Math::addExact);
         var lines = cmd.lines().stream().map(l -> new LineCmd(l.skuNo() == null ? OrdItem.LINE_CUSTOM : OrdItem.LINE_SKU,
@@ -238,50 +239,72 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         long total = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), (long) l.quantity()))
                 .reduce(0, Math::addExact) - discount;
         if (total != cmd.totalMinor()) throw offlineRefused("OFFLINE_ORDER_TOTAL_MISMATCH");
+        // 会员先认：排在餐饮结帐前面，认会员出了错那桌也还没动
+        String memberUser = duplicate ? recorded.getUserNo() : offlineMemberUser(scope, cmd);
+        String memberNo = memberUser == null ? null : cmd.memberNo();
         if (!duplicate && cmd.tableCode() != null) {
-            var onBill = importToTableBill(scope, cmd);
+            var onBill = importToTableBill(scope, cmd, memberUser);
             if (onBill != null) return onBill;
         }
         // 成交价、课税别当时已定，钱也收了：不再看上传的人有没有改价权限
         var view = create(new Scope(scope.entityNo(), scope.storeNo(), scope.operatorNo(), true, true),
                 new CreateCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), "POS", cmd.currency(), lines,
                         discount == 0 ? List.of() : List.of(new AdjustmentCmd("DISCOUNT", null, -discount)), null, "MANUAL",
-                        null, cmd.memberNo(), null,
+                        null, memberNo, null,
                         new Source(null, null, cmd.quickPay() ? KIND_QUICK_PAY : KIND_NORMAL,
                                 new Offline(cmd.orderedAt(), cmd.staffNo())),
-                        offlineRemark(cmd)));
-        return new OfflineImportResult(view.storeOrderNo(), view.storeOrderNo(), cmd.memberNo(), duplicate);
+                        offlineRemark(cmd, memberUser)));
+        return new OfflineImportResult(view.storeOrderNo(), view.storeOrderNo(), memberNo, duplicate);
     }
 
-    private static String offlineRemark(OfflineImportCmd cmd) {
-        return "離線單 " + cmd.localNo() + "（機台 " + cmd.deviceId() + "）";
+    /** 会员没有顾客账号、不是本店的、已拉黑：钱已经收了，单照收、不挂会员，回空 */
+    private String offlineMemberUser(Scope scope, OfflineImportCmd cmd) {
+        if (cmd.memberNo() == null) return null;
+        try {
+            return posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
+        } catch (BizException refused) {
+            log.info("[store-order] 离线单 {} 的会员 {} 挂不上：{}", cmd.clientOrderNo(), cmd.memberNo(), refused.errorCode());
+            return null;
+        }
+    }
+
+    /** 没挂上的会员号留在备注里，店员查得到；以后也不自动补挂 */
+    private static String offlineRemark(OfflineImportCmd cmd, String memberUser) {
+        String remark = "離線單 " + cmd.localNo() + "（機台 " + cmd.deviceId() + "）";
+        return cmd.memberNo() == null || memberUser != null ? remark : remark + "；會員 " + cmd.memberNo() + " 未掛上";
     }
 
     /** 餐饮整桌：标成离线单的是结帐建的门店订单，不另建；{@code operation_no} 改记这次的幂等键，关桌后重送也认得。对不上回空 */
-    private OfflineImportResult importToTableBill(Scope scope, OfflineImportCmd cmd) {
+    private OfflineImportResult importToTableBill(Scope scope, OfflineImportCmd cmd, String memberUser) {
         String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
         var prior = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash)
                 .eq("pay_scene", SCENE_OFFLINE).last("LIMIT 1")));
         if (prior != null) {
-            return new OfflineImportResult(prior.getStoreOrderNo(), prior.getStoreOrderNo(), cmd.memberNo(), true);
+            return new OfflineImportResult(prior.getStoreOrderNo(), prior.getStoreOrderNo(),
+                    memberUser != null && memberUser.equals(prior.getUserNo()) ? cmd.memberNo() : null, true);
         }
         var port = tableBills.getIfAvailable();
         String no = port == null ? null : port.storeOrderOf(new OfflineTableBillPort.PaidTable(
                 scope.entityNo(), scope.storeNo(), scope.operatorNo(), cmd.tableCode(), cmd.clientOrderNo(),
                 cmd.orderedAt(), cmd.currency(), cmd.totalMinor())).orElse(null);
         if (no == null) return null;
-        String memberUser = cmd.memberNo() == null ? null
-                : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
+        String remark = offlineRemark(cmd, memberUser);
         int marked = unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>()
                 .eq("tenant_no", TENANT).eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
                 .eq("store_order_no", no).eq("status", OrdSubOrder.WAIT_PAY).isNull("pay_scene")
                 .set("pay_scene", SCENE_OFFLINE).set("operation_no", keyHash).set("invoice_timing", "MANUAL")
-                .set("operator_no", cmd.staffNo()).set("remark", offlineRemark(cmd))
+                .set("operator_no", cmd.staffNo())
+                // 原来的备注留着；放不下时截的是它，离线单号与会员号一定完整
+                .setSql("remark=CASE WHEN remark IS NULL OR remark='' THEN {0} ELSE CONCAT(LEFT(remark,{1}),'；',{0}) END",
+                        remark, REMARK_MAX - 1 - remark.length())
                 .set("checkout_at", java.time.LocalDateTime.ofInstant(cmd.orderedAt(), java.time.ZoneId.systemDefault()))
                 .set(memberUser != null, "user_no", memberUser)));
         // 同时被别的离线单认走、或刚被付清取消：照旧另记一张
-        return marked == 0 ? null : new OfflineImportResult(no, no, cmd.memberNo(), false);
+        return marked == 0 ? null : new OfflineImportResult(no, no, memberUser == null ? null : cmd.memberNo(), false);
     }
+
+    /** {@code ord_store_order.remark} 的长度 */
+    private static final int REMARK_MAX = 255;
 
     /** 离线单最早补 30 天前的；比服务端快 5 分钟以上当机台时间不准 */
     private static final java.time.Duration OFFLINE_WINDOW = java.time.Duration.ofDays(30);
