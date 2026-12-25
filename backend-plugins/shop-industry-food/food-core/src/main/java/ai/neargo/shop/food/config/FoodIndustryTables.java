@@ -142,8 +142,13 @@ public final class FoodIndustryTables {
                     "fnb_menu_exception", "fnb_sales_restriction", "fnb_sales_quota_claim",
                     "fnb_bundle", "fnb_bundle_group", "fnb_bundle_choice", "fnb_modifier", "fnb_modifier_component");
 
-    /** 渠道餐牌绑定：没开外卖渠道的部署可以没有表，有的话照常校验列。 */
-    public static final Set<String> OPTIONAL = Set.of("fnb_menu_channel_binding");
+    public static final Set<String> CHANNEL_BINDINGS = Set.of("fnb_menu_channel_binding");
+
+    /**
+     * 渠道餐牌绑定：没开外卖渠道的部署可以没有表，有的话照常校验列。
+     * 没有表时清单回空，建、改回 FOOD_FEATURE_NOT_OPEN。
+     */
+    public static final Set<String> OPTIONAL = CHANNEL_BINDINGS;
 
     /** 主库里不再要求的旧表：改名的、合并掉的、并入商品模块的与直接退役的。 */
     public static Set<String> retired() {

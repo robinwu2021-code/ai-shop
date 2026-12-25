@@ -43,10 +43,11 @@ public class OpsQuoteController {
     @GetMapping("/ops/quotes")
     @PreAuthorize("@perm.can('" + Perms.GROUP_DEMAND_READ + "')")
     public PageData<OpsQuoteVO> list(@RequestParam(required = false) String status,
+                                  @RequestParam(required = false) String keyword,
                                   @RequestParam(defaultValue = "1") long page,
                                   @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(requestService.opsQuotes(status), page, size);
+        return PageData.ofAll(requestService.opsQuotes(status, keyword), page, size);
     }
 
     /** 平台改价（P-8.2.4）。留痕与商家改价同一条路径，公示同一份价格历史。 */
@@ -87,9 +88,10 @@ public class OpsQuoteController {
     @GetMapping("/ops/demands")
     @PreAuthorize("@perm.can('" + Perms.GROUP_DEMAND_READ + "')")
     public PageData<RequestVO> demands(@RequestParam(required = false) String status,
+                                      @RequestParam(required = false) String keyword,
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "50") long size) {
-        return PageData.ofAll(requestService.opsDemands(status), page, size);
+        return PageData.ofAll(requestService.opsDemands(status, keyword), page, size);
     }
 
     /**

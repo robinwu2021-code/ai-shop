@@ -53,7 +53,7 @@ export const groupMock: GroupApi = {
       db.paginate(db.demandOrders, q.page, q.size, (d) =>
         db.scopeHit(q, d) &&
         db.eqHit(q.status, d.status) &&
-        db.kwHit(q.keyword, d.demandNo, d.title, d.initiatorNickname, d.communityName),
+        db.kwHit(q.keyword, d.demandNo, d.title, d.initiatorNickname),
       ),
     ),
 
@@ -65,15 +65,11 @@ export const groupMock: GroupApi = {
       ),
     ),
 
-  assignQuote: async ({ demandNo, merchantNo, price, minQty, validTo }) => {
+  assignQuote: async ({ demandNo, merchantNo, price, minQty, validDays }) => {
     const demand = db.demandOrders.find((d) => d.demandNo === demandNo);
     if (!demand) notFound("需求单", "Demand request", demandNo);
-    if (demand.status === "CLOSED" || demand.status === "CHOSEN") fail("该需求已关闭或已选定报价", "This request is closed or a quote has already been chosen");
-    if (price <= 0 || minQty < 1) fail("单价与起订量必须为正数", "Unit price and minimum quantity must both be positive");
-    // 同一需求同一商家只能有一条：要调价走改价（留痕），而不是再发一条把旧的顶掉
-    if (db.quotes.some((x) => x.demandNo === demandNo && x.merchantNo === merchantNo)) {
-      fail("该商家已对本需求报过价，请改价而不是重复报价", "This merchant already quoted on this request — revise the price instead of quoting again");
-    }
+    if (demand.status !== "COLLECTING" && demand.status !== "QUOTED") fail("该需求已关闭或已选定报价", "This request is closed or a quote has already been chosen");
+    if (price <= 0 || minQty < 1 || validDays < 1) fail("单价、起订量与有效天数必须为正数", "Unit price, minimum quantity and validity must all be positive");
     // 毁约累计到阈值就禁止报价（ADR-003 用信用代替事前审核）。
     // 计数取**商家档案**的 breachCount：毁约可能发生在报价之外（成团后不发货），只数报价表会漏。
     const merchant = db.merchants.find((m) => m.merchantNo === merchantNo);
@@ -81,20 +77,26 @@ export const groupMock: GroupApi = {
     if (breaches >= MAX_MERCHANT_BREACH) {
       fail(`该商家累计毁约 ${breaches} 次，已被限制报价`, `${breaches} breaches on record — this merchant is barred from quoting`);
     }
+    const validTo = Date.now() + validDays * 86_400_000;
+    // 与后端同：同一需求同一商家只有一条报价，再报一次 = 改价并留痕
+    const existing = db.quotes.find((x) => x.demandNo === demandNo && x.merchantNo === merchantNo);
+    if (existing) {
+      if (existing.price !== price) existing.priceChanges += 1;
+      Object.assign(existing, { price, minQty, validTo });
+      return wait(undefined, 400);
+    }
     const rec: Quote = {
       quoteNo: db.nextNo("QT", db.quotes, 9000, "quoteNo"),
       demandNo, demandTitle: demand.title,
       merchantNo, merchantName: merchant?.name ?? merchantNo,
       price, minQty,
-      // 表单里的 validTo 是日期串（date input 给的就是串），存下来的是毫秒 ——
-      // 与后端同口径，页面上才不用为 mock 和真后端各写一套格式化
-      validTo: Date.parse(validTo), priceChanges: 0, breached: false,
+      validTo, priceChanges: 0, breached: false,
       createdAt: Date.parse("2026-08-06T00:00:00Z"),
     };
     db.quotes.unshift(rec);
     demand.quoteCount += 1;
-    demand.status = "QUOTING";
-    return wait(rec, 400);
+    demand.status = "QUOTED";
+    return wait(undefined, 400);
   },
 
   changeQuotePrice: async (quoteNo, price, reason) => {
@@ -112,7 +114,8 @@ export const groupMock: GroupApi = {
     return wait(q, 400);
   },
 
-  markQuoteBreached: async (quoteNo) => {
+  markQuoteBreached: async (quoteNo, detail) => {
+    if (!detail?.trim()) fail("请写明毁约事实", "State what happened");
     const q = findQuote(quoteNo);
     if (q.breached) fail("该报价已标记毁约", "This quote is already marked as breached");
     q.breached = true;

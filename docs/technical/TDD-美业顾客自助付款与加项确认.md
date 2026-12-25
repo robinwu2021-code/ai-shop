@@ -31,6 +31,7 @@
 | AC10 | 拒绝、超时，原来的服务单一点不变 | §2.6 |
 | AC11 | 店员能代确认，要选原因，留操作纪录 | §2.6 |
 | AC12 | 门店没开这两个开关，接口行为与现在一致 | §2.7 |
+| AC13 | 能看服务单的店员，没有 `biz:store` 也知道这家店开没开这两个开关；顾客端与别家店看不到 | §2.7 |
 
 **孤立项**：没有。
 
@@ -244,6 +245,20 @@
 - 旧包不认识新的开关值，读到会报错。要退回旧包，先关掉这两个开关。
 - 发布规则时不带 `capabilities` 表示不改，带了就是整组替换。Pocket 保存「結帳優惠」开关时，要把读到的其他值一起带回去，否则会关掉新开关。
 
+**店员怎么知道开没开（Q27）。** 门店规则接口要 `biz:store`，前台没有，所以由服务单详情一起回，不加权限，也不放宽 `store-policy`：
+
+```json
+GET /biz/x/beauty/work-order/get
+{ "workOrder": { … }, …, "customerGates": { "customerPay": true, "itemConfirm": false } }
+```
+
+- 只有这个接口带。开工、加项、撤项等写接口也用 `WorkOrderDetailVO` 回应，一律是 `null`：意思是「这次没说」，**不是关着**。要知道就重读详情。
+- 没发布过规则、没开，都是两个 `false`，不是 `null`。
+- 只回这两个布尔值；`CHECKOUT_BENEFIT` 和其他规则不带。顾客端的 `MyWorkOrderVO` 不带。
+- 权限沿用读详情的（`biz:booking:view` 或 `manage`），别家店照旧 10404。出码、发起加项仍要 `biz:booking:manage`。
+- 每次读详情多一条按门店查规则的查询，两个开关一起读。写接口不多查。
+- 字段只新增：旧 Pocket 不看它；新 Pocket 遇到没有这个字段的后端，当作不知道，照没开做，加项被 `ITEM_CONFIRM_REQUIRED` 挡下再问。
+
 `CUSTOMER_PAY` 也管预约线上付，这会改变 `appointment/pay` 和 `availableActions` 里的 `PAY`：现在不看开关。C 端接口清单记着这个接口「端上没有声明」，现在改影响最小。用户已定这样做（§3 第 2 项）。
 
 ### 2.8 需要首版网页（beauty-booking-h5）提供的
@@ -309,6 +324,8 @@
 
 **原因码**（10409 明细）：`DUE_CHANGED`、`ZERO_AMOUNT`、`ITEM_TERMS_CHANGED`、`ITEM_CONFIRM_REQUIRED`、`ITEM_CONFIRM_OFF`、`PROPOSAL_PENDING`、`PROPOSAL_CLOSED`、`CUSTOMER_PAY_OFF`。同步 `BeautyReasons`、`beauty-reasons.txt`、`ops-web/lib/beauty-reason.ts`、`checkout-h5/src/beauty-reason.ts`、Pocket 和顾客网页。其余沿用现有的。
 
+**返回字段**：`WorkOrderDetailVO` 加可空的 `customerGates`（`customerPay`、`itemConfirm`），只有 `work-order/get` 有值（§2.7）。
+
 **权限码**：不加。**送审与预约的状态**：不加。**操作纪录**：`BeautyAudit.Action` 加「代顧客確認加項」「出示付款碼」「收回付款碼」。
 
 ### 2.11 失败怎么恢复
@@ -351,6 +368,7 @@
 | 新增 | `beauty-core` 的 `WorkOrderPasses`、`ItemProposalServiceImpl`、`ItemProposals` | 服务单码；发起与同意；待确认加项的读写 |
 | 修改 | `StoreSaleCheckout`、`ServiceSubmissionServiceImpl` | 链接带地址；拆出两边共用的选任务与写送审行 |
 | 修改 | `WorkOrderItemServiceImpl` | 加项拆成「核权限」和「加上去」，顾客确认走后者 |
+| 新增、修改 | `beauty-api` 的 `CustomerGatesVO`、`WorkOrderDetailVO`；`StoreCapabilities`、`WorkOrderQuery`、`WorkOrderServiceImpl#getWorkOrder` | 详情带两个开关（§2.7） |
 | 修改 | `PublishStorePolicyVersionReq.Policy`、`AppointmentBoardReader`、`BeautyAudit`、`BeautyNotices`、`BeautyReasons` | 开关、可付判断、纪录、通知、原因码 |
 
 ## §3 用户已定（2026-12-24，八项都按建议）
@@ -399,6 +417,7 @@
 | AC9、AC10 | `ItemProposalIT`：同意后才占时段；拒绝、超时、收回后任务、占用、应付与之前相同；变价、变长、被约走、指定时间过了都不加；正在付款时不加且仍等着；做完、关单、撤单后失效；扫会员码的人不能同意 |
 | AC11 | `ItemProposalIT`：没选原因被拒；代确认有操作纪录；与顾客停在同一把锁上再放开，只加一次 |
 | AC12 | 现有 `WorkOrderItemIT`、`StoreSaleCheckoutIT`、`CustomerBookingIT`；预约线上付改看开关后，`CustomerBookingIT` 里的 `PAY` 用例要先开开关 |
+| AC13 | `CustomerGatesIT`：没有 `biz:store` 的前台读得到开、关、没发布过；写接口没带；顾客端没有这个字段；别家店 10404；只多一条查询。`BeautyReceptionResponsesTest`：单独部署时原样传回，旧后端没回是 `null` |
 
 近真实的检查：near-pay 沙箱逐个渠道走成功、取消、关掉页面三种；真机上顾客付款时柜台同时收现金。
 
@@ -469,6 +488,14 @@
 - 帮会员付的人账单里看不到待确认的加项，去同意回 10404，与看不到一样。散客被认领之后，之前扫过码的别人也不能再同意。
 - `dueWithProposalMinor` 是应付加门店价，会员价要到付款时才算，实际可能更少。
 
+Q27（2026-12-25）。不改库表、不加权限码。
+
+| 设计 | 实现 |
+|---|---|
+| §2.7 详情带两个开关 | `CustomerGatesVO`、`WorkOrderDetailVO#customerGates`；`WorkOrderServiceImpl#getWorkOrder` 填，`StoreCapabilities#customerGates` 一次读完 |
+| 写接口回 `null` | `WorkOrderQuery#detail` 不填；开工、加项、撤项都走它 |
+| Pocket 改读详情 | `7587fbf0`：`RemoteBeauty.decodeOrder`、`OrderController.load`；读 `store-policy` 和从拒绝里记的那套已删 |
+
 ## §7 变更记录
 
 | 日期 | 变更 | 原因 |
@@ -478,3 +505,4 @@
 | 2026-12-25 | §2.12 第 4 项后端实现，补 §6 | 用户要求先做这块 |
 | 2026-12-25 | §2.12 第 5 项后端实现；§2.5 补上收回接口 | 用户要求接着做 |
 | 2026-12-25 | §2.12 第 6 项后端实现；§2.6 加店员的列出接口，§2.10 加两个原因码 | 用户要求接着做 |
+| 2026-12-25 | §2.7 服务单详情带两个开关（AC13、Q27） | 店长、前台没有 `biz:store`，看不到出码入口 |

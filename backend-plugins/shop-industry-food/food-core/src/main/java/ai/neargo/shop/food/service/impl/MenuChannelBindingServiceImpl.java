@@ -20,6 +20,7 @@ import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -41,6 +42,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
     private final Supplier<MenuChannelAuthorityPort> authority;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private boolean open = true;
     public MenuChannelBindingServiceImpl(MenuChannelBindingMapper bindings,StoreMenuPort menus,
             ConfigReceipts actions,RequestIdempotencyPort idem,ObjectMapper json,
             PlatformTransactionManager manager,Supplier<MenuChannelAuthorityPort> authority) {
@@ -50,9 +52,18 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
         read=new TransactionTemplate(manager); read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
+    /** 表没建就是没开放：清单回空，建、改回 FOOD_FEATURE_NOT_OPEN。 */
+    public MenuChannelBindingServiceImpl withTables(boolean present) {
+        open = present;
+        return this;
+    }
+
+    private void requireOpen() {
+        if (!open) throw BizException.of(ErrorCode.FOOD_FEATURE_NOT_OPEN);
+    }
     @Override public MenuChannelBindingVO createBinding(String entity,String store,String actor,
             CreateMenuChannelBindingReq req,String key) {
-        context(entity,store,actor,key);
+        context(entity,store,actor,key); requireOpen();
         if(req==null) bad(); id(req.menuNo(),32); provider(req.provider());
         id(req.channelAccountRef(),64); id(req.externalStoreRef(),64);
         String scope=FoodCommandFingerprint.scope("CREATE_MENU_CHANNEL_BINDING",entity,store);
@@ -68,7 +79,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
     }
     @Override public MenuChannelBindingVO updateBinding(String entity,String store,String number,String actor,
             UpdateMenuChannelBindingReq req,String key) {
-        context(entity,store,actor,key); id(number,32);
+        context(entity,store,actor,key); requireOpen(); id(number,32);
         if(req==null || req.version()==null || req.version()<0 || req.version()==Long.MAX_VALUE
                 || req.status()==null || !Set.of("ACTIVE","DISABLED").contains(req.status())) bad();
         id(req.externalStoreRef(),64);
@@ -93,7 +104,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
         });
     }
     @Override public MenuChannelBindingVO getBinding(String entity,String store,String number) {
-        queryContext(entity,store); id(number,32);
+        queryContext(entity,store); id(number,32); requireOpen();
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> view(row(entity,store,number,false))));
     }
     @Override public PageData<MenuChannelBindingVO> listBindings(String entity,String store,Integer p,Integer s,
@@ -101,6 +112,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
         queryContext(entity,store); int page=p==null?1:p; int size=s==null?20:s;
         if(page<1 || size<1 || size>100) bad();
         if(provider!=null) provider(provider); if(menuNo!=null) id(menuNo,32);
+        if(!open) return PageData.of(List.of(),0,page,size);
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
             var q=Wrappers.<FnbMenuChannelBinding>lambdaQuery().eq(FnbMenuChannelBinding::getEntityNo,entity)
                     .eq(FnbMenuChannelBinding::getStoreNo,store)

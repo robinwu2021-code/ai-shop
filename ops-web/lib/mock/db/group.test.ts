@@ -45,29 +45,31 @@ describe("团模板审核（P-8.1.1）", () => {
 
 describe("求团指派报价（P-8.2.2）", () => {
   it("指派后需求进入报价中且报价数 +1", async () => {
-    const q = await groupMock.assignQuote({ demandNo: "RQ9002", merchantNo: "M903", price: 88_00, minQty: 10, validTo: "2026-08-20T16:00:00Z" });
-    expect(q.quoteNo).toMatch(/^QT/);
+    await groupMock.assignQuote({ demandNo: "RQ9002", merchantNo: "M903", price: 88_00, minQty: 10, validDays: 7 });
+    expect(quotes[0]).toMatchObject({ demandNo: "RQ9002", merchantNo: "M903", price: 88_00 });
+    expect(quotes[0].quoteNo).toMatch(/^QT/);
     const page = await groupMock.listDemands({ keyword: "RQ9002" });
-    expect(page.records[0].status).toBe("QUOTING");
+    expect(page.records[0].status).toBe("QUOTED");
     expect(page.records[0].quoteCount).toBe(1);
   });
 
-  it("同一需求同一商家不能重复报价（要改价而不是再发一条）", async () => {
-    await expect(
-      groupMock.assignQuote({ demandNo: "RQ9001", merchantNo: "M903", price: 100_00, minQty: 10, validTo: "2026-08-20T16:00:00Z" }),
-    ).rejects.toThrow(/已对本需求报过价/);
+  it("同一需求同一商家再报一次 = 改价并留痕，不多出一条（与后端一致）", async () => {
+    const n = quotes.length;
+    await groupMock.assignQuote({ demandNo: "RQ9001", merchantNo: "M903", price: 100_00, minQty: 10, validDays: 7 });
+    expect(quotes).toHaveLength(n);
+    expect(quotes.find((x) => x.quoteNo === "QT9001")).toMatchObject({ price: 100_00, priceChanges: 1 });
   });
 
   it("毁约达上限的商家禁止报价（取商家档案的 breachCount）", async () => {
     // M906 档案里 breachCount = 3
     await expect(
-      groupMock.assignQuote({ demandNo: "RQ9002", merchantNo: "M906", price: 50_00, minQty: 5, validTo: "2026-08-20T16:00:00Z" }),
+      groupMock.assignQuote({ demandNo: "RQ9002", merchantNo: "M906", price: 50_00, minQty: 5, validDays: 7 }),
     ).rejects.toThrow(/限制报价/);
   });
 
   it("已关闭/已选定的需求不能再指派", async () => {
     await expect(
-      groupMock.assignQuote({ demandNo: "RQ9004", merchantNo: "M903", price: 50_00, minQty: 5, validTo: "2026-08-20T16:00:00Z" }),
+      groupMock.assignQuote({ demandNo: "RQ9004", merchantNo: "M903", price: 50_00, minQty: 5, validDays: 7 }),
     ).rejects.toThrow(/已关闭或已选定/);
   });
 });
@@ -88,11 +90,15 @@ describe("改价与毁约（ADR-003）", () => {
 
   it("记毁约会同步累加商家信用档案（两处不同步，限制报价就按一个永远长不大的数判）", async () => {
     const before = merchants.find((m) => m.merchantNo === "M903")!.breachCount;
-    await groupMock.markQuoteBreached("QT9001");
+    await groupMock.markQuoteBreached("QT9001", "接单后不发货");
     expect(merchants.find((m) => m.merchantNo === "M903")!.breachCount).toBe(before + 1);
   });
 
+  it("记毁约必须写事实", async () => {
+    await expect(groupMock.markQuoteBreached("QT9001", " ")).rejects.toThrow(/毁约事实/);
+  });
+
   it("同一条报价不能重复记毁约", async () => {
-    await expect(groupMock.markQuoteBreached("QT9004")).rejects.toThrow(/已标记毁约/);
+    await expect(groupMock.markQuoteBreached("QT9004", "接单后不发货")).rejects.toThrow(/已标记毁约/);
   });
 });

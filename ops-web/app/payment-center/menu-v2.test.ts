@@ -44,10 +44,10 @@ describe("渠道账单（near-pay OpsChannelBillController）", () => {
     const { f, api } = httpApi({ records: [], total: 0 });
     await api.channelBills.list({ accountNo: "CANWP1121PR01", page: 1, size: 20 });
     await api.channelBills.detail("ST1");
-    await api.channelBills.lines("ST1", { size: 200, differencesOnly: true });
+    await api.channelBills.lines("ST1", { page: 2, size: 50, differencesOnly: true });
     expect(call(f, 0).url).toBe("/pay/channel-bills?accountNo=CANWP1121PR01&page=1&size=20");
     expect(call(f, 1).url).toBe("/pay/channel-bills/ST1");
-    expect(call(f, 2).url).toBe("/pay/channel-bills/ST1/lines?size=200&differencesOnly=true");
+    expect(call(f, 2).url).toBe("/pay/channel-bills/ST1/lines?page=2&size=50&differencesOnly=true");
   });
 });
 

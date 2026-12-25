@@ -3,7 +3,6 @@ import type { PageCopy } from "@/lib/use-copy";
 
 const zh = {
 
-  riskyOnly: "仅看命中刷评信号",
 
   toastPassed: "已通过，评价对外展示",
   toastTakenDown: "已下架，不计入评分",
@@ -38,8 +37,6 @@ const zh = {
   searchAppeal: "搜索申诉单号 / 商家 / 理由",
   filterStatus: "按状态筛选",
   filterStatusAll: "全部状态",
-  filterRisky: "刷评信号筛选",
-  filterRiskyAll: "不限信号",
   // 先发后审：评价发表即展示，这里是「事后」巡查与下架，不是放行闸口。
   // 原文案写着「用户发表新评价后会重新出现在这里」—— 而默认筛的 PENDING
   // 后端从来不产生，那句话永远不会兑现。
@@ -96,7 +93,6 @@ const zh = {
 
 const en: typeof zh = {
 
-  riskyOnly: "Flagged reviews only",
 
   toastPassed: "Approved — the review is now public",
   toastTakenDown: "Taken down — it no longer counts toward the rating",
@@ -130,8 +126,6 @@ const en: typeof zh = {
   searchAppeal: "Search appeal no. / merchant / grounds",
   filterStatus: "Filter by status",
   filterStatusAll: "All statuses",
-  filterRisky: "Signal filter",
-  filterRiskyAll: "Any signal state",
   emptyAudit: "No reviews yet. Reviews go live on publish; this page is for post-hoc review and take-down.",
   emptyAppeals: "No appeals to decide. Merchants submit them from the B-end app when they dispute a bad review.",
 

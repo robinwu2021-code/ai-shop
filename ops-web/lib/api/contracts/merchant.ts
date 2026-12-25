@@ -353,7 +353,7 @@ export interface MerchantApi extends Pick<CashRefundApi,"entityCashReceipts"|"en
    * 本地永远看不出来；只有切到真后端那一刻 `data.map is not a function`，
    * 信用档案抽屉与违规列表**整块炸掉**。
    */
-  listViolations(q?: { merchantNo?: string; page?: number; size?: number }): Promise<Page<Violation>>;
+  listViolations(q?: { merchantNo?: string; type?: string; keyword?: string; page?: number; size?: number }): Promise<Page<Violation>>;
 
   /**
    * 记一条违规并执行处置。

@@ -50,8 +50,9 @@ export function StoreMethods({ api, storeNo, hasMerchant, run }: { api: PayCente
   const [on, setOn] = React.useState<Set<string> | null>(null);
   React.useEffect(() => { if (q.data) setOn(initialOn(q.data)); }, [q.data]);
   if (!hasMerchant) return <Note>{m.qrNoMerchant}</Note>;
-  if (q.isPending || !on) return <Skeleton className="h-16 w-full" />;
+  // 先看失败：失败时 on 一直是 null，放在骨架后面就永远轮不到
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  if (q.isPending || !on) return <Skeleton className="h-16 w-full" />;
   const view = q.data;
   const nameOf = (code: string) => names.data?.find((n) => n.code === code)?.name ?? code;
   const save = buildMethodSave(view, on);

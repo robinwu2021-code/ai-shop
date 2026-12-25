@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { HelpNote } from "@/components/ui/help-note";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { Pagination } from "@/components/ui/misc";
 import { E_INVOICE_COPY } from "../copy";
 
 const READ = "finance:invoice:read", VERIFY = "finance:invoice:verify", CREDENTIAL = "finance:invoice:credential";
@@ -57,13 +58,20 @@ function Requests({ c, verify, credential }: { c: Copy; verify: boolean; credent
   const [selected, setSelected] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  const [size, setSize] = useState(20);
 
   const q = useQuery({
-    queryKey: ["e-invoice-channel-requests", status, entityNo, page],
-    queryFn: () => api.eInvoiceChannelRequests({ status, entityNo, page, size: 20 }),
+    queryKey: ["e-invoice-channel-requests", status, entityNo, page, size],
+    queryFn: () => api.eInvoiceChannelRequests({ status, entityNo, page, size }),
   });
   const rows = q.data?.records ?? [];
   const current = rows.find((r) => r.requestNo === selected) ?? null;
+
+  function goPage(n: number) {
+    const p = new URLSearchParams(search.toString());
+    p.set("page", String(n));
+    router.replace(`/e-invoices/requests?${p}`);
+  }
 
   function filter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -115,6 +123,7 @@ function Requests({ c, verify, credential }: { c: Copy; verify: boolean; credent
     {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-success-ink" : "text-destructive"}>{msg.text}</p>}
     <DataTable columns={cols} rows={q.data ? rows : undefined} loading={q.isPending} error={q.error} onRetry={() => q.refetch()}
       rowKey={(r) => r.requestNo} empty={c.empty}/>
+    {q.data && <Pagination page={page} size={size} total={q.data.total} onPage={goPage} onSize={(n) => { setSize(n); goPage(1); }}/>}
     {current && <Handling key={current.requestNo} c={c} request={current} verify={verify} credential={credential}
       busy={busy} run={run} onClose={() => setSelected(null)}/>}
   </section>;
@@ -129,9 +138,12 @@ function Handling({ c, request, verify, credential, busy, run, onClose }: {
     queryFn: () => api.eInvoiceChannelAccounts(request.entityNo),
   });
   const data: EInvoiceChannelAccounts | undefined = accounts.data;
-  const route = data?.routes.find((r) => r.regimeCode === request.regimeCode) ?? data?.routes[0];
+  // 账户与版本号没取到之前不能提交：拿缺省的 0 当版本号，会把「没读到」当成「还没启用过」
+  const ready = accounts.isSuccess && !accounts.isFetching;
+  // 只认本申请税制的那条线路；没有就是还没启用过（版本从 0 起），不能拿别的税制的版本号顶替
+  const route = data?.routes.find((r) => r.regimeCode === request.regimeCode);
   const pending = (data?.accounts ?? []).filter((a) => a.status !== "ACTIVE");
-  const ready = (data?.accounts ?? []).filter((a) => a.status === "ACTIVE" && a.accountNo !== route?.activeAccountNo);
+  const usable = (data?.accounts ?? []).filter((a) => a.status === "ACTIVE" && a.accountNo !== route?.activeAccountNo);
   const after = <T,>(action: () => Promise<T>, done: (r: T) => string) =>
     run(action, done).then((ok) => { if (ok) void accounts.refetch(); return ok; });
 
@@ -190,11 +202,12 @@ function Handling({ c, request, verify, credential, busy, run, onClose }: {
       <h3 className="txt-strong">{c.accountsTitle}</h3>
       <DataTable columns={accountCols} rows={data?.accounts} loading={accounts.isPending} error={accounts.error}
         onRetry={() => accounts.refetch()} rowKey={(a) => a.accountNo} empty={c.accountsEmpty}/>
+      {ready && !route && <p className="txt-caption text-muted-foreground">{c.routeNone}</p>}
     </div>
 
     {verify && <form className="flex flex-wrap items-end gap-3" onSubmit={create}>
       <label>{c.accountCode}<Input name="accountCode" maxLength={64}/></label>
-      <Button type="submit" variant="outline" disabled={busy}>{c.createAccount}</Button>
+      <Button type="submit" variant="outline" disabled={busy || !ready}>{c.createAccount}</Button>
     </form>}
 
     {pending.length > 0 && (credential
@@ -209,17 +222,17 @@ function Handling({ c, request, verify, credential, busy, run, onClose }: {
           <label>{c.credPassword}<Input name="password" type="password" maxLength={256} required autoComplete="new-password"/></label>
           <label>{c.credQrKey}<Input name="qrAesKeyHex" maxLength={64} pattern="[0-9A-Fa-f]{32}" autoComplete="off"/></label>
           <label>{c.credRange}<Input name="rangeNo" maxLength={32} required/></label>
-          <Button type="submit" disabled={busy}>{c.credSubmit}</Button>
+          <Button type="submit" disabled={busy || !ready}>{c.credSubmit}</Button>
         </div>
       </form>
       : <p className="txt-caption text-muted-foreground">{c.credDenied}</p>)}
 
-    {verify && ready.length > 0 && <form className="flex flex-wrap items-end gap-3" onSubmit={activate}>
+    {verify && usable.length > 0 && <form className="flex flex-wrap items-end gap-3" onSubmit={activate}>
       <label>{c.credAccount}<Select name="accountNo">
-        {ready.map((a) => <option key={a.accountNo} value={a.accountNo}>{a.accountNo} · {a.channelCode}</option>)}
+        {usable.map((a) => <option key={a.accountNo} value={a.accountNo}>{a.accountNo} · {a.channelCode}</option>)}
       </Select></label>
       <label>{c.activateRange}<Input name="rangeNo" maxLength={32} required/></label>
-      <Button type="submit" variant="outline" disabled={busy}>{c.activate}</Button>
+      <Button type="submit" variant="outline" disabled={busy || !ready}>{c.activate}</Button>
     </form>}
 
     {verify && <form className="flex flex-wrap items-end gap-3" onSubmit={reject}>

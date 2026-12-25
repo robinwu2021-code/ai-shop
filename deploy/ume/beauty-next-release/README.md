@@ -34,7 +34,7 @@
 | 3 | `n_member` | [`V14`](../../../backend/shop-core/src/main/resources/db/n_member/V14__amount_columns.sql)、[`V15`](../../../backend/shop-core/src/main/resources/db/n_member/V15__time_columns.sql)、[`V16`](../../../backend/shop-core/src/main/resources/db/n_member/V16__column_defaults.sql) | 只有 B 要。**停了旧包、起新包之前**，按顺序 | 不跑 V14、V15：会员、活动、储值全部报错。不跑 V16：商家自己建的活动显示进行中，但一单都不减 |
 | — | `n_base` | [`56`](../v2-166-release/56-platform-user-address.sql) 顾客地址 | 等用户定放哪个库 | 正式库现在就没有这张表，不是这次新增的问题，不挡换包 |
 
-配置只多一项 `SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES`，默认 `FOOD`，不用配。**不要加 `BEAUTY_SERVICE`**，加了美业送审会换一条路走。
+配置只多一项 `SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES`，默认 `FOOD`，不用配。**不要加 `BEAUTY_SERVICE`**，加了美业送审会换一条路走。也不要给美业门店建定价配置：near-pay 12-04 删掉了券能力接口，没带 `53ed41d35b` 的包（包括 `66755bacf-beauty`）走那条路时，送审试算会回 10404。按现有记录没有美业门店启用，线上没有另外查。
 
 ### 两种打包的差别（已选 A）
 
@@ -202,6 +202,15 @@ MySQL 9.7.4，按 V1–V12 建库，50 张表都有数据，其中一张 20 万�
 
 **提前跑第 2、3 份会让店长从可分配角色里消失**。不跑不影响美业，只是店长用不了对齐。`db.sh`、`pack.sh` 还没收这三份，执行前要补；步骤以[零售清单](../../../docs/technical/零售-任务清单.md) §65 为准。
 
+**「美业店长」角色**（12-25 写好、已合入，没有执行；审查单见 [TDD-店长预约权限](../../../docs/technical/TDD-店长预约权限.md) §3）：
+
+| 序 | 库 | 脚本 | 何时跑 |
+|---|---|---|---|
+| 0 | `n_base` | [`29-beauty-manager-check.sql`](../n-base-four-domains/29-beauty-manager-check.sql) | 只读，要批准 |
+| 1 | `n_base` | [`V12__beauty_manager_template.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql) | 含这次代码的包换上、V787 与 `28` 号跑过，并核对过 `SHOP_PRINT_ENABLED` 是 `true`（12-24 在 `.81` 看过是，执行前再看一次）。早跑不会出错，只是门店看不到这个角色 |
+
+只新增一个角色，现有角色和员工都不变；店主自己给店长换上才生效。和 V10、V11 谁先谁后都行。先备份五张表（清单见审查单）；退回是在运营端关闭模板。`db.sh`、`pack.sh` 没收这两份。
+
 ## 配置
 
 **没有必须新增的，也没有改名或删除的**。新增的三项都有默认值，保持不配：
@@ -281,7 +290,7 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 | 开了之后、Pocket 换完之前 | 店里先不要在旧版 Pocket 改预约设定 | 旧版每保存一次就把 `CUSTOMER_PAY` 关掉 |
 | 最后 | 发新 Pocket，店里每台都换；换完再查一次 `CUSTOMER_PAY` 还开着 | 先发的话，过敏提醒显示「讀取失敗」，对外电话存不了，付款开关存不成 |
 
-**`ITEM_CONFIRM`（加项要顾客确认）先不要开**：Pocket 还没有发起和代确认的页面，开了店员就加不了项。
+**`ITEM_CONFIRM`（加项要顾客确认）等店里每台 Pocket 都换成含 `ff27d881` 的版本再开**：旧版没有发起和代确认的页面，开了就加不了项。
 
 **回退到旧包之前，先把 `CUSTOMER_PAY`、`ITEM_CONFIRM` 从所有门店关掉**：旧包不认得它们，读营业规则会报错。V13–V15、V11 加的表和列留着，旧包照常运行。
 

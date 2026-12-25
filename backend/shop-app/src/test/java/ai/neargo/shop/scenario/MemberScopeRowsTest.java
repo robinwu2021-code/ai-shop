@@ -1,8 +1,13 @@
 package ai.neargo.shop.scenario;
 
+import static ai.neargo.shop.common.ErrorCode.MEMBER_ACCOUNT_REQUIRED;
+import static ai.neargo.shop.common.ErrorCode.NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.spi.user.PersonPort;
+import ai.neargo.shop.spi.member.PosSaleMemberPort;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
@@ -65,6 +70,8 @@ class MemberScopeRowsTest {
     @Autowired MemberTagService tags;
     @Autowired OpsMemberService opsMembers;
     @Autowired MemberMapper memberMapper;
+    @Autowired PosSaleMemberPort saleMembers;
+    @Autowired PersonPort people;
     @Autowired ObjectMapper json;
 
     @BeforeEach
@@ -162,6 +169,38 @@ class MemberScopeRowsTest {
                 .extracting(MbrMember::getMemberNo).containsExactly(ENTITY_MEMBER);
         assertThat(memberMapper.snapshot(TENANT, ENTITY, other, null, null, null, 100))
                 .extracting(MemberMapper.SnapshotRow::memberNo).containsExactly(ENTITY_MEMBER);
+    }
+
+    /** 本店的会员只是还没有顾客帐号，要说得清楚；号不对、不是本店的、已删除、已拉黑的照旧只说找不到 */
+    @Test
+    void onlyThisStoresMemberWithoutAnAccountIsNamedAsSuch() {
+        String person = people.resolveOrCreateByPhone("13800138321").personNo();
+        jdbc.update("UPDATE mbr_member SET person_no=? WHERE member_no=?", person, ENTITY_MEMBER);
+        assertThat(refusal(ENTITY, STORE, ENTITY_MEMBER)).as("有效但没绑帐号").isEqualTo(MEMBER_ACCOUNT_REQUIRED);
+        turn(MbrMember.LEAD);
+        assertThat(refusal(ENTITY, STORE, ENTITY_MEMBER)).as("线索").isEqualTo(MEMBER_ACCOUNT_REQUIRED);
+
+        assertThat(refusal(ENTITY, STORE, "M-NOBODY")).isEqualTo(NOT_FOUND);
+        assertThat(refusal(ENTITY, "S-ELSEWHERE", ENTITY_MEMBER)).as("别家门店").isEqualTo(NOT_FOUND);
+        assertThat(refusal("E-ELSEWHERE", STORE, ENTITY_MEMBER)).as("别家商家").isEqualTo(NOT_FOUND);
+        assertThat(refusal(ENTITY, STORE, BRAND_MEMBER)).as("品牌那一行").isEqualTo(NOT_FOUND);
+        jdbc.update("UPDATE mbr_member SET deleted=1 WHERE member_no=?", ENTITY_MEMBER);
+        assertThat(refusal(ENTITY, STORE, ENTITY_MEMBER)).as("已删除").isEqualTo(NOT_FOUND);
+        jdbc.update("UPDATE mbr_member SET deleted=0 WHERE member_no=?", ENTITY_MEMBER);
+        turn(MbrMember.BLOCKED);
+        assertThat(refusal(ENTITY, STORE, ENTITY_MEMBER)).as("已拉黑").isEqualTo(NOT_FOUND);
+    }
+
+    private void turn(String status) {
+        jdbc.update("UPDATE mbr_member SET status=? WHERE member_no=?", status, ENTITY_MEMBER);
+    }
+
+    private ErrorCode refusal(String entity, String store, String member) {
+        try {
+            return saleMembers.userOf(TENANT, entity, store, member) == null ? MEMBER_ACCOUNT_REQUIRED : null;
+        } catch (BizException refused) {
+            return refused.errorCode();
+        }
     }
 
     @Test

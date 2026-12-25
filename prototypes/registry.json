@@ -3778,10 +3778,10 @@
   {
    "slug": "beauty-booking-h5",
    "file": "beauty-booking-h5.html",
-   "title": "美业 · 顾客网页预约（点餐网站 ai-shop-fnb-h5）",
+   "title": "美业 · 顾客网页预约（独立项目 H5-beautiy）",
    "kind": "pages",
    "clients": [
-    "ai-shop-fnb-h5"
+    "H5-beautiy"
    ],
    "status": "在建",
    "date": "2026-12-24",
@@ -3796,163 +3796,163 @@
     {
      "id": "s01",
      "title": "门店页",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking"
     },
     {
      "id": "s02",
      "title": "项目详情",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/service"
     },
     {
      "id": "s03",
      "title": "选技师（可跳过）",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/staff"
     },
     {
      "id": "s04",
      "title": "选日期和时段",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/time"
     },
     {
      "id": "s05",
      "title": "确认预约（没登录）",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/confirm"
     },
     {
      "id": "s06",
      "title": "手机号登录",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/confirm"
     },
     {
      "id": "s07",
      "title": "确认预约（已登录）",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/confirm"
     },
     {
      "id": "s08",
      "title": "预约成功",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/done/[appointmentNo]"
     },
     {
      "id": "s09",
      "title": "我的预约",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine"
     },
     {
      "id": "s10",
      "title": "预约详情",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine/[appointmentNo]"
     },
     {
      "id": "s11",
      "title": "改时间",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine/[appointmentNo]/change"
     },
     {
      "id": "s12",
      "title": "确认改时间",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine/[appointmentNo]/change"
     },
     {
      "id": "s13",
      "title": "确认取消",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine/[appointmentNo]"
     },
     {
      "id": "s14",
      "title": "已取消",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine/[appointmentNo]"
     },
     {
      "id": "s15",
      "title": "载入中",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking"
     },
     {
      "id": "s16",
      "title": "门店没开放网上预约",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking"
     },
     {
      "id": "s17",
      "title": "这天约满",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/time"
     },
     {
      "id": "s18",
      "title": "没查全",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/time"
     },
     {
      "id": "s19",
      "title": "时段刚被约走",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/time"
     },
     {
      "id": "s20",
      "title": "价格或内容有变",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/confirm"
     },
     {
      "id": "s21",
      "title": "项目停售",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/service"
     },
     {
      "id": "s22",
      "title": "不能自己取消",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine/[appointmentNo]"
     },
     {
      "id": "s23",
      "title": "操作太频繁",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/time"
     },
     {
      "id": "s24",
      "title": "没有预约",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine"
     },
     {
      "id": "s25",
      "title": "验证码不对",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/confirm"
     },
     {
      "id": "s26",
      "title": "没登录看我的预约",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/mine"
     },
     {
      "id": "s27",
      "title": "结果不明",
-     "client": "ai-shop-fnb-h5",
+     "client": "H5-beautiy",
      "route": "/booking/confirm"
     }
    ]

@@ -59,6 +59,20 @@ class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
                 settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
     }
 
+    /** 只带一位没有顾客帐号的会员去结帐：照样结得了（会员营销 功能-30） */
+    @Test
+    void aMemberWithoutAnAccountCanStillCheckOut() throws Exception {
+        String member = host.post("/biz/members", Map.of("phone", "09" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "storeNo", STORE), staff, host.key()).path("memberNo").asString();
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(host.table(staff)), staff,
+                host.key()).path("check").path("checkNo").asString();
+        toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
+
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check, "memberNo", member), staff,
+                host.key());
+        assertThat(settlement.path("dueMinor").asLong()).isEqualTo(8000);
+    }
+
     /** 立减 5.00、再用 85 折券：80.00 → 75.00 → 减 11.25 取整成 11.00 → 64.00 */
     @Test
     void memberActivityAndCouponMatchTheRetailCounterItemByItem() throws Exception {

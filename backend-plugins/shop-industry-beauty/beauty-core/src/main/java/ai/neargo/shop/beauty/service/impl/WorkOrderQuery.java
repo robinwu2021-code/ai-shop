@@ -202,7 +202,8 @@ public final class WorkOrderQuery {
                 original,
                 projected,
                 legacy ? List.of() : List.of("READ"),
-                goods(root).stream().map(WorkOrderGoods.Stated::view).toList());
+                goods(root).stream().map(WorkOrderGoods.Stated::view).toList(),
+                null);
     }
 
     /** 绑到零售门店订单即已结（付没付由开工闸门与账单向零售看，工单详情只读本地）；旧准入的绑定不再认，记不明。 */

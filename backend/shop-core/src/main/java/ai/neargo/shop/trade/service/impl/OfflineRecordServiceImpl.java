@@ -81,7 +81,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     /**
      * 门店零售单的付清判断（TDD-统一订单与开票资料 AC7）。只对 {@code admission_kind='STORE_SALE'} 的子单生效，
-     * 其他订单号照决策 D3「只记、不改订单」。
+     * 其他订单号照决策 D3「只记、不改订单」，但零售线上单还在等线上付款时拒收（用户 2026-12-25 定）。
      */
     private StoreOrderSettlementService storeSettlements;
     @Autowired
@@ -94,6 +94,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Autowired(required = false)
     public void setCollectionAttempts(ObjectProvider<CollectionAttempts> collectionAttempts) {
         this.collectionAttempts = collectionAttempts;
+    }
+
+    /** 等线上付款的零售单拒收；收部分款之前关掉顾客打开着的线上付款。单测装配可为空 */
+    private OnlineCheckoutGate onlineCheckout;
+    @Autowired(required = false)
+    public void setOnlineCheckout(OnlineCheckoutGate onlineCheckout) {
+        this.onlineCheckout = onlineCheckout;
     }
 
     /** 补记与更正 / 作废的窗口（已拍板 D4、D7）：门店市场时区「今天 − 31 天」00:00 起。 */
@@ -155,7 +162,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
+        if (cmd.orderNo() != null && onlineCheckout != null) onlineCheckout.requireNotAwaitingOnline(cmd.orderNo());
         if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo(), cmd.splitShareNo());
+        if (cmd.orderNo() != null && onlineCheckout != null) {
+            onlineCheckout.closeBeforePartial(cmd.orderNo(), cmd.amountMinor());
+        }
         OfflineReceipt row;
         try {
             row = writes.execute(tx -> {
@@ -458,10 +469,6 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /**
-     * 订单视角的 orderNo 就是子单号；这里只校验归属本店。不读也不改它的状态（已拍板 D3）——
-     * 唯一例外是门店零售单，由 {@link StoreOrderSettlementService} 在写入事务里判付清。
-     */
-    /**
      * 收现金前先撤回本单待付的收款码 / 付款链接（与刷卡发起前同一规则，ADR-071 Q2），否则现金和扫码会各收一次。
      * 要调支付服务，放在事务外；撤不掉说明顾客可能正在付款，不收。撤回之后又出的码由订单锁内的占用检查拦住。
      */
@@ -472,6 +479,10 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         }
     }
 
+    /**
+     * 订单视角的 orderNo 就是子单号；这里只校验归属本店，不改它的状态（已拍板 D3）——
+     * 唯一例外是门店零售单，由 {@link StoreOrderSettlementService} 在写入事务里判付清。
+     */
     private String requireOwnOrder(Scope scope, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()
