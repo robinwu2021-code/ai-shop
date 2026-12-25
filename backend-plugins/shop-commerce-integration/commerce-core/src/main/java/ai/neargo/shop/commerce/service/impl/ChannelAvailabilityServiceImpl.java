@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -19,6 +18,7 @@ import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.commerce.service.ChannelAvailabilityService;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelAvailabilityGateway;
 import ai.neargo.shop.spi.commerce.ChannelAvailabilityGateway.Publication;
 import ai.neargo.shop.spi.commerce.ChannelAvailabilityGateway.Result;
@@ -364,7 +364,7 @@ public final class ChannelAvailabilityServiceImpl
         op.setStatus("QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setTargetScopeKind("CONNECTION");
         op.setTargetScopeKey(target);
         db.operations.insert(op);
@@ -422,7 +422,7 @@ public final class ChannelAvailabilityServiceImpl
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("availability_kind", "STORE")
                                                 .in("status", "SUCCEEDED", "FAILED")
-                                                .le("next_source_check_at", now())
+                                                .le("next_source_check_at", UtcTime.now())
                                                 .orderByAsc("next_source_check_at", "id")
                                                 .last("LIMIT " + limit)));
         int created = 0;
@@ -656,7 +656,7 @@ public final class ChannelAvailabilityServiceImpl
                         && "GRANTED".equals(grant.getStatus())
                         && grant.getCredentialRef() != null
                         && (credential == null || credential.equals(grant.getCredentialRef()))
-                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now())));
+                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now())));
         var scopes = db.json.readTree(grant.getGrantedScopes());
         require(scopes.isArray());
         boolean allowed = false;
@@ -763,7 +763,7 @@ public final class ChannelAvailabilityServiceImpl
         op.setStatus("QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setTargetScopeKind("CONNECTION");
         op.setTargetScopeKey(target);
         db.operations.insert(op);
@@ -783,7 +783,7 @@ public final class ChannelAvailabilityServiceImpl
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("operation_type", "AVAILABILITY_PUBLISH")
                                                 .in("status", "QUEUED", "RUNNING", "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = refreshed;
@@ -858,8 +858,8 @@ public final class ChannelAvailabilityServiceImpl
         var row = row(candidate.getEntityNo(), candidate.getBusinessRef(), true);
         if (!Set.of("QUEUED", "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
         var payload = db.json.readValue(row.getPayloadJson(), Publication.class);
         require(
                 op.getRequestHash().equals(PricingSnapshotHash.of(payload))
@@ -913,7 +913,7 @@ public final class ChannelAvailabilityServiceImpl
         journal.setFence(fence);
         journal.setAttemptKind(query ? "QUERY" : "SEND");
         journal.setProviderRequestRef(op.getOperationNo());
-        journal.setStartedAt(now());
+        journal.setStartedAt(UtcTime.now());
         journal.setOutcome("RUNNING");
         db.attempts.insert(journal);
         require(
@@ -925,8 +925,8 @@ public final class ChannelAvailabilityServiceImpl
                                         .set("status", "RUNNING")
                                         .set("fence", fence)
                                         .set("current_attempt_no", attempt)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(op, row, payload, attempt, fence, query, gateway);
@@ -980,7 +980,7 @@ public final class ChannelAvailabilityServiceImpl
                         .eq("tenant_no", "MAIN")
                         .eq("id", a.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", status)
                         .set("response_ref", receipt));
         db.operations.update(
@@ -991,7 +991,7 @@ public final class ChannelAvailabilityServiceImpl
                         .set("status", status)
                         .set("lease_until", null)
                         .set("original_evidence_ref", receipt)
-                        .set("next_recovery_at", terminal ? null : now().plusSeconds(30))
+                        .set("next_recovery_at", terminal ? null : UtcTime.now().plusSeconds(30))
                         .setSql("version=version+1"));
         publications.update(
                 Wrappers.<CimAvailabilityPublication>update()
@@ -1042,7 +1042,7 @@ public final class ChannelAvailabilityServiceImpl
                                     .eq("operation_no", candidate.getOperationNo())
                                     .eq("version", candidate.getVersion())
                                     .eq("status", "QUEUED")
-                                    .set("next_recovery_at", now().plusMinutes(1))
+                                    .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                                     .setSql("version=version+1"));
                     return null;
                 });

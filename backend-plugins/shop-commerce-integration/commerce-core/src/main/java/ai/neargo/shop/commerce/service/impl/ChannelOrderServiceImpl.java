@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.ChannelOrderContracts;
@@ -26,6 +25,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelInboundHandler;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway;
 import ai.neargo.shop.spi.commerce.ChannelOrderIngestPort;
@@ -258,7 +258,7 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
             order.setFinancialEvidenceStatus(CimOrderLink.UNCONFIRMED);
             order.setAttemptNo(0L);
             order.setFence(0L);
-            order.setNextAttemptAt(now());
+            order.setNextAttemptAt(UtcTime.now());
             orders.insert(order);
             append(order, event, snapshot, order.getActiveRevisionNo());
             return new Result(Outcome.PROCESSED, order.getChannelOrderNo());
@@ -378,7 +378,7 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
                                         .set("import_status", status)
                                         .set("fence", order.getFence() + 1)
                                         .set("lease_until", null)
-                                        .set("next_attempt_at", now())
+                                        .set("next_attempt_at", UtcTime.now())
                                         .set("version", order.getVersion() + 1))
                         == 1);
         return new Result(Outcome.PROCESSED, order.getChannelOrderNo());

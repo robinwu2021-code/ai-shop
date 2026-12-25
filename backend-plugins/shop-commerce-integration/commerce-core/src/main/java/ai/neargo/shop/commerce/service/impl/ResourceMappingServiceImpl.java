@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -17,6 +16,7 @@ import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.commerce.service.ResourceMappingService;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.ObjectType;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -71,7 +71,7 @@ public final class ResourceMappingServiceImpl implements ResourceMappingService 
                     m.setExternalIdentityJson(
                             data.db.json.writeValueAsString(req.externalIdentity()));
                     m.setLatestRevisionNo(BizKey.next("CIMR"));
-                    m.setNextVerificationAt(now());
+                    m.setNextVerificationAt(UtcTime.now());
                     data.mappings.insert(m);
                     data.append(
                             m,
@@ -145,7 +145,7 @@ public final class ResourceMappingServiceImpl implements ResourceMappingService 
                                         .eq("tenant_no", "MAIN")
                                         .eq("operation_no", original.getOperationNo())
                                         .isNull("finished_at")
-                                        .set("finished_at", now())
+                                        .set("finished_at", UtcTime.now())
                                         .set("outcome", "UNKNOWN")
                                         .set("error_code", "MAPPING_REVISED"));
                     }
@@ -178,9 +178,9 @@ public final class ResourceMappingServiceImpl implements ResourceMappingService 
                                                             revision.getRevisionNo())
                                                     .set("verification_operation_no", null)
                                                     .set("verification_lease_until", null)
-                                                    .set("next_verification_at", now())
+                                                    .set("next_verification_at", UtcTime.now())
                                                     .set("updated_by", actor)
-                                                    .set("updated_at", now()))
+                                                    .set("updated_at", UtcTime.now()))
                                     == 1);
                     return data.view(data.scoped(e, store, no, false).mapping());
                 },

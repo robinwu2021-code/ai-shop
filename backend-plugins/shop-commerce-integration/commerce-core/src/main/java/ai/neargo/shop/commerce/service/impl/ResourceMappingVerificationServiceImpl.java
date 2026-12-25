@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -12,6 +11,7 @@ import ai.neargo.shop.commerce.entity.CimResourceMapping;
 import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.commerce.service.ResourceMappingVerificationService;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.ObjectType;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.Proof;
@@ -50,14 +50,14 @@ public final class ResourceMappingVerificationServiceImpl
                                 data.mappings.selectList(
                                         Wrappers.<CimResourceMapping>query()
                                                 .eq("tenant_no", "MAIN")
-                                                .le("next_verification_at", now())
+                                                .le("next_verification_at", UtcTime.now())
                                                 .and(
                                                         q ->
                                                                 q.isNull("verification_lease_until")
                                                                         .or()
                                                                         .le(
                                                                                 "verification_lease_until",
-                                                                                now()))
+                                                                                UtcTime.now()))
                                                 .orderByAsc("next_verification_at", "id")
                                                 .last("LIMIT " + limit)));
         for (var row : rows)
@@ -97,10 +97,10 @@ public final class ResourceMappingVerificationServiceImpl
                         true);
         var m = c.mapping();
         if (m.getNextVerificationAt() == null
-                || m.getNextVerificationAt().isAfter(now())
+                || m.getNextVerificationAt().isAfter(UtcTime.now())
                 || !"DRAFT".equals(c.latest().getValidationStatus())
                 || (m.getVerificationLeaseUntil() != null
-                        && m.getVerificationLeaseUntil().isAfter(now()))) return null;
+                        && m.getVerificationLeaseUntil().isAfter(UtcTime.now()))) return null;
         var g = data.gateways.get(c.base().connection().getProfileNo());
         if (g == null || data.db.authority.get() == null) return null;
         require(g.capabilities().contains(Capability.CATALOG));
@@ -126,7 +126,7 @@ public final class ResourceMappingVerificationServiceImpl
         op.setStatus("RUNNING");
         op.setCurrentAttemptNo(1L);
         op.setFence(fence);
-        op.setLeaseUntil(now().plusSeconds(60));
+        op.setLeaseUntil(UtcTime.now().plusSeconds(60));
         op.setAccountNo(c.base().account().getAccountNo());
         op.setProfileNo(c.base().connection().getProfileNo());
         op.setTargetScopeKind("CONNECTION");
@@ -142,7 +142,7 @@ public final class ResourceMappingVerificationServiceImpl
         attempt.setFence(fence);
         attempt.setAttemptKind("QUERY");
         attempt.setProviderRequestRef(op.getOperationNo());
-        attempt.setStartedAt(now());
+        attempt.setStartedAt(UtcTime.now());
         attempt.setOutcome("RUNNING");
         data.db.attempts.insert(attempt);
         require(
@@ -153,8 +153,8 @@ public final class ResourceMappingVerificationServiceImpl
                                         .eq("version", m.getVersion())
                                         .set("version", fence)
                                         .set("verification_operation_no", op.getOperationNo())
-                                        .set("verification_lease_until", now().plusSeconds(60))
-                                        .set("next_verification_at", now().plusSeconds(60)))
+                                        .set("verification_lease_until", UtcTime.now().plusSeconds(60))
+                                        .set("next_verification_at", UtcTime.now().plusSeconds(60)))
                         == 1);
         var q =
                 new Query(
@@ -191,7 +191,7 @@ public final class ResourceMappingVerificationServiceImpl
                         .eq("tenant_no", "MAIN")
                         .eq("operation_no", no)
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", "UNKNOWN")
                         .set("error_code", "LEASE_EXPIRED"));
     }
@@ -261,7 +261,7 @@ public final class ResourceMappingVerificationServiceImpl
                                 c.base().account().getActiveAuthorizationNo(),
                                 claim.query().authorizationNo())
                         && m.getVerificationLeaseUntil() != null
-                        && m.getVerificationLeaseUntil().isAfter(now());
+                        && m.getVerificationLeaseUntil().isAfter(UtcTime.now());
         if (!current) {
             if (evidence != null)
                 data.db.attempts.update(
@@ -281,7 +281,7 @@ public final class ResourceMappingVerificationServiceImpl
                                 .eq("tenant_no", "MAIN")
                                 .eq("id", a.getId())
                                 .isNull("finished_at")
-                                .set("finished_at", now())
+                                .set("finished_at", UtcTime.now())
                                 .set("outcome", "SUPERSEDED"));
             data.db.operations.update(
                     Wrappers.<CimOperation>update()
@@ -325,7 +325,7 @@ public final class ResourceMappingVerificationServiceImpl
                         .eq("tenant_no", "MAIN")
                         .eq("id", a.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", outcome)
                         .set("response_ref", evidence)
                         .set("error_code", accepted ? null : "MAPPING_UNCONFIRMED"));
@@ -345,7 +345,7 @@ public final class ResourceMappingVerificationServiceImpl
                         .set("version", claim.fence() + 1)
                         .set("verification_operation_no", null)
                         .set("verification_lease_until", null)
-                        .set("next_verification_at", accepted ? null : now().plusMinutes(5));
+                        .set("next_verification_at", accepted ? null : UtcTime.now().plusMinutes(5));
         if (accepted) update.set("latest_revision_no", next).set("active_revision_no", next);
         require(data.mappings.update(update) == 1);
         return accepted;
@@ -365,7 +365,7 @@ public final class ResourceMappingVerificationServiceImpl
                                     .eq("tenant_no", "MAIN")
                                     .eq("id", candidate.getId())
                                     .eq("version", candidate.getVersion())
-                                    .set("next_verification_at", now().plusMinutes(5)));
+                                    .set("next_verification_at", UtcTime.now().plusMinutes(5)));
                     return null;
                 });
     }

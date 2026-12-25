@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -14,6 +13,7 @@ import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.commerce.service.CatalogScopeService;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -162,7 +162,7 @@ public final class CatalogScopeServiceImpl implements CatalogScopeService {
                                                     .set("version", req.version() + 1)
                                                     .set("remote_consistency", "STALE")
                                                     .set("updated_by", actor)
-                                                    .set("updated_at", now()))
+                                                    .set("updated_at", UtcTime.now()))
                                     == 1);
                     return db.view(db.scope(e, store, no, false).scope());
                 },

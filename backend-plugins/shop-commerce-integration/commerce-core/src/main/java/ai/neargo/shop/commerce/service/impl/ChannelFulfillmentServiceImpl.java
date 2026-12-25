@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.FulfillmentContracts;
@@ -25,6 +24,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.SourceQuantityUnits;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelFulfillmentGateway;
 import ai.neargo.shop.spi.commerce.ChannelFulfillmentGateway.FulfillmentLine;
 import ai.neargo.shop.spi.commerce.ChannelFulfillmentGateway.FulfillmentPublication;
@@ -248,7 +248,7 @@ public final class ChannelFulfillmentServiceImpl
                 grant != null
                         && "GRANTED".equals(grant.getStatus())
                         && grant.getCredentialRef() != null
-                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now())));
+                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now())));
         var scopes = orders.db.json.readTree(grant.getGrantedScopes());
         require(scopes.isArray());
         boolean allowed = false;
@@ -364,7 +364,7 @@ public final class ChannelFulfillmentServiceImpl
         op.setStatus("QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setTargetScopeKind("CONNECTION");
         op.setTargetScopeKey(ChannelIdentity.hash(order.getChannelStoreKey()));
         orders.db.operations.insert(op);
@@ -427,7 +427,7 @@ public final class ChannelFulfillmentServiceImpl
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("operation_type", "FULFILLMENT_PUBLISH")
                                                 .in("status", "QUEUED", "RUNNING", "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -487,8 +487,8 @@ public final class ChannelFulfillmentServiceImpl
         var link = link(candidate.getEntityNo(), candidate.getBusinessRef(), true);
         if (!Set.of("QUEUED", "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
         var gateway = gateways.get(op.getProfileNo());
         require(gateway != null);
         var publication =
@@ -526,7 +526,7 @@ public final class ChannelFulfillmentServiceImpl
                             && Objects.equals(
                                     grant.getCredentialRef(), publication.scope().credentialRef())
                             && (grant.getExpiresAt() == null
-                                    || grant.getExpiresAt().isAfter(now())));
+                                    || grant.getExpiresAt().isAfter(UtcTime.now())));
         }
         long attempt = Math.addExact(op.getCurrentAttemptNo(), 1),
                 fence = Math.addExact(op.getFence(), 1);
@@ -538,7 +538,7 @@ public final class ChannelFulfillmentServiceImpl
         a.setFence(fence);
         a.setAttemptKind(query ? "QUERY" : "SEND");
         a.setProviderRequestRef(op.getOperationNo());
-        a.setStartedAt(now());
+        a.setStartedAt(UtcTime.now());
         a.setOutcome("RUNNING");
         orders.db.attempts.insert(a);
         require(
@@ -550,8 +550,8 @@ public final class ChannelFulfillmentServiceImpl
                                         .set("status", "RUNNING")
                                         .set("fence", fence)
                                         .set("current_attempt_no", attempt)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(link, op, publication, attempt, fence, query, gateway);
@@ -604,7 +604,7 @@ public final class ChannelFulfillmentServiceImpl
                         .eq("tenant_no", "MAIN")
                         .eq("id", a.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", status)
                         .set("response_ref", receipt));
         orders.db.operations.update(
@@ -617,7 +617,7 @@ public final class ChannelFulfillmentServiceImpl
                         .set("original_evidence_ref", receipt)
                         .set(
                                 "next_recovery_at",
-                                confirmed || rejected ? null : now().plusSeconds(30))
+                                confirmed || rejected ? null : UtcTime.now().plusSeconds(30))
                         .setSql("version=version+1"));
         links.update(
                 Wrappers.<CimFulfillmentLink>update()
@@ -639,7 +639,7 @@ public final class ChannelFulfillmentServiceImpl
                                     .eq("operation_no", candidate.getOperationNo())
                                     .eq("version", candidate.getVersion())
                                     .eq("status", "QUEUED")
-                                    .set("next_recovery_at", now().plusMinutes(1))
+                                    .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                                     .setSql("version=version+1"));
                     return null;
                 });
