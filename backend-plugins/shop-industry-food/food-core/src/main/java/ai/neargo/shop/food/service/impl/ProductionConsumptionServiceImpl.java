@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.observability.FoodRecoveryLog;
 import ai.neargo.shop.food.service.support.DiningChannelSourceStore;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -72,7 +73,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -346,7 +346,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                             created.setReason(req.reason());
                             created.setCreatedBy(actor);
                             created.setUpdatedBy(actor);
-                            created.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+                            created.setCreatedAt(UtcTime.now());
                             created.setUpdatedAt(created.getCreatedAt());
                             created.setVersion(0L);
                             events.insert(created);

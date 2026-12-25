@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.SalesRestrictionReq;
@@ -26,11 +27,9 @@ import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -90,7 +89,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
             return DataScopeContext.executeWithoutScope(() -> write.execute(tx ->
                     idem.execute(key, scope, actor, hash, SalesRestrictionVO.class, () -> {
                         var policy = storePolicy(entity, store);
-                        var now = now();
+                        var now = UtcTime.nowTruncatedToMillis(clock);
                         if ("CLEAR".equals(req.mode())) {
                             var row = rows.lockRestriction(entity, store, req.restrictionNo());
                             if (row == null || !req.skuNo().equals(row.skuNo())) {
@@ -107,8 +106,8 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                             record(entity, store, actor, key, "CLEAR", before, after);
                             return after;
                         }
-                        var start = req.startsAt() == null ? now : utc(req.startsAt());
-                        var expiry = utc(req.expiresAt());
+                        var start = req.startsAt() == null ? now : UtcTime.of(req.startsAt());
+                        var expiry = UtcTime.of(req.expiresAt());
                         if (req.businessDate() != null) {
                             if (policy.getCutoverMinute() == null || policy.getCutoverMinute() < 0
                                     || policy.getCutoverMinute() > 1439 || policy.getTimezone() == null
@@ -120,8 +119,8 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                                     .plusMinutes(policy.getCutoverMinute()).atZone(zone).toInstant(), ZoneOffset.UTC);
                             var until = LocalDateTime.ofInstant(req.businessDate().plusDays(1).atStartOfDay()
                                     .plusMinutes(policy.getCutoverMinute()).atZone(zone).toInstant(), ZoneOffset.UTC);
-                            start = req.startsAt() == null ? from : utc(req.startsAt());
-                            expiry = req.expiresAt() == null ? until : utc(req.expiresAt());
+                            start = req.startsAt() == null ? from : UtcTime.of(req.startsAt());
+                            expiry = req.expiresAt() == null ? until : UtcTime.of(req.expiresAt());
                             if (start.isBefore(from) || !start.isBefore(until) || expiry.isAfter(until)) {
                                 throw BizException.of(ErrorCode.BAD_REQUEST);
                             }
@@ -154,7 +153,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
         int page = query == null || query.page() == null ? 1 : query.page();
         int size = query == null || query.size() == null ? 20 : query.size();
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
-            var now = now();
+            var now = UtcTime.nowTruncatedToMillis(clock);
             var result = rows.page(entity, store, query == null ? null : query.skuNo(),
                     query == null ? null : query.status(), now, page, size);
             return PageData.of(result.rows().stream().map(r -> view(r, now)).toList(), result.total(), page, size);
@@ -173,7 +172,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
         SalesRestrictionPolicy.scope(source, fulfillment);
         if (skus.isEmpty()) return Map.of();
         return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
-            var now = now();
+            var now = UtcTime.nowTruncatedToMillis(clock);
             var bySku = rows.uncleared(entity, store, skus, false).stream()
                     .filter(r -> !r.startsAt().isAfter(now) && (r.expiresAt() == null || r.expiresAt().isAfter(now))
                             && overlap(r.orderSource(), source) && overlap(r.fulfillment(), fulfillment))
@@ -232,14 +231,8 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                 after.mode(), action, after.version()),
                 new PublishOptions("FOOD:RESTRICTION:" + after.restrictionNo(), 1));
     }
-    private static LocalDateTime utc(Instant instant) {
-        return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
-    }
     private static boolean overlap(String left, String right) { return left == null || right == null
             || left.equals(right); }
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
     private static void context(String entity, String store) {
         MenuDefinitionPolicy.key(entity); MenuDefinitionPolicy.key(store);
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

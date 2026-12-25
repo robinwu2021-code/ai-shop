@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.support;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbReturn;
@@ -24,8 +25,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -144,7 +143,7 @@ public final class BatchStock {
 
     /** 补做到期的；先把下次时间往后推再做，多个实例不会同时做同一批 */
     public Report recover(int limit) {
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis(clock);
         int completed = 0, pending = 0;
         for (var row : sql(() -> batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
@@ -299,12 +298,9 @@ public final class BatchStock {
         return row;
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private LocalDateTime later() {
-        return now().plus(RETRY);
+        return UtcTime.nowTruncatedToMillis(clock).plus(RETRY);
     }
 
     private static <T> T sql(Supplier<T> body) {

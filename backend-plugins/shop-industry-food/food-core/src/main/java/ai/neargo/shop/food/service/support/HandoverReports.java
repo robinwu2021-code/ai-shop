@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -179,7 +180,7 @@ public final class HandoverReports {
 
     private void insert(FnbOrderBatch batch, String operationNo, String actor) {
         var row = new FnbOperationReceipt();
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         row.setTenantNo("MAIN");
         row.setVersion(0L);
         row.setDeleted(0);

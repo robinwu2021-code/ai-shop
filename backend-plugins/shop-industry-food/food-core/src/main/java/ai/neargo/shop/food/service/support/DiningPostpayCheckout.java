@@ -9,6 +9,7 @@ import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
@@ -56,7 +57,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -738,7 +738,7 @@ public class DiningPostpayCheckout {
         settlement.setScopeHash(PricingSnapshotHash.of(frozen));
         settlement.setQuoteRef(refOf(frozen));
         // 后付结帐不过期（门店订单自己管收款期限）；列为必填，记一天后，不据此做任何事
-        settlement.setExpiresAt(now().plusDays(1));
+        settlement.setExpiresAt(UtcTime.now(clock).plusDays(1));
         settlement.setRequestKey(requestKey);
         settlement.setRequestHash(requestHash);
         settlement.setRequestSnapshot(json.writeValueAsString(frozen));
@@ -1912,7 +1912,7 @@ public class DiningPostpayCheckout {
     }
 
     private void update(FnbSettlement source) {
-        source.setUpdatedAt(now());
+        source.setUpdatedAt(UtcTime.now(clock));
         if (settlements.updateById(source) != 1) throw conflict();
     }
 
@@ -1922,13 +1922,10 @@ public class DiningPostpayCheckout {
         row.setDeleted(0);
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now(clock));
+        row.setUpdatedAt(UtcTime.now(clock));
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
 
     private IndustryOrderPort roots() {
         var value = roots.get();

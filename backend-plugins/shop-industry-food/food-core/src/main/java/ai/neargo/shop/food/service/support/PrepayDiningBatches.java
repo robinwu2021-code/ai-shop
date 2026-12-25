@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -11,7 +12,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -44,7 +44,7 @@ public final class PrepayDiningBatches {
 
     /** 门店里还在用餐的批次，最早的在前。 */
     public List<FnbOrderBatch> dining(String entity, String store) {
-        return present(entity, batches.selectList(dining(now().minus(window(entity, store)))
+        return present(entity, batches.selectList(dining(UtcTime.now(clock).minus(window(entity, store)))
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
                 .orderByAsc(FnbOrderBatch::getId)));
@@ -84,7 +84,7 @@ public final class PrepayDiningBatches {
                         .eq(FnbOrderBatch::getEntityNo, entity)
                         .eq(FnbOrderBatch::getStoreNo, store)
                         .notIn(FnbOrderBatch::getStatus, "CANCELLED", "FAILED")
-                        .ge(FnbOrderBatch::getCreatedAt, now().minus(LONGEST))
+                        .ge(FnbOrderBatch::getCreatedAt, UtcTime.now(clock).minus(LONGEST))
                         .orderByAsc(FnbOrderBatch::getId)))
                 .stream().filter(b -> tableNo.equals(tableOf(b))).toList();
     }
@@ -101,7 +101,7 @@ public final class PrepayDiningBatches {
 
     /** 可能还在用餐的批次，各门店一起按 id 翻页；时长按上限筛，准不准由 {@link #dining(String, String, String)} 定。 */
     public List<FnbOrderBatch> candidatesAfter(long after, int limit) {
-        return batches.selectList(dining(now().minus(LONGEST))
+        return batches.selectList(dining(UtcTime.now(clock).minus(LONGEST))
                 .gt(FnbOrderBatch::getId, after)
                 .orderByAsc(FnbOrderBatch::getId)
                 .last("LIMIT " + Math.max(1, limit)));
@@ -154,9 +154,5 @@ public final class PrepayDiningBatches {
                 .eq(FnbOrderBatch::getPayMode, "PREPAY")
                 .eq(FnbOrderBatch::getFulfillment, "DINE_IN")
                 .isNull(FnbOrderBatch::getCheckNo);
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 }

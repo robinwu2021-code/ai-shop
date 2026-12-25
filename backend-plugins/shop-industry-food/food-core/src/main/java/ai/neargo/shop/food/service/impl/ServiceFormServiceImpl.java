@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.BusinessCommandJournal;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -40,8 +41,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -212,8 +211,8 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                                             request.menuRevisionNo(),
                                             menu,
                                             request.guaranteedPersons(),
-                                            local(request.startsAt()),
-                                            local(request.endsAt()),
+                                            UtcTime.of(request.startsAt()),
+                                            UtcTime.of(request.endsAt()),
                                             request.organizationNo(),
                                             request.contactRef(),
                                             request.maxEntriesPerPerson(),
@@ -860,9 +859,6 @@ public class ServiceFormServiceImpl implements ServiceFormService {
         return rows.getFirst();
     }
 
-    private static LocalDateTime local(Instant time) {
-        return LocalDateTime.ofInstant(time, ZoneOffset.UTC);
-    }
 
     private static void millis(Instant time) {
         if (time.getNano() % 1_000_000 != 0) bad();

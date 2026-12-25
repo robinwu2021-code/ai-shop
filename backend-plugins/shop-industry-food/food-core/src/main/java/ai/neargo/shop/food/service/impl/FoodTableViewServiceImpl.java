@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.BatchRef;
@@ -35,8 +36,6 @@ import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -174,7 +173,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
     @Override
     public Set<String> prepayDiningTables(String entity, String store) {
         if (entity == null || store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         var dining = prepaid();
         var tables = occupancies.get();
         return DataScopeContext.executeWithoutScope(() -> {
@@ -217,7 +216,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
 
     /** 同一张预点单上（没开单时同一张桌上、还没挂单的）还有效的会话。 */
     private int sessionCount(FnbGuestSession guest) {
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         var query = Wrappers.<FnbGuestSession>lambdaQuery()
                 .eq(FnbGuestSession::getEntityNo, guest.getEntityNo())
                 .eq(FnbGuestSession::getStoreNo, guest.getStoreNo())

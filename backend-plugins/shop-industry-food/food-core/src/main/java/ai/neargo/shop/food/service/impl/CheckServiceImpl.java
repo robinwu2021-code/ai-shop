@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.RowTimes;
@@ -474,7 +475,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                         check.setPartySize(req.partySize());
                         check.setPayMode(req.payMode());
                         check.setStatus("OPEN");
-                        check.setOpenedAt(local(at));
+                        check.setOpenedAt(UtcTime.of(at));
                         check.setServiceState("OPEN");
                         initialize(check, actor);
                         checks.insert(check);
@@ -531,7 +532,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     private static boolean handingOver(FnbCheck check) {
         return "VOIDED".equals(check.getStatus()) && "OPEN".equals(check.getServiceState())
                 && check.getClosedAt() != null
-                && check.getClosedAt().isAfter(now().minusMinutes(SEAT_HANDOVER_MINUTES));
+                && check.getClosedAt().isAfter(UtcTime.nowTruncatedToMillis().minusMinutes(SEAT_HANDOVER_MINUTES));
     }
 
     @Override
@@ -555,7 +556,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                     if (!emptyPrepay(check)) throw BizException.of(ErrorCode.CONFLICT);
                     var before = view(check);
                     check.setStatus("VOIDED");
-                    check.setClosedAt(now());
+                    check.setClosedAt(UtcTime.nowTruncatedToMillis());
                     update(check, "SYSTEM");
                     changed(check, "SYSTEM", PREPAY_SEATED, null, before, number, operationNo);
                     return true;
@@ -1034,7 +1035,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                 var before = view(check);
                                 check.setServiceState("RELEASED");
                                 check.setStatus("VOIDED");
-                                check.setClosedAt(now());
+                                check.setClosedAt(UtcTime.nowTruncatedToMillis());
                                 // 不在这里撤顾客会话：下面发出的变更事件由入桌一侧收了去撤（开发方案 §3.3）。
                                 update(check, actor);
                                 changed(check, actor, "CLEAR", reason, before, key, operationNo);
@@ -1144,7 +1145,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                             unchanged(check, facts);
                             var before = view(check);
                             check.setStatus("VOIDED");
-                            check.setClosedAt(now());
+                            check.setClosedAt(UtcTime.nowTruncatedToMillis());
                             update(check, actor);
                             changed(
                                     check,
@@ -1966,13 +1967,5 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
 
     private static void bad() {
         throw BizException.of(ErrorCode.BAD_REQUEST);
-    }
-
-    private static LocalDateTime now() {
-        return local(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-    }
-
-    private static LocalDateTime local(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

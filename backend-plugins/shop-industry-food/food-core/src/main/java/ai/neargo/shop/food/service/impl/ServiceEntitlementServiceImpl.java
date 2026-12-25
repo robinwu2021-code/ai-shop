@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.SourceQuantityUnits;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.MenuPublicationSnapshot;
 import ai.neargo.shop.food.dto.MenuSourceContracts;
@@ -54,7 +55,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -210,8 +210,8 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
                             req.menuItemNo(),
                             owner.material().baseUom(),
                             req.quantity(),
-                            local(current.instant("starts_at")),
-                            local(current.instant("ends_at")),
+                            UtcTime.of(current.instant("starts_at")),
+                            UtcTime.of(current.instant("ends_at")),
                             json.writeValueAsString(owner),
                             quote.quote().quoteNo(),
                             PricingSnapshotHash.of(quote.quote()),
@@ -420,8 +420,8 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
                                             s,
                                             formNo,
                                             req.formVersion(),
-                                            local(current.instant("ends_at")),
-                                            local(req.validUntil()),
+                                            UtcTime.of(current.instant("ends_at")),
+                                            UtcTime.of(req.validUntil()),
                                             actor)
                                     == 1);
                     var receipt =
@@ -440,8 +440,8 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
                                             e,
                                             s,
                                             formNo,
-                                            local(current.instant("ends_at")),
-                                            local(req.validUntil()));
+                                            UtcTime.of(current.instant("ends_at")),
+                                            UtcTime.of(req.validUntil()));
                                     mapper.event(
                                             e,
                                             s,
@@ -908,9 +908,6 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
         require(value.compareTo(new BigDecimal("999999")) <= 0);
     }
 
-    private static LocalDateTime local(Instant value) {
-        return LocalDateTime.ofInstant(value, ZoneOffset.UTC);
-    }
 
     private static void text(String value) {
         require(value != null && !value.isBlank() && value.length() <= 255);

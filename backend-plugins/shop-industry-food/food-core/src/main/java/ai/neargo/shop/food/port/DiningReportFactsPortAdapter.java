@@ -1,10 +1,10 @@
 package ai.neargo.shop.food.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import java.time.Instant;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -126,7 +126,7 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
     @Override public OperatingDay current(Scope scope) {
         authorize(scope);
         return Objects.requireNonNull(read.execute(tx->DataScopeContext.executeWithoutScope(()-> {
-            var now=LocalDateTime.ofInstant(Instant.now(),ZoneOffset.UTC);
+            var now=UtcTime.now();
             var selected=days.selectList(Wrappers.<FnbBusinessDay>lambdaQuery().eq(FnbBusinessDay::getTenantNo,scope.tenantNo())
                     .eq(FnbBusinessDay::getEntityNo,scope.entityNo()).eq(FnbBusinessDay::getStoreNo,scope.storeNo())
                     .le(FnbBusinessDay::getStartsAt,now).gt(FnbBusinessDay::getEndsAt,now).eq(FnbBusinessDay::getDeleted,0).last("LIMIT 2"));
