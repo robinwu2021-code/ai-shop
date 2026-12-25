@@ -31,7 +31,7 @@ public interface InvoiceSourcePort {
 
     /**
      * @param industryCode 行业码（RETAIL / FOOD / BEAUTY …），只用于归类与报表，不参与金额
-     * @param totalMinor 含税总计，等于各行 amountMinor 之和（可含负数的折扣行）
+     * @param totalMinor 含税总计，等于各行 amountMinor 之和（可含负数的折扣、退款行）
      * @param buyerUserNo 平台买家用户号；门店现场无账号的单为空。用于会员载具与 C 端「我的发票」
      */
     record InvoiceSource(
@@ -58,5 +58,11 @@ public interface InvoiceSourcePort {
         public static final String TAXABLE = "TAXABLE";
         public static final String ZERO = "ZERO";
         public static final String EXEMPT = "EXEMPT";
+        /** 开票前已经退掉的钱：{@code sourceLineRef} 是它，或它加冒号再加税别。发票域据此知道哪几笔退款已经扣过 */
+        public static final String REFUND = "REFUND";
+
+        public static boolean isRefund(String sourceLineRef) {
+            return REFUND.equals(sourceLineRef) || sourceLineRef != null && sourceLineRef.startsWith(REFUND + ":");
+        }
     }
 }
