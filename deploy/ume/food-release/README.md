@@ -403,6 +403,7 @@ bash food-switch.sh on <现标签>
 | `print-lifecycle` | 云打印不投，漏单不补；代理提交到一半断掉的票，没有人把它转成「结果不明」 | 部分能：打印机卡住时，在商家端网页（b-app）「打印设备」里放开，Pocket 没有这一页 |
 | `food-transaction-recovery` | 正常付款不受影响，当场处理。付款或退款结果没回来的单会卡住，锁住的购物车、占着的限量不放，漏建的厨房单不补 | 不能，要我们处理 |
 | `industry-transaction-recovery` | 零售侧同上：收到钱但订单不知道 | 不能 |
+| `store-order-late-collection-return` | 订单取消后才到账的收款码、付款链接不会自动退，待办里也看不到 | 能：先查 [`backlog.sql`](../food-job/backlog.sql) 第 6 段找出来，等任务启用后退，不要去渠道后台退 |
 | `order-auto-close` | 先付没付款的单不关，一直占着库存和限量 | 店员逐张取消 |
 | `food-table-recovery` | 先付的桌到时间不转待清；中断的开台、换台不补 | 店员手动清桌 |
 | `food-return-amendment-recovery`、`industry-non-payment-recovery` | 退菜后应收没当场改成的，账单一直不减 | 不能 |
