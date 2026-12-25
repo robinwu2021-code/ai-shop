@@ -372,7 +372,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     long countRefundKey(String entityNo, String source, String key);
 
     /** 收款单（出码、付款链接）挂到的那一行：门店订单号与收款记录号（C8：近端退款结果落帐用） */
-    @Select("SELECT store_order_no,store_no,record_no,pay_channel,amount_minor,exception_reason FROM ord_payment"
+    @Select("SELECT store_order_no,store_no,record_no,method,pay_channel,amount_minor,exception_reason FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + STORE_COLLECT + " AND purpose=" + PAY
             + " AND deleted=0"
             + " LIMIT 1 ")
@@ -454,7 +454,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     List<java.util.Map<String, Object>> lateOnlinePayments(int limit);
 
     /** 订单改造 C7：线上晚到那一行 */
-    @Select("SELECT store_order_no,store_no,record_no,pay_channel,amount_minor FROM ord_payment"
+    @Select("SELECT store_order_no,store_no,record_no,method,pay_channel,amount_minor FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + ONLINE + " AND purpose=" + PAY
             + " AND exception_reason=" + LATE + " AND deleted=0"
             + " LIMIT 1 ")
@@ -480,7 +480,11 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     List<java.util.Map<String, Object>> lateCollections(int limit);
 
-    /** 订单改造 C8：一行退款（负数）。{@code source} OFFLINE 是现金退款，STORE_COLLECT 是收款单原路退 */
+    /**
+     * 订单改造 C8：一行退款（负数）。{@code source} OFFLINE 是现金退款，STORE_COLLECT 是收款单原路退。
+     *
+     * @param method 原收款那一行的方式，收和退才在汇总的同一行；那一行没记过就为空
+     */
     @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,"
             + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,refund_no,request_key,"
             + " corrects_record_no,note,received_at,recorded_by)"

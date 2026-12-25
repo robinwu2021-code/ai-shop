@@ -416,10 +416,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             recordReturn(row, payOrderNo, refundNo, refundMinor, refundedAt, operator);
             return true;
         }
-        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), Source.STORE_COLLECT, null, payOrderNo,
-                (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"), refundMinor,
-                RefundKind.REFUND,
-                refundedAt, operator));
+        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), Source.STORE_COLLECT,
+                (String) col(row, "method"), payOrderNo, (String) col(row, "pay_channel"), refundNo,
+                (String) col(row, "record_no"), refundMinor, RefundKind.REFUND, refundedAt, operator));
         return true;
     }
 
@@ -475,8 +474,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return null;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
-                    Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
+                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
+                    sub.getStoreOrderNo(), Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
                     (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
                     operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] {} 异常收款 {}（{}） 已原路退回 {}：{}", sub.getStoreOrderNo(), payOrderNo,
@@ -503,8 +502,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (recordLateOnlineReturn(payOrderNo, refundNo, refundMinor, refundedAt, operator)) return true;
         var leg = unscoped(() -> refundPlans.onlineLeg(payOrderNo, refundNo));
         if (leg == null) return false;
-        recordOrderRefund(new OrderRefund(leg.storeOrderNo(), Source.ONLINE, null, payOrderNo, leg.payChannel(), refundNo,
-                leg.sourceNo(), refundMinor, RefundKind.REFUND, refundedAt, operator));
+        recordOrderRefund(new OrderRefund(leg.storeOrderNo(), Source.ONLINE, leg.method(), payOrderNo, leg.payChannel(),
+                refundNo, leg.sourceNo(), refundMinor, RefundKind.REFUND, refundedAt, operator));
         return true;
     }
 
@@ -543,9 +542,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             if (returnedByAnother(row, payOrderNo, refundNo, refundMinor, refundedAt)) return true;
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
-                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
-                    Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
-                    RefundKind.RETURN, refundedAt, operator == null || operator.length() > 32 ? null : operator));
+                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), (String) col(row, "method"),
+                    sub.getStoreOrderNo(), Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo,
+                    (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
+                    operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] 线上晚到付款 {} 已原路退回 {}：{}", payOrderNo, refundNo, refundMinor);
             return true;
         }));

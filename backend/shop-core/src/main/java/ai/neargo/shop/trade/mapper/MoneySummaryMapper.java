@@ -39,7 +39,8 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
 
     /**
      * 一行收款记录算哪种方式。收款表别名 {@code p}；班次汇总也用它，两处不会说成两种方式。
-     * 线上收款一律归 {@code ONLINE}，不看记下的方式：线上退款行没有方式，拆开会收在一行、退在另一行。
+     * 线上收款一律归 {@code ONLINE}，不看记下的方式：旧的线上收款没有记，走旧售后退的
+     * （{@link #onlineRefunds}）也只能归这一行，拆开会收在一行、退在另一行。
      */
     String METHOD = "CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE' WHEN p.source=" + ONLINE
             + " THEN 'ONLINE' ELSE COALESCE(p.method,'OTHER') END";

@@ -180,11 +180,11 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
             """)
     long countRefund(@Param("sourceNo") String sourceNo, @Param("refundNo") String refundNo);
 
-    record OnlineLeg(String storeOrderNo, String sourceNo, String payChannel) { }
+    record OnlineLeg(String storeOrderNo, String sourceNo, String method, String payChannel) { }
 
     /** 线上付的那笔上，用这个 near-pay 退款单号的一笔订单退款（合并付款有几张订单，退款单号只属于其中一张） */
     @Select("""
-            SELECT o.store_order_no,o.source_no,p.pay_channel
+            SELECT o.store_order_no,o.source_no,p.method,p.pay_channel
             FROM ord_payment p JOIN ord_refund_obligation o ON o.tenant_no='MAIN' AND o.source_no=p.record_no
             WHERE p.tenant_no='MAIN' AND p.pay_order_no=#{payOrderNo} AND p.deleted=0
                 AND p.source=""" + ONLINE + """
