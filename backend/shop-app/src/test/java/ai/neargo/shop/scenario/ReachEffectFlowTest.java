@@ -280,6 +280,36 @@ class ReachEffectFlowTest {
     }
 
     @Test
+    @DisplayName("功能-29 没点推送、直接来买过的不算没来：人数、列表、存出来的人群是同一批人")
+    void whoeverBoughtAfterwardsIsNotAbsent() {
+        String e = "M-EFF-" + (++seq);
+        List<Buyer> bs = buyers(e, 5);
+        String taskNo = send(e, MbrReachLog.SCENE_NOTICE);
+        long now = System.currentTimeMillis();
+
+        pay(e, bs.get(0), 5_000, now + 3600_000);                 // 统计期内买了
+        pay(e, bs.get(1), 5_000, now + 8 * DAY);                  // 过了统计截止才买
+        pay(e, bs.get(2), 5_000, now - DAY);                      // 推送之前买的，晚到
+        String voided = "SUB-EFF-V" + seq;                        // 买了又整单退掉
+        memberService.onOrderPaid(voided, bs.get(3).userNo(), bs.get(3).personNo(), e, "ST-1", 5_000, now + 3600_000);
+        reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate().set(MbrReachLog::getOrderedAt, null)
+                .eq(MbrReachLog::getTaskNo, taskNo));             // 归因被别的批次拿走，只剩消费记录可看
+        assertThat(absent(e, taskNo)).hasSize(3).doesNotContain(bs.get(0).memberNo(), bs.get(3).memberNo());
+        assertThat(memberService.onOrderRefunded("RF-EFF-" + seq, voided, e, 5_000, true)).isTrue();
+
+        List<String> expected = List.of(bs.get(1).memberNo(), bs.get(2).memberNo(), bs.get(3).memberNo(),
+                bs.get(4).memberNo());
+        assertThat(absent(e, taskNo)).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(task(e, taskNo).notOpened()).isEqualTo(4);
+        assertThat(reachService.tasks(e, 1, 20).getFirst().notOpened()).isEqualTo(4);
+    }
+
+    private List<String> absent(String entityNo, String taskNo) {
+        return memberService.match(entityNo, new MemberQuery(null, null, null, null, null, List.of(),
+                null, null, null, null, 1, 0, taskNo, MemberQuery.REACH_NOT_OPENED));
+    }
+
+    @Test
     @DisplayName("★★ 会员详情带最近一次触达（m04）：发过、来了、下了单")
     void memberDetailShowsLastReach() {
         String e = "M-EFF-" + (++seq);

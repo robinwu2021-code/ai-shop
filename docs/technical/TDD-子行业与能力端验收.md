@@ -16,6 +16,7 @@
 |---|---|---|
 | A1 | Given 部署配置登记 `END_FNB`（码 = 权益码，路由 `commerce-route-v1:BIZ`，带验收引用），Then 注册表接受，运营可把它登记成已验收业务端并放进方案发布 | `ShopMallDeploymentRegistry#installedPolicy` |
 | A2 | 能力端的码必须在白名单（RETAIL / FNB / SERVICE / MARKETING / CHAIN）里且码 = 权益码；挂 POS 路由、码与权益码不一致、不在白名单的一律拒绝；BIZ、POS 原规则不变 | 同上 |
+| A3 | Given `STORE_V1` 门店有生效的 `END_FNB` 授权，When 店员以任一餐饮「可用」权限调 `POST /biz/store/end-sessions {endCode: END_FNB, clientId: biz-app}`，Then 签发会话；门店没有授权或已撤回回 40040；店员一个餐饮权限都没有回 70006；进来以后各接口照旧按自己的权限码判 | `CommerceRoutePolicy#entitlementForEnd / entryPermissions`、`CommerceEndController` |
 | B1 | Given `sys_store_industry` 有子行业，When 读 `store-setup`，Then 返回「行业 → 子行业」两级，每个子行业带它的经营类型；**只列经营类型已发布且启用的**；行业下没有可用子行业就不列 | `BizFoundationController#storeSetup` |
 | B2 | Given `sys_store_industry` 为空（其他部署），Then 回落到原来的一对一默认映射，与改动前完全一样 | 同上 |
 | B3 | 显示名按请求语言：繁体（zh-TW / zh-HK / Hant）取繁体名，英文取英文名，其余取简体；缺哪种就用简体 | `IndustryCatalog#displayName` |
@@ -77,7 +78,22 @@ shop.commerce.mall.accepted-deployments:
 
 > 2026-12-24：内置商城已移除，这份配置现在只给 platstore 回调核对用。首店开通餐饮入口走单独的脚本，见[开通步骤](../../deploy/ume/food-entry/README.md)。
 >
-> **要对 `/biz/x/food` 强制餐饮端凭证，必须先让 `end-sessions` 能签发 `END_FNB`**：现在 `CommerceRoutePolicy` 只认 `BIZ_APP`、`APP_POS`、`END_RETAIL`，餐饮端签不出来，先强制的话 App 的餐饮请求会全部被拒。顺序是：后端能签发、App 带上凭证并发版、旧版 App 停用，最后才强制。
+> **`/biz/x/food` 现在不强制餐饮端凭证**。顺序是：后端能签发、App 带上凭证并发版、旧版 App 停用，最后才强制。前两步 12-24 都到位了（见下）。
+
+### 餐饮端会话（A3，2026-12-24）
+
+**问题**：Pocket 对 `STORE_V1` 门店进餐饮页先换 `END_FNB` 会话，换不到就整页「沒有使用權限」。后端 `CommerceRoutePolicy` 只认 `BIZ_APP`、`APP_POS`、`END_RETAIL`，对 `END_FNB` 一律回 70006，所以开通了也进不去。`LEGACY` 门店不用换，走得通。
+
+| 修法 | 结论 |
+|---|---|
+| 后端能签发 `END_FNB` | **采用**。门店授权与员工权限在签发时一起判，现有 App 不用改 |
+| App 换不到就不带头照常送 | 不用。餐饮接口现在不验这个头，没开通的店也会进得去；还要重发 App |
+
+契约：端点、入参、出参形状都不变，`endCode` 多认一个值 `END_FNB`（权益码同名）。没有新权限码、库表、配置、词条。
+
+**进端权限是「任一即可」**：`biz:order:view`、`biz:verify`、`biz:goods`、`biz:store`、`biz:receive`，等于 `StoreFeature` 餐饮五项「可用」权限的并集。只要其中一个会让只管出品或只管菜单的人看得到入口却进不去。`BIZ_APP`、`APP_POS`、`END_RETAIL` 仍各要原来那一个。
+
+**App 侧的缓存**：换不到时 App 记 5 分钟。刚开通的店，之前试过的手机最多等 5 分钟，或重开 App。
 
 ### 模块
 
@@ -108,6 +124,7 @@ shop.commerce.mall.accepted-deployments:
 |---|---|
 | A1 | `MallHostReadinessTest#capabilityEndsRideOnTheBizRouteAndCanBeVerified`（五个能力码挂 BIZ 路由可验收；先红后绿） |
 | A2 | `MallHostReadinessTest#capabilityEndsStayWithinTheirContract`（白名单外、挂 POS、码与权益码不一致、POS 挂 BIZ 都拒绝）；原 `#emptyRegistryAndUnavailablePaymentDoNotPreventCatalogConfigurationOrInventAcceptance`（POS 验收、未安装路由被拒）照旧 |
+| A3 | `RetailEndRoutePolicyTest#foodEndIsRegisteredAndUnknownEndsStayClosed`、`StoreFeatureMatrixTest#foodEntryDutiesCoverEveryFoodFeature`（与功能矩阵对账）、`FoodEntryGrantNativeIT#appEntersTheFoodPagesOnlyWhereTheStoreOpenedThem`（真 HTTP、真 MySQL） |
 | B1 | `BizStoreSetupTest#b1StoreSetupListsRealSubIndustriesOfPublishedTypesOnly` |
 | B2 | `BizStoreSetupTest#b2EmptyCatalogFallsBackToTheDefaultMapping`；原有 store-setup 用例全部照旧 |
 | B3 | `BizStoreSetupTest#b3DisplayNamesFollowTheRequestLanguage` |

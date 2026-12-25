@@ -8,10 +8,12 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ConflictVO;
+import ai.neargo.shop.promotion.entity.ActivityPeriod;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.context.annotation.Profile;
@@ -93,16 +95,33 @@ public class BizActivityController {
      *
      * <p>不阻止（同类取最优是既定口径），但要在保存前说出来：
      * 商家建第二个特价活动时，多半是忘了第一个还在跑。
+     *
+     * <p>给了时间就只列真的会同时生效的：日期重叠、但星期或时段碰不到的不列。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/activity-conflicts")
-    public List<ConflictVO> conflicts(@RequestBody ConflictReq req) {
-        return activityService.conflicts(BizContext.requireMerchantNo(), req.goodsNos());
+    public List<ConflictVO> conflicts(@Valid @RequestBody ConflictReq req) {
+        return activityService.conflicts(BizContext.requireMerchantNo(), req.goodsNos(), req.period());
     }
 
     public record StatusReq(@NotBlank @Pattern(regexp = "RUNNING|PAUSED|ENDED") String status) {
     }
 
-    public record ConflictReq(List<String> goodsNos) {
+    /**
+     * 时间三项都可不填，都不填 = 不看时间。
+     *
+     * @param scheduleRule 每周几、几点到几点，与建活动的同名字段一个格式；只有每周活动才给
+     */
+    public record ConflictReq(List<String> goodsNos, Long startAt, Long endAt, String scheduleRule) {
+
+        @AssertTrue
+        public boolean isEndAfterStart() {
+            return startAt == null || endAt == null || endAt > startAt;
+        }
+
+        private ActivityPeriod period() {
+            return startAt == null && endAt == null && (scheduleRule == null || scheduleRule.isBlank())
+                    ? null : ActivityPeriod.of(startAt, endAt, scheduleRule);
+        }
     }
 }

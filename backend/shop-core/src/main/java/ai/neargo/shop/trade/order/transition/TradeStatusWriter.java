@@ -5,6 +5,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
@@ -105,10 +107,10 @@ public class TradeStatusWriter {
 
     /** 支付单迁移。流水锚在支付单号上（不进子单时间线） */
     public Fired<PaymentStatus, PaymentEvent> payment(OrdOrder order, PaymentEvent event, Actor actor,
-                                                      String operatorNo, String reason, PaymentContext ctx) {
+                                                      String operatorNo, StatusNote note, PaymentContext ctx) {
         Fired<PaymentStatus, PaymentEvent> f = gate.apply(PaymentMachine.MACHINE, PaymentStatus.class,
                 new Command<>(Aggregate.PAYMENT, order.getPayGroupNo(), order.getPayGroupNo(), event, actor,
-                        operatorNo, reason, ctx));
+                        operatorNo, note, ctx));
         sync(order, f.changed());
         order.setStatus(f.to().name());
         if (f.changed() && projection != null) projection.payGroup(order.getPayGroupNo());
@@ -117,9 +119,9 @@ public class TradeStatusWriter {
 
     /** 订单（子单）迁移。流水锚在子单号上（进订单时间线） */
     public Fired<OrderStatus, OrderEvent> order(OrdSubOrder sub, OrderEvent event, Actor actor,
-                                                String operatorNo, String reason, OrderContext ctx) {
+                                                String operatorNo, StatusNote note, OrderContext ctx) {
         if (event == OrderEvent.PREPARE) {
-            return prepareOrder(sub, actor, operatorNo, reason, ctx);
+            return prepareOrder(sub, actor, operatorNo, note, ctx);
         }
         if (HANDS_OVER.contains(event)) {
             requireGoodsLeft(sub);
@@ -139,7 +141,7 @@ public class TradeStatusWriter {
         }
         Fired<OrderStatus, OrderEvent> f = gate.apply(OrderMachine.MACHINE, OrderStatus.class,
                 new Command<>(Aggregate.ORDER, sub.getStoreOrderNo(), sub.getStoreOrderNo(), event, actor,
-                        operatorNo, reason, ctx));
+                        operatorNo, note, ctx));
         sync(sub, f.changed());
         sub.setStatus(f.to().name());
         if (f.changed() && projection != null) projection.storeOrder(sub.getStoreOrderNo());
@@ -167,7 +169,7 @@ public class TradeStatusWriter {
 
     /** Original channel fulfillment uses a proof-gated CAS and the same order state machine. */
     public Fired<OrderStatus, OrderEvent> channelFulfillment(
-            OrdSubOrder sub, String fulfillmentNo, String kind, String actorNo, String reason,
+            OrdSubOrder sub, String fulfillmentNo, String kind, String actorNo, StatusNote note,
             boolean buyerConfirm) {
         if (!"CHANNEL".equals(sub.getAdmissionKind()) || fulfillmentNo == null || fulfillmentNo.isBlank()
                 || !List.of("DELIVERY_HANDOVER", "PICKUP", "DINE_IN").contains(kind))
@@ -196,7 +198,7 @@ public class TradeStatusWriter {
         var result = guardedGate.apply(OrderMachine.MACHINE, OrderStatus.class,
                 new Command<>(Aggregate.ORDER, sub.getStoreOrderNo(), sub.getStoreOrderNo(),
                         delivery ? OrderEvent.SHIP_BY_MERCHANT : OrderEvent.VERIFIED,
-                        Actor.MERCHANT, actorNo, reason, ctx));
+                        Actor.MERCHANT, actorNo, note, ctx));
         sync(sub, result.changed());
         sub.setStatus(result.to().name());
         if (result.changed() && result.to() == OrderStatus.COMPLETED) sub.setCompletedAt(completionTime);
@@ -226,7 +228,7 @@ public class TradeStatusWriter {
 
     /** 调用方持事务；当前读与条件写先完成，门只为实际首次备货记一次流水。 */
     private Fired<OrderStatus, OrderEvent> prepareOrder(OrdSubOrder sub, Actor actor,
-                                                       String operatorNo, String reason, OrderContext ctx) {
+                                                       String operatorNo, StatusNote note, OrderContext ctx) {
         OrdSubOrder current = DataScopeContext.executeWithoutScope(
                 () -> casMapper.lockOrder(sub.getStoreOrderNo()));
         if (current == null) {
@@ -250,7 +252,7 @@ public class TradeStatusWriter {
         }
         Fired<OrderStatus, OrderEvent> fired = gate.apply(OrderMachine.MACHINE, OrderStatus.class,
                 new Command<>(Aggregate.ORDER, sub.getStoreOrderNo(), sub.getStoreOrderNo(), OrderEvent.PREPARE,
-                        actor, operatorNo, reason, ctx));
+                        actor, operatorNo, note, ctx));
         sub.setPreparedAt(at);
         sync(sub, true);
         return fired;
@@ -258,18 +260,17 @@ public class TradeStatusWriter {
 
     /** 改单号：发货单没有自己的状态行，旧的那次发货只留这条流水。label 列 64 字，旧单号放前面保证不被截掉。 */
     public void waybillCorrected(OrderDispatch old, Actor actor, String operatorNo, String reason) {
-        String label = "更正运单（原 " + old.waybillNo() + "）" + reason;
         new StatusLogStore(channelLogs).append(new TransitionLog.Entry(Aggregate.SHIPMENT, old.shipmentNo(),
                 old.subOrderNo(), "CORRECT_WAYBILL", "SHIPPED", "VOIDED", actor, operatorNo,
-                label.length() <= 64 ? label : label.substring(0, 64)));
+                OrderLogAction.WAYBILL_CORRECTED.note(old.waybillNo(), reason).cut(StatusLogStore.LABEL_WIDTH)));
     }
 
     /** 售后单迁移（步 5.6）。流水锚在子单号上（进订单时间线），取代手写的 setStatus + appendLog */
     public Fired<AfterSaleStatus, AfterSaleEvent> afterSale(OrdAfterSale as, AfterSaleEvent event, Actor actor,
-                                                            String operatorNo, String reason, AfterSaleContext ctx) {
+                                                            String operatorNo, StatusNote note, AfterSaleContext ctx) {
         Fired<AfterSaleStatus, AfterSaleEvent> f = gate.apply(AfterSaleMachine.MACHINE, AfterSaleStatus.class,
                 new Command<>(Aggregate.AFTER_SALE, as.getAfterSaleNo(), as.getStoreOrderNo(), event, actor,
-                        operatorNo, reason, ctx));
+                        operatorNo, note, ctx));
         sync(as, f.changed());
         as.setStatus(f.to().name());
         return f;

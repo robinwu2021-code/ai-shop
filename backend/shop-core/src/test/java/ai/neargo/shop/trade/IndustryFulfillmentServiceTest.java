@@ -16,6 +16,7 @@ import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.VerifyPickup;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.store.entity.OrdFulfillment;
 import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentMapper;
@@ -183,7 +184,7 @@ class IndustryFulfillmentServiceTest {
             OrdSubOrder sub=i.getArgument(0);
             OrderContext context=i.getArgument(5);
             sub.setStatus(context.requireBuyerConfirm()?"FULFILLING":"COMPLETED"); sub.setVersion(1L); return null;
-        }).when(writer).order(any(),any(),any(),anyString(),anyString(),any());
+        }).when(writer).order(any(),any(),any(),anyString(),any(StatusNote.class),any());
     }
     private void fixture(boolean absentCode) {
         when(sources.selectOne(any())).thenReturn(source());
@@ -214,7 +215,7 @@ class IndustryFulfillmentServiceTest {
         assertThat(first.subOrderStatus()).isEqualTo("FULFILLING");
         assertThat(first.lines()).singleElement().satisfies(l ->
                 assertThat(l.fulfilledQty()).isEqualByComparingTo("1"));
-        verify(writer,never()).order(any(),any(),any(),anyString(),anyString(),any());
+        verify(writer,never()).order(any(),any(),any(),anyString(),any(StatusNote.class),any());
         var second=service.fulfill(serviceDone(1,"2"),"k2");
         assertThat(second.status()).isEqualTo("VERIFIED");
         assertThat(second.subOrderStatus()).isEqualTo("COMPLETED");
@@ -241,8 +242,8 @@ class IndustryFulfillmentServiceTest {
         var receipt=service.fulfill(new Fulfill(reference,"actor",0,"DELIVERY_HANDOVER","OP",null,null,"RIDER","REF",
                 served(0,"2").lines()),"k");
         assertThat(receipt.status()).isEqualTo("HANDOVER_COMPLETE");
-        verify(writer).order(any(),eq(OrderEvent.SHIP_BY_MERCHANT),any(),anyString(),anyString(),any());
-        verify(writer,never()).order(any(),eq(OrderEvent.VERIFIED),any(),anyString(),anyString(),any());
+        verify(writer).order(any(),eq(OrderEvent.SHIP_BY_MERCHANT),any(),anyString(),any(StatusNote.class),any());
+        verify(writer,never()).order(any(),eq(OrderEvent.VERIFIED),any(),anyString(),any(StatusNote.class),any());
     }
     @Test void untrackedPickupIsVerifiedByItsCodeAlone() {
         var service=service(); fixture(false); wireSuccessfulIssue(false); fixtureIntent.setStockNeedsJson("[]");
@@ -344,7 +345,7 @@ class IndustryFulfillmentServiceTest {
         assertThat(service.fulfill(served(1,"2"),"k2").subOrderStatus()).isEqualTo("COMPLETED");
         assertThat(service.fulfill(served(1,"3"),"k3").status()).isEqualTo("VERIFIED");
         assertThat(done.get()).isEqualByComparingTo("3");
-        verify(writer).order(any(),eq(OrderEvent.VERIFIED),any(),anyString(),anyString(),any());
+        verify(writer).order(any(),eq(OrderEvent.VERIFIED),any(),anyString(),any(StatusNote.class),any());
     }
     /** 服务单没有外部调用：做不成就整笔不留痕，不能留下未决记录把这一单以后的履约都挡住 */
     @Test void aFailedServiceRecordLeavesNothingPendingBehind() {
@@ -441,6 +442,6 @@ class IndustryFulfillmentServiceTest {
         doAnswer(i -> {
             OrdSubOrder sub=i.getArgument(0); OrderContext context=i.getArgument(5);
             sub.setStatus(context.requireBuyerConfirm()?"FULFILLING":"COMPLETED"); return null;
-        }).when(writer).order(any(),any(),any(),anyString(),anyString(),any());
+        }).when(writer).order(any(),any(),any(),anyString(),any(StatusNote.class),any());
     }
 }

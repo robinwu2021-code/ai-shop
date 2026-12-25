@@ -3,6 +3,8 @@ package ai.neargo.shop.trade.order.service.receipt.impl;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.service.ship.OrderDispatch;
 import ai.neargo.shop.trade.order.service.ship.WaybillNormalizer;
@@ -82,7 +84,7 @@ public class OrderReceiptCompleterImpl implements OrderReceiptCompleter {
             case "yto" -> "圆通";
             default -> "来源未标明";
         };
-        boolean completed = complete(order, "物流签收后自动确认收货（" + channel + "）");
+        boolean completed = complete(order, OrderLogAction.RECEIPT_AUTO_ON_SIGNED.note(channel, source));
         if (completed) {
             afterSales.settleOnReceipt(subOrderNo);
         }
@@ -101,21 +103,21 @@ public class OrderReceiptCompleterImpl implements OrderReceiptCompleter {
                 signed = null;
             }
         }
-        String reason = dueReason(now, shippedDays, signedDays, shipped, signed);
-        return reason != null && complete(order, reason);
+        StatusNote note = dueNote(now, shippedDays, signedDays, shipped, signed);
+        return note != null && complete(order, note);
     }
 
-    private boolean complete(OrdSubOrder order, String reason) {
-        return writer.order(order, OrderEvent.RECEIPT_AUTO_CONFIRMED, Actor.SYSTEM, null, reason,
+    private boolean complete(OrdSubOrder order, StatusNote note) {
+        return writer.order(order, OrderEvent.RECEIPT_AUTO_CONFIRMED, Actor.SYSTEM, null, note,
                 OrderContext.authorizedOnly().withAutoReceiptDue(true)).changed();
     }
 
-    private static String dueReason(long now, int shippedDays, int signedDays, Long shipped, Long signed) {
+    private static StatusNote dueNote(long now, int shippedDays, int signedDays, Long shipped, Long signed) {
         if (signedDays > 0 && signed != null && shipped != null && signed >= shipped
                 && signed <= now - (long) signedDays * DAY) {
-            return "签收满 " + signedDays + " 天自动确认收货";
+            return OrderLogAction.RECEIPT_AUTO_AFTER_SIGNED.note(signedDays);
         }
         return shipped != null && shipped <= now - (long) shippedDays * DAY
-                ? "发货满 " + shippedDays + " 天自动确认收货" : null;
+                ? OrderLogAction.RECEIPT_AUTO_AFTER_SHIPPED.note(shippedDays) : null;
     }
 }

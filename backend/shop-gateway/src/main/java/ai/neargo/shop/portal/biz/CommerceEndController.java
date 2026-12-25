@@ -27,7 +27,7 @@ public class CommerceEndController {
 
     public record Enter(String endCode, String clientId) {}
 
-    @PreAuthorize("@perm.canBiz(@commerceRoutePolicy.entryDuty(#body.endCode()))")
+    @PreAuthorize("@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(#body.endCode()))")
     @PostMapping("/biz/stores/{storeNo}/end-sessions")
     public EndContextToken issue(@PathVariable String storeNo, @RequestBody Enter body) {
         try {
@@ -39,7 +39,7 @@ public class CommerceEndController {
         }
     }
 
-    @PreAuthorize("@perm.canBiz(@commerceRoutePolicy.entryDuty(#endCode))")
+    @PreAuthorize("@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(#endCode))")
     @GetMapping("/biz/stores/{storeNo}/end-access")
     public AccessDecision status(
             @PathVariable String storeNo,

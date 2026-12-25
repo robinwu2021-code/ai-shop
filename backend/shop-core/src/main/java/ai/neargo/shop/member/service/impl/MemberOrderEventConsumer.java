@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.event.PayloadOutboxConsumer;
+import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.spi.user.PersonPort;
 import java.util.Set;
@@ -62,14 +63,17 @@ public class MemberOrderEventConsumer extends PayloadOutboxConsumer {
         }
     }
 
-    /** 散客没有顾客号，没绑手机号的没有人档：都不入会 */
+    /** 散客没有顾客号，没绑手机号的没有人档：都不入会。选了会员但他没有顾客账号的，按会员号认 */
     private void countPaid(JsonNode event, String orderNo, String entityNo) {
         String userNo = text(event, "userNo");
         long paidAt = event.path("paidAt").asLong(0);
-        if (userNo == null || paidAt == 0) {
+        String memberNo = text(event, "memberNo");
+        if (paidAt == 0 || userNo == null && memberNo == null) {
             return;
         }
-        persons.findByUser(userNo).ifPresent(person -> members.onOrderPaid(orderNo, userNo, person.personNo(), entityNo,
+        var person = userNo != null ? persons.findByUser(userNo).map(PersonPort.PersonView::personNo)
+                : members.findByNo(entityNo, memberNo).map(MbrMember::getPersonNo);
+        person.ifPresent(personNo -> members.onOrderPaid(orderNo, userNo, personNo, entityNo,
                 text(event, "storeNo"), event.path("payAmount").asLong(), paidAt));
     }
 

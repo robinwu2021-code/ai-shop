@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -79,6 +80,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.IndustryChannelOrderService;
@@ -627,7 +629,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                     .contains(sub.getStatus())) throw conflict();
                     if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                         statusWriter.order(sub, OrderEvent.ACCEPT_UNPAID, Actor.BUYER, identity.actorNo(),
-                                "已接单，待处理（未收款）", OrderContext.authorizedOnly());
+                                OrderLogAction.ORDER_ACCEPTED_UNPAID.note(), OrderContext.authorizedOnly());
                         sub.setUpdatedBy(identity.actorNo());
                         if (sub.getVerifyCode() == null)
                             sub.setVerifyCode(
@@ -1141,17 +1143,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         intent.setStatus(OrdCreateIntent.COMMITTED);
         intent.setUpdatedAt(LocalDateTime.now());
         update(intent);
-        var log = new OrdStatusLog();
+        var log = StatusLogStore.row(sub.getStoreOrderNo(), OrdSubOrder.WAIT_PAY, OrderLogAction.ORDER_PLACED.note(),
+                OrdStatusLog.BY_USER, identity.actorNo());
         log.setTenantNo(identity.tenantNo());
-        log.setSubOrderNo(sub.getStoreOrderNo());
         log.setAggregateType("ORDER");
         log.setAggregateNo(sub.getStoreOrderNo());
-        log.setStatus(OrdSubOrder.WAIT_PAY);
-        log.setLabel("已下单，待付款");
-        log.setOperatorType(OrdStatusLog.BY_USER);
-        log.setOperatorNo(identity.actorNo());
-        log.setAt(System.currentTimeMillis());
-        log.setCreatedAt(LocalDateTime.now());
         statusLogs.insert(log);
         events.publish(
                 new OrderEvents.OrderCreated(
@@ -1288,12 +1284,13 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 admission.requireFulfillmentAllowed(identity.entityNo(), fulfillment, null);
         // 买家确认、自动收货都认库存回执；服务单没有回执，收下来就永远完成不了
         if (buyerConfirm && !stocked(fulfillment)) throw unsupported();
-        if (mode == Mode.PREPAY) {
+        // 店员代下的当面收，现金不需要通道，也不问支付服务：它连不上时照样能下（用户 2026-12-25 定）
+        if (mode == Mode.PREPAY && !staff) {
             var pay = merchants.payCapabilityOf(identity.entityNo(), identity.storeNo());
             if (pay == null) throw unsupported();
-            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款。
-            // 店员代下的当面收，现金不需要通道；顾客自己下的付不了，不收
-            if (!staff && (pay.payMethods() == null || pay.payMethods().isEmpty())
+            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款，
+            // 顾客自己下的付不了，不收
+            if ((pay.payMethods() == null || pay.payMethods().isEmpty())
                     && merchants.activeChannelsOf(identity.entityNo(), identity.storeNo()).isEmpty())
                 throw BizException.of(ErrorCode.STORE_ONLINE_PAY_NOT_OPEN);
             if (pay.wouldExceed(quote.totals().receivableMinor()))

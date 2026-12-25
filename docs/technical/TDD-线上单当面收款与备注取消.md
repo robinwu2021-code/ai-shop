@@ -1,12 +1,12 @@
 # TDD-线上单当面收款与备注取消
 
-状态：已实现（2026-12-23 已合入 v2，未部署；上线前先执行 n_trade V18）
+状态：已实现（§2.10 于 2026-12-24 补，未合入 v2；其余 2026-12-23 已合入 v2，未部署；上线前先执行 n_trade V18、V25）
 关联需求：`docs/technical/零售-功能清单.md` RTL-F12（订单备注、人工转已付、关单）；出处是 Pocket 订单页提的七条
-创建：2026-12-23 · 最后更新：2026-12-23
+创建：2026-12-23 · 最后更新：2026-12-24
 
 商家在手机上处理线上订单时补三件事：确认当面收款时记下收款方式并进班次，写店内备注，取消还没付款的单。
 
-档位 1：动了端点、一列库表、一个错误码。
+档位 1：动了端点、三列库表、一个错误码。
 
 ## 验收标准
 
@@ -21,6 +21,11 @@
 - AC9：Given 别家店的单、柜台单、已付款的单 When 商家取消 Then 依次回 10404、20004、20004。
 - AC10：Given 一笔付款下有几张子单 When 商家看其中一张的完整详情 Then 带出这笔付款共几张子单、整笔应付多少；没有合并支付单的柜台单不带。
 - AC11：Given 柜台单登记了现金、银行转账、店里的刷卡机或其他 When 看完整详情 Then 各笔的 `paymentMethod` 是对应的词，与线上单当面收款相同。
+- AC12：Given 任何一处写操作纪录 When 落库 Then `label` 与改动前逐字相同，同时有固定代号；原因、单号这类可变内容在参数里。
+- AC13：Given 商家看完整详情 When 时间线有新行 Then 每行带 `action` 与 `params`；柜台单现拼的几条也带。
+- AC14：Given V25 之前写的旧行 When 看完整详情 Then `action` 为空、`params` 是空对象，`label` 照旧。
+- AC15：Given 有人在别处直接造一行操作纪录 When 跑单元测试 Then 测试红。
+- AC16：Given 枚举加了或改了代号 When 代号表没跟着改 Then 测试红。
 
 不做：Pocket 第 7 条（只写做法，§2.6）；柜台单的收款动作、取消与退款；Pocket 的改动。
 
@@ -35,6 +40,8 @@
 | AC5 | 店内备注 | `POST /biz/order/remark/update`；`ord_store_order.store_remark`（n_trade V18） |
 | AC10 | 这笔付款的张数与总额 | `MerchantOrderServiceImpl#full`，`MerchantOrderFullVO.PayGroup` |
 | AC11 | 柜台单的线下收款方式 | `StoreSaleDetail#payments` |
+| AC12、AC15、AC16 | 操作纪录的代号 | `OrderLogAction`、`StatusNote`、`StatusLogStore#row`；`ord_status_log.action_code`、`action_params`（n_trade V25） |
+| AC13、AC14 | 详情带出代号 | `MerchantOrderFullVO.Operation`；`MerchantOrderServiceImpl#full`、`StoreSaleDetail#operations` |
 | AC6–AC9 | 商家取消 | `POST /biz/order/cancel`；`MerchantOrderServiceImpl#cancel` → `OrderServiceImpl#cancelByMerchant` → 已有的 `cancelPayment` |
 
 **孤立项**：没有。
@@ -208,7 +215,184 @@
 - 当面收的到店服务单读同一份明细，一起带出。
 - 旧版 Pocket 见到 `channel=OFFLINE` 就显示现金，不看方式，所以不受影响；要显示对，Pocket 得改成读 `paymentMethod`。
 
+### 2.10 操作纪录给固定代号（2026-12-24 补）
+
+完整详情的 `operations[].label` 是写进库里的中文句子，英文、越南文界面显示不了。`event` 当不了代号：它是状态机事件，一个事件对着几句不同的话，还有几处根本没写。所以另存代号与参数，由端上翻译。
+
+**存在哪**：交易库 V25 给 `ord_status_log` 加两列，都可空，旧行不回填。
+
+| 列 | 内容 |
+|---|---|
+| `action_code` varchar(40) | 代号，取值是枚举 `OrderLogAction` |
+| `action_params` text | JSON 对象，键是参数名，值一律是字符串；没有参数为空 |
+
+**出参**：`GET /biz/order/full` 的 `operations[]` 每行多两个字段，原有字段不变。
+
+| 字段 | 说明 |
+|---|---|
+| `action` | 代号。V25 之前写的旧行为空；遇到空的或不认识的代号，显示 `label` |
+| `params` | 参数对象，没有就是 `{}`；没有值的参数不出现，例如顾客取消时没填原因 |
+
+- `label` 照旧写、照旧返回，一个字没改；运营端的干预记录、代客下单当日计数还在读它。
+- 代号与参数名发出后不改名、不改意思；新操作加新代号并补进下表。
+- 原因、备注是人写的原话，端上原样显示，不翻译。
+- 顾客端时间线与售后单自己的时间线这次不带代号。
+
+**写入点**：只有 `StatusLogStore.row` 造行，参数类型是 `StatusNote`，只能由枚举生成，漏给代号编译不过。`StatusLogStoreTest` 扫全部主代码，别处造行或直接写这张表就红；同一个测试比对下表与枚举，对不上也红。
+
+**参数的取值**
+
+| 参数 | 取值 |
+|---|---|
+| `from`、`to`（`FULFILLMENT_METHOD_CHANGED`） | 履约方式代号，同订单的 `fulfillment` |
+| `from`、`to`（`ORDER_STATUS_INTERVENED`） | 对外的订单状态，同列表里的 `status` |
+| `sourceCode` | 物流回报来源 `wx`、`wx-follow`、`kuaidi100`、`yto`；认不出或没有时按「来源未标明」；`source` 是它的中文 |
+| `kind` | 退款种类 `VOID`、`REFUND`、`RETURN`、`CASH`、`EXTERNAL` |
+| `source`（`STORE_PAYMENT_REFUNDED`） | 收款来源，同 `ord_payment.source` |
+| `count`、`days` | 整数 |
+
+`STORE_CASH_REFUNDED`、`STORE_TERMINAL_REFUNDED`、`STORE_PAYMENT_REFUNDED` 的原文本来就是英文代码，不是给人看的句子，端上应按代号给文案。`SYSTEM_REFUND_GROUP`、`SYSTEM_REFUND_PERIOD`、`PAYMENT_CLOSED`、`ORDER_CLOSED` 的 `reason` 由拼团、集单、行业那一侧传来，是整句中文，翻译只能翻到「系统退款」「订单关闭」这一层。
+
+#### 代号表
+
+**下单与接单**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `ORDER_PLACED` | 已下单，待付款 | — |
+| `ORDER_PLACED_BY_PLATFORM` | 代客下单：{reason} | reason |
+| `ORDER_PLACED_BY_PLATFORM_NEW_BUYER` | 代客下单：{reason}（并为该手机号新建了账号） | reason |
+| `ORDER_ACCEPTED_UNPAID` | 已接单，待处理（未收款） | — |
+| `CHANNEL_ORDER_ACCEPTED` | 渠道已接单，待处理 | — |
+
+**付款**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `POINTS_ACCEPTED` | 积分受理完成 | — |
+| `PAYMENT_SUCCEEDED` | 支付成功 | — |
+| `PAID_AWAITING_SERVICE` | 支付成功，待服务 | — |
+| `PAID_USE_WITH_CODE` | 支付成功，凭码到店使用 | — |
+| `PAID_AWAITING_PREPARATION` | 支付成功，待备货 | — |
+| `OFFLINE_PAYMENT_CONFIRMED` | 商家确认已收到线下货款 | — |
+| `COUNTER_PAID` | 门店当面收款 | — |
+| `COUNTER_PAID_AWAITING_SERVICE` | 门店当面收款，待服务 | — |
+| `COUNTER_PAID_AWAITING_MEAL` | 门店当面收款，待备餐 | — |
+| `COUNTER_PAID_IN_FULL` | （不写文字） | — |
+| `DINE_BILL_MERGED` | 已并入整桌结帐 {bills} | bills |
+| `DINE_BILLS_MERGED` | 已并入整桌结帐 {firstBill} 等 {count} 张 | firstBill、count |
+| `DINE_BILL_WRITTEN_OFF` | 整桌已作废，未收 | — |
+| `DINE_BILL_ALL_RETURNED` | 菜已全退，没有应收 | — |
+| `DINE_BILL_COMPLIMENTARY` | 整桌免单，没有应收 | — |
+
+**取消与关单**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `ORDER_CANCELLED_BY_BUYER` | 订单已取消 | reason |
+| `ORDER_CANCELLED_BY_PLATFORM` | 平台代客取消：{reason} | reason |
+| `ORDER_CANCELLED_BY_MERCHANT` | 商家取消：{reason} | reason |
+| `ORDER_CANCELLED_BY_STAFF` | {reason} | reason |
+| `PAYMENT_TIMED_OUT` | 支付超时 | — |
+| `ORDER_CLOSED_TIMED_OUT` | 支付超时，订单关闭 | — |
+| `PAYMENT_CLOSED_NOT_FOUND` | 对账自查：通道确认无此单 | — |
+| `ORDER_CLOSED_NOT_FOUND` | 对账自查：通道确认无此单，订单关闭 | — |
+| `PAYMENT_CLOSED` | {reason} | reason |
+| `ORDER_CLOSED` | {reason}，订单关闭 | reason |
+
+**备货、配送与核销**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `PREPARATION_STARTED` | 商家开始备货 | — |
+| `SHIPPED` | 商家发货：{waybillNo} | waybillNo |
+| `WAYBILL_CHANGED` | 商家改快递单号：{oldWaybillNo} → {waybillNo} | oldWaybillNo、waybillNo |
+| `WAYBILL_CORRECTED` | 更正运单（原 {oldWaybillNo}）{reason} | oldWaybillNo、reason |
+| `DELIVERY_STARTED` | 商家开始配送 | — |
+| `DELIVERED_BY_MERCHANT` | 商家标记送达 | — |
+| `RIDER_PICKED_UP` | 骑手已领取 | — |
+| `FULFILLMENT_METHOD_CHANGED` | 配送方式由 {from} 改为 {to}：{reason} | from、to、reason |
+| `ARRIVED_AT_PICKUP` | 已到自提点，可来取货 | — |
+| `PICKUP_DAMAGE_REPORTED` | 自提点上报破损：{note} | note |
+| `PICKUP_DAMAGE_REPORTED_NO_NOTE` | 自提点上报破损：无说明 | — |
+| `PICKUP_SHORTAGE_REPORTED` | 自提点上报短少：{note} | note |
+| `PICKUP_SHORTAGE_REPORTED_NO_NOTE` | 自提点上报短少：无说明 | — |
+| `PICKED_UP` | 已取货 | — |
+| `VERIFIED` | 已核销 | — |
+| `VERIFIED_AWAITING_BUYER` | 已核销，等待买家确认收货 | — |
+| `NEIGHBOR_PICKUP_VERIFIED` | 邻里自提核销 | — |
+| `STORE_PICKUP_VERIFIED` | 门店自提核销 | — |
+| `SERVICE_COMPLETED` | 到店服务完成 | — |
+| `INDUSTRY_LINES_DELIVERED` | 行业原行交付完成 | — |
+| `FULFILLED_AFTER_REDUCTION` | 原源减量后履约责任已满足 | — |
+| `FULFILLED_AFTER_LINE_REFUND` | 没做的份数已退，其余已交完 | — |
+| `RECEIPT_CONFIRMED` | 确认收货 | — |
+| `RECEIPT_AUTO_ON_SIGNED` | 物流签收后自动确认收货（{source}） | source、sourceCode |
+| `RECEIPT_AUTO_AFTER_SIGNED` | 签收满 {days} 天自动确认收货 | days |
+| `RECEIPT_AUTO_AFTER_SHIPPED` | 发货满 {days} 天自动确认收货 | days |
+| `ORDER_STATUS_INTERVENED` | 人工干预（{from} → {to}）：{remark} | from、to、remark |
+
+**售后**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `AFTER_SALE_APPLIED` | 已申请售后 | — |
+| `AFTER_SALE_APPLIED_TO_PLATFORM` | 已申请售后，由平台直接处理 | — |
+| `AFTER_SALE_APPLIED_UNPREPARED` | 未备货，申请后直接发起原路退款 | — |
+| `REFUND_STARTED_UNPREPARED` | 未备货，买家申请原路退款 | — |
+| `AFTER_SALE_WITHDRAWN` | 用户撤销申请 | — |
+| `AFTER_SALE_ESCALATED` | 已申请平台介入：{appeal} | appeal |
+| `AFTER_SALE_AWAITING_RETURN` | 商家已同意，待买家寄回 | — |
+| `AFTER_SALE_APPROVED_LABELED` | 商家已同意，已出单待核实货物仍在店或签收后确认退款 | — |
+| `AFTER_SALE_APPROVED_IN_TRANSIT` | 商家已同意，货在途——签收后由商家确认退款 | — |
+| `REFUND_APPROVED` | 商家同意退款 | — |
+| `AFTER_SALE_REJECTED` | 商家驳回：{remark} | remark |
+| `RETURN_SHIPPED` | 买家已寄回：{waybillNo} | waybillNo |
+| `RETURN_RECEIVED` | 商家已收到退货 | — |
+| `RETURN_EXPIRED` | 超过寄回时限仍未寄出，本次申请已关闭 —— 可重新申请 | — |
+| `REFUND_CONFIRMED` | 商家确认退款 | — |
+| `REFUND_CONFIRMED_AS_EXCEPTION` | 商家核实货物后例外确认退款：{reason} | reason |
+| `REMINDED_CONFIRM_REFUND` | 买家已签收，待商家确认退款 | — |
+| `REMINDED_MERCHANT_OVERDUE` | 商家超时未处理，已提醒商家；买家可申请平台介入 | — |
+| `REMINDED_RETURN_UNCONFIRMED` | 退货已寄回，商家超时未确认收货，已提醒商家；买家可申请平台介入 | — |
+| `ARBITRATED_REFUND` | 平台裁决：支持退款。{verdict} | verdict |
+| `ARBITRATED_CLOSED` | 平台裁决：维持商家决定。{verdict} | verdict |
+
+**退款**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `SYSTEM_REFUND_GROUP_ENDED` | 付款时团已结束，自动退款 | — |
+| `SYSTEM_REFUND_BEFORE_CUT_OFF` | 买家在截单前取消了订单 | — |
+| `SYSTEM_REFUND_GROUP` | {reason} | reason |
+| `SYSTEM_REFUND_PERIOD` | {reason} | reason |
+| `REFUND_COMPENSATED_CLOSED` | 补收回退后人工关闭：{reason} | reason |
+| `REFUND_COMPENSATED_RETRIED` | 补收回退后人工重试：{reason} | reason |
+| `REFUND_RESTARTED` | 运营重新发起退款（原售后 {afterSaleNo}）：{reason} | afterSaleNo、reason |
+| `REFUND_ARRIVED` | 原路退款已确认到账 | — |
+| `REFUND_ARRIVAL_VERIFIED` | 退款到账已核验 | — |
+| `CASH_REFUNDED` | 现金已当面退回 | — |
+| `POINTS_REFUNDED` | 积分退款已确认 | — |
+| `ZERO_CASH_REFUND_SETTLED` | 零现金退款权益已结清 | — |
+| `REFUND_AND_BENEFITS_SETTLED` | 退款及权益已结清 | — |
+| `ORDER_CASH_FULLY_REFUNDED` | 子单现金已全额退回 | — |
+| `STORE_CASH_REFUNDED` | CASH_REFUND | — |
+| `STORE_TERMINAL_REFUNDED` | TERMINAL_{kind} | kind |
+| `STORE_PAYMENT_REFUNDED` | {source}_REFUND | source、kind |
+
+**柜台单详情里现拼的几条，不落操作纪录**
+
+| 代号 | 中文原文 | 参数 |
+|---|---|---|
+| `SALE_CREATED` | 建立訂單 | — |
+| `SALE_PAID` | 收款成功 | — |
+| `SALE_PAYMENT_EXCEPTION` | 異常收款 | — |
+| `SALE_EXCEPTION_RETURNED` | 退回異常收款 | — |
+| `SALE_REFUNDED` | 退款成功 | — |
+
 ## §3 存量与上线
+
+- **V25 要先于新包执行**：操作纪录的每次读写都会带上新列，列不在，下单、付款、发货都会失败。没有改表权限的环境由有权限的人先执行。回退旧包不用删列。
 
 - V18 只加一列可空列，不动数据。**迁移要先于新包生效**：订单实体的每次查询都会带上这一列，列不在就查不出订单。应用账号没有改表权限的环境，由有权限的人先执行。
 - 旧端点确认过的单不补收款行：方式不可考。
@@ -229,8 +413,16 @@
 | AC9 | 10404、20004 | `OnlineOrderDeskTest`、`PaymentImpactPolicyCancelTest` |
 | AC10 | `full` 的 `payGroup` | `OnlineOrderDeskTest`（两张子单、没有合并支付单） |
 | AC11 | `StoreSaleDetail#payments` 经 `OfflineReceiptCodes` 换词 | `StoreSalePaymentsTest` |
+| AC12 | `OrderLogAction#note`、`StatusLogStore#row` | `StatusLogStoreTest`；原有断言文字的用例（`OrderTransitionsTest`、`CancelReasonLimitTest` 等）只改了入参类型，文字断言没改 |
+| AC13 | `MerchantOrderServiceImpl#full`、`StoreSaleDetail#operations` | `OnlineOrderDeskTest`、`StoreSalePaymentsTest` |
+| AC14 | `StatusLogStore#params` | `OnlineOrderDeskTest`、`StatusLogStoreTest` |
+| AC15、AC16 | 扫主代码；比对代号表 | `StatusLogStoreTest` |
+
+§2.10 没验证的：V25 只在比对闸门的临时库里从零执行过，存量库升级的断言加在 `TradeSchemaMysqlTest`、`StoreOrderMysqlTest`，**没跑**；真实 HTTP、Pocket 联调没做；`ManagedServiceCompletionFlowTest`、`PointsOrderClosureFlowTest`、`PrepareFactFlowTest`、`StateTransitionStoreTest` 只改到能编译，**没跑**。
 
 ## §6 与设计的偏差
 
 - 收款方式的入参取值原来写在线下记账的控制器里，挪到 `OfflineReceiptCodes.METHODS`，两处入口共用一份。
 - `store_remark` 在设计 DDL、目标形态、字段文档里同步加了；目标形态与字段文档是按生成器的格式手工补的：`gen-target-ddl.py` 现在跑不通（规则还要改 `rfq_request.locked_price` 的名，而设计 DDL 里它已经是 `locked_price_amount`），与本篇无关。
+- §2.10：写入说明的入参由字符串换成 `StatusNote`，所以 `FulfillmentQueryPort` 的两个方法签名跟着变，拼团核销 `GroupPickupServiceImpl` 改了一处实参。
+- §2.10：关单原因收成 `CloseCause`，对账关单多一个 `OrderService#closeNotFoundInChannel`，免得按中文句子去猜是哪种关单。

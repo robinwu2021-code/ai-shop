@@ -3,6 +3,8 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.order.aftersale.AfterSaleRefundCompletion;
 import ai.neargo.shop.trade.order.aftersale.AfterSaleStoreRefunds;
 import ai.neargo.shop.trade.order.aftersale.StaffRefundBlock;
@@ -16,6 +18,7 @@ import ai.neargo.shop.trade.order.refund.service.PointsRefundResourceService;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.shop.trade.order.refund.service.RefundableQuery;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.support.CounterOperator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Isolation;
@@ -525,12 +528,14 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         // 日志要写**真实去向**：自营单没有「等商家处理」这一步，
         // 写成一样的话，用户看时间线会以为在等商家，而实际在等平台
         appendLog(subOrderNo, as.getStatus(),
-                beforePreparation ? "未备货，申请后直接发起原路退款"
-                        : platformIsSeller ? "已申请售后，由平台直接处理" : "已申请售后",
+                (beforePreparation ? OrderLogAction.AFTER_SALE_APPLIED_UNPREPARED
+                        : platformIsSeller ? OrderLogAction.AFTER_SALE_APPLIED_TO_PLATFORM
+                        : OrderLogAction.AFTER_SALE_APPLIED).note(),
                 OrdStatusLog.BY_USER, sub.getUserNo());
 
         if (beforePreparation) {
-            doRefund(as, "未备货，买家申请原路退款", AfterSaleEvent.PREPARATION_NOT_STARTED_REFUND,
+            doRefund(as, OrderLogAction.REFUND_STARTED_UNPREPARED.note(),
+                    AfterSaleEvent.PREPARATION_NOT_STARTED_REFUND,
                     Actor.BUYER, sub.getUserNo());
         } else {
             // 只有真正需要商家处理的单才发「售后待处理」；自动退款走退款结果通知。
@@ -542,11 +547,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }
 
     @Override
-    public java.util.Optional<AfterSaleVO> systemRefund(String subOrderNo, String reason, String label) {
-        return documentNumbers.withReservation(java.util.Map.of(DocumentType.AFTER_SALE, 1), () -> refundTransactions.execute(status -> systemRefundNumbered(subOrderNo, reason, label)));
+    public java.util.Optional<AfterSaleVO> systemRefund(String subOrderNo, String reason, StatusNote note) {
+        return documentNumbers.withReservation(java.util.Map.of(DocumentType.AFTER_SALE, 1), () -> refundTransactions.execute(status -> systemRefundNumbered(subOrderNo, reason, note)));
     }
 
-    private java.util.Optional<AfterSaleVO> systemRefundNumbered(String subOrderNo, String reason, String label) {
+    private java.util.Optional<AfterSaleVO> systemRefundNumbered(String subOrderNo, String reason, StatusNote note) {
         lockRefundChild(subOrderNo);
         OrdSubOrder sub = subOrderOf(subOrderNo);
         if (sub == null) {
@@ -588,8 +593,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return java.util.Optional.ofNullable(activeOf(subOrderNo)).map(this::detailOf);
         }
         DataScopeContext.executeWithoutScope(() -> documentNumbers.bind(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", as, as.getAfterSaleNo(), afterSaleMapper::insert, OrdAfterSale::setDocumentNo));
-        appendLog(subOrderNo, OrdAfterSale.REFUNDING, label, OrdStatusLog.BY_SYSTEM, null);
-        doRefund(as, label, AfterSaleEvent.TRADE_VOID, Actor.SYSTEM, null);
+        appendLog(subOrderNo, OrdAfterSale.REFUNDING, note, OrdStatusLog.BY_SYSTEM, null);
+        doRefund(as, note, AfterSaleEvent.TRADE_VOID, Actor.SYSTEM, null);
         return java.util.Optional.of(detailOf(as));
     }
 
@@ -632,7 +637,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         lockRefundChild(hint.getStoreOrderNo());
         OrdAfterSale as = own(afterSaleNo, buyerNo);
         // 状态机判：买家只能在待处理 / 待寄回 / 被驳回时撤销 —— 钱已在路上、平台已介入都不能撤
-        transit(as, AfterSaleEvent.WITHDRAW, Actor.BUYER, as.getUserNo(), "用户撤销申请",
+        transit(as, AfterSaleEvent.WITHDRAW, Actor.BUYER, as.getUserNo(),
+                OrderLogAction.AFTER_SALE_WITHDRAWN.note(),
                 AfterSaleContext.builder().build());
         return detailOf(as);
     }
@@ -648,7 +654,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             as.setExpressNo(expressNo.trim());
         }
         transit(as, AfterSaleEvent.RETURN_SHIPPED, Actor.BUYER, as.getUserNo(),
-                "买家已寄回：" + (waybill ? expressNo.trim() : ""),
+                OrderLogAction.RETURN_SHIPPED.note(waybill ? expressNo.trim() : ""),
                 AfterSaleContext.builder().waybillValid(waybill).build());
         return detailOf(as);
     }
@@ -661,7 +667,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         boolean open = escalationOpen(as);
         // 申诉理由此前只拼进了日志文案，实体字段 dispute_reason 从未写入
         as.setDisputeReason(appeal == null ? null : appeal.trim());
-        transit(as, AfterSaleEvent.ESCALATE, Actor.BUYER, as.getUserNo(), "已申请平台介入：" + appeal,
+        transit(as, AfterSaleEvent.ESCALATE, Actor.BUYER, as.getUserNo(),
+                OrderLogAction.AFTER_SALE_ESCALATED.note(appeal),
                 AfterSaleContext.builder().escalationOpen(open).build());
         return detailOf(as);
     }
@@ -862,7 +869,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
         if (OrdAfterSale.RETURN_REFUND.equals(as.getType())) {
             // 退货退款：同意 ≠ 立刻退钱，要等收到货。这里只推进到「等待寄回」（V403 起独立状态 WAIT_RETURN）
-            transit(as, AfterSaleEvent.APPROVE, Actor.MERCHANT, merchantNo, "商家已同意，待买家寄回",
+            transit(as, AfterSaleEvent.APPROVE, Actor.MERCHANT, merchantNo,
+                    OrderLogAction.AFTER_SALE_AWAITING_RETURN.note(),
                     AfterSaleContext.builder().returnRefund(true).build());
             /*
              * **待寄回这条有时限**：不寄会被 AfterSaleTimeoutJob 自动关单。
@@ -881,13 +889,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (OrdAfterSale.REFUND_ONLY.equals(as.getType())
                 && (stage == FulfillStage.SHIPPED || stage == FulfillStage.LABELED)) {
             transit(as, AfterSaleEvent.APPROVE, Actor.MERCHANT, merchantNo,
-                    stage == FulfillStage.LABELED
-                            ? "商家已同意，已出单待核实货物仍在店或签收后确认退款"
-                            : "商家已同意，货在途——签收后由商家确认退款",
+                    (stage == FulfillStage.LABELED ? OrderLogAction.AFTER_SALE_APPROVED_LABELED
+                            : OrderLogAction.AFTER_SALE_APPROVED_IN_TRANSIT).note(),
                     AfterSaleContext.builder().inTransit(true).build());
             return detailOf(as);
         }
-        doRefund(as, "商家同意退款", AfterSaleEvent.APPROVE, Actor.MERCHANT, merchantNo);
+        doRefund(as, OrderLogAction.REFUND_APPROVED.note(), AfterSaleEvent.APPROVE, Actor.MERCHANT, merchantNo);
         return detailOf(as);
     }
 
@@ -898,7 +905,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         // 极速退已经是终态，商家只可见不可拒 —— 状态机在这里挡住
         as.setMerchantRemark(remark);
         // 驳回理由必填（状态机 REMARK 守卫）此前未生效；行为不变，留给端上收紧时一起开
-        transit(as, AfterSaleEvent.REJECT, Actor.MERCHANT, merchantNo, "商家驳回：" + remark,
+        transit(as, AfterSaleEvent.REJECT, Actor.MERCHANT, merchantNo,
+                OrderLogAction.AFTER_SALE_REJECTED.note(remark),
                 AfterSaleContext.builder().build());
         eventBus.publish(new OrderEvents.AfterSaleDecided(
                 as.getAfterSaleNo(), as.getStoreOrderNo(), as.getUserNo(),
@@ -959,7 +967,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             as.setReturnReceivedAt(System.currentTimeMillis());
             as.setRestockApproved(restockApproved);
         }
-        doRefund(as, "商家已收到退货", AfterSaleEvent.RETURN_RECEIVED, Actor.MERCHANT, merchantNo);
+        doRefund(as, OrderLogAction.RETURN_RECEIVED.note(), AfterSaleEvent.RETURN_RECEIVED, Actor.MERCHANT, merchantNo);
         return detailOf(as);
     }
 
@@ -1017,12 +1025,13 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (needsException && (reason == null || reason.isBlank())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        String label = needsException ? "商家核实货物后例外确认退款：" + reason.trim() : "商家确认退款";
+        StatusNote note = needsException ? OrderLogAction.REFUND_CONFIRMED_AS_EXCEPTION.note(reason.trim())
+                : OrderLogAction.REFUND_CONFIRMED.note();
         if (needsException) as.setMerchantRemark(reason.trim());
         if (!OrdAfterSale.REFUNDING.equals(as.getStatus()) && !OrdAfterSale.REFUNDED.equals(as.getStatus())) {
             requireCardsUnused(as);
         }
-        doRefund(as, label, AfterSaleEvent.CONFIRM_REFUND, Actor.MERCHANT, merchantNo);
+        doRefund(as, note, AfterSaleEvent.CONFIRM_REFUND, Actor.MERCHANT, merchantNo);
         return detailOf(as);
     }
 
@@ -1042,7 +1051,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return;
         }
         // 退款永远不自动（《退货退款逻辑》v2）：签收只提醒商家一键确认，钱由商家放
-        remind(as, REMIND_SIGNED, "买家已签收，待商家确认退款");
+        remind(as, REMIND_SIGNED, OrderLogAction.REMINDED_CONFIRM_REFUND.note());
     }
 
     /**
@@ -1126,7 +1135,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }
 
     /** Decision transaction only: authorize REFUNDING and persist an immutable capacity reservation. */
-    private void doRefund(OrdAfterSale as, String label, AfterSaleEvent event, Actor actor, String operatorNo) {
+    private void doRefund(OrdAfterSale as, StatusNote note, AfterSaleEvent event, Actor actor, String operatorNo) {
 
         OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         RefundRoute route = routeOf(as, sub);
@@ -1135,7 +1144,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             if (!OrdAfterSale.REFUNDING.equals(as.getStatus())) {
                 AfterSaleContext.Builder context = AfterSaleContext.builder();
                 if (event == AfterSaleEvent.PREPARATION_NOT_STARTED_REFUND) context.preparationNotStarted(true);
-                transit(as, event, actor, operatorNo, label, context.build());
+                transit(as, event, actor, operatorNo, note, context.build());
             }
             AfterCommit.run("resume points refund " + as.getAfterSaleNo(),
                     () -> resumeRefund(as.getAfterSaleNo(), operatorNo));
@@ -1156,7 +1165,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 // apply 已持有子单行锁并完成履约状态检查；这里把该判断传给状态机守卫。
                 context.preparationNotStarted(true);
             }
-            transit(as, event, actor, operatorNo, label, context.build());
+            transit(as, event, actor, operatorNo, note, context.build());
         }
         // 时间线上商家的操作人记商家号，不是员工；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
         prepareOrdinaryAfterDecision(as, route, operatorNo,
@@ -1172,11 +1181,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      *
      * @param cashMinor 本次实际退回的<b>现金</b>（分）；全由积分退的为 0
      */
-    private void settleRefundTerminal(OrdAfterSale as, String label, long cashMinor, boolean fullyRefunded,
+    private void settleRefundTerminal(OrdAfterSale as, StatusNote note, long cashMinor, boolean fullyRefunded,
             ai.neargo.shop.trade.order.refund.model.RefundPlan receiptPlan) {
         OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         completion.complete(as, sub, new AfterSaleRefundCompletion.Refunded(cashMinor, System.currentTimeMillis(),
-                fullyRefunded, sub != null && fullyRefunded && canFullyRefund(sub), label, label));
+                fullyRefunded, sub != null && fullyRefunded && canFullyRefund(sub), note, note));
         if(!refundObligations.versioned("PRF-"+as.getAfterSaleNo())) returnBenefitsIfWholeOrderRefunded(sub);
         if (printReceiptFacts != null && sub != null && sub.getStoreNo()!=null && !sub.getStoreNo().isBlank())
             printReceiptFacts.recordPointsRefund(as,sub,receiptPlan,pointsRefundSource.inspect(as.getAfterSaleNo()));
@@ -1462,18 +1471,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 as.getRefundedAt(),null,progress.version(),progress.closureStatus(),progress.cashStatus(),progress.benefitsStatus());
     }
 
-    private void appendLog(String subOrderNo, String status, String label,
+    private void appendLog(String subOrderNo, String status, StatusNote note,
                            String operatorType, String operatorNo) {
-        OrdStatusLog log = new OrdStatusLog();
-        log.setSubOrderNo(subOrderNo);
-        log.setStatus(status);
-        log.setLabel(label);
-        log.setOperatorType(operatorType);
-        log.setOperatorNo(operatorNo);
-        log.setAt(System.currentTimeMillis());
-        log.setTenantNo("MAIN");
-        log.setCreatedAt(LocalDateTime.now());
-        statusLogMapper.insert(log);
+        statusLogMapper.insert(StatusLogStore.row(subOrderNo, status, note, operatorType, operatorNo));
     }
 
     private String writeJson(List<String> images) {
@@ -1618,7 +1618,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         // 支持退款时：退货单还没寄回 → 待寄回，否则 → 退款中（AfterSaleTargets.refundOrAwaitReturn）
         as.setLiability(liability);
         transit(as, refund ? AfterSaleEvent.ARBITRATE_REFUND : AfterSaleEvent.ARBITRATE_CLOSE, Actor.PLATFORM,
-                operatorNo, (refund ? "平台裁决：支持退款。" : "平台裁决：维持商家决定。") + verdict.trim(),
+                operatorNo,
+                (refund ? OrderLogAction.ARBITRATED_REFUND : OrderLogAction.ARBITRATED_CLOSED).note(verdict.trim()),
                 AfterSaleContext.builder().returnRefund(OrdAfterSale.RETURN_REFUND.equals(as.getType()))
                         .goodsReturned(as.getReturnReceivedAt() != null)
                         .inTransit(as.getExpressNo() != null && !as.getExpressNo().isBlank()).build());
@@ -1767,7 +1768,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             if (!OrdAfterSale.REFUNDING.equals(as.getStatus()))
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
             transit(as, AfterSaleEvent.COMPENSATED_CLOSE, Actor.PLATFORM, operatorNo,
-                    "补收回退后人工关闭：" + reason.trim(), AfterSaleContext.builder().build());
+                    OrderLogAction.REFUND_COMPENSATED_CLOSED.note(reason.trim()), AfterSaleContext.builder().build());
         });
         return opsDetailOf(refundAfterSale(afterSaleNo, false));
     }
@@ -1833,7 +1834,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 throw new IllegalStateException("POINTS_REFUND_RETRY_SOURCE_CONFLICT");
             pointsRefundSource.closeCompensated(afterSaleNo, proof);
             transit(original, AfterSaleEvent.COMPENSATED_CLOSE, Actor.PLATFORM, operatorNo,
-                    "补收回退后人工重试：" + reason.trim(), AfterSaleContext.builder().build());
+                    OrderLogAction.REFUND_COMPENSATED_RETRIED.note(reason.trim()), AfterSaleContext.builder().build());
             var retried = new OrdAfterSale();
             retried.setAfterSaleNo(BizKey.next(BizKey.AFTER_SALE));
             retried.setStoreOrderNo(original.getStoreOrderNo());
@@ -1859,7 +1860,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             refundExecutor.prepare(retried, sub);
             retryRows.create(afterSaleNo, retried.getAfterSaleNo(), operatorNo, reason.trim());
             appendLog(sub.getStoreOrderNo(), OrdAfterSale.REFUNDING,
-                    "运营重新发起退款（原售后 " + afterSaleNo + "）：" + reason.trim(),
+                    OrderLogAction.REFUND_RESTARTED.note(afterSaleNo, reason.trim()),
                     OrdStatusLog.BY_PLATFORM, operatorNo);
             return retried.getAfterSaleNo();
         })));
@@ -2004,7 +2005,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 pointsResources.prepare(as,plan);
             } else {
                 restockOrFlag(as,plan);
-                settleRefundTerminal(as,cash==0?"积分退款已确认":"退款到账已核验",cash,result.progress()==RefundProgress.FULL,plan);
+                settleRefundTerminal(as,
+                        (cash == 0 ? OrderLogAction.POINTS_REFUNDED : OrderLogAction.REFUND_ARRIVAL_VERIFIED).note(), cash,
+                        result.progress()==RefundProgress.FULL,plan);
                 pointsRefundSource.commit(no);
                 pointsClosure.finalizeSubOrder(plan.subOrderNo());
             }
@@ -2031,7 +2034,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     sub.getPayAmount(),sub.getRefundedMinor(),true);
             var decision=new ai.neargo.shop.trade.order.refund.policy.RefundClosurePolicy().decide(facts);
             as.setRefundPaymentNo(payment);
-            settleRefundTerminal(as,cash==0?"零现金退款权益已结清":"退款及权益已结清",cash,
+            settleRefundTerminal(as, (cash == 0 ? OrderLogAction.ZERO_CASH_REFUND_SETTLED
+                            : OrderLogAction.REFUND_AND_BENEFITS_SETTLED).note(), cash,
                     decision.targetOrderStatus()==ai.neargo.shop.trade.order.machine.order.OrderStatus.REFUNDED,plan);
             pointsRefundSource.commit(no);
             pointsClosure.finalizeSubOrder(plan.subOrderNo());
@@ -2103,7 +2107,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          * 生鲜灰色地带又只会无限再提醒、没有出口。现在统一：提醒商家（到点一次 + 24h 后一次），
          * 并给买家开「申请平台介入」（escalationOpen 按 replyHours 判）。
          */
-        remind(as, REMIND_OVERDUE, "商家超时未处理，已提醒商家；买家可申请平台介入");
+        remind(as, REMIND_OVERDUE, OrderLogAction.REMINDED_MERCHANT_OVERDUE.note());
     }
 
     @Override
@@ -2114,7 +2118,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return;   // 买家在本轮扫描与这一刻之间寄了（已转 RETURNING），或已处理
         }
         transit(as, AfterSaleEvent.RETURN_EXPIRED, Actor.SYSTEM, null,
-                "超过寄回时限仍未寄出，本次申请已关闭 —— 可重新申请", AfterSaleContext.builder().build());
+                OrderLogAction.RETURN_EXPIRED.note(), AfterSaleContext.builder().build());
     }
 
     @Override
@@ -2125,7 +2129,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return;
         }
         // 此前这里「商家超时未确认收货，系统自动退款」—— 改为提醒 + 开放介入，钱由商家或平台放
-        remind(as, REMIND_RETURN, "退货已寄回，商家超时未确认收货，已提醒商家；买家可申请平台介入");
+        remind(as, REMIND_RETURN, OrderLogAction.REMINDED_RETURN_UNCONFIRMED.note());
     }
 
     // ---------------------------------------------------------------- 状态机 / 提醒 / 介入入口
@@ -2141,13 +2145,13 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * 按新状态机校验这次动作（TDD-订单状态机 步 3：先用它判合法性，写路径在步 5 整体改走转换门）。
      * 归属已由 own / ofMerchant / bySystem 判过，这里只判「这个人在这个状态能不能做这件事」。
      */
-    private void transit(OrdAfterSale as, AfterSaleEvent event, Actor actor, String operatorNo, String label,
+    private void transit(OrdAfterSale as, AfterSaleEvent event, Actor actor, String operatorNo, StatusNote note,
                          AfterSaleContext ctx) {
         if (event == AfterSaleEvent.ESCALATE && OrdAfterSale.REJECTED.equals(as.getStatus())) {
             // 被驳回时已释放占位；申请介入要重新占 —— 这期间买家若已另提一张，介入即冲突
             slots.occupy(as.getStoreOrderNo(), as.getAfterSaleNo());
         }
-        statusWriter.afterSale(as, event, actor, operatorNo, label, ctx);
+        statusWriter.afterSale(as, event, actor, operatorNo, note, ctx);
         slots.releaseIfDone(as);
         // 状态已经 CAS 写过（版本已同步）；这里写同一次动作改的其余字段（备注 / 核定额 / 运单号 / 责任方…）
         if (DataScopeContext.executeWithoutScope(() -> afterSaleMapper.updateById(as)) != 1) {
@@ -2177,7 +2181,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * 上一版按「标签前缀 + at ≥ 售后创建时间」查，在全量测试里出现过重复提醒（单跑复现不了，
      * 根因未定位；时间窗口要做 LocalDateTime → 毫秒的时区换算，是嫌疑之一），换成按单号与事件名查之后不再依赖它。
      */
-    private void remind(OrdAfterSale as, String tag, String label) {
+    private void remind(OrdAfterSale as, String tag, StatusNote note) {
         List<OrdStatusLog> sent = DataScopeContext.executeWithoutScope(() -> statusLogMapper.selectList(
                 Wrappers.<OrdStatusLog>lambdaQuery()
                         .eq(OrdStatusLog::getAggregateNo, as.getAfterSaleNo())
@@ -2188,18 +2192,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 || (!sent.isEmpty() && sent.get(0).getAt() != null && now - sent.get(0).getAt() < REMIND_GAP_MS)) {
             return;
         }
-        OrdStatusLog row = new OrdStatusLog();
-        row.setSubOrderNo(as.getStoreOrderNo());
+        OrdStatusLog row = StatusLogStore.row(as.getStoreOrderNo(), as.getStatus(), note, OrdStatusLog.BY_SYSTEM, null);
         row.setAggregateType("AFTER_SALE");
         row.setAggregateNo(as.getAfterSaleNo());
         row.setEvent(tag);
         row.setFromStatus(as.getStatus());
-        row.setStatus(as.getStatus());
-        row.setLabel(label);
-        row.setOperatorType(OrdStatusLog.BY_SYSTEM);
         row.setAt(now);
-        row.setTenantNo("MAIN");
-        row.setCreatedAt(LocalDateTime.now());
         DataScopeContext.executeWithoutScope(() -> statusLogMapper.insert(row));
         OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         eventBus.publish(new OrderEvents.AfterSaleApplied(as.getAfterSaleNo(), as.getStoreOrderNo(),

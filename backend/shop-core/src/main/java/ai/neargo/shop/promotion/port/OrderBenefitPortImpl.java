@@ -57,7 +57,10 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
 
     @Override
     public Result evaluate(Cart cart, Choice choice) {
-        if (choice.couponNo() != null && cart.userNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (choice.couponNo() != null && cart.userNo() == null) {
+            throw cart.memberWithoutAccount() ? new BizDetailedException(ErrorCode.COUPON_NOT_APPLICABLE,
+                    Map.of("reason", Reason.MEMBER_ACCOUNT_REQUIRED.name())) : BizException.of(ErrorCode.BAD_REQUEST);
+        }
         long step = cashSteps.of(cart.currency());
         var plain = price(cart, choice, null, step);
         var member = MemberPriceOffer.of(members, cart, i -> true, step);
@@ -248,12 +251,26 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         items(cart, offers, member, goods, step, off, left, applied);
     }
 
+    @Override
+    public List<String> accountOnly(String tenantNo, List<String> activityNos) {
+        return activityNos == null || activityNos.isEmpty() ? List.of() : activities.accountOnly(tenantNo, activityNos);
+    }
+
+    /**
+     * 没有账号的会员用不了要认账号的活动。不能当散客去问：受众那边按账号认人，会把他当成「不是会员」，新客价就给了老会员。
+     */
+    private boolean accountMissing(Cart cart, String activityNo) {
+        return cart.memberWithoutAccount() && !accountOnly(cart.tenantNo(), List.of(activityNo)).isEmpty();
+    }
+
     private OrderActivityService.Offer evaluate(Cart cart, String activityNo, List<OrderActivityService.Line> lines) {
+        if (accountMissing(cart, activityNo)) return null;
         return unlessUnavailable(() -> activities.evaluate(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(),
                 cart.currency(), activityNo, lines));
     }
 
     private ActivityRefusal refusal(Cart cart, String activityNo, List<OrderActivityService.Line> lines) {
+        if (accountMissing(cart, activityNo)) return ActivityRefusal.of(Reason.MEMBER_ACCOUNT_REQUIRED);
         return unlessUnavailable(() -> activities.refusal(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(),
                 cart.currency(), activityNo, lines));
     }
@@ -358,6 +375,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     }
 
     private OrderActivityService.Use apply(String storeOrderNo, Cart cart, Pick pick, List<OrderActivityService.Line> lines) {
+        if (accountMissing(cart, pick.benefitNo())) throw unavailable(pick, Reason.MEMBER_ACCOUNT_REQUIRED);
         try {
             return activities.apply(cart.tenantNo(), cart.entityNo(), cart.storeNo(), storeOrderNo, storeOrderNo,
                     cart.userNo(), cart.currency(), pick.benefitNo(), pick.amountMinor(), lines);
@@ -375,6 +393,11 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     @Override
     public void releaseActivities(String storeOrderNo) {
         activities.release(storeOrderNo);
+    }
+
+    @Override
+    public void releaseActivities(String payGroupNo, String storeOrderNo) {
+        activities.releaseStoreOrder(payGroupNo, storeOrderNo);
     }
 
     @Override

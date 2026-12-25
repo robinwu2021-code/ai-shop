@@ -74,7 +74,7 @@ public final class CommerceRoutePolicy {
         this.hostRoutes = List.copyOf(hostRoutes);
     }
 
-    public static final String BIZ = "END_BIZ_APP", POS = "END_APP_POS", RETAIL = "END_RETAIL";
+    public static final String BIZ = "END_BIZ_APP", POS = "END_APP_POS", RETAIL = "END_RETAIL", FNB = "END_FNB";
     public static final String PROCUREMENT_DUTY = "biz:store:admin";
     private static final Set<String> SELECTION_READS =
             Set.of("/biz/context", "/biz/stores/mine", "/biz/store/list", "/biz/merchant/profile");
@@ -376,13 +376,16 @@ public final class CommerceRoutePolicy {
             case "BIZ_APP" -> Optional.of(BIZ);
             case "APP_POS" -> Optional.of(POS);
             case RETAIL -> Optional.of(RETAIL);
+            case FNB -> Optional.of(FNB);
             case null, default -> Optional.empty();
         };
     }
 
-    /** Used by the host method-security expression. Unknown ends have no usable duty. */
-    public String entryDuty(String end) {
-        return entitlementForEnd(end).map(CommerceRoutePolicy::entryPermission).orElse("");
+    /** Used by the host method-security expression; any one duty is enough. Unknown ends have no usable duty. */
+    public String[] entryDuties(String end) {
+        return entitlementForEnd(end)
+                .map(e -> entryPermissions(e).toArray(String[]::new))
+                .orElseGet(() -> new String[0]);
     }
 
     public static String endCode(String entitlement) {
@@ -390,15 +393,19 @@ public final class CommerceRoutePolicy {
             case BIZ -> "BIZ_APP";
             case POS -> "APP_POS";
             case RETAIL -> RETAIL;
+            case FNB -> FNB;
             default -> throw new AccessDenied(AccessStatus.FORBIDDEN);
         };
     }
 
-    public static String entryPermission(String entitlement) {
+    /** 进这个端要有其中任一权限码；进来以后每个接口仍按自己的权限码判。 */
+    public static List<String> entryPermissions(String entitlement) {
         return switch (entitlement) {
-            case BIZ -> "biz:store";
-            case POS -> "biz:receive";
-            case RETAIL -> "biz:stock";
+            case BIZ -> List.of("biz:store");
+            case POS -> List.of("biz:receive");
+            case RETAIL -> List.of("biz:stock");
+            // 餐饮五项功能「可用」权限的并集（StoreFeature，由 StoreFeatureMatrixTest 对账）：服务员、出品、管菜单的人都要进得来
+            case FNB -> List.of("biz:order:view", "biz:verify", "biz:goods", "biz:store", "biz:receive");
             default -> throw new AccessDenied(AccessStatus.FORBIDDEN);
         };
     }

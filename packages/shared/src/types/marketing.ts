@@ -427,6 +427,14 @@ export interface ActivityConflict {
   activityName: string;
   /** 优惠方式 */
   benefitType: string;
+  /** 开始时刻（毫秒），空 = 没有开始限制 */
+  startAt?: number | null;
+  /** 结束时刻（毫秒），空 = 长期 */
+  endAt?: number | null;
+  /** 在哪几家门店，空数组 = 全部门店 */
+  storeNos: string[];
+  /** 触发方式 */
+  triggerType: string;
 }
 /**
  * 商家自己的券（P4，新模型 `pmt_coupon`）。

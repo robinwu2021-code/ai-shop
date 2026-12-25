@@ -234,7 +234,11 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 
 `ddl-target` 的白名单同样登记。`gen-trade-entities.py`、`gen-target-ddl.py`、`gen-trade-design-test-schema.py` 的产物都不应变化，跑 `--check` 确认。主库测试建表脚本早已有这几张，也不变。
 
-**闸门在这次之前已经是红的**：V7、V8、V19 建的 6 张表（`ord_pos_hold`、`ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close`、`ord_payment_exception_notice`）既不在 `ddl/05-n_trade.sql`，也没登记白名单。第二步跑过闸门：自己的 5 张已登记，剩下的正是这 6 张。它们属于别的任务，没有顺手改。
+**V7、V8、V19 建的 6 张零售表也已补登（2026-12-24）**：`ord_pos_hold`、`ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close`、`ord_payment_exception_notice`。它们建表时没登记，闸门因此一直是红的。
+
+- 处理与上面 5 张相同：不进 `ddl/05-n_trade.sql`，登记为「迁移独有表」。这几张已有手写的实体或 SQL，进设计 DDL 会再生成一份重复的。
+- 6 张都长期留在交易库，不并入别的表，所以处置是「改设计」。
+- 目标形态 `ddl-target/05-n_trade.sql` 已有前 5 张，那份白名单只补 `ord_payment_exception_notice` 一张。
 
 ### 2.5 守住以后不再缺
 

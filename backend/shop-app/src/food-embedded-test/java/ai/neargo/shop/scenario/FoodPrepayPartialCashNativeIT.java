@@ -11,6 +11,7 @@ import ai.neargo.shop.paybridge.LateCollectionReturnJob;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.payment.OnlinePaymentService;
+import ai.neargo.shop.trade.service.IndustryTransactionRecoveryService;
 
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +37,7 @@ class FoodPrepayPartialCashNativeIT extends FoodPayFlowNativeSupport {
 
     @Autowired private OfflinePaymentMapper payments;
     @Autowired private OnlinePaymentService online;
+    @Autowired private IndustryTransactionRecoveryService recovery;
 
     @Override String payPolicy() { return "PREPAY"; }
 
@@ -99,13 +101,42 @@ class FoodPrepayPartialCashNativeIT extends FoodPayFlowNativeSupport {
         assertThat(received(order)).containsExactly(tuple("OFFLINE", CASH, null),
                 tuple("ONLINE", due(order), "AMOUNT_MISMATCH"));
         assertThat(refundable(order)).isEqualTo(due(order));
-        var job = new LateCollectionReturnJob(payments, settlements, refunds, Clock.systemUTC());
-        job.setOnline(online);
-        job.run(null);
-        job.run(null);
+        returnLateMoney();
+        returnLateMoney();
         assertThat(sql.queryForList("SELECT -amount_minor FROM ord_payment WHERE store_order_no=? AND purpose='REFUND'"
                 + " AND note='RETURN' AND deleted=0", Long.class, storeOrder(order))).containsExactly(CASH);
         assertThat(refundable(order)).isEqualTo(due(order));
+    }
+
+    @Test
+    @DisplayName("★★★ 线上已付成、商城还不知道时店员收齐现金：没等到推送、后来自己查到的，也记晚到并自动退全额")
+    void aPaymentFoundByAskingGoesBackLikeAPushedOne() throws Exception {
+        for (boolean customerReturns : new boolean[] {true, false}) {
+            var order = customerPlace();
+            var settlement = settle(order);
+            pay(settlement, order.buyer());
+            nearPay.markPaid(root(order));
+            assertThat(cash(order, due(order))).isZero();
+
+            // 顾客回到付款页，或后台的付款恢复任务，都会去问支付服务
+            for (int again = 0; again < 2; again++) {
+                long now = System.currentTimeMillis() + again * 600_000L;
+                if (customerReturns) assertThat(askedByCustomer(settlement, order)).isZero();
+                else assertThat(recovery.recoverDue(now, 200).failed()).isZero();
+            }
+            assertThat(received(order)).containsExactly(tuple("OFFLINE", due(order), null),
+                    tuple("ONLINE", due(order), "LATE"));
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_payment_resolution WHERE pay_no=?", Integer.class,
+                    root(order))).as("不留没人能处理的人工单").isZero();
+            assertThat(refundable(order)).isEqualTo(due(order));
+
+            returnLateMoney();
+            returnLateMoney();
+            assertThat(sql.queryForList("SELECT -amount_minor FROM ord_payment WHERE store_order_no=? AND"
+                    + " purpose='REFUND' AND note='RETURN' AND deleted=0", Long.class, storeOrder(order)))
+                    .containsExactly(due(order));
+            acceptPaid(order.placed().path("batchNo").asString(), storeOrder(order));
+        }
     }
 
     @Test
@@ -155,6 +186,18 @@ class FoodPrepayPartialCashNativeIT extends FoodPayFlowNativeSupport {
         assertThat(nearPay.paid(root(order)).amountMinor()).as("线上收的是全额").isEqualTo(due(order));
         assertThat(host.ok("GET", "/mp/order/" + root(order) + "/pay-result", null, order.buyer().token())
                 .path("status").asString()).isEqualTo("PAID");
+    }
+
+    /** 顾客回到付款页查一次，回业务码 */
+    private int askedByCustomer(JsonNode settlement, CustomerOrder order) throws Exception {
+        return host.request("GET", "/mp/x/food/settlements/" + settlement.path("settlementNo").asString(), null,
+                order.buyer().token(), null).path("code").asInt();
+    }
+
+    private void returnLateMoney() {
+        var job = new LateCollectionReturnJob(payments, settlements, refunds, Clock.systemUTC());
+        job.setOnline(online);
+        job.run(null);
     }
 
     private long refundable(CustomerOrder order) throws Exception {

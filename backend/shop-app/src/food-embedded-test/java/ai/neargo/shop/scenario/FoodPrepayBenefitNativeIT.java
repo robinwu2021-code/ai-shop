@@ -232,7 +232,7 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
         packAndHandOver(batch);
     }
 
-    /** 会员还没有顾客帐号：柜台报价、先付单报价都说清原因；不带会员，同一车照样下单 */
+    /** 会员还没有顾客帐号：柜台报价照算；先付单报价说清原因，不带会员同一车照样下单 */
     @Test
     void aMemberWithoutAnAccountIsExplainedAndTheOrderGoesOnWithoutThem() throws Exception {
         allowWalkInOrders();
@@ -242,7 +242,7 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
                 "clientOrderNo", "POS-" + System.nanoTime(), "currency", "TWD",
                 "lines", List.of(Map.of("kind", "SKU", "skuNo", menu.skuNo(), "quantity", 1, "unitPriceMinor", 5000)),
                 "member", Map.of("memberNo", member)), staff, host.key());
-        assertThat(counter.path("code").asInt()).as(counter.toString()).isEqualTo(40050);
+        assertThat(counter.path("code").asInt()).as(counter.toString()).isZero();
 
         String cart = staffCart(Map.of());
         var refused = ask(cart, Map.of("memberNo", member));

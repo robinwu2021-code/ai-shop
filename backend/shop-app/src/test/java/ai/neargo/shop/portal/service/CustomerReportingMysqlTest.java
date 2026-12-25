@@ -71,6 +71,13 @@ class CustomerReportingMysqlTest {
     var moved=person.sources().stream().filter(src->src.sourceNo().equals("MOVED_SRC")).findFirst().orElseThrow();assertEquals("S3",moved.storeNo());assertNull(moved.storeName());
     var origin=reporting.member(one,"PS2");assertEquals("S3",origin.person().sourceStoreNo());assertNull(origin.person().sourceStoreName());assertNull(origin.memberships().getFirst().sourceStoreName());assertTrue(origin.sources().isEmpty());assertTrue(origin.stores().isEmpty());
   }
+  @Test void memberAddedAtAnotherStoreCountsForThatStoreBeforeBuyingThere(){
+    assertTrue(reporting.member(one,"PS2").stores().stream().noneMatch(x->x.storeNo().equals("S2")));
+    // 录入时的门店档案只有人档号，会员号和主体要等他在本店第一单才补
+    db.update("INSERT INTO mbr_store_profile(tenant_no,store_no,store_profile_no,customer_no,first_seen_at,created_at,updated_at,created_by,updated_by) VALUES('MAIN','S2','ADDED','PS2',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP(),'TEST','TEST')");
+    assertEquals(Set.of("PS1","PS2"),reporting.members(one,filter("S2",null,1,20)).records().stream().map(Person::personNo).collect(java.util.stream.Collectors.toSet()));
+    assertTrue(reporting.member(one,"PS2").stores().stream().anyMatch(x->x.storeNo().equals("S2")));
+  }
   @Test void operatingEntityBootstrapSupportsHistoricalAndMysql9AccountCollations(){
     // Full MySQL9 historical replay normalizes legacy tables to 0900; V648 remains frozen at 520.
     db.execute("ALTER TABLE usr_account CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");

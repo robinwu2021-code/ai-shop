@@ -19,7 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 日结的聚合口径与现算必须一致（TDD-B端报表库与日结 §4 的 R4）。
+ * 日结的聚合口径与现算必须一致（TDD-B端报表库与日结 §4 的 R4）。日结按结帐时间、现算按建单时间（§19），探针单两者相同。
  *
  * <p><b>这是口径分岔的唯一防线。</b>两套实现各自都说得通，分岔的表现是
  * 「总览说 3 单，点进去只有 2 单」—— {@code MerchantOrderServiceImpl.statsByStore}
@@ -83,6 +83,8 @@ class ReportVsLiveConsistencyTest {
         // 必须是 TRANSACTED 里的一个 —— 两边都按它过滤，用别的值这个测试就比了个寂寞
         o.setStatus(OrdSubOrder.COMPLETED);
         o.setPayAmount(payAmount);
+        // 日结按结帐时间归日；不写就用库的默认时间，库的时区不同会落到另一天
+        o.setCheckoutAt(java.time.LocalDateTime.now());
         o.setDeleted(0);
         DataScopeContext.executeWithoutScope(() -> subOrders.insert(o));
         return o.getId();

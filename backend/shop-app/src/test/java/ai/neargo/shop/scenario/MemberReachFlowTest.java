@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrReachLog;
@@ -19,13 +20,16 @@ import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.user.service.PersonService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -69,6 +73,19 @@ class MemberReachFlowTest {
 
     @Autowired private ScheduledReachService scheduled;
     @Autowired private JdbcTemplate db;
+    /** 会员表所在的库；单独成源时与主库不是同一个（{@code SHOP_TEST_MEMBER_DB=separate}） */
+    private JdbcTemplate memberDb;
+
+    @Autowired
+    void memberData(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource data) {
+        memberDb = new JdbcTemplate(data);
+    }
+
+    /** 同一个库里别的测试类会留下待发的任务，{@code dispatchDue} 会一起数进去 */
+    @BeforeEach
+    void dropTasksLeftByOtherTests() {
+        memberDb.update("UPDATE mbr_reach_task SET delivery_status='CANCELLED' WHERE delivery_status IN ('SCHEDULED','SENDING')");
+    }
 
     @Test
     void scheduledReachResumesWithCurrentMembershipAndOptOut() {
@@ -94,7 +111,7 @@ class MemberReachFlowTest {
         assertThat(scheduled.dispatchDue(1)).isZero();
         String joined = registeredMember(e, false);
         memberService.setReachOptOut(e, optOut, true);
-        db.update("UPDATE mbr_reach_task SET scheduled_at='1970-01-01 00:00:00' WHERE task_no IN (?,?)", no, cancelled);
+        memberDb.update("UPDATE mbr_reach_task SET scheduled_at='1970-01-01 00:00:00' WHERE task_no IN (?,?)", no, cancelled);
         assertThatThrownBy(() -> scheduled.cancel(e, no)).isInstanceOf(BizException.class);
         assertThat(scheduled.dispatchDue(1)).isOne();
         assertThat(reachService.task(e, no).orElseThrow().deliveryStatus()).isEqualTo("SENDING");
@@ -105,14 +122,15 @@ class MemberReachFlowTest {
         assertThat(result.matched()).isEqualTo(2);
         assertThat(result.sent()).isOne();
         assertThat(result.skips()).containsExactly(new MemberReachService.ReachPlan.Skip("OPT_OUT", 1));
-        assertThat(db.queryForObject("SELECT outcome FROM mbr_reach_log WHERE task_no=? AND member_no=?",
+        assertThat(memberDb.queryForObject("SELECT outcome FROM mbr_reach_log WHERE task_no=? AND member_no=?",
                 String.class, no, optOut)).isEqualTo("OPT_OUT");
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log r JOIN notify_message m "
-                + "ON m.dedup_key=r.reach_no WHERE r.task_no=? AND r.member_no=? AND r.outcome='SENT' "
-                + "AND r.sent_at IS NOT NULL", Integer.class, no, joined)).isOne();
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND sent_at IS NULL "
+        String reachNo = memberDb.queryForObject("SELECT reach_no FROM mbr_reach_log WHERE task_no=? AND member_no=? "
+                + "AND outcome='SENT' AND sent_at IS NOT NULL", String.class, no, joined);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM notify_message WHERE dedup_key=?", Integer.class, reachNo))
+                .isOne();
+        assertThat(memberDb.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND sent_at IS NULL "
                 + "AND reach_no IS NULL", Integer.class, no)).as("跳过的人有行、没有发送时刻与触达号").isOne();
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=?",
+        assertThat(memberDb.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=?",
                 Integer.class, cancelled)).isZero();
     }
 
@@ -129,15 +147,15 @@ class MemberReachFlowTest {
         var local = LocalDateTime.now(ZoneId.of("Asia/Shanghai")).plusDays(1).withNano(0);
         String no = scheduled.schedule(e, new ScheduledReachService.Request(
                 List.of(new AudienceItem("SEGMENT", seg)), "seg", "NOTICE", "title", "body", local), "OP", "k1");
-        assertThat(db.queryForObject("SELECT audience_json FROM mbr_reach_task WHERE task_no=?", String.class, no))
+        assertThat(memberDb.queryForObject("SELECT audience_json FROM mbr_reach_task WHERE task_no=?", String.class, no))
                 .as("存的是版本引用").contains(seg + "@1");
 
         segmentService.save(e, seg, name, null, new MemberQuery(null, null, null, null, null,
                 List.of(), null, null, 900_000_000L, null, 1, 0));
-        db.update("UPDATE mbr_reach_task SET scheduled_at='1970-01-01 00:00:00' WHERE task_no=?", no);
+        memberDb.update("UPDATE mbr_reach_task SET scheduled_at='1970-01-01 00:00:00' WHERE task_no=?", no);
         assertThat(scheduled.dispatchDue(5)).isOne();
         assertThat(reachService.task(e, no).orElseThrow().sent()).as("仍按预约时的规则选中他").isOne();
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND member_no=? "
+        assertThat(memberDb.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND member_no=? "
                 + "AND outcome='SENT'", Integer.class, no, member)).isOne();
     }
 

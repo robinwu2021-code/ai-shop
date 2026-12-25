@@ -2,6 +2,8 @@ package ai.neargo.shop.trade.port;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -22,6 +24,7 @@ import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -140,7 +143,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public boolean complete(String subOrderNo, String operatorNo, String label) {
+    public boolean complete(String subOrderNo, String operatorNo, StatusNote note) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
                         .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
@@ -176,7 +179,8 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
         if (degraded) {
             if (!OrdSubOrder.FULFILLING.equals(sub.getStatus())) {
                 statusWriter.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, operatorNo,
-                        "已核销，等待买家确认收货", OrderContext.authorizedOnly().withRequireBuyerConfirm(true));
+                        OrderLogAction.VERIFIED_AWAITING_BUYER.note(),
+                        OrderContext.authorizedOnly().withRequireBuyerConfirm(true));
             }
             return false;
         }
@@ -186,7 +190,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
         // 而 updateById 返回 0 不会抛异常：核销接口返回成功、订单状态纹丝不动，
         // 店主以为核销了、顾客的单还卡在待取货。这是最难查的一类 bug，因为没有任何报错。
         // 门的 CAS 不带数据域（与此前这里的豁免同理：核销天然跨属主）
-        statusWriter.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, operatorNo, label,
+        statusWriter.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, operatorNo, note,
                 OrderContext.authorizedOnly());
 
         // 核销是自提线走到终态的唯一出口：评价开放、结算解冻计时、通知用户都挂在这条事件上
@@ -245,7 +249,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
                 continue;
             }
             statusWriter.order(sub, OrderEvent.ARRIVED_AT_PICKUP, Actor.MERCHANT, operatorNo,
-                    "已到自提点，可来取货", OrderContext.authorizedOnly());
+                    OrderLogAction.ARRIVED_AT_PICKUP.note(), OrderContext.authorizedOnly());
             /*
              * **自提单的「发货」就是这一刻**，不是买家来取的那一刻
              * （微信 logistics_type=4 的语义是「商家已备货、用户可来取」）。
@@ -273,7 +277,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
 
     @Override
     @org.springframework.transaction.annotation.Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public void reportException(String subOrderNo, String operatorNo, String label) {
+    public void reportException(String subOrderNo, String operatorNo, StatusNote note) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
                         .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
@@ -292,20 +296,12 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
          * 短少/破损的责任在供货方还是承接方尚未定（矩阵 M4），自动退款等于默认平台兜底。
          * 买家在订单时间线上看得到这条，可以自己走售后。
          */
-        appendLog(subOrderNo, sub.getStatus(), label, operatorNo);
+        appendLog(subOrderNo, sub.getStatus(), note, operatorNo);
     }
 
     /** 时间线留痕。状态原样传入 —— 留痕不等于状态迁移。 */
-    private void appendLog(String subOrderNo, String status, String label, String operatorNo) {
-        OrdStatusLog log = new OrdStatusLog();
-        log.setSubOrderNo(subOrderNo);
-        log.setStatus(status);
-        log.setLabel(label);
-        log.setOperatorType(operatorNo == null ? OrdStatusLog.BY_SYSTEM : OrdStatusLog.BY_MERCHANT);
-        log.setOperatorNo(operatorNo);
-        log.setAt(System.currentTimeMillis());
-        log.setTenantNo("MAIN");
-        log.setCreatedAt(java.time.LocalDateTime.now());
-        statusLogMapper.insert(log);
+    private void appendLog(String subOrderNo, String status, StatusNote note, String operatorNo) {
+        statusLogMapper.insert(StatusLogStore.row(subOrderNo, status, note,
+                operatorNo == null ? OrdStatusLog.BY_SYSTEM : OrdStatusLog.BY_MERCHANT, operatorNo));
     }
 }

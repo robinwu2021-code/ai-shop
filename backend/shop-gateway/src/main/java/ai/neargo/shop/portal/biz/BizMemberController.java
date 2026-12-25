@@ -92,6 +92,9 @@ public class BizMemberController {
      * <p><b>按手机号查必须给完整号</b> —— 前缀模糊会把会员库变成一本通讯录。
      * 门店维度：主体开了「按门店经营」时端上必须传 {@code storeNo}，
      * 否则四个数字与列表按主体算，而他看的是一家店。
+     *
+     * @param gradeCode 商家发布的等级编码
+     * @param ungraded  true = 只要没有等级的，不能与 {@code gradeCode} 同时给
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
     @GetMapping("/biz/members")
@@ -106,13 +109,19 @@ public class BizMemberController {
                                       @RequestParam(required = false) Long spentMin,
                                       @RequestParam(required = false) Long spentMax,
                                       @RequestParam(required = false) Integer idleDays,
+                                      @RequestParam(required = false) @Size(min = 1, max = 32) String gradeCode,
+                                      @RequestParam(defaultValue = "false") boolean ungraded,
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "20") long size) {
+        if (gradeCode != null && ungraded) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
         return noScope(() -> {
             queryScope.require(storeNo);
             return memberService.list(BizContext.requireMerchantNo(),
                     new MemberQuery(storeNo, level, source, status, phone, split(tagNos),
-                            lastOrderBefore, lastOrderAfter, spentMin, spentMax, page, size, null, null, idleDays));
+                            lastOrderBefore, lastOrderAfter, spentMin, spentMax, page, size, null, null, idleDays,
+                            gradeCode, ungraded));
         });
     }
 

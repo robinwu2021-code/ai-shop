@@ -4,6 +4,7 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.GroupOrderPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.AfterSaleService;
@@ -53,7 +54,8 @@ public class GroupOrderPortImpl implements GroupOrderPort {
         for (OrdSubOrder s : subs) {
             // 逐张独立：一张的分账回退失败停在 REFUNDING 等重试，不连累同团其余买家
             try {
-                if (afterSaleService.systemRefund(s.getStoreOrderNo(), reason, reason).isPresent()) {
+                if (afterSaleService.systemRefund(s.getStoreOrderNo(), reason,
+                        OrderLogAction.SYSTEM_REFUND_GROUP.note(reason)).isPresent()) {
                     started++;
                 }
             } catch (RuntimeException e) {

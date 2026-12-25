@@ -35,12 +35,16 @@ public final class MemberVOs {
      * @param tagNos  <b>取交集</b>：选两个标签是「都要满足」，不是「任一」。
      *                并集会算出比单选任何一个都大的人群 —— 商家点第二个标签是想收窄，
      *                结果人数反而涨了，没人看得懂。界面上写「同时含以下标签」
+     * @param gradeCode 商家发布的等级编码；等级按主体定，带不带门店都一样筛
+     * @param ungraded  true = 只要没有等级的
      */
     public record MemberQuery(String storeNo, String level, String source, String status,
                               String phone, java.util.List<String> tagNos,
                               Long lastOrderBefore, Long lastOrderAfter,
                               Long spentMin, Long spentMax, long page, long size,
-                              String reachTaskNo, String reachOutcome, Integer idleDays) {
+                              String reachTaskNo, String reachOutcome, Integer idleDays,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) String gradeCode,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Boolean ungraded) {
 
         public MemberQuery {
             if (idleDays != null && idleDays < 0) {
@@ -54,20 +58,20 @@ public final class MemberVOs {
                            Long lastOrderBefore, Long lastOrderAfter, Long spentMin, Long spentMax,
                            long page, long size, String reachTaskNo, String reachOutcome) {
             this(storeNo, level, source, status, phone, tagNos, lastOrderBefore, lastOrderAfter,
-                    spentMin, spentMax, page, size, reachTaskNo, reachOutcome, null);
+                    spentMin, spentMax, page, size, reachTaskNo, reachOutcome, null, null, null);
         }
 
         /** 整个主体里满 {@code days} 天没来的会员 */
         public static MemberQuery idle(String status, int days) {
             return new MemberQuery(null, null, null, status, null, List.of(), null, null, null, null, 1, 0,
-                    null, null, days);
+                    null, null, days, null, null);
         }
 
         /** 某次触达里：下了单的 */
         public static final String REACH_ORDERED = "ORDERED";
         /** 某次触达里：点进店了的 */
         public static final String REACH_OPENED = "OPENED";
-        /** 某次触达里：没来的（没点进店） */
+        /** 某次触达里：没来的（没点进店，到统计截止也没买过） */
         public static final String REACH_NOT_OPENED = "NOT_OPENED";
 
         /**
@@ -104,15 +108,19 @@ public final class MemberVOs {
                 @com.fasterxml.jackson.annotation.JsonProperty("size") Long size,
                 @com.fasterxml.jackson.annotation.JsonProperty("reachTaskNo") String reachTaskNo,
                 @com.fasterxml.jackson.annotation.JsonProperty("reachOutcome") String reachOutcome,
-                @com.fasterxml.jackson.annotation.JsonProperty("idleDays") Integer idleDays) {
+                @com.fasterxml.jackson.annotation.JsonProperty("idleDays") Integer idleDays,
+                @com.fasterxml.jackson.annotation.JsonProperty("gradeCode") String gradeCode,
+                @com.fasterxml.jackson.annotation.JsonProperty("ungraded") Boolean ungraded) {
             return new MemberQuery(storeNo, level, source, status, phone, tagNos, lastOrderBefore, lastOrderAfter,
-                    spentMin, spentMax, page == null ? 1 : page, size == null ? 0 : size, reachTaskNo, reachOutcome, idleDays);
+                    spentMin, spentMax, page == null ? 1 : page, size == null ? 0 : size, reachTaskNo, reachOutcome, idleDays,
+                    gradeCode, ungraded);
         }
 
         /** 人群条件里不带分页 —— 试算与解析都是全量 */
         public MemberQuery unpaged() {
             return new MemberQuery(storeNo, level, source, status, phone, tagNos,
-                    lastOrderBefore, lastOrderAfter, spentMin, spentMax, 1, 0, reachTaskNo, reachOutcome, idleDays);
+                    lastOrderBefore, lastOrderAfter, spentMin, spentMax, 1, 0, reachTaskNo, reachOutcome, idleDays,
+                    gradeCode, ungraded);
         }
     }
 

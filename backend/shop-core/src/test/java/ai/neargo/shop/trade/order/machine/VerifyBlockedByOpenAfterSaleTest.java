@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.machine;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.StoreOrderValues;
@@ -71,7 +72,7 @@ class VerifyBlockedByOpenAfterSaleTest {
          * 所有核销调用点（自提核销、团长核销、行业核销）传的都是 authorizedOnly() ——
          * 守卫只加在状态机上而不在写入口补事实，等于没加。
          */
-        assertThatThrownBy(() -> writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
+        assertThatThrownBy(() -> writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", OrderLogAction.PICKED_UP.note(),
                 OrderContext.authorizedOnly()))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.CONFLICT);
@@ -81,12 +82,12 @@ class VerifyBlockedByOpenAfterSaleTest {
         when(cas.openAfterSaleNo("S1")).thenReturn(null);
         when(cas.countOpenAfterSales("S1")).thenReturn(1L);
         assertThatThrownBy(() -> writer.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT, "M1",
-                "商家标记送达", OrderContext.authorizedOnly()))
+                OrderLogAction.DELIVERED_BY_MERCHANT.note(), OrderContext.authorizedOnly()))
                 .isInstanceOf(BizException.class);
 
         // 售后收口之后照常放行
         when(cas.countOpenAfterSales("S1")).thenReturn(0L);
-        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", OrderLogAction.PICKED_UP.note(),
                 OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
     }
 
@@ -106,13 +107,13 @@ class VerifyBlockedByOpenAfterSaleTest {
         sub.setStatus("FULFILLING");
         for (OrderEvent event : new OrderEvent[] {OrderEvent.SHIPPED, OrderEvent.SHIP_BY_MERCHANT, OrderEvent.VERIFIED,
                 OrderEvent.DELIVERED_BY_MERCHANT}) {
-            assertThatThrownBy(() -> writer.order(sub, event, Actor.MERCHANT, "STAFF", "", OrderContext.authorizedOnly()))
+            assertThatThrownBy(() -> writer.order(sub, event, Actor.MERCHANT, "STAFF", OrderLogAction.VERIFIED.note(), OrderContext.authorizedOnly()))
                     .as(event.name()).isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.PRESALE_NOT_ARRIVED);
         }
         verify(cas, never()).casOrder(any(), any(), any(), any());
         when(stock.awaitingArrival("S1")).thenReturn(false);
-        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", OrderLogAction.PICKED_UP.note(),
                 OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
     }
 
@@ -136,19 +137,19 @@ class VerifyBlockedByOpenAfterSaleTest {
         when(cas.lockOrder("S1")).thenReturn(sub);
         for (OrderEvent event : new OrderEvent[] {OrderEvent.PREPARE, OrderEvent.SHIPPED, OrderEvent.SHIP_BY_MERCHANT,
                 OrderEvent.VERIFIED, OrderEvent.DELIVERED_BY_MERCHANT}) {
-            assertThatThrownBy(() -> writer.order(sub, event, Actor.MERCHANT, "STAFF", "", OrderContext.authorizedOnly()))
+            assertThatThrownBy(() -> writer.order(sub, event, Actor.MERCHANT, "STAFF", OrderLogAction.VERIFIED.note(), OrderContext.authorizedOnly()))
                     .as(event.name()).isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.ORDER_STATE_ILLEGAL);
         }
         verify(cas, never()).casOrder(any(), any(), any(), any());
 
         sub.setCaller(StoreOrderValues.Caller.BEAUTY);
-        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已完成",
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", OrderLogAction.VERIFIED.note(),
                 OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
 
         sub.setCaller(StoreOrderValues.Caller.RETAIL);
         item.setRefundedQty(1);
-        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", OrderLogAction.PICKED_UP.note(),
                 OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
     }
 }

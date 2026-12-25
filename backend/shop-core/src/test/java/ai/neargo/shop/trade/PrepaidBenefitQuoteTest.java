@@ -90,7 +90,7 @@ class PrepaidBenefitQuoteTest {
                 new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(), mock(MemberQueryPort.class)),
                 members, CashStepsFixture.taiwan(), Clock.fixed(NOW, ZoneOffset.UTC));
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
-        when(members.requireUser("MAIN", "E", "A", "M1")).thenReturn("USER-1");
+        when(members.userOf("MAIN", "E", "A", "M1")).thenReturn("USER-1");
         activity(2_000);
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(3_000, true,
                 List.of(new CouponPort.MerchantDiscount("E", 3_000, "A")), "三十元券"));

@@ -1,5 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -215,7 +216,10 @@ public final class StoreEntityClaimLocalLauncher {
             f.web.addBeanFactoryPostProcessor(beans -> {
                 beans.registerSingleton("n1Json", new ObjectMapper());
                 beans.registerSingleton("ownershipWrites", new StoreOwnershipWritePortImpl(f.db.jdbc));
-                beans.registerSingleton("n1Jdbc", f.db.jdbc); beans.registerSingleton("n1StoreSync", sync);
+                beans.registerSingleton("n1Jdbc", f.db.jdbc);
+                beans.registerAlias("n1Jdbc", PlatformJdbcConfiguration.TRADE_JDBC_TEMPLATE);
+                beans.registerAlias("n1Jdbc", PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE);
+                beans.registerSingleton("n1StoreSync", sync);
                 beans.registerSingleton("n1ServiceLocator", locator); beans.registerSingleton("n1CommerceRelink", commerce);
                 beans.registerSingleton("n1Snapshots", new StoreSnapshotReader(f.db.ds));
                 beans.registerSingleton("entityPlans", f.db.mybatis.getMapper(EntityPlanMapper.class));

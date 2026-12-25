@@ -11,9 +11,10 @@ const TONES: Record<string, BadgeTone> = {
   UNPAID: "warning", PENDING: "warning", EXCEPTION: "danger", FAILED: "danger",
   PARTIAL_REFUNDED: "info", REFUNDED: "info", PROCESSING: "info", PREPARED: "info", PREPARING: "info",
   DUPLICATE: "danger", AMOUNT_MISMATCH: "warning", LATE: "info",
+  DONE: "success", DOING: "info", BLOCKED: "danger",
 };
 
-/** 取值徽标：文案取 `前缀_取值`，没登记的取值灰底显示原值 */
+/** 取值徽标：文案取 `前缀_取值`，没登记的取值灰底、带「其他」前缀显示原值 */
 export function ValueBadge({ c, prefix, value }: { c: StoreOrdersCopy; prefix: string; value?: string | null }) {
   if (!value) return <>{c.none}</>;
   return <Badge tone={TONES[value] ?? "muted"}>{labelOf(c, prefix, value)}</Badge>;

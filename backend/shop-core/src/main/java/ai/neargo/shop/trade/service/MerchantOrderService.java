@@ -310,13 +310,13 @@ public interface MerchantOrderService {
      * 与 {@code ord_after_sale}，两张表都归这个域。报表模块只负责把结果存起来，
      * 把查询搬过去就变成「报表域直接读交易域的表」。
      *
-     * <p><b>口径与 {@link #stats} 共用 {@code OrdSubOrder.TRANSACTED}</b> ——
-     * 分岔的表现是「总览说 3 单，点进去只有 2 单」，而两边各自都说得通。
+     * <p><b>口径与门店首页的 {@link MoneySummaryService} 相同</b>：成交都用 {@code TransactedOrders}，按结帐时间归日
+     * （离线单是下单那天，不是补传那天）；收与退用同一组合计。
      *
-     * <p><b>成交归下单日，退款归 {@code refundedAt} 那一天</b>，不回冲原单那天：
+     * <p><b>成交归结帐日，退款归退款那一天</b>，不回冲原单那天：
      * 回冲的话，昨天截图发群里的数字今天再看会变。
      *
-     * @param from 含；按下单时间/退款时间落在 [from, to] 里算
+     * @param from 含；按结帐时间/退款时间落在 [from, to] 里算
      * @param to   含
      */
     java.util.List<DailyAgg> dailyStoreAggregates(java.time.LocalDate from, java.time.LocalDate to);
@@ -355,7 +355,11 @@ public interface MerchantOrderService {
                     int buyers, int newBuyers,
                     int ownedOrders, long ownedGmvMinor, int attributedOrders,
                     long commissionMinor, long serviceFeeMinor,
-                    long freightIncomeMinor, long netMinor) {
+                    long freightIncomeMinor, long netMinor,
+                    /** 成交单的优惠合计 */
+                    long discountMinor,
+                    /** 实收，同 {@link MoneySummaryService.Business#receivedMinor()} */
+                    long receivedMinor) {
     }
 
     /**

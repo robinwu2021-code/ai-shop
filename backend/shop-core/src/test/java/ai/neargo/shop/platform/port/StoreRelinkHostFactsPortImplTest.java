@@ -32,7 +32,7 @@ class StoreRelinkHostFactsPortImplTest {
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64),deleted INT)");
         for (String table : java.util.List.of("prd_sku", "prd_goods_revision"))
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),deleted INT)");
-        facts = new StoreRelinkHostFactsPortImpl(jdbc, ds);
+        facts = new StoreRelinkHostFactsPortImpl(jdbc, jdbc, ds);
     }
 
     @Test void emptyHostFactsDoNotInventFinancialEvidence() {

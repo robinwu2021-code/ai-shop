@@ -16,6 +16,7 @@ import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.VerifyPickup;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.store.entity.OrdFulfillment;
 import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentMapper;
 import ai.neargo.shop.trade.delivery.IndustryLineProgress;
@@ -597,11 +598,11 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                     } else if (complete && !"DELIVERY_HANDOVER".equals(c.kind())) {
                         if ("CHANNEL".equals(f.source().getOrderMode())) {
                             writer.channelFulfillment(f.sub(), row.getFulfillmentNo(), c.kind(),
-                                    c.actorNo(), "行业原行交付完成", buyerConfirm(f.sub()));
+                                    c.actorNo(), OrderLogAction.INDUSTRY_LINES_DELIVERED.note(), buyerConfirm(f.sub()));
                         } else {
                             writer.order(
                                     f.sub(), OrderEvent.VERIFIED, Actor.MERCHANT, c.actorNo(),
-                                    "行业原行交付完成", OrderContext.authorizedOnly()
+                                    OrderLogAction.INDUSTRY_LINES_DELIVERED.note(), OrderContext.authorizedOnly()
                                             .withRequireBuyerConfirm(buyerConfirm(f.sub())));
                         }
                         SubOrderCompletion.publishIfCompleted(events, f.sub());
@@ -612,11 +613,12 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                 && OrdSubOrder.WAIT_FULFILL.equals(f.sub().getStatus())) {
                             if ("CHANNEL".equals(f.source().getOrderMode())) {
                                 writer.channelFulfillment(f.sub(), row.getFulfillmentNo(), c.kind(),
-                                        c.actorNo(), "骑手已领取", false);
+                                        c.actorNo(), OrderLogAction.RIDER_PICKED_UP.note(), false);
                             } else {
                                 writer.order(
                                         f.sub(), OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT,
-                                        c.actorNo(), "骑手已领取", OrderContext.authorizedOnly());
+                                        c.actorNo(), OrderLogAction.RIDER_PICKED_UP.note(),
+                                        OrderContext.authorizedOnly());
                             }
                         } else {
                             advanceVersion(f.sub());
@@ -648,13 +650,14 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         }
         if ("DELIVERY_HANDOVER".equals(c.kind())) {
             if (OrdSubOrder.WAIT_FULFILL.equals(f.sub().getStatus()))
-                writer.order(f.sub(), OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, c.actorNo(), "骑手已领取",
-                        OrderContext.authorizedOnly());
+                writer.order(f.sub(), OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, c.actorNo(),
+                        OrderLogAction.RIDER_PICKED_UP.note(), OrderContext.authorizedOnly());
             else advanceVersion(f.sub());
             return IndustryFulfillmentCodes.HANDOVER_COMPLETE;
         }
         writer.order(f.sub(), OrderEvent.VERIFIED, Actor.MERCHANT, c.actorNo(),
-                Fulfillments.STORE_VERIFY.equals(c.kind()) ? "到店服务完成" : "行业原行交付完成",
+                Fulfillments.STORE_VERIFY.equals(c.kind())
+                        ? OrderLogAction.SERVICE_COMPLETED.note() : OrderLogAction.INDUSTRY_LINES_DELIVERED.note(),
                 OrderContext.authorizedOnly().withRequireBuyerConfirm(buyerConfirm(f.sub())));
         SubOrderCompletion.publishIfCompleted(events, f.sub());
         return verifiedStatus(f.sub());
@@ -882,7 +885,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                 OrderEvent.VERIFIED,
                                 Actor.MERCHANT,
                                 row.getActorNo(),
-                                "门店自提核销",
+                                OrderLogAction.STORE_PICKUP_VERIFIED.note(),
                                 OrderContext.authorizedOnly()
                                         .withRequireBuyerConfirm(buyerConfirm(facts.sub())));
                         SubOrderCompletion.publishIfCompleted(events, facts.sub());

@@ -200,11 +200,11 @@ class StoreOrderServiceImplIndustryCallerTest {
         service.create(SCOPE, industry("BTSU-4", BEAUTY, Fulfillments.STORE_VERIFY, null, "U-BUYER",
                 line("BTAP-1", "SKU-CUT", 1, 80000)));
         assertThat(inserted.getUserNo()).isEqualTo("U-BUYER");
-        verify(members, never()).requireUser(any(), any(), any(), any());
+        verify(members, never()).userOf(any(), any(), any(), any());
 
         // 柜台会员：照零售会员号换买家 userNo
         inserted = null;
-        when(members.requireUser("MAIN", "E1", "S1", "M-9")).thenReturn("U-M9");
+        when(members.userOf("MAIN", "E1", "S1", "M-9")).thenReturn("U-M9");
         service.create(SCOPE, industry("BTSU-5", BEAUTY, Fulfillments.STORE_VERIFY, "M-9", null,
                 line("BTSL-5", "SKU-CUT", 1, 80000)));
         assertThat(inserted.getUserNo()).isEqualTo("U-M9");
@@ -216,6 +216,28 @@ class StoreOrderServiceImplIndustryCallerTest {
                 List.of(new LineCmd(OrdItem.LINE_CUSTOM, null, 1, 100, "x", "TAXABLE", null)), List.of(), null, null, null,
                 null, null, new Source(null, null, null, null, "U-BUYER"), null)), ErrorCode.BAD_REQUEST);
         assertThat(inserted).as("零售单不收买家 userNo；会员号与买家二选一").isNull();
+    }
+
+    /** 会员没有顾客账号：美业照样结得了，订单不写买家，会员号记进报价事实，付清时据此计数 */
+    @Test
+    void memberWithoutAccountIsKeptInTheQuoteFacts() {
+        var facts = mock(PosActivitySaleMapper.class);
+        when(facts.linkLine(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any())).thenReturn(1);
+        when(facts.linkQuote(any(), any(), any(), any())).thenReturn(1);
+        ReflectionTestUtils.setField(service, "posFacts", facts);
+        when(items.insert(any(OrdItem.class))).thenAnswer(a -> {
+            OrdItem item = a.getArgument(0);
+            item.setId(1L);
+            insertedItems.add(item);
+            return 1;
+        });
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
+        service.create(SCOPE, industry("BTSU-L", BEAUTY, Fulfillments.STORE_VERIFY, "M-LEAD", null,
+                line("BTSL-L", "SKU-CUT", 1, 80000)));
+        assertThat(inserted.getUserNo()).isNull();
+        var quote = ArgumentCaptor.forClass(PosActivitySaleMapper.Quote.class);
+        verify(facts).insertQuote(quote.capture());
+        assertThat(quote.getValue().memberNo()).isEqualTo("M-LEAD");
     }
 
     @Test

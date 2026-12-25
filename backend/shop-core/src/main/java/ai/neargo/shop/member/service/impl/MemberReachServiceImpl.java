@@ -122,23 +122,25 @@ public class MemberReachServiceImpl implements MemberReachService {
         Map<String, Stat> stats = stats(rows.stream().map(MbrReachTask::getTaskNo).toList());
         return rows.stream().map(t -> {
             Stat s = stats.getOrDefault(t.getTaskNo(), Stat.NONE);
-            return vo(t, s, List.of(), Math.max(nz(t.getSentCount()) - s.opened(), 0));
+            return vo(t, s, List.of());
         }).toList();
     }
 
-    /** 效果现算：进店、下单、成交额都来自发送记录，批次头不存汇总 */
-    private record Stat(int opened, int ordered, long amount) {
-        static final Stat NONE = new Stat(0, 0, 0);
+    /** 效果现算：进店、下单、成交额都来自发送记录，没来的人数还要看他后来买没买；批次头不存汇总 */
+    private record Stat(int opened, int ordered, long amount, int absent) {
+        static final Stat NONE = new Stat(0, 0, 0, 0);
     }
 
     private Map<String, Stat> stats(List<String> taskNos) {
         if (taskNos.isEmpty()) {
             return Map.of();
         }
+        Map<String, Integer> absent = reachMapper.absentCounts(taskNos).stream().collect(Collectors.toMap(
+                m -> (String) m.get("taskNo"), m -> ((Number) m.get("absent")).intValue()));
         return reachMapper.taskStats(taskNos).stream().collect(Collectors.toMap(
                 m -> (String) m.get("taskNo"),
                 m -> new Stat(((Number) m.get("opened")).intValue(), ((Number) m.get("ordered")).intValue(),
-                        ((Number) m.get("amount")).longValue())));
+                        ((Number) m.get("amount")).longValue(), absent.getOrDefault((String) m.get("taskNo"), 0))));
     }
 
     @Override
@@ -169,19 +171,10 @@ public class MemberReachServiceImpl implements MemberReachService {
                     r.getOrderedAmount() == null ? 0 : r.getOrderedAmount(),
                     UtcTime.millis(r.getOrderedAt()));
         }).toList();
-        /*
-         * 「没来的」按明细数，不按 发出 − 来了：推送失败的那几个人也有明细行（先记后推），
-         * 「没来的存人群」存进去的是按明细筛的 —— 两个数要是同一把尺，按钮上的人数才对得上。
-         */
-        long notOpened = reachMapper.selectCount(Wrappers.<MbrReachLog>lambdaQuery()
-                .eq(MbrReachLog::getEntityNo, entityNo)
-                .eq(MbrReachLog::getTaskNo, taskNo)
-                .eq(MbrReachLog::getOutcome, "SENT")
-                .isNull(MbrReachLog::getOpenedAt));
-        return Optional.of(vo(t, stats(List.of(taskNo)).getOrDefault(taskNo, Stat.NONE), ordered, (int) notOpened));
+        return Optional.of(vo(t, stats(List.of(taskNo)).getOrDefault(taskNo, Stat.NONE), ordered));
     }
 
-    private static ReachTaskVO vo(MbrReachTask t, Stat stat, List<OrderedMember> ordered, int notOpened) {
+    private static ReachTaskVO vo(MbrReachTask t, Stat stat, List<OrderedMember> ordered) {
         int sent = nz(t.getSentCount());
         int opened = stat.opened();
         return new ReachTaskVO(t.getTaskNo(), t.getScene(), t.getTitle(), t.getBody(), t.getAudienceDesc(),
@@ -190,7 +183,7 @@ public class MemberReachServiceImpl implements MemberReachService {
                 nz(t.getMatchedCount()), sent, nz(t.getPushedCount()), nz(t.getSkippedCount()),
                 parseSkips(t.getSkipDetail()),
                 opened, stat.ordered(), stat.amount(),
-                ordered, notOpened, t.getDeliveryStatus(), UtcTime.millis(t.getScheduledAt()), t.getScheduleZone());
+                ordered, stat.absent(), t.getDeliveryStatus(), UtcTime.millis(t.getScheduledAt()), t.getScheduleZone());
     }
 
     static List<ReachPlan.Skip> parseSkips(String detail) {

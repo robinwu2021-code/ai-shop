@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.port;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.PeriodOrderPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -96,7 +97,8 @@ public class PeriodOrderPortImpl implements PeriodOrderPort {
              * 不能让它把同一期里其余买家的退款一起回滚掉。
              */
             try {
-                afterSaleService.systemRefund(s.getStoreOrderNo(), reason, reason);
+                afterSaleService.systemRefund(s.getStoreOrderNo(), reason,
+                        OrderLogAction.SYSTEM_REFUND_PERIOD.note(reason));
                 started++;
             } catch (RuntimeException e) {
                 log.warn("[集单] 退款未完成 period={} sub={}：{}（已留在售后单上等重试）",

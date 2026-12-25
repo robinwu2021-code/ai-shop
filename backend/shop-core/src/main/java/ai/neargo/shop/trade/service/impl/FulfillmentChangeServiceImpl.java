@@ -9,6 +9,7 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.fulfillment.FreightPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -25,13 +26,13 @@ import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -100,19 +101,13 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
         int changed = DataScopeContext.executeWithoutScope(() ->
                 locks.changeFulfillment(subOrderNo, target, expectedVersion));
         if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
-        OrdStatusLog log = new OrdStatusLog();
-        log.setSubOrderNo(subOrderNo);
+        OrdStatusLog log = StatusLogStore.row(subOrderNo, target,
+                OrderLogAction.FULFILLMENT_METHOD_CHANGED.note(previous, target, reason.trim()),
+                OrdStatusLog.BY_MERCHANT, operatorNo);
         log.setAggregateType("ORDER");
         log.setAggregateNo(subOrderNo);
         log.setEvent("FULFILLMENT_CHANGED");
         log.setFromStatus(previous);
-        log.setStatus(target);
-        log.setLabel("配送方式由 " + previous + " 改为 " + target + "：" + reason.trim());
-        log.setOperatorType(OrdStatusLog.BY_MERCHANT);
-        log.setOperatorNo(operatorNo);
-        log.setAt(System.currentTimeMillis());
-        log.setTenantNo("MAIN");
-        log.setCreatedAt(LocalDateTime.now());
         DataScopeContext.executeWithoutScope(() -> logs.insert(log));
         events.publish(new OrderEvents.SubOrderFulfillmentChanged(subOrderNo, sub.getPayGroupNo(),
                 sub.getUserNo(), sub.getEntityNo(), sub.getStoreNo(), previous, target, reason.trim()));

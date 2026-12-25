@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -585,7 +586,7 @@ class IndustryOrderServiceTest {
                         null,
                         "S");
         when(goods.snapshot(List.of("SKU"), Map.of("E", "S"))).thenReturn(Map.of("SKU", sku));
-        if (mode == Mode.PREPAY)
+        if (mode == Mode.PREPAY && !staff)
             when(merchants.payCapabilityOf("E", "S"))
                     .thenReturn(
                             new MerchantQueryPort.PayCapability(
@@ -1776,6 +1777,24 @@ class IndustryOrderServiceTest {
 
         assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
                 .isEqualTo("WAIT_PAY");
+    }
+
+    /** 支付服务连不上：店员代下的当面收现金，照建、根本不去问；顾客自己下的照旧被挡，什么都没写 */
+    @Test
+    void prepayByStaffIsTakenWhilePaymentIsDownAndCustomersAreStillRefused() {
+        markets("TWD");
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        var down = new IllegalStateException("pay down");
+        lenient().when(merchants.payCapabilityOf("E", "S")).thenThrow(down);
+        var own = f.byCustomer();
+        assertThatThrownBy(() -> service.placeForService(own, "OWN", Fulfillments.STORE_VERIFY, false)).isSameAs(down);
+        verifyNoInteractions(inventoryProviders, payments, items);
+
+        clearInvocations(merchants);
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+        verify(merchants, never()).payCapabilityOf(any(), any());
+        verify(merchants, never()).activeChannelsOf(any(), any());
     }
 
     /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道，顾客就能自己下先付单 */

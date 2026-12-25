@@ -285,7 +285,13 @@ n_trade	迁移独有表	fnb_return_item	迁移建了，设计 DDL 没有	尚未�
 n_trade	迁移独有表	fnb_settlement	迁移建了，设计 DDL 没有	尚未实施	V24 照已批准的结构补建；设计上不留表，并进订单流程后删（TDD-交易库迁移补齐在用表 §2.6）
 n_trade	迁移独有表	fnb_settlement_item	迁移建了，设计 DDL 没有	尚未实施	V24 照已批准的结构补建；等并入 ord_item（TDD-交易库迁移补齐在用表 §2.6）
 n_trade	迁移独有表	ful_verify_log	迁移建了，设计 DDL 没有	尚未实施	V23 照现行结构补建；等并入 ord_fulfillment（TDD-交易库迁移补齐在用表 §2.4）
+n_trade	迁移独有表	ord_cash_count	迁移建了，设计 DDL 没有	改设计	V8 建；长期留交易库，设计待补（TDD-班次钱箱日结上服务端）
+n_trade	迁移独有表	ord_cash_entry	迁移建了，设计 DDL 没有	改设计	V8 建；长期留交易库，设计待补（TDD-班次钱箱日结上服务端）
+n_trade	迁移独有表	ord_cash_shift	迁移建了，设计 DDL 没有	改设计	V8 建；长期留交易库，设计待补（TDD-班次钱箱日结上服务端）
 n_trade	迁移独有表	ord_create_intent	迁移建了，设计 DDL 没有	改设计	V23 照现行结构补建；用户 2026-12-24 定长期留交易库，设计待补（TDD-交易库迁移补齐在用表 §6 第 6 项）
+n_trade	迁移独有表	ord_day_close	迁移建了，设计 DDL 没有	改设计	V8 建；长期留交易库，设计待补（TDD-班次钱箱日结上服务端）
 n_trade	迁移独有表	ord_industry_order_source	迁移建了，设计 DDL 没有	尚未实施	V23 照现行结构补建；等并入 ord_store_order（TDD-行业订单来源并入商家订单）
+n_trade	迁移独有表	ord_payment_exception_notice	迁移建了，设计 DDL 没有	改设计	V19 建；长期留交易库，设计待补（TDD-多收付款通知接收）
 n_trade	迁移独有表	ord_payment_resolution	迁移建了，设计 DDL 没有	尚未实施	V23 过渡补建；等并入 ord_payment 与 ord_refund_obligation 后删（TDD-收款事实与异常收款统一）
+n_trade	迁移独有表	ord_pos_hold	迁移建了，设计 DDL 没有	改设计	V7 建；长期留交易库，设计待补（TDD-云端挂单表进模块迁移）
 n_trade	迁移独有表	ord_status_log	迁移建了，设计 DDL 没有	改设计	V23 照现行结构补建；用户 2026-12-24 定长期留交易库，设计待补（TDD-交易库迁移补齐在用表 §6 第 6 项）
