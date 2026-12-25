@@ -5,8 +5,6 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.job.RecoveryBatch;
-import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.paybridge.port.StoreOrderCollectionRefunds;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -119,43 +117,55 @@ public class LateCollectionReturnJob implements JobHandler {
         if (refunds == null && online == null) return JobResult.ok("没有接独立支付服务，跳过");
         var late = refunds == null ? java.util.List.<java.util.Map<String, Object>>of()
                 : DataScopeContext.executeWithoutScope(() -> payments.lateCollections(Math.max(1, limit)));
-        var collected = RecoveryBatch.run(late, row -> {
+        int returned = 0, pending = 0, failed = 0;
+        for (var row : late) {
             String payOrderNo = (String) col(row, "pay_order_no");
             long amount = ((Number) col(row, "amount_minor")).longValue();
-            var r = send(row, payOrderNo, a -> refunds.refund((String) col(row, "store_no"),
-                    AbnormalReturns.AUTO_OPERATOR, payOrderNo, amount, a.reason(), a.outRefundNo()));
-            if ("SUCCEEDED".equals(r.status())) {
-                settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount,
-                        OrderPaymentTimes.utc(r.succeededAt(), clock), null);
-                return Outcome.DONE;
-            } else if ("FAILED".equals(r.status())) {
-                failedOnce(row, payOrderNo, r.refundNo(), r.failCode());
-                return Outcome.FAILED;
+            try {
+                var r = send(row, payOrderNo, a -> refunds.refund((String) col(row, "store_no"),
+                        AbnormalReturns.AUTO_OPERATOR, payOrderNo, amount, a.reason(), a.outRefundNo()));
+                if ("SUCCEEDED".equals(r.status())) {
+                    settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount,
+                            OrderPaymentTimes.utc(r.succeededAt(), clock), null);
+                    returned++;
+                } else if ("FAILED".equals(r.status())) {
+                    failed++;
+                    failedOnce(row, payOrderNo, r.refundNo(), r.failCode());
+                } else {
+                    pending++;
+                }
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("[{}] {} 退回失败：{}", NAME, payOrderNo, e.toString());
             }
-            return Outcome.PENDING;
-        }, (row, e) -> log.warn("[{}] {} 退回失败：{}", NAME, col(row, "pay_order_no"), e.toString()));
+        }
         // 线上付的：单关了之后才付成功的退全额（订单改造 C7 / G4），店员先收过一部分的退多出的部分
         var lateOnline = online == null ? java.util.List.<java.util.Map<String, Object>>of()
                 : DataScopeContext.executeWithoutScope(() -> payments.lateOnlinePayments(Math.max(1, limit)));
-        var paidLate = RecoveryBatch.run(lateOnline, row -> {
+        for (var row : lateOnline) {
             String payOrderNo = (String) col(row, "pay_order_no");
             long amount = ((Number) col(row, "amount_minor")).longValue();
-            var r = send(row, payOrderNo, a -> StoreOrderCollectionRefunds.result(online.refundLate(
-                    (String) col(row, "biz_type"), payOrderNo, amount, a.outRefundNo(),
-                    AbnormalReturns.AUTO_OPERATOR, a.reason())));
-            if ("SUCCEEDED".equals(r.status())) {
-                settlements.recordLateOnlineReturn(payOrderNo, r.refundNo(), amount,
-                        OrderPaymentTimes.utc(clock.instant()), null);
-                return Outcome.DONE;
-            } else if ("FAILED".equals(r.status())) {
-                failedOnce(row, payOrderNo, r.refundNo(), r.failCode());
-                return Outcome.FAILED;
+            try {
+                var r = send(row, payOrderNo, a -> StoreOrderCollectionRefunds.result(online.refundLate(
+                        (String) col(row, "biz_type"), payOrderNo, amount, a.outRefundNo(),
+                        AbnormalReturns.AUTO_OPERATOR, a.reason())));
+                if ("SUCCEEDED".equals(r.status())) {
+                    settlements.recordLateOnlineReturn(payOrderNo, r.refundNo(), amount,
+                            OrderPaymentTimes.utc(clock.instant()), null);
+                    returned++;
+                } else if ("FAILED".equals(r.status())) {
+                    failed++;
+                    failedOnce(row, payOrderNo, r.refundNo(), r.failCode());
+                } else {
+                    pending++;
+                }
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("[{}] 线上 {} 退回失败：{}", NAME, payOrderNo, e.toString());
             }
-            return Outcome.PENDING;
-        }, (row, e) -> log.warn("[{}] 线上 {} 退回失败：{}", NAME, col(row, "pay_order_no"), e.toString()));
-        int failed = collected.failed() + paidLate.failed();
-        String detail = "晚到收款 %d 笔：已退回 %d、处理中 %d、失败 %d".formatted(late.size() + lateOnline.size(),
-                collected.done() + paidLate.done(), collected.pending() + paidLate.pending(), failed);
+        }
+        String detail = "晚到收款 %d 笔：已退回 %d、处理中 %d、失败 %d".formatted(late.size() + lateOnline.size(), returned,
+                pending, failed);
         return failed > 0 ? JobResult.failed(detail, "near-pay 不可达或退款失败，下一轮会再试；明确失败满 "
                 + OfflinePaymentMapper.LATE_AUTO_RETURN_LIMIT + " 次的转异常收款待办")
                 : JobResult.ok(detail);
