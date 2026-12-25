@@ -174,6 +174,14 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                             List.of(new SkuFact("ADD", "大杯", 0)));
                 return snapshots.get("M1").goodsFacts().getFirst();
             });
+            when(original.getGoodsBatch(anyString(), anyString(), any())).thenAnswer(a -> {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                List<String> asked = a.getArgument(2);
+                var g = snapshots.get("M1").goodsFacts().getFirst();
+                return asked.contains(g.goodsNo()) ? List.of(new GoodsCatalogQueryPort.GoodsSummary(g.goodsNo(),
+                        g.entityNo(), g.storeNo(), g.title(), g.cover(), g.baseOnSale(), g.auditStatus(),
+                        g.version())) : List.of();
+            });
             var offers = new AtomicReference<>(List.of(new DishOfferQueryPort.Offer("S", "G", "E", "A", 100L,
                     "CNY", "KNOWN", 2, "KNOWN", true)));
             var offerPort = mock(DishOfferQueryPort.class);
@@ -185,6 +193,8 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             var limits = new AtomicReference<>(new SalesRestrictionEvaluationVO(false, null, false, NOW, List.of()));
             when(restrictions.evaluate(anyString(), anyString(), anyString(), anyString(), anyString()))
                     .thenAnswer(a -> limits.get());
+            when(restrictions.evaluateAll(anyString(), anyString(), any(), anyString(), anyString()))
+                    .thenCallRealMethod();
             var service = new CatalogServiceImpl(ProductTables.menus(template, json),
                     template.getMapper(ServiceCalendarMapper.class), template.getMapper(GuestSessionMapper.class),
                     revisions, operation, restrictions, stores, original, offerPort, json,

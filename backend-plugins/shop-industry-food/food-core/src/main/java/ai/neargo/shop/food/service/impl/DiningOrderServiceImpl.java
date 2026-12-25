@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.UncookedReturns;
@@ -462,6 +463,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     @Override
     public DiningOrderBatchVO staffPlace(
             String entity, String store, String actor, CreateStaffDiningOrderReq req, String key) {
+        return PriceFactsReuse.during(() -> placeStaff(entity, store, actor, req, key));
+    }
+
+    private DiningOrderBatchVO placeStaff(
+            String entity, String store, String actor, CreateStaffDiningOrderReq req, String key) {
         outside();
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -514,6 +520,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         FnbOrderBatch batch;
         if (existing != null) {
             replay(existing, hash, req.buyerNo(), req.cartNo());
+            // 重放时零售可能不再来要清单，不接着用
+            PriceFactsReuse.stop();
             if (!actor.equals(existing.getOperatorNo())
                     || !"MERCHANT".equals(existing.getActorRealm())) {
                 throw conflict();
@@ -587,6 +595,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         null);
         if (deferred(batch)) {
             if (!"ACCEPTED".equals(batch.getStatus())) {
+                PriceFactsReuse.renew();
                 holdStock(batch, command);
                 bind(batch, null);
             }
@@ -882,6 +891,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     @Override
     public DiningOrderBatchVO customerPlace(
             String store, CartAccess access, CreateDiningOrderReq req, String key) {
+        return PriceFactsReuse.during(() -> placeCustomer(store, access, req, key));
+    }
+
+    private DiningOrderBatchVO placeCustomer(
+            String store, CartAccess access, CreateDiningOrderReq req, String key) {
         outside();
         request(req);
         CartInputPolicy.key(store);
@@ -913,6 +927,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         FnbOrderBatch batch;
         if (existing != null) {
             replay(existing, hash, access.buyerNo(), req.cartNo());
+            // 重放时零售可能不再来要清单，不接着用
+            PriceFactsReuse.stop();
             batch = existing;
         } else {
             var source = source(req.cartNo(), req.version());
@@ -975,6 +991,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         "H5");
         if (deferred(batch)) {
             if (!"ACCEPTED".equals(batch.getStatus())) {
+                PriceFactsReuse.renew();
                 holdStock(batch, command);
                 bind(batch, null);
             }

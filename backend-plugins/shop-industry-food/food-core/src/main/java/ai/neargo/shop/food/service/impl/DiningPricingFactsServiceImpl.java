@@ -32,6 +32,7 @@ import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.lifecycle.FoodFeeSourceLifecycle;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.support.OwnQuotaClaims;
+import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.spi.product.DishOfferFacts;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
@@ -46,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -113,6 +115,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         CartInputPolicy.key(cart);
         CartInputPolicy.version(expectedVersion);
         return stable(
+                Arrays.asList("STAFF", entity, store, cart, expectedVersion),
                 () ->
                         read(
                                 evidence(carts.getCart(entity, store, cart).cart()),
@@ -131,6 +134,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         return stable(
+                Arrays.asList("CUSTOMER", cart, access, expectedVersion),
                 () ->
                         read(
                                 evidence(carts.customerGetCart(cart, access).cart()),
@@ -139,6 +143,11 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
                                 cart,
                                 expectedVersion,
                                 access));
+    }
+
+    /** 报价、送单的一次请求里问过同一辆车的，接着用；零售占好库存后的最后核对会重新读。 */
+    private DiningPriceFacts stable(List<Object> key, Supplier<DiningPriceFacts> read) {
+        return PriceFactsReuse.once(key, () -> stable(read));
     }
 
     private DiningPriceFacts stable(Supplier<DiningPriceFacts> read) {
@@ -229,6 +238,8 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
             consumed.merge(unit.skuNo(), unit.quantity(), BigDecimal::add);
         }
         var decisions = new ArrayList<Restriction>();
+        var limits = restrictions.evaluateAll(
+                entity, cart.storeNo(), consumed.keySet(), cart.orderSource(), cart.fulfillment());
         for (var entry : consumed.entrySet()) {
             var offer = live.get(entry.getKey());
             if (DiningPriceSourcePolicy.finishedStock(entry.getKey(), units, display.menus())
@@ -236,13 +247,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
                     && entry.getValue().compareTo(BigDecimal.valueOf(offer.available())) > 0) {
                 throw blocked();
             }
-            var result =
-                    restrictions.evaluate(
-                            entity,
-                            cart.storeNo(),
-                            entry.getKey(),
-                            cart.orderSource(),
-                            cart.fulfillment());
+            var result = limits.get(entry.getKey());
             if (result == null
                     || !Boolean.FALSE.equals(result.blocked())
                     || result.restrictions() == null
