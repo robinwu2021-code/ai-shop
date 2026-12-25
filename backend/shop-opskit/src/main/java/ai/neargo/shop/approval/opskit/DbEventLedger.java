@@ -1,10 +1,7 @@
 package ai.neargo.shop.approval.opskit;
 
 import ai.neargo.opskit.connector.EventLedger;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import ai.neargo.shop.common.codec.Digests;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -42,11 +39,6 @@ public class DbEventLedger implements EventLedger {
     }
 
     static String key(String eventType, String idemKey) {
-        try {
-            byte[] h = MessageDigest.getInstance("SHA-256").digest((eventType + " " + idemKey).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(h);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.sha256Hex(eventType + " " + idemKey);
     }
 }
