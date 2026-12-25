@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import ai.neargo.shop.food.service.DiningReportService;
 import ai.neargo.shop.spi.report.ReportContracts;
+import ai.neargo.shop.spi.report.ReportContracts.MetricValue;
 import ai.neargo.shop.spi.report.ReportContracts.Scope;
 import ai.neargo.shop.spi.report.ReportQueryPort;
 import ai.neargo.shop.spi.report.ReportRealtimePort;
@@ -22,6 +23,8 @@ import org.springframework.beans.factory.ObjectProvider;
 
 /** Industry adapter checks identity; shared report module owns aggregation and published evidence. */
 public final class DiningReportServiceImpl implements DiningReportService {
+    /** 整桌附加费（服务费、茶位费、低消差额），不在成交额里；两者相加等于结帐单应收 */
+    private static final String TABLE_FEE="ORDER_TABLE_FEE_AMOUNT";
     private final ObjectProvider<ReportQueryPort> reports;
     private final StoreCardQueryPort stores;
     private final ObjectProvider<ReportExportPort> exports;
@@ -49,7 +52,7 @@ public final class DiningReportServiceImpl implements DiningReportService {
     }
     @Override public Result query(String entity,List<String> numbers,String actor,View view,LocalDate from,LocalDate to,
             Integer version,Set<String> codes,int limit) {
-        return ReportServiceResponses.domain(()->report().query(prepare(entity,numbers,actor,view,from,to,version,codes,limit)));
+        return ReportServiceResponses.domain(()->run(prepare(entity,numbers,actor,view,from,to,version,codes,limit),codes));
     }
     @Override public ReportExportPort.Task export(String entity,List<String> numbers,String actor,View view,LocalDate from,LocalDate to,
             Integer version,Set<String> codes,int limit,String key) {
@@ -57,12 +60,27 @@ public final class DiningReportServiceImpl implements DiningReportService {
     }
     @Override public Result query(String entity,List<String> numbers,String actor,View view,LocalDate from,LocalDate to,
             Integer version,Set<String> codes,int limit,MeasureFilter measure) {
-        return ReportServiceResponses.domain(()->report().query(withMeasure(prepare(entity,numbers,actor,view,from,to,version,codes,limit),measure)));
+        return ReportServiceResponses.domain(()->run(withMeasure(prepare(entity,numbers,actor,view,from,to,version,codes,limit),measure),codes));
     }
     @Override public ReportExportPort.Task export(String entity,List<String> numbers,String actor,View view,LocalDate from,LocalDate to,
             Integer version,Set<String> codes,int limit,String key,MeasureFilter measure) {
         return ReportServiceResponses.domain(()->exporter().create(new ReportExportPort.Create(withMeasure(prepare(entity,numbers,actor,view,from,to,version,codes,limit),measure),key)));
     }
+    private Result run(Query query,Set<String> asked) {
+        var result=report().query(query);
+        return unspecified(asked)?withoutEmptyTableFee(result):result;
+    }
+    /** 没点名要附加费时，没收过的店不多出一行 0 或「还不知道」；算没算全看成交那几行，不受影响。 */
+    private static Result withoutEmptyTableFee(Result r) {
+        var rows=r.rows().stream().filter(row->!TABLE_FEE.equals(row.fact().metricCode())||charged(row.fact().value())).toList();
+        return new Result(r.metricVersion(),rows,r.builds(),r.missingDays(),r.complete(),r.scopes(),r.from(),r.to(),
+                r.dataMode(),r.dateBasis(),r.sourceWatermarks(),r.buildProblems());
+    }
+    private static boolean charged(MetricValue value) {
+        Long amount=value.amountMinor()==null?value.knownAmount():value.amountMinor();
+        return amount!=null&&amount!=0;
+    }
+    private static boolean unspecified(Set<String> codes) { return codes==null||codes.isEmpty(); }
     private Query withMeasure(Query q,MeasureFilter measure) {
         return measure==null?q:new Query(q.scopes(),q.from(),q.to(),q.metricVersion(),q.aggregationSet(),q.metricCodes(),measure.filters(),q.mode(),q.limit(),q.actorNo());
     }
@@ -108,7 +126,7 @@ public final class DiningReportServiceImpl implements DiningReportService {
             case HEALTH -> Mode.HEALTH;
             default -> Mode.DAILY;
         };
-        Set<String> selected=codes==null||codes.isEmpty()?defaults(view):codes;
+        Set<String> selected=unspecified(codes)?defaults(view):codes;
         return new Query(numbers.stream().map(n->new Scope("MAIN",entity,n)).toList(),from,to,
                 version,set,selected,Map.of(),mode,limit,actor);
     }
@@ -121,7 +139,7 @@ public final class DiningReportServiceImpl implements DiningReportService {
             case RANKINGS -> Set.of("DISH_ORDERED_QTY");
             case INVENTORY_MOVEMENT -> Set.of("STOCK_RECEIPT_QTY","STOCK_OUTBOUND_QTY");
             case INVENTORY -> Set.of("STOCK_OPENING_QTY","STOCK_CLOSING_QTY","STOCK_AVAILABLE_QTY","STOCK_RESERVED_QTY");
-            default -> Set.of("ORDER_CREATED_COUNT","ORDER_TRANSACTED_COUNT","ORDER_TRANSACTED_AMOUNT");
+            default -> Set.of("ORDER_CREATED_COUNT","ORDER_TRANSACTED_COUNT","ORDER_TRANSACTED_AMOUNT",TABLE_FEE);
         };
     }
 }

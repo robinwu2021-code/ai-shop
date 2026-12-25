@@ -117,11 +117,13 @@
 **契约**：不加端点、库表、权限码、配置。对外只多一个指标代码，出现在：
 
 - `GET /biz/x/food/operating-reports/metrics` 的指标清单多一项；
-- 日报、周期、导出接口可以用 `metricCodes=ORDER_TABLE_FEE_AMOUNT` 查，不指定时默认三项不变。
+- 日报、周期、周、月、数据检查与导出接口可以用 `metricCodes=ORDER_TABLE_FEE_AMOUNT` 查；不指定时，默认三项之外也带上它。
+- 没指定指标、又没收过附加费时，查询接口不出这一行：指定币种时的 0、数据没到齐时的「不知道」都去掉，是否算全不变。点名查它，0 照给。
+- 导出由零售报表模块直接生成，去不掉：没收过附加费的店，指定币种、不选指标导出，文件里会多一行 0。
 
 | 端 | 要不要跟着改 |
 |---|---|
-| 餐饮插件 | 要，开附加费之前：`DiningReportServiceImpl#defaults` 的日报默认指标加上这一项。没有附加费的店加了也不会多出一行 |
+| 餐饮插件 | 已改：`DiningReportServiceImpl#defaults` 的默认指标加上这一项，测试 `DiningReportTableFeeTest` |
 | Pocket、b-app、运营端 | 现在没有画面用经营日报，不用改；以后做日报画面时，成交下面列「附加费」，没有这一行就不显示 |
 
 **部署**：多一个指标会改变规格哈希。已发布的日子照常读；但开着餐饮报表（`shop.report.food.enabled`）的环境，部署时若有失败或没建完的日报，
