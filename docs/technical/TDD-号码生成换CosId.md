@@ -1,6 +1,6 @@
 # TDD：号码生成换 CosId，并清理旧发号代码与表
 
-> 状态：**第 1 步已实现并合入 v2，未部署**（2026-12-25）；**第 2 步已实现，未合入 v2**（2026-12-25，见 §13 与 [ADR-074](ADR/ADR-074-订单号由CosId发且不再登记.md)）；第 3–5 步待确认。正式库没有动，**部署 v2 之前必须先跑 30 号脚本**。第 1 步见 §12。
+> 状态：**第 1 步已实现并合入 v2，未部署**（2026-12-25）；**第 2 步已实现并合入 v2，未部署**（2026-12-25，见 §13 与 [ADR-074](ADR/ADR-074-订单号由CosId发且不再登记.md)）；第 3–5 步待确认。正式库没有动，**部署 v2 之前必须先跑 30 号脚本**。第 1 步见 §12。
 > 前置：[号码生成：场景、需求与方案对比](./design/号码生成-场景需求与方案对比.md)
 
 ## 0. 结论
@@ -420,4 +420,4 @@ FROM n_base.sys_document_number GROUP BY document_type;
 | S2、S4 | `ConsumerOrderFlowTest.orderForAGivenBuyerReadsThatBuyersCart` |
 | S5 | `IndustryUntrackedOrderTest.aFailedPlacementRollsTheTradeTransactionBack`、`IndustryChannelStockLifecycleTest.anImportIsNotLeftBehindWhenItsQuoteCannotBeWritten` |
 | S6 | `OrderCancelNumberReservationsTest` |
-| 回归 | shop-core 建单相关 688 个、`StoreOrderMysqlTest` 与 `IndustryServiceOrderMysqlTest` 200 个、餐饮守门 7 个 |
+| 回归 | shop-core 建单相关 688 个、`StoreOrderMysqlTest` 与 `IndustryServiceOrderMysqlTest` 200 个、餐饮守门 7 个；合入 v2（Spring Boot 4.2.1）后重跑全过 |
