@@ -10,7 +10,7 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import type { MemberTag } from "@shared/types";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();

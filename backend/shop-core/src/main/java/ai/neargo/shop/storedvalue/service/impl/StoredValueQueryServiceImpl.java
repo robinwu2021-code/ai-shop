@@ -2,6 +2,7 @@ package ai.neargo.shop.storedvalue.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PersonPort;
 import ai.neargo.shop.spi.user.PersonPort.PersonView;
@@ -20,7 +21,6 @@ import ai.neargo.shop.storedvalue.service.StoredValueCurrency;
 import ai.neargo.shop.storedvalue.service.StoredValueCustomers;
 import ai.neargo.shop.storedvalue.service.StoredValueLedger;
 import ai.neargo.shop.storedvalue.service.StoredValueQueryService;
-import ai.neargo.shop.storedvalue.service.StoredValueTimes;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
@@ -194,12 +194,12 @@ public class StoredValueQueryServiceImpl implements StoredValueQueryService {
     private static RecordVO view(SvVoucher v) {
         return new RecordVO(v.getVoucherNo(), v.getAccountNo(), v.getBizType(), v.getTitle(), v.getBizNo(),
                 v.getOrderNo(), v.getOperatorNo(), v.getCurrency(), delta(v), v.getPrincipalDeltaAmount(),
-                v.getBonusDeltaAmount(), after(v), StoredValueTimes.millis(v.getOccurredAt()));
+                v.getBonusDeltaAmount(), after(v), UtcTime.millis(v.getOccurredAt()));
     }
 
     private static MyRecordVO mine(SvVoucher v, String storeName) {
         return new MyRecordVO(v.getVoucherNo(), v.getBizType(), v.getTitle(), v.getStoreNo(), storeName,
-                v.getOrderNo(), v.getCurrency(), delta(v), after(v), StoredValueTimes.millis(v.getOccurredAt()));
+                v.getOrderNo(), v.getCurrency(), delta(v), after(v), UtcTime.millis(v.getOccurredAt()));
     }
 
     private static long delta(SvVoucher v) {

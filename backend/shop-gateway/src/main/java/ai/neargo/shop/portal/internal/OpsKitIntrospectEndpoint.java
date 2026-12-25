@@ -6,8 +6,8 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.platform.dto.OpsVOs.StaffVO;
+import ai.neargo.shop.svc.InternalTokens;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -164,7 +164,6 @@ public class OpsKitIntrospectEndpoint {
         } catch (IllegalArgumentException e) {
             return false;
         }
-        String expected = clientId + ":" + clientSecret;
-        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), decoded.getBytes(StandardCharsets.UTF_8));
+        return InternalTokens.matches(clientId + ":" + clientSecret, decoded);
     }
 }

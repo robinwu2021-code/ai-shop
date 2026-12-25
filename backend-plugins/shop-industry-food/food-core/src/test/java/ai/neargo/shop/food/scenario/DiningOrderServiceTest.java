@@ -1631,6 +1631,117 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 把这桌的车换成别人建的：来源、会话、买家都跟着变，报价重新对上。 */
+    private static void opened(Context c, String source, String session, String buyer, CartAccess guest) {
+        c.fixture.sql().update("UPDATE fnb_check_cart SET order_source=?,session_no=?,buyer_no=?", source, session, buyer);
+        var p = c.facts.staff("E", "A", "C", 0).payload();
+        var cart = new CartVO("C", "A", "CHECK", session, buyer, "OPEN", source, "DINE_IN", null, 0L, p.cart().lines());
+        String subject = guest == null ? null : guest.sessionNo();
+        var payload = new DiningPriceFacts.Payload(p.entityNo(), subject, cart, p.menus(), p.identities(), p.offers(),
+                p.restrictions(), p.units(), p.composition(), p.currency(), p.amountMinor());
+        var evidence = new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload));
+        when(c.carts.getCart("E", "A", "C")).thenReturn(new CartResultVO(cart));
+        when(c.facts.staff("E", "A", "C", 0)).thenReturn(evidence);
+        if (guest != null) {
+            when(c.carts.customerGetCart("C", guest)).thenReturn(new CartResultVO(cart));
+            when(c.facts.customer("C", guest, 0)).thenReturn(evidence);
+        }
+        var q = c.pricing.revalidateCustomer(null, null, "Q", DIGEST);
+        var projected = DiningPricingSourcePolicy.project(evidence, null,
+                new PricingSourceRef("FOOD", "CART", "C", 0, null, null), subject);
+        var quote = new PricingCheckoutPort.QuoteVO(q.quoteNo(), q.status(), q.expiresAt(), q.sourceVersion(),
+                projected.prices().sourceSnapshotHash(), q.currency(), q.lines(), q.totals(), q.confirmationDigest());
+        when(c.pricing.revalidateCustomer(any(), any(), anyString(), anyString())).thenReturn(quote);
+        when(c.pricing.revalidateStaff(any(), anyString(), any(), anyString(), anyString())).thenReturn(quote);
+    }
+
+    /** 店员加菜送出时，顾客建的车（登录与否）一起送，这一批记店员、不挂顾客（X69）。 */
+    @Test
+    void staffPlacesTheCartAGuestOpenedUnderTheirOwnName() {
+        for (String member : Arrays.asList(null, "MEMBER-1")) {
+            tableParty("TABLE-PARTY");
+            run(true, true, true, c -> {
+                opened(c, "QR", "GUEST-1", member, null);
+                assertThat(c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "SHARED").status())
+                        .isEqualTo("ACCEPTED");
+                var batch = c.fixture.sql().queryForMap(
+                        "SELECT buyer_no,party_no,operator_no,actor_realm,source FROM fnb_order_batch");
+                assertThat(batch).containsEntry("operator_no", "STAFF").containsEntry("party_no", "TABLE-PARTY")
+                        .containsEntry("actor_realm", "MERCHANT").containsEntry("source", "QR");
+                assertThat(batch.get("buyer_no")).isNull();
+            });
+        }
+    }
+
+    /** 店员送了顾客建的车、零售没回音时，店员自己撤得了。 */
+    @Test
+    void staffWithdrawsTheSharedCartTheyPlaced() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            opened(c, "QR", "GUEST-1", null, null);
+            var number = withdrawable(c, () -> c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "SHARED"));
+            assertThat(c.service.staffCancel("E", "A", "STAFF", number, withdraw(c), "WITHDRAW").status())
+                    .isEqualTo("CANCELLED");
+        });
+    }
+
+    /** 顾客送了店员建的车，这一批是顾客的：店员的「撤回送单」不能拿来撤它，也不能把它卡在撤单中。 */
+    @Test
+    void staffCannotWithdrawWhatAGuestPlacedFromAStaffCart() {
+        var guest = new CartAccess("GUEST-2", "secret", null);
+        run(true, true, true, c -> {
+            opened(c, "WAITER", null, null, guest);
+            var number = withdrawable(c, () -> c.service.customerPlace("A", guest, postpayRequest(), "GUEST"));
+            assertThatThrownBy(() -> c.service.staffCancel("E", "A", "STAFF", number, withdraw(c), "WITHDRAW"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isNotEqualTo("CANCEL_PENDING");
+        });
+    }
+
+    private static CancelDiningOrderReq withdraw(Context c) {
+        return new CancelDiningOrderReq(
+                c.fixture.sql().queryForObject("SELECT version FROM fnb_order_batch", Long.class), "rehearse");
+    }
+
+    /** 零售收下了但没回音：批次停在结果不明，撤单时零售照问餐饮再放开。 */
+    private static String withdrawable(Context c, Runnable place) {
+        doThrow(new IllegalStateException("original-core-response-lost"))
+                .when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
+        doThrow(new IllegalStateException("original-core-response-lost"))
+                .when(c.core).placeForDiningRoom(any(), anyString());
+        assertThatThrownBy(place::run).isInstanceOf(IllegalStateException.class);
+        doAnswer(call -> {
+            c.service.authorizeCancellation(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+            return new IndustryOrderPort.Result("ORDER", "SUB", "Q", "RELEASED", null, null, 0, 3, List.of(),
+                    "POSTPAY", null, false);
+        }).when(c.core).cancelForStore(any(), anyString(), anyString());
+        return c.fixture.sql().queryForObject("SELECT batch_no FROM fnb_order_batch", String.class);
+    }
+
+    /** 顾客送出别人建的车：店员建的、登录会员建的、没登录的人建的，都记在送的人名下。 */
+    @Test
+    void guestPlacesTheTableCartWhoeverOpenedIt() {
+        for (var who : List.of(new CartAccess("GUEST-2", "secret", null), new CartAccess("GUEST-2", "secret", "MEMBER-2")))
+            for (var opener : List.of(new String[] {"WAITER", null, null}, new String[] {"QR", "GUEST-1", "MEMBER-1"},
+                    new String[] {"QR", "GUEST-1", null}))
+                run(true, true, true, c -> {
+                    opened(c, opener[0], opener[1], opener[2], who);
+                    var sent = new AtomicReference<IndustryOrderPort.Identity>();
+                    doAnswer(call -> {
+                        sent.set(((IndustryOrderPort.Command) call.getArgument(0)).identity());
+                        return c.receipt.get();
+                    }).when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
+                    assertThat(c.service.customerPlace("A", who, postpayRequest(), "SHARED").status())
+                            .isEqualTo("ACCEPTED");
+                    var batch = c.fixture.sql().queryForMap("SELECT buyer_no,party_no,actor_realm FROM fnb_order_batch");
+                    assertThat(batch).containsEntry("actor_realm", "CONSUMER");
+                    assertThat(batch.get("buyer_no")).isEqualTo(who.buyerNo());
+                    assertThat(batch.get("party_no")).isEqualTo(who.buyerNo() == null ? "GUEST-2" : null);
+                    assertThat(sent.get().actorNo()).isEqualTo(who.buyerNo() == null ? "GUEST-2" : "MEMBER-2");
+                });
+    }
+
     /** 整单备注跟着批次冻结，绑定后抄到菜品行；同一个键换了备注算冲突。 */
     @Test
     void orderNoteIsFrozenOnTheLineAndPartOfTheReplayedRequest() {
@@ -1749,13 +1860,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     }
 
     @Test
-    void postpayTakeawayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
+    void postpayTakeawayStillNeedsACustomerAndMakesNoParty() {
         tableParty("TABLE-PARTY");
         run(true, true, c -> refusedWalkIn(c, "POSTPAY"));
-        run(true, true, true, c -> {
-            c.fixture.sql().update("UPDATE fnb_check_cart SET session_no='SESSION'");
-            refusedWalkIn(c, "POSTPAY");
-        });
         verify(identities, never()).createStaffParty(any(), any(), any(), any(), any());
     }
 

@@ -4,7 +4,10 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.entity.PmtActivityReservation;
@@ -16,7 +19,6 @@ import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.policy.ActivityEligibilityPolicy;
 import ai.neargo.shop.promotion.policy.PromotionFeatureGate;
 import ai.neargo.shop.promotion.service.ActivityParticipationService;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
@@ -29,16 +31,12 @@ import ai.neargo.shop.spi.promotion.ActivityParticipationPort.ReserveActivity;
 import ai.neargo.shop.spi.promotion.ActivityParticipationPort.State;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /** One member-marketing transaction owns the activity head, reservation, global budget and personal capacity. */
@@ -78,7 +76,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
     }
     private Reserved doReserve(EntitlementContext ctx, ReserveActivity cmd) {
         // Stable source identity excludes revisions; a revised request cannot consume capacity twice.
-        String hash = ActivityCommandDeduplicator.hash(json.writeValueAsString(cmd));
+        String hash = Digests.sha256Hex(json.writeValueAsString(cmd));
         var replay = reservations.selectOne(Wrappers.<PmtActivityReservation>lambdaQuery()
                 .eq(PmtActivityReservation::getReservationType,"ACTIVITY")
                 .eq(PmtActivityReservation::getTenantNo, ctx.tenantNo())
@@ -137,7 +135,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         row.setCurrency(cmd.currency());row.setQuotaUnits(cmd.quantity());row.setBudgetAmount(amount);row.setStatus("RESERVED");
         row.setPermitSnapshot(json.writeValueAsString(permit));row.setPayloadHash(hash);
         row.setVersion(0L); row.setDeleted(0); row.setCreatedBy(ctx.actorNo());row.setUpdatedBy(ctx.actorNo());
-        row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));row.setUpdatedAt(row.getCreatedAt());
+        row.setCreatedAt(UtcTime.now());row.setUpdatedAt(row.getCreatedAt());
         row.setDeadline(row.getCreatedAt().plusMinutes(15));changed(reservations.insert(row));
         return new Reserved(permit, true);
     }
@@ -147,15 +145,12 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
      * reservation and give the capacity back; the same original request can then reserve again.
      */
     private void abandonIfCallerRollsBack(String tenant, String reservationNo) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCompletion(int status) {
-                if (status != STATUS_ROLLED_BACK) return;
-                try { self.getObject().abandon(tenant, reservationNo); }
-                catch (RuntimeException deferred) {
-                    // Recovery sees the reservation past its deadline; messages may carry private text.
-                    log.warn("Activity reservation abandon deferred tenant={} reservation={}", tenant, reservationNo);
-                }
+        AfterCommit.onOutcome("activity reservation " + reservationNo, outcome -> {
+            if (outcome != AfterCommit.Outcome.ROLLED_BACK) return;
+            try { self.getObject().abandon(tenant, reservationNo); }
+            catch (RuntimeException deferred) {
+                // Recovery sees the reservation past its deadline; messages may carry private text.
+                log.warn("Activity reservation abandon deferred tenant={} reservation={}", tenant, reservationNo);
             }
         });
     }
@@ -199,7 +194,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         var row=reservations.lock(ctx.tenantNo(),no);
         var permit=json.readValue(row.getPermitSnapshot(),ParticipationPermit.class);
         if(!ref.equals(permit.sourceRef()) || binding == null
-                || !ActivityCommandDeduplicator.hash(json.writeValueAsString(binding)).equals(row.getPayloadHash())) conflict();
+                || !Digests.sha256Hex(json.writeValueAsString(binding)).equals(row.getPayloadHash())) conflict();
         String status=commit?"COMMITTED":"RELEASED";
         if(status.equals(row.getStatus())) {
             if(!Objects.equals(fact,row.getPayFactNo())) conflict(); return view(row,ref);
@@ -255,7 +250,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
                         row.getTenantNo(), row.getReservationNo());
             } finally {
                 if (!settled) reservations.defer(row.getTenantNo(), row.getReservationNo(),
-                        LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5));
+                        UtcTime.now().plusMinutes(5));
             }
         }
         return count;

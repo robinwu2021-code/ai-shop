@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -37,7 +38,6 @@ import ai.neargo.shop.food.service.support.NoticeTexts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactRef;
-import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
@@ -730,7 +730,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         row.setTriggerType(TRIGGER_OF.get(type));
         row.setBizRevision("1");
         row.setSnapshot(snapshot);
-        row.setSnapshotHash(PrintHashes.sha256(snapshot));
+        row.setSnapshotHash(Digests.sha256Hex(snapshot));
         row.setOccurredAt(LocalDateTime.ofInstant(at, ZoneOffset.UTC));
         return row;
     }

@@ -1,5 +1,7 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.notify.PushGateway;
 import ai.neargo.shop.spi.notify.PushProvider;
 import ai.neargo.shop.spi.notify.SendResult;
@@ -14,9 +16,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -92,14 +92,15 @@ public class GetuiPushGateway implements PushGateway {
          * channel_level=4 是 Android 8+ 的通知重要性「紧急」：横幅 + 声音。
          * 只给 RING 用 —— 每条都紧急等于没有紧急，用户会整个关掉通知。
          */
-        String payload = "{\"link\":\"" + esc(link) + "\"}";
+        // payload 是 JSON 里再嵌一层 JSON：link 在这里转义一次，整个 payload 放进请求体时再转义一次
+        String payload = "{\"link\":\"" + JsonText.escape(link) + "\"}";
         String reqBody = "{\"request_id\":\"" + reqId(clientId, link, title)
                 + "\",\"settings\":{\"ttl\":3600000,\"strategy\":{\"default\":1}"
                 + (ring ? ",\"channel_level\":\"4\"" : "")
-                + "},\"audience\":{\"cid\":[\"" + esc(clientId) + "\"]}"
+                + "},\"audience\":{\"cid\":[\"" + JsonText.escape(clientId) + "\"]}"
                 + ",\"push_message\":{\"notification\":{"
-                + "\"title\":\"" + esc(title) + "\",\"body\":\"" + esc(body) + "\""
-                + ",\"click_type\":\"payload\",\"payload\":\"" + esc(payload) + "\""
+                + "\"title\":\"" + JsonText.escape(title) + "\",\"body\":\"" + JsonText.escape(body) + "\""
+                + ",\"click_type\":\"payload\",\"payload\":\"" + JsonText.escape(payload) + "\""
                 + ",\"channel_id\":\"" + (ring ? "ring" : "normal") + "\""
                 + ",\"channel_name\":\"" + (ring ? "订单提醒" : "通知") + "\""
                 + "}}}";
@@ -135,10 +136,10 @@ public class GetuiPushGateway implements PushGateway {
                 return token;
             }
             String ts = String.valueOf(System.currentTimeMillis());
-            String sign = sha256(appKey + ts + masterSecret);
+            String sign = Digests.sha256Hex(appKey + ts + masterSecret);
             String resp = post("/auth",
                     "{\"sign\":\"" + sign + "\",\"timestamp\":\"" + ts
-                            + "\",\"appkey\":\"" + esc(appKey) + "\"}", null);
+                            + "\",\"appkey\":\"" + JsonText.escape(appKey) + "\"}", null);
             String t = strField(resp, "token");
             if (t == null || t.isBlank()) {
                 throw new PushException("个推鉴权失败：" + intField(resp, "code")
@@ -153,7 +154,7 @@ public class GetuiPushGateway implements PushGateway {
 
     /** 幂等键：同一设备 + 同一落点 + 同一标题在个推侧视为同一请求。长度要 10–32。 */
     private static String reqId(String clientId, String link, String title) {
-        return sha256(clientId + "|" + link + "|" + title).substring(0, 32);
+        return Digests.sha256Hex(clientId + "|" + link + "|" + title).substring(0, 32);
     }
 
     private String post(String path, String jsonBody, String authToken) {
@@ -176,21 +177,6 @@ public class GetuiPushGateway implements PushGateway {
             Thread.currentThread().interrupt();
             throw new PushException("个推接口调用被中断", true);
         }
-    }
-
-    private static String sha256(String s) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-256")
-                    .digest(s.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(d);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
-    }
-
-    /** payload 里嵌了一层 JSON，转义要能承受两次编码。 */
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String strField(String json, String name) {

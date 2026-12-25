@@ -1,14 +1,15 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 
-import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.hash;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.operationNo;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.snapshot;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.entitlement.DecisionRef;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
@@ -33,8 +34,6 @@ import ai.neargo.shop.trade.service.EntitlementServiceOrderService;
 import ai.neargo.shop.trade.service.EntitlementSourceDecisionService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -73,8 +72,8 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
                 .eq(OrdEntServiceOrder::getTenantNo, tenant).eq(OrdEntServiceOrder::getUserNo, user)
                 .and(q -> q.in(OrdEntServiceOrder::getStatus, "PENDING", OrdEntServiceOrder.COMMIT_DECIDED, OrdEntServiceOrder.CANCEL_DECIDED)
                         .or(x -> x.in(OrdEntServiceOrder::getStatus, "PREVIEWED", "AUTHORIZED")
-                                .gt(OrdEntServiceOrder::getPreviewExpiresAt, now())
-                                .gt(OrdEntServiceOrder::getDeadline, now())))
+                                .gt(OrdEntServiceOrder::getPreviewExpiresAt, UtcTime.now())
+                                .gt(OrdEntServiceOrder::getDeadline, UtcTime.now())))
                 .orderByDesc(OrdEntServiceOrder::getCreatedAt, OrdEntServiceOrder::getServiceOrderNo)
                 .last("LIMIT " + size));
         return rows.stream().map(row -> snapshot(row, json)).toList();
@@ -110,7 +109,7 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
             return view;
         }
         if (!"AUTHORIZED".equals(row.getStatus())
-                || !now().isBefore(row.getDeadline())) conflict();
+                || !UtcTime.now().isBefore(row.getDeadline())) conflict();
         var auth = DataScopeContext.executeWithoutScope(() -> authorizations.selectOne(
                 Wrappers.<OrdEntAuthorization>lambdaQuery()
                 .eq(OrdEntAuthorization::getTenantNo, ctx.tenantNo())
@@ -124,7 +123,7 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
                 || !binding.digest().equals(auth.getSelectionDigest())
                 || !view.fact().source().equals(json.readValue(auth.getSourceSnapshot(), SourceRef.class))
                 || !view.fact().currency().equals(auth.getCurrency()) || auth.getAmountMinor() != 0
-                || !now().isBefore(auth.getExpiresAt())) conflict();
+                || !UtcTime.now().isBefore(auth.getExpiresAt())) conflict();
         if (amount(view.fact()) != 0) conflict();
         var use = new UseCommand(row.getOperationNo(), view.fact().source(), row.getUserNo(), entity, store,
                 view.fact().currency(), binding.kind(), binding.instanceNo(), null, binding.serviceDay(),
@@ -132,7 +131,7 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
                 view.fact().items(), auth.getAuthorizationNo(), null,
                 c.expectedAssetRevision(), c.previewRef(), null);
         var original = new EntitlementContext(ctx.tenantNo(), ctx.actorNo(), row.getOperationNo(),
-                hash(json.writeValueAsString(use)));
+                Digests.sha256Hex(json.writeValueAsString(use)));
         row.setContextSnapshot(json.writeValueAsString(original)); row.setCommandSnapshot(json.writeValueAsString(use));
         row.setStatus("PENDING"); update(row, ctx.actorNo());
         events.publish(new UsePrepared(ctx.tenantNo(), entity, row.getOperationNo()));
@@ -195,7 +194,7 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
         var row = orders.lock(tenant, no); if (row == null) notFound(); return row;
     }
     private void update(OrdEntServiceOrder row, String actor) {
-        row.setUpdatedBy(actor); row.setUpdatedAt(now()); if (orders.updateById(row) != 1) conflict();
+        row.setUpdatedBy(actor); row.setUpdatedAt(UtcTime.now()); if (orders.updateById(row) != 1) conflict();
     }
     public static long amount(UseSourceFact fact) {
         long sum = 0; for (var item : fact.items()) sum = Math.addExact(sum, item.amountMinor()); return sum;
@@ -203,7 +202,6 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
     public static int units(UseSourceFact fact) {
         int sum = 0; for (var item : fact.items()) sum = Math.addExact(sum, item.quantity()); return sum;
     }
-    private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
     private static void badRequest() { throw BizException.of(ErrorCode.BAD_REQUEST); }
     private static void conflict() { throw BizException.of(ErrorCode.CONFLICT); }
     private static void notFound() { throw BizException.of(ErrorCode.NOT_FOUND); }

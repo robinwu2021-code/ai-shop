@@ -14,6 +14,7 @@
 //
 // 经营模式也在这页：它决定这家店的钱怎么走、票怎么开，
 // 与「让不让他卖」是同一组决定。
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -56,9 +57,9 @@ export function AdmissionTab({ c }: { c: Copy }) {
   const savePolicy = useMutation({
     mutationFn: () => api.updateAdmissionPolicy({
       legalForm: policyForm!.legalForm as LegalForm,
-      requiredDepositMinor: Math.round(Number(policyForm!.deposit) * 100),
-      singleOrderLimitMinor: Math.round(Number(policyForm!.single) * 100),
-      dailyAmountLimitMinor: Math.round(Number(policyForm!.daily) * 100),
+      requiredDepositMinor: majorToMinor(Number(policyForm!.deposit)),
+      singleOrderLimitMinor: majorToMinor(Number(policyForm!.single)),
+      dailyAmountLimitMinor: majorToMinor(Number(policyForm!.daily)),
       banQualifiedCategory: policyForm!.banQualified ? 1 : 0,
       enabled: policyForm!.enabled ? 1 : 0,
       remark: String(policyForm!.remark ?? ""),
@@ -82,9 +83,9 @@ export function AdmissionTab({ c }: { c: Copy }) {
   const openPolicy = (p: AdmissionPolicy) => setPolicyForm({
     legalForm: p.legalForm,
     // 分 → 元。回填也要除，否则打开抽屉看到的是 200000 而不是 2000
-    deposit: p.requiredDepositMinor / 100,
-    single: p.singleOrderLimitMinor / 100,
-    daily: p.dailyAmountLimitMinor / 100,
+    deposit: minorToMajor(p.requiredDepositMinor),
+    single: minorToMajor(p.singleOrderLimitMinor),
+    daily: minorToMajor(p.dailyAmountLimitMinor),
     banQualified: p.banQualifiedCategory === 1,
     enabled: p.enabled === 1,
     remark: p.remark ?? "",

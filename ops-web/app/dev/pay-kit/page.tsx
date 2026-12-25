@@ -4,6 +4,7 @@
 // 演示一页「表格 + 行操作」的全部形态，数据来自内存（lib/pay-ops/demo-orders.ts）：
 //   查看（只读详情抽屉，底栏操作在同一抽屉里替换）· 编辑备注 / 结算账户（单一任务抽屉 + 本地草稿，
 //   结算账户含敏感字段与审批提示）· 补查（确认）· 关闭（填理由弹框）· 新建（页面级抽屉 + 草稿）。
+import { majorToMinor } from "@ai-shop/core/money";
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -135,7 +136,7 @@ export default function PayKitDemoPage() {
         fields={CREATE_FIELDS}
         initial={{ merchantName: "", amount: "", channel: "", remark: "" }}
         draft={operator ? { operator, page: PAGE, action: "create" } : null}
-        onSubmit={async (v) => { await createDemoOrder({ merchantName: String(v.merchantName), amount: Math.round(Number(v.amount) * 100), channel: String(v.channel), remark: String(v.remark ?? "") }); await refresh(); }}
+        onSubmit={async (v) => { await createDemoOrder({ merchantName: String(v.merchantName), amount: majorToMinor(Number(v.amount)), channel: String(v.channel), remark: String(v.remark ?? "") }); await refresh(); }}
         onDone={ctx.close}
       />
     ),

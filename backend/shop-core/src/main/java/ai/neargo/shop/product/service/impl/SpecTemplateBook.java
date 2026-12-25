@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.policy.SpecDimRules;
 import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -19,8 +20,6 @@ import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import ai.neargo.shop.product.service.MerchantGoodsService;
 import ai.neargo.shop.product.service.SpecLibraryService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -366,8 +365,8 @@ public class SpecTemplateBook {
         return new OpsSpecTemplateVO(h.getScopeRef() + "-" + h.getDimNo(), SpecDimRules.PLATFORM, type,
                 nameOf(h, d), options,
                 // 归档时间没有单独一列：DISABLED 的最后一次更新就是它被归档的时刻
-                archived ? iso(h.getUpdatedAt()) : null,
-                iso(h.getCreatedAt()));
+                archived ? UtcTime.iso(h.getUpdatedAt()) : null,
+                UtcTime.iso(h.getCreatedAt()));
     }
 
     private SpecTemplateVO favoriteVO(String merchantNo, PrdSpecDim d) {
@@ -419,7 +418,4 @@ public class SpecTemplateBook {
         return s != null && !s.isBlank();
     }
 
-    private static String iso(LocalDateTime t) {
-        return t == null ? null : t.toInstant(ZoneOffset.UTC).toString();
-    }
 }

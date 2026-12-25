@@ -2,19 +2,15 @@ package ai.neargo.shop.food.policy;
 
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
+import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,25 +24,14 @@ public final class RecipePublicationDocuments {
 
     public static String optionIdentity(
             String entity, String group, String option, String kind, String spec, String modifier) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (String value :
-                    List.of(
-                            "recipe-option-identity:v1",
-                            entity,
-                            group,
-                            option,
-                            kind,
-                            spec == null ? "" : spec,
-                            modifier == null ? "" : modifier)) {
-                byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return IdempotencyScope.requestHash(
+                "recipe-option-identity:v1",
+                entity,
+                group,
+                option,
+                kind,
+                spec == null ? "" : spec,
+                modifier == null ? "" : modifier);
     }
 
     public static RecipePublicationSnapshot validate(

@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -51,11 +52,9 @@ class ActivityVersionManagementTest {
                 new ActivityRuleValidator(), mock(EntitlementScopeValidationService.class), catalog,
                 mock(ProductScopeFactsPort.class), mock(MemberQueryPort.class), new PromotionFeatureGate(props),
                 evidence, new ObjectMapper(), mock(MarketingCurrency.class), memberTx);
-        var coordinator = mock(ai.neargo.shop.numbering.store.DocumentNumberCoordinator.class);
-        when(coordinator.transaction(anyMap(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-        when(coordinator.findAll(any(), anyCollection())).thenReturn(Map.of());
-        when(coordinator.bind(any(), any())).thenReturn("PT20300101000001");
-        service.setDocumentNumbers(new CoreMarketingDocumentNumbers(coordinator));
+        var numbers = mock(SequenceNumbers.class);
+        when(numbers.next(BizNumber.ACTIVITY)).thenReturn("PT300101000001");
+        service.setSequenceNumbers(numbers);
         ObjectProvider<BrandActivityOwnershipService> owners = mock(ObjectProvider.class);
         when(owners.getIfAvailable()).thenReturn(brandOwners);
         ReflectionTestUtils.setField(service, "brandOwners", owners);

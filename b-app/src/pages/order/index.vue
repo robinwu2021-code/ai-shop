@@ -16,7 +16,7 @@ import { money } from "@shared/utils/money";
 import { datetime } from "@shared/utils/datetime";
 import { buildOrderCopyText } from "@/utils/order-copy";
 import { FULFILLMENT } from "@shared/utils/constants";
-import { expressOrderStatusKey, traceStatusKey } from "@shared/strategies/trace-step";
+import { expressOrderStatusKey, traceStatusKey } from "@ai-shop/core/trace-step";
 import { fulfillmentAllowed } from "@shared/strategies/order-phase1";
 import { EXPRESS_COMPANIES } from "@shared/utils/express-companies";
 import { confirm } from "@ai-shop/ui/prompt";

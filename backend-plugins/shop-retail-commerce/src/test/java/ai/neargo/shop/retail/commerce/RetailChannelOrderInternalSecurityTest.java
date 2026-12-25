@@ -3,7 +3,7 @@ package ai.neargo.shop.retail.commerce;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.food.scope.FoodScopeCredentials;
-import ai.neargo.shop.retail.commerce.api.internal.RetailChannelOrderInternalSecurity;
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,8 +19,8 @@ class RetailChannelOrderInternalSecurityTest {
     final String key = "retail-original-owner-key-12345678901234567890";
     final String path = "/internal/retail/channel-orders/get";
     final byte[] body = "{\"entityNo\":\"E\",\"storeNo\":\"S\"}".getBytes(StandardCharsets.UTF_8);
-    final RetailChannelOrderInternalSecurity security =
-            new RetailChannelOrderInternalSecurity(
+    final SystemScopedInternalCalls security =
+            new SystemScopedInternalCalls(
                     "TOKEN", key, null, Clock.fixed(now, ZoneOffset.UTC));
 
     String signature(String route, byte[] value, FoodScopeCredentials.Realm realm) {
@@ -101,7 +101,7 @@ class RetailChannelOrderInternalSecurityTest {
                                 .value())
                 .isEqualTo(403);
         var missing =
-                new RetailChannelOrderInternalSecurity(
+                new SystemScopedInternalCalls(
                         "TOKEN", null, null, Clock.fixed(now, ZoneOffset.UTC));
         assertThat(
                         missing.invoke(

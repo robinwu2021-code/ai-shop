@@ -4,7 +4,9 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
@@ -15,23 +17,23 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.order.printing.BusinessPrintFactService;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
+import ai.neargo.shop.trade.service.impl.OnlineCheckoutGate;
 import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
@@ -58,6 +60,9 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     private final StoreOrderRefundService refunds;
     private final BusinessPrintFactService prints;
     private final TransactionTemplate writes;
+    /** 顾客线上已付成的先付单不再扣余额；单测装配可为空 */
+    @Autowired(required = false)
+    private OnlineCheckoutGate onlineCheckout;
 
     public StoredValueTenderPortImpl(StoredValueTenderMapper rows, StoreOwnershipWritePort ownership,
             TerminalPaymentMapper attempts, SubOrderMapper orders, StoreOrderSettlementService settlements,
@@ -82,13 +87,13 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         String recorded = rows.rechargeRecordNo(r.entityNo(), r.storeNo(), r.rechargeNo());
         if (recorded != null) return recorded;
         String recordNo = BizKey.next(BizKey.OFFLINE_RECORD);
-        String hash = CheckoutDigests.hash(String.join("|", r.rechargeNo(), Long.toString(r.amountMinor()),
+        String hash = Digests.sha256Hex(String.join("|", r.rechargeNo(), Long.toString(r.amountMinor()),
                 r.currency(), r.method()));
         try {
             writes.executeWithoutResult(tx -> {
                 ownership.lockAndCheck(TENANT, r.entityNo(), r.storeNo());
                 rows.insertRecharge(r.entityNo(), r.storeNo(), r.rechargeNo(), recordNo, r.amountMinor(), r.currency(),
-                        r.method(), r.note(), utc(r.receivedAt()), r.operatorNo(), hash, LocalDateTime.now());
+                        r.method(), r.note(), UtcTime.of(r.receivedAt()), r.operatorNo(), hash, LocalDateTime.now());
             });
             return recordNo;
         } catch (DuplicateKeyException race) {
@@ -109,7 +114,8 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         writes.executeWithoutResult(tx -> {
             // 改到了才记负数行；改不到说明已经冲正过，或根本没记过收款
             if (rows.markRechargeReversed(entityNo, storeNo, rechargeNo) == 0) return;
-            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, BizKey.next(BizKey.OFFLINE_RECORD), utc(at),
+            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, BizKey.next(BizKey.OFFLINE_RECORD),
+                    UtcTime.of(at),
                     operatorNo) != 1) throw BizException.of(ErrorCode.CONFLICT);
         });
     }
@@ -128,6 +134,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
 
     @Override
     public Attempt open(OpenCmd cmd) {
+        if (onlineCheckout != null) onlineCheckout.requireNotPaidOnline(cmd.storeOrderNo());
         if (!collections.revokeFor(cmd.storeNo(), cmd.storeOrderNo(), null, cmd.operatorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }
@@ -284,9 +291,5 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
 
     private static <T> T unscoped(Supplier<T> action) {
         return DataScopeContext.executeWithoutScope(action::get);
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

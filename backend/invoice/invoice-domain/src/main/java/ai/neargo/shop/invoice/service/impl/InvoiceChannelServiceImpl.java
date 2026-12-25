@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.AccountView;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ActivateCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.BlockingStore;
@@ -32,7 +33,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,7 +130,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                     VALUES (?,?,?,?,?,?,?,?,0,?,?,?)
                     """, scope.tenantNo(), scope.entityNo(), accountNo, command.regimeCode(), command.channelCode(),
                     environment, profile.getSellerTaxId(), accountCode, ChannelAccountStatus.PENDING.name(),
-                    scope.actorNo(), now());
+                    scope.actorNo(), UtcTime.now());
         } catch (DuplicateKeyException taken) {
             // 厂商账号已被别的主体或别的税制占用（唯一键：租户 + 厂商 + 环境 + 厂商账号）
             throw conflict();
@@ -189,7 +189,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                            updated_by=?, updated_at=?
                      WHERE id=?
                     """, String.valueOf(accountRef), qrRef == null ? null : String.valueOf(qrRef),
-                    ChannelAccountStatus.ACTIVE.name(), scope.actorNo(), now(), id);
+                    ChannelAccountStatus.ACTIVE.name(), scope.actorNo(), UtcTime.now(), id);
             if (command.verifyOnly()) return route(profile).orElseGet(() -> noRoute(scope, profile));
             return setCurrent(scope, profile, accountNo, command.rangeNo(), command.expectedRouteVersion());
         });
@@ -326,7 +326,8 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                  WHERE tenant_no=? AND entity_no=? AND regime_code=? AND period_code >= ? AND status='ACTIVE'
                    AND next_no=start_no AND (allocation_owner IS NULL OR allocation_owner<>'PROVIDER')
                    AND (channel_account_no IS NULL OR channel_account_no<>?)
-                """, accountNo, now(), scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), period, accountNo);
+                """, accountNo, UtcTime.now(), scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), period,
+                accountNo);
     }
 
     /** 单个账户测试连线（S4）：只读，不动凭据、版本与路由。 */
@@ -346,7 +347,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         }
         if (!snapshot.view().sellerTaxId().equals(office.taxId()))
             throw BizException.of(ErrorCode.INVOICE_PROVIDER_REJECTED, "tax_id_mismatch");
-        return new VerificationView(accountNo, office.taxId(), office.name(), now());
+        return new VerificationView(accountNo, office.taxId(), office.name(), UtcTime.now());
     }
 
     /** 设为当前：校验并绑号段、路由版本 + 1。调用方已锁税制行、在发票库事务里。 */
@@ -369,7 +370,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         boolean rebindable = unused && !"PROVIDER".equals(range.allocationOwner());
         if ((other == null && !unused) || (other != null && !other.equals(accountNo) && !rebindable))
             throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
-        var now = now();
+        var now = UtcTime.now();
         if (!accountNo.equals(other)) {
             jdbc.update("""
                     UPDATE ivc_number_range SET channel_account_no=?, updated_at=?
@@ -384,7 +385,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     private RouteView moveRoute(Scope scope, IvcRegimeProfile profile, String accountNo, long expectedRouteVersion) {
         long current = route(profile).map(RouteView::routeVersion).orElse(0L);
         if (current != expectedRouteVersion) throw conflict();
-        var now = now();
+        var now = UtcTime.now();
         long next = current + 1;
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", profile.getId())
                 .set("active_account_no", accountNo).set("route_version", next)
@@ -482,8 +483,6 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     private static String number(String prefix) {
         return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 29);
     }
-
-    private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
 
     private static <T> Optional<T> first(List<T> rows) {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());

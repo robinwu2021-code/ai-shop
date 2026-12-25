@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.GradeRuleVO;
 import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
 import ai.neargo.shop.member.entity.MbrLevelRule;
@@ -53,7 +54,7 @@ public class MemberGradeServiceImpl implements MemberGradeService {
     @Override
     public Optional<GradeRuleVO> active(String tenantNo, String entityNo) {
         return DataScopeContext.executeWithoutScope(() ->
-                Optional.ofNullable(rules.active(tenantNo, entityNo, now())).map(this::view));
+                Optional.ofNullable(rules.active(tenantNo, entityNo, UtcTime.nowTruncatedToMillis())).map(this::view));
     }
 
     @Override
@@ -75,7 +76,7 @@ public class MemberGradeServiceImpl implements MemberGradeService {
             try {
                 MbrLevelRule before = close(tenantNo, entityNo, expectedVersionNo, false);
                 MbrLevelRule rule = insert(tenantNo, entityNo, basis, tiers, operatorNo,
-                        before == null ? now() : before.getEffectiveTo());
+                        before == null ? UtcTime.nowTruncatedToMillis() : before.getEffectiveTo());
                 apply(rule, null);
                 return view(rule);
             } catch (DuplicateKeyException | ConcurrencyFailureException raced) {
@@ -98,14 +99,14 @@ public class MemberGradeServiceImpl implements MemberGradeService {
     @Override
     public void regrade(String tenantNo, String entityNo, String memberNo) {
         DataScopeContext.executeWithoutScope(() -> {
-            MbrLevelRule rule = rules.active(tenantNo, entityNo, now());
+            MbrLevelRule rule = rules.active(tenantNo, entityNo, UtcTime.nowTruncatedToMillis());
             return rule == null ? 0 : apply(rule, memberNo);
         });
     }
 
     /** 锁住当前版本，核对是不是操作人看到的那一版，然后结束它。没有当前版本返回 null */
     private MbrLevelRule close(String tenantNo, String entityNo, String expectedVersionNo, boolean disable) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         MbrLevelRule current = rules.lockCurrent(tenantNo, entityNo, now);
         if (!Objects.equals(current == null ? null : current.getVersionNo(), expectedVersionNo)) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -189,9 +190,5 @@ public class MemberGradeServiceImpl implements MemberGradeService {
     private GradeRuleVO view(MbrLevelRule rule) {
         return new GradeRuleVO(rule.getVersionNo(), Basis.valueOf(rule.getBasis()), tiers(rule),
                 rule.getEffectiveFrom().toInstant(ZoneOffset.UTC).toEpochMilli());
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }

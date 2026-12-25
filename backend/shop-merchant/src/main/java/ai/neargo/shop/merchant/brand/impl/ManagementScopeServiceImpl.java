@@ -4,13 +4,13 @@ import static ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import static ai.neargo.shop.merchant.brand.ManagementModels.GrantCommand;
 import static ai.neargo.shop.merchant.brand.ManagementModels.text;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.bool;
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.instant;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
@@ -135,7 +135,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
  }
  public Map<String,Object> create(Actor a,String name,String source,String key){
   name=text(name,64);key=text(key,64);final String n=name,k=key;
-  String hash=ManagementRepository.hash(db.encode(List.of(n,source)));
+  String hash=Digests.sha256Hex(db.encode(List.of(n,source)));
   return db.write(()->{
    if(ownerAccounts(a).stream().noneMatch(x->source.equals(str(x,"mch_account_no"))))throw BizException.of(ErrorCode.FORBIDDEN);
    // Lock the source row, so concurrent initialization using the same key is serialized.
@@ -166,7 +166,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
  public Map<String,Object> grant(Actor a,String m,GrantCommand c){return grant(a,m,c,null);}
  public Map<String,Object> grant(Actor a,String m,GrantCommand c,String key){return db.write(()->{
   lock(a,m);require(a,m,"SPACE",m,"management.grant.manage");
-  String digest=ManagementRepository.hash(db.encode(c));
+  String digest=Digests.sha256Hex(db.encode(c));
   String command=key==null?null:db.commandId(a,m,"GRANT_ISSUE",key);
   if(command!=null){var prior=db.replay(command,digest);if(prior!=null){requireGrantResource(a,m,prior);return prior;}}
 
@@ -196,7 +196,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   else{int changed=db.update("UPDATE mch_grant SET status='ACTIVE',valid_from=?,valid_to=?,delegatable=?,authority_source_type=?,authority_source_no=?,authority_snapshot=?,updated_at=?,updated_by=?,version=version+1 WHERE tenant_no=? AND grant_no=? AND version=?",row.get("valid_from"),row.get("valid_to"),row.get("delegatable"),sourceType,sourceNo,row.get("authority_snapshot"),Timestamp.from(Instant.now()),a.actorKey(),a.tenantNo(),no,c.expectedRevision());if(changed!=1)throw BizException.of(ErrorCode.CONFLICT);}
   db.update("UPDATE mch_group SET auth_revision=auth_revision+1,version=version+1,updated_at=?,updated_by=? WHERE tenant_no=? AND management_no=?",Timestamp.from(Instant.now()),a.actorKey(),a.tenantNo(),m);
   var result=db.view(db.one("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND grant_no=?",a.tenantNo(),no));
-  db.emit(a,command==null?ManagementRepository.hash(a.tenantNo()+no+result.get("revision")):command,m,command==null?"GRANT_CHANGED":"GRANT_ISSUE",digest,result);return result;
+  db.emit(a,command==null?Digests.sha256Hex(a.tenantNo()+no+result.get("revision")):command,m,command==null?"GRANT_CHANGED":"GRANT_ISSUE",digest,result);return result;
  });}
  public boolean canDelegate(Actor a,String m,String type,String no,String permission){
   var space=space(a,m);if(space==null)return false;
@@ -214,7 +214,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
  public Map<String,Object> revoke(Actor a,String m,String no,long revision,String reason){return revoke(a,m,no,revision,reason,null);}
  public Map<String,Object> revoke(Actor a,String m,String no,long revision,String reason,String key){return db.write(()->{
   lock(a,m);require(a,m,"SPACE",m,"management.grant.manage");text(reason,255);
-  String digest=ManagementRepository.hash(db.encode(List.of(no,revision,reason)));
+  String digest=Digests.sha256Hex(db.encode(List.of(no,revision,reason)));
   String command=key==null?null:db.commandId(a,m,"GRANT_REVOKE",key);
   if(command!=null){var prior=db.replay(command,digest);if(prior!=null){requireGrantResource(a,m,prior);return prior;}}
 
@@ -227,6 +227,6 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   if(num(row,"version")!=revision)throw BizException.of(ErrorCode.CONFLICT);
   db.update("UPDATE mch_grant SET status='REVOKED',version=version+1,updated_at=?,updated_by=? WHERE tenant_no=? AND grant_no=? AND version=?",Timestamp.from(Instant.now()),a.actorKey(),a.tenantNo(),no,revision);
   db.update("UPDATE mch_group SET auth_revision=auth_revision+1,version=version+1,updated_at=?,updated_by=? WHERE tenant_no=? AND management_no=?",Timestamp.from(Instant.now()),a.actorKey(),a.tenantNo(),m);
-  var result=db.view(db.one("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND grant_no=?",a.tenantNo(),no));db.emit(a,command==null?ManagementRepository.hash(a.tenantNo()+no+result.get("revision")):command,m,command==null?"GRANT_REVOKED":"GRANT_REVOKE",command==null?ManagementRepository.hash(reason):digest,result);return result;
+  var result=db.view(db.one("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND grant_no=?",a.tenantNo(),no));db.emit(a,command==null?Digests.sha256Hex(a.tenantNo()+no+result.get("revision")):command,m,command==null?"GRANT_REVOKED":"GRANT_REVOKE",command==null?Digests.sha256Hex(reason):digest,result);return result;
  });}
 }

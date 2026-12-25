@@ -2,6 +2,7 @@ package ai.neargo.shop.merchantbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.merchant.service.EntityCreationService;
 import ai.neargo.shop.payclient.EntityProfileRemoteCalls;
@@ -9,11 +10,7 @@ import ai.neargo.shop.payclient.PayEntityProfileApi;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
-import java.util.HexFormat;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -37,16 +34,7 @@ public class EntityCreationProfileInitializer {
   }
 
   public String hash(Map<String, String> fields) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256")
-                  .digest(
-                      json.writeValueAsString(new TreeMap<>(fields))
-                          .getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+    return Digests.sha256Hex(json.writeValueAsString(new TreeMap<>(fields)));
   }
 
   public void initialize(

@@ -2,12 +2,11 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import org.springframework.beans.factory.annotation.Qualifier;
-import java.util.Map;
 import ai.neargo.shop.store.entity.PrdSellableRule;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.service.StockSyncService;
@@ -16,16 +15,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Durable preview/confirm workflow for initial inventory alignment.
@@ -38,7 +34,8 @@ import java.util.UUID;
 public class StockAlignmentService {
     private static final int PREVIEW_MINUTES = 15;
     private final JdbcTemplate jdbc;
-    private final DocumentNumberCoordinator numbers;
+    private final TransactionTemplate transactions;
+    private final SequenceNumbers numbers;
     private final StockSyncAppService syncApp;
     private final StockSyncService stockSync;
     private final StockFacts facts;
@@ -48,8 +45,10 @@ public class StockAlignmentService {
     public StockAlignmentService(DataSource dataSource, StockSyncAppService syncApp, StockSyncService stockSync,
                                  StockFacts facts,
                                  StockReconcileService reconcile, tools.jackson.databind.ObjectMapper json,
-                                 @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+                                 @Qualifier("transactionManager") PlatformTransactionManager transactions,
+                                 SequenceNumbers numbers) {
         this.jdbc = new JdbcTemplate(dataSource);
+        this.transactions = new TransactionTemplate(transactions);
         this.numbers = numbers;
         this.syncApp = syncApp;
         this.stockSync = stockSync;
@@ -95,7 +94,7 @@ public class StockAlignmentService {
                 .sorted(Comparator.comparing(StockSyncAppService.AlignRow::skuNo)).toList();
         String snapshot = snapshot(entityNo, storeNo, rows);
         String context = context(entityNo, storeNo);
-        String batchNo = "AL" + UUID.randomUUID().toString().replace("-", "");
+        String batchNo = numbers.next(BizNumber.STOCK_ALIGNMENT);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expires = now.plusMinutes(PREVIEW_MINUTES);
         List<Object[]> preparedLines = new ArrayList<>();
@@ -109,13 +108,12 @@ public class StockAlignmentService {
             preparedLines.add(new Object[]{batchNo, ++lineNo, row.goodsNo(), row.skuNo(), null, row.title(), row.spec(),
                     row.onHand(), row.reserved(), physical == null ? null : physical.safety(), physical == null ? 0 : physical.version(),
                     row.mallStock(), row.mallLocked(), mall.version(), after, row.note(), lineStatus, opNo,
-                    "SYNC-" + hash(batchNo + "\n" + row.skuNo()).substring(0, 60), now, now});
+                    "SYNC-" + Digests.sha256Hex(batchNo + "\n" + row.skuNo()).substring(0, 60), now, now});
         }
-        return numbers.transaction(Map.of(DocumentType.INVENTORY_ALIGNMENT,1),()-> {
+        return transactions.execute(tx -> {
             jdbc.update("INSERT INTO prd_stock_alignment_batch(batch_no,entity_no,store_no,mode,snapshot_version,context_version,expires_at,status,operator,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'PREVIEW',?,?,?)",
                 batchNo, entityNo, storeNo, mode, snapshot, context, expires, operator, now, now);
             for(Object[] values:preparedLines)jdbc.update("INSERT INTO prd_stock_alignment_line(batch_no,line_no,goods_no,sku_no,item_id,title,spec,before_qty,reserved_qty,safety_qty,inventory_version,mall_stock,mall_locked,mall_version,after_qty,note,status,line_operation_no,sync_operation_no,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",values);
-            numbers.bind(DocumentType.INVENTORY_ALIGNMENT,new DocumentSource("MAIN","CORE","INVENTORY_ALIGNMENT",batchNo));
             return view(batch(batchNo,entityNo,storeNo));
         });
     }
@@ -206,7 +204,7 @@ public class StockAlignmentService {
             var mall = stockSync.sellableOf(storeNo, row.skuNo());
             values.add(new SnapshotLine(row, stock == null ? 0 : stock.version(), stock == null ? 0 : stock.safety(), mall.version()));
         }
-        return hash(writeJson(List.of(context(entityNo, storeNo), values)));
+        return Digests.sha256Hex(writeJson(List.of(context(entityNo, storeNo), values)));
     }
 
     private String context(String entityNo, String storeNo) {
@@ -214,7 +212,7 @@ public class StockAlignmentService {
                 .sorted(Comparator.comparing(PrdSellableRule::getScopeType).thenComparing(PrdSellableRule::getScopeRef))
                 .map(r -> new RuleSnapshot(r.getScopeType(), r.getScopeRef(), r.getRuleType(),
                         r.getParam() == null ? 0 : r.getParam(), r.getVersion() == null ? 0 : r.getVersion())).toList();
-        return hash(writeJson(new ContextSnapshot(facts.stockLocationOf(entityNo, storeNo), rules)));
+        return Digests.sha256Hex(writeJson(new ContextSnapshot(facts.stockLocationOf(entityNo, storeNo), rules)));
     }
 
     private Batch batch(String batchNo, String entityNo, String storeNo) {
@@ -243,8 +241,7 @@ public class StockAlignmentService {
                 batch.expires().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), batch.status(),
                 (int) stored.stream().filter(l -> "COMPLETED".equals(l.status())).count(),
                 (int) stored.stream().filter(l -> "BLOCKED".equals(l.status())).count(),
-                (int) stored.stream().filter(l -> "WAITING".equals(l.status()) || "FAILED".equals(l.status())).count(), rows,numbers.find(DocumentType.INVENTORY_ALIGNMENT,
-                    new DocumentSource("MAIN","CORE","INVENTORY_ALIGNMENT",batch.batchNo())).orElse(null));
+                (int) stored.stream().filter(l -> "WAITING".equals(l.status()) || "FAILED".equals(l.status())).count(), rows, batch.batchNo());
     }
 
     private void updateBatch(String batchNo, String status, String operationNo) {
@@ -261,7 +258,7 @@ public class StockAlignmentService {
                 status, error, result, LocalDateTime.now(), id);
     }
 
-    private String lineOperation(String batchNo, String skuNo) { return "ALIGN-" + hash(batchNo + "\n" + skuNo).substring(0, 60); }
+    private String lineOperation(String batchNo, String skuNo) { return "ALIGN-" + Digests.sha256Hex(batchNo + "\n" + skuNo).substring(0, 60); }
     private String writeResult(StockSyncService.Result value) { return writeJson(value); }
     private String writeJson(Object value) {
         try { return json.writeValueAsString(value); }
@@ -274,9 +271,5 @@ public class StockAlignmentService {
         if (failure instanceof IllegalStateException && failure.getMessage() != null) return failure.getMessage();
         if (failure instanceof BizException biz) return biz.errorCode().name();
         return failure.getClass().getSimpleName();
-    }
-    private static String hash(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 }

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -15,9 +16,7 @@ import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
@@ -237,7 +236,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private final PricingSourceService sources;
     private final OutboxEventBus events;
     private final ObjectProvider<InventoryReservationPort> inventoryProviders;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final GoodsQueryPort goods;
     private final MerchantScopeFactsPort ownerScopes;
     private final StoreDirectoryPort stores;
@@ -269,7 +268,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             PricingSourceService sources,
             OutboxEventBus events,
             ObjectProvider<InventoryReservationPort> inventoryProviders,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers,
+            SequenceNumbers numbers,
             GoodsQueryPort goods,
             MerchantScopeFactsPort ownerScopes,
             StoreDirectoryPort stores,
@@ -397,7 +396,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         authorizedSource(command, prepared, staff);
         if (!inventoryOwnsStock() && stocked(fulfillment))
             requireNothingToDeduct(command, prepared.source(), declaration.stockUnsupported());
-        var quote = revalidate(command, staff);
+        var quote = revalidate(command, prepared, staff);
         if (quote.manual() != null
                 && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
             throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
@@ -423,8 +422,6 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         party,
                         delivery,
                         buyer);
-        var current = confirmSource(command, prepared.preparationHash(), staff);
-        authorizedSource(command, current, staff);
         if (prior == null) prior = prepare(command, key, hash, prepared.source(), false, stocked(fulfillment), buyer);
         exact(prior, command.identity(), hash);
         final OrdCreateIntent claim = prior;
@@ -442,10 +439,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var binding = binding(command.identity(), prior.getPayNo(), false);
         ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.same(prior.getInventoryOwner(),binding.getInventoryOwner(),AUTHORITY);
         if (stocked(fulfillment)) reserve(command, prior, binding, prepared.source(), guard);
-        // Source is frozen by the industry placement intent; verify again after stock's independent
-        // transaction.
-        revalidate(command, staff);
-        confirmSource(command, prepared.preparationHash(), staff);
+        // 前面备好的到这里已经旧了：占完库存重新读一遍，价、税、计价配置、来源有变就不落单，再按这份新的核对报价
+        revalidate(command, confirmSource(command, prepared.preparationHash(), staff), staff);
         Supplier<Result> write = () -> persist(command, hash, claim.getPayNo(), prepared, quote, guard, staff,
                 fulfillment, declaration.ownsSaleLimit());
         // 占用活动要求在主库事务里：与门店销售单一样，由锁门店归属的那一层主库事务包住交易库事务
@@ -682,7 +677,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || !staff && snapshot.subjectNo() == null
                     || staff
                             && (snapshot.subjectNo() != null
-                                    || !Set.of("POS", "WAITER").contains(snapshot.channel()))
+                                    || !staffChannel(command.mode(), snapshot.channel()))
                     || !identity.tenantNo().equals(snapshot.scope().tenantNo())
                     || !identity.entityNo().equals(snapshot.scope().entityNo())
                     || !identity.storeNo().equals(snapshot.scope().storeNo())) throw unsupported();
@@ -829,14 +824,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private OrdCreateIntent prepare(Command command, String key, String hash, Snapshot snapshot, boolean tombstone,
             boolean stocked, String buyer) {
         var pieces = stocked && !requiresDemandPlan(snapshot) ? pieces(snapshot) : Map.<String, Integer>of();
+        var identity = command.identity();
         try {
-            return numbers.transaction(
-                    Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1),
-                    () -> {
-                        ownershipWrites.lockAndCheck(command.identity().tenantNo(), command.identity().entityNo(), command.identity().storeNo());
-                        var order = numbers.takeReserved(DocumentType.TRADE_ORDER);
-                        var sub = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
-                        var identity = command.identity();
+            return ownershipWrites.withStoreLock(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
+                    () -> transaction(() -> {
+                        String orderNo = numbers.next(BizNumber.ORDER);
+                        String subNo = numbers.next(BizNumber.SUB_ORDER);
                         var needs =
                                 pieces.entrySet().stream()
                                         .map(
@@ -845,14 +838,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                                 e.getKey(),
                                                                 e.getValue(),
                                                                 identity.storeNo(),
-                                                                sub.value(),
+                                                                subNo,
                                                                 command.mode() == Mode.POSTPAY
                                                                         ? 3
                                                                         : 2))
                                         .toList();
                         var intent = new OrdCreateIntent();
                         audit(intent, identity);
-                        intent.setPayNo(order.value());
+                        intent.setPayNo(orderNo);
                         intent.setUserNo(buyer);
                         if (identity.partyNo() != null) {
                             // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
@@ -875,8 +868,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         var binding = new OrdIndustryOrderSource();
                         audit(binding, identity);
                         binding.setInventoryOwner(frozenOwner);
-                        binding.setOrderNo(order.value());
-                        binding.setSubOrderNo(sub.value());
+                        binding.setOrderNo(orderNo);
+                        binding.setSubOrderNo(subNo);
                         binding.setEntityNo(identity.entityNo());
                         binding.setStoreNo(identity.storeNo());
                         binding.setBuyerNo(buyer);
@@ -894,16 +887,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         binding.setOrderMode(command.mode().name());
                         binding.setStatus(tombstone ? "RELEASED" : "PREPARED");
                         bindings.insert(binding);
-                        numbers.bindReserved(
-                                new DocumentSource(
-                                        identity.tenantNo(), "CORE", "TRADE_ORDER", order.value()),
-                                order);
-                        numbers.bindReserved(
-                                new DocumentSource(
-                                        identity.tenantNo(), "CORE", "TRADE_SUBORDER", sub.value()),
-                                sub);
                         return intent;
-                    });
+                    }));
         } catch (DuplicateKeyException concurrent) {
             var existing = intent(command.identity(), key);
             if (existing == null) throw conflict();
@@ -1385,6 +1370,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 .reduce(0, Math::addExact);
     }
 
+    /** 店员代下单的来源。后付桌单的车是顾客和店员共用的，顾客先扫码建的（QR）也由店员送。 */
+    private static boolean staffChannel(Mode mode, String channel) {
+        return Set.of("POS", "WAITER").contains(channel) || mode == Mode.POSTPAY && "QR".equals(channel);
+    }
+
     private void authorizedSource(Command command, Prepared prepared, boolean staff) {
         var identity = command.identity();
         var source = prepared.source();
@@ -1395,7 +1385,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !staff && source.subjectNo() == null
                 || staff
                         && (source.subjectNo() != null
-                                || !Set.of("POS", "WAITER").contains(source.channel()))) {
+                                || !staffChannel(command.mode(), source.channel()))) {
             throw unsupported();
         }
         IndustryOrderCompositionFacts.require(source, command.mode());
@@ -1633,16 +1623,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : preparations.confirmCustomer(command.source(), command.credentials(), hash);
     }
 
-    private PricingCheckoutPort.QuoteVO revalidate(Command command, boolean staff) {
+    private PricingCheckoutPort.QuoteVO revalidate(Command command, Prepared prepared, boolean staff) {
         return staff
                 ? checkout.revalidateStaff(
-                        scope(command.identity()),
+                        prepared,
                         command.identity().actorNo(),
-                        command.source(),
                         command.quoteNo(),
                         command.confirmationDigest())
                 : checkout.revalidateCustomer(
-                        command.source(),
+                        prepared,
                         command.credentials(),
                         command.quoteNo(),
                         command.confirmationDigest());

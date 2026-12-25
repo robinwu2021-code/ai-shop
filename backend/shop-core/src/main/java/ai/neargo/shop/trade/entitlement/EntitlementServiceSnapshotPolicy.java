@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.entitlement;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.DecisionRef;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
@@ -12,10 +13,6 @@ import ai.neargo.shop.trade.dto.ServiceOrderSnapshot;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot.PreviewBinding;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntServiceOrder;
 import java.time.Instant;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.ArrayList;
@@ -33,7 +30,7 @@ public final class EntitlementServiceSnapshotPolicy {
             Map<String, List<String>> categories, Instant performedAt) { }
     public static ServiceOrderSnapshot snapshot(OrdEntServiceOrder row, ObjectMapper json) {
         // Retain exact-text legacy snapshots; new writes use the database-independent content hash.
-        if (!hash(row.getSourceSnapshot()).equals(row.getSourceHash())
+        if (!Digests.sha256Hex(row.getSourceSnapshot()).equals(row.getSourceHash())
                 && !sourceHash(row.getSourceSnapshot(), json).equals(row.getSourceHash())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -60,7 +57,7 @@ public final class EntitlementServiceSnapshotPolicy {
                 row.getDeadline().toInstant(ZoneOffset.UTC), row.getCancellationReason(), row.getRefundStatus());
     }
     public static String sourceHash(String snapshot, ObjectMapper json) {
-        return hash(json.writeValueAsString(normalize(json.readTree(snapshot))));
+        return Digests.sha256Hex(json.writeValueAsString(normalize(json.readTree(snapshot))));
     }
     private static Object normalize(JsonNode node) {
         if (node.isObject()) {
@@ -75,14 +72,7 @@ public final class EntitlementServiceSnapshotPolicy {
         }
         return node;
     }
-    public static String operationNo(String no) { return "SU" + hash(no).substring(0, 60); }
+    public static String operationNo(String no) { return "SU" + Digests.sha256Hex(no).substring(0, 60); }
     public static SourceRef reference(String no) { return new SourceRef("CORE", "SERVICE_USE", no, null, null, null, 0);
-    }
-    public static String hash(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is required", impossible);
-        }
     }
 }

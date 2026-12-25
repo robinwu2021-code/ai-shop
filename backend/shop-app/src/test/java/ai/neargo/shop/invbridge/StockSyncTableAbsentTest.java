@@ -15,7 +15,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invbridge.port.PresaleArrivals;
 import ai.neargo.shop.job.JobSupport;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
@@ -32,7 +31,7 @@ import ai.neargo.shop.store.mapper.CatalogMappers.SellableRuleMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -115,8 +114,7 @@ class StockSyncTableAbsentTest {
     }
 
     private StockReconcileService reconcile(StockFacts facts) {
-        return new StockReconcileService(source, sync, managed, facts, merchants, new ObjectMapper(),
-                mock(DocumentNumberCoordinator.class));
+        return new StockReconcileService(source, sync, managed, facts, merchants, new ObjectMapper());
     }
 
     private StockSyncService sync(boolean on) {

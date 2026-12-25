@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -42,7 +42,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -188,12 +187,7 @@ class AfterSaleLineReasonOrderTest {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> switch (call.getMethod().getName()) {
-            case "withReservation" -> ((Supplier<?>) call.getArgument(1)).get();
-            case "load", "loadOne" -> call.getArgument(3);
-            case "bind" -> 1;
-            default -> null;
-        }));
+        service.setSequenceNumbers(mock(SequenceNumbers.class, call -> "AS261225000001"));
         service.setBasicRefundExecution(mock(BasicRefundExecutionService.class), query);
         service.setStoreRefunds(new AfterSaleStoreRefunds(part(AfterSaleRefundMapper.class),
                 part(AfterSaleMapper.class), part(StatusCasMapper.class), query, mock(AfterSaleLineStore.class),

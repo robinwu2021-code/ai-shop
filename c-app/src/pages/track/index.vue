@@ -10,7 +10,7 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onLoad, onShareAppMessage } from "@dcloudio/uni-app";
 import { statusTone } from "@shared/strategies/order-view";
-import { traceStatusKey } from "@shared/strategies/trace-step";
+import { traceStatusKey } from "@ai-shop/core/trace-step";
 import { api } from "@/api";
 import { ApiError } from "@/api";
 import { ROUTES } from "@shared/utils/constants";

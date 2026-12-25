@@ -3,6 +3,7 @@
 // 从 `api/mock.ts`（5240 行 / 228 个接口）按域拆出来；实现一个字没改。
 // 合并在 `mocks/index.ts`，那里的类型标注保证**一个接口都不能少**。
 
+import { majorToMinor } from "@ai-shop/core/money";
 import type { GoodsDraft, GoodsRevision, PayMode, PublishPreview } from "../contract";
 import { db, delay, findGoodsSeed, nextNo, paginate, persist, pick, toGoods } from "@shared/mock/db";
 import type { CategoryType, CurrencyCode, Goods, MarketId, SpecTemplate } from "@shared/types";
@@ -639,7 +640,7 @@ export const productMock: Pick<MerchantApi,
   },
   async mParseText(text) {
     // mock 用最小正则演示，真解析在后端（规则+LLM）。够让弹框确认链路在 mock 下点得通
-    const prices = [...text.matchAll(/(\d+(?:\.\d+)?)\s*元/g)].map((m) => Math.round(Number(m[1]) * 100));
+    const prices = [...text.matchAll(/(\d+(?:\.\d+)?)\s*元/g)].map((m) => majorToMinor(m[1]!));
     const weights = [...text.matchAll(/\d+(?:\.\d+)?\s*(?:kg|千克|g|克|斤|两)/gi)].map((m) => m[0].replace(/\s+/g, ""));
     const carriers = ["顺丰", "圆通", "中通", "申通", "韵达", "京东", "德邦"].filter((c) => text.includes(c) && /快递|发货|物流/.test(text));
     const noShip = /不发货|不包邮|不发|除外|不配送/.exec(text);

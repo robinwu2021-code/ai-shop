@@ -77,7 +77,7 @@ public final class GroupVOs {
     /**
      * 邻里自提点。<b>没有任何费用字段</b> —— 零报酬是结构本身，不是默认值（ADR-005）。
      *
-     * @param address    成团前只到楼栋，付款后才给完整门牌（B13）。脱敏在下发处做
+     * @param address    成团前只到楼栋，认不出楼栋时整段不给；成团后给完整门牌（B13），发起人始终看得到。脱敏在下发处做
      * @param receivedAt 批次签收时间；为 null 表示货还没到发起人手里，此时不允许核销
      */
     public record NeighborPickupVO(String pickupNo, String groupNo, String name,

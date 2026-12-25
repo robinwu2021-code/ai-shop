@@ -1,11 +1,11 @@
 package ai.neargo.shop.merchant.chain.impl;
 
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
@@ -14,15 +14,13 @@ import ai.neargo.shop.merchant.chain.ChainFranchiseService;
 import ai.neargo.shop.merchant.chain.ChainOperationModels.FranchiseInvite;
 import ai.neargo.shop.merchant.chain.ChainOperationModels.FranchisePatch;
 import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 
 /**
  * 加盟合约与跨集团入连锁（n_base 四域 WP6，AC9；05 §4.3 / §4.5）。
@@ -43,13 +41,13 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
     private final ManagementRepository db;
     private final ManagementScopeService scopes;
     private final StoreRoleGrants groups;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final ChainAccess access;
     private final ChainMembership membership;
     private final ChainAdmissionPolicy admission;
 
     public ChainFranchiseServiceImpl(ManagementRepository db, ManagementScopeService scopes, StoreRoleGrants groups,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+            SequenceNumbers numbers) {
         this.db = db;
         this.scopes = scopes;
         this.groups = groups;
@@ -96,7 +94,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
     @Override
     public Map<String, Object> invite(Actor a, String chainNo, FranchiseInvite c, String key) {
         String m = access.group(a, chainNo);
-        var digest = hash(db.encode(c));
+        var digest = Digests.sha256Hex(db.encode(c));
         return db.write(() -> {
             scopes.lock(a, m);
             access.require(a, m, chainNo, "chain.manage");
@@ -136,7 +134,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
         var invited = invitation(a, storeNo, franchiseNo);
         String chainNo = str(invited, "chain_no"), entityNo = str(invited, "franchisee_entity_no");
         String m = access.group(a, chainNo);
-        String digest = hash(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_ACCEPT", key);
+        String digest = Digests.sha256Hex(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_ACCEPT", key);
         var original = db.replay(command, digest);
         if (original != null) return original;
         if (!"INVITED".equals(str(invited, "status"))) throw BizException.of(ErrorCode.CHAIN_FRANCHISE_STATE_INVALID);
@@ -145,7 +143,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
         if (!admitted.allowed()) throw BizException.of(ErrorCode.CHAIN_ENTITLEMENT_REQUIRED);
         if (!ChainMembership.blockers(admitted).isEmpty())
             throw BizException.of(ErrorCode.CHAIN_JOIN_BLOCKED);
-        return numbers.withReservation(Map.of(DocumentType.BRAND_CHANGE, 1), () -> db.write(() -> {
+        return db.write(() -> {
             scopes.lock(a, m);
             var replay = db.replay(command, digest);
             if (replay != null) return replay;
@@ -162,7 +160,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
             membership.requireNoFinancialChange(a, storeNo);
             var basis = admission.admit(a.tenantNo(), storeNo);
             if (!basis.allowed()) throw BizException.of(ErrorCode.CHAIN_ENTITLEMENT_REQUIRED);
-            String changeNo = numbers.bind(DocumentType.BRAND_CHANGE, new DocumentSource(a.tenantNo(), "MERCHANT", "CHAIN_INVITATION", command));
+            String changeNo = numbers.next(BizNumber.CHAIN_CHANGE);
             String bindingNo = membership.move(a, storeNo, null, chainNo, changeNo, basis.basis());
             String grantNo = grantChainGroup(a, m, storeNo, entityNo, franchiseNo);
             var at = Timestamp.from(Instant.now());
@@ -174,16 +172,16 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
             result.put("bindingNo", bindingNo);
             result.put("changeNo", changeNo);
             db.emit(a, command, storeNo, "CHAIN_INVITATION_ACCEPT", digest, result);
-            db.emit(a, hash(command + "|" + chainNo), chainNo, "CHAIN_STORE_CHANGED", digest, result);
+            db.emit(a, Digests.sha256Hex(command + "|" + chainNo), chainNo, "CHAIN_STORE_CHANGED", digest, result);
             return result;
-        }));
+        });
     }
 
     @Override
     public Map<String, Object> decline(Actor a, String storeNo, String franchiseNo, String key) {
         var invited = invitation(a, storeNo, franchiseNo);
         String m = access.group(a, str(invited, "chain_no"));
-        String digest = hash(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_DECLINE", key);
+        String digest = Digests.sha256Hex(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_DECLINE", key);
         return db.write(() -> {
             scopes.lock(a, m);
             var replay = db.replay(command, digest);

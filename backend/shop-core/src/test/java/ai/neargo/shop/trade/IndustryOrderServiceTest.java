@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.BizException;
@@ -27,10 +28,7 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
@@ -137,7 +135,7 @@ class IndustryOrderServiceTest {
     @Mock PricingSourceService sources;
     @Mock OutboxEventBus events;
     @Mock ObjectProvider<InventoryReservationPort> inventoryProviders;
-    @Mock DocumentNumberCoordinator numbers;
+    @Mock SequenceNumbers numbers;
     @Mock GoodsQueryPort goods;
     @Mock MerchantScopeFactsPort ownerScopes;
     @Mock StoreDirectoryPort stores;
@@ -279,6 +277,25 @@ class IndustryOrderServiceTest {
                 });
         verify(intents, never()).insert(any(OrdCreateIntent.class));
         verifyNoInteractions(numbers, inventoryProviders, payments, items, quotes, saleRestrictions);
+    }
+
+    /** 店员送扫码建的车只限后付、且车上没有顾客身份；先付的、带顾客身份的、别的来源都拒，什么都不写。撤单同一条规则 */
+    @ParameterizedTest
+    @CsvSource({"PREPAY,QR,", "POSTPAY,QR,H5_SESSION", "PREPAY,QR,H5_SESSION", "POSTPAY,H5,", "POSTPAY,POS,H5_SESSION"})
+    void staffCannotSendACartThatIsNotShared(Mode mode, String channel, String customer) {
+        var command = command(new Identity("MAIN", "E", "S", "U", "STAFF"), null, mode);
+        var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var snapshot = PricingSourceFacts.freeze(scope, customer, source, channel, "b".repeat(64),
+                List.of(new PricingSourceFactsPort.Component(PricingSourceFactsPort.Kind.MAIN,
+                        bundleUnit("1".repeat(64), "G", "SKU", "1", 500))));
+        when(preparations.staff(scope, source)).thenReturn(
+                new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64)));
+        when(sources.cancellationForStore(command, "K", Fulfillments.DINE_IN)).thenReturn(snapshot);
+
+        assertUnsupported(() -> service.placeForService(command, "K", Fulfillments.DINE_IN, true));
+        assertUnsupported(() -> service.cancelForStore(command, "K", Fulfillments.DINE_IN));
+        verify(intents, never()).insert(any(OrdCreateIntent.class));
+        verifyNoInteractions(numbers, inventoryProviders, payments, items, quotes);
     }
 
     /** 到店服务单本来就不占库存，库存归谁管都照收 */
@@ -443,27 +460,30 @@ class IndustryOrderServiceTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-        "100,PREPAY,false,0,STORE_PICKUP,CNY",
-        "0,PREPAY,false,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,false,0,STORE_PICKUP,CNY",
-        "0,POSTPAY,false,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,0,STORE_PICKUP,CNY",
-        "0,POSTPAY,true,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,20,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,20,DINE_IN,CNY",
-        "0,POSTPAY,true,0,DINE_IN,CNY",
+    @CsvSource({
+        "100,PREPAY,false,0,STORE_PICKUP,CNY,H5",
+        "0,PREPAY,false,0,STORE_PICKUP,CNY,H5",
+        "100,POSTPAY,false,0,STORE_PICKUP,CNY,H5",
+        "0,POSTPAY,false,0,STORE_PICKUP,CNY,H5",
+        "100,POSTPAY,true,0,STORE_PICKUP,CNY,POS",
+        "0,POSTPAY,true,0,STORE_PICKUP,CNY,POS",
+        "100,POSTPAY,true,20,STORE_PICKUP,CNY,POS",
+        "100,POSTPAY,true,20,DINE_IN,CNY,POS",
+        "0,POSTPAY,true,0,DINE_IN,CNY,POS",
         // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
-        "100,PREPAY,false,0,DINE_IN,CNY",
-        "100,PREPAY,true,0,DINE_IN,CNY",
+        "100,PREPAY,false,0,DINE_IN,CNY,H5",
+        "100,PREPAY,true,0,DINE_IN,CNY,POS",
         // 台湾门店的两条主线：桌边后付、柜台先付
-        "100,POSTPAY,true,0,DINE_IN,TWD",
-        "100,PREPAY,true,0,DINE_IN,TWD",
+        "100,POSTPAY,true,0,DINE_IN,TWD,POS",
+        "100,PREPAY,true,0,DINE_IN,TWD,POS",
+        // 后付桌的共用购物车：顾客扫码建的，由店员整车送出
+        "100,POSTPAY,true,0,DINE_IN,TWD,QR",
         // 先付店的外带：店员代下，当面收款
-        "100,PREPAY,true,0,STORE_PICKUP,CNY"
+        "100,PREPAY,true,0,STORE_PICKUP,CNY,POS"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
-            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency) {
+            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency,
+            String channel) {
         markets(currency);
         long goodsAmount = price * 2;
         long tax = price == 0 ? 0 : 10;
@@ -497,7 +517,7 @@ class IndustryOrderServiceTest {
                         new PricingSourceFactsPort.Scope("MAIN", "E", "S"),
                         staff ? null : "H5_SESSION",
                         source,
-                        staff ? "POS" : "H5",
+                        channel,
                         "b".repeat(64),
                         List.of(
                                 new PricingSourceFactsPort.Component(
@@ -535,16 +555,14 @@ class IndustryOrderServiceTest {
             when(preparations.staff(staffScope, source)).thenReturn(prepared);
             when(preparations.confirmStaff(staffScope, source, prepared.preparationHash()))
                     .thenReturn(prepared);
-            when(checkout.revalidateStaff(
-                            staffScope, "STAFF", source, "PQ", command.confirmationDigest()))
+            when(checkout.revalidateStaff(prepared, "STAFF", "PQ", command.confirmationDigest()))
                     .thenReturn(quote);
         } else {
             when(preparations.customer(source, command.credentials())).thenReturn(prepared);
             when(preparations.confirmCustomer(
                             source, command.credentials(), prepared.preparationHash()))
                     .thenReturn(prepared);
-            when(checkout.revalidateCustomer(
-                            source, command.credentials(), "PQ", command.confirmationDigest()))
+            when(checkout.revalidateCustomer(prepared, command.credentials(), "PQ", command.confirmationDigest()))
                     .thenReturn(quote);
         }
         when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
@@ -595,14 +613,14 @@ class IndustryOrderServiceTest {
         when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
         when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
         var date = LocalDate.of(2026, 10, 23);
-        String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
-        String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-        when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
-        when(numbers.transaction(any(), any()))
-                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+        String orderNo = BizNumber.ORDER.format(date, 1);
+        String subNo = BizNumber.SUB_ORDER.format(date, 1);
+        when(numbers.next(BizNumber.ORDER))
+                .thenReturn(orderNo);
+        when(numbers.next(BizNumber.SUB_ORDER))
+                .thenReturn(subNo);
+        when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(3)).get());
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         var intent = new AtomicReference<OrdCreateIntent>();
         var binding = new AtomicReference<OrdIndustryOrderSource>();
@@ -841,7 +859,7 @@ class IndustryOrderServiceTest {
         when(preparations.staff(scope, source)).thenReturn(prepared);
         when(preparations.confirmStaff(scope, source, prepared.preparationHash()))
                 .thenReturn(prepared);
-        when(checkout.revalidateStaff(scope, "STAFF", source, "PQ", command.confirmationDigest()))
+        when(checkout.revalidateStaff(prepared, "STAFF", "PQ", command.confirmationDigest()))
                 .thenReturn(quote);
         when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
         when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
@@ -892,14 +910,14 @@ class IndustryOrderServiceTest {
         when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
         when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
         var date = LocalDate.of(2026, 10, 23);
-        String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 21);
-        String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 21);
-        when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
-        when(numbers.transaction(any(), any()))
-                .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+        String orderNo = BizNumber.ORDER.format(date, 21);
+        String subNo = BizNumber.SUB_ORDER.format(date, 21);
+        when(numbers.next(BizNumber.ORDER))
+                .thenReturn(orderNo);
+        when(numbers.next(BizNumber.SUB_ORDER))
+                .thenReturn(subNo);
+        when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
         when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
         var intent = new AtomicReference<OrdCreateIntent>();
         var binding = new AtomicReference<OrdIndustryOrderSource>();
@@ -1184,7 +1202,7 @@ class IndustryOrderServiceTest {
                 new Prepared(
                         snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64));
         when(preparations.staff(scope, source)).thenReturn(prepared);
-        when(checkout.revalidateStaff(scope, "STAFF", source, "PQ", command.confirmationDigest()))
+        when(checkout.revalidateStaff(prepared, "STAFF", "PQ", command.confirmationDigest()))
                 .thenReturn(
                         new PricingCheckoutPort.QuoteVO(
                                 "PQ",
@@ -1537,9 +1555,9 @@ class IndustryOrderServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"STORE_PICKUP", "DINE_IN"})
+    @CsvSource({"STORE_PICKUP,POS", "DINE_IN,POS", "DINE_IN,QR"})
     void cancellationBeforeIntentCreatesOriginalTombstoneAndBlocksLatePlacement(
-            String fulfillment) {
+            String fulfillment, String channel) {
         var actor = new Identity("MAIN", "E", "S", "U", "STAFF");
         var command = command(actor, null, Mode.POSTPAY);
         var unit =
@@ -1560,21 +1578,21 @@ class IndustryOrderServiceTest {
                         scope,
                         null,
                         source,
-                        "POS",
+                        channel,
                         "b".repeat(64),
                         List.of(
                                 new PricingSourceFactsPort.Component(
                                         PricingSourceFactsPort.Kind.MAIN, unit)));
         when(sources.cancellationForStore(command, "ORIGINAL", fulfillment)).thenReturn(snapshot);
         var date = LocalDate.of(2026, 10, 24);
-        String order = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
-        String child = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-        when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, order));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, child));
-        when(numbers.transaction(any(), any()))
-                .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+        String order = BizNumber.ORDER.format(date, 1);
+        String child = BizNumber.SUB_ORDER.format(date, 1);
+        when(numbers.next(BizNumber.ORDER))
+                .thenReturn(order);
+        when(numbers.next(BizNumber.SUB_ORDER))
+                .thenReturn(child);
+        when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
         var storedIntent = new AtomicReference<OrdCreateIntent>();
         var storedBinding = new AtomicReference<OrdIndustryOrderSource>();
         when(intents.selectOne(any())).thenAnswer(call -> storedIntent.get());
@@ -1732,8 +1750,9 @@ class IndustryOrderServiceTest {
         var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
         var own = f.byCustomer();
         f.quotedFor("U-OTHER");
-        var priced = checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64));
-        when(checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64))).thenReturn(
+        var mine = preparations.customer(own.source(), own.credentials());
+        var priced = checkout.revalidateCustomer(mine, own.credentials(), "PQ", "a".repeat(64));
+        when(checkout.revalidateCustomer(mine, own.credentials(), "PQ", "a".repeat(64))).thenReturn(
                 new PricingCheckoutPort.QuoteVO(priced.quoteNo(), priced.status(), priced.expiresAt(),
                         priced.sourceVersion(), priced.sourceHash(), priced.currency(), priced.lines(),
                         priced.totals(), priced.confirmationDigest(), List.of(), null));
@@ -1879,7 +1898,7 @@ class IndustryOrderServiceTest {
                     new PricingCheckoutPort.TotalsVO(200, 20, 180, 0, 180, 180), "a".repeat(64));
             lenient().when(preparations.staff(scope, demo)).thenReturn(prepared);
             lenient().when(preparations.confirmStaff(scope, demo, prepared.preparationHash())).thenReturn(prepared);
-            lenient().when(checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64))).thenReturn(quote);
+            lenient().when(checkout.revalidateStaff(prepared, "STAFF", "PQ", "a".repeat(64))).thenReturn(quote);
             lenient().when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
             lenient().when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
             lenient().when(stores.cards(List.of("S"))).thenReturn(Map.of("S", new StoreDirectoryPort.StoreCard("S",
@@ -1929,24 +1948,24 @@ class IndustryOrderServiceTest {
             var staff = preparations.staff(scope, demo);
             var mine = PricingSourceFacts.freeze(scope, "U", demo, "H5", "b".repeat(64), staff.source().composition());
             var prepared = new Prepared(mine, null, null, null, staff.expiresAt(), staff.preparationHash());
-            var quote = checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64));
+            var quote = checkout.revalidateStaff(staff, "STAFF", "PQ", "a".repeat(64));
             when(preparations.customer(demo, own.credentials())).thenReturn(prepared);
             lenient().when(preparations.confirmCustomer(demo, own.credentials(), prepared.preparationHash()))
                     .thenReturn(prepared);
-            when(checkout.revalidateCustomer(demo, own.credentials(), "PQ", "a".repeat(64))).thenReturn(quote);
+            when(checkout.revalidateCustomer(prepared, own.credentials(), "PQ", "a".repeat(64))).thenReturn(quote);
             return own;
         }
 
         private void documents() {
             var date = LocalDate.of(2026, 12, 22);
-            String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
-            String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-            lenient().when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
-            lenient().when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
-            lenient().when(numbers.transaction(any(), any()))
-                    .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+            String orderNo = BizNumber.ORDER.format(date, 1);
+            String subNo = BizNumber.SUB_ORDER.format(date, 1);
+            lenient().when(numbers.next(BizNumber.ORDER))
+                    .thenReturn(orderNo);
+            lenient().when(numbers.next(BizNumber.SUB_ORDER))
+                    .thenReturn(subNo);
+            lenient().when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                    .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
             lenient().when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
             lenient().when(intents.insert(any(OrdCreateIntent.class))).thenAnswer(call -> keep(intent, call.getArgument(0)));
             lenient().when(intents.lock(orderNo)).thenAnswer(call -> intent.get());

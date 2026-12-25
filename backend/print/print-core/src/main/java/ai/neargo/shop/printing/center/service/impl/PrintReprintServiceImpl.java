@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -235,7 +236,7 @@ public class PrintReprintServiceImpl implements PrintReprintService {
                 j.setLastErrorSummary(null);
                 j.setRetryCount(0);
                 j.setNextRetryAt(null);
-                j.setDeadlineAt(now().plusMinutes(10));
+                j.setDeadlineAt(UtcTime.now().plusMinutes(10));
                 init(j, scope);
                 var warnings = new HashSet<>(document.systemSlots().warnings());
                 warnings.add(extra ? "加印副本" : "补打副本");
@@ -282,7 +283,7 @@ public class PrintReprintServiceImpl implements PrintReprintService {
             mappings.put(source.getJobNo(), resultNos);
         }
         for (var b : batchByRequest.values()) {
-            b.setUpdatedAt(now());
+            b.setUpdatedAt(UtcTime.now());
             b.setUpdatedBy(a.actorNo());
             updated(batches.updateById(b));
         }

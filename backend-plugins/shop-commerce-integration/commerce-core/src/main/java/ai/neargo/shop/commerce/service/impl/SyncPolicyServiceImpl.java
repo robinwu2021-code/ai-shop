@@ -1,12 +1,12 @@
 package ai.neargo.shop.commerce.service.impl;
 
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.CatalogContracts.SaveSyncPolicyReq;
 import ai.neargo.shop.commerce.dto.CatalogContracts.SyncPolicyVO;
 import ai.neargo.shop.commerce.entity.CimSyncPolicy;
 import ai.neargo.shop.commerce.service.SyncPolicyService;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -71,7 +71,7 @@ public final class SyncPolicyServiceImpl implements SyncPolicyService {
                                                     .set("recovery_profile", req.recoveryProfile())
                                                     .set("next_check_at", nextCheck(p, req))
                                                     .set("updated_by", actor)
-                                                    .set("updated_at", now()))
+                                                    .set("updated_at", UtcTime.now()))
                                     == 1);
                     return db.view(db.policy(no));
                 },
@@ -81,9 +81,9 @@ public final class SyncPolicyServiceImpl implements SyncPolicyService {
     private static LocalDateTime nextCheck(CimSyncPolicy previous, SaveSyncPolicyReq request) {
         if (!request.enabled()) return null;
         if (request.onPublish() && (!previous.getEnabled() || !previous.getOnPublish()))
-            return now().plusSeconds(request.debounceSeconds());
+            return UtcTime.now().plusSeconds(request.debounceSeconds());
         if (previous.getEnabled() && previous.getNextCheckAt() != null)
             return previous.getNextCheckAt();
-        return request.scheduledCheck() ? now().plusMinutes(5) : null;
+        return request.scheduledCheck() ? UtcTime.now().plusMinutes(5) : null;
     }
 }

@@ -2,7 +2,6 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -29,9 +28,6 @@ import java.util.stream.Collectors;
 @Service
 public class OpsPromotionServiceImpl implements OpsPromotionService {
     @org.springframework.beans.factory.annotation.Autowired
-    private CoreMarketingDocumentNumbers documentNumbers;
-
-
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(OpsPromotionServiceImpl.class);
 
@@ -72,13 +68,13 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
          * `entityNo` 参数仍然保留：它是运营主动筛某一家，与数据域是两回事
          * （数据域答「你能看到哪些」，参数答「你现在想看哪一家」）。
          */
-        List<PmtActivity> rows = documentNumbers.load(ai.neargo.shop.numbering.DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
+        List<PmtActivity> rows = activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(entityNo != null && !entityNo.isBlank(),
                                 PmtActivity::getEntityNo, entityNo)
                         // 这一页是「商家的活动会不会失控」；平台活动在「平台活动」那一栏看（s29 · s30）
                         .ne(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
                         .isNull(PmtActivity::getDraftSnapshot)
-                        .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo);
+                        .orderByDesc(PmtActivity::getId));
         // 商品范围一次查全，再按活动号数；逐个活动查是 N 次往返
         Map<String, List<PmtActivityGoods>> goods = scopes.goods(rows.stream().map(PmtActivity::getActivityNo).toList())
                 .stream().collect(Collectors.groupingBy(PmtActivityGoods::getActivityNo));
@@ -102,8 +98,8 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
              * 与审计，而那两张表上没有 MERCHANT 锚点 —— 半接不接会让停到一半失败。
              * 归属由上面 `activities` 那一页保证：看不到的活动，运营拿不到它的单号。
              */
-            PmtActivity a = documentNumbers.loadOne(ai.neargo.shop.numbering.DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                    .eq(PmtActivity::getActivityNo, activityNo).isNull(PmtActivity::getDraftSnapshot).last("limit 1")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo);
+            PmtActivity a = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                    .eq(PmtActivity::getActivityNo, activityNo).isNull(PmtActivity::getDraftSnapshot).last("limit 1"));
             if (a == null) {
                 throw BizException.of(ErrorCode.NOT_FOUND);
             }
@@ -190,7 +186,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
                 audiences, a.getStatus(), a.getEndedReason(), flags,
                 usages == null ? 0 : usages.returnedOrders(a.getActivityNo()),
                 a.getStoreNo(), UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()),
-                count(goods, PmtActivityGoods.GOODS), count(goods, PmtActivityGoods.CATEGORY), a.getDocumentNo());
+                count(goods, PmtActivityGoods.GOODS), count(goods, PmtActivityGoods.CATEGORY), a.getActivityNo());
     }
 
     private static int count(List<PmtActivityGoods> goods, String scopeType) {

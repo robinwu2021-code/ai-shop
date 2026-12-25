@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.auth.store.TokenHash;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpScenes;
@@ -109,7 +111,8 @@ public class PosPinRecoveryService {
                     channel(method), recipient, id, "zh-Hant", Map.of(), null), otpContext(ip)).resendAfterSeconds()
                     : (int) Math.max(0, (row.expires() - now + 999) / 1000);
         }
-        return new Challenge(id, row.expires(), recipient == null ? null : mask(recipient), resend);
+        return new Challenge(id, row.expires(), method == Method.PHONE_OTP
+                ? Masks.phone(recipient, MaskScope.UNVERIFIED) : Masks.email(recipient, MaskScope.UNVERIFIED), resend);
     }
 
     public Proof verify(Scope scope, LoginUser user, String session, String id, String credential, String ip) {
@@ -208,6 +211,5 @@ public class PosPinRecoveryService {
         };
     }
     private static Channel channel(Method m) { return m == Method.PHONE_OTP ? Channel.SMS : Channel.EMAIL; }
-    private static String mask(String value) { return "•••" + value.substring(Math.max(0, value.length() - 4)); }
     private static OtpContext otpContext(String ip) { return new OtpContext(OtpEntries.POS_PIN_RECOVERY, ip, null); }
 }

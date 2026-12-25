@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.service.create.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.spi.product.StockDispositionContract.ReservationOwner;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -22,7 +23,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -104,13 +104,8 @@ public class OrderCreationRecoveryServiceImpl implements OrderCreationRecoverySe
                 || !OrdCreateIntent.PREPARED.equals(intent.getStatus())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                // A failed metadata update remains recoverable by inspecting the original payment.
-                recover(payNo, System.currentTimeMillis(), true);
-            }
-        });
+        // A failed metadata update remains recoverable by inspecting the original payment.
+        AfterCommit.onOutcome("下单意图收尾 " + payNo, outcome -> recover(payNo, System.currentTimeMillis(), true));
     }
 
     @Override

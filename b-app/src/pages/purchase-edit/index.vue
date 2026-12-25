@@ -15,7 +15,7 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockBalance } from "@shared/types";
-import { uomLabel } from "@shared/utils/format";
+import { toMajor, toMinor, uomLabel } from "@shared/utils/format";
 import { prompt } from "@ai-shop/ui/prompt";
 import type { Supplier } from "@shared/types";
 
@@ -86,11 +86,6 @@ const totalMinor = computed(() =>
 );
 
 
-/** 分 → 元。展示用，**不参与计算** */
-function yuan(minor: number): string {
-  return (minor / 100).toFixed(2);
-}
-
 /** 这次没取到。**与「确定为空」是两件事** —— 空的选择器与「一件都没有」长得一样 */
 const failed = ref(false);
 
@@ -150,7 +145,7 @@ async function editCost(l: Line) {
   const v = await prompt({
     title: String(t("purchase.costTitle", { name: l.name })),
     type: "digit",
-    value: l.unitCostMinor ? yuan(l.unitCostMinor) : "",
+    value: l.unitCostMinor ? toMajor(l.unitCostMinor) : "",
   });
   if (v == null || v === "") return;
   const n = Number(v);
@@ -159,7 +154,7 @@ async function editCost(l: Line) {
     return;
   }
   // 四舍五入到分：浮点乘 100 会出现 4199.999…
-  l.unitCostMinor = Math.round(n * 100);
+  l.unitCostMinor = toMinor(n);
 }
 
 /**
@@ -354,12 +349,12 @@ onShow(async () => {
               {{ $t("purchase.qtyN", { n: l.qty, uom: uomLabel(l.uom, t) }) }}
             </text>
             <text class="sh-link sh-num" @tap="editCost(l)">
-              ¥{{ yuan(l.unitCostMinor) }}
+              ¥{{ toMajor(l.unitCostMinor) }}
             </text>
           </view>
         </view>
         <view class="row__end">
-          <text class="txt-strong sh-num">¥{{ yuan(l.qty * l.unitCostMinor) }}</text>
+          <text class="txt-strong sh-num">¥{{ toMajor(l.qty * l.unitCostMinor) }}</text>
           <text class="sh-link sh-link--quiet" @tap="removeLine(l.itemId)">
             {{ $t("common.remove") }}
           </text>
@@ -380,7 +375,7 @@ onShow(async () => {
 
     <view v-if="lines.length" class="sh-card hd sh-row sh-row--between">
       <text class="txt-strong">{{ $t("purchase.total") }}</text>
-      <text class="txt-price sh-num">¥{{ yuan(totalMinor) }}</text>
+      <text class="txt-price sh-num">¥{{ toMajor(totalMinor) }}</text>
     </view>
 
     <!--

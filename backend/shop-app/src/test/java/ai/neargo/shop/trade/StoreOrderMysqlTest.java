@@ -37,17 +37,10 @@ import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.invoicebridge.InvoiceAutoIssueConsumer;
 import ai.neargo.shop.invoicebridge.InvoiceRefundAdjustConsumer;
 import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentNumberGenerator;
-import ai.neargo.shop.numbering.DocumentOwner;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.ZoneId;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
-import ai.neargo.shop.numbering.store.PrefixSequences;
+import ai.neargo.shop.numbering.store.CosIdSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
@@ -119,10 +112,11 @@ import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -135,7 +129,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -4806,6 +4799,7 @@ class StoreOrderMysqlTest {
         var r1 = refundedEvents(view).getFirst();
         assertEquals("PENDING", orders.get(CLERK, view.storeOrderNo()).refunds().getFirst().invoiceAction());
         // 第一次失败 → 抛给 outbox 重试；重投成功；再重投不重复折让
+        int adjusted = invoices.adjusted.size();
         invoices.adjustFailsOnce = new IllegalStateException("invoice db down");
         assertThrows(IllegalStateException.class, () -> on.consume(r1));
         on.consume(r1);
@@ -4815,7 +4809,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("RI1", "400", "REFUND", "ALLOWANCE", "AL-RI1"), List.of(shown.getFirst().refundNo(),
                 Long.toString(shown.getFirst().amountMinor()), shown.getFirst().kind(), shown.getFirst().invoiceAction(),
                 shown.getFirst().allowanceNo()));
-        assertEquals(1, invoices.adjusted.size());
+        assertEquals(adjusted + 1, invoices.adjusted.size());
 
         // 退完：已有折让，作废不了 → 再折让剩余
         terminalPay.refund(no, "REFUNDED", 1000L);
@@ -5171,9 +5165,9 @@ class StoreOrderMysqlTest {
             var unitDdl = Pattern.compile("CREATE TABLE `ord_fulfillment_unit` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
                     .matcher(design);
             if (unitDdl.find()) jdbc.execute(unitDdl.group());
-            // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
-            jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
-                    + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
+            // 统一号码工具的计数器（22 号 D1，基础库的 sys_number_range；这里与交易表同库即可）
+            jdbc.execute("CREATE TABLE sys_number_range(range_key varchar(255) PRIMARY KEY, next_value bigint NOT NULL,"
+                    + " sealed boolean NOT NULL DEFAULT FALSE)");
             for (var col : jdbc.queryForList("SELECT table_name t, column_name c FROM information_schema.columns"
                     + " WHERE table_schema=DATABASE() AND is_nullable='NO' AND column_default IS NULL"
                     + " AND extra NOT LIKE '%auto_increment%'")) {
@@ -5985,9 +5979,9 @@ class StoreOrderMysqlTest {
         }
 
         /** 22 号 D1：TPA、TRA 走统一号码工具（前缀 + yyMMdd + 6 位） */
-        static PrefixSequences sequences(PlatformTransactionManager tx) {
-            return new PrefixSequences(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
-                    (DataSourceTransactionManager) tx), ZoneId.of("Asia/Taipei"));
+        static CosIdSequences sequences(PlatformTransactionManager tx) {
+            return new CosIdSequences(((DataSourceTransactionManager) tx).getDataSource(),
+                    Clock.system(ZoneId.of("Asia/Taipei")));
         }
 
         @Bean
@@ -6078,18 +6072,8 @@ class StoreOrderMysqlTest {
             var platformManager = new DataSourceTransactionManager(Db.platform);
             var ownership = new StoreOwnershipWritePortImpl(new JdbcTemplate(Db.ds), new JdbcTemplate(Db.platform),
                     platformManager);
-            var generator = mock(DocumentNumberGenerator.class);
-            var seq = new AtomicLong();
-            when(generator.reserve(any(DocumentType.class), any(Instant.class))).thenAnswer(inv -> {
-                DocumentType type = inv.getArgument(0);
-                var today = LocalDate.now();
-                return new ReservedDocumentNumber(type, today,
-                        DocumentNumberFormatter.format(type, today, seq.incrementAndGet()));
-            });
-            var repository = new JdbcDocumentNumberRepository(DocumentOwner.CORE, (DataSourceTransactionManager) tx);
-            var numbers = new DocumentNumberCoordinator(repository, generator, tx);
             var provider = new StaticListableBeanFactory(Map.of("invoices", invoices)).getBeanProvider(InvoicePort.class);
-            return new StoreOrderServiceImpl(orders, subs, items, fills, goods, policyPort, ownership, numbers,
+            return new StoreOrderServiceImpl(orders, subs, items, fills, goods, policyPort, ownership, sequences(tx),
                     provider, tx, settlements);
         }
 

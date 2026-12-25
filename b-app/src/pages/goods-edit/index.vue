@@ -805,10 +805,6 @@ const parsing = ref(false);        // 图片识别中(按钮转圈)
 const recognized = ref(false);     // 图片识别过没有 → 「识别」/「重新识别」
 const parsed = ref<GoodsTextParse | null>(null);   // 文字最近一次识别结果，屏上提示用
 
-function yuan(minor: number): string {
-  return (minor / 100).toFixed(2);
-}
-
 /**
  * 图片识别（LLM）：封面 → 名称/副标题/类目/详情/参数。**只填识别到的，没识别到的不动**。
  * @param force 重新识别：覆盖已填的名称/副标题/详情

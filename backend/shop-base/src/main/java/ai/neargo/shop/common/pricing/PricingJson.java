@@ -1,10 +1,7 @@
 package ai.neargo.shop.common.pricing;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.Set;
 import java.util.TreeMap;
 import tools.jackson.core.StreamReadConstraints;
@@ -56,15 +53,6 @@ final class PricingJson {
 
     static String canonical(JsonNode node) {
         return JSON.writeValueAsString(normalize(node));
-    }
-
-    static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     static IllegalArgumentException invalid(String message) {

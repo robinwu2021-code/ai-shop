@@ -1,9 +1,9 @@
 package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.paybridge.PaymentCollectionProperties;
-import ai.neargo.shop.paybridge.PaymentCollectionSecurity;
 import ai.neargo.shop.paybridge.PaymentCollectionWork;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
@@ -74,7 +74,7 @@ public final class StoreCollectionReceiptsImpl implements StoreCollectionReceipt
             jdbc.update("INSERT INTO payment_collection_receipt(environment,event_id,pay_order_no,payload_sha256,"
                             + "receipt_no,payload,store_no,entity_no,created_at) VALUES (?,?,?,?,?,?,?,?,?)"
                             + " ON DUPLICATE KEY UPDATE receipt_no=receipt_no",
-                    environment, eventId, paid.payOrderNo(), PaymentCollectionSecurity.hash(payload), receipt, payload,
+                    environment, eventId, paid.payOrderNo(), Digests.sha256Hex(payload), receipt, payload,
                     store.storeNo(), store.entityNo(), now);
             Long mine = jdbc.queryForObject("SELECT COUNT(*) FROM payment_collection_receipt WHERE receipt_no=?", Long.class,
                     receipt);

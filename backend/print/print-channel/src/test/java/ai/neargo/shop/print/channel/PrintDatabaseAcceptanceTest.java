@@ -1,5 +1,6 @@
 package ai.neargo.shop.print.channel;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.printing.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,7 +28,7 @@ import ai.neargo.shop.printing.center.template.PrintSceneRegistry;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.*;
@@ -1075,10 +1076,10 @@ class PrintDatabaseAcceptanceTest {
         e.setSourceNo("FENCE1");
         e.setStatus("GENERATING");
         e.setRetryCount(0);
-        e.setNextRetryAt(PrintSupport.now().minusSeconds(1));
-        e.setExpiresAt(PrintSupport.now().plusDays(1));
-        e.setCreatedAt(PrintSupport.now());
-        e.setUpdatedAt(PrintSupport.now());
+        e.setNextRetryAt(UtcTime.now().minusSeconds(1));
+        e.setExpiresAt(UtcTime.now().plusDays(1));
+        e.setCreatedAt(UtcTime.now());
+        e.setUpdatedAt(UtcTime.now());
         rows.insert(e);
         try {
             var report = context.getBean(PrintExportRecoveryJob.class)
@@ -1135,9 +1136,9 @@ class PrintDatabaseAcceptanceTest {
             e.setRequiredDataScopes("[]");
             e.setStatus("READY");
             e.setObjectKey(key);
-            e.setExpiresAt(PrintSupport.now().minusDays(1));
-            e.setCreatedAt(PrintSupport.now());
-            e.setUpdatedAt(PrintSupport.now());
+            e.setExpiresAt(UtcTime.now().minusDays(1));
+            e.setCreatedAt(UtcTime.now());
+            e.setUpdatedAt(UtcTime.now());
             e.setCreatedBy("acceptance");
             rows.insert(e);
         }

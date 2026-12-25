@@ -3,6 +3,7 @@ package ai.neargo.shop.report.dao;
 import java.time.Instant;
 import java.util.List;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.report.dto.ReportRows.DirtyRow;
 import ai.neargo.shop.spi.report.ReportContracts.Partition;
 import ai.neargo.shop.spi.report.ReportContracts.Scope;
@@ -17,7 +18,7 @@ public class ReportDirtyDayDao extends ReportDaoSupport {
                 VALUES(:tenant,:entity,:store,:day,'BUSINESS_DATE',:version,1,0,:event,:event,:reason,:ready,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                 ON DUPLICATE KEY UPDATE dirty_generation=dirty_generation+1,last_event_ref=:event,reason=:reason,
                   ready_after=GREATEST(ready_after,:ready),version=version+1,updated_at=UTC_TIMESTAMP(6)
-                """,p).param("event",event).param("reason",reason).param("ready",utc(readyAfter)).update();
+                """,p).param("event",event).param("reason",reason).param("ready",UtcTime.of(readyAfter)).update();
     }
     public void acknowledge(Partition p, long captured) {
         partitioned("UPDATE rpt_dirty_day SET acked_generation=GREATEST(acked_generation,LEAST(dirty_generation,:captured)),"

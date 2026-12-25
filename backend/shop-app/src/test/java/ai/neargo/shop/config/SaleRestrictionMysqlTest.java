@@ -21,7 +21,7 @@ import ai.neargo.shop.store.mapper.CatalogMappers.SalesQuotaMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StockLockMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

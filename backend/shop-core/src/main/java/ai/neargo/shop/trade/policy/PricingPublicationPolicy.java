@@ -1,11 +1,8 @@
 package ai.neargo.shop.trade.policy;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Arrays;
@@ -97,7 +94,7 @@ public class PricingPublicationPolicy {
         return authorized(c, false, () -> {
             reason(normalized.reason());
             String endpoint = endpoint(c, "INIT", normalized.templateRevisionNo(), false);
-            String bodyHash = digest(canonical(normalized));
+            String bodyHash = Digests.sha256Hex(canonical(normalized));
             var completed = idempotency.findCompleted(key(key), endpoint, c.actorNo(), bodyHash, RevisionVO.class);
             if (completed.isPresent()) return completed.get();
             var template = templateRevision(c, normalized.templateRevisionNo());
@@ -208,7 +205,7 @@ public class PricingPublicationPolicy {
             boolean template, Supplier<Context> evidence, Function<Context, RevisionVO> action) {
         var completed = authorized(identity, template, () -> idempotency.findCompleted(key(key),
                 endpoint(identity, op, no, template), identity.actorNo(),
-                    digest(canonical(req)), RevisionVO.class));
+                    Digests.sha256Hex(canonical(req)), RevisionVO.class));
         if (completed.isPresent()) return completed.get();
         try {
             // Do not propagate the config SQL data-scope bypass into an external evidence owner.
@@ -224,7 +221,7 @@ public class PricingPublicationPolicy {
         } catch (BizException blocked) {
             var raced = authorized(identity, template, () -> idempotency.findCompleted(key,
                     endpoint(identity, op, no, template), identity.actorNo(),
-                    digest(canonical(req)), RevisionVO.class));
+                    Digests.sha256Hex(canonical(req)), RevisionVO.class));
             if (raced.isPresent()) return raced.get();
             throw blocked;
         }
@@ -239,7 +236,7 @@ public class PricingPublicationPolicy {
         return authorized(c, template, () -> {
             reason(req.reason());
             var complete = idempotency.findCompleted(key(key), endpoint(c, "PUBLISH", no, template),
-                    c.actorNo(), digest(canonical(req)), RevisionVO.class);
+                    c.actorNo(), Digests.sha256Hex(canonical(req)), RevisionVO.class);
             if (complete.isPresent()) return complete.get();
             try {
                 var current = head(c, no, template, false);
@@ -256,7 +253,7 @@ public class PricingPublicationPolicy {
             } catch (BizException changedWhilePreparing) {
                 // A same-key first writer may have committed between our receipt miss and head read.
                 var raced = idempotency.findCompleted(key, endpoint(c, "PUBLISH", no, template),
-                        c.actorNo(), digest(canonical(req)), RevisionVO.class);
+                        c.actorNo(), Digests.sha256Hex(canonical(req)), RevisionVO.class);
                 if (raced.isPresent()) return raced.get();
                 throw changedWhilePreparing;
             }
@@ -290,7 +287,7 @@ public class PricingPublicationPolicy {
         String config = compilation.valid() ? compilation.config().configHash() : canonical(compilation.issues());
         var evidence = Arrays.asList(c.tenantNo(), c.actorNo(), c.platformOperator(), c.entityNo(), c.storeNo(),
                 c.capabilities(), c.capabilityRef(), c.verifiedTaxProfiles().stream().sorted().toList());
-        String hash = digest(canonical(Arrays.asList(evidence, head.draft(), templateNo, patch, rollback, config)));
+        String hash = Digests.sha256Hex(canonical(Arrays.asList(evidence, head.draft(), templateNo, patch, rollback, config)));
         return new Prepared(new PreviewVO(hash, compilation), templateNo, patch);
     }
 
@@ -322,8 +319,8 @@ public class PricingPublicationPolicy {
         var config = compilation.config();
         int schema = config.definition().schemaVersion();
         return new Publication(config.canonicalJson(),
-                template ? digest(config.canonicalJson()) : config.configHash(), schema,
-                PricingRuleCatalog.registryVersion(schema), digest(canonical(config.rules())), reason, rollback);
+                template ? Digests.sha256Hex(config.canonicalJson()) : config.configHash(), schema,
+                PricingRuleCatalog.registryVersion(schema), Digests.sha256Hex(canonical(config.rules())), reason, rollback);
     }
 
     private int draftSchemaVersion(String definition) {
@@ -355,10 +352,10 @@ public class PricingPublicationPolicy {
         var row = definitions.template(c.tenantNo(), no);
         if (row == null) throw missing();
         var definition = compiler.compileDefinition(row.definition(), SystemConstraints.standard());
-        if (!definition.valid() || !digest(definition.config().canonicalJson()).equals(row.definitionHash())
+        if (!definition.valid() || !Digests.sha256Hex(definition.config().canonicalJson()).equals(row.definitionHash())
                 || !PricingRuleCatalog.registryVersion(definition.config().definition().schemaVersion())
                         .equals(row.engineSpecVersion())
-                || !digest(canonical(definition.config().rules())).equals(row.ruleCatalogVersion())) throw bad();
+                || !Digests.sha256Hex(canonical(definition.config().rules())).equals(row.ruleCatalogVersion())) throw bad();
         return row;
     }
 
@@ -385,7 +382,7 @@ public class PricingPublicationPolicy {
     private <T> T write(Context c, String op, String no, boolean template, Object req, String key,
             Class<T> type, Supplier<T> action) {
         return transactions.execute(status -> idempotency.execute(key(key), endpoint(c, op, no, template),
-                c.actorNo(), digest(canonical(req)), type, action));
+                c.actorNo(), Digests.sha256Hex(canonical(req)), type, action));
     }
 
     private <T> T authorized(Context c, boolean template, Supplier<T> action) {
@@ -396,7 +393,7 @@ public class PricingPublicationPolicy {
     }
 
     private String endpoint(Context c, String op, String no, boolean template) {
-        return "PRICING:" + digest(canonical(Arrays.asList(op, no, template,
+        return "PRICING:" + Digests.sha256Hex(canonical(Arrays.asList(op, no, template,
                 c.tenantNo(), c.entityNo(), c.storeNo())));
     }
 
@@ -433,13 +430,6 @@ public class PricingPublicationPolicy {
         return node.toString();
     }
 
-    private static String digest(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8)));
-                }
-        catch (NoSuchAlgorithmException error) { throw new IllegalStateException(error);
-        }
-    }
     private static void fresh(Context c) {
         if (!Instant.now().isBefore(c.expiresAt())) throw conflict();
     }

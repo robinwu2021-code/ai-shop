@@ -1,0 +1,33 @@
+# 自行调用 registerSynchronization 的主代码 —— **只准变短，不准变长**。
+#
+# 闸门：ArchitectureTest.transactionCallbacksGoThroughAfterCommit。格式：<相对仓库根的路径> <处数>。新代码用
+# ai.neargo.shop.event.AfterCommit（shop-base）：提交后做一件事用 run，提交或回滚都要收尾用 onOutcome。
+#
+# 三类，处理方式不同：
+#   1. 发件箱、提交后通知、审计写入（OutboxEventBus 2、AfterCommitNotifications、JdbcOutboxStore、UnifiedOutboxFacade、
+#      AuditLogPortImpl）：基础设施，**长期保留**。
+#   2. backend/ 下其余的语义与 AfterCommit 不同，**保留**，不要为了删行硬换：
+#      ActivityOrderQuota、CouponUseServiceImpl  没有事务时走另一条路，失败要抛给调用方（名额、券）
+#      PayMerchantMirrorImpl                     同一事务里按主体合并，只登记一次
+#      ManagementRepository                      记防重结果失败要抛给调用方
+#      MerchantStoreCreation                     没有事务时要报错，不能立刻去通知商城
+#      LoginIdentityServiceImpl                  提交后吊销失败要抛出；与回滚时吊销新会话写在同一个回调里
+#      InvoiceHistory                            只吞数据访问异常，其余照抛
+#   3. backend-plugins/ 下的由餐饮会话处理。能不能换逐处看，CatalogCurrencySession 是提交前复核，长期保留。
+#
+backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/InProcessFoodDeviceRefresh.java 1
+backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/CatalogCurrencySession.java 1
+backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/IndustryFollowUp.java 2
+backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/TableOccupancyOperations.java 1
+backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/legacy/InvoiceHistory.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/platform/port/AuditLogPortImpl.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/ActivityOrderQuota.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/CouponUseServiceImpl.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/impl/LoginIdentityServiceImpl.java 1
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/ManagementRepository.java 1
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/paymerchant/impl/PayMerchantMirrorImpl.java 1
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/MerchantStoreCreation.java 1
+backend/shop-store-mybatis/src/main/java/ai/neargo/shop/event/AfterCommitNotifications.java 1
+backend/shop-store-mybatis/src/main/java/ai/neargo/shop/event/OutboxEventBus.java 2
+backend/shop-store-mybatis/src/main/java/ai/neargo/shop/event/outbox/runtime/JdbcOutboxStore.java 1
+backend/shop-store-mybatis/src/main/java/ai/neargo/shop/event/outbox/runtime/UnifiedOutboxFacade.java 1

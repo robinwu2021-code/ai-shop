@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
@@ -14,19 +15,23 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
+import ai.neargo.shop.trade.order.service.lifecycle.PaymentLifecycleService;
 import ai.neargo.shop.trade.payment.OnlinePaymentService;
+import ai.neargo.shop.trade.service.IndustryCheckoutService;
 import ai.neargo.shop.trade.state.TradeStates;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
  * 行业先付单的线上付款只收全额，所以不能和「店员先收一部分」并存（零售-先收部分现金再线上付全额 §6 乙）：
  * 店员收过或正在收，顾客就不能在线上付；店员收部分款之前，先关掉顾客打开着的线上付款。
- * 店员一次收齐不在这里管：照收，线上那笔随后付成的记晚到、自动退。零售线上单更简单：等线上付款时一律不收。
+ * 店员不管收多少，都先问一次线上付成没有，付成了就不收（用户 2026-12-25 定）。问不到、或还没付而一次收齐的照收，
+ * 线上那笔随后付成的记晚到、自动退。零售线上单更简单：等线上付款时一律不收。
  */
 @Component
 public class OnlineCheckoutGate {
@@ -41,15 +46,21 @@ public class OnlineCheckoutGate {
     private final OfflinePaymentMapper payments;
     private final TerminalPaymentMapper attempts;
     private final OnlinePaymentService online;
+    /** 查线上付成没有、把订单转成已付；它们也用到这个类，按需取 */
+    private final ObjectProvider<PaymentLifecycleService> lifecycle;
+    private final ObjectProvider<IndustryCheckoutService> checkout;
 
     public OnlineCheckoutGate(SubOrderMapper subOrders, OrderMapper payGroups, IndustryOrderSourceMapper sources,
-            OfflinePaymentMapper payments, TerminalPaymentMapper attempts, OnlinePaymentService online) {
+            OfflinePaymentMapper payments, TerminalPaymentMapper attempts, OnlinePaymentService online,
+            ObjectProvider<PaymentLifecycleService> lifecycle, ObjectProvider<IndustryCheckoutService> checkout) {
         this.subOrders = subOrders;
         this.payGroups = payGroups;
         this.sources = sources;
         this.payments = payments;
         this.attempts = attempts;
         this.online = online;
+        this.lifecycle = lifecycle;
+        this.checkout = checkout;
     }
 
     /**
@@ -93,13 +104,40 @@ public class OnlineCheckoutGate {
     }
 
     /**
+     * 店员收款之前先问线上付成没有：付成了就拒，并当场把订单转成线上已付，不等推送。支付服务问不到时不挡，照原来的规则收。
+     * 要调支付服务，不能放在事务里。
+     */
+    public void requireNotPaidOnline(String storeOrderNo) {
+        var sub = awaiting(storeOrderNo);
+        var open = sub == null ? null : open(sub);
+        if (open == null || open.getPaymentOutTradeNo() == null || !paidOnline(sub.getPayGroupNo())) return;
+        try {
+            // 店员的数据范围里没有顾客的合并支付单，与恢复任务一样不带范围
+            unscoped(() -> checkout.getObject().queryPayment(new Identity(open.getTenantNo(), open.getEntityNo(),
+                    open.getStoreNo(), open.getBuyerNo(), open.getActorNo()), sub.getPayGroupNo()));
+        } catch (RuntimeException later) {
+            log.warn("[online-checkout] {} 线上已付成，订单还没转成已付，交给恢复任务：{}", storeOrderNo, later.toString());
+        }
+        throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+    }
+
+    private boolean paidOnline(String payGroupNo) {
+        try {
+            var receipt = lifecycle.getObject().readConfirmed(payGroupNo, null, null);
+            return receipt != null && "SUCCESS".equals(receipt.status());
+        } catch (RuntimeException unknown) {
+            log.warn("[online-checkout] {} 问不到线上付成没有，照常收款：{}", payGroupNo, unknown.toString());
+            return false;
+        }
+    }
+
+    /**
      * 店员要收 {@code amountMinor}，收完还没收齐的，先关掉顾客打开着的线上付款。关不掉（顾客正在付、刚付成、支付服务没回）
      * 就不收。要调支付服务，不能放在事务里；事务内再用 {@link #requireClosed} 核一次。
      */
     public void closeBeforePartial(String storeOrderNo, long amountMinor) {
-        var sub = unscoped(() -> subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, TENANT).eq(OrdSubOrder::getStoreOrderNo, storeOrderNo)));
-        if (sub == null || !StoreOrderGate.industryPrepay(sub) || !OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) return;
+        var sub = awaiting(storeOrderNo);
+        if (sub == null) return;
         var open = open(sub);
         if (open == null || paid(sub) + amountMinor >= sub.getPayAmount()) return;
         if (!online.closeNow(sub.getPayGroupNo(), true, "门店先收部分款")) {
@@ -118,6 +156,14 @@ public class OnlineCheckoutGate {
         if (StoreOrderGate.industryPrepay(sub) && paidAfterMinor < sub.getPayAmount() && open(sub) != null) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
         }
+    }
+
+    /** 还没付清的行业先付单；别的单为空 */
+    private OrdSubOrder awaiting(String storeOrderNo) {
+        var sub = unscoped(() -> subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getTenantNo, TENANT).eq(OrdSubOrder::getStoreOrderNo, storeOrderNo)));
+        return sub != null && StoreOrderGate.industryPrepay(sub) && OrdSubOrder.WAIT_PAY.equals(sub.getStatus())
+                ? sub : null;
     }
 
     /** 顾客打开过、还没关掉的线上付款；没有为空 */

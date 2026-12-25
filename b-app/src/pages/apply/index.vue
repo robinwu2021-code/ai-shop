@@ -16,7 +16,7 @@ import { ROUTES } from "@/shared/nav";
 import { pickImages } from "@shared/ports/media";
 import { SERVICE_SCOPE } from "@shared/utils/constants";
 import type { Community, MasterData, MerchantSubject, ServiceScope, QualificationItem } from "@shared/types";
-import { isPhone, notBlank } from "@shared/utils/validate";
+import { isPhone, notBlank } from "@ai-shop/core/validate";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();

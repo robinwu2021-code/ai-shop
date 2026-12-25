@@ -1,5 +1,6 @@
 // 覆盖范围：分账结算（P-12.1）。本域的价值在**跨域收口**：
 // 读商家的报备状态、消费售后的回退标记 —— 这两处不接上，前面几个域的字段就是死的。
+import { bpToPercent, minorToMajor } from "@ai-shop/core/money";
 import * as db from "@/lib/mock/db";
 import { MAX_TAX_RATE } from "@/lib/constants";
 import { MAX_SPLIT_RETRY, SETTLE_FREEZE_MIN_DAYS } from "@/lib/constants";
@@ -403,7 +404,7 @@ export const financeMock: FinanceApi = {
     }
     // 超出已结算金额的部分没有真实交易对应，就是虚开
     if (iv.amount > iv.settledAmount) {
-      fail(`开票金额超过该周期已结算金额（${iv.settledAmount / 100} 元）`, `The invoice exceeds what was settled this period (¥${iv.settledAmount / 100})`);
+      fail(`开票金额超过该周期已结算金额（${minorToMajor(iv.settledAmount)} 元）`, `The invoice exceeds what was settled this period (¥${minorToMajor(iv.settledAmount)})`);
     }
 
     iv.status = "ISSUED";
@@ -439,7 +440,7 @@ export const financeMock: FinanceApi = {
   saveTaxRule: async (v) => {
     if (v.threshold < 0) fail("起征点不能为负", "The threshold cannot be negative");
     if (v.rate < 0) fail("税率不能为负", "The rate cannot be negative");
-    if (v.rate > MAX_TAX_RATE) fail(`税率不得超过 ${MAX_TAX_RATE / 100}%，超过一定是配置错误`, `The rate cannot exceed ${MAX_TAX_RATE / 100}% — anything higher is a configuration error`);
+    if (v.rate > MAX_TAX_RATE) fail(`税率不得超过 ${bpToPercent(MAX_TAX_RATE)}%，超过一定是配置错误`, `The rate cannot exceed ${bpToPercent(MAX_TAX_RATE)}% — anything higher is a configuration error`);
     Object.assign(db.taxRule, v, { updatedAt: new Date().toISOString(), updatedBy: "admin" });
     return wait(db.taxRule, 400);
   },

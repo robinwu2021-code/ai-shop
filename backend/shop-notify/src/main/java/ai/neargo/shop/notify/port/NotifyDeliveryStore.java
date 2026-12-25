@@ -2,11 +2,10 @@ package ai.neargo.shop.notify.port;
 
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.notify.NotifyDeliveryPort;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,7 +62,7 @@ public class NotifyDeliveryStore implements NotifyDeliveryPort {
                 .param("bizType", subject.bizType()).param("store", subject.storeNo()).param("target", delivery.target())
                 .param("secret", delivery.recipientSecretRef()).param("template", delivery.templateCode())
                 .param("content", write(delivery.attributes())).param("expires", delivery.linkExpiresAt())
-                .param("operator", delivery.operatorNo()).param("createdAt", LocalDateTime.now(ZoneOffset.UTC))
+                .param("operator", delivery.operatorNo()).param("createdAt", UtcTime.now())
                 .update();
         return find(subject, delivery.notifyNo()).orElseThrow();
     }
@@ -82,7 +81,7 @@ public class NotifyDeliveryStore implements NotifyDeliveryPort {
                     .param("tenant", subject.tenantNo()).param("messageNo", messageNo).param("bizType", subject.bizType())
                     .param("values", write(values)).param("bizNo", subject.bizNo()).param("entity", subject.entityNo())
                     .param("store", subject.storeNo()).param("dedup", dedup).param("at", System.currentTimeMillis())
-                    .param("createdAt", LocalDateTime.now(ZoneOffset.UTC))
+                    .param("createdAt", UtcTime.now())
                     .update();
             return messageNo;
         } catch (DuplicateKeyException raced) {

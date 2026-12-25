@@ -1,5 +1,6 @@
 package ai.neargo.shop.invoice.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.entity.IvcAllowance;
 import ai.neargo.shop.invoice.entity.IvcInvoice;
 import ai.neargo.shop.invoice.mapper.InvoiceMappers.AllowanceMapper;
@@ -160,10 +161,10 @@ public class InvoicePrintSourceFactsPortImpl implements PrintSourceFactsPort {
         if (ALLOWANCE_TYPE.equals(c.sourceKind())) {
             var q = new QueryWrapper<IvcAllowance>().eq("tenant_no", c.scope().tenantNo())
                     .eq("entity_no", c.scope().entityNo()).eq("store_no", c.scope().storeNo())
-                    .ge("created_at", utc(c.from())).le("created_at", utc(c.to()));
+                    .ge("created_at", UtcTime.of(c.from())).le("created_at", UtcTime.of(c.to()));
             if (c.watermarkAt() != null)
-                q.and(w -> w.gt("created_at", utc(c.watermarkAt()))
-                        .or(x -> x.eq("created_at", utc(c.watermarkAt())).gt("allowance_no", c.watermarkNo())));
+                q.and(w -> w.gt("created_at", UtcTime.of(c.watermarkAt()))
+                        .or(x -> x.eq("created_at", UtcTime.of(c.watermarkAt())).gt("allowance_no", c.watermarkNo())));
             var rows = allowances.selectList(q.orderByAsc("created_at", "allowance_no").last("LIMIT " + limit));
             for (var a : rows) {
                 var inv = invoice(c.scope(), a.getInvoiceNo());
@@ -173,10 +174,10 @@ public class InvoicePrintSourceFactsPortImpl implements PrintSourceFactsPort {
             }
             found = rows.size();
         } else {
-            var q = scoped(c.scope()).ge("created_at", utc(c.from())).le("created_at", utc(c.to()));
+            var q = scoped(c.scope()).ge("created_at", UtcTime.of(c.from())).le("created_at", UtcTime.of(c.to()));
             if (c.watermarkAt() != null)
-                q.and(w -> w.gt("created_at", utc(c.watermarkAt()))
-                        .or(x -> x.eq("created_at", utc(c.watermarkAt())).gt("invoice_no", c.watermarkNo())));
+                q.and(w -> w.gt("created_at", UtcTime.of(c.watermarkAt()))
+                        .or(x -> x.eq("created_at", UtcTime.of(c.watermarkAt())).gt("invoice_no", c.watermarkNo())));
             var rows = invoices.selectList(q.orderByAsc("created_at", "invoice_no").last("LIMIT " + limit));
             for (var inv : rows) {
                 refs.addAll(invoiceRefs(inv));
@@ -239,9 +240,5 @@ public class InvoicePrintSourceFactsPortImpl implements PrintSourceFactsPort {
     private static QueryWrapper<IvcInvoice> scoped(PrintScope s) {
         return new QueryWrapper<IvcInvoice>().eq("tenant_no", s.tenantNo()).eq("entity_no", s.entityNo())
                 .eq("store_no", s.storeNo());
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

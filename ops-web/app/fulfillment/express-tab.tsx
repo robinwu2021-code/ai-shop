@@ -25,7 +25,7 @@ import { PagedTable } from "@/components/ui/paged-table";
 import { RowActions } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { IdCell } from "@/components/ui/misc";
-import { traceStepIndex } from "@/lib/trace-step";
+import { traceStepIndex } from "@ai-shop/core/trace-step";
 import { ResubscribeDialog, WaybillDialog } from "./express-dialogs";
 import type { FulfillmentCopy } from "./copy";
 
@@ -275,7 +275,7 @@ export function ExpressTab({ c, canEdit, canReplay }: { c: FulfillmentCopy; canE
                   [c.traceStepDelivering, 2],
                   [c.traceStepSigned, 3],
                 ] as const).map(([label, i]) => {
-                    const at = traceStepIndex(current);
+                    const at = traceStepIndex({ status: current.status, nodes: current.traces });
                     return (
                       <li key={label} className="flex flex-1 flex-col items-center gap-1">
                         {/* 分段横条而不是小圆点：抽屉比手机宽得多，一条占满那一档更好认 */}

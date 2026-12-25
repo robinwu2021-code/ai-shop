@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.dispatch.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -83,7 +84,7 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                             + " IS NULL AND (j.next_retry_at IS NULL OR"
                                             + " j.next_retry_at<={0}) AND (j.deadline_at IS NULL OR"
                                             + " j.deadline_at>={0})",
-                                        now())
+                                        UtcTime.now())
                                 .isNull("active_attempt_no")
                                 .last(
                                         "ORDER BY last_dispatch_at, id LIMIT "
@@ -131,8 +132,8 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                                         .eq("attempt_no", d.attemptNo())
                                                         .eq("status", "SUBMITTING")
                                                         .isNull("submitted_at")
-                                                        .set("submitted_at", now())
-                                                        .set("updated_at", now())
+                                                        .set("submitted_at", UtcTime.now())
+                                                        .set("updated_at", UtcTime.now())
                                                         .setSql("version = version + 1"));
                                         return true;
                                     }));
@@ -176,8 +177,8 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                                             d.providerScope()
                                                                     + ":"
                                                                     + outcome.providerJobId()))
-                                            .set("next_query_at", now().plusSeconds(15))
-                                            .set("updated_at", now())
+                                            .set("next_query_at", UtcTime.now().plusSeconds(15))
+                                            .set("updated_at", UtcTime.now())
                                             .setSql("version = version + 1"));
                         var observed =
                                 !canSend
@@ -240,6 +241,6 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                 null,
                 PrintSupport.<PrnAttempt>ownedUpdate(ref.scope())
                         .eq("attempt_no", ref.attemptNo())
-                        .set("next_query_at", now().plusSeconds(30)));
+                        .set("next_query_at", UtcTime.now().plusSeconds(30)));
     }
 }

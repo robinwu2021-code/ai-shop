@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashSteps;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.CheckoutResult;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.CouponResult;
@@ -17,7 +18,6 @@ import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Allocation;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.OnlineQuote;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.QuoteLine;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Kind;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.LineKind;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Status;
@@ -76,7 +76,7 @@ class OnlineSaleQuote {
             quoteLines[i] = BizKey.next("QL");
             PosSaleQuote.requireLinked(facts.linkLine(tenant, subNo, item.getId(), sourceLineNo));
             facts.insertQuoteLine(new QuoteLine(tenant, quoteNo, quoteLines[i], sourceLineNo,
-                    CheckoutDigests.hash(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
+                    Digests.sha256Hex(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
                     item.getTaxClass(), item.getQty(), item.getPrice(), item.getAmount(), activity[i],
                     priced.couponMinor().get(i), 0, item.getPaidShareMinor()));
         }
@@ -127,7 +127,7 @@ class OnlineSaleQuote {
         String sourceLineNo = BizKey.next("OL");
         long fee = order.getFreightAmount();
         facts.insertQuoteLine(new QuoteLine(tenant, quoteNo, BizKey.next("QL"), sourceLineNo,
-                CheckoutDigests.hash(sourceLineNo), sort, "", "", "", null, 1, fee, 0, 0, 0, 0, fee, LineKind.FREIGHT, fee));
+                Digests.sha256Hex(sourceLineNo), sort, "", "", "", null, 1, fee, 0, 0, 0, 0, fee, LineKind.FREIGHT, fee));
     }
 
     /** 一笔优惠平台与商家都出钱时记成两条，各记各的；次序号每条不同 */

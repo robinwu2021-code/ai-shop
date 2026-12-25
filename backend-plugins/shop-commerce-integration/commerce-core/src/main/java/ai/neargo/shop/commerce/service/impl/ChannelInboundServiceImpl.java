@@ -20,6 +20,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelInboundGateway;
 import ai.neargo.shop.spi.commerce.ChannelInboundHandler;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
@@ -29,14 +31,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -132,7 +131,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 || ack.body() == null
                 || ack.body().length() > 4096)
             throw new IllegalStateException("Invalid protocol ACK");
-        String payloadHash = sha(message.bytes()),
+        String payloadHash = Digests.sha256Hex(message.bytes()),
                 dedupe = ChannelIdentity.hash(verified.dedupeIdentity());
         db.commands.atomic(
                 () -> {
@@ -183,7 +182,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                         existing.setStatus("NEW");
                         existing.setAttemptNo(0L);
                         existing.setFence(0L);
-                        existing.setNextAttemptAt(CatalogPersistence.now());
+                        existing.setNextAttemptAt(UtcTime.now());
                         existing.setExternalOrderRef(verified.externalOrderRef());
                         existing.setExternalRevision(verified.externalRevision());
                         existing.setAuthorizationNo(verified.authorizationNo());
@@ -246,7 +245,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                                         "RETRY",
                                                         CimOrderLink.WAITING_OWNER,
                                                         "PROCESSING")
-                                                .le("next_attempt_at", CatalogPersistence.now())
+                                                .le("next_attempt_at", UtcTime.now())
                                                 .orderByAsc("next_attempt_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -317,13 +316,13 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                                                 .or()
                                                                 .le(
                                                                         "lease_until",
-                                                                        CatalogPersistence.now()))
+                                                                        UtcTime.now()))
                                         .set("status", "RETRY")
                                         .set("lease_until", null)
                                         .set("fence", candidate.getFence() + 1)
                                         .set(
                                                 "next_attempt_at",
-                                                CatalogPersistence.now().plusMinutes(1))
+                                                UtcTime.now().plusMinutes(1))
                                         .set("version", candidate.getVersion() + 1));
                         return null;
                     });
@@ -346,7 +345,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                         candidate.getStoreNo(),
                         candidate.getEventNo(),
                         true);
-        var now = CatalogPersistence.now();
+        var now = UtcTime.now();
         if (!Set.of("NEW", "RETRY", CimOrderLink.WAITING_OWNER, "PROCESSING").contains(row.getStatus())
                 || row.getNextAttemptAt() == null
                 || row.getNextAttemptAt().isAfter(now)
@@ -363,7 +362,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 || !"VERIFIED".equals(receipt.getSignatureResult()))
             throw new IllegalStateException("Missing immutable original callback receipt");
         var bytes = Base64.getDecoder().decode(receipt.getPayloadBase64());
-        if (!sha(bytes).equals(row.getPayloadHash())
+        if (!Digests.sha256Hex(bytes).equals(row.getPayloadHash())
                 || !row.getPayloadHash().equals(receipt.getPayloadHash()))
             throw new IllegalStateException("Original callback bytes changed");
         var revision =
@@ -429,7 +428,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
         if (!"PROCESSING".equals(current.getStatus())
                 || current.getFence() != claim.fence()
                 || current.getLeaseUntil() == null
-                || !current.getLeaseUntil().isAfter(CatalogPersistence.now())) return false;
+                || !current.getLeaseUntil().isAfter(UtcTime.now())) return false;
         boolean done =
                 Set.of(
                                 ChannelInboundHandler.Outcome.PROCESSED,
@@ -450,7 +449,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                                 "next_attempt_at",
                                                 done
                                                         ? null
-                                                        : CatalogPersistence.now()
+                                                        : UtcTime.now()
                                                                 .plusSeconds(delay))
                                         .set("version", current.getVersion() + 1))
                         == 1
@@ -620,7 +619,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                     .eq("tenant_no", "MAIN")
                                     .eq("id", row.getId())
                                     .eq("version", request.version())
-                                    .set("next_attempt_at", CatalogPersistence.now())
+                                    .set("next_attempt_at", UtcTime.now())
                                     .set("updated_by", actor)
                                     .set("version", request.version() + 1));
                     return view(event(entity, store, no, false));
@@ -655,13 +654,5 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 row.getAttemptNo(),
                 row.getResultRef(),
                 row.getVersion());
-    }
-
-    private static String sha(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException(unavailable);
-        }
     }
 }

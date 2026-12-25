@@ -21,7 +21,6 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.settle.RefundDispatchResult;
@@ -235,8 +234,6 @@ class AfterSaleRefundSuccessPathsTest {
         var unified = mock(AfterSaleStoreRefunds.class);
         var basic = mock(BasicRefundExecutionService.class);
         var service = build(AfterSaleServiceImpl.class);
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
-                ? call.getArgument(3) : null));
         ReflectionTestUtils.setField(service, "basicRefunds", basic);
         when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
         service.setStoreRefunds(unified, null);
@@ -256,8 +253,6 @@ class AfterSaleRefundSuccessPathsTest {
         when(unified.takes(any())).thenReturn(true);
         when(unified.accept(any(), any(), any())).thenReturn(true);
         var service = build(AfterSaleServiceImpl.class);
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
-                ? call.getArgument(3) : null));
         ReflectionTestUtils.setField(service, "basicRefunds", mock(BasicRefundExecutionService.class));
         when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
         service.setStoreRefunds(unified, new CounterOperator((entity, principal, staff) ->
@@ -297,8 +292,6 @@ class AfterSaleRefundSuccessPathsTest {
         var executions = part(RefundExecutionService.class);
         when(executions.commit("AS1")).thenReturn(new LedgerResult(RefundProgress.FULL, 2000));
         var service = build(AfterSaleServiceImpl.class);
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
-                ? call.getArgument(3) : null));
         service.setPointsRefundIntegration(null, null, part(OrderPointsRefundCoordinator.class), null);
         service.setBenefits(new OrderBenefitPortImpl(null, coupons, null, null));
         service.setPointsClosure(part(OrderPointsClosureFlowService.class));

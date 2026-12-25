@@ -7,8 +7,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import ai.neargo.shop.svc.InternalTokens;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -125,12 +124,7 @@ public abstract class JobTargetEndpoint {
      * 比较耗时会随着「猜对了几个字符」变化，那是一条可测量的旁路。
      */
     private boolean authorized(String given) {
-        if (given == null || token == null || token.isBlank()) {
-            return false;
-        }
-        return MessageDigest.isEqual(
-                given.getBytes(StandardCharsets.UTF_8),
-                token.getBytes(StandardCharsets.UTF_8));
+        return InternalTokens.matches(token, given);
     }
 
     private static TriggerType triggerOf(RunReq req) {

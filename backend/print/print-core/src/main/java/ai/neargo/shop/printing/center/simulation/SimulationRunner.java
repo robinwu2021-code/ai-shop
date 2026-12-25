@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.simulation;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -65,7 +66,7 @@ public class SimulationRunner {
                                                 new QueryWrapper<PrnRequest>()
                                                         .eq("request_type", "SIMULATION")
                                                         .eq("status", "PENDING")
-                                                        .le("next_check_at", now())
+                                                        .le("next_check_at", UtcTime.now())
                                                         .orderByAsc("id")
                                                         .last("LIMIT 1 FOR UPDATE SKIP LOCKED"));
                                 if (r == null) return null;
@@ -138,8 +139,8 @@ public class SimulationRunner {
                                     r.setActualResults(
                                             json.write(Map.of("statuses", actual, "journal", journal)));
                                     r.setNextCheckAt(null);
-                                    r.setFinishedAt(now());
-                                    r.setUpdatedAt(now());
+                                    r.setFinishedAt(UtcTime.now());
+                                    r.setUpdatedAt(UtcTime.now());
                                     updated(simulations.updateById(r));
                                     return passed;
                                 } catch (RuntimeException failure) {
@@ -151,8 +152,8 @@ public class SimulationRunner {
                                                             "SIMULATION_EXECUTION_FAILED")));
                                     r.setLastErrorCode("SIMULATION_EXECUTION_FAILED");
                                     r.setNextCheckAt(null);
-                                    r.setFinishedAt(now());
-                                    r.setUpdatedAt(now());
+                                    r.setFinishedAt(UtcTime.now());
+                                    r.setUpdatedAt(UtcTime.now());
                                     updated(simulations.updateById(r));
                                     return false;
                                 }

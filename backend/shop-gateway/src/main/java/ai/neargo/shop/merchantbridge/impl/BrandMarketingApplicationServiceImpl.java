@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchantbridge.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchantbridge.BrandMarketingApplicationService;
 
 import ai.neargo.shop.promotion.BrandMarketingAction;
@@ -18,7 +19,6 @@ import ai.neargo.shop.merchantbridge.BrandPromotionAuthority;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.*;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.ActivityPresetService;
 import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.ContractChecks;
@@ -148,7 +148,7 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
             scopes.lock(a, m);
             actorCheck(a, m, b, action, p);
             String id = receiptId(a, m, b, key);
-            String hash = ManagementRepository.hash(
+            String hash = Digests.sha256Hex(
                     db.encode(List.of(action.code(), new TreeMap<>(p), expectedRevision)));
             var saved = receipt(a, m, b, id);
             if (saved != null) {
@@ -160,7 +160,7 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             Map<String,Object> response;
-            String ownerKey = ActivityCommandDeduplicator.hash(id + "|" + action.code());
+            String ownerKey = Digests.sha256Hex(id + "|" + action.code());
             if (action.activity()) {
                 publication(a, m, b, actor, action, p);
                 response = orders.execute(actor, action, payload, ownerKey);
@@ -295,6 +295,6 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
                 + "AND management_no=? AND brand_no=? AND actor_no=?", a.tenantNo(), id, m, b, a.actorKey());
     }
     private static String receiptId(Actor a, String m, String b, String key) {
-        return ManagementRepository.hash(String.join("|", a.tenantNo(), a.actorKey(), m, b, key));
+        return Digests.sha256Hex(String.join("|", a.tenantNo(), a.actorKey(), m, b, key));
     }
 }

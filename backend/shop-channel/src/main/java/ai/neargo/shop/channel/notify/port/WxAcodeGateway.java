@@ -1,5 +1,6 @@
 package ai.neargo.shop.channel.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.user.WxAcodePort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -97,8 +98,8 @@ public class WxAcodeGateway implements WxAcodePort {
 
     /** @return PNG 字节；微信回的是 JSON（错误）时返回 null */
     private byte[] request(String scene, String page, String accessToken) {
-        String body = "{\"scene\":\"" + esc(scene) + "\""
-                + (page == null || page.isBlank() ? "" : ",\"page\":\"" + esc(page) + "\"")
+        String body = "{\"scene\":\"" + JsonText.escape(scene) + "\""
+                + (page == null || page.isBlank() ? "" : ",\"page\":\"" + JsonText.escape(page) + "\"")
                 + ",\"check_path\":" + checkPath
                 + ",\"env_version\":\"release\"}";
         try {
@@ -138,8 +139,8 @@ public class WxAcodeGateway implements WxAcodePort {
             if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
                 return token;
             }
-            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + esc(appid)
-                    + "\",\"secret\":\"" + esc(secret) + "\""
+            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
+                    + "\",\"secret\":\"" + JsonText.escape(secret) + "\""
                     // 常规刷新**不要传 force_refresh** —— 传了就退化成老 token 接口的互踢行为
                     + (forceRefresh ? ",\"force_refresh\":true" : "") + "}";
             String resp = postJson("/cgi-bin/stable_token", body);
@@ -168,10 +169,6 @@ public class WxAcodeGateway implements WxAcodePort {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("微信接口调用被中断", e);
         }
-    }
-
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String strOf(String json, String name) {

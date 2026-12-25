@@ -61,4 +61,12 @@ class NotifyCredCipherTest {
         assertThatThrownBy(() -> new NotifyCredCipher(Base64.getEncoder().encodeToString(new byte[20])))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("改用公共 AES-GCM 之前存下的密文仍能解开")
+    void opensCiphertextStoredBeforeAesGcmWasShared() {
+        var cipher = new NotifyCredCipher("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+        assertThat(cipher.decrypt("RE0b/6f3WoPmYivVEo3zMsMTm8vs4DeJmge9BA7rZ1qnQj+asBZgNsVTmp/bYBwfMIMd9GRc"))
+                .isEqualTo("中文门店·珍珠奶茶");
+    }
 }

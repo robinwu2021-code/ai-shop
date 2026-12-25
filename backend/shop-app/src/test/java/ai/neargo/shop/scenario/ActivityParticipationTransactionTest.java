@@ -2,6 +2,7 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -10,7 +11,6 @@ import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.ActivityParticipationService;
 import ai.neargo.shop.promotion.service.impl.ActivityVersionServiceImpl.PublishedSnapshot;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
@@ -34,7 +34,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -84,7 +87,7 @@ class ActivityParticipationTransactionTest {
         version.setStartsAt(LocalDateTime.ofInstant(now.minusSeconds(60), ZoneOffset.UTC));
         version.setEndsAt(LocalDateTime.ofInstant(now.plusSeconds(3600), ZoneOffset.UTC)); version.setMarketZone("UTC");
         String snapshot = json.writeValueAsString(new PublishedSnapshot(definition, null));
-        version.setRuleSnapshot(snapshot); version.setRuleHash(ActivityCommandDeduplicator.hash(snapshot));
+        version.setRuleSnapshot(snapshot); version.setRuleHash(Digests.sha256Hex(snapshot));
         version.setPublishedBy("SYSTEM"); version.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
         versions.insert(version);
         var capacity = PmtActivityBudget.forActivity(no); audit(capacity);
@@ -126,6 +129,22 @@ class ActivityParticipationTransactionTest {
         assertThat(count(activity, "quota_used")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT quota_used FROM pmt_quota "
                 + "WHERE tenant_no=? AND activity_no=? AND user_no='user'", Integer.class, tenant, activity)).isEqualTo(1);
+    }
+    @Test void callerRollbackGivesTheReservationBackAndCallerCommitKeepsIt() {
+        String activity = seed(10, 10, 1000); var cmd = command(activity, "user");
+        // 调用方在另一个库的事务里：预占已经先提交，它回滚时要退回
+        var caller = new TransactionTemplate(new DataSourceTransactionManager(new DriverManagerDataSource(
+                "jdbc:h2:mem:activity-participation-caller;DB_CLOSE_DELAY=-1", "sa", "")));
+        caller.executeWithoutResult(status -> {
+            service.reserve(context(), cmd);
+            assertThat(count(activity, "quota_held")).isEqualTo(1);
+            status.setRollbackOnly();
+        });
+        assertThat(count(activity, "quota_held")).isZero();
+        assertThat(count(activity, "budget_held_amount")).isZero();
+        caller.executeWithoutResult(status -> service.reserve(context(), cmd));
+        assertThat(count(activity, "quota_held")).isEqualTo(1);
+        assertThat(count(activity, "budget_held_amount")).isEqualTo(100);
     }
     @Test void concurrentSourceReplayConsumesOnlyOneReservation() throws Exception {
         String activity = seed(10, 10, 1000); var cmd = command(activity, "user");

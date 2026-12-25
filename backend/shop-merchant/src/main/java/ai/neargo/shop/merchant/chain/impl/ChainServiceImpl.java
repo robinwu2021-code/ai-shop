@@ -1,13 +1,13 @@
 package ai.neargo.shop.merchant.chain.impl;
 
 import static ai.neargo.shop.merchant.brand.ManagementModels.text;
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementModels.ChainChangeCheck;
 import ai.neargo.shop.merchant.brand.ManagementModels.ChainChangeSubmit;
@@ -20,9 +20,8 @@ import ai.neargo.shop.merchant.brand.ManagementScopeService;
 import ai.neargo.shop.merchant.brand.ManagementTokenCodec;
 import ai.neargo.shop.merchant.brand.impl.ChainAdmissionPolicy;
 import ai.neargo.shop.merchant.chain.ChainService;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.org.StoreChainPort;
 import java.sql.Timestamp;
 import java.text.Normalizer;
@@ -36,7 +35,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -55,12 +53,12 @@ public class ChainServiceImpl implements ChainService {
     private final ManagementRepository db;
     private final ManagementScopeService scopes;
     private final ManagementTokenCodec tokens;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     private final ChainAdmissionPolicy admission;
     private final ChainMembership membership;
 
     public ChainServiceImpl(ManagementRepository db, ManagementScopeService scopes, ManagementTokenCodec tokens,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+            SequenceNumbers numbers) {
         this.db = db;
         this.scopes = scopes;
         this.tokens = tokens;
@@ -88,7 +86,7 @@ public class ChainServiceImpl implements ChainService {
         var name = Normalizer.normalize(text(c.name(), 100), Normalizer.Form.NFC);
         String m = text(c.managementNo(), 64), brandNo = text(c.brandNo(), 64), entityNo = text(c.entityNo(), 64);
         text(key, 64);
-        var digest = hash(db.encode(c));
+        var digest = Digests.sha256Hex(db.encode(c));
         return db.write(() -> {
             scopes.lock(a, m);
             scopes.resolve(a, m);
@@ -181,7 +179,7 @@ public class ChainServiceImpl implements ChainService {
             scopes.lock(a, m);
             require(a, m, chainNo, permission);
             var id = db.commandId(a, chainNo, action, key);
-            var digest = hash(body);
+            var digest = Digests.sha256Hex(body);
             var replay = db.replay(id, digest);
             if (replay != null) return replay;
             var row = db.one("SELECT * FROM mch_chain WHERE tenant_no=? AND chain_no=? AND deleted=0 FOR UPDATE", a.tenantNo(), chainNo);
@@ -280,7 +278,7 @@ public class ChainServiceImpl implements ChainService {
         if (c.reason() != null) text(c.reason(), 255);
         text(key, 64);
         String m = str(raw(a, chainNo), "management_no");
-        var digest = hash(db.encode(c));
+        var digest = Digests.sha256Hex(db.encode(c));
         return db.write(() -> {
             scopes.lock(a, m);
             require(a, m, chainNo, "settlement.designate");
@@ -317,7 +315,7 @@ public class ChainServiceImpl implements ChainService {
         if (draft == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String chainNo = str(draft, "subject_no"), entityNo = str(draft, "entity_no");
         String m = str(raw(a, chainNo), "management_no");
-        var digest = hash(designationNo);
+        var digest = Digests.sha256Hex(designationNo);
         return db.write(() -> {
             scopes.lock(a, m);
             // 被指定主体确认：该主体的老板（不必是集团成员），或持有这个连锁 settlement.accept 的人
@@ -433,7 +431,7 @@ public class ChainServiceImpl implements ChainService {
         text(key, 64);
         var request = new ChainChangeCheck(c.action(), c.chainNo());
         String commandId = db.commandId(a, store, "CHAIN_CHANGE", key);
-        String digest = hash(db.encode(c));
+        String digest = Digests.sha256Hex(db.encode(c));
         // 已生效的原命令先重放：成员已变，按当前事实重算会对不上
         var original = db.replay(commandId, digest);
         if (original != null) return original;
@@ -456,7 +454,7 @@ public class ChainServiceImpl implements ChainService {
             rejected.put("blockers", blockers);
             return rejected;
         }
-        return numbers.withReservation(Map.of(DocumentType.BRAND_CHANGE, 1), () -> db.write(() -> {
+        return db.write(() -> {
             scopes.lock(a, m);
             var replay = db.replay(commandId, digest);
             if (replay != null) return replay;
@@ -466,7 +464,7 @@ public class ChainServiceImpl implements ChainService {
             String from = (String) facts.get("fromChainNo");
             var basis = to == null ? null : admission.admit(a.tenantNo(), store);
             if (basis != null && !basis.allowed()) throw BizException.of(ErrorCode.CONFLICT);
-            String no = numbers.bind(DocumentType.BRAND_CHANGE, new DocumentSource(a.tenantNo(), "MERCHANT", "CHAIN_CHANGE", commandId));
+            String no = numbers.next(BizNumber.CHAIN_CHANGE);
             String bindingNo = membership.move(a, store, from, to, no, basis == null ? null : basis.basis());
             if (db.update("UPDATE mch_store SET version=version+1 WHERE tenant_no=? AND store_no=? AND version=?", a.tenantNo(), store, c.expectedStoreRevision()) != 1)
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -475,9 +473,9 @@ public class ChainServiceImpl implements ChainService {
             result.put("blockers", List.of());
             db.emit(a, commandId, store, "CHAIN_CHANGE_APPLIED", digest, result);
             for (String chain : new String[] {from, to})
-                if (chain != null) db.emit(a, hash(commandId + "|" + chain), chain, "CHAIN_STORE_CHANGED", digest, result);
+                if (chain != null) db.emit(a, Digests.sha256Hex(commandId + "|" + chain), chain, "CHAIN_STORE_CHANGED", digest, result);
             return result;
-        }));
+        });
     }
 
     private static Map<String, Object> admissionView(ChainAdmissionPolicy.Admission admitted) {

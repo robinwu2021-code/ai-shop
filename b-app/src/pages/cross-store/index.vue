@@ -31,7 +31,7 @@ import { api, ApiError } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { money } from "@shared/utils/money";
-import { storeStateOf } from "@shared/utils/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 import type { CrossStoreCompare } from "@shared/types";
 import { confirm } from "@ai-shop/ui/prompt";
 

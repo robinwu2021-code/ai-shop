@@ -7,7 +7,7 @@
 #     LEGACY   = 仍按旧格式发号（单据号服务按天计数，或 BizKey / 各系统的随机号），前缀已被占用，以后再迁移
 #     PLANNED  = 只占前缀，本系统目前不发这种号
 #     RESERVED = 外部系统发号或历史号，前缀保留，不能再分配
-#   step：号段步长（每次向 sys_sequence 领多少个）；低频 1–10，高频 100–500
+#   step：号段步长（每次向 sys_number_range 领多少个）；低频 1–10，高频 100–500
 #   offline：Y = Pocket 离线时可经 POST /biz/number/segment/allocate 领号段
 # ---- ai-shop：本轮切到新格式（22 号 §2.8 第 3 步）
 OD	ai-shop	SEQ6	20	N	主单（销售主单号）
@@ -15,6 +15,12 @@ OS	ai-shop	SEQ6	20	N	子单
 TPA	ai-shop	SEQ6	20	N	终端收款尝试
 TRA	ai-shop	SEQ6	10	N	终端退款尝试（作为 outRefundNo 发给 NearPay）
 MGA	ai-shop	SEQ6	10	N	店长授权单
+AS	ai-shop	SEQ6	20	N	售后单
+IRQ	ai-shop	SEQ6	10	N	开票申请
+PT	ai-shop	SEQ6	10	N	营销活动，含平台活动与裂变
+PC	ai-shop	SEQ6	10	N	券模板，含次卡与品牌券
+IAL	ai-shop	SEQ6	10	N	库存对齐批次
+BRC	ai-shop	SEQ6	10	N	门店进出连锁
 # ---- ai-shop：单据号服务现有前缀（旧格式，待迁）
 PR	ai-shop	LEGACY	100	N	储值充值单
 SV	ai-shop	LEGACY	100	N	储值凭证
@@ -30,15 +36,10 @@ ERC	ai-shop	LEGACY	100	N	权益对账批次
 ERD	ai-shop	LEGACY	100	N	权益对账差异
 EEX	ai-shop	LEGACY	100	N	权益异常
 EAC	ai-shop	LEGACY	100	N	权益异常处理
-ISY	ai-shop	LEGACY	100	N	库存同步
-IAL	ai-shop	LEGACY	100	N	库存对齐
-PT	ai-shop	LEGACY	100	N	营销活动（与 BizKey 撞名，另出对照表）
-PC	ai-shop	LEGACY	100	N	优惠券模板（与 BizKey 撞名，另出对照表）
-PI	ai-shop	LEGACY	100	N	优惠券发放（与 BizKey 撞名，另出对照表）
-PUC	ai-shop	LEGACY	100	N	用户优惠券
+ISY	ai-shop	RESERVED	100	N	库存同步，2026-12 起不再发
+PI	ai-shop	LEGACY	100	N	优惠券发放批次（随机号或请求摘要，防重复提交）
+PUC	ai-shop	RESERVED	100	N	用户优惠券登记号，2026-12 起不再发（券号是随机的 PU）
 PY	ai-shop	LEGACY	100	N	支付尝试（与 BizKey 撞名，另出对照表）
-AS	ai-shop	LEGACY	100	N	售后单（DocumentType 那套待改 ASD）
-IRQ	ai-shop	LEGACY	100	N	开票申请
 WD	ai-shop	LEGACY	100	N	提现（与 BizKey 撞名，另出对照表）
 STB	ai-shop	LEGACY	100	N	结算批次（与 BizKey 撞名，另出对照表）
 STS	ai-shop	LEGACY	100	N	结算单
@@ -49,13 +50,12 @@ VSE	ai-shop	LEGACY	100	N	储值结算事件
 PAO	ai-shop	LEGACY	100	N	支付服务 v4 支付单
 PRF	ai-shop	LEGACY	100	N	支付服务 v4 退款单
 LGV	ai-shop	LEGACY	100	N	记账凭证
-BRC	ai-shop	LEGACY	100	N	品牌变更
 # ---- ai-shop：已登记、后续批次再切（22 号 §2.5）；LEGACY = 现由 BizKey 随机发号，PLANNED = 尚未发号
-ASD	ai-shop	PLANNED	10	N	售后单（DocumentType 那套改名后）
+ASD	ai-shop	RESERVED	10	N	原计划给售后单，已不用（售后单就是 AS）
 IVC	ai-shop	LEGACY	10	N	发票
-IVD	ai-shop	LEGACY	10	N	发票作废
-IVT	ai-shop	LEGACY	10	N	发票折让
-IVR	ai-shop	LEGACY	10	N	发票重开
+IVD	ai-shop	LEGACY	10	N	发票邮件交付
+IVT	ai-shop	LEGACY	10	N	发票上传任务
+IVR	ai-shop	LEGACY	10	N	发票字轨号段
 M	ai-shop	LEGACY	1	N	商户号（只对新建的生效）
 ST	ai-shop	LEGACY	1	N	门店号（只对新建的生效）
 SF	ai-shop	LEGACY	1	N	员工号（只对新建的生效）

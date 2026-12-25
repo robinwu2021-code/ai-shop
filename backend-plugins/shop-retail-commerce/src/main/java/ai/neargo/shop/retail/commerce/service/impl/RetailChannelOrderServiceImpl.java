@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.retail.commerce.entity.RetailChannelImportGuard;
 import ai.neargo.shop.retail.commerce.entity.RetailChannelOrderSource;
 import ai.neargo.shop.retail.commerce.entity.RetailChannelParty;
@@ -54,8 +55,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -908,7 +907,7 @@ public final class RetailChannelOrderServiceImpl implements RetailChannelOrderSe
     }
 
     private void stamp(BaseEntity row) {
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         row.setTenantNo("MAIN");
         row.setVersion(0L);
         row.setDeleted(0);

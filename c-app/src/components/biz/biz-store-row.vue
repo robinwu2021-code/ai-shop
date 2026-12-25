@@ -8,7 +8,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { distance, isoDate } from "@shared/utils/format";
 import type { StoreCard } from "@shared/types";
-import { storeStateLabel } from "@shared/utils/store-state";
+import { storeStateLabel, storeStateOf } from "@ai-shop/core/store-state";
 
 const props = defineProps<{ store: StoreCard }>();
 defineEmits<{ (e: "tap"): void }>();
@@ -16,13 +16,9 @@ defineEmits<{ (e: "tap"): void }>();
 const { t } = useI18n();
 
 /**
- * 不能接新单就压淡（TDD-门店状态三维拆分）。有 `state` 只认 `acceptingOrders`；
- * 老后端只发 status —— READONLY / SUSPENDED / DISABLED / CLOSED 都算。
+ * 不能接新单就压淡（TDD-门店状态三维拆分）。老后端只发 status，由 storeStateOf 推。
  */
-const NOT_ACCEPTING = ["READONLY", "SUSPENDED", "DISABLED", "CLOSED", "PENDING_OPEN"];
-const paused = computed(() => props.store.state
-  ? props.store.state.acceptingOrders === false
-  : NOT_ACCEPTING.includes(props.store.status));
+const paused = computed(() => storeStateOf(props.store).acceptingOrders === false);
 
 /** 压淡时说清是哪一种：已关店 → 已下线 → 已停用 → 待开业 → 停业 → 其余（含套餐只读）都叫暂停营业 */
 const pausedText = computed(() => {

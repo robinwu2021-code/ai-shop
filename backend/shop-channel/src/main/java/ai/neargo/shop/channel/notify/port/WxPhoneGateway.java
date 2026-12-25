@@ -1,5 +1,6 @@
 package ai.neargo.shop.channel.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.user.WxPhonePort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,7 +79,7 @@ public class WxPhoneGateway implements WxPhonePort {
 
     /** @return 手机号；失败返回 null（**不返回占位号**，理由见 StubWxPhoneGateway） */
     private String request(String code, String accessToken) {
-        String body = "{\"code\":\"" + esc(code) + "\"}";
+        String body = "{\"code\":\"" + JsonText.escape(code) + "\"}";
         String resp = postJson("/wxa/business/getuserphonenumber?access_token=" + accessToken, body);
         int errcode = intOf(resp, "errcode");
         if (errcode != 0) {
@@ -102,8 +103,8 @@ public class WxPhoneGateway implements WxPhonePort {
             if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
                 return token;
             }
-            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + esc(appid)
-                    + "\",\"secret\":\"" + esc(secret) + "\""
+            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
+                    + "\",\"secret\":\"" + JsonText.escape(secret) + "\""
                     + (forceRefresh ? ",\"force_refresh\":true" : "") + "}";
             String resp = postJson("/cgi-bin/stable_token", body);
             String t = strOf(resp, "access_token");
@@ -130,10 +131,6 @@ public class WxPhoneGateway implements WxPhonePort {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("微信接口调用被中断", e);
         }
-    }
-
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String strOf(String json, String name) {

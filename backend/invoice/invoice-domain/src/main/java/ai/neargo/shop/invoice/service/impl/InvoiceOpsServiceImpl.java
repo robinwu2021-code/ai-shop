@@ -1,6 +1,7 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.OpsSellerQuery;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.OpsSellerVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.OpsTransmissionQuery;
@@ -19,8 +20,6 @@ import ai.neargo.shop.invoice.service.InvoiceOpsService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -69,7 +68,7 @@ public class InvoiceOpsServiceImpl implements InvoiceOpsService {
     public PageData<OpsSellerVO> sellers(String tenantNo, Set<String> entityNos, OpsSellerQuery q) {
         int pageNo = q.page() == null ? 1 : q.page(), pageSize = q.size() == null ? 20 : q.size();
         if (entityNos != null && entityNos.isEmpty()) return PageData.of(List.of(), 0, pageNo, pageSize);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var backlog = byEntity(transmissions.backlogByEntity(tenantNo, now));
         var remainingByPeriod = new HashMap<String, Map<String, Map<String, Object>>>();
         String keyword = q.keyword() == null || q.keyword().isBlank() ? null : q.keyword().trim();
@@ -125,7 +124,7 @@ public class InvoiceOpsServiceImpl implements InvoiceOpsService {
 
     @Override
     public PageData<OpsTransmissionVO> transmissions(String tenantNo, Set<String> entityNos, OpsTransmissionQuery q) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         int page = q.page() == null ? 1 : q.page(), size = q.size() == null ? 20 : q.size();
         if (entityNos != null && entityNos.isEmpty()) return PageData.of(List.of(), 0, page, size);
         boolean overdueOnly = Boolean.TRUE.equals(q.overdue());

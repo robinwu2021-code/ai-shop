@@ -10,6 +10,7 @@ import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.otp.OtpEntries;
@@ -19,6 +20,7 @@ import ai.neargo.shop.common.otp.service.OtpSendService;
 import ai.neargo.shop.common.otp.service.OtpSendService.OtpContext;
 import ai.neargo.shop.common.otp.service.OtpSendService.SendCommand;
 import ai.neargo.shop.common.otp.service.OtpSendService.VerifyCommand;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.entity.IvcInvoice;
 import ai.neargo.shop.invoice.mapper.InvoiceMappers.InvoiceMapper;
 import ai.neargo.shop.invoice.service.InvoiceDeliveryService;
@@ -38,9 +40,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -143,7 +142,7 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
             var subject = subject(scope, invoiceNo);
             if (deliveries.count(subject, Set.of(), true) != 0) throw badState();
             var template = attachmentTemplate(InvoiceDocumentServiceImpl.sourceType(invoice));
-            var row = create(scope, invoice, exportNo, template, null, Masks.email(address), reason);
+            var row = create(scope, invoice, exportNo, template, null, Masks.email(address, MaskScope.STORED), reason);
             sealRecipient(row.id(), address.getBytes(StandardCharsets.UTF_8));
             return view(deliveries.find(subject, row.notifyNo()).orElseThrow());
         });
@@ -380,12 +379,8 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
         return new Delivery(row.notifyNo(), row.values().get("exportNo"), row.resendOfNo(),
                 row.values().get("applicationNo"), revision == null ? null : Integer.valueOf(revision),
                 recipientMask(row), row.status(), row.providerMsgId(), row.attributes().get("reason"), row.operatorNo(),
-                row.error(), row.createdAt(), time(row.claimedAt()), time(row.sentAt()), time(row.openedAt()),
+                row.error(), row.createdAt(), UtcTime.of(row.claimedAt()), UtcTime.of(row.sentAt()),
+                UtcTime.of(row.openedAt()),
                 documentType(row.templateCode()).name());
-    }
-
-    private static LocalDateTime time(Long millis) {
-        return millis == null ? null
-                : LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }

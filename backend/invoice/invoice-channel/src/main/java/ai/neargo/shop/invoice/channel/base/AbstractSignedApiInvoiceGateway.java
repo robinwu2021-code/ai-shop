@@ -1,14 +1,12 @@
 package ai.neargo.shop.invoice.channel.base;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.invoice.gateway.InvoiceGateway.ProviderAccount;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.util.HexFormat;
 import java.util.Map;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -44,12 +42,7 @@ public abstract class AbstractSignedApiInvoiceGateway extends AbstractHttpApiInv
 
     /** HMAC-SHA256，小写十六进制。 */
     protected static String hmacSha256Hex(String key, String data) {
-        try {
-            var mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return HexFormat.of().formatHex(Digests.hmacSha256(
+                key.getBytes(StandardCharsets.UTF_8), data.getBytes(StandardCharsets.UTF_8)));
     }
 }

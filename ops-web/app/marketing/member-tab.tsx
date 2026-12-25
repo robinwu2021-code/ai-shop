@@ -5,6 +5,7 @@
 // 这一域只有一句话：**卖出去的是承诺，不是配置**。
 // 界面因此把「有人持卡」做成了显性的锁：有持卡人的卡，权益与月费的输入框直接禁用，
 // 旁边写清"要调整请新建一张卡并把这张停售"——而不是让人改到一半才被服务端拒。
+import { bpToPercent } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -75,7 +76,7 @@ export function MemberTab({ c, canEdit }: { c: MarketingCopy; canEdit: boolean }
    * 同一个 9500 在两种语言里是两个数。所以两个参数都传给文案表，各自的模板挑自己要的那个。
    */
   const benefitText = (b: Benefit) =>
-    b.kind === "DISCOUNT" ? fill(c.bvDiscount, { zhe: b.value / 1000, off: (10000 - b.value) / 100 })
+    b.kind === "DISCOUNT" ? fill(c.bvDiscount, { zhe: b.value / 1000, off: bpToPercent(10000 - b.value) })
       : b.kind === "POINTS_BOOST" ? fill(c.bvPoints, { n: b.value / 10000 })
         : b.kind === "FREE_SHIPPING" ? fill(c.bvFreeShipping, { n: b.value })
           : fill(c.bvCouponPack, { n: b.value });
@@ -120,7 +121,7 @@ export function MemberTab({ c, canEdit }: { c: MarketingCopy; canEdit: boolean }
 
   return (
     <>
-      <HelpNote className="mb-3">{fill(c.memberNotice, { zhe: MIN_MEMBER_DISCOUNT / 1000, off: (10000 - MIN_MEMBER_DISCOUNT) / 100 })}</HelpNote>
+      <HelpNote className="mb-3">{fill(c.memberNotice, { zhe: MIN_MEMBER_DISCOUNT / 1000, off: bpToPercent(10000 - MIN_MEMBER_DISCOUNT) })}</HelpNote>
       <Toolbar
         search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchCard}
         onAdd={() => setEditing({ card: null })}

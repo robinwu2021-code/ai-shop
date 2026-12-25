@@ -17,11 +17,10 @@ import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.EventPublisher;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -52,7 +51,6 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.statemachine.Fired;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
@@ -163,7 +161,7 @@ class StoreOrderOneQuoteTest {
 
     @BeforeEach
     void wire() {
-        var numbers = mock(DocumentNumberCoordinator.class);
+        var numbers = mock(SequenceNumbers.class);
         var ownership = mock(StoreOwnershipWritePort.class);
         var json = JsonMapper.builder().build();
         var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS, grades);
@@ -182,10 +180,8 @@ class StoreOrderOneQuoteTest {
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
-        when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER)).thenAnswer(a -> new ReservedDocumentNumber(
-                DocumentType.TRADE_SUBORDER, LocalDate.now(), DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,
-                        LocalDate.now(), sequence.incrementAndGet())));
+        when(numbers.next(BizNumber.SUB_ORDER)).thenAnswer(a ->
+                BizNumber.SUB_ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(3)).get());
         when(stock.lock(anyString(), anyList())).thenReturn(List.of());
         when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
@@ -205,7 +201,7 @@ class StoreOrderOneQuoteTest {
     private PosHoldMapper.Row heldCart() {
         return new PosHoldMapper.Row(HOLD, "digest", currency, 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2400},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", Digests.sha256Hex(TOKEN), null, null, 1, 1,
                 0, 0L, "U1", 0);
     }
 

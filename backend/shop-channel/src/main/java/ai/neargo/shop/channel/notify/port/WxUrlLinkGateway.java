@@ -1,5 +1,6 @@
 package ai.neargo.shop.channel.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.notify.WxUrlLinkPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,7 +78,7 @@ public class WxUrlLinkGateway implements WxUrlLinkPort {
             return Optional.empty();
         }
         // expire_interval 单位是天，is_expire=true 时必填
-        String body = "{\"path\":\"" + esc(path) + "\",\"query\":\"" + esc(query)
+        String body = "{\"path\":\"" + JsonText.escape(path) + "\",\"query\":\"" + JsonText.escape(query)
                 + "\",\"env_version\":\"" + envVersion
                 + "\",\"is_expire\":true,\"expire_type\":1,\"expire_interval\":" + expireDays + "}";
         try {
@@ -112,8 +113,8 @@ public class WxUrlLinkGateway implements WxUrlLinkPort {
             if (token != null && System.currentTimeMillis() < tokenExpireAt) {
                 return token;
             }
-            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + esc(appid)
-                    + "\",\"secret\":\"" + esc(secret) + "\"}";
+            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
+                    + "\",\"secret\":\"" + JsonText.escape(secret) + "\"}";
             try {
                 HttpResponse<String> resp = http.send(
                         HttpRequest.newBuilder(URI.create(host + "/cgi-bin/stable_token"))
@@ -157,9 +158,5 @@ public class WxUrlLinkGateway implements WxUrlLinkPort {
         } catch (RuntimeException e) {
             return null;
         }
-    }
-
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

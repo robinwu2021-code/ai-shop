@@ -13,6 +13,7 @@ import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptSta
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
 
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -42,14 +43,10 @@ import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CardView;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -140,6 +137,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
+        if (onlineCheckout != null) onlineCheckout.requireNotPaidOnline(storeOrderNo);
         // ADR-071 Q2：同单有待付的收款码 / 付款链接就先作废它；顾客可能正在付款时不发起
         if (collections != null && !collections.revokeFor(scope.storeNo(), storeOrderNo, cmd.splitShareNo(),
                 scope.operatorNo())) {
@@ -205,7 +203,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         var row = new OrdTerminalPayment();
         row.setTenantNo(TENANT);
         row.setAttemptNo(sequences == null ? BizKey.next(BizKey.TERMINAL_PAYMENT_ATTEMPT)
-                : sequences.next(BizKey.TERMINAL_PAYMENT_ATTEMPT,
+                : sequences.next(BizNumber.TERMINAL_PAYMENT,
                         no -> unscoped(() -> attempts.selectCount(new QueryWrapper<OrdTerminalPayment>()
                                 .eq("tenant_no", TENANT).eq("attempt_no", no))) > 0));
         row.setEntityNo(order.getEntityNo());
@@ -797,14 +795,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     private Instant instant(LocalDateTime at) {
         return at == null ? null : at.atZone(clock.getZone()).toInstant();
-    }
-
-    static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static <T> T unscoped(Supplier<T> action) {

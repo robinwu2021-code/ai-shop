@@ -15,6 +15,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelProductProfilePort;
 import ai.neargo.shop.spi.commerce.ChannelProductProfilePort.Definition;
 
@@ -159,7 +160,7 @@ public class ProviderServiceImpl implements ProviderService {
                                             .set("status", request.status())
                                             .set("version", request.version() + 1)
                                             .set("updated_by", actor)
-                                            .set("updated_at", CatalogPersistence.now()));
+                                            .set("updated_at", UtcTime.now()));
                     if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
                     return view(profile(no, false));
                 },

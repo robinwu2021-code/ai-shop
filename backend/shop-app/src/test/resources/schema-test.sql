@@ -13389,6 +13389,14 @@ CREATE TABLE IF NOT EXISTS rt_inbox
     CONSTRAINT uk_rt_inbox_target UNIQUE (notice_id, target_key)
 );
 
+CREATE TABLE IF NOT EXISTS sys_number_range
+(
+    range_key  VARCHAR(255)  NOT NULL,
+    next_value BIGINT       NOT NULL,
+    sealed     BOOLEAN      NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (range_key)
+);
+
 CREATE TABLE IF NOT EXISTS sec_master_key
 (
     id BIGINT NOT NULL AUTO_INCREMENT,

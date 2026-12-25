@@ -1,12 +1,12 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.HashMap;
 import ai.neargo.shop.common.BaseEntity;
@@ -112,7 +112,7 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
                 || !request.industry().equals(revision.industryCode())
                 || !Integer.valueOf(3).equals(revision.schemaVersion())) throw conflict();
         var prepared = validated(() -> assembler.prepare(context, request, revision.effective()));
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis(clock);
         var row = new OrdPriceQuote();
         audit(row, context, now);
         row.setQuoteNo(BizKey.next("PQ"));
@@ -258,7 +258,8 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
     private void transition(Context context, OrdPriceQuote row, UpdateWrapper<OrdPriceQuote> update) {
         scope(update, context);
         update.eq("quote_no", row.getQuoteNo()).eq("version", row.getVersion())
-                .set("version", row.getVersion() + 1).set("updated_at", now()).set("updated_by", context.actorNo());
+                .set("version", row.getVersion() + 1).set("updated_at", UtcTime.nowTruncatedToMillis(clock))
+                .set("updated_by", context.actorNo());
         if (quotes.update(null, update) != 1) throw conflict();
     }
 
@@ -281,14 +282,16 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
     }
 
     private void ready(OrdPriceQuote row) {
-        if (!PriceQuoteStatus.ACTIVE.equals(row.getStatus()) || !now().isBefore(row.getExpiresAt())) throw conflict();
+        if (!PriceQuoteStatus.ACTIVE.equals(row.getStatus())
+                || !UtcTime.nowTruncatedToMillis(clock).isBefore(row.getExpiresAt())) throw conflict();
     }
 
     private QuoteVO view(OrdPriceQuote row) {
         // 存储取值 → 对外取值：有效与已留用都是 READY（已留用由 retainedRef 表达），过期按有效期算。
         String status = PriceQuoteStatus.ACTIVE.equals(row.getStatus())
                 || PriceQuoteStatus.CONSUMED.equals(row.getStatus()) ? PriceQuoteStatus.READY : row.getStatus();
-        if (PriceQuoteStatus.READY.equals(status) && !now().isBefore(row.getExpiresAt())) status = PriceQuoteStatus.EXPIRED;
+        if (PriceQuoteStatus.READY.equals(status)
+                && !UtcTime.nowTruncatedToMillis(clock).isBefore(row.getExpiresAt())) status = PriceQuoteStatus.EXPIRED;
         var lineNos = new HashMap<String, String>();
         for (var line : lines.selectList(new QueryWrapper<OrdPriceQuoteLine>().eq("tenant_no", row.getTenantNo())
                 .eq("quote_no", row.getQuoteNo()).eq("deleted", 0))) {
@@ -298,10 +301,6 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
         return new QuoteVO(row.getQuoteNo(), status, row.getExpiresAt().toInstant(ZoneOffset.UTC).toString(),
                 row.getFactsHash(), row.getRequestHash(), row.getEconomicsHash(), row.getFactsSnapshot(),
                 row.getConfigSnapshot(), row.getPlanSnapshot(), row.getResultSnapshot(), row.getRetainedRef(), lineNos);
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 
     private void audit(BaseEntity row, Context context, LocalDateTime now) {

@@ -17,10 +17,9 @@ import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.Fulfillments;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -44,7 +43,6 @@ import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd;
@@ -108,31 +106,30 @@ class StoreSalePlacementTest {
     enum Sale {
         COUNTER_PLAIN("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|-|U1|-|WAIT_PAY|10800|0|10800|備註|有报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|7500|-|-/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|3300|-|-;"
-                + "绑号 限量#1[SKU-A*3拦, SKU-B*1拦] 库存#1[SKU-A*3@S1, SKU-B*1@S1]"),
+                + "限量#1[SKU-A*3拦, SKU-B*1拦] 库存#1[SKU-A*3@S1, SKU-B*1@S1]"),
         COUNTER_ACTIVITY_COUPON("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|USER-1|U1|-|WAIT_PAY|10800|1700|9100|備註|有报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|6300|-|-/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|2800|-|-;"
-                + "活动#1ORDER-10/1000 券#1CP-1/USER-1 绑号 限量#1[SKU-A*3拦, SKU-B*1拦] 库存#1[SKU-A*3@S1, SKU-B*1@S1]"),
+                + "活动#1ORDER-10/1000 券#1CP-1/USER-1 限量#1[SKU-A*3拦, SKU-B*1拦] 库存#1[SKU-A*3@S1, SKU-B*1@S1]"),
         HOLD_CLAIMED("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|USER-1|U1|-|WAIT_PAY|9200|0|9200|備註|有报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|7500|-|-/#1|SKU|SKU-C|品名 SKU-C|1|1700|1700|1700|-|-;"
-                + "锁挂单 绑号 限量#1[SKU-A*3拦, SKU-C*1拦] 库存#1[SKU-A*3@S1, SKU-C*1@S1] 挂单已建单#1"),
+                + "锁挂单 限量#1[SKU-A*3拦, SKU-C*1拦] 库存#1[SKU-A*3@S1, SKU-C*1@S1] 挂单已建单#1"),
         HOLD_CASH("#1|-|POS-H1|STORE_SALE|RETAIL|NORMAL|-|-|U1|-|WAIT_PAY|9200|0|9200|-|无报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|7500|-|-/#1|SKU|SKU-C|品名 SKU-C|1|1700|1700|1700|-|-;"
-                + "锁挂单 绑号 限量#1[SKU-A*3拦, SKU-C*1拦] 库存#1[SKU-A*3@S1, SKU-C*1@S1] 挂单已收款#1"),
+                + "锁挂单 限量#1[SKU-A*3拦, SKU-C*1拦] 库存#1[SKU-A*3@S1, SKU-C*1@S1] 挂单已收款#1"),
         OFFLINE("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|USER-1|STAFF-2|POS_OFFLINE|WAIT_PAY|7000|100|6900|離線單 L-7（機台 POS-9）|无报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|2|2500|5000|4900|-|-/#1|CUSTOM||手輸|1|2000|2000|2000|STANDARD|-/#1|SKU|SKU-B|品名 SKU-B|1|0|0|0|-|-;"
-                + "绑号 限量#1[SKU-A*2计, *1计, SKU-B*1计]"),
+                + "限量#1[SKU-A*2计, *1计, SKU-B*1计]"),
         QUICK_PAY("#1|-|C-1|STORE_SALE|RETAIL|QUICK_PAY|-|-|U1|-|WAIT_PAY|5000|0|5000|-|无报价;"
                 + "#1|CUSTOM||現場收款|1|5000|5000|5000|STANDARD|-;"
-                + "绑号 限量#1[*1计]"),
+                + "限量#1[*1计]"),
         FOOD("#1|-|C-1|STORE_SALE|FOOD|NORMAL|DINE_IN|USER-1|U1|-|WAIT_PAY|10300|0|10300|-|无报价;"
-                + "#1|SKU|SKU-A|品名 SKU-A|3|2333|7000|7000|-|B1/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|3300|-|B1;"
-                + "绑号"),
+                + "#1|SKU|SKU-A|品名 SKU-A|3|2333|7000|7000|-|B1/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|3300|-|B1;"),
         FOOD_BENEFIT("#1|-|C-1|STORE_SALE|FOOD|NORMAL|DINE_IN|USER-1|U1|-|WAIT_PAY|10300|1700|8600|-|有报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2333|7000|5800|-|B1/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|2800|-|B1;"
-                + "活动#1ORDER-10/1000 券#1CP-1/USER-1 绑号"),
+                + "活动#1ORDER-10/1000 券#1CP-1/USER-1"),
         BEAUTY_WITH_GOODS("#1|-|C-1|STORE_SALE|BEAUTY|NORMAL|STORE_VERIFY|BUYER-9|U1|-|WAIT_PAY|14600|0|14600|-|无报价;"
                 + "#1|SKU|SKU-CUT|品名 SKU-CUT|1|8000|8000|8000|-|B1/#1|SKU|SKU-B|品名 SKU-B|2|3300|6600|6600|-|B1;"
-                + "绑号 限量#1[SKU-CUT*1计, SKU-B*2拦] 库存#1[SKU-B*2@S1]");
+                + "限量#1[SKU-CUT*1计, SKU-B*2拦] 库存#1[SKU-B*2@S1]");
 
         final String before;
 
@@ -158,7 +155,7 @@ class StoreSalePlacementTest {
 
     @BeforeEach
     void wire() {
-        var numbers = mock(DocumentNumberCoordinator.class);
+        var numbers = mock(SequenceNumbers.class);
         var members = mock(PosSaleMemberPort.class);
         var restrictions = mock(SaleRestrictionPort.class);
         var records = mock(OfflineRecordService.class, Answers.RETURNS_DEEP_STUBS);
@@ -178,14 +175,8 @@ class StoreSalePlacementTest {
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
-        when(numbers.withReservation(any(), any())).thenAnswer(a -> {
-            trace.add("预留号" + a.getArgument(0) + inTransaction());
-            return a.<Supplier<?>>getArgument(1).get();
-        });
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER)).thenAnswer(a -> new ReservedDocumentNumber(
-                DocumentType.TRADE_SUBORDER, LocalDate.now(), DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,
-                        LocalDate.now(), sequence.incrementAndGet())));
-        doAnswer(a -> note("绑号")).when(numbers).bindReserved(any(), any());
+        when(numbers.next(BizNumber.SUB_ORDER)).thenAnswer(a ->
+                BizNumber.SUB_ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> {
             trace.add("归属锁" + a.getArgument(1) + "/" + a.getArgument(2) + inTransaction());
             return a.<Supplier<?>>getArgument(3).get();
@@ -224,7 +215,7 @@ class StoreSalePlacementTest {
                 .when(coupons).markUsed(any(), any(), any(), any());
         var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9200, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2500},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", Digests.sha256Hex(TOKEN), null, null, 1, 1,
                 0, 0L, "U1", 0);
         when(holds.find(any(), eq(HOLD))).thenReturn(row);
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> {
@@ -343,13 +334,12 @@ class StoreSalePlacementTest {
         String lines = String.join("/", db.sql.queryForList("""
                 SELECT CONCAT_WS('|',store_order_no,line_kind,sku_no,title,qty,price,amount,paid_share_minor,
                   COALESCE(tax_class,'-'),COALESCE(source_batch_no,'-')) FROM ord_item ORDER BY id""", String.class));
-        assertThat(trace.subList(0, 2)).as("先预留号、再锁归属，都在事务外")
-                .containsExactly("预留号{TRADE_SUBORDER=1}（事务外）", "归属锁E1/S1（事务外）");
-        return numbered(order + ";" + lines + ";" + String.join(" ", trace.subList(2, trace.size())));
+        assertThat(trace.getFirst()).as("锁归属在事务外").isEqualTo("归属锁E1/S1（事务外）");
+        return numbered(order + ";" + lines + ";" + String.join(" ", trace.subList(1, trace.size())));
     }
 
     private static String numbered(String text) {
-        return text.replaceAll(DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, LocalDate.now(), 1)
+        return text.replaceAll(BizNumber.SUB_ORDER.format(LocalDate.now(), 1)
                 .replaceAll("\\d+$", "") + "\\d*?0*([1-9])(?!\\d)", "#$1");
     }
 

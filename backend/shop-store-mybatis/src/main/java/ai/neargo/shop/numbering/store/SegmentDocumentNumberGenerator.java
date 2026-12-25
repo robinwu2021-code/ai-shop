@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
-/** Bounded in-process segments; discarded segments are never reused, including after restart. */
+/** 只剩 NearPay 在用，见 {@link DocumentType}。Bounded in-process segments; discarded segments are never reused, including after restart. */
 public final class SegmentDocumentNumberGenerator implements DocumentNumberGenerator {
     private record Key(DocumentType type,LocalDate date) { }
     private static final class Segment {
@@ -16,14 +16,8 @@ public final class SegmentDocumentNumberGenerator implements DocumentNumberGener
     private final JdbcDocumentNumberRepository repository;
     private final DocumentNumberProperties properties;
     private final Map<Key,Segment> segments=new LinkedHashMap<>(32,0.75f,true);
-    private final PrefixSequences sequences;
     public SegmentDocumentNumberGenerator(JdbcDocumentNumberRepository repository,DocumentNumberProperties properties) {
-        this(repository,properties,new PrefixSequences(repository,properties.businessZone()));
-    }
-    /** {@code sequences}：注册表 format=SEQ6 的单据类型（22 号 D1，本轮 OD、OS）改由统一号码工具发号，与 TPA 等共用计数器 */
-    public SegmentDocumentNumberGenerator(JdbcDocumentNumberRepository repository,DocumentNumberProperties properties,PrefixSequences sequences) {
         this.repository=Objects.requireNonNull(repository);this.properties=Objects.requireNonNull(properties);
-        this.sequences=Objects.requireNonNull(sequences);
     }
     @Override public ReservedDocumentNumber reserve(DocumentType type,Instant occurredAt) {
         return reserve(type,Objects.requireNonNull(occurredAt).atZone(properties.businessZone()).toLocalDate());
@@ -32,8 +26,6 @@ public final class SegmentDocumentNumberGenerator implements DocumentNumberGener
         repository.requireOwner(type);JdbcDocumentNumberRepository.requireOutsideTransaction();
         // Validate before changing the sequence or cache.
         DocumentNumberFormatter.format(type,date,1);
-        if(DocumentNumberFormatter.sequenced(type))
-            return new ReservedDocumentNumber(type,date,sequences.next(type.prefix(),date,no->repository.isRegistered(type,no)));
         Key key=new Key(type,date);Segment segment=segments.get(key);
         if(segment==null || segment.exhausted) {
             long[] range=repository.claim(type,date,properties.segmentSize());

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import java.time.LocalDate;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import ai.neargo.shop.numbering.BizNumber;
 
 class DocumentNumberFormatterTest {
     @Test void registeredPrefixesAreUniqueAndLegacySequenceExpandsWithoutWrapping() {
@@ -28,22 +29,24 @@ class DocumentNumberFormatterTest {
         assertThatThrownBy(()->DocumentNumberFormatter.format(DocumentType.SV_RECHARGE,LocalDate.of(10000,1,1),1)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** 22 号 D1：OD / OS 改成「前缀 + yyMMdd + 6 位」，满 999999 回到 000001；旧号照样认得 */
-    @Test void sequencedTypesUseShortDateAndSixDigitsThatWrapAndOldNumbersStayValid() {
+    /** 22 号 D1：前缀 + yyMMdd + 6 位，满 999999 回到 000001；旧格式的类型两种号都认 */
+    @Test void shortFormatWrapsAndBothFormatsAreParsed() {
         var day=LocalDate.of(2026,12,14);
-        assertThat(DocumentNumberFormatter.sequenced(DocumentType.TRADE_ORDER)).isTrue();
-        assertThat(DocumentNumberFormatter.sequenced(DocumentType.SV_RECHARGE)).isFalse();
-        assertThat(DocumentNumberFormatter.format(DocumentType.TRADE_ORDER,day,123)).isEqualTo("OD261214000123");
-        assertThat(DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,day,999_999)).isEqualTo("OS261214999999");
-        assertThat(DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,day,1_000_000)).isEqualTo("OS261214000001");
-        assertThat(DocumentNumberFormatter.formatSeq6("TPA",day,1_999_999)).isEqualTo("TPA261214000001");
-        // 新旧两种都认；日期段解析成出号日
-        assertThat(DocumentNumberFormatter.dateOf(DocumentType.TRADE_ORDER,"OD261214000123")).contains(day);
-        assertThat(DocumentNumberFormatter.dateOf(DocumentType.TRADE_ORDER,"OD20261214000123")).contains(day);
-        assertThat(DocumentNumberFormatter.isValid(DocumentType.TRADE_ORDER,"OD261214000000")).isFalse();
-        assertThat(DocumentNumberFormatter.isValid(DocumentType.TRADE_ORDER,"OD261314000001")).isFalse();
-        assertThat(new ReservedDocumentNumber(DocumentType.TRADE_ORDER,day,"OD261214000123").value()).hasSize(14);
-        assertThatThrownBy(()->new ReservedDocumentNumber(DocumentType.TRADE_ORDER,day.plusDays(1),"OD261214000123"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(BizNumber.ORDER.format(day,123)).isEqualTo("OD261214000123");
+        assertThat(BizNumber.SUB_ORDER.format(day,999_999)).isEqualTo("OS261214999999");
+        assertThat(BizNumber.SUB_ORDER.format(day,1_000_000)).isEqualTo("OS261214000001");
+        assertThat(DocumentNumberFormatter.dateOf(DocumentType.SV_RECHARGE,"PR261214000123")).contains(day);
+        assertThat(DocumentNumberFormatter.dateOf(DocumentType.SV_RECHARGE,"PR20261214000123")).contains(day);
+        assertThat(DocumentNumberFormatter.isValid(DocumentType.SV_RECHARGE,"PR261214000000")).isFalse();
+        assertThat(DocumentNumberFormatter.isValid(DocumentType.SV_RECHARGE,"PR261314000001")).isFalse();
+    }
+
+    /** 门店代码 yyMM + 1000–9999，转满一圈回到 1000 */
+    @Test void storeCodeHasItsOwnRule() {
+        var day=LocalDate.of(2027,1,31);
+        assertThat(BizNumber.STORE_CODE.format(day,1)).isEqualTo("27011000");
+        assertThat(BizNumber.STORE_CODE.format(day,9000)).isEqualTo("27019999");
+        assertThat(BizNumber.STORE_CODE.format(day,9001)).isEqualTo("27011000");
+        assertThat(BizNumber.STORE_CODE.format(day,18001)).isEqualTo("27011000");
     }
 }

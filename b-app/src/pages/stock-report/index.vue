@@ -12,6 +12,7 @@ import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
+import { toMajor } from "@shared/utils/money";
 import type { StockMonthly, StockRank } from "@shared/types";
 import { pick } from "@ai-shop/ui/prompt";
 
@@ -31,7 +32,7 @@ function thisMonth(): string {
 
 /** 分 → 元。展示用，不参与计算 */
 function yuan(minor?: number | null): string {
-  return ((minor ?? 0) / 100).toFixed(2);
+  return toMajor(minor ?? 0);
 }
 
 /** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */

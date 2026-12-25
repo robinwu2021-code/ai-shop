@@ -1,4 +1,5 @@
 "use client";
+import { minorToMajor } from "@ai-shop/core/money";
 import {useState,useRef} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useAuth} from "@/lib/auth";
@@ -49,7 +50,7 @@ function EntityAssistedForm({entityNo,offers,onChanged,operatorKey}:{operatorKey
  {pending?<><p>{c.unknown} {pending.requestNo} · {pending.offerNo} · {pending.storeNo} · {pending.ownerAccountNo}</p><Button disabled={busy} onClick={()=>void lookup()}>{c.lookup}</Button>{absent&&<Button disabled={busy} onClick={()=>void submit(pending)}>{c.retry}</Button>}</>:<fieldset disabled={busy||!q.data} className="space-y-2">
  <Field label={c.owner}><Select value={ownerAccountNo} onChange={v=>setOwner(v.target.value)}><option value="">{c.pick}</option>{q.data?.owners.map(o=><option key={o.accountNo} value={o.accountNo}>{o.displayName} · {o.accountNo} · {o.subjectKind}</option>)}</Select></Field>
  <Field label={c.store}><Select value={storeNo} onChange={v=>setStore(v.target.value)}><option value="">{c.pick}</option>{q.data?.stores.map(s=><option key={s.storeNo} value={s.storeNo}>{s.name} · {s.storeNo}</option>)}</Select></Field>
- <Field label={c.offer}><Select value={offerNo} onChange={v=>setOffer(v.target.value)}><option value="">{c.pick}</option>{offers.filter(o=>o.enabled).map(o=><option key={o.offerNo} value={o.offerNo}>{o.name} · {o.price.currency} {o.price.minor/100}</option>)}</Select></Field>
+ <Field label={c.offer}><Select value={offerNo} onChange={v=>setOffer(v.target.value)}><option value="">{c.pick}</option>{offers.filter(o=>o.enabled).map(o=><option key={o.offerNo} value={o.offerNo}>{o.name} · {o.price.currency} {minorToMajor(o.price.minor)}</option>)}</Select></Field>
  <Button disabled={!ownerAccountNo||!storeNo||!offers.some(o=>o.enabled&&o.offerNo===offerNo)} onClick={()=>{const offer=offers.find(o=>o.offerNo===offerNo)!;void submit({requestNo:crypto.randomUUID(),offerNo,offerVersion:offer.version,storeNo,ownerAccountNo});}}>{c.buy}</Button>
  </fieldset>}</section>;
 }

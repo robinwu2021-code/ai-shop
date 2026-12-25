@@ -1,6 +1,6 @@
 # TDD-餐饮后付桌共用购物车谁都能送（X69）
 
-状态：草稿，等用户定 §2.1 两件事，没有改业务代码
+状态：餐饮侧已实现（2026-12-25，用户同意 §2.1 两条建议）；**店员送顾客建的车还要等零售合入 §2.8 的补丁**，合入前仍回 40190
 关联：[ORD-01 多端共享购物车](TDD-餐饮系统-ORD01共享购物车实施.md)、[餐饮先付堂食](TDD-餐饮先付堂食.md) §2.1
 创建：2026-12-25
 
@@ -15,7 +15,7 @@
 | AC3 | 店员建的车，顾客能送 | `customerPlace` |
 | AC4 | 建车的人离开、换桌、会话过期，车照样送得出去 | 同上：只看送的人 |
 | AC5 | 别桌的顾客、已经离开这张桌的会话，仍然送不出去 | `customerGetCart` 与 `party` 现有核对，不放宽 |
-| AC6 | 店员送的那一批，店员能照旧撤单 | `cancelPending`、`authorizeCancellation` |
+| AC6 | 店员送的那一批，店员能照旧撤单 | `staffCancel`、`authorizeCancellation`、零售 §2.8 |
 
 ## §1 现状
 
@@ -38,7 +38,7 @@
 
 ## §2 方案
 
-### 2.1 要用户定的两件事
+### 2.1 用户定的两件事（照建议）
 
 | # | 问题 | 建议 | 理由 |
 |---|---|---|---|
@@ -78,7 +78,7 @@
 | 表、字段、迁移脚本 | 不动 |
 | 接口路径、入参、出参 | 不动，只是原来被拒的现在能成 |
 | 错误码、权限码 | 不动 |
-| 零售 | 不动：它已经按送的人核对 |
+| 零售 | 要改一处判断，见 §2.8（原先写「不动」是错的，真后端走查才发现） |
 | Pocket | 不用改：已经按共用车写，送不出去是后端拒的 |
 | H5 | 不用为这件事改 |
 
@@ -103,15 +103,51 @@
 
 扫码和服务员如果用了不同的餐牌，后加菜的一方会按建车那一方的餐牌核对，不在那份餐牌上的菜加不进去，价格也按那一份。这是现状，读代码得出，没有实测。这次不改；店里两边用同一份堂食餐牌就碰不到。
 
-## §5 对账三 · 要补的测试
+### 2.8 零售要配合的一处
+
+`IndustryOrderServiceImpl` 代店员下单、撤单时，也要求来源是 `POS`、`WAITER`（`authorizedSource`、`cancelOriginal` 两处）。店员送扫码建的车，餐饮放行后在这里被拒，回 40190。
+
+建议后付时也收 `QR`，先付和其他来源不变；补丁在共享笔记 `X69-零售-店员可送扫码建的共用车.patch`。零售代码由零售会话改，这个提交里没有。
+
+两边谁先上都不出错：没合入前只是店员仍送不了顾客建的车，和现在一样。
+
+## §5 对账三 · 测试
 
 | AC | 测试 |
 |---|---|
-| AC1、AC4 | `DiningOrderAuthorityTest`：甲建车、乙送；建车会话已撤销仍能送。`DiningOrderServiceTest`：建车人登录、送的人没登录，以及反过来 |
-| AC2 | `DiningOrderServiceTest`：店员送 `QR` 车，包括车上有会员的 |
-| AC3 | 同上：顾客送 `WAITER` 车 |
-| AC5 | `DiningOrderAuthorityTest`：别桌的会话、离开后的会话、拿别人的凭证，都被拒；先付桌和外带的核对不变 |
-| AC6 | `DiningOrderServiceTest`：店员送了 `QR` 车后撤单成功；顾客送的那批，店员仍不能用这条撤 |
-| 整条 | 本机联调后端走 X69 的三种情形，加上建车的人清 Cookie、换桌。修好后请联调会话照原步骤重走 |
+| AC1、AC4 | `DiningOrderAuthorityTest#sharedCheckCartIsPlacedByAnyGuestOfTheCheckOrStaffWhoeverOpenedIt`、`DiningOrderServiceTest#guestPlacesTheTableCartWhoeverOpenedIt` |
+| AC2 | `DiningOrderServiceTest#staffPlacesTheCartAGuestOpenedUnderTheirOwnName` |
+| AC3 | `DiningOrderServiceTest#guestPlacesTheTableCartWhoeverOpenedIt` |
+| AC5 | `DiningOrderAuthorityTest` 同上那条，以及原有的先付、外带核对 |
+| AC6 | `DiningOrderServiceTest#staffWithdrawsTheSharedCartTheyPlaced`、`#staffCannotWithdrawWhatAGuestPlacedFromAStaffCart` |
 
-工作量：餐饮后端四处小改加测试，预计 1 个提交。
+原有 `postpayTakeawayAndSessionCartsStillNeedACustomerAndMakeNoParty` 里「后付桌车带会话，店员送要拒」正是这次改掉的行为，去掉那一段并改名为 `postpayTakeawayStillNeedsACustomerAndMakesNoParty`；外带那一段不变。
+
+跑了餐饮下单、购物车、退菜、结账、桌台、预点菜相关的类和守门、边界类，全过。没跑全量。
+
+### 本机真后端走查
+
+用首店分支的包换上改后的类，只在本机。顾客直接调 `/mp` 接口，没有走 H5 页面。
+
+| 情形 | 只改餐饮 | 再加零售补丁 |
+|---|---|---|
+| 没登录的甲建车，乙送 | 成 | 成 |
+| 会员建车，没登录的送；反过来 | 成 | 成 |
+| 店员建车，顾客或会员送 | 成 | 成 |
+| 顾客或会员建车，店员送 | **40190** | 成，记店员，不挂会员 |
+| 换桌后旧会话送、别桌的人送 | 拒 10404 | 拒 10404 |
+| 换桌后重新扫码的人送原来那辆车 | 成 | 成 |
+| 两位顾客同时送 | 只成一批 | 只成一批 |
+| 店员送一批、顾客再送一批，整桌结账 | 没走到 | 三道菜 150 元，结清 |
+
+撤单没有在真后端走：只有卡在送单中途的批次才能撤，这里只有单元测试。
+
+## §6 对账二 · 实现
+
+| 文件 | 改了什么 |
+|---|---|
+| `DiningOrderAuthorityServiceImpl` | `party`：共用车不比建车会话和车上买家，顾客须是出示凭证的那个会话 |
+| `DiningOrderServiceImpl` | `customerPlace`、`staffPlace` 放开共用车；撤单两处改看谁送的 |
+| `DiningOrderAuthorityTest`、`DiningOrderServiceTest` | 上面的测试 |
+
+和 §2 的偏差只有一处：零售也要改（§2.8）。

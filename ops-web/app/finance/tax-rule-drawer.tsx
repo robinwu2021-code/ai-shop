@@ -1,13 +1,14 @@
 "use client";
 
 // 个税代扣规则：起征点与税率，只有一份。
+import { bpToPercent, majorToMinor, minorToMajor, percentToBp } from "@ai-shop/core/money";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
 import { fmtTime } from "@/lib/utils";
-import { MAX_TAX_RATE, MINOR_UNIT } from "@/lib/constants";
+import { MAX_TAX_RATE } from "@/lib/constants";
 import { useEditableConfig } from "@/lib/use-editable-config";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -23,13 +24,13 @@ export function TaxRuleDrawer({ c, canWrite, onClose }: { c: FinanceCopy; canWri
   const { t } = useI18n();
   const rule = useQuery({ queryKey: ["tax-rule"], queryFn: () => api.getTaxRule() });
   const { form, set: setField } = useEditableConfig(rule.data, (d) => ({
-    threshold: String(d.threshold / MINOR_UNIT),
-    rate: String(d.rate / 100),
+    threshold: String(minorToMajor(d.threshold)),
+    rate: String(bpToPercent(d.rate)),
   }));
   const save = useMutation({
     mutationFn: () => api.saveTaxRule({
-      threshold: Math.round(Number(form!.threshold) * MINOR_UNIT),
-      rate: Math.round(Number(form!.rate) * 100),
+      threshold: majorToMinor(form!.threshold),
+      rate: percentToBp(form!.rate),
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["tax-rule"] }); notify.success(c.toastTaxSaved); onClose(); },
   });
@@ -61,7 +62,7 @@ export function TaxRuleDrawer({ c, canWrite, onClose }: { c: FinanceCopy; canWri
             <Label htmlFor="tax-rate" required>{c.fieldTaxRate}</Label>
             <Input id="tax-rate" className="w-full" disabled={!canWrite} value={form.rate}
               onChange={(e) => setField("rate", e.target.value)} />
-            <p className="txt-caption text-muted-foreground">{fill(c.taxRateHint, { n: MAX_TAX_RATE / 100 })}</p>
+            <p className="txt-caption text-muted-foreground">{fill(c.taxRateHint, { n: bpToPercent(MAX_TAX_RATE) })}</p>
           </div>
           {rule.data?.updatedAt && (
             <p className="txt-caption text-muted-foreground">

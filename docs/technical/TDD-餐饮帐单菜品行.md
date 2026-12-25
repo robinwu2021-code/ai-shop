@@ -1,6 +1,6 @@
 # TDD · 餐饮帐单菜品行（G-1）
 
-> 状态：已实现（2026-12-03；G-1b 每行带制作任务同日实现）
+> 状态：已实现（2026-12-03；G-1b 每行带制作任务同日实现；2.41 每行带单价与已退份数，2026-12-25）
 > 档位：1（新增端点、对外 JSON 结构）
 > 依据：[API 到表对齐矩阵 §5.2 G-1](餐饮-API到表对齐矩阵与修复方案.md)；[剩余任务清单 §2 第 1 项](餐饮-剩余任务清单-2026-12-03.md)
 
@@ -16,6 +16,7 @@ App 帐单页现在只能显示「几道菜」：店员端没有一个端点能�
 | AC-4 | 出品状态按该行全部制作任务汇总：没有任务 `NOT_SENT`；没有任务、但整行已退且厨房定为不做（`CANCEL`）的 `VOIDED`；全部作废 `VOIDED`；未作废的全部已上 `SERVED`；全部已出或已上 `READY`；有在做或已出 `MAKING`；有排队 `QUEUED`；其余 `HELD` | `CheckServiceImpl.kitchenStatus`、`UncookedReturns` |
 | AC-5 | 帐单不在本门店或不存在 · 查询 · `NOT_FOUND` | 复用 `find` |
 | AC-6（G-1b） | 菜品行已送厨、拆成多个制作任务 · 查询 · 每行带 `tasks[]`：该行**全部**制作任务（含已作废）的 `taskNo`、`stationNo`、`taskRole`、`status`、`version`，按 `taskNo` 排序；未送厨为空数组；`kitchenStatus` 汇总规则不变 | `FoodIndustryOperationsMapper.kitchenTasks`（原 `kitchenStatuses`，多取四列）→ `CheckServiceImpl.listLines` 组装 |
+| AC-7（2.41） | 点菜后菜下架或改价、有菜已退 · 查询 · `unitPriceMinor` 仍是点菜时的单价，`returnedQty` 是已核准退掉的份数 | `fnb_order_line.unit_amount`、`ReturnItemMapper.returnedMainQtys` |
 
 ## §1 范围与取舍
 
@@ -24,6 +25,9 @@ App 帐单页现在只能显示「几道菜」：店员端没有一个端点能�
 - 不分页：一张帐单最多返回 500 行。
 - 权限沿用 `ORDER_VIEW`（与 `GET /checks/{checkNo}` 相同），不新增权限码、不新增 i18n。
 - F-3 搬表后改为 `ord_visit_line ⨝ ord_item`，**响应不变**。
+
+- **单价**（2.41）：`unitPriceMinor` 含口味、加料、套餐加价，不含赠送与优惠，最小货币单位。下单时从冻结的取价事实算好，存 `fnb_order_line.unit_amount`，列表直接带出；摊不成整数（称重的菜另加整份的料）或渠道单没有时不带。这一列原来只记主菜的价、没有人读，一并改成这个口径。
+- **已退份数**（2.41）：`returnedQty` 只算已核准的整份退菜（与整桌帐单同口径），退加料不算；没退过为 0，分到几桌时只算这桌的。不论几行都只多查一次。
 
 ## §2 设计
 
@@ -35,7 +39,7 @@ GET /biz/x/food/checks/{checkNo}/lines        权限 ORDER_VIEW，门店取当�
     checkNo, checkVersion,
     lines: [ CheckLineVO {
       foodLineNo, batchNo, batchStatus, goodsNo, skuNo, name,
-      qty, unit, seatNo, courseNo, kitchenStatus, orderedAt,
+      qty, unit, seatNo, courseNo, kitchenStatus, orderedAt, unitPriceMinor?, returnedQty,
       tasks: [ KitchenTaskVO { taskNo, stationNo, taskRole, status, version } ]   // G-1b
     } ]
   }
@@ -85,6 +89,7 @@ G-1b（2026-12-03）：手持对菜做动作（`POST /biz/x/food/tasks/{taskNo}:
 | AC-2 | `CheckServiceTest#linesFollowCurrentMembership` |
 | AC-5 | `CheckServiceTest#linesOfForeignCheckAreNotFound` |
 | AC-6（G-1b） | `CheckServiceTest#linesCarryTheirKitchenTasks`（夹具 `fnb_kitchen_task` 补 `station_no`、`task_role`、`version` 列） |
+| AC-7（2.41） | `OrderLineUnitPriceTest`、`CheckServiceTest#linesCarryTheOrderedPriceAndReturnedQuantity`；整链 `FoodPostpayFlowNativeIT#dishReturnedBeforeTheKitchenIsShownAsVoided`、`FoodSalesQuotaPostpayNativeIT#setMenuWithALimitedDishSellsOut` |
 
 运行（2026-12-03，本机 H2 夹具）：`CheckServiceTest` 36 条通过（含上面 3 条）；food-core 799、food-web 260 条，0 失败；food-server 在 `food-verify` 档下编译通过。
 

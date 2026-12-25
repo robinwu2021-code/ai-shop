@@ -1,6 +1,9 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -15,9 +18,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.TaxClass;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -40,7 +41,6 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
@@ -86,7 +86,7 @@ import ai.neargo.shop.spi.trade.OrderEvents;
  * 整单优惠落子单 {@code discount_amount}（不落负数订单行）：订单列表、退款分摊（{@link LineShares}）与发票来源
  * 都已按「商品 − 优惠 = 实付」读，负数行会让它们各自多一种情况。
  *
- * <p><b>事务</b>：建单在单号预留之外开事务（{@link DocumentNumberCoordinator#transaction} 要求），
+ * <p><b>事务</b>：建单自己开事务，外面不能已有事务（{@link StoreOwnershipWritePort#withStoreLock} 会拒绝），
  * 买受人与订单同一事务写入，买受人不合规整单回滚。补资料、取消锁子单行串行化。
  *
  * <p>作用域由调用方给定并显式带进每条查询，所以统一绕开数据域拦截（同一事实不判两次）。
@@ -162,7 +162,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     private final GoodsQueryPort goods;
     private final GoodsPricingPolicyPort pricingPolicies;
     private final StoreOwnershipWritePort ownership;
-    private final DocumentNumberCoordinator numbers;
+    private final SequenceNumbers numbers;
     /** 打包排除发票模块时没有实现：准备度按「未开票、买受人未设」显示，带买受人建单回 26001 */
     private final ObjectProvider<InvoicePort> invoices;
     private final TransactionTemplate writes;
@@ -172,7 +172,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     public StoreOrderServiceImpl(OrderMapper orders, SubOrderMapper subOrders, OrderItemMapper items,
             InvoiceDataFillMapper fills, GoodsQueryPort goods, GoodsPricingPolicyPort pricingPolicies,
             StoreOwnershipWritePort ownership,
-            @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers,
+            SequenceNumbers numbers,
             ObjectProvider<InvoicePort> invoices,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             StoreOrderSettlementService settlements) {
@@ -210,15 +210,14 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         String replaces = cmd.replacesStoreOrderNo() == null ? null
                 : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
         var plan = plan(scope, cmd);
-        var keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        var keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
         var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
             // 订单改造 K3：单店零售单不再建合并支付单，只取门店订单号
-            return unscoped(() -> numbers.withReservation(Map.of(DocumentType.TRADE_SUBORDER, 1),
-                    () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> inTransaction.apply(
-                                    () -> insert(scope, cmd, keyHash, replaces, plan, locked))))));
+            return unscoped(() -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
+                    () -> writes.execute(tx -> inTransaction.apply(
+                            () -> insert(scope, cmd, keyHash, replaces, plan, locked)))));
         } catch (RuntimeException failure) {
             releaseAbandoned(locked.get());
             throw failure;
@@ -283,7 +282,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     /** 餐饮整桌：标成离线单的是结帐建的门店订单，不另建；{@code operation_no} 改记这次的幂等键，关桌后重送也认得。对不上回空 */
     private OfflineImportResult importToTableBill(Scope scope, OfflineImportCmd cmd, String memberUser) {
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         var prior = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash)
                 .eq("pay_scene", SCENE_OFFLINE).last("LIMIT 1")));
         if (prior != null) {
@@ -333,7 +332,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView create(Scope scope, CreateCmd cmd) {
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         var prior = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
         if (prior != null) return view(scope, prior);
         var reused = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
@@ -586,13 +585,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     private String insert(Scope scope, CreateCmd cmd, String keyHash, String replaces, Plan plan,
             java.util.concurrent.atomic.AtomicReference<String> locked) {
-        var subNo = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
+        String subNo = numbers.next(BizNumber.SUB_ORDER);
         String memberNo = cmd.memberNo();
         String memberUser = memberNo == null ? null
                 : posMembers.userOf(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
         var sub = new OrdSubOrder();
         sub.setTenantNo(TENANT);
-        sub.setStoreOrderNo(subNo.value());
+        sub.setStoreOrderNo(subNo);
         sub.setPayGroupNo(null);   // 订单改造 K3：单店没有合并支付单
         sub.setOperationNo(keyHash);
         sub.setClientOrderNo(cmd.clientOrderNo());
@@ -633,7 +632,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         for (var item : plan.lines()) {
             item.setTenantNo(TENANT);
             item.setPayGroupNo(null);
-            item.setStoreOrderNo(subNo.value());
+            item.setStoreOrderNo(subNo);
             item.setSupplyStoreNo(scope.storeNo());
             item.setRefundedQty(0);
             item.setRefundedMinor(0L);
@@ -666,7 +665,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (memberPrice != null) picks.add(OrderBenefitPort.Pick.memberPrice(memberPrice));
         if (couponMinor != 0) picks.add(OrderBenefitPort.Pick.coupon(quoted.couponNo(), couponMinor));
         long cashStep = cashSteps.of(cmd.currency());
-        var used = picks.isEmpty() ? List.<OrderBenefitPort.Occupied>of() : benefits.occupy(subNo.value(),
+        var used = picks.isEmpty() ? List.<OrderBenefitPort.Occupied>of() : benefits.occupy(subNo,
                 new OrderBenefitPort.Cart(TENANT, scope.entityNo(), scope.storeNo(), sub.getUserNo(), cmd.currency(),
                         plan.lines().stream().map(l -> new OrderBenefitPort.Line(l.getGoodsNo(), l.getCategoryNo(),
                                 l.getQty(), l.getAmount(), false, false,
@@ -688,8 +687,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             // 报价与订单同一事务：试算后被新报价取代或刚好过期的，这里拦下
             if (counterQuotes.update(null, counterQuote(scope).eq("quote_no", quoted.quoteNo())
                     .eq("status", PriceQuoteStatus.ACTIVE)
-                    .gt("expires_at", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC))
-                    .set("status", PriceQuoteStatus.CONSUMED).set("retained_ref", subNo.value())
+                    .gt("expires_at", UtcTime.now())
+                    .set("status", PriceQuoteStatus.CONSUMED).set("retained_ref", subNo)
                     .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         }
         // 会员没有顾客账号时，他是谁只记在这份事实里：没走报价的单也补一份，付清、退款才能计到他名下
@@ -698,20 +697,19 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     StoreOrderBenefitPricing.FACTS_VERSION), plan.lines(), used,
                     cmd.adjustments(), quoted, cashStep);
         }
-        numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
-        if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
+        if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo,
                 buyer(cmd.buyer()));
         // 次卡先占名额再收钱：卖完了、超过每人限购的在这里拒绝；建单没成会自动放开
         if (timesCards != null && plan.lines().stream()
                 .anyMatch(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))) {
-            timesCards.hold(subNo.value());
+            timesCards.hold(subNo);
         }
-        registerSale(scope, cmd, subNo.value(), plan.lines());
+        registerSale(scope, cmd, subNo, plan.lines());
         // 最后一步才锁：前面任何一步失败都不用放锁。哪些行归核心管看策略表：菜的库存在加菜时已由行业的库存生命周期处理
         // 离线单也不锁：货已经拿走，收银机另报线下卖出扣库存
-        if (offline == null && lockStock(subNo.value(), scope.storeNo(), plan.lines().stream()
-                .filter(l -> StoreOrderIndustryPolicy.coreStock(cmd.source().caller(), l)).toList())) locked.set(subNo.value());
-        return subNo.value();
+        if (offline == null && lockStock(subNo, scope.storeNo(), plan.lines().stream()
+                .filter(l -> StoreOrderIndustryPolicy.coreStock(cmd.source().caller(), l)).toList())) locked.set(subNo);
+        return subNo;
     }
 
     /**
@@ -849,7 +847,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView fillInvoiceData(Scope scope, String storeOrderNo, FillCmd cmd) {
-        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        String keyHash = Digests.sha256Hex(cmd.idempotencyKey());
         var order = unscoped(() -> requireOrder(scope, storeOrderNo));
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);

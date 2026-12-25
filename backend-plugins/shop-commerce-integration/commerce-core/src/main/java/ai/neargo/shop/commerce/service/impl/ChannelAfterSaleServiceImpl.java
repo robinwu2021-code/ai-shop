@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.AfterSaleContracts;
@@ -27,6 +26,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelAfterSaleFundsPort;
 import ai.neargo.shop.spi.commerce.ChannelAfterSaleGateway;
 import ai.neargo.shop.spi.commerce.ChannelAfterSaleGateway.Document;
@@ -487,7 +487,7 @@ public final class ChannelAfterSaleServiceImpl
         op.setStatus(refund ? CimAfterSaleLink.WAITING_FUNDS : "QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setAccountNo(c.account().getAccountNo());
         op.setProfileNo(scope.profileNo());
         op.setTargetScopeKind("CONNECTION");
@@ -643,7 +643,7 @@ public final class ChannelAfterSaleServiceImpl
                                                         CimAfterSaleLink.WAITING_FUNDS,
                                                         "RUNNING",
                                                         "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -744,8 +744,8 @@ public final class ChannelAfterSaleServiceImpl
                         true);
         if (!Set.of("QUEUED", CimAfterSaleLink.WAITING_FUNDS, "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
         var publication = orders.db.json.readValue(row.getPayloadJson(), Publication.class);
         require(op.getRequestHash().equals(PricingSnapshotHash.of(publication)));
         var gateway = gateways.get(op.getProfileNo());
@@ -795,7 +795,7 @@ public final class ChannelAfterSaleServiceImpl
                                     .eq("id", op.getId())
                                     .eq("version", op.getVersion())
                                     .set("status", CimAfterSaleLink.WAITING_FUNDS)
-                                    .set("next_recovery_at", now().plusMinutes(1))
+                                    .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                                     .setSql("version=version+1"));
                     return null;
                 }
@@ -827,7 +827,7 @@ public final class ChannelAfterSaleServiceImpl
         a.setFence(fence);
         a.setAttemptKind(query ? "QUERY" : "SEND");
         a.setProviderRequestRef(op.getOperationNo());
-        a.setStartedAt(now());
+        a.setStartedAt(UtcTime.now());
         a.setOutcome("RUNNING");
         orders.db.attempts.insert(a);
         require(
@@ -839,8 +839,8 @@ public final class ChannelAfterSaleServiceImpl
                                         .set("status", "RUNNING")
                                         .set("fence", fence)
                                         .set("current_attempt_no", attempt)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(row, op, publication, attempt, fence, query, gateway);
@@ -909,7 +909,7 @@ public final class ChannelAfterSaleServiceImpl
                         .eq("tenant_no", "MAIN")
                         .eq("id", attempt.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", status)
                         .set("response_ref", receipt));
         orders.db.operations.update(
@@ -920,7 +920,7 @@ public final class ChannelAfterSaleServiceImpl
                         .set("status", status)
                         .set("original_evidence_ref", receipt)
                         .set("lease_until", null)
-                        .set("next_recovery_at", success || rejected ? null : now().plusSeconds(30))
+                        .set("next_recovery_at", success || rejected ? null : UtcTime.now().plusSeconds(30))
                         .setSql("version=version+1"));
         // Supplier REFUNDED stays supplier evidence only. No local order, refund, inventory or
         // treasury state is touched.
@@ -977,7 +977,7 @@ public final class ChannelAfterSaleServiceImpl
                 grant != null
                         && "GRANTED".equals(grant.getStatus())
                         && grant.getCredentialRef() != null
-                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now())));
+                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now())));
         var scopes = orders.db.json.readTree(grant.getGrantedScopes());
         require(scopes.isArray());
         boolean authorized = false;
@@ -1010,7 +1010,7 @@ public final class ChannelAfterSaleServiceImpl
                                     .eq("operation_no", candidate.getOperationNo())
                                     .eq("version", candidate.getVersion())
                                     .in("status", "QUEUED", CimAfterSaleLink.WAITING_FUNDS)
-                                    .set("next_recovery_at", now().plusMinutes(1))
+                                    .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                                     .setSql("version=version+1"));
                     return null;
                 });

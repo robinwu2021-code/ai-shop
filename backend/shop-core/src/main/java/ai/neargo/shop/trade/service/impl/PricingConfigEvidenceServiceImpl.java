@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -24,7 +25,6 @@ import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
 import ai.neargo.shop.trade.policy.PricingDefinitions.TemplateRevision;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingConfigEvidenceService;
-import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -144,7 +144,7 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     }
     private static TemplateRevision checked(TemplateRevision template) {
         if (template == null || !Integer.valueOf(3).equals(template.schemaVersion())
-                || !PricingRuntimeConfigPolicy.sha256(template.definition()).equals(template.definitionHash())) {
+                || !Digests.sha256Hex(template.definition()).equals(template.definitionHash())) {
             throw blocked();
         }
         return template;

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -124,7 +125,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -1085,6 +1085,34 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(0, ordersOf("W-P4-FULL"));
     }
 
+    /** 报价备两次、下单备两次。落单前现查发现价变了：不留订单，券与活动都没被占；价没变的再下一次就成 */
+    @Test
+    void aPriceChangeFoundLastLeavesTheBenefitsAlone() {
+        activity("ACT-LATE", 5_000);
+        coupons.amounts.put("CP-LATE", 3_000L);
+        var quote = quoteWith("W-LATE-PRICE", chosen("CP-LATE", "M-U", null, "ACT-LATE"));
+        var source = source("W-LATE-PRICE");
+        verify(preparations, times(1)).staff(SCOPE, source);
+        verify(preparations, times(1)).confirmStaff(eq(SCOPE), eq(source), any());
+
+        var prepared = prepared(source);
+        when(preparations.confirmStaff(SCOPE, source, prepared.preparationHash()))
+                .thenThrow(BizException.of(ErrorCode.CONFLICT));
+        assertConflict(() -> place("W-LATE-PRICE", quote));
+        assertEquals(0, ordersOf("W-LATE-PRICE"));
+        assertFalse(coupons.usedBy.containsKey("CP-LATE"));
+        assertEquals(List.of(), recorded(quote.quoteNo()).stream().filter(b -> b.contains("|APPLIED|")).toList());
+
+        org.mockito.Mockito.doReturn(prepared).when(preparations)
+                .confirmStaff(SCOPE, source, prepared.preparationHash());
+        org.mockito.Mockito.clearInvocations(preparations);
+        var order = place("W-LATE-PRICE", quote);
+        verify(preparations, times(1)).staff(SCOPE, source);
+        verify(preparations, times(1)).confirmStaff(eq(SCOPE), eq(source), any());
+        assertEquals(order.subOrderNo(), coupons.usedBy.get("CP-LATE"));
+        assertEquals(1, ordersOf("W-LATE-PRICE"));
+    }
+
     /** 没付就取消、到点关单：由同一事务的取消事件放回，券能再用；没放成的重投能补上；重复关单、重复投递不多放别人的 */
     @Test
     void cancellingOrClosingGivesTheBenefitsBack() {
@@ -1558,17 +1586,11 @@ class IndustryServiceOrderMysqlTest {
 
     private static final AtomicLong SEQUENCE = new AtomicLong(700_000);
 
-    private ai.neargo.shop.numbering.store.DocumentNumberCoordinator numbers() {
-        var generator = mock(ai.neargo.shop.numbering.DocumentNumberGenerator.class);
-        when(generator.reserve(any(), any(Instant.class))).thenAnswer(call -> {
-            ai.neargo.shop.numbering.DocumentType type = call.getArgument(0);
-            var today = LocalDate.now();
-            return new ai.neargo.shop.numbering.ReservedDocumentNumber(type, today,
-                    ai.neargo.shop.numbering.DocumentNumberFormatter.format(type, today, SEQUENCE.incrementAndGet()));
-        });
-        return new ai.neargo.shop.numbering.store.DocumentNumberCoordinator(
-                new ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository(
-                        ai.neargo.shop.numbering.DocumentOwner.CORE, (DataSourceTransactionManager) tx), generator, tx);
+    private ai.neargo.shop.numbering.SequenceNumbers numbers() {
+        var numbers = mock(ai.neargo.shop.numbering.SequenceNumbers.class);
+        when(numbers.next(any())).thenAnswer(call -> call.<ai.neargo.shop.numbering.BizNumber>getArgument(0)
+                .format(LocalDate.now(), SEQUENCE.incrementAndGet()));
+        return numbers;
     }
 
     private IndustryOrderAmendmentMapper amendmentRows() {

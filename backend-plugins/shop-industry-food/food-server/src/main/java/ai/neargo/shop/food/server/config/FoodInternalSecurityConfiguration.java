@@ -3,9 +3,8 @@ package ai.neargo.shop.food.server.config;
 import ai.neargo.shop.common.ApiAccessLogFilter;
 import ai.neargo.shop.food.scope.FoodScopeCredentials;
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.svc.InternalTokens;
 import jakarta.servlet.DispatcherType;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -59,7 +58,7 @@ public class FoodInternalSecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/internal/food/**").access((authentication, context) ->
-                                new AuthorizationDecision(trusted(token,
+                                new AuthorizationDecision(InternalTokens.matches(token,
                                         context.getRequest().getHeader(InternalHttp.TOKEN_HEADER))))
                         .requestMatchers("/actuator/health", "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
@@ -67,11 +66,5 @@ public class FoodInternalSecurityConfiguration {
                 .addFilterAfter(new FoodScopeVerificationFilter(scopeKeys,
                         () -> System.currentTimeMillis() / 1000), AuthorizationFilter.class)
                 .build();
-    }
-
-    private static boolean trusted(String expected, String given) {
-        return expected != null && !expected.isBlank() && given != null
-                && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                        given.getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -1,0 +1,16 @@
+# 自行调用 MessageDigest.getInstance("SHA-256") 的主代码 —— **只准变短，不准变长**。
+#
+# 闸门：ArchitectureTest.sha256GoesThroughDigests。格式：<相对仓库根的路径> <处数>。新代码一律用
+# ai.neargo.shop.common.codec.Digests（shop-base）。
+#
+# 两类，处理方式不同：
+#   1. backend/ 下的几条是**长期保留**：commerce-core、secret、shop-auth-store、svc-client 刻意不依赖 shop-base，
+#      不要为了删这几行去加依赖；V397 是已应用的迁移，一个字符都不能改。
+#   2. backend-plugins/ 已全部换成 Digests，不得再登记新行。
+#
+backend/commerce/commerce-core/src/main/java/ai/neargo/commerce/core/spi/FactDigest.java 1
+backend/secret/secret-core/src/main/java/ai/neargo/secret/core/EnvelopeCipher.java 1
+backend/secret/secret-core/src/main/java/ai/neargo/secret/core/InjectedMasterKeyProviderFactory.java 1
+backend/shop-app/src/main/java/db/migration/V397__backfill_unlimited_service_area.java 1
+backend/shop-auth-store/src/main/java/ai/neargo/auth/store/TokenHash.java 1
+backend/svc-client/src/main/java/ai/neargo/svc/context/SignedContextCodec.java 1

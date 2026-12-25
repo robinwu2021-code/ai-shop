@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.entity.CimOperation;
@@ -12,6 +11,7 @@ import ai.neargo.shop.commerce.entity.CimSyncRunItem;
 import ai.neargo.shop.commerce.policy.CatalogResourceIndex;
 import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelCatalogSourcePort.Document;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.Identity;
@@ -155,7 +155,7 @@ public final class ManagedMappingProjectionService implements ChannelRecoveryPor
                 mapping.setExternalIdentityHash(hash);
                 mapping.setExternalIdentityJson(data.db.json.writeValueAsString(identity));
                 mapping.setLatestRevisionNo(BizKey.next("CIMR"));
-                mapping.setNextVerificationAt(now());
+                mapping.setNextVerificationAt(UtcTime.now());
                 data.mappings.insert(mapping);
             } else {
                 var latest =
@@ -188,7 +188,7 @@ public final class ManagedMappingProjectionService implements ChannelRecoveryPor
                                                         "latest_revision_no",
                                                         mapping.getLatestRevisionNo())
                                                 .set("active_revision_no", null)
-                                                .set("next_verification_at", now())
+                                                .set("next_verification_at", UtcTime.now())
                                                 .set("version", mapping.getVersion() + 1))
                                 == 1);
             }

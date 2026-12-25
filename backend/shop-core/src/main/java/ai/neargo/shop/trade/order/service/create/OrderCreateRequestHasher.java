@@ -1,11 +1,8 @@
 package ai.neargo.shop.trade.order.service.create;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.trade.service.OrderService.CreateOrderCommand;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -25,12 +22,7 @@ public class OrderCreateRequestHasher {
     /** Sort nested object keys so equivalent map ordering does not create a false request conflict. */
     public String hash(CreateOrderCommand command) {
         String canonical = json.writeValueAsString(normalize(json.valueToTree(command)));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required by the Java runtime", e);
-        }
+        return Digests.sha256Hex(canonical);
     }
 
     private Object normalize(JsonNode node) {

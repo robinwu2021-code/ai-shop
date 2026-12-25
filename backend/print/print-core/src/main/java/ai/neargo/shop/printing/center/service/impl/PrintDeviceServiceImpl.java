@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import ai.neargo.shop.spi.printing.*;
@@ -303,7 +304,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
 
     /** 管理改动：按 id 写回，{@code @Version} 加一并核对没被别人改过（调用方已锁行）。 */
     private void save(PrnPrinter p, PrintActor a) {
-        p.setUpdatedAt(now());
+        p.setUpdatedAt(UtcTime.now());
         p.setUpdatedBy(a.actorNo());
         require(printers.updateById(p) == 1, "print.revisionConflict");
     }

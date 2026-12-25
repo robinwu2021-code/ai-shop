@@ -1,5 +1,6 @@
 package ai.neargo.shop.event.outbox.runtime;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.ClaimedDelivery;
 import ai.neargo.shop.event.outbox.DeliveryRef;
@@ -19,8 +20,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -30,7 +29,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -571,7 +569,7 @@ public final class JdbcOutboxStore implements OutboxStore {
                 jdbc.update("INSERT INTO " + operations
                                 + " (request_id,event_no,handler_id,operation,actor,reason,before_status,after_status,created_at)"
                                 + " VALUES (?,?,?,'ADOPT','MIGRATION',?,'LEGACY',?,?)",
-                        digest("ADOPT:" + record.eventNo()), record.eventNo(), "*", d.evidence(), after, at(now));
+                        Digests.sha256Hex("ADOPT:" + record.eventNo()), record.eventNo(), "*", d.evidence(), after, at(now));
             }
             return records.size();
         });
@@ -609,13 +607,26 @@ public final class JdbcOutboxStore implements OutboxStore {
             if (!held.isEmpty() && key.compareTo(held.last()) < 0) {
                 throw new IllegalStateException("Outbox stream lock order requires sorted reservation");
             }
-            try {
-                writer.update("INSERT INTO " + streams + " (stream_key,next_sequence) VALUES (?,1)", key);
-            } catch (DuplicateKeyException existing) { /* fixed primary key already exists */ }
-            writer.queryForObject("SELECT next_sequence FROM " + streams + " WHERE stream_key=? FOR UPDATE",
-                    Long.class, key);
+            lockStream(writer, key);
             held.add(key);
         }
+    }
+
+    /**
+     * 拿这条流的独占锁，没有就建。已有的只锁那一行：拿插入去撞它，会先留共享锁，或连带锁住别人要插的间隙，
+     * 两个事务就互等。反过来也不能一上来就 FOR UPDATE：查不到时留的间隙锁，会让同时建流的两边互等。
+     */
+    private void lockStream(JdbcTemplate writer, String key) {
+        boolean exists = !writer.queryForList("SELECT 1 FROM " + streams + " WHERE stream_key=?", Integer.class, key)
+                .isEmpty();
+        if (exists) {
+            writer.queryForObject("SELECT next_sequence FROM " + streams + " WHERE stream_key=? FOR UPDATE",
+                    Long.class, key);
+            return;
+        }
+        // 别人刚好先建了：等他提交，再直接拿独占锁
+        writer.update("INSERT INTO " + streams + " (stream_key,next_sequence) VALUES (?,1)"
+                + " ON DUPLICATE KEY UPDATE next_sequence=next_sequence", key);
     }
 
     private long allocateSequence(JdbcTemplate writer, String streamKey) {
@@ -624,13 +635,6 @@ public final class JdbcOutboxStore implements OutboxStore {
                 + " WHERE stream_key=? FOR UPDATE", Long.class, streamKey);
         writer.update("UPDATE " + streams + " SET next_sequence=next_sequence+1 WHERE stream_key=?", streamKey);
         return sequence;
-    }
-
-    private static String digest(String content) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(content.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
     /** Health is derived from consumer progress; source event SENT is not external channel delivery. */

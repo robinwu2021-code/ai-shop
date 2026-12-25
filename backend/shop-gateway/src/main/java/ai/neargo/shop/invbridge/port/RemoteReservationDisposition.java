@@ -4,9 +4,9 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.client.InventoryStockApi;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.inventory.service.ReservationDispositionService;
-import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort.Confirmation;
 import ai.neargo.shop.spi.product.StockDispositionPort.CurrentState;
 import ai.neargo.shop.spi.product.StockDispositionPort.Disposition;
@@ -123,6 +123,6 @@ public class RemoteReservationDisposition implements ReservationDispositionServi
 
     /** 与内嵌同一拼法：{@code [版本, 原单, 操作号, 结局, (状态,) 行, 原因]} 的 JSON 再 SHA-256 */
     private String hash(Object... parts) {
-        return StockDispositionContract.hash(json.writeValueAsString(Arrays.asList(parts)));
+        return Digests.sha256Hex(json.writeValueAsString(Arrays.asList(parts)));
     }
 }

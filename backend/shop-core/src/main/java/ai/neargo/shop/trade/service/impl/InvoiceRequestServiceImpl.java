@@ -1,12 +1,11 @@
 package ai.neargo.shop.trade.service.impl;
 
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.trade.entity.OrdInvoiceRequest;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.order.mapper.InvoiceRequestMapper;
@@ -14,6 +13,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.service.InvoiceRequestService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.ZoneId;
@@ -22,12 +22,12 @@ import java.util.List;
 /** {@link InvoiceRequestService} 的实现。手工开票版，口径见接口注释。 */
 @Service
 public class InvoiceRequestServiceImpl implements InvoiceRequestService {
-    private CoreMarketingDocumentNumbers documentNumbers;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
-        this.documentNumbers = documentNumbers;
-    }
+    private SequenceNumbers numbers;
 
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
+    }
 
     private final InvoiceRequestMapper mapper;
     private final PaymentMapper orderMapper;
@@ -38,11 +38,8 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
     }
 
     @Override
+    @Transactional
     public InvoiceRequestVO apply(ApplyCommand cmd) {
-        return documentNumbers.transaction(java.util.Map.of(DocumentType.TRADE_INVOICE_REQUEST, 1), () -> applyNumbered(cmd));
-    }
-
-    private InvoiceRequestVO applyNumbered(ApplyCommand cmd) {
         String userNo = SecurityUtils.currentUserNo();
         // 属主鉴权放在查询条件里，而不是查出来再判 —— 防 IDOR 的第一层
         OrdOrder order = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
@@ -88,7 +85,7 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
         }
 
         OrdInvoiceRequest r = new OrdInvoiceRequest();
-        r.setRequestNo(BizKey.next(BizKey.INVOICE_REQUEST));
+        r.setRequestNo(numbers.next(BizNumber.INVOICE_REQUEST));
         r.setOrderNo(cmd.orderNo());
         r.setUserNo(userNo);
         r.setTitleType(blank(cmd.titleType()) ? OrdInvoiceRequest.TITLE_PERSONAL : cmd.titleType());
@@ -98,24 +95,24 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
         // 金额落快照：后续退款会改订单金额，而已开的票不会跟着变
         r.setAmountMinor(order.getPayAmount() == null ? 0L : order.getPayAmount());
         r.setStatus(OrdInvoiceRequest.REQUESTED);
-        documentNumbers.bind(DocumentType.TRADE_INVOICE_REQUEST, "CORE_TRADE", "ord_invoice_request", r, r.getRequestNo(), mapper::insert, OrdInvoiceRequest::setDocumentNo);
+        mapper.insert(r);
         return toVO(r);
     }
 
     @Override
     public List<InvoiceRequestVO> mine() {
-        return documentNumbers.load(DocumentType.TRADE_INVOICE_REQUEST, "CORE_TRADE", "ord_invoice_request", mapper.selectList(Wrappers.<OrdInvoiceRequest>lambdaQuery()
+        return mapper.selectList(Wrappers.<OrdInvoiceRequest>lambdaQuery()
                         .eq(OrdInvoiceRequest::getUserNo, SecurityUtils.currentUserNo())
-                        .orderByDesc(OrdInvoiceRequest::getId)), OrdInvoiceRequest::getRequestNo, OrdInvoiceRequest::setDocumentNo)
+                        .orderByDesc(OrdInvoiceRequest::getId))
                 .stream().map(this::toVO).toList();
     }
 
     @Override
     public InvoiceRequestVO ofOrder(String orderNo) {
-        OrdInvoiceRequest r = documentNumbers.loadOne(DocumentType.TRADE_INVOICE_REQUEST, "CORE_TRADE", "ord_invoice_request", mapper.selectOne(Wrappers.<OrdInvoiceRequest>lambdaQuery()
+        OrdInvoiceRequest r = mapper.selectOne(Wrappers.<OrdInvoiceRequest>lambdaQuery()
                 .eq(OrdInvoiceRequest::getOrderNo, orderNo)
                 .eq(OrdInvoiceRequest::getUserNo, SecurityUtils.currentUserNo())
-                .last("limit 1")), OrdInvoiceRequest::getRequestNo, OrdInvoiceRequest::setDocumentNo);
+                .last("limit 1"));
         return r == null ? null : toVO(r);
     }
 
@@ -125,9 +122,9 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                 .eq(status != null && !status.isBlank(), OrdInvoiceRequest::getStatus, status)
                 // 先到先开：手工处理时顺序就是公平性
                 .orderByAsc(OrdInvoiceRequest::getId);
-        return documentNumbers.load(DocumentType.TRADE_INVOICE_REQUEST, "CORE_TRADE", "ord_invoice_request", DataScopeContext.executeWithoutScope(() ->
+        return DataScopeContext.executeWithoutScope(() ->
                         mapper.selectPage(new Page<>(Math.max(page, 1), Math.max(size, 1)), w))
-                .getRecords(), OrdInvoiceRequest::getRequestNo, OrdInvoiceRequest::setDocumentNo).stream().map(this::toVO).toList();
+                .getRecords().stream().map(this::toVO).toList();
     }
 
     @Override
@@ -172,14 +169,14 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
     // ---------------------------------------------------------------- 内部
 
     private OrdInvoiceRequest ofOrderRaw(String orderNo) {
-        return documentNumbers.loadOne(DocumentType.TRADE_INVOICE_REQUEST, "CORE_TRADE", "ord_invoice_request", mapper.selectOne(Wrappers.<OrdInvoiceRequest>lambdaQuery()
-                .eq(OrdInvoiceRequest::getOrderNo, orderNo).last("limit 1")), OrdInvoiceRequest::getRequestNo, OrdInvoiceRequest::setDocumentNo);
+        return mapper.selectOne(Wrappers.<OrdInvoiceRequest>lambdaQuery()
+                .eq(OrdInvoiceRequest::getOrderNo, orderNo).last("limit 1"));
     }
 
     private OrdInvoiceRequest requireRequest(String requestNo) {
         OrdInvoiceRequest r = DataScopeContext.executeWithoutScope(() ->
-                documentNumbers.loadOne(DocumentType.TRADE_INVOICE_REQUEST, "CORE_TRADE", "ord_invoice_request", mapper.selectOne(Wrappers.<OrdInvoiceRequest>lambdaQuery()
-                        .eq(OrdInvoiceRequest::getRequestNo, requestNo).last("limit 1")), OrdInvoiceRequest::getRequestNo, OrdInvoiceRequest::setDocumentNo));
+                mapper.selectOne(Wrappers.<OrdInvoiceRequest>lambdaQuery()
+                        .eq(OrdInvoiceRequest::getRequestNo, requestNo).last("limit 1")));
         if (r == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -196,6 +193,6 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                 r.getAmountMinor() == null ? 0L : r.getAmountMinor(),
                 r.getStatus(), r.getInvoiceNo(), r.getIssuedAt(), r.getRejectReason(),
                 r.getCreatedAt() == null ? null
-                        : r.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()).withDocumentNo(r.getDocumentNo());
+                        : r.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()).withDocumentNo(r.getRequestNo());
     }
 }

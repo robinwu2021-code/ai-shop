@@ -19,10 +19,8 @@ import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtEnrollment;
@@ -89,7 +87,6 @@ import ai.neargo.shop.trade.service.AfterSaleRuleService;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.OrderService.CreateOrderCommand;
-import ai.neargo.shop.trade.support.OrderNoGenerator;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -466,7 +463,7 @@ final class OnlineCheckout {
                 mock(AttributionPort.class), couponPort, campaigns(), payChannels(), mock(SettlePort.class),
                 mock(OrderStatusLogMapper.class), mock(AfterSaleMapper.class), pickups,
                 mock(CommunityQueryPort.class), users, mock(CommunityQueryPort.class), replay, mock(OutboxEventBus.class),
-                mock(AdmissionPort.class), closing, mock(ShipmentTraceQueryPort.class), mock(OrderNoGenerator.class),
+                mock(AdmissionPort.class), closing, mock(ShipmentTraceQueryPort.class),
                 mock(RefundCouponScopeService.class));
         service.setOwnershipWrites(mock(StoreOwnershipWritePort.class));
         service.setGroupJoinPort(groups());
@@ -477,7 +474,7 @@ final class OnlineCheckout {
                 || a.getArgument(1).equals(a.getArgument(2)));
         var recovery = mock(OrderCreationRecoveryService.class);
         when(recovery.register(any(), any(), any(), any(), any())).thenAnswer(a -> a.getArgument(0));
-        Map.of("documentNumbers", numbers(), "createRequestHasher",
+        Map.of("numbers", numbers(), "createRequestHasher",
                 new OrderCreateRequestHasher(JsonMapper.builder().build()), "creationRecovery", recovery, "stockAllocator",
                 stock, "saleRestrictions", mock(SaleRestrictionPort.class), "paymentResolutions",
                 mock(PaymentResolutionService.class), "storeQueries", mock(StoreOrderQueryService.class), "freightPort", freight())
@@ -519,15 +516,11 @@ final class OnlineCheckout {
         return port;
     }
 
-    private static DocumentNumberCoordinator numbers() {
-        var numbers = mock(DocumentNumberCoordinator.class);
+    private static SequenceNumbers numbers() {
+        var numbers = mock(SequenceNumbers.class);
         var sequence = new AtomicLong();
-        when(numbers.takeReserved(any())).thenAnswer(a -> {
-            DocumentType type = a.getArgument(0);
-            return new ReservedDocumentNumber(type, LocalDate.now(),
-                    DocumentNumberFormatter.format(type, LocalDate.now(), sequence.incrementAndGet()));
-        });
-        when(numbers.bindReserved(any(), any())).thenAnswer(a -> a.<ReservedDocumentNumber>getArgument(1).value());
+        when(numbers.next(BizNumber.ORDER)).thenAnswer(a -> BizNumber.ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
+        when(numbers.next(BizNumber.SUB_ORDER)).thenAnswer(a -> BizNumber.SUB_ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
         return numbers;
     }
 

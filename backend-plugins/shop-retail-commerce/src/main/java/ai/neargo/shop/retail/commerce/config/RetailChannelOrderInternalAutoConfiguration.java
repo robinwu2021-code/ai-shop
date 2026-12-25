@@ -1,10 +1,11 @@
 package ai.neargo.shop.retail.commerce.config;
 
 import ai.neargo.shop.retail.commerce.api.internal.InternalRetailChannelOrderController;
-import ai.neargo.shop.retail.commerce.api.internal.RetailChannelOrderInternalSecurity;
 import ai.neargo.shop.retail.commerce.service.RetailChannelOrderService;
+import ai.neargo.shop.svc.SystemScopedInternalCalls;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -32,18 +33,18 @@ import java.time.Clock;
 @ConditionalOnBean({RetailChannelOrderService.class, ObjectMapper.class})
 public class RetailChannelOrderInternalAutoConfiguration {
     @Bean
-    RetailChannelOrderInternalSecurity retailChannelOrderInternalSecurity(
+    SystemScopedInternalCalls retailChannelOrderInternalSecurity(
             @Value("${shop.services.internal-token:}") String token,
             @Value("${shop.retail.scope-key:}") String key,
             @Value("${shop.retail.scope-previous-key:}") String previous,
             ObjectProvider<Clock> clocks) {
-        return new RetailChannelOrderInternalSecurity(
+        return new SystemScopedInternalCalls(
                 token, key, previous, clocks.getIfAvailable(Clock::systemUTC));
     }
 
     @Bean
     InternalRetailChannelOrderController internalRetailChannelOrderController(
-            RetailChannelOrderInternalSecurity security,
+            @Qualifier("retailChannelOrderInternalSecurity") SystemScopedInternalCalls security,
             RetailChannelOrderService orders,
             ObjectMapper json) {
         return new InternalRetailChannelOrderController(security, orders, json);

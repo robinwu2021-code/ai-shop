@@ -717,8 +717,8 @@ class CategoryTreeFlowTest {
     }
 
     @Test
-    @DisplayName("商家档案下发的是脱敏手机号 —— 完整号码属于越权边界")
-    void profilePhoneIsMasked() throws Exception {
+    @DisplayName("商家档案的联系电话按显示类处理，默认给完整号码")
+    void profilePhoneFollowsDisplaySetting() throws Exception {
         String token = merchant("18600151006", "治理测试·脱敏");
         String merchantNo = merchantNoOf(token);
         String bd = opsLogin("bd", "bd123");
@@ -726,7 +726,7 @@ class CategoryTreeFlowTest {
         String body = mvc().perform(get("/ops/merchant").param("merchantNo", merchantNo)
                         .header("Authorization", "Bearer " + bd))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(body).doesNotContain("13900000000").contains("139****0000");
+        assertThat(body).contains("13900000000");
     }
 
     // ---------------------------------------------------------------- 门面内容审核（P-10.1）

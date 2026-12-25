@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.internal;
 import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.commerce.api.port.MallStoreWriter.Provider;
 import ai.neargo.shop.commercebridge.PlatstoreCalls;
+import ai.neargo.shop.svc.InternalTokens;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -16,8 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 
@@ -67,12 +66,7 @@ final class InternalMallProviderController {
             @RequestHeader("X-Mall-Operator") String operator,
             @RequestHeader("X-Mall-Operator-Token") String supplied,
             @Valid @RequestBody Command c) {
-        var expected = operators.tokens().get(operator);
-        if (expected == null
-                || expected.isBlank()
-                || !MessageDigest.isEqual(
-                        expected.getBytes(StandardCharsets.UTF_8),
-                        supplied.getBytes(StandardCharsets.UTF_8)))
+        if (!InternalTokens.matches(operators.tokens().get(operator), supplied))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (!storeNo.matches("[A-Za-z0-9_-]{1,64}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

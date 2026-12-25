@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -59,7 +60,7 @@ public class EntityCreationServiceImpl implements EntityCreationService {
                 + "AND scope_entity_no IS NULL AND status='ACTIVE' AND deleted=0 FOR UPDATE", String.class, user.tenantNo(), user.userNo());
         if (accounts.size() != 1) throw BizException.of(ErrorCode.FORBIDDEN);
         // Preserve the original submitted intent, even after canonical master data changes.
-        String hash = StoreContentVersion.hash(json.writeValueAsString(initialProfileHash == null ? Arrays.asList(name, legalForm) : Arrays.asList(name, legalForm, initialProfileHash)));
+        String hash = Digests.sha256Hex(json.writeValueAsString(initialProfileHash == null ? Arrays.asList(name, legalForm) : Arrays.asList(name, legalForm, initialProfileHash)));
         var prior = receipt(user, requestNo);
         if (!prior.isEmpty()) {
             if (!hash.equals(prior.getFirst()[0])) throw BizException.of(ErrorCode.CONFLICT);
@@ -72,7 +73,7 @@ public class EntityCreationServiceImpl implements EntityCreationService {
         groups.ensureGroupOfEntity(entityNo);
         jdbc.update("INSERT INTO mch_entity_creation_request "
                 + "(tenant_no,user_no,applicant_login_no,request_no,intent_hash,entity_no,created_at,initial_profile_hash,profile_request_no) VALUES(?,?,?,?,?,?,?,?,?)",
-                user.tenantNo(), user.userNo(), user.userNo(), requestNo, hash, entityNo, System.currentTimeMillis(),initialProfileHash,initialProfileHash==null?null:"INIT-"+StoreContentVersion.hash(requestNo).substring(0,48));
+                user.tenantNo(), user.userNo(), user.userNo(), requestNo, hash, entityNo, System.currentTimeMillis(),initialProfileHash,initialProfileHash==null?null:"INIT-"+Digests.sha256Hex(requestNo).substring(0,48));
         return current(user, requestNo, entityNo, false);
     }
 

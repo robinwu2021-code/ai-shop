@@ -20,6 +20,9 @@ public class RabbitInboundConfiguration {
         factory.setUsername(props.getUsername());
         factory.setPassword(props.getPassword());
         factory.setConnectionNameStrategy(f -> "ai-shop-inbound");
+        // 重试消息确认落队后才确认原消息，见 RabbitInboundQueues
+        factory.setPublisherConfirmType(CachingConnectionFactory.ConfirmType.CORRELATED);
+        factory.setPublisherReturns(true);
         return factory;
     }
 

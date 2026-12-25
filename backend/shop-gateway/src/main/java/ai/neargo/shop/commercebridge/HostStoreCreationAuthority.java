@@ -4,14 +4,11 @@ import ai.neargo.commerce.api.common.*;
 import ai.neargo.commerce.persistence.JdbcWriteGuard;
 import ai.neargo.shop.auth.*;
 import ai.neargo.shop.common.*;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.merchant.service.MerchantStoreCreation;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 
 import javax.sql.DataSource;
 
@@ -39,17 +36,9 @@ final class HostStoreCreationAuthority
         String token =
                 SecurityUtils.currentToken()
                         .orElseThrow(() -> BizException.of(ErrorCode.FORBIDDEN));
-        try {
-            String fingerprint =
-                    HexFormat.of()
-                            .formatHex(
-                                    MessageDigest.getInstance("SHA-256")
-                                            .digest(token.getBytes(StandardCharsets.UTF_8)));
-            return new ActorContext(
-                    user.tenantNo(), operator ? SubjectKind.OPERATOR : SubjectKind.ACCOUNT, user.userNo(), fingerprint);
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e);
-        }
+        return new ActorContext(
+                user.tenantNo(), operator ? SubjectKind.OPERATOR : SubjectKind.ACCOUNT, user.userNo(),
+                Digests.sha256Hex(token));
     }
 
     public ActorContext lockCreator(String expectedUserNo) {
@@ -120,7 +109,7 @@ WHERE m.tenant_no=? AND m.entity_no=? AND m.deleted=0 AND %s=? AND a.is_owner=1 
                         : Integer.toString(command.categoryNos().size()));
         if (command.categoryNos() != null) fields.addAll(command.categoryNos());
         String hash = ai.neargo.commerce.core.spi.FactDigest.of(fields);
-        var now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        var now = UtcTime.now();
         try {
             jdbc.update("""
                     INSERT INTO commerce_event_inbox(tenant_no,created_at,updated_at,version,deleted,source_system,

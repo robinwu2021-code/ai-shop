@@ -1,5 +1,9 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
@@ -25,10 +29,7 @@ import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.trade.order.contract.ContractOrderStatus;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.fulfillment.FreightPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.marketing.CampaignPort;
@@ -102,7 +103,6 @@ import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.policy.OnlinePricing;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderStatusView;
-import ai.neargo.shop.trade.support.OrderNoGenerator;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
@@ -181,10 +181,8 @@ public class OrderServiceImpl implements OrderService {
      */
     private final CloseRuleService closeRuleService;
     private final ShipmentTraceQueryPort shipmentTracePort;
-    private final OrderNoGenerator orderNoGenerator;
     @org.springframework.beans.factory.annotation.Autowired
-    @org.springframework.beans.factory.annotation.Qualifier("coreDocumentNumberCoordinator")
-    private DocumentNumberCoordinator documentNumbers;
+    private SequenceNumbers numbers;
     private static final String CURRENCY_CNY = "CNY";
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -532,7 +530,6 @@ public class OrderServiceImpl implements OrderService {
                             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
                             CloseRuleService closeRuleService,
                             ShipmentTraceQueryPort shipmentTracePort,
-                            OrderNoGenerator orderNoGenerator,
                             ai.neargo.shop.trade.order.refund.service.RefundCouponScopeService refundCouponScopes) {
         this.refundCouponScopes=refundCouponScopes;
         this.payModeService = payModeService;
@@ -545,7 +542,6 @@ public class OrderServiceImpl implements OrderService {
         this.admissionPort = admissionPort;
         this.closeRuleService = closeRuleService;
         this.shipmentTracePort = shipmentTracePort;
-        this.orderNoGenerator = orderNoGenerator;
         this.itemMapper = itemMapper;
         this.cartMapper = cartMapper;
         this.goodsPort = goodsPort;
@@ -1879,7 +1875,7 @@ public class OrderServiceImpl implements OrderService {
     private CreatePricing checkoutPricing(
             String userNo,
             CreateOrderCommand cmd) {
-        Split raw = split(cmd);
+        Split raw = split(cmd, () -> userNo);
         if (raw.items.isEmpty()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -2053,14 +2049,10 @@ public class OrderServiceImpl implements OrderService {
         var gifts = pricing.benefits().gifts().quantities();
         var discounts = pricing.benefits().discounts();
         long now = System.currentTimeMillis();
-        var mainDocument = documentNumbers.takeReserved(DocumentType.TRADE_ORDER);
-        String orderNo = mainDocument.value();
+        String orderNo = numbers.next(BizNumber.ORDER);
         Map<String, String> subOrderNoOf = new LinkedHashMap<>();
-        Map<String, ReservedDocumentNumber> subDocuments = new LinkedHashMap<>();
         for (Group g : split.groups) {
-            var childDocument = documentNumbers.takeReserved(DocumentType.TRADE_SUBORDER);
-            subDocuments.put(g.key(), childDocument);
-            subOrderNoOf.put(g.key(), childDocument.value());
+            subOrderNoOf.put(g.key(), numbers.next(BizNumber.SUB_ORDER));
         }
 
         // ⑥ 落库：主单 + 子单 + 行，同一事务
@@ -2197,9 +2189,6 @@ public class OrderServiceImpl implements OrderService {
         Benefits benefits = giftsReserved ? pricing.benefits() : pricing.benefits().withoutGifts();
 
         orderMapper.insert(order);
-        bindOrderDocument(DocumentType.TRADE_ORDER,
-                new DocumentSource(order.getTenantNo() == null ? "MAIN" : order.getTenantNo(),
-                        "CORE", "TRADE_ORDER", orderNo), mainDocument);
 
         List<String> subOrderNos = new ArrayList<>();
         List<OnlineSaleQuote.Placed> placed = new ArrayList<>();
@@ -2310,9 +2299,6 @@ public class OrderServiceImpl implements OrderService {
                 sub.setArriveDate(ticket.pickupDate());
             }
             ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrderMapper, projection, sub);
-            bindOrderDocument(DocumentType.TRADE_SUBORDER,
-                    new DocumentSource(sub.getTenantNo() == null ? "MAIN" : sub.getTenantNo(),
-                            "CORE", "TRADE_SUBORDER", subOrderNo), subDocuments.get(g.key()));
             appendStatusLog(
                     subOrderNo,
                     OrdSubOrder.WAIT_PAY,
@@ -2465,13 +2451,6 @@ public class OrderServiceImpl implements OrderService {
                 .toList());
     }
 
-    private void bindOrderDocument(DocumentType type, DocumentSource source, ReservedDocumentNumber original) {
-        if (original == null) documentNumbers.bind(type, source);
-        else if (!original.value().equals(documentNumbers.bindReserved(source, original))) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
-    }
-
     private ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Draft pointsPlacementDraft(
             String orderNo, String userNo, CreateOrderCommand cmd, String payMode, Split split,
             Benefits benefits,
@@ -2557,14 +2536,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private static String pointsRequestHash(String userNo, CreateOrderCommand cmd) {
-        try {
-            byte[] body = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
-                    java.util.List.of(userNo, cmd));
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(body);
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
+                java.util.List.of(userNo, cmd)));
     }
 
     // ---------------------------------------------------------------- 支付
@@ -3798,7 +3771,7 @@ public class OrderServiceImpl implements OrderService {
                 sub.getFulfillment(),
                 store == null ? null : store.storeName(),
                 sub.getReceiverName(),
-                ai.neargo.shop.common.Masks.phone(sub.getReceiverPhone()),
+                Masks.phone(sub.getReceiverPhone(), MaskScope.UNVERIFIED),
                 sub.getReceiverAddress(),
                 sub.getExpressCompany(),
                 sub.getExpressNo(),
@@ -3890,8 +3863,13 @@ public class OrderServiceImpl implements OrderService {
 
     /** 预览与下单共用。**唯一的拆单实现**。 */
     private Split split(CreateOrderCommand cmd) {
+        return split(cmd, SecurityUtils::currentUserNo);
+    }
+
+    /** @param buyer 没带商品时读谁的购物车；指定买家建单时不是当前登录人 */
+    private Split split(CreateOrderCommand cmd, java.util.function.Supplier<String> buyer) {
         List<CreateOrderCommand.Item> requested = cmd.items() == null || cmd.items().isEmpty()
-                ? selectedCartItems() : cmd.items();
+                ? selectedCartItems(buyer.get()) : cmd.items();
         if (requested.isEmpty()) {
             return new Split(List.of(), List.of());
         }
@@ -4249,12 +4227,11 @@ public class OrderServiceImpl implements OrderService {
         return new Split(lines, groups);
     }
 
-    private List<CreateOrderCommand.Item> selectedCartItems() {
-        var selection = ai.neargo.shop.trade.numbering.OrderCreationNumberReservations.cartSelection();
-        if (selection.isPresent()) return selection.get().items();
-        return cartMapper.selectList(Wrappers.<OrdCartItem>lambdaQuery()
-                        .eq(OrdCartItem::getUserNo, SecurityUtils.currentUserNo())
-                        .eq(OrdCartItem::getSelected, true)).stream()
+    private List<CreateOrderCommand.Item> selectedCartItems(String buyer) {
+        // 买家已是查询条件；操作人可能是带数据范围的后台帐号，所以不套范围过滤
+        return DataScopeContext.executeWithoutScope(() -> cartMapper.selectList(Wrappers.<OrdCartItem>lambdaQuery()
+                        .eq(OrdCartItem::getUserNo, buyer)
+                        .eq(OrdCartItem::getSelected, true))).stream()
                 .map(c -> new CreateOrderCommand.Item(c.getGoodsNo(), c.getSkuNo(), c.getQty()))
                 .toList();
     }

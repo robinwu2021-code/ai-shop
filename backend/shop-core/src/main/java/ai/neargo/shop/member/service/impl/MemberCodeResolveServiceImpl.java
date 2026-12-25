@@ -1,5 +1,8 @@
 package ai.neargo.shop.member.service.impl;
 
+import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.service.MemberCodeResolveService;
 import ai.neargo.shop.auth.SecurityUtils;
 
@@ -24,14 +27,10 @@ import ai.neargo.shop.spi.user.UserScopeFactsPort;
 import ai.neargo.shop.spi.user.UserScopeFactsPort.ActiveUser;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
-import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -243,7 +242,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
         var row = DataScopeContext.executeWithoutScope(() -> tickets.selectOne(
                 Wrappers.<MbrIdentityTicket>lambdaQuery().eq(MbrIdentityTicket::getTenantNo, tenant)
                         .eq(MbrIdentityTicket::getPurpose, purpose).eq(MbrIdentityTicket::getTicketHash, hash(raw))));
-        if (row == null || !LocalDateTime.now(ZoneOffset.UTC).isBefore(row.getExpiresAt())) {
+        if (row == null || !UtcTime.now().isBefore(row.getExpiresAt())) {
             throw BizException.of(failure);
         }
         return row;
@@ -272,7 +271,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
 
     private static MbrIdentityTicket ticket(String tenant, String user, String purpose, String raw,
             int ttl, String actor) {
-        var now = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC);
+        var now = UtcTime.now();
         var row = new MbrIdentityTicket();
         row.setTenantNo(tenant);
         row.setUserNo(user);
@@ -296,16 +295,11 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     }
 
     private static String hash(String raw) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.US_ASCII)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return Digests.sha256Hex(raw.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static String mask(String name) {
-        return name == null || name.isBlank() ? "顾客" : name.substring(0, name.offsetByCodePoints(0, 1)) + "**";
+        return Objects.requireNonNullElse(Masks.name(name), "顾客");
     }
 
     private static void requireId(String value, int max) {

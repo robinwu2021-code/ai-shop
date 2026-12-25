@@ -2,6 +2,7 @@ package ai.neargo.shop.channel.media;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.storage.LocalObjectPaths;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.MediaKeys;
@@ -10,8 +11,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -43,8 +42,6 @@ import java.util.HexFormat;
 @ConditionalOnProperty(name = "shop.media.provider", havingValue = "local", matchIfMissing = true)
 public class LocalDiskMediaStore implements MediaStore {
 
-    /** HMAC 算法。与 COS 的预签名同族，换过去时签名语义不变。 */
-    private static final String HMAC = "HmacSHA256";
     private static final String STAGING_PREFIX = ".media-upload-";
 
     private final Path root;
@@ -170,13 +167,8 @@ public class LocalDiskMediaStore implements MediaStore {
     }
 
     private String sign(String key, long exp) {
-        try {
-            Mac mac = Mac.getInstance(HMAC);
-            mac.init(new SecretKeySpec(signKey, HMAC));
-            return HexFormat.of().formatHex(mac.doFinal((key + "|" + exp).getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            throw new IllegalStateException("签名失败", e);
-        }
+        // 与 COS 的预签名同族，换过去时签名语义不变
+        return HexFormat.of().formatHex(Digests.hmacSha256(signKey, (key + "|" + exp).getBytes(StandardCharsets.UTF_8)));
     }
 
     /** Filesystem target used by the adapter and its HTTP reader. */

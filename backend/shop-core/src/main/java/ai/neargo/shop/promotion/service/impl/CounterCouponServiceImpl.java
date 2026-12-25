@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.CouponVOs.CounterCouponVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CounterCouponUse;
 import ai.neargo.shop.promotion.entity.EntInstance;
@@ -39,7 +40,7 @@ public class CounterCouponServiceImpl implements CounterCouponService {
 
     @Override
     public List<CounterCouponVO> usable(String entityNo, String storeNo, String memberNo) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         return DataScopeContext.executeWithoutScope(() -> {
             String userNo = members.userOf(TENANT, entityNo, storeNo, memberNo);
             // 券都发在顾客账号上，没有账号的会员手里没有券

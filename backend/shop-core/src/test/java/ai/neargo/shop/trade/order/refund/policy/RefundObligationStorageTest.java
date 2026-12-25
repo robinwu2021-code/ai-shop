@@ -7,16 +7,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionStore;
-import ai.neargo.shop.trade.order.refund.service.impl.RefundCouponScopeServiceImpl;
 import ai.neargo.shop.trade.order.refund.service.impl.RefundCouponScopeServiceImpl.Scope;
 import ai.neargo.shop.trade.order.refund.service.impl.RefundObligationServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -126,7 +126,7 @@ class RefundObligationStorageTest {
         void prepareSkippedCoupon() {
             jdbc.update("INSERT INTO ord_pay_group (id, pay_group_no) VALUES (1, 'ORDER1')");
             String payload = json.writeValueAsString(new Scope("ORDER1", null, List.of()));
-            mapper.freezeScope("ORDER1", null, payload, RefundCouponScopeServiceImpl.hash(payload));
+            mapper.freezeScope("ORDER1", null, payload, Digests.sha256Hex(payload));
             var execution = new OrdRefundExecution();
             execution.setOrderNo("ORDER1");
             execution.setAfterSaleNo("AS1");
@@ -152,7 +152,7 @@ class RefundObligationStorageTest {
                     INSERT INTO ord_refund_obligation
                         (execution_no, kind, source_no, input_hash, payload_json, state)
                     VALUES (?, 'COUPON', ?, ?, ?, 'PENDING')
-                    """, no, couponNo, RefundCouponScopeServiceImpl.hash(payload), payload);
+                    """, no, couponNo, Digests.sha256Hex(payload), payload);
         }
 
         String state(String no) {

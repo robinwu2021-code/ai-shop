@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -44,6 +45,7 @@ import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
+import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.food.service.impl.DiningPricingFactsServiceImpl;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
@@ -94,6 +96,7 @@ class DiningPricingFactsServiceTest {
         return new Offer("S", "G", "E", "A", price, currency, "KNOWN", 10, "KNOWN", true);
     }
     private void prepare() {
+        when(limits.evaluateAll(anyString(), anyString(), any(), anyString(), anyString())).thenCallRealMethod();
         var item = new MenuItemInput("I", "G", 0, true, "EXPLICIT", List.of("S"), "REPLACE", List.of(), List.of());
         var config = new MenuConfigResultVO(new MenuVO("M", "A", "Menu", "TIME", "UTC", 0, null,
                 "DRAFT", 0L, 0L), new MenuScheduleVO(null, null,
@@ -190,6 +193,31 @@ class DiningPricingFactsServiceTest {
         when(offers.getOffers("E", "A", List.of("S"))).thenAnswer(a -> List.of(offer(count.get() == 1 ? 101 : 102)));
         assertThatThrownBy(() -> service.staff("E", "A", "C", 4)).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+    }
+    /** 一次送单里零售反复来问同一辆车，只读一次；要过扣料清单之后重新读，改了价、停了售就要看得到 */
+    @Test void onePlacementReadsOnceUntilStockIsPlanned() {
+        prepare();
+        PriceFactsReuse.during(() -> {
+            var first = service.staff("E", "A", "C", 4);
+            assertThat(service.staff("E", "A", "C", 4)).isSameAs(first);
+            verify(catalog, times(2)).read(anyString(), anyString(), any());
+            when(catalog.read(anyString(), anyString(), any())).thenAnswer(a -> display(102));
+            when(offers.getOffers("E", "A", List.of("S"))).thenReturn(List.of(offer(102)));
+            PriceFactsReuse.renew();
+            assertThat(service.staff("E", "A", "C", 4).sourceHash()).isNotEqualTo(first.sourceHash());
+            when(limits.evaluate(anyString(), anyString(), anyString(), anyString(), anyString())).thenAnswer(a ->
+                    new SalesRestrictionEvaluationVO(true, null, true, Instant.now(), List.of()));
+            PriceFactsReuse.renew();
+            assertThatThrownBy(() -> service.staff("E", "A", "C", 4)).isInstanceOf(BizException.class);
+            return null;
+        });
+        // 出了这次请求就不留
+        when(limits.evaluate(anyString(), anyString(), anyString(), anyString(), anyString())).thenAnswer(a ->
+                new SalesRestrictionEvaluationVO(false, null, true, Instant.now(), List.of()));
+        clearInvocations(catalog);
+        service.staff("E", "A", "C", 4);
+        service.staff("E", "A", "C", 4);
+        verify(catalog, times(4)).read(anyString(), anyString(), any());
     }
     @Test void staleCartVersionIsRejectedBeforeAnySourceRead() {
         prepare(); assertThatThrownBy(() -> service.staff("E", "A", "C", 3)).isInstanceOfSatisfying(BizException.class,

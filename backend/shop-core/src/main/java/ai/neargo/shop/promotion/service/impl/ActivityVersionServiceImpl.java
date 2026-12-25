@@ -1,11 +1,12 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.policy.ActivityPreset;
 import ai.neargo.shop.promotion.policy.ActivityPresetCatalog;
 import ai.neargo.shop.promotion.policy.ActivityPresetExecutionPolicy;
@@ -42,7 +43,6 @@ import ai.neargo.shop.spi.product.ProductScopeFactsPort;
 import ai.neargo.shop.spi.promotion.ActivityCapability;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,10 +58,11 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class ActivityVersionServiceImpl implements ActivityVersionService {
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.promotion.service.BrandActivityOwnershipService> brandOwners;
-    private CoreMarketingDocumentNumbers documentNumbers;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
-        this.documentNumbers = documentNumbers;
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
     }
 
     private final ActivityMapper heads;
@@ -102,12 +104,6 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
 
     @Override
     public ActivityView saveDraft(ActivityActor actor, SaveDraft command, String requestKey) {
-        return documentNumbers.transaction(java.util.Map.of(DocumentType.MARKETING_ACTIVITY, 1), () ->
-                // Numbers and the receipt share the main transaction; the draft itself lives in member-marketing.
-                saveDraftNumbered(actor, command, requestKey));
-    }
-
-    private ActivityView saveDraftNumbered(ActivityActor actor, SaveDraft command, String requestKey) {
         if (command == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var replay = commands.replay(actor, "ACTIVITY_DRAFT", requestKey, command, ActivityView.class);
         if (replay.isPresent()) {
@@ -117,7 +113,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         var resolved = defaults(command.definition());
         validator.validate(resolved);
         references(actor, resolved);
-        String no = command.activityNo() == null ? BizKey.next(BizKey.PROMO_ACTIVITY) : command.activityNo();
+        String no = command.activityNo() == null ? numbers.next(BizNumber.ACTIVITY) : command.activityNo();
         return commands.execute(actor, "ACTIVITY_DRAFT", requestKey, command, no, ActivityView.class,
                 () -> memberTx.execute(tx -> {
             features.requireDraft(actor, resolved);
@@ -142,8 +138,8 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             row.setScheduleType(d.schedule().type()); row.setStartAt(UtcTime.of(d.schedule().startAt().toEpochMilli()));
             row.setEndAt(UtcTime.of(d.schedule().endAt() == null ? null : d.schedule().endAt().toEpochMilli()));
             row.setDraftSnapshot(json.writeValueAsString(d));
-            row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
-            if (command.activityNo() == null) changed(documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", row, row.getActivityNo(), heads::insert, PmtActivity::setDocumentNo));
+            row.setUpdatedAt(UtcTime.now()); row.setUpdatedBy(actor.actorNo());
+            if (command.activityNo() == null) changed(heads.insert(row));
             else persist(row);
             return view(row);
         }));
@@ -180,12 +176,12 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             int versionIndex = versions.lastIndex(actor.tenantNo(), activityNo) + 1;
             version.setActivityNo(activityNo); version.setVersionIndex(versionIndex); version.setSchemaVersion(1);
             version.setCurrency(definition.currency()); version.setScheduleType(definition.schedule().type());
-            version.setStartsAt(utc(definition.schedule().startAt()));
-            version.setEndsAt(definition.schedule().endAt() == null ? null : utc(definition.schedule().endAt()));
+            version.setStartsAt(UtcTime.of(definition.schedule().startAt()));
+            version.setEndsAt(UtcTime.of(definition.schedule().endAt()));
             version.setMarketZone(definition.schedule().zone());
             String snapshot = json.writeValueAsString(new PublishedSnapshot(definition, audience));
-            version.setRuleSnapshot(snapshot); version.setRuleHash(ActivityCommandDeduplicator.hash(snapshot));
-            version.setPublishedBy(actor.actorNo()); version.setPublishedAt(now());
+            version.setRuleSnapshot(snapshot); version.setRuleHash(Digests.sha256Hex(snapshot));
+            version.setPublishedBy(actor.actorNo()); version.setPublishedAt(UtcTime.now());
             changed(versions.insert(version));
             writeScopeAndTiers(actor, version, definition, audience);
             var budget = PmtActivityBudget.forActivity(activityNo); audit(budget, actor);
@@ -197,7 +193,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             if (budgets.lock(actor.tenantNo(), activityNo) != null) throw BizException.of(ErrorCode.CONFLICT);
             changed(budgets.insert(budget));
             row.setCurrentVersionNo(version.getVersionNo()); row.setStatus("RUNNING");
-            row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
+            row.setUpdatedAt(UtcTime.now()); row.setUpdatedBy(actor.actorNo());
             persist(row);
             return new VersionView(activityNo, version.getVersionNo(), versionIndex, version.getRuleHash(),
                     version.getPublishedAt().toInstant(ZoneOffset.UTC), definition);
@@ -228,7 +224,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             if (publishDraft) {
                 // Same transactions as the status command, which keeps its own stable reply.
                 publish(actor, activityNo, expectedRevision,
-                        "PUB" + ActivityCommandDeduplicator.hash(requestKey).substring(0, 48));
+                        "PUB" + Digests.sha256Hex(requestKey).substring(0, 48));
             }
             var row = owned(actor, activityNo, true); revision(row, publishDraft ? expectedRevision + 1 : expectedRevision);
             if (publishDraft) return view(row);
@@ -238,7 +234,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             if (!publishDraft && !candidate.getVersion().equals(row.getVersion())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            row.setStatus(status); row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
+            row.setStatus(status); row.setUpdatedAt(UtcTime.now()); row.setUpdatedBy(actor.actorNo());
             if ("ENDED".equals(status)) row.setEndedReason("MANUAL");
             persist(row);
             return view(row);
@@ -255,11 +251,11 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
                 || (status != null && !Set.of("DRAFT", "RUNNING", "PAUSED", "ENDED").contains(status))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        var rows = DataScopeContext.executeWithoutScope(() -> documentNumbers.load(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", heads.selectList(Wrappers.<PmtActivity>lambdaQuery()
+        var rows = DataScopeContext.executeWithoutScope(() -> heads.selectList(Wrappers.<PmtActivity>lambdaQuery()
                 .eq(PmtActivity::getTenantNo, actor.tenantNo()).eq(PmtActivity::getEntityNo, actor.entityNo())
                 .isNotNull(PmtActivity::getDraftSnapshot).isNull(PmtActivity::getArchivedAt)
                 .eq(scene != null, PmtActivity::getScene, scene).eq(status != null, PmtActivity::getStatus, status)
-                .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
+                .orderByDesc(PmtActivity::getId)));
         List<ActivityView> visible = new ArrayList<>();
         for (var row : rows) if (ownerVisible(actor,row)&&visible(actor,definition(row))) visible.add(view(row));
         int start = (int) Math.min((page - 1) * size, visible.size());
@@ -268,10 +264,10 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     }
 
     private PmtActivity owned(ActivityActor actor, String no, boolean lock) {
-        var row = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", heads.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+        var row = DataScopeContext.executeWithoutScope(() -> heads.selectOne(Wrappers.<PmtActivity>lambdaQuery()
                 .eq(PmtActivity::getTenantNo, actor.tenantNo()).eq(PmtActivity::getEntityNo, actor.entityNo())
                 .eq(PmtActivity::getActivityNo, no).isNotNull(PmtActivity::getDraftSnapshot)
-                .isNull(PmtActivity::getArchivedAt).last(lock ? "FOR UPDATE" : "")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
+                .isNull(PmtActivity::getArchivedAt).last(lock ? "FOR UPDATE" : "")));
         if (row == null || !ownerVisible(actor,row)||!visible(actor,definition(row))) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
     }
@@ -426,7 +422,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
     }
     private ActivityView view(PmtActivity row) {
         return new ActivityView(row.getActivityNo(), row.getVersion(), row.getStatus(),
-                row.getCurrentVersionNo(), definition(row)).withDocumentNo(row.getDocumentNo());
+                row.getCurrentVersionNo(), definition(row)).withDocumentNo(row.getActivityNo());
     }
     private void persist(PmtActivity row) {
         changed(DataScopeContext.executeWithoutScope(() -> writes.update(row)));
@@ -436,11 +432,9 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         if (revision == null || !revision.equals(row.getVersion())) throw BizException.of(ErrorCode.CONFLICT);
     }
     private static void changed(int rows) { if (rows != 1) throw BizException.of(ErrorCode.CONFLICT); }
-    private static LocalDateTime utc(Instant instant) { return LocalDateTime.ofInstant(instant, ZoneOffset.UTC); }
-    private static LocalDateTime now() { return utc(Instant.now()); }
     private static void audit(BaseEntity row, ActivityActor actor) {
         row.setTenantNo(actor.tenantNo()); row.setVersion(0L); row.setDeleted(0);
-        row.setCreatedAt(now()); row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now()); row.setUpdatedAt(UtcTime.now());
         row.setCreatedBy(actor.actorNo()); row.setUpdatedBy(actor.actorNo());
     }
     /** 储值卡模板是哪个活动版本的哪一档 */

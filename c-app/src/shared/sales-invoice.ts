@@ -1,7 +1,6 @@
 // 台湾电子发票（买方）的展示与格式小工具。纯函数，页面与单测共用。
-import { CURRENCIES } from "@shared/utils/constants";
-import { money } from "@shared/utils/format";
-import type { CurrencyCode } from "@shared/types";
+import { groupedMajor } from "@ai-shop/core/money";
+import { isMarketCurrency, money } from "@shared/utils/money";
 import type {
   BuyerInvoice,
   BuyerInvoiceStatus,
@@ -62,13 +61,11 @@ export function periodParts(code: string | null | undefined): { y: number; a: nu
   return { y, a: b - 1, b };
 }
 
-/** 发票自带币种（TWD，2 位最小单位）；市场货币表里没有的币种按 2 位小数并带币种码展示 */
+/** 发票自带币种（TWD，2 位最小单位）；市场货币以外的币种按 2 位小数并带币种码展示 */
 export function invoiceMoney(minor: number | null | undefined, currency?: string | null): string {
   const v = minor ?? 0;
-  if (currency && currency in CURRENCIES) return money(v, currency as CurrencyCode);
-  const abs = Math.abs(Math.round(v));
-  const int = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${currency || ""} ${v < 0 ? "-" : ""}${int}.${String(abs % 100).padStart(2, "0")}`.trim();
+  if (currency && isMarketCurrency(currency)) return money(v, currency);
+  return `${currency || ""} ${groupedMajor(v)}`.trim();
 }
 
 /** 后端 LocalDateTime（`2026-11-21T15:30:00`）→ `2026-11-21 15:30`，不做时区换算（就是开立当地时间） */

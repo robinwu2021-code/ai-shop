@@ -1,9 +1,6 @@
 package ai.neargo.shop.trade.support;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import ai.neargo.shop.common.codec.Digests;
 
 /**
  * 由来源算出来的编号：同样的来源永远得到同一个号，重复提交靠库里的唯一键挡住，不用另建防重表。
@@ -25,11 +22,6 @@ public final class DerivedNumbers {
     }
 
     public static String of(String prefix, String source) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8));
-            return prefix + HexFormat.of().formatHex(digest).substring(0, 30);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return prefix + Digests.sha256Hex(source).substring(0, 30);
     }
 }

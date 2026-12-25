@@ -56,6 +56,7 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 基础能力库,n_common,统一字典,sys_dict_item,sys_dict_item,,统一字典
 基础能力库,n_common,统一审批（轻量）,sys_approval,sys_approval,approval_link,轻量审批
 基础能力库,n_common,公共发号,sys_sequence,sys_sequence,sys_sequence,发号
+基础能力库,n_common,公共发号,sys_number_range,sys_number_range,,发号计数（CosId）
 基础能力库,n_common,公共发号,sys_document_number,core_document_number,core_document_number,单据号登记
 基础能力库,n_common,审计,sys_audit_log,pay_operation_audit,pay_operation_audit,统一审计
 基础能力库,n_common,系统设置,sys_setting,sys_setting,sys_setting,系统设置

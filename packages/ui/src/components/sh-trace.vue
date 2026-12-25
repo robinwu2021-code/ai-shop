@@ -12,7 +12,7 @@
 import { computed, ref } from "vue";
 import type { ShipmentTrace } from "@shared/types";
 
-import { TRACE_STEPS, traceHasSteps, traceStepIndex } from "@shared/strategies/trace-step";
+import { TRACE_STEPS, traceHasSteps, traceStepIndex } from "@ai-shop/core/trace-step";
 
 const props = withDefaults(defineProps<{
   trace: ShipmentTrace;

@@ -3,6 +3,7 @@ package ai.neargo.shop.printing.center.service.impl;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.LocalPrintOutcome;
 import ai.neargo.shop.print.api.PrintActor;
 import ai.neargo.shop.print.api.PrintEvidenceLevel;
@@ -42,7 +43,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
@@ -191,7 +191,7 @@ public class PrintTicketServiceImpl implements PrintTicketService {
         sent.setReportedStatus(REPORTED_CONFIRMED);
         sent.setEvidenceLevel(PrintEvidenceLevel.LOCAL_FALLBACK.name());
         sent.setSourceOccurredAt(printedAt);
-        sent.setReceivedAt(now());
+        sent.setReceivedAt(UtcTime.now());
         sent.setStartedAt(printedAt);
         sent.setFinishedAt(printedAt);
         var summary = new LinkedHashMap<String, Object>();
@@ -214,17 +214,17 @@ public class PrintTicketServiceImpl implements PrintTicketService {
             job.setCurrentAttemptNo(sent.getAttemptNo());
             job.setAttemptCount(job.getAttemptCount() + 1);
             job.setConfirmedAt(printedAt);
-            job.setFinishedAt(now());
+            job.setFinishedAt(UtcTime.now());
             job.setNextRetryAt(null);
             outcome = LocalPrintOutcome.RECORDED;
         } else if (SETTLED.contains(before)) {
             return new LocalPrintReportVO(LocalPrintOutcome.TRACE_ONLY, jobNo);
         } else {
             // 已经交给某台打印机、结果没回来：请求取消，执行方在提交前看到会停下
-            if (job.getCancelRequestedAt() == null) job.setCancelRequestedAt(now());
+            if (job.getCancelRequestedAt() == null) job.setCancelRequestedAt(UtcTime.now());
             outcome = LocalPrintOutcome.IN_FLIGHT;
         }
-        job.setUpdatedAt(now());
+        job.setUpdatedAt(UtcTime.now());
         updated(jobs.updateById(job));
         if (outcome == LocalPrintOutcome.RECORDED) receipts.refreshBatchProjection(scope, job.getBatchNo());
         return new LocalPrintReportVO(outcome, jobNo);
@@ -320,11 +320,7 @@ public class PrintTicketServiceImpl implements PrintTicketService {
                 j.getReprintReason(),
                 batch == null ? null : batch.getRequestedBy(),
                 j.getResultEvidence(),
-                instant(j.getCreatedAt()),
-                instant(j.getConfirmedAt()));
-    }
-
-    private static Instant instant(LocalDateTime at) {
-        return at == null ? null : at.toInstant(ZoneOffset.UTC);
+                UtcTime.instant(j.getCreatedAt()),
+                UtcTime.instant(j.getConfirmedAt()));
     }
 }

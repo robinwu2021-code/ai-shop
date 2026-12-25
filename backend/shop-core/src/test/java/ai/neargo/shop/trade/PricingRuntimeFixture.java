@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingConfigCompiler;
 import ai.neargo.shop.common.pricing.PricingRuleCatalog;
@@ -28,7 +29,7 @@ final class PricingRuntimeFixture {
         String engine = PricingRuleCatalog.registryVersion(3);
         String catalog = PricingRuntimeConfigPolicy.catalogHash(config);
         var template = new TemplateRevision("TEMPLATE", "TR", 1, industry, 3, config.canonicalJson(),
-                PricingRuntimeConfigPolicy.sha256(config.canonicalJson()), engine, catalog, null);
+                Digests.sha256Hex(config.canonicalJson()), engine, catalog, null);
         return new StoreRevision("CONF", "R", 1, industry, 3, "{}", config.canonicalJson(), config.configHash(), engine,
                 catalog, null, null, template);
     }

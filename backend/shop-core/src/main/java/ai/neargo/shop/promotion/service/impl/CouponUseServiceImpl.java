@@ -4,8 +4,10 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.promotion.CouponCalculation;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.entity.EntLedger;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -17,7 +19,6 @@ import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
 import ai.neargo.shop.promotion.mapper.EntLedgerMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.EntUseIntentMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -27,7 +28,6 @@ import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -126,7 +126,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     @Override
     public List<String> usable(String userNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         return DataScopeContext.executeWithoutScope(() -> instances.selectList(Wrappers.<EntInstance>lambdaQuery()
                         .eq(EntInstance::getTenantNo, TENANT).eq(EntInstance::getUserNo, userNo)
                         .eq(EntInstance::getKind, EntTemplate.ORDER_COUPON)
@@ -142,7 +142,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         run(memberTx, () -> {
             EntInstance i = lock(userCouponNo);
             payable(i != null && userNo.equals(i.getUserNo()) ? i : null);
-            LocalDateTime now = now();
+            LocalDateTime now = UtcTime.nowTruncatedToMillis();
             EntUseIntent intent = new EntUseIntent();
             intent.setTenantNo(TENANT);
             intent.setOperationNo(operation);
@@ -191,7 +191,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             return false;
         }
         EntInstance i = lock(intent.getInstanceNo());
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         String usageNo = BizKey.next(BizKey.PROMO_USAGE);
         if (intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
                 .eq(EntUseIntent::getStatus, EntUseIntent.HELD).set(EntUseIntent::getStatus, EntUseIntent.COMMITTED)
@@ -226,7 +226,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     private void reverse(String operation) {
         EntUseIntent intent = intent(operation);
         EntInstance i = lock(intent.getInstanceNo());
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         if (intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
                 .eq(EntUseIntent::getStatus, EntUseIntent.COMMITTED).eq(EntUseIntent::getReversedUnits, 0)
                 .set(EntUseIntent::getReversedUnits, intent.getUnits())
@@ -266,7 +266,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         List<EntUseIntent> stuck = DataScopeContext.executeWithoutScope(() -> intents.selectList(
                 Wrappers.<EntUseIntent>lambdaQuery().eq(EntUseIntent::getTenantNo, TENANT)
                         .eq(EntUseIntent::getStatus, EntUseIntent.HELD).eq(EntUseIntent::getSourceType, EntUseIntent.ORDER)
-                        .lt(EntUseIntent::getExpiresAt, now()).orderByAsc(EntUseIntent::getExpiresAt).last("LIMIT " + limit)));
+                        .lt(EntUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis()).orderByAsc(EntUseIntent::getExpiresAt).last("LIMIT " + limit)));
         int settled = 0;
         for (EntUseIntent intent : stuck) {
             try {
@@ -276,7 +276,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             } catch (RuntimeException failed) {
                 log.warn("[券] 占用恢复失败，5 分钟后再试 operation={}", intent.getOperationNo(), failed);
                 run(ownTx, () -> intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
-                        .set(EntUseIntent::getExpiresAt, now().plusMinutes(5))));
+                        .set(EntUseIntent::getExpiresAt, UtcTime.nowTruncatedToMillis().plusMinutes(5))));
             }
         }
         return settled;
@@ -312,7 +312,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     public RedeemView peek(String entityNo, String code, String storeNo) {
         EntInstance i = DataScopeContext.executeWithoutScope(() -> byCode(entityNo, code));
         CouponRule r = rule(i);
-        String reason = whyNot(i, r, now(), 1, storeNo);
+        String reason = whyNot(i, r, UtcTime.nowTruncatedToMillis(), 1, storeNo);
         var owner = people.findByUser(i.getUserNo());
         return new RedeemView(i.getInstanceNo(), r.templateNo(), r.title(), benefitTexts.of(r),
                 owner.map(PersonPort.PersonView::phoneTail).orElse(null),
@@ -333,11 +333,11 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     /** {@code i} 已锁住 */
     private RedeemResult redeem(EntInstance i, RedeemCommand c) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         String operation = BizKey.next(BizKey.PROMO_USE);
         if (c.requestKey() != null) {
             // 使用意图号由请求键算出：同一个键第二次来，查得到就是扣过了
-            operation = BizKey.PROMO_USE + ActivityCommandDeduplicator.hash(
+            operation = BizKey.PROMO_USE + Digests.sha256Hex(
                     json.writeValueAsString(List.of(i.getInstanceNo(), c.requestKey()))).substring(0, 29);
             if (intents.exists(Wrappers.<EntUseIntent>lambdaQuery()
                     .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getOperationNo, operation))) {
@@ -451,7 +451,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         entry.setReservedDelta(reserved);
         entry.setAfterUnits(i.getRemainingUnits());
         entry.setAfterReserved(i.getReservedUnits());
-        entry.setOccurredAt(now());
+        entry.setOccurredAt(UtcTime.nowTruncatedToMillis());
         changed(ledger.insert(entry));
     }
 
@@ -484,7 +484,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     /** 这张券此刻能不能抵扣；到店券不参与下单算价，否则一张券会被用两次 */
     private CouponRule payable(EntInstance i) {
-        if (i == null || !i.usableAt(now())) {
+        if (i == null || !i.usableAt(UtcTime.nowTruncatedToMillis())) {
             throw notApplicable();
         }
         CouponRule r = rule(i);
@@ -539,9 +539,5 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     private static BizException notApplicable() {
         return BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }

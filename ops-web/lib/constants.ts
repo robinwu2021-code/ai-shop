@@ -8,13 +8,6 @@ export const PAGE_SIZE = 10;
 /** 搜索输入防抖（ms）。列表页的关键词筛选统一用它。 */
 export const SEARCH_DEBOUNCE_MS = 300;
 
-/**
- * 金额的最小货币单位换算比（分 → 元）。
- * ⚠️ 只在 `lib/utils.ts#money` 里用。页面拿到的金额一律是最小单位整数，
- * 自己除以 100 就会绕开 Intl 本地化 —— 多市场（P-17.1.3）下必错。
- */
-export const MINOR_UNIT = 100;
-
 /** 默认货币。多市场时由数据带 currency 覆盖（矩阵 P-17.1.3）。 */
 export const DEFAULT_CURRENCY = "CNY";
 

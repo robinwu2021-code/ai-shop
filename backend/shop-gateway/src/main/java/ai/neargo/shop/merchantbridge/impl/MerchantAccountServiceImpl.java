@@ -7,12 +7,14 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpScenes;
 import ai.neargo.shop.common.otp.service.OtpSendService;
 import ai.neargo.shop.common.otp.service.OtpSendService.Channel;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchLogin;
 import ai.neargo.shop.merchant.entity.MchLoginCredential;
@@ -27,16 +29,12 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import javax.sql.DataSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 老板的商家帐号设置：换手机、绑 / 换 Email、注销（TDD-商家端独立登录与员工帐号 §6 偏差 4）。
@@ -48,7 +46,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class MerchantAccountServiceImpl implements MerchantAccountService {
 
-    private static final Logger log = LoggerFactory.getLogger(MerchantAccountServiceImpl.class);
     static final String PHONE_CHANGE = "PHONE_CHANGE";
     static final String EMAIL_BIND = "EMAIL_BIND";
     static final String EMAIL_CHANGE = "EMAIL_CHANGE";
@@ -149,7 +146,7 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
         verify(Channel.EMAIL, normalized, code);
         setContact(before.loginNo(), MchLoginCredential.EMAIL, normalized);
         record(before.loginNo(), before.email() == null ? EMAIL_BIND : EMAIL_CHANGE,
-                (before.email() == null ? "" : Masks.email(before.email())) + "→" + Masks.email(normalized), clientIp);
+                (before.email() == null ? "" : Masks.email(before.email(), MaskScope.LOG)) + "→" + Masks.email(normalized, MaskScope.LOG), clientIp);
         revokeOthersAfterCommit(before.loginNo(), currentToken);
         return view(owner(user));
     }
@@ -160,7 +157,7 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
         var blockers = checks.blockers(me.loginNo());
         VerifyBy by = verifyBy(me);
         String target = by == null ? null : by == VerifyBy.PHONE ? ai.neargo.shop.common.PhoneRegions.local(me.phone()) : me.email();
-        String masked = target == null ? null : by == VerifyBy.PHONE ? Masks.phone(target) : Masks.email(target);
+        String masked = target == null ? null : by == VerifyBy.PHONE ? Masks.phone(target, MaskScope.UNVERIFIED) : Masks.email(target, MaskScope.UNVERIFIED);
         // 员工登录人与老板是不同的人（各主体独立），注销老板不影响任何员工身份
         return new Precheck(blockers.isEmpty() && by != null, by == null ? null : by.name(), target, masked,
                 blockers, 0);
@@ -182,7 +179,7 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
             logins.setStatus(me.loginNo(), MchLogin.DISABLED);
             return null;
         });
-        afterCommit(() -> tokens.of(Realm.MERCHANT).revokeUser(me.loginNo()));
+        AfterCommit.run("注销后登出 " + me.loginNo(), () -> tokens.of(Realm.MERCHANT).revokeUser(me.loginNo()));
     }
 
     // ------------------------------------------------------------------ internal
@@ -255,32 +252,13 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
     }
 
     private static String mask(String phone) {
-        return phone == null ? "" : Masks.phone(phone);
+        return phone == null ? "" : Masks.phone(phone, MaskScope.LOG);
     }
 
     private void revokeOthersAfterCommit(String loginNo, String keepToken) {
-        afterCommit(() -> tokens.of(Realm.MERCHANT).revokeUserExcept(loginNo, keepToken));
-    }
-
-    private static void afterCommit(Runnable revoke) {
-        Runnable safe = () -> {
-            try {
-                revoke.run();
-            } catch (RuntimeException failure) {
-                // The change is committed; a failed revocation must not report it as failed.
-                log.error("[account] revoking sessions failed", failure);
-            }
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    safe.run();
-                }
-            });
-        } else {
-            safe.run();
-        }
+        // The change is committed; a failed revocation must not report it as failed.
+        AfterCommit.run("改联络方式后登出其他会话 " + loginNo,
+                () -> tokens.of(Realm.MERCHANT).revokeUserExcept(loginNo, keepToken));
     }
 
     private static boolean blank(String s) {

@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.spi.notify.SmsPort;
+import ai.neargo.shop.svc.InternalTokens;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -18,8 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 
 /**
@@ -147,9 +146,6 @@ public class InternalElecEndpoint {
 
     /** 常量时间比较（不用 equals：它的耗时随「猜对了几个字符」变化） */
     private boolean authorized(String given) {
-        if (given == null || token == null || token.isBlank()) {
-            return false;
-        }
-        return MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8));
+        return InternalTokens.matches(token, given);
     }
 }

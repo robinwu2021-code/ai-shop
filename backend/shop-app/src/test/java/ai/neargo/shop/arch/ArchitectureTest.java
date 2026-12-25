@@ -6,8 +6,11 @@ import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -476,6 +479,27 @@ class ArchitectureTest {
                 .and().doNotHaveFullyQualifiedName("ai.neargo.shop.paybridge.PaymentCollectionExceptionHandler")
                 .should().dependOnClassesThat().resideInAPackage("ai.neargo.shop.portal..")
                 .because("桥接被出口使用，不能反过来；反向引用会让桥接再也拆不出去")
+                .check(classes);
+    }
+
+    /** 发号引擎只出现在封装类里，换引擎或升大版本时只改那一处（TDD-号码生成换CosId AC8）。 */
+    @Test
+    @DisplayName("CosId 只被 CosIdSequences 引用")
+    void cosIdStaysBehindSequenceNumbers() {
+        noClasses().that().doNotHaveFullyQualifiedName("ai.neargo.shop.numbering.store.CosIdSequences")
+                .should().dependOnClassesThat().resideInAPackage("me.ahoo.cosid..")
+                .because("业务取号走 SequenceNumbers")
+                .check(classes);
+    }
+
+    /** 旧的单据号登记类只为 NearPay 的编译依赖留着，ai-shop 自己不能再用（TDD-号码生成换CosId §14）。 */
+    @Test
+    @DisplayName("旧单据号登记类只在 numbering 包里互相引用")
+    void legacyDocumentNumbersAreNotUsed() {
+        noClasses().that().resideOutsideOfPackages("ai.neargo.shop.numbering", "ai.neargo.shop.numbering.store")
+                .should().dependOnClassesThat().haveNameMatching("ai\\.neargo\\.shop\\.numbering\\."
+                        + "(store\\.)?(.*Document(Number.*|Owner|Source|Type))")
+                .because("ai-shop 的业务号都在 BizNumber 里，经 SequenceNumbers 取")
                 .check(classes);
     }
 
@@ -1201,6 +1225,104 @@ class ArchitectureTest {
                         + "拿它存新密码等于把密码明文放进库")
                 .isEmpty();
     }
+
+    /**
+     * UTC 的「现在」和 UTC 换算只从 {@code UtcTime} 走。各写一份的后果是有的截断到毫秒、有的不截，
+     * 写库前后的值对不上（TDD-公共组件提取 T12）。认三种写法：直接取 UTC 的现在；
+     * 方法体只有一句「时刻或毫秒 → UTC 时间」；方法体只有一句「UTC 时间 → 时刻、毫秒或文本」。
+     */
+    @Test
+    @DisplayName("UTC 时间只走 UtcTime，不得自写「现在」或换算方法（存量只减不增）")
+    void utcTimeGoesThroughUtcTime() throws IOException {
+        String utc = "(?:java\\.time\\.)?ZoneOffset\\.UTC\\s*\\)";
+        String local = "\\bLocalDateTime\\s*\\.\\s*";
+        String onlyReturn = "\\{\\s*return\\s+(?:\\w+\\s*==\\s*null\\s*\\?\\s*\\w+\\s*:\\s*)?";
+        String truncated = "(?:\\s*\\.\\s*truncatedTo\\([^()]*\\))?";
+        ArchBaseline.assertMatchesOnlyShrink(Pattern.compile(
+                local + "now\\(\\s*(?:" + utc + "|Clock\\.systemUTC\\(\\))"
+                        + "|" + local + "ofInstant\\(\\s*(?:Instant\\.now|(?:this\\.)?clock\\.instant)\\(\\)\\s*,\\s*" + utc
+                        + "|" + onlyReturn + "(?:java\\.time\\.)?" + local
+                        + "ofInstant\\(\\s*(?:\\w+|(?:java\\.time\\.)?Instant\\.ofEpochMilli\\(\\s*\\w+\\s*\\))" + truncated
+                        + "\\s*,\\s*" + utc + truncated + "\\s*;\\s*\\}"
+                        + "|" + onlyReturn + "\\w+\\s*\\.\\s*toInstant\\(\\s*" + utc
+                        + "(?:\\s*\\.\\s*(?:toEpochMilli|toString)\\(\\))?\\s*;\\s*\\}"),
+                "ai/neargo/shop/common/time/UtcTime.java", DIRECT_UTC_BASELINE,
+                "改用 ai.neargo.shop.common.time.UtcTime；要不要截断到毫秒看方法名，时钟仍由调用方传入");
+    }
+
+    private static final Path DIRECT_UTC_BASELINE = Path.of("..", "known-direct-utc-time.txt");
+
+    /**
+     * SHA-256 只从 {@code Digests} 走。摘要落库后用于幂等与快照比对，各写一份的后果是某一份悄悄换了编码或大小写，
+     * 旧请求重放对不上。收口时后端有 86 个主代码文件各写各的（TDD-公共组件提取 T1）。
+     *
+     * <p>扫 {@code backend} 与 {@code backend-plugins} 的全部主代码。存量按文件计数，只减不增。
+     */
+    @Test
+    @DisplayName("SHA-256 只走 Digests，不得自行调用 MessageDigest（存量只减不增）")
+    void sha256GoesThroughDigests() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(
+                Pattern.compile("MessageDigest\\s*\\.\\s*getInstance\\(\\s*\"SHA-?256\""),
+                "ai/neargo/shop/common/codec/Digests.java", DIRECT_SHA256_BASELINE,
+                "改用 ai.neargo.shop.common.codec.Digests；前缀、截断、分隔符留在调用方");
+    }
+
+    private static final Path DIRECT_SHA256_BASELINE = Path.of("..", "known-direct-sha256.txt");
+
+    /**
+     * 事务提交后、结束后的动作走 {@code AfterCommit}：没有事务怎么办、异常往不往外抛、延后边界算不算，
+     * 各写一份就各有一套答案（TDD-公共组件提取 X1）。语义确实不同的留在基线里，原因写在文件头。
+     */
+    @Test
+    @DisplayName("事务后动作只走 AfterCommit，不得自行 registerSynchronization（存量只减不增）")
+    void transactionCallbacksGoThroughAfterCommit() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(Pattern.compile("\\bregisterSynchronization\\s*\\("),
+                "ai/neargo/shop/event/AfterCommit.java", DIRECT_TX_SYNC_BASELINE,
+                "提交后做一件事用 AfterCommit.run，提交或回滚都要收尾用 AfterCommit.onOutcome");
+    }
+
+    private static final Path DIRECT_TX_SYNC_BASELINE = Path.of("..", "known-direct-tx-sync.txt");
+
+    /**
+     * 独立服务的骨架只有一份：安全链走 {@code InternalServerSecurity}，访问日志走 {@code ApiAccessLogFilter.registration}，
+     * 范围签名走 {@code SystemScopeSigningInterceptor} / {@code SystemScopedInternalCalls}，内部接口的异常转换走
+     * {@code TokenFirstInternalEndpoint} 或 {@code @InternalFailureStatus}（TDD-独立服务公共骨架）。
+     * 各写一份的后果是某个服务漏掉一条放行规则或少验一次令牌，而别的服务都是对的，看不出来。
+     */
+    @Test
+    @DisplayName("独立服务的安全链、访问日志、范围签名、内部接口异常转换不得各写一份（存量只减不增）")
+    void serviceSkeletonIsNotCopied() throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Pattern copied = Pattern.compile("new\\s+ApiAccessLogFilter\\(|requestMatchers\\(\\s*\"/internal/"
+                + "|FoodScopeCredentials\\s*\\.\\s*(?:sign|verify)\\(");
+        Pattern handler = Pattern.compile("(?m)^\\s*@ExceptionHandler\\b");
+        Set<String> shared = Set.of("ApiAccessLogFilter.java", "InternalServerSecurity.java",
+                "SystemScopeSigningInterceptor.java", "SystemScopedInternalCalls.java", "InternalFailureAdvice.java");
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, List<String>> hits = new HashMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        .filter(x -> !shared.contains(x.getFileName().toString())).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    String key = repo.relativize(f).toString();
+                    // 对外接口的本地处理器不归这条管，只看内部接口的 Controller
+                    var found = f.getFileName().toString().startsWith("Internal")
+                            ? Stream.concat(copied.matcher(text).results(), handler.matcher(text).results())
+                            : copied.matcher(text).results();
+                    found.forEach(m -> {
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>()).add(m.group().trim());
+                    });
+                }
+            }
+        }
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, SERVICE_SKELETON_BASELINE,
+                "改用公共件，换法见 docs/technical/TDD-独立服务公共骨架.md");
+    }
+
+    private static final Path SERVICE_SKELETON_BASELINE = Path.of("..", "known-service-skeleton-copies.txt");
 
     @Test
     @DisplayName("顶层包必须登记：新开一个域，要同时登记进 DOMAINS 名单")

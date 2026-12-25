@@ -5,6 +5,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -125,6 +126,43 @@ public final class AfterCommit {
         var outside=new TransactionTemplate(manager);
         outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
         run(label,()->outside.executeWithoutResult(tx->action.run()));
+    }
+
+    /** 事务怎么结束的；{@code UNKNOWN} 是提交时连接断了之类，库里到底有没有要另外查。 */
+    public enum Outcome { COMMITTED, ROLLED_BACK, UNKNOWN }
+
+    /**
+     * 事务结束后不论提交还是回滚都执行一次，由动作自己按结局分支（回滚才退回名额、两种都要发告警……）。
+     *
+     * <p>没有事务时立刻以 {@link Outcome#COMMITTED} 执行：此前的写入都已生效。异常只记日志，结局已定，改变不了。
+     * 失败了靠什么补做，由调用方保证。
+     *
+     * <p><b>不受 {@link #withDeferredActions} 影响</b>，总在事务完成的当场执行，要释放的东西不能等到边界退出。
+     * 这时旧事务的资源还绑在线程上，动作里写库必须另开事务（{@code REQUIRES_NEW}）。
+     */
+    public static void onOutcome(String label, Consumer<Outcome> action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            finishSafely(label, action, Outcome.COMMITTED);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                finishSafely(label, action, switch (status) {
+                    case STATUS_COMMITTED -> Outcome.COMMITTED;
+                    case STATUS_ROLLED_BACK -> Outcome.ROLLED_BACK;
+                    default -> Outcome.UNKNOWN;
+                });
+            }
+        });
+    }
+
+    private static void finishSafely(String label, Consumer<Outcome> action, Outcome outcome) {
+        try {
+            action.accept(outcome);
+        } catch (RuntimeException e) {
+            log.error("[on-outcome] {} 失败 —— 事务已结束（{}）：{}", label, outcome, e.getMessage(), e);
+        }
     }
 
     private static void runSafely(String label, Runnable action) {

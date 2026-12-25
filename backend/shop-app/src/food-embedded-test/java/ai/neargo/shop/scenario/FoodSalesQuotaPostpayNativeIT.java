@@ -44,5 +44,7 @@ class FoodSalesQuotaPostpayNativeIT extends FoodSalesQuotaNativeSupport {
         limit(dish.tasks().keySet().iterator().next(), 2);
         placed(submit(cartNo, table.place()).path("batchNo").asString());
         assertThat(left()).isZero();
+        var ordered = host.post("/biz/x/food/check/line/list", table.cart(), staff, host.key()).path("lines").get(0);
+        assertThat(ordered.path("unitPriceMinor").asLong()).as("主菜 1000、套餐加价 400、加料 200").isEqualTo(1600);
     }
 }

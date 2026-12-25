@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -12,7 +13,6 @@ import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Allocation;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Quote;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.QuoteLine;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Kind;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Status;
 import ai.neargo.shop.trade.service.StoreOrderService;
@@ -69,7 +69,7 @@ final class PosSaleQuote {
             var item = lines.get(i);
             requireLinked(facts.linkLine(tenant, subNo, item.getId(), sourceLineNo));
             facts.insertQuoteLine(new QuoteLine(tenant, quoteNo, quoteLineNo, sourceLineNo,
-                    CheckoutDigests.hash(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
+                    Digests.sha256Hex(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
                     item.getTaxClass(), item.getQty(), item.getPrice(), item.getAmount(), activityTotals[i],
                     coupons[i], manual[i], item.getPaidShareMinor()));
             quoteLineNos[i] = quoteLineNo;

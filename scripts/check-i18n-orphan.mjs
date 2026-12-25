@@ -31,7 +31,7 @@ const APPS = [
   { app: "c-app", locale: "c-app/src/i18n/locale/zh-CN.ts", src: ["c-app/src"] },
 ];
 // 两端共用的外壳与工具层：里面的 t("common.x") 对两端都算「用过」
-const SHARED = ["packages/ui/src", "packages/shared/src"];
+const SHARED = ["packages/ui/src", "packages/shared/src", "packages/core/src"];
 const BASELINE = join(ROOT, "known-orphan-i18n.txt");
 
 // These dotted strings belong to the server authorization contract, not the

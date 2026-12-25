@@ -7,9 +7,8 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.core.Ordered;
 
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.svc.InternalTokens;
 import ai.neargo.job.api.JobHttpPaths;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -54,17 +53,11 @@ public class BeautyInternalSecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(JobHttpPaths.DECLARATIONS, JobHttpPaths.RUN).permitAll()
                         .requestMatchers("/internal/beauty/**").access((authentication, context) ->
-                                new AuthorizationDecision(trusted(token,
+                                new AuthorizationDecision(InternalTokens.matches(token,
                                         context.getRequest().getHeader(InternalHttp.TOKEN_HEADER))))
                         .requestMatchers("/actuator/health", "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .anyRequest().denyAll())
                 .build();
-    }
-
-    private static boolean trusted(String expected, String given) {
-        return expected != null && !expected.isBlank() && given != null
-                && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                        given.getBytes(StandardCharsets.UTF_8));
     }
 }

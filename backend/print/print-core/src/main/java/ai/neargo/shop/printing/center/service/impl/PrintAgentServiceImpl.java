@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
@@ -59,7 +60,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                 a.getStatus(),
                 a.getSessionEpoch(),
                 a.getCredentialVersion(),
-                instant(a.getLastSeenAt()),
+                UtcTime.instant(a.getLastSeenAt()),
                 a.getVersion());
     }
 
@@ -140,7 +141,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
     }
 
     private void save(PrnAgent a) {
-        a.setUpdatedAt(now());
+        a.setUpdatedAt(UtcTime.now());
         updated(agents.updateById(a));
     }
 
@@ -163,7 +164,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                     String code = secrets.random();
                     String sealed = secrets.seal(code, r.clientPublicKey());
                     g.setEnrollmentHash(PrintHashes.sha256(code));
-                    g.setEnrollmentExpiresAt(now().plusMinutes(10));
+                    g.setEnrollmentExpiresAt(UtcTime.now().plusMinutes(10));
                     g.setStatus("PAIRING");
                     g.setCredentialHash(null);
                     g.setSessionEpoch(g.getSessionEpoch() + 1);
@@ -179,7 +180,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                                             "sealedEnrollment",
                                             sealed,
                                             "expiresAt",
-                                            instant(g.getEnrollmentExpiresAt()).toString())));
+                                            UtcTime.instant(g.getEnrollmentExpiresAt()).toString())));
                 });
     }
 
@@ -194,7 +195,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                     g.setStatus("REVOKED");
                     g.setCredentialHash(null);
                     g.setEnrollmentHash(null);
-                    g.setRevokedAt(now());
+                    g.setRevokedAt(UtcTime.now());
                     g.setSessionEpoch(g.getSessionEpoch() + 1);
                     save(g);
                     return succeeded(

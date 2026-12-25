@@ -47,4 +47,18 @@ class GuestCredentialCryptoTest {
         assertThat(cipher.requestFingerprint("MAIN", "E", "S", "MERCHANT", "USR", "A", "contact", "name", "true"))
                 .isEqualTo("b949b3484281020c5f0e8f6b46a775a3da16e9d4981c0b3e3a08503b8bffe51a");
     }
+    /** 空值记为长度 -1，与空串不同；期望值由改用公共组件之前的实现跑过，不得改动。 */
+    @Test void missingAndEmptyValuesKeepTheirOwnStoredDigests() {
+        assertThat(GuestCredentialCrypto.hash((String) null))
+                .isEqualTo("ad95131bc0b799c0b1af477fb14fcf26a6a9f76079e48bf090acb7e8367bfd0e");
+        assertThat(GuestCredentialCrypto.hash(""))
+                .isEqualTo("df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119");
+        assertThat(GuestCredentialCrypto.hash("王", null, "店"))
+                .isEqualTo("d3c3a660131ccd83417a953b01e36005ea915d6883983ce7208e3237adcb4d2f");
+        var cipher = new GuestCredentialCrypto("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
+        assertThat(cipher.requestFingerprint())
+                .isEqualTo("a8a3f6f07d35bea155cff85602b3280151d02856a12f1158976ed541161b4ee9");
+        assertThat(cipher.requestFingerprint("王", null, ""))
+                .isEqualTo("567e75388e806b6ecaf32ba844f49308608883a62d4a75cbd242bdc33029c075");
+    }
 }

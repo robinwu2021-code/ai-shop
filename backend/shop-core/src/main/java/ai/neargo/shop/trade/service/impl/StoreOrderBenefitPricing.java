@@ -5,12 +5,14 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.ManualOff;
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.ActivityMode;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.CounterQuoteService.DiscountView;
@@ -21,9 +23,6 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -190,8 +189,7 @@ final class StoreOrderBenefitPricing {
     static DiscountView reprice(String kind, Long amountMinor, Integer payableRateBp, String reason, long base,
             long step) {
         long off = !CounterQuoteService.MANUAL_PERCENT.equals(kind) ? amountMinor
-                : step == 1 ? base - (Math.multiplyExact(base, (long) payableRateBp) + 5_000) / 10_000
-                : Math.multiplyExact(base, 10_000L - payableRateBp) / 10_000;
+                : ManualOff.percent(base, payableRateBp, step);
         return new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, reason, off);
     }
 
@@ -231,7 +229,7 @@ final class StoreOrderBenefitPricing {
         row.setEngineSpecVersion(CounterQuoteService.ENGINE);
         row.setSchemaVersion(FACTS_VERSION);
         row.setResultSnapshot(snapshot);
-        row.setEconomicsHash(CheckoutDigests.hash(String.join("|", clientOrderNo, currency, snapshot)));
+        row.setEconomicsHash(Digests.sha256Hex(String.join("|", clientOrderNo, currency, snapshot)));
         row.setGoodsMinor(priced.goodsMinor());
         row.setActivityDiscountMinor(priced.activityMinor());
         row.setCouponDiscountMinor(priced.couponMinor());
@@ -239,7 +237,7 @@ final class StoreOrderBenefitPricing {
         row.setReceivableMinor(priced.receivableMinor());
         row.setRemainingDueMinor(priced.receivableMinor());
         row.setStatus(PriceQuoteStatus.ACTIVE);
-        row.setExpiresAt(now().plusSeconds(ttlSeconds));
+        row.setExpiresAt(UtcTime.nowTruncatedToMillis().plusSeconds(ttlSeconds));
         return row;
     }
 
@@ -261,9 +259,5 @@ final class StoreOrderBenefitPricing {
         return new Quoted(quoteNo, discounts.stream()
                 .filter(d -> CounterQuoteService.DISCOUNT_COUPON.equals(d.kind()))
                 .map(DiscountView::refNo).findFirst().orElse(null), itemLines, memberPrice);
-    }
-
-    static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }
