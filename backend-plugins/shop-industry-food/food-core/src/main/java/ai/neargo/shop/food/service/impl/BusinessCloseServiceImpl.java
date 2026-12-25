@@ -20,6 +20,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryItem;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.PosSales;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
@@ -45,7 +46,9 @@ import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.food.service.support.CarriedItems;
 import ai.neargo.shop.food.service.support.CarryRecheck;
+import ai.neargo.shop.food.service.support.PosSalesFacts;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -91,6 +94,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     private final StorePolicyMapper policies;
     private final BusinessDayFacts facts;
     private final FoodBusinessOperationsMapper operationSources;
+    private final PosSalesFacts posSales;
     private final StoreCardQueryPort stores;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
@@ -105,6 +109,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
             StorePolicyMapper policies,
             BusinessDayFacts facts,
             FoodBusinessOperationsMapper operationSources,
+            Supplier<StoreMoneyPort> storeMoney,
             StoreCardQueryPort stores,
             RequestIdempotencyPort idem,
             ObjectMapper json,
@@ -117,6 +122,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         this.policies = policies;
         this.facts = facts;
         this.operationSources = operationSources;
+        this.posSales = new PosSalesFacts(balances, storeMoney);
         this.stores = stores;
         this.idem = idem;
         this.json = json;
@@ -196,7 +202,29 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         var opened = dayOf(entity, store, req.businessDate());
         var done = opened == null ? null : transaction(() -> signed(opened, req.currency()));
         var report = done == null ? read(entity, store, actor, req, opened) : close(done).report();
-        return report.withClosing(closing(opened, report.currencies()));
+        return report.withClosing(closing(opened, report.currencies()))
+                .withPosSales(done == null
+                        ? posSales(entity, store, req.currency(), bounds(entity, store, req.businessDate(), opened))
+                        : posSales.saved(entity, done.getCloseNo()));
+    }
+
+    /**
+     * 补上收银另收。在事务外、也在幂等记录之外补：重送拿到的是现在的数，关了的拿到存下的。
+     */
+    private CloseVO withPosSales(String entity, String store, CloseVO close) {
+        var day = days.selectOne(Wrappers.<FnbBusinessDay>lambdaQuery()
+                .eq(FnbBusinessDay::getEntityNo, entity)
+                .eq(FnbBusinessDay::getStoreNo, store)
+                .eq(FnbBusinessDay::getDayNo, close.dayNo()));
+        var signed = json.readTree(day.getCurrentCloseRefs()).path(close.currency());
+        return close.withPosSales(signed.isMissingNode()
+                ? posSales(entity, store, close.currency(), List.of(day.getStartsAt(), day.getEndsAt()))
+                : posSales.saved(entity, signed.asString()));
+    }
+
+    /** @param bounds 门店还没有营业策略时为空，说不出是哪段时间 */
+    private PosSales posSales(String entity, String store, String currency, List<LocalDateTime> bounds) {
+        return bounds == null ? null : posSales.read(entity, store, currency, bounds.getFirst(), bounds.getLast());
     }
 
     /** 这天关到哪了：营业日状态，每个币种签了没有。 */
@@ -259,14 +287,13 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
 
     /** 还没开的那天，起止按现在的门店策略算。 */
     private ReportVO read(String entity, String store, String actor, PreviewReq req, FnbBusinessDay day) {
-        List<LocalDateTime> bounds = null;
-        if (day != null) {
-            bounds = List.of(day.getStartsAt(), day.getEndsAt());
-        } else {
-            var policy = policies.current(entity, store);
-            if (policy != null) bounds = boundaries(req.businessDate(), policy.getTimezone(), policy.getCutoverMinute());
-        }
-        return facts.read(entity, store, actor, req, day, bounds);
+        return facts.read(entity, store, actor, req, day, bounds(entity, store, req.businessDate(), day));
+    }
+
+    private List<LocalDateTime> bounds(String entity, String store, LocalDate date, FnbBusinessDay day) {
+        if (day != null) return List.of(day.getStartsAt(), day.getEndsAt());
+        var policy = policies.current(entity, store);
+        return policy == null ? null : boundaries(date, policy.getTimezone(), policy.getCutoverMinute());
     }
 
     /** 不加锁地看一眼；还没开就为空。 */
@@ -294,6 +321,11 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
             String key) {
         scope(entity, store, actor);
         validate(req);
+        return withPosSales(entity, store, previewed(entity, store, actor, req, carryOwners, key));
+    }
+
+    private CloseVO previewed(
+            String entity, String store, String actor, PreviewReq req, Collection<String> carryOwners, String key) {
         var prior =
                 replay(
                         entity,
@@ -426,7 +458,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     public CloseVO get(String entity, String store, String actor, String closeNo) {
         scope(entity, store, actor);
         key(closeNo, 32);
-        return transaction(() -> close(findRun(entity, store, closeNo)));
+        return withPosSales(entity, store, transaction(() -> close(findRun(entity, store, closeNo))));
     }
 
     @Override
@@ -436,6 +468,10 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 || req.snapshotHash() == null
                 || !req.snapshotHash().matches("[a-f0-9]{64}")) bad();
         key(req.closeNo(), 32);
+        return withPosSales(entity, store, signedClose(entity, store, actor, req, key));
+    }
+
+    private CloseVO signedClose(String entity, String store, String actor, SignReq req, String key) {
         var prior =
                 replay(
                         entity,
@@ -454,6 +490,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         // 签之前重新读一次，和预览时的比：中间有变就要重新预览
         var current =
                 read(entity, store, actor, new PreviewReq(target.getBusinessDate(), original.getCurrency()));
+        // 只存下来给人看：不进快照、不比对，变了或读不到都照样能关
+        var pos = posSales(entity, store, original.getCurrency(), List.of(target.getStartsAt(), target.getEndsAt()));
         return write(
                 entity,
                 store,
@@ -515,6 +553,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     run.setSignedBy(actor);
                     run.setSignedAt(UtcTime.nowTruncatedToMillis());
                     if (runs.updateById(run) != 1) conflict();
+                    posSales.save(run, actor, pos);
                     pointers.put(run.getCurrency(), run.getCloseNo());
                     day.setCurrentCloseRefs(json.writeValueAsString(pointers));
                     // 这天出现过的币种都签完才算关闭

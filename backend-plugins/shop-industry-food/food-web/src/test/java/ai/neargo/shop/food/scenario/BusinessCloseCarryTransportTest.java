@@ -22,14 +22,18 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.foodclient.RemoteBusinessCloseService;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.PosSales;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi;
 import ai.neargo.svc.client.CallOutcome;
 import ai.neargo.svc.client.ServiceCallException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 /** Standalone close transport preserves authenticated actors, versions and original command keys. */
 class BusinessCloseCarryTransportTest {
@@ -79,6 +83,22 @@ class BusinessCloseCarryTransportTest {
         var asked=new PreviewReq(LocalDate.of(2026,12,1),"TWD");
         new RemoteBusinessCloseService(api).preview("E","S","MAKER",asked,Set.of("SF2"),"K");
         verify(api).preview(new BusinessCloseInternalApi.PreviewCommand("E","S","MAKER",asked,List.of("SF2"),"K"));
+    }
+    /** 收银另收读不到时回明确的 null，跨服务传一趟还是读不到，不变成 0、也不变成没有这一栏 */
+    @Test void unreadableCounterSalesStayUnreadableAcrossServices() {
+        var json=new ObjectMapper();
+        var empty=json.readValue("""
+                {"batchCount":0,"settlementAttemptCount":0,"requestedDueMinor":0,"returnCount":0,
+                 "issues":[],"currencies":[]}""",ReportVO.class);
+        assertThat(empty.posSales()).as("签核快照里没有这一栏").isNull();
+        assertThat(json.writeValueAsString(empty)).doesNotContain("posSales");
+        var unreadable=json.writeValueAsString(empty.withPosSales(null));
+        assertThat(unreadable).contains("\"posSales\":null");
+        assertThat(json.writeValueAsString(json.readValue(unreadable,ReportVO.class).withNames(Map.of())))
+                .contains("\"posSales\":null");
+        var none=json.writeValueAsString(empty.withPosSales(new PosSales(0,0,0)));
+        assertThat(json.readValue(none,ReportVO.class).posSales()).contains(new PosSales(0,0,0));
+        assertThat(none).contains("\"posSales\":{\"count\":0,\"collectedMinor\":0,\"refundedMinor\":0}");
     }
     /** 旧的那份上提出、同意：跨服务也说得出要重新预览 */
     @Test void keepsTheOutdatedCloseReason() {

@@ -230,6 +230,15 @@
 | <code>@JsonInclude(JsonInclude.Include.NON_NULL) List<OrderReceivable> originalOrderReceivables</code> |
 | <code>@JsonInclude(JsonInclude.Include.NON_NULL) Long effectiveReceivableMinor</code> |
 | <code>@JsonInclude(JsonInclude.Include.NON_NULL) Long receivableAdjustmentMinor</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) Optional<PosSales> posSales</code>（收银另收；读不到是 null，不是 0） |
+
+### PosSales
+
+| 字段声明（含校验） |
+| --- |
+| <code>long count</code> |
+| <code>long collectedMinor</code> |
+| <code>long refundedMinor</code> |
 
 ### OrderReceivable
 

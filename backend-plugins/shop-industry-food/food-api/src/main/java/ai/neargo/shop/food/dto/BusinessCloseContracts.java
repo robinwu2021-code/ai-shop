@@ -14,6 +14,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** Source metrics distinguish restaurant metadata from authoritative financial evidence. */
 public final class BusinessCloseContracts {
@@ -122,6 +127,33 @@ public final class BusinessCloseContracts {
     /** 这天赠掉的菜，不在实收里。{@code count} 是几笔，{@code amountMinor} 是免掉多少；赠过又退掉的不算 */
     public record Gifts(long count, long amountMinor) {}
 
+    /**
+     * 这天不是餐饮的单收了多少，只给人看，不并进 {@link Money}。
+     *
+     * @param count          收过钱的单有几张
+     * @param collectedMinor 实收，不减退款
+     * @param refundedMinor  这天退出去的，正数
+     */
+    public record PosSales(long count, long collectedMinor, long refundedMinor) {}
+
+    /** 没有这一栏就是没有，明确写着 null 才是读不到；默认的读法把两样都当成读不到，快照就比不上了 */
+    static final class PosSalesReader extends ValueDeserializer<Optional<PosSales>> {
+        @Override
+        public Optional<PosSales> deserialize(JsonParser parser, DeserializationContext context) {
+            return Optional.of(context.readValue(parser, PosSales.class));
+        }
+
+        @Override
+        public Optional<PosSales> getNullValue(DeserializationContext context) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Object getAbsentValue(DeserializationContext context) {
+            return null;
+        }
+    }
+
     public record ReportVO(
             LocalDate businessDate,
             String currency,
@@ -157,27 +189,39 @@ public final class BusinessCloseContracts {
             /** 没赠过不带 */
             @JsonInclude(JsonInclude.Include.NON_NULL) Gifts gifts,
             /** 现在关到哪了；只有查报表时带，签核快照里没有 */
-            @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing,
+            /**
+             * 收银另收。返回前才补，签核快照里没有这一栏；返回时读不到就明确给 null（{@code Optional.empty()}），
+             * 和三个 0 分得开
+             */
+            @JsonInclude(JsonInclude.Include.NON_NULL) @JsonDeserialize(using = PosSalesReader.class)
+                    Optional<PosSales> posSales) {
         public ReportVO {
             if (originalOrderReceivables != null)
                 originalOrderReceivables = List.copyOf(originalOrderReceivables);
         }
 
         public ReportVO withClosing(Closing value) {
-            return with(issues, value);
+            return with(issues, value, posSales);
+        }
+
+        /** @param value 读不到给 null */
+        public ReportVO withPosSales(PosSales value) {
+            return with(issues, closing, Optional.ofNullable(value));
         }
 
         /** 前几天留下来的那几条补上负责人、提出人的姓名 */
         public ReportVO withNames(Map<String, String> names) {
-            return with(issues.stream().map(i -> i.withNames(names)).toList(), closing);
+            return with(issues.stream().map(i -> i.withNames(names)).toList(), closing, posSales);
         }
 
-        private ReportVO with(List<Issue> rows, Closing value) {
+        private ReportVO with(List<Issue> rows, Closing value, Optional<PosSales> pos) {
             return new ReportVO(businessDate, currency, batchCount, quantitiesByUnit,
                     originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
                     requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
                     rows, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
-                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, gifts, value);
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, gifts, value,
+                    pos);
         }
     }
 
@@ -236,6 +280,11 @@ public final class BusinessCloseContracts {
             /** 姓名在读的时候查；查不到就没有，页面显示编号 */
             @JsonInclude(JsonInclude.Include.NON_NULL) String previewedByName,
             @JsonInclude(JsonInclude.Include.NON_NULL) String signedByName) {
+        public CloseVO withPosSales(PosSales value) {
+            return new CloseVO(closeNo, dayNo, currency, revision, status, snapshotHash, previousCloseNo,
+                    previewedBy, signedBy, signedAt, report.withPosSales(value), version, previewedByName, signedByName);
+        }
+
         public CloseVO withNames(Map<String, String> names) {
             return new CloseVO(closeNo, dayNo, currency, revision, status, snapshotHash, previousCloseNo,
                     previewedBy, signedBy, signedAt, report == null ? null : report.withNames(names), version,
