@@ -64,6 +64,7 @@ import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.MoneySummaryMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
@@ -97,7 +98,10 @@ import ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
+import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
+import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.service.impl.OfflineRecordServiceImpl;
@@ -117,12 +121,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -157,6 +163,8 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl;
+import ai.neargo.shop.trade.port.StoreMoneyPortImpl;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderClosingServiceImpl;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
@@ -218,6 +226,7 @@ class StoreOrderMysqlTest {
     @Autowired ai.neargo.shop.trade.service.AbnormalPaymentService abnormalPayments;
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
+    @Autowired MoneySummaryMapper moneyMapper;
     @Autowired SubOrderMapper subOrders;
     @Autowired ai.neargo.shop.trade.service.CounterQuoteService counter;
     @Autowired PosHoldService holds;
@@ -2960,6 +2969,122 @@ class StoreOrderMysqlTest {
                 moneySummary.summary("E1", List.of("S1"), LocalDate.of(2000, 1, 1), LocalDate.of(2100, 1, 1)).totals().stream()
                         .filter(t -> "TWD".equals(t.currency())).mapToLong(t -> t.netMinor()).sum());
         assertEquals(List.of(), moneySummary.summary("E1", List.of(), null, null).totals());
+    }
+
+    // ------------------------------------------------------------------ 门店收款合计（TDD-门店收款合计只读查询）
+
+    /** 这几条自己的一天，别的用例的收款不在里面 */
+    private static final Instant MONEY_DAY = Instant.parse("2001-02-03T20:00:00Z");
+    private static final Instant MONEY_NEXT_DAY = MONEY_DAY.plus(Duration.ofDays(1));
+
+    private StoreMoneyPort.Money storeMoney(Instant from, String currency, String... excluded) {
+        MerchantScopeFactsPort stores = mock(MerchantScopeFactsPort.class);
+        when(stores.storesOwned("MAIN", "E1", Set.of("S1"))).thenReturn(true);
+        return new StoreMoneyPortImpl(moneyMapper, stores).summary(new StoreMoneyPort.Query("E1", "S1", currency, from,
+                from.plus(Duration.ofDays(1)), Set.of(excluded)));
+    }
+
+    private static StoreMoneyPort.Money storeMoneyOf(long orders, long collected, long refunded) {
+        return new StoreMoneyPort.Money(orders, collected, refunded);
+    }
+
+    /** 把这张单的收款（或退款）挪到指定时刻 */
+    private void movePayments(StoreSaleView view, boolean refunds, Instant at) {
+        jdbc.update("UPDATE ord_payment SET received_at=? WHERE store_order_no=? AND amount_minor " + (refunds ? "<" : ">")
+                + " 0", OrderPaymentTimes.utc(at), view.storeOrderNo());
+    }
+
+    private StoreSaleView moneyOrder(String key, long amount) {
+        return createKind("POS-SM-" + key, null, null, null, List.of(custom(1, amount, null, null)));
+    }
+
+    @Test
+    void storeMoneyCountsOrdersAndLeavesOutTheExcludedIndustry() {
+        assertEquals(storeMoneyOf(0, 0, 0), storeMoney(MONEY_DAY, "TWD", "FOOD"), "没有就是三个 0");
+        var split = moneyOrder("SPLIT", 1000);
+        pay(split, 600);
+        settlements.attachCollection(collection("PYO-SM-SPLIT", "S1", split.storeOrderNo(), "TWD", 400));
+        var old = moneyOrder("OLD", 300);
+        pay(old, 300);
+        jdbc.update("UPDATE ord_store_order SET caller=NULL WHERE store_order_no=?", old.storeOrderNo());
+        var dine = orders.create(CLERK, new CreateCmd("K-SM-DINE", "POS-SM-DINE", "POS", "TWD",
+                List.of(custom(1, 700, null, null)), List.of(), null, null, null, null, null,
+                new Source("FOOD", "DINE_IN", null), null));
+        pay(dine, 700);
+        for (var v : List.of(split, old, dine)) movePayments(v, false, MONEY_DAY);
+
+        assertEquals(storeMoneyOf(2, 1300, 0), storeMoney(MONEY_DAY, "TWD", "FOOD"), "分两次付算一张；没写行业的旧单算零售");
+        assertEquals(storeMoneyOf(3, 2000, 0), storeMoney(MONEY_DAY, "TWD"), "不排除就全算");
+        assertEquals(storeMoneyOf(1, 700, 0), storeMoney(MONEY_DAY, "TWD", "RETAIL"));
+        assertEquals(storeMoneyOf(0, 0, 0), storeMoney(MONEY_DAY, "USD", "FOOD"));
+        // 起点算在内，终点不算
+        movePayments(old, false, MONEY_NEXT_DAY);
+        assertEquals(storeMoneyOf(1, 1000, 0), storeMoney(MONEY_DAY, "TWD", "FOOD"));
+        assertEquals(storeMoneyOf(1, 300, 0), storeMoney(MONEY_NEXT_DAY, "TWD", "FOOD"));
+        for (var v : List.of(split, old, dine)) movePayments(v, false, Instant.EPOCH.plusSeconds(1));
+    }
+
+    @Test
+    void storeMoneyPutsARefundOnTheDayItHappened() {
+        Instant day = MONEY_DAY.plus(Duration.ofDays(10)), next = day.plus(Duration.ofDays(1));
+        var view = moneyOrder("REFUND", 500);
+        var received = pay(view, 500);
+        cash.refundCash(cashScope(), received.recordNo(), new OfflineRecordService.RefundCmd(500, "退", received.version()));
+        movePayments(view, false, day.plusSeconds(60));
+        movePayments(view, true, next.plusSeconds(60));
+        // 线上单走旧售后退的只记在售后单上；餐饮的同样要排除
+        for (String caller : List.of("RETAIL", "FOOD")) {
+            jdbc.update("INSERT INTO ord_store_order(store_order_no,customer_kind,admission_kind,caller,entity_no,store_no,"
+                    + "currency,status,tenant_no,order_kind,order_channel,pay_amount) VALUES(?,'MEMBER','LEGACY_FUNDED',?,"
+                    + "'E1','S1','TWD','REFUNDED','MAIN','NORMAL','ONLINE',80)", "OS-SM-" + caller, caller);
+            jdbc.update("INSERT INTO ord_after_sale(after_sale_no,store_order_no,refund_minor,refunded_at)"
+                    + " VALUES(?,?,80,?)", "AS-SM-" + caller, "OS-SM-" + caller, next.toEpochMilli());
+        }
+
+        assertEquals(storeMoneyOf(1, 500, 0), storeMoney(day, "TWD", "FOOD"), "整笔退掉的现金，收的那天照算");
+        assertEquals(storeMoneyOf(0, 0, 580), storeMoney(next, "TWD", "FOOD"), "只有退款的单不算收过钱");
+    }
+
+    @Test
+    void storeMoneyLeavesOutMoneyThatDoesNotBelongToAnOrder() {
+        Instant day = MONEY_DAY.plus(Duration.ofDays(20));
+        // 重复付：整笔不算，退回去的也不算
+        var twice = moneyOrder("TWICE", 1000);
+        settlements.attachCollection(collection("PYO-SM-1", "S1", twice.storeOrderNo(), "TWD", 1000));
+        settlements.attachCollection(collection("PYO-SM-2", "S1", twice.storeOrderNo(), "TWD", 1000));
+        // 多付：只算到应付为止
+        var over = moneyOrder("OVER", 1000);
+        pay(over, 600);
+        settlements.attachCollection(collection("PYO-SM-3", "S1", over.storeOrderNo(), "TWD", 600));
+        // 取消后才到账
+        var late = moneyOrder("LATE", 900);
+        orders.cancel(CLERK, late.storeOrderNo(), null);
+        settlements.attachCollection(collection("PYO-SM-4", "S1", late.storeOrderNo(), "TWD", 900));
+        // 记错作废
+        var wrong = moneyOrder("WRONG", 200);
+        pay(wrong, 200);
+        jdbc.update("UPDATE ord_payment SET status='CANCELLED' WHERE store_order_no=?", wrong.storeOrderNo());
+        assertEquals(List.of("AMOUNT_MISMATCH", "DUPLICATE", "LATE"), jdbc.queryForList("SELECT exception_reason"
+                + " FROM ord_payment WHERE pay_order_no LIKE 'PYO-SM-_' AND exception_reason IS NOT NULL ORDER BY 1",
+                String.class));
+        jdbc.update("INSERT INTO ord_payment(record_no,entity_no,store_no,store_order_no,amount_minor,currency,source,purpose,"
+                + "status,note) VALUES('OR-SM-BACK','E1','S1',?,-1000,'TWD','STORE_COLLECT','REFUND','CONFIRMED','RETURN')",
+                twice.storeOrderNo());
+        // 充值、没挂订单的、单号对不上的
+        jdbc.update("INSERT INTO ord_payment(record_no,entity_no,store_no,store_order_no,amount_minor,currency,source,purpose,"
+                + "status,biz_type) VALUES('OR-SM-SV','E1','S1',NULL,5000,'TWD','OFFLINE','PAY','CONFIRMED','SV_RECHARGE'),"
+                + "('OR-SM-NONE','E1','S1',NULL,60,'TWD','OFFLINE','PAY','CONFIRMED',NULL),"
+                + "('OR-SM-LOST','E1','S1','OS-SM-LOST',70,'TWD','OFFLINE','PAY','CONFIRMED',NULL)");
+        for (var v : List.of(twice, over, late, wrong)) {
+            movePayments(v, false, day);
+            movePayments(v, true, day);
+        }
+        jdbc.update("UPDATE ord_payment SET received_at=? WHERE record_no IN ('OR-SM-SV','OR-SM-NONE','OR-SM-LOST')",
+                OrderPaymentTimes.utc(day));
+
+        assertEquals(storeMoneyOf(2, 2000, 0), storeMoney(day, "TWD", "FOOD"));
+        assertEquals(1, moneyMapper.orderMoney(new StoreMoneyPort.Query("E1", "S1", "TWD", day, day.plusSeconds(1),
+                Set.of()), BusinessCalendar.current().between(day, day.plusSeconds(1))).orphanCount());
     }
 
     private void idle(String storeOrderNo) {

@@ -114,4 +114,18 @@ class BusinessCalendarTest {
             java.util.TimeZone.setDefault(original);
         }
     }
+
+    /** 起止由调用方定，不对齐零点也照给的时刻；每种列各用各的时区 */
+    @Test
+    void aGivenSpanKeepsItsOwnBoundaries() {
+        var cal = new BusinessCalendar(ZoneOffset.ofHours(8), Clock.fixed(LATE_UTC, ZoneOffset.UTC),
+                ZoneOffset.ofHours(4));
+        Instant from = Instant.parse("2026-12-03T20:00:00Z"), to = Instant.parse("2026-12-04T20:00:00Z");
+        assertThat(cal.between(from, to)).isEqualTo(new DayRange(LocalDate.of(2026, 12, 4), LocalDate.of(2026, 12, 5),
+                LocalDateTime.of(2026, 12, 3, 20, 0), LocalDateTime.of(2026, 12, 4, 20, 0),
+                LocalDateTime.of(2026, 12, 4, 0, 0), LocalDateTime.of(2026, 12, 5, 0, 0),
+                from.toEpochMilli(), to.toEpochMilli()));
+        assertThat(cal.between(from, Instant.parse("2026-12-04T16:00:00Z")).last()).as("止不含，零点整算前一天")
+                .isEqualTo(LocalDate.of(2026, 12, 4));
+    }
 }
