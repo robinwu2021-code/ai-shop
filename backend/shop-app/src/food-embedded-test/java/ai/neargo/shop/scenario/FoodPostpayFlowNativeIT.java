@@ -180,14 +180,22 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(kitchenStatuses(seated.check())).containsOnly("NOT_SENT").hasSize(2);
         returnLine(batch, foodLines(batch).getFirst(), "CANCEL");
         assertThat(kitchenStatuses(seated.check())).containsExactlyInAnyOrder("VOIDED", "NOT_SENT");
+        assertThat(checkLines(seated.check())).extracting(line -> line.path("returnedQty").asInt())
+                .containsExactlyInAnyOrder(1, 0);
+        assertThat(checkLines(seated.check())).extracting(line -> line.path("unitPriceMinor").asLong())
+                .containsOnly(dishPriceMinor());
         returnLine(batch, foodLines(batch).getLast(), "CANCEL");
         assertThat(kitchenStatuses(seated.check())).containsOnly("VOIDED");
         assertThat(bill(seated).path("payableMinor").asLong()).isZero();
     }
 
     private List<String> kitchenStatuses(String check) throws Exception {
-        return host.post("/biz/x/food/check/line/list", Map.of("checkNo", check), staff, host.key()).path("lines").valueStream()
-                .map(line -> line.path("kitchenStatus").asString()).toList();
+        return checkLines(check).stream().map(line -> line.path("kitchenStatus").asString()).toList();
+    }
+
+    private List<JsonNode> checkLines(String check) throws Exception {
+        return host.post("/biz/x/food/check/line/list", Map.of("checkNo", check), staff, host.key()).path("lines")
+                .valueStream().toList();
     }
 
     /** 整批都上完、付清之后还能退：钱从结帐单退，后厨记报损；上一次菜操作记录里只有一笔 */
