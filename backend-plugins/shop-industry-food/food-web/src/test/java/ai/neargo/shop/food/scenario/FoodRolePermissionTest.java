@@ -197,9 +197,9 @@ class FoodRolePermissionTest {
                 ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
         verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
-        verify("FNB_MANAGER", CARRY, REACHED);
         verify("FNB_MANAGER", List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
         verify("FNB_MANAGER", List.of(ADJUSTMENTS), REACHED);
+        verify("FNB_MANAGER", CARRY, REACHED);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
                 .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
                         BizPerms.PRINT_DEVICE, BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE)
@@ -229,9 +229,9 @@ class FoodRolePermissionTest {
         for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
             verify(staff, List.of(DAY_REPORT), REACHED);
             verify(staff, CLOSE_DAY, NO_PERMISSION);
-            verify(staff, CARRY, NO_PERMISSION);
             verify(staff, List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
             verify(staff, List.of(ADJUSTMENTS), REACHED);
+            verify(staff, CARRY, NO_PERMISSION);
         }
     }
 

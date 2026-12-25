@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { fill } from "@/lib/use-copy";
-import { fmtTime, money } from "@/lib/utils";
+import { fmtTime, orderMoney } from "@/lib/utils";
 import type { ExceptionKind, OrderException } from "@/lib/types";
 import { usePaging } from "@/lib/use-paging";
 import { OrderStatusBadge, useOrderStatusMap } from "@/components/status";
@@ -63,7 +63,7 @@ export function ExceptionTab({ c, canModify }: { c: OrdersCopy; canModify: boole
     { header: c.colThreshold, cell: (e) => fill(c.stuckValue, { n: e.thresholdMinutes }), numeric: true },
     { header: c.colMerchant, cell: (e) => e.order.merchantName },
     { header: c.colBuyer, cell: (e) => e.order.buyerNickname },
-    { header: c.colPaid, cell: (e) => money(e.order.payAmount), numeric: true },
+    { header: c.colPaid, cell: (e) => orderMoney(e.order.payAmount, e.order.currency), numeric: true },
     {
       header: c.colActions,
       cell: (e) => (
@@ -110,7 +110,7 @@ export function ExceptionTab({ c, canModify }: { c: OrdersCopy; canModify: boole
                 <Field label={c.colStuck}>{fill(c.stuckValue, { n: current.stuckMinutes })}</Field>
                 <Field label={c.colMerchant}>{current.order.merchantName}</Field>
                 <Field label={c.colBuyer}>{current.order.buyerNickname}</Field>
-                <Field label={c.colPaid}>{money(current.order.payAmount)}</Field>
+                <Field label={c.colPaid}>{orderMoney(current.order.payAmount, current.order.currency)}</Field>
                 <Field label={c.colCreatedAt}>{fmtTime(current.order.createdAt)}</Field>
               </FieldGrid>
             </DrawerSection>

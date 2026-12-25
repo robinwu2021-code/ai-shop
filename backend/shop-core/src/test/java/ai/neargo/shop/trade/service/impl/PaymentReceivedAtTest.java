@@ -254,8 +254,8 @@ class PaymentReceivedAtTest {
     /** 收银端订单详情的退款时间不带时区、按服务端本地时间给，改存 UTC 之后给出去的值不变 */
     @Test
     void theTerminalRefundListStillShowsServerLocalTime() {
-        when(payments.terminalRefunds("E1", "SO1")).thenReturn(List.of(Map.of("refund_no", "RF1", "amount_minor", 300L,
-                "kind", "REFUND", "refunded_at", AT_UTC)));
+        when(payments.orderRefunds("E1", "SO1")).thenReturn(List.of(Map.of("refund_no", "RF1", "amount_minor", 300L,
+                "kind", "REFUND", "source", Source.STORE_COLLECT, "refunded_at", AT_UTC)));
 
         assertThat(settlement().terminalRefunds("E1", "SO1")).singleElement().satisfies(r ->
                 assertThat(r.refundedAt()).isEqualTo(LocalDateTime.ofInstant(AT, ZoneId.systemDefault())));
@@ -290,8 +290,10 @@ class PaymentReceivedAtTest {
     }
 
     private StoreOrderSettlementServiceImpl settlement() {
-        return new StoreOrderSettlementServiceImpl(mock(TradeMappers.OrderMapper.class), orders, payments,
+        var service = new StoreOrderSettlementServiceImpl(mock(TradeMappers.OrderMapper.class), orders, payments,
                 mock(EventPublisher.class), only(PaidCollectionPort.class, null), only(InvoicePort.class, null), manager);
+        ReflectionTestUtils.setField(service, "refundPlans", mock(StoreOrderRefundMapper.class));
+        return service;
     }
 
     private StoreOrderRefundServiceImpl refunds() {

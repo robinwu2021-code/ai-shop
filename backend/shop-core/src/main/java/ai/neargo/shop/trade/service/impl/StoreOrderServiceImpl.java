@@ -768,7 +768,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     l.getQty(), l.getPrice(), l.getAmount(), l.getInvoiceName() != null && taxType != null,
                     payable == null ? null : l.getAmount() - payable.get(i), payable == null ? null : payable.get(i)));
         }
-        var readiness = new InvoiceReadinessView(InvoiceReadinessPolicy.state(sub, invoiceNo != null, missing),
+        var readiness = new InvoiceReadinessView(InvoiceReadinessPolicy.state(sub, lines,
+                cashSteps.of(sub.getCurrency()), invoiceNo != null, missing),
                 missing.stream().map(m -> new MissingView(m.lineNo(), m.fields())).toList(), buyerSet, invoiceNo);
         long paidMinor = settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
                 sub.getCurrency());
@@ -778,7 +779,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(), "NONE", null, null);
             }
             var done = port == null ? java.util.Optional.<InvoicePort.RefundAdjustment>empty()
-                    : port.refundAdjustment(invoiceScope, SOURCE_TYPE, sub.getStoreOrderNo(), r.refundNo());
+                    : port.refundAdjustment(invoiceScope, SOURCE_TYPE, sub.getStoreOrderNo(), r.refundNo(),
+                            r.refundedThroughMinor());
             return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(),
                     done.map(InvoicePort.RefundAdjustment::action).orElse("PENDING"),
                     done.map(InvoicePort.RefundAdjustment::invoiceNo).orElse(null),

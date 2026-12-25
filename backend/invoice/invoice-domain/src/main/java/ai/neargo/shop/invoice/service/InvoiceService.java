@@ -22,6 +22,9 @@ public interface InvoiceService {
 
     Optional<InvoiceReceipt> activeOf(Scope scope, String sourceType, String sourceNo);
 
+    /** 这张票开出时来源已经退掉、在票里扣过的钱（正数）；开票前没退过为 0 */
+    long refundedBeforeIssue(Scope scope, String invoiceNo);
+
     /** 付款前预存买受人；按主体开通的税制校验。 */
     void rememberBuyer(Scope scope, String sourceType, String sourceNo, Buyer buyer);
 

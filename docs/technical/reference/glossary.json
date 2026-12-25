@@ -41245,6 +41245,13 @@
         "module": "shop-base"
       },
       {
+        "host": "Line",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "开票前已经退掉的钱：sourceLineRef 是它，或它加冒号再加税别。",
+        "module": "shop-base"
+      },
+      {
         "host": "LogisticsEvents",
         "name": "AGG_WAYBILL",
         "value": "WAYBILL",

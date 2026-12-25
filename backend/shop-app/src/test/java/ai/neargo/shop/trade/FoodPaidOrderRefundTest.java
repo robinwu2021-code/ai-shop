@@ -159,6 +159,7 @@ class FoodPaidOrderRefundTest {
         assertThat(refunded(o)).isEqualTo(600);
         assertThat(jdbc.queryForObject("SELECT CONCAT(source,'|',amount_minor) FROM ord_payment WHERE store_order_no=?"
                 + " AND purpose='REFUND'", String.class, o.so())).isEqualTo("ONLINE|-600");
+        // 行上与单上的已退对齐了，这张单不再被当成退款在途，可以按净收开票
         assertThat(item(o, 0)).isEqualTo("1|600");
     }
 
