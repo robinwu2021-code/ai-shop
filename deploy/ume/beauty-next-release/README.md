@@ -202,6 +202,16 @@ MySQL 9.7.4，按 V1–V12 建库，50 张表都有数据，其中一张 20 万�
 
 **提前跑第 2、3 份会让店长从可分配角色里消失**。不跑不影响美业，只是店长用不了对齐。`db.sh`、`pack.sh` 还没收这三份，执行前要补；步骤以[零售清单](../../../docs/technical/零售-任务清单.md) §65 为准。
 
+**店长的预约权限**（12-25 写好，等用户选做法，都没有执行；审查单见 [TDD-店长预约权限](../../../docs/technical/TDD-店长预约权限.md) §3）：
+
+| 序 | 库 | 脚本 | 何时跑 |
+|---|---|---|---|
+| 0 | `n_base` | [`29-…-check.sql`](../n-base-four-domains/29-manager-booking-perm-check.sql) | 只读，先看店长实际用哪一份角色；要批准 |
+| 1 | `n_base` | [`29-manager-booking-perm.sql`](../n-base-four-domains/29-manager-booking-perm.sql) | 不用等换包。只对用旧预置的店长有用 |
+| 2 | `n_base` | [`V12__manager_booking_perms.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__manager_booking_perms.sql) | **现在不能跑**：零售、餐饮、美业免费版门店会选不到「店长」。要先换上改过分配校验的包 |
+
+和 V787、`28` 号、V10、V11 谁先谁后都行，结果一样。先备份六张表（清单见审查单），退回用 [`29-…-rollback.sql`](../n-base-four-domains/29-manager-booking-perm-rollback.sql)。`db.sh`、`pack.sh` 没收这几份。
+
 ## 配置
 
 **没有必须新增的，也没有改名或删除的**。新增的三项都有默认值，保持不配：

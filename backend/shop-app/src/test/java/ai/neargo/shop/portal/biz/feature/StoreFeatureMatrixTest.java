@@ -272,7 +272,7 @@ class StoreFeatureMatrixTest {
     }
 
     @Test
-    @DisplayName("§4-1 预约默认授予：店长看与管、店员只看、其余没有")
+    @DisplayName("§4-1 预约默认授予：只有店长看与管，其余岗位没有")
     void bookingDefaultRoles() {
         var service = new PlanCatalog("SERVICE", 3L, "PUBLISHED", List.of(
                 plan(PlanTier.FREE, List.of(BIZ)),
@@ -290,7 +290,7 @@ class StoreFeatureMatrixTest {
         assertEquals("MANAGE", schedule.roles().get("OWNER"));
         assertEquals("NONE", schedule.roles().get("MANAGER"), "人员、排班接口只给 biz:store:admin");
         assertEquals(PlanTier.PRO, booking.minTier());
-        assertEquals("NONE", booking.roles().get("MANAGER"));
+        assertEquals("MANAGE", booking.roles().get("MANAGER"));
         assertEquals("NONE", booking.roles().get("CLERK"));
         assertEquals("NONE", booking.roles().get("PICKER"));
         assertEquals("NONE", booking.roles().get("CS"));

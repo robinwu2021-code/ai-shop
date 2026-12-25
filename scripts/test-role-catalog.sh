@@ -153,3 +153,51 @@ assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_cod
 assert_sql "SELECT version FROM mch_role WHERE entity_no='*' AND role_code='MANAGER'" 1
 assert_sql "SELECT COUNT(*) FROM sys_function_point WHERE point_code='biz:stock:align' AND backend_status='IMPLEMENTED'" 1
 echo 'PASS: manager stock alignment'
+# 店长模板加预约权限（TDD-店长预约权限）。上面 V10 已跑过，这里是先 V10 后 V12
+booking=backend/shop-app/src/main/resources/db/n_base/V12__manager_booking_perms.sql
+undo="$dir/29-manager-booking-perm-rollback.sql"
+own_before=$(sql -e "SELECT role_code,perm_code FROM mch_role_point WHERE entity_no='D' ORDER BY 1,2")
+others="SELECT entity_no,role_code,perm_code FROM mch_role_point WHERE NOT (role_code IN ('MANAGER','SYS_MANAGER') AND entity_no IN ('*','@SYSTEM')) ORDER BY 1,2,3"
+others_before=$(sql -e "$others")
+system="SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER'"
+full=biz:booking:manage,biz:booking:view,biz:order:view,biz:stock,biz:stock:align,pos:shift:others
+sql -e "UPDATE mch_role_template SET draft_rev=9 WHERE template_code='MANAGER'"
+[[ $(sql < "$booking") == 没有生效：运营端留着未发布的店长草稿* ]]
+assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 2
+sql -e "UPDATE mch_role_template SET draft_rev=NULL WHERE template_code='MANAGER'"
+version_before=$(sql -e "SELECT version FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER'")
+for round in 1 2; do [[ $(sql < "$booking") == 店长模板已带预约两项* ]]; done
+assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 3
+assert_sql "$system" "$full"
+assert_sql "SELECT version FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER'" $((version_before+1))
+assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code='MANAGER' AND rev=2" 4
+for round in 1 2; do sql < "$dir/29-manager-booking-perm.sql"; done
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_code='MANAGER' AND perm_code LIKE 'biz:booking:%'" 2
+assert_sql "SELECT version FROM mch_role WHERE entity_no='*' AND role_code='MANAGER'" 2
+assert_sql "SELECT COUNT(*) FROM sys_function_point WHERE point_code LIKE 'biz:booking:%' AND backend_status='IMPLEMENTED'" 2
+[[ "$own_before" == "$(sql -e "SELECT role_code,perm_code FROM mch_role_point WHERE entity_no='D' ORDER BY 1,2")" ]]
+[[ "$others_before" == "$(sql -e "$others")" ]]
+for round in 1 2; do sql < "$undo"; done
+assert_sql "$system" biz:order:view,biz:stock,biz:stock:align,pos:shift:others
+assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 4
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_code='MANAGER' AND perm_code LIKE 'biz:booking:%'" 0
+[[ "$others_before" == "$(sql -e "$others")" ]]
+sql < "$booking" >/dev/null
+assert_sql "$system" "$full"
+# 反过来：停在 V9 的库先 V12 后 V10，结果一样。25 号后装也一样
+for late in 0 1; do
+  sql -e "DELETE FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER';
+DELETE FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER';
+DROP TRIGGER mch_system_role_publish;
+DELETE FROM mch_role_template_point WHERE template_code='MANAGER' AND rev>1;
+DELETE FROM mch_role_template_rev WHERE template_code='MANAGER' AND rev>1;
+UPDATE mch_role_template SET published_rev=1 WHERE template_code='MANAGER';"
+  [[ $late == 1 ]] || sql < "$dir/25-shared-roles.sql"
+  sql < "$booking" >/dev/null
+  [[ $late == 1 ]] || assert_sql "$system" biz:booking:manage,biz:booking:view,biz:order:view,pos:shift:others
+  sql < "$align" >/dev/null
+  [[ $late == 0 ]] || sql < "$dir/25-shared-roles.sql"
+  assert_sql "$system" "$full"
+  assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 3
+done
+echo 'PASS: manager booking permissions'

@@ -17,6 +17,8 @@ INSERT INTO p0_point VALUES
 ('MANAGER','pos:shift:others'),
 ('MANAGER','biz:stock'),
 ('MANAGER','biz:stock:align'),
+('MANAGER','biz:booking:view'),
+('MANAGER','biz:booking:manage'),
 ('CLERK','biz:order:create'),
 ('CLERK','pay:cash:receive'),
 ('CLERK','pos:shift:own'),
