@@ -562,9 +562,11 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 refund(row, frozen));
     }
 
+    /** 撤回、驳回只发生在退钱之前：没有退款可看，也不再等谁批准 */
     private RefundVO refund(FnbReturn row, Frozen frozen) {
-        return frozen.refund() == null ? null : refundRecords.view(refundRecords.intent(
-                row.getEntityNo(), row.getStoreNo(), row.getReturnNo(), false), frozen);
+        return frozen.refund() == null || WITHDRAWN.contains(row.getStatus()) ? null
+                : refundRecords.view(refundRecords.intent(row.getEntityNo(), row.getStoreNo(),
+                        row.getReturnNo(), false), frozen);
     }
 
     /**

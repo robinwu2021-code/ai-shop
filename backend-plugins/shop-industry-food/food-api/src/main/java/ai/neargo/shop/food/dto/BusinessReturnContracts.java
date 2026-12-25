@@ -176,6 +176,7 @@ public final class BusinessReturnContracts {
     /**
      * 退款走到哪了。状态：{@code WAIT_APPROVAL} 还没批准；{@code PROCESSING} 退款中（含要到终端刷卡退）；
      * {@code SUCCEEDED} 退完（现金由店员退给顾客）；{@code FAILED} 有一部分退不成，可以补退；{@code REFUSED} 没受理。
+     * 没收过钱、或还没退钱就撤回／驳回的退菜没有这一项。
      */
     public record RefundVO(
             String storeOrderNo,
