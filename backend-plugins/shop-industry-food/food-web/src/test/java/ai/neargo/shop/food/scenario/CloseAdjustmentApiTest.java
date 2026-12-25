@@ -37,7 +37,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 /** 关帐后补记：看清单、选同意人、提交时再核一次（TDD-餐饮关帐后补记）。「boss」是提出的老板，员工号 SF1。 */
 class CloseAdjustmentApiTest {
-    private static final String BASE = "/biz/x/food/business-day/close/";
+    private static final String BASE = "/biz/x/food/business-day/";
     private static final StoreStaff BOSS = new StoreStaff("SF1", null);
     private static final StoreStaff MANAGER = new StoreStaff("SF2", "陈店长");
     private static final StoreStaff ACCOUNTANT = new StoreStaff("SF3", null);
@@ -52,7 +52,7 @@ class CloseAdjustmentApiTest {
             staff(c, List.of(BOSS, ACCOUNTANT), List.of(BOSS, MANAGER));
             when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E", Set.of("SF2", "SF3")))
                     .thenReturn(Map.of("SF2", "陈店长"));
-            call(c, "approver/list", "{}")
+            call(c, "close-approver/list", "{}")
                     .andExpect(jsonPath("$.data.approvers.length()").value(2))
                     .andExpect(jsonPath("$.data.approvers[0].staffNo").value("SF3"))
                     .andExpect(jsonPath("$.data.approvers[0].name").doesNotExist())
@@ -66,7 +66,7 @@ class CloseAdjustmentApiTest {
     void nobodyElseSaysWhy() {
         runner.run(c -> {
             staff(c, List.of(BOSS), List.of(BOSS));
-            call(c, "approver/list", "{}")
+            call(c, "close-approver/list", "{}")
                     .andExpect(jsonPath("$.data.approvers").isEmpty())
                     .andExpect(jsonPath("$.data.unavailableReason").value("NO_OTHER_APPROVER"));
         });
@@ -79,14 +79,14 @@ class CloseAdjustmentApiTest {
             staff(c, List.of(BOSS), List.of(BOSS, MANAGER));
             var service = c.getBean(BusinessCloseService.class);
             for (String refused : List.of("SF1", "SF9", "陈店长")) {
-                call(c, "adjust", body(refused)).andExpect(jsonPath("$.code").value(80147));
+                call(c, "close/adjust", body(refused)).andExpect(jsonPath("$.code").value(80147));
             }
-            call(c, "adjust", body("SF2").replace("approverNo", "approvalRef"))
+            call(c, "close/adjust", body("SF2").replace("approverNo", "approvalRef"))
                     .andExpect(jsonPath("$.code").value(10400));
             verifyNoInteractions(service);
             when(service.adjust(any(), any(), any(), any(), any()))
                     .thenReturn(new OperationVO("FCAD1", "SUCCEEDED", 0, "CL1"));
-            call(c, "adjust", body("SF2")).andExpect(jsonPath("$.data.operationNo").value("FCAD1"));
+            call(c, "close/adjust", body("SF2")).andExpect(jsonPath("$.data.operationNo").value("FCAD1"));
             verify(service).adjust("E", "A", "boss", new AdjustmentReq("CL1", "D2", "S1", "没收到钱", "SF2"), "key");
         });
     }
@@ -99,13 +99,13 @@ class CloseAdjustmentApiTest {
                             "CHOSEN_BY_PROPOSER", Instant.parse("2026-12-25T01:40:00Z"))));
             when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E", Set.of("boss", "SF2")))
                     .thenReturn(Map.of("boss", "王小明", "SF2", "陈店长"));
-            call(c, "adjustment/list", "{\"closeNo\":\"CL1\"}")
+            call(c, "close-adjustment/list", "{\"closeNo\":\"CL1\"}")
                     .andExpect(jsonPath("$.data[0].coreReference").value("S1"))
                     .andExpect(jsonPath("$.data[0].proposerName").value("王小明"))
                     .andExpect(jsonPath("$.data[0].approverNo").value("SF2"))
                     .andExpect(jsonPath("$.data[0].approverName").value("陈店长"))
                     .andExpect(jsonPath("$.data[0].approvalKind").value("CHOSEN_BY_PROPOSER"));
-            call(c, "adjustment/list", "{}").andExpect(jsonPath("$.code").value(10400));
+            call(c, "close-adjustment/list", "{}").andExpect(jsonPath("$.code").value(10400));
         });
     }
 
