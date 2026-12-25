@@ -10554,6 +10554,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10588,6 +10589,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10639,6 +10641,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10728,6 +10731,7 @@ _无字段_
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -13060,6 +13064,60 @@ _无字段_
 | `prepayDiningMinutes` | `number` | 是 | 先付桌受理后多少分钟内算用餐中，1–1440 |
 | `postpayDeferRetailOrder` | `boolean` | 是 | 先吃后付送厨时不建零售订单；目前不开放，保存时原样带回 |
 | `version` | `number` | 是 | 营业设定的版本，保存时带回；商家或别人先改过就 10409 |
+
+
+### store-order
+
+#### GET `/ops/abnormal-payments`
+
+listAbnormalPayments
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### POST `/ops/store-order/detail`
+
+getStoreOrder
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/store-orders`
+
+listStoreOrders
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/terminal-payments`
+
+listTerminalPaymentExceptions
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
 
 
 ### system
@@ -17622,6 +17680,7 @@ SKU 版本行；PUBLISHED 之后只读
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |

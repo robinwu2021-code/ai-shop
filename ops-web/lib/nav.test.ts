@@ -101,6 +101,8 @@ describe("菜单合并（2026-09-09，21 → 13）", () => {
     "/system?tab=storeIndustry", // Store industry maintenance, existing commerce catalog authority.
     "/printing", // Newly delivered, permission and runtime gated printing operations.
     "/e-invoices", // 电子发票（TDD-发票模块 §18）：超管与财务各多一条，挂 finance:invoice:read
+    // 门店订单三页（2026-12-22，TDD-运营端门店订单与异常收款页面）。挂 pay:order:view —— 持有该码的角色各多这三条，其余角色不变。
+    "/store-orders", "/store-orders?tab=terminal", "/store-orders?tab=abnormal",
     // 建平台自营商家（2026-09-16）。只有超管看得见：merchant:selfop:create
     // 不在任何角色的码表里，所以它只会在 SUPER_ADMIN 那一行上出现。
     /*

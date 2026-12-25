@@ -100,7 +100,7 @@ public class PayOpsPermissionCodesTest {
     }
 
     @Test
-    @DisplayName("支付运营码只授给约定的预置角色（V788），每条功能点授权恰好一行")
+    @DisplayName("支付运营码只授给约定的预置角色（V791），每条功能点授权恰好一行")
     void payOpsCodesAreGrantedToTheAgreedBuiltinRoles() {
         String granted = """
                  FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code = rp.point_code

@@ -1,12 +1,16 @@
 package ai.neargo.shop.food.api.biz;
 
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.Map;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
+import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.api.FoodStaffNames;
@@ -21,14 +25,15 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.OpenReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryCreateReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryApproveReq;
-import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryOwner;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import java.util.Arrays;
 import java.util.List;
-import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.service.BusinessCloseService;
+import ai.neargo.shop.spi.merchant.StoreStaffPort;
+import ai.neargo.shop.spi.merchant.StoreStaffPort.StoreStaff;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -44,7 +49,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 /**
  * Store-authorized non-cash reports and closing evidence.
  *
- * <p>开营业日、预览、签核店长也能做；关账后的更正与结转动的是账，只给财务（TDD-餐饮角色权限与待授权入桌 §2）。
+ * <p>开营业日、预览、签核、结转店长也能做，结转要两个不同的人；关账后的更正只给财务（TDD-餐饮角色权限与待授权入桌 §2）。
  */
 @RestController
 @Profile("api")
@@ -55,9 +60,22 @@ public class BizBusinessCloseController {
     private final BusinessCloseService service;
     private final FoodBizStoreScope scope;
     private final FoodStaffNames names;
+    private final Supplier<StoreStaffPort> staff;
     public BizBusinessCloseController(BusinessCloseService service,StoreDirectoryPort stores,
-            FoodRequestScopeValidator validator,FoodStaffNames names) {
+            FoodRequestScopeValidator validator,FoodStaffNames names,Supplier<StoreStaffPort> staff) {
         this.service=service; scope=new FoodBizStoreScope(stores,validator); this.names=names;
+        this.staff=staff;
+    }
+    private List<ExceptionVO> named(String entity,List<ExceptionVO> rows) {
+        var people=names.of(entity,rows.stream()
+                .flatMap(row -> Stream.of(row.ownerNo(),row.proposedBy(),row.approvedBy())).toList());
+        return rows.stream().map(row -> row.withNames(people)).toList();
+    }
+    /** 本店在职、看得到订单的人：留下来的那条，负责的人自己要能打开看。 */
+    private List<StoreStaff> carryOwners(BizContext c) {
+        var port=staff.get();
+        if (port==null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return port.staffWith(c.merchantNo(),c.currentStoreNo(),BizPerms.ORDER_VIEW);
     }
     private CloseVO named(String entity,CloseVO close) {
         return close.withNames(names.of(entity,Arrays.asList(close.previewedBy(),close.signedBy())));
@@ -95,7 +113,10 @@ public class BizBusinessCloseController {
     public CloseVO preview(@Valid @RequestBody PreviewReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key));
+        // 查不到员工名单时一个都不算数，提案要重新提；提的时候也会被挡下，不会当成谁都可以
+        var owners=staff.get()==null ? List.<String>of() : carryOwners(c).stream().map(StoreStaff::staffNo).toList();
+        return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),
+                body,owners,key));
     }
     @PostMapping("/biz/x/food/business-day/close/confirm")
     @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
@@ -111,35 +132,42 @@ public class BizBusinessCloseController {
         var c=scope.current(request);
         return named(c.merchantNo(),service.get(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo()));
     }
-    @PostMapping("/biz/x/food/business-day/close/adjust")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
-    public OperationVO adjust(@Valid @RequestBody AdjustmentReq body,@RequestHeader("Idempotency-Key") String key,
-            HttpServletRequest request) {
-        var c=scope.current(request);
-        return service.adjust(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key);
-    }
     @PostMapping("/biz/x/food/business-day/exception/list")
     @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
     public List<ExceptionVO> exceptions(@Valid @RequestBody CloseReq body,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.exceptions(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo());
+        return named(c.merchantNo(),
+                service.exceptions(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo()));
     }
+    @PostMapping("/biz/x/food/business-day/carry-owner/list")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
+    public List<CarryOwner> carryOwners(HttpServletRequest request) {
+        var c=scope.current(request);
+        var owners=carryOwners(c);
+        var people=names.of(c.merchantNo(),owners.stream().map(StoreStaff::staffNo).toList());
+        return owners.stream().map(one -> new CarryOwner(one.staffNo(),people.get(one.staffNo()))).toList();
+    }
+    /** 负责人不看页面当时的名单，提交时重新查一遍。 */
     @PostMapping("/biz/x/food/business-day/carry/create")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public ExceptionVO proposeCarry(@Valid @RequestBody CarryCreateReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.proposeCarry(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),
+        if (carryOwners(c).stream().noneMatch(one -> one.staffNo().equals(body.ownerNo())))
+            throw BizException.of(ErrorCode.FOOD_CARRY_OWNER_INVALID);
+        var row=service.proposeCarry(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),
                 body.closeNo(),body.exceptionNo(),
                 new ProposeCarryReq(body.version(),body.ownerNo(),body.nextDayNo(),body.reason()),key);
+        return named(c.merchantNo(),List.of(row)).getFirst();
     }
     @PostMapping("/biz/x/food/business-day/carry/approve")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")
     public ExceptionVO approveCarry(@Valid @RequestBody CarryApproveReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.approveCarry(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),
+        var row=service.approveCarry(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),
                 body.closeNo(),body.exceptionNo(),new ApproveCarryReq(body.version()),key);
+        return named(c.merchantNo(),List.of(row)).getFirst();
     }
 }

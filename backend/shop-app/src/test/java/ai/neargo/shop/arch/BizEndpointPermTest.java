@@ -189,21 +189,8 @@ class BizEndpointPermTest {
                     // 收「新订单」提醒的店员反而绑不上（ADR-018）
                     "/biz/push-token",
                     "/biz/push-token/unregister",
-                    /*
-                     * 通知设置（TDD-来单四渠道与商家通知设置）。同 /biz/message 的理由：
-                     * 作用域由 BizContext.merchantNo 限住，改的永远是自己这家店的设置；
-                     * 要权限码的话，恰恰是收不到来单提醒的那个人没法去把开关打开。
-                     */
-                    "/biz/notify/setting",
-                    "/biz/notify/wecom",
-                    "/biz/notify/wecom/test",
-                    "/biz/notify/sms-phones",
-                    "/biz/notify/email",
-                    // 上面四个 PUT 的 POST 写法（TDD-零售接口方法合规）：同一个处理逻辑，同一判法
-                    "/biz/notify/setting/update",
-                    "/biz/notify/wecom/update",
-                    "/biz/notify/sms-phones/update",
-                    "/biz/notify/email/update");
+                    // 通知设置只有查看是登录即可；同一路径的 PUT 与其余写接口要 biz:store:admin（见 REQUIRED）
+                    "/biz/notify/setting");
 
     /**
      * 端点 → 需要的权限码。
@@ -213,6 +200,15 @@ class BizEndpointPermTest {
     private static final Map<String, String> REQUIRED =
             new LinkedHashMap<>() {
                 {
+                    // 改通知设置影响整店的人（TDD-打印出票与消息门店配置 §3.5）
+                    put("/biz/notify/setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/wecom", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/wecom/update", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/wecom/test", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/sms-phones", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/sms-phones/update", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/email", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/email/update", BizPerms.STORE_ADMIN);
                     // Entity-plan purchases keep the existing store-admin guard; resource ownership remains in the service.
                     put("/biz/plan/purchases", BizPerms.STORE_ADMIN);
                     put("/biz/plan/purchases/offers", BizPerms.STORE_ADMIN);
@@ -803,6 +799,7 @@ class BizEndpointPermTest {
                     put("/biz/store/settings/basic", BizPerms.STORE_ADMIN);
                     // 联系人与基本资料同档：改的是对外展示的主体联系信息
                     put("/biz/store/settings/contact", BizPerms.STORE_ADMIN);
+                    put("/biz/store/settings/public-phone", BizPerms.STORE_ADMIN);
                     put("/biz/store/settings/hours", BizPerms.STORE);
                     put("/biz/store/status", BizPerms.STORE_ADMIN);
                     put("/biz/store/default", BizPerms.STORE_ADMIN);
@@ -1079,6 +1076,7 @@ class BizEndpointPermTest {
                     put("/biz/x/food/check/quote", BizPerms.ORDER_CREATE);
                     put("/biz/x/food/batch/settlement/create", BizPerms.ORDER_CREATE);
                     put("/biz/x/food/batch/settlement/quote", BizPerms.ORDER_CREATE);
+                    put("/biz/x/food/settlement/cancel", BizPerms.ORDER_CREATE);
                     put("/biz/stores/{storeNo}/channel-order-policies", BizPerms.STORE_ADMIN);
                     put(
                             "/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}",

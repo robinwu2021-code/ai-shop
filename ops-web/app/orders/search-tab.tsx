@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { usePaging } from "@/lib/use-paging";
 import { fill } from "@/lib/use-copy";
 import { MINOR_UNIT } from "@/lib/constants";
-import { fmtTime, money } from "@/lib/utils";
+import { fmtTime, orderMoney } from "@/lib/utils";
 import { exportCsv } from "@/lib/export-csv";
 import type { Order } from "@/lib/types";
 import { OrderStatusBadge, useFulfillmentTypeMap, useOrderStatusMap, useTrafficSourceMap } from "@/components/status";
@@ -70,7 +70,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
     { header: c.colFulfill, cell: (o) => <StatusBadge map={fulfillMap} value={o.fulfillType} /> },
     { header: c.colTraffic, cell: (o) => <StatusBadge map={trafficMap} value={o.trafficSource} /> },
     { header: c.colBuyer, cell: (o) => o.buyerNickname },
-    { header: c.colPaid, cell: (o) => money(o.payAmount), numeric: true },
+    { header: c.colPaid, cell: (o) => orderMoney(o.payAmount, o.currency), numeric: true },
     { header: c.colStatus, cell: (o) => <OrderStatusBadge value={o.status} /> },
     { header: c.colCreatedAt, cell: (o) => fmtTime(o.createdAt) },
     {
@@ -150,7 +150,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
             <DrawerSection first title={c.secOverview}>
             <FieldGrid>
               <Field className="mb-3" label={c.colStatus}><OrderStatusBadge value={current.status} /></Field>
-              <Field className="mb-3" label={c.colPaid}><span className="tabular-nums">{money(current.payAmount)}</span></Field>
+              <Field className="mb-3" label={c.colPaid}><span className="tabular-nums">{orderMoney(current.payAmount, current.currency)}</span></Field>
               <Field className="mb-3" label={c.colMerchant}>{current.merchantName}</Field>
               <Field className="mb-3" label={c.colCommunity}>{current.communityName}</Field>
               <Field className="mb-3" label={c.colFulfill}><StatusBadge map={fulfillMap} value={current.fulfillType} /></Field>
@@ -166,7 +166,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
                   <div key={it.skuNo} className="flex items-center justify-between gap-3">
                     <span className="truncate">{it.title}</span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
-                      ×{it.qty} · {money(it.price)}
+                      ×{it.qty} · {orderMoney(it.price, current.currency)}
                     </span>
                   </div>
                 ))}

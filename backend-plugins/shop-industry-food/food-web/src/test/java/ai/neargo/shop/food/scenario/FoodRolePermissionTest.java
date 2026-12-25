@@ -37,6 +37,7 @@ import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
+import ai.neargo.shop.spi.merchant.StoreStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -100,6 +101,8 @@ class FoodRolePermissionTest {
     private static final Call SERVE = post("/biz/x/food/tasks/TASK1:serve", "{\"version\":0,\"qty\":1}");
     private static final Call BATCH_FIRE = post("/biz/x/food/task/batch/fire",
             "{\"tasks\":[{\"taskNo\":\"T1\",\"version\":0},{\"taskNo\":\"T2\",\"version\":3}]}");
+    private static final Call LOSS_REMAKE = post("/biz/x/food/task/loss-remake/create",
+            "{\"taskNo\":\"T1\",\"version\":0,\"qty\":1,\"reason\":\"打翻了\"}");
     private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
             "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
     private static final Call APPROVE_RETURN = post("/biz/x/food/return/approve", "{\"returnNo\":\"R1\",\"version\":0}");
@@ -107,6 +110,8 @@ class FoodRolePermissionTest {
     private static final Call CANCEL_RETURN = post("/biz/x/food/return/cancel",
             "{\"returnNo\":\"R1\",\"version\":0,\"reason\":\"点错\"}");
     private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
+    private static final Call CANCEL_CHECKOUT = post("/biz/x/food/settlement/cancel",
+            "{\"settlementNo\":\"SET1\",\"version\":0,\"reason\":\"加菜\"}");
     private static final Call QUOTE = post("/biz/x/food/check/quote", "{\"checkNo\":\"C1\"}");
     private static final Call BATCH_QUOTE = post("/biz/x/food/batch/settlement/quote", "{\"batchNo\":\"B1\",\"version\":0}");
     private static final Call PRE_BILL = post("/biz/x/food/check/print", "{\"checkNo\":\"C1\"}");
@@ -131,7 +136,18 @@ class FoodRolePermissionTest {
             post("/biz/x/food/business-day/close/confirm",
                     "{\"closeNo\":\"CL1\",\"snapshotHash\":\"%s\"}".formatted("a".repeat(64))));
     private static final Call ADJUST_CLOSE = post("/biz/x/food/business-day/close/adjust", """
-            {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approvalRef":"A1"}""");
+            {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approverNo":"SF2"}""");
+
+    private static final Call ADJUSTMENTS =
+            post("/biz/x/food/business-day/close-adjustment/list", "{\"closeNo\":\"CL1\"}");
+    private static final Call APPROVERS = post("/biz/x/food/business-day/close-approver/list", "{}");
+
+    private static final List<Call> CARRY = List.of(
+            post("/biz/x/food/business-day/carry/create", """
+                    {"closeNo":"CL1","exceptionNo":"X1","version":0,"ownerNo":"SF2","nextDayNo":"D2","reason":"等回执"}"""),
+            post("/biz/x/food/business-day/carry/approve", "{\"closeNo\":\"CL1\",\"exceptionNo\":\"X1\",\"version\":1}"));
+
+    private static final Call CARRY_OWNERS = post("/biz/x/food/business-day/carry-owner/list", "{}");
 
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
@@ -147,26 +163,32 @@ class FoodRolePermissionTest {
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
         verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, BATCH_FIRE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
-                BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
+                BATCH_QUOTE, CANCEL_CHECKOUT, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
         // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
         assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT)
                 .doesNotContain(BizPerms.CASH_RECEIVE, BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT,
-                        BizPerms.PRINT_RESOLVE);
+                        BizPerms.PRINT_RESOLVE, BizPerms.PRINT_DEVICE, BizPerms.INVOICE_READ, BizPerms.INVOICE_ISSUE,
+                        BizPerms.INVOICE_VOID, BizPerms.PAY_ORDER_VIEW, BizPerms.PAY_REFUND,
+                        BizPerms.PAY_OFFLINE_MANAGE);
     }
 
     @Test
     @DisplayName("收银员：看单看菜单、先付店开单、结账、打预结单都行；批准退菜、改菜单与门店设定不行")
     void cashier() {
         verify("FNB_CASHIER", OPENED_READS, OK);
-        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, QUOTE, BATCH_QUOTE, WAITING, PRE_BILL), OK);
+        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, CANCEL_CHECKOUT, QUOTE, BATCH_QUOTE, WAITING,
+                PRE_BILL), OK);
         verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify(BizPerms.ORDER_VIEW, List.of(BATCH_FIRE), NO_PERMISSION);
+        verify(BizPerms.VERIFY, List.of(CANCEL_CHECKOUT), NO_PERMISSION);
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
         assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN,
-                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT).doesNotContain(BizPerms.PRINT_RESOLVE);
+                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT, BizPerms.INVOICE_READ, BizPerms.INVOICE_ISSUE,
+                BizPerms.PAY_ORDER_VIEW).doesNotContain(BizPerms.PRINT_RESOLVE, BizPerms.PRINT_DEVICE,
+                BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE);
     }
 
     @Test
@@ -174,26 +196,49 @@ class FoodRolePermissionTest {
     void manager() {
         verify("FNB_MANAGER", OPENED_READS, OK);
         verify("FNB_MANAGER", List.of(OPEN, PLACE, SERVE, BATCH_FIRE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
-                BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
+                BATCH_QUOTE, CANCEL_CHECKOUT, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_MANAGER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CANCEL_CHECK, PUBLISH_POLICY,
                 ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
         verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
-        verify("FNB_MANAGER", List.of(ADJUST_CLOSE), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(ADJUSTMENTS), REACHED);
+        verify("FNB_MANAGER", CARRY, REACHED);
+        verify("FNB_MANAGER", List.of(CARRY_OWNERS), OK);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
-                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE)
-                .doesNotContain(BizPerms.FINANCE, BizPerms.PRINT_DEVICE);
+                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
+                        BizPerms.PRINT_DEVICE, BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE)
+                .doesNotContain(BizPerms.FINANCE, BizPerms.CASH_REFUND, BizPerms.EXTERNAL_REFUND);
     }
 
     @Test
-    @DisplayName("日结：财务或店长都能关；服务员、收银员能看报表不能关；更正只给财务")
+    @DisplayName("发票设置、跨税别开票只归老板：三个角色都没有；种子里的码都是商家角色拿得到的")
+    void invoiceSetupStaysWithTheOwner() {
+        for (String template : List.of("FNB_WAITER", "FNB_CASHIER", "FNB_MANAGER")) {
+            assertThat(seeded(template)).as(template)
+                    .doesNotContain(BizPerms.INVOICE_SETUP, BizPerms.INVOICE_TAX_OVERRIDE)
+                    .isSubsetOf(BizPerms.assignableCodes());
+        }
+    }
+
+    @Test
+    @DisplayName("日结：财务或店长都能关、能结转；服务员、收银员能看报表不能关也不能结转；更正只给财务")
     void closingTheDay() {
-        verify(BizPerms.FINANCE, CLOSE_DAY, REACHED);
+        for (String closer : List.of(BizPerms.FINANCE, BizPerms.STORE)) {
+            verify(closer, CLOSE_DAY, REACHED);
+            verify(closer, CARRY, REACHED);
+            verify(closer, List.of(CARRY_OWNERS), OK);
+        }
+        verify(BizPerms.STORE, List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
         verify(BizPerms.FINANCE, List.of(ADJUST_CLOSE), REACHED);
+        verify(BizPerms.FINANCE, List.of(APPROVERS), OK);
         for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
             verify(staff, List.of(DAY_REPORT), REACHED);
             verify(staff, CLOSE_DAY, NO_PERMISSION);
-            verify(staff, List.of(ADJUST_CLOSE), NO_PERMISSION);
+            verify(staff, List.of(ADJUST_CLOSE, APPROVERS), NO_PERMISSION);
+            verify(staff, List.of(ADJUSTMENTS), REACHED);
+            verify(staff, CARRY, NO_PERMISSION);
+            verify(staff, List.of(CARRY_OWNERS), NO_PERMISSION);
         }
     }
 
@@ -225,6 +270,20 @@ class FoodRolePermissionTest {
                 post("/biz/x/food/task/batch/fire", "{\"tasks\":[]}"),
                 post("/biz/x/food/task/batch/fire", "{\"tasks\":[{\"version\":0}]}"),
                 post("/biz/x/food/task/batch/fire", "{\"tasks\":[{\"taskNo\":\"T1\"}]}")), BAD_REQUEST);
+    }
+
+    @Test
+    @DisplayName("报损并重做：库存与售后两样都要有，店长有；缺任务号、版本、份数或原因的按契约拒绝")
+    void lossRemakeNeedsStockAndAfterSale() {
+        verify("FNB_MANAGER", List.of(LOSS_REMAKE), OK);
+        for (String lacking : List.of(BizPerms.STOCK, BizPerms.AFTERSALE, "FNB_WAITER", "FNB_CASHIER"))
+            verify(lacking, List.of(LOSS_REMAKE), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(
+                post("/biz/x/food/task/loss-remake/create", "{\"version\":0,\"qty\":1,\"reason\":\"x\"}"),
+                post("/biz/x/food/task/loss-remake/create", "{\"taskNo\":\"T1\",\"qty\":1,\"reason\":\"x\"}"),
+                post("/biz/x/food/task/loss-remake/create", "{\"taskNo\":\"T1\",\"version\":0,\"reason\":\"x\"}"),
+                post("/biz/x/food/task/loss-remake/create", "{\"taskNo\":\"T1\",\"version\":0,\"qty\":1}")),
+                BAD_REQUEST);
     }
 
     @Test
@@ -370,6 +429,11 @@ class FoodRolePermissionTest {
         @Bean
         StaffOperatorPort operators() {
             return (merchantNo, principal, staffSession) -> "MCH-" + principal;
+        }
+
+        @Bean
+        StoreStaffPort storeStaff() {
+            return (merchantNo, storeNo, permCode) -> List.of(new StoreStaffPort.StoreStaff("SF2", "陈店长"));
         }
 
         @Bean

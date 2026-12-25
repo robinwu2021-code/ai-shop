@@ -28,6 +28,7 @@ import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.RedoAppointments;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StoreCapabilities;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.ServiceOperationQueryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceOperationRecoveryServiceImpl;
@@ -125,13 +126,18 @@ public class BeautyAppointmentConfiguration {
             ObjectProvider<StorePrices> prices) {
         return new AppointmentBoardReader(db, orders, tasks, bindings, submissions, names, redos, prices);
     }
+    /** 门店开了哪些能力（{@code ind_store_policy.capabilities}）。 */
+    @Bean
+    StoreCapabilities storeCapabilities(AppointmentPersistence db, BeautyMappers.StorePolicyMapper policies) {
+        return new StoreCapabilities(db, policies);
+    }
     @Bean
     AppointmentServiceImpl appointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             AppointmentMatching matching, AppointmentPreparation preparation, AppointmentCoordinator
             coordinator, ReceptionAccess receptionAccess, WorkOrderCoordinator workOrders,
-            AppointmentBoardReader board, RedoAppointments redos) {
+            AppointmentBoardReader board, RedoAppointments redos, StoreCapabilities capabilities) {
         return new AppointmentServiceImpl(db, access, matching, preparation, coordinator, receptionAccess, workOrders,
-                board, redos);
+                board, redos, capabilities);
     }
     @Bean
     AppointmentAvailabilityServiceImpl appointmentAvailabilityServiceImpl(AppointmentPersistence db,

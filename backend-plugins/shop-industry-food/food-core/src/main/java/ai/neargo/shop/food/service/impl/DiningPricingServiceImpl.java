@@ -34,15 +34,31 @@ public class DiningPricingServiceImpl implements DiningPricingService {
     }
     @Override public QuoteVO staffQuote(String entity, String store, String actor, DiningQuoteReq r, String key) {
         request(r); staff(entity, store, actor, r.cartNo(), r.version());
-        return pricing().quoteStaff(scope(entity, store), actor, source(r.cartNo(), r.version()),
-                r.selection() == null ? Selection.none() : r.selection(), key);
+        var selection = r.selection() == null ? Selection.none() : r.selection();
+        var quote = pricing().quoteStaff(scope(entity, store), actor, source(r.cartNo(), r.version()), selection, key);
+        // 试算不要授权，下单时才核（与后付结帐相同）
+        return applied(selection, quote);
+    }
+    /** 选了优惠、报价却没带回来，说明零售没认出来（旧版会照原价报），不能当成减过；减不成的零售回空列表 */
+    private static QuoteVO applied(Selection chosen, QuoteVO quote) {
+        var activities = chosen.activities();
+        boolean activity = activities != null && (activities.mode() == null ? !activities.activityNos().isEmpty()
+                : !"NONE".equals(activities.mode()));
+        if (chosen.manual() != null && quote.manual() == null
+                || (activity || !chosen.couponNos().isEmpty() || chosen.manual() != null) && quote.discounts() == null)
+            throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return quote;
     }
     @Override public QuoteVO customerQuote(String store, CartAccess access, DiningQuoteReq r, String key) {
         request(r); CartInputPolicy.key(store);
+        // 人工折扣与会员号只有店员能带
+        if (r.selection() != null && (r.selection().manual() != null || r.selection().memberNo() != null))
+            throw BizException.of(ErrorCode.BAD_REQUEST);
         var cart = customer(access, r.cartNo(), r.version());
         if (!store.equals(cart.storeNo())) throw BizException.of(ErrorCode.FORBIDDEN);
-        return pricing().quoteCustomer(source(r.cartNo(), r.version()), credentials(access),
-                r.selection() == null ? Selection.none() : r.selection(), key);
+        var selection = r.selection() == null ? Selection.none() : r.selection();
+        return applied(selection, pricing().quoteCustomer(source(r.cartNo(), r.version()), credentials(access),
+                selection, key));
     }
     @Override public QuoteVO staffGet(String entity, String store, String actor, String cart, long version,
             String quote) {

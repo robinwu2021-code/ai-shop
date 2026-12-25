@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.DomainEvent;
@@ -174,6 +175,9 @@ class HistoricalManualOrderTest {
                 mock(GoodsQueryPort.class), mock(GoodsPricingPolicyPort.class), mock(StoreOwnershipWritePort.class),
                 mock(DocumentNumberCoordinator.class), none(InvoicePort.class), tx, collected);
         service.setStatusWriter(writer);
+        var steps = mock(CashSteps.class);
+        when(steps.of("TWD")).thenReturn(100L);
+        ReflectionTestUtils.setField(service, "cashSteps", steps);
         ReflectionTestUtils.setField(service, "stock", stock);
         ReflectionTestUtils.setField(service, "events", events);
         ReflectionTestUtils.setField(service, "lineDelivery", mock(OrderLineDelivery.class));

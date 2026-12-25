@@ -69,8 +69,10 @@ class FoodPlatformStockPrepayNativeIT extends FoodPlatformStockNativeSupport {
         stockedAtThePlatform(() -> {
             var place = table();
             String cart = refusedWithItsName(Map.of(), place);
-            withUntrackedDishAndNoStock(() ->
-                    assertThat(submit(cart, place).path("status").asString()).isEqualTo("BOUND"));
+            withUntrackedDishAndNoStock(() -> {
+                assertThat(shownAsUnsellable("DINE_IN")).as("能卖的不标").isFalse();
+                assertThat(submit(cart, place).path("status").asString()).isEqualTo("BOUND");
+            });
         });
     }
 }

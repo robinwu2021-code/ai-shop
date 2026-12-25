@@ -23,6 +23,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Money;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
@@ -69,9 +70,11 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -142,12 +145,13 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 预览过两次，签了后一份；再拿前一份来签，回的是已签的那份 */
+    /** 数据变过、预览了两份，签了后一份；再拿前一份来签，回的是已签的那份 */
     @Test
     void anOlderPreviewCannotReplaceTheSignedOne() {
         run(c -> {
             c.day();
             var first = c.preview();
+            c.prepaid("B1", "PAID", 500, 500, 0);
             var second = c.preview();
             assertThat(second.revision()).isEqualTo(2);
             var signed = c.sign(second);
@@ -183,7 +187,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     new DaysReq(DAY, DAY.plusDays(62))));
             refused(ErrorCode.BAD_REQUEST, () -> c.service.closings("E", "S", "A",
                     new DaysReq(DAY, DAY.minusDays(1))));
-            var usd = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY, "USD"), "KEY");
+            var usd = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY, "USD"), c.owners, "KEY");
             assertThat(usd.report().money().collectedMinor()).isEqualTo(900);
             c.sign(usd);
             assertThat(c.dayStatus()).isEqualTo("CLOSED");
@@ -363,7 +367,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
 
             c.prepaid("B9", "PAID", 500, 500, 0);
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B9'", DAY.plusDays(1));
-            var next = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(1), "CNY"), "NEXT");
+            var next = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(1), "CNY"), c.owners, "NEXT");
             assertThat(next.report().money()).isEqualTo(new Money(500, 0, 500, 0, 0, 2400, 0));
             assertThat(next.report().lateCollected()).extracting(Issue::sourceRef, Issue::reason, Issue::businessDate,
                     Issue::amountMinor).containsExactlyInAnyOrder(tuple("C1", "LATE_COLLECTED", DAY, 1200L),
@@ -454,11 +458,11 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.pickup("B2");
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B2'", DAY.plusDays(1));
             c.paidPickup("B1", c.at(DAY.plusDays(2), 12));
-            var third = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(2), "CNY"), "D3");
+            var third = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(2), "CNY"), c.owners, "D3");
             assertThat(third.report().lateCollected()).extracting(Issue::sourceRef).containsExactly("B1");
             c.sign(third);
 
-            var second = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(1), "CNY"), "D2");
+            var second = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(1), "CNY"), c.owners, "D2");
             assertThat(second.report().lateCollected()).as("后天那份已经列过").isEmpty();
             c.accept(second);
 
@@ -664,7 +668,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var proposed = c.service.proposeCarry("E", "S", "MAKER", preview.closeNo(), row.exceptionNo(), proposal, "P");
             assertThat(proposed.status()).isEqualTo("ASSIGNED");
             var approve = new ApproveCarryReq(proposed.version());
-            refused(ErrorCode.CONFLICT, () -> c.service.approveCarry("E", "S", "MAKER", preview.closeNo(),
+            refused(ErrorCode.FOOD_CARRY_SAME_PERSON, () -> c.service.approveCarry("E", "S", "MAKER", preview.closeNo(),
                     row.exceptionNo(), approve, "A1"));
             refused(ErrorCode.CONFLICT, () -> c.service.approveCarry("E", "S", "CHECKER", preview.closeNo(),
                     row.exceptionNo(), new ApproveCarryReq(proposed.version() + 1), "A2"));
@@ -680,6 +684,158 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     Issue::reason).containsExactly(tuple("SYNC", row.exceptionNo(), "CARRIED"));
             c.sql.update("UPDATE fnb_order_batch SET status='CANCELLED'");
             assertThat(c.service.report("E", "S", "A", tomorrow).issues()).isEmpty();
+        });
+    }
+
+    /** 两位主管各用自己的手机：内容没变，后一个人预览到的就是有提案的那份，同意后能直接签 */
+    @Test
+    void theOtherManagerPreviewsTheSameCloseAndFindsTheProposal() {
+        run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var mine = c.preview();
+            var row = c.service.exceptions("E", "S", "MAKER", mine.closeNo()).getFirst();
+            c.service.proposeCarry("E", "S", "MAKER", mine.closeNo(), row.exceptionNo(),
+                    new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查"), "P");
+
+            var theirs = c.service.preview("E", "S", "CHECKER", QUERY, c.owners, "OTHER-PHONE");
+            assertThat(theirs).isEqualTo(mine);
+            assertThat(theirs.previewedBy()).as("记的是先预览的人").isEqualTo("MAKER");
+            var waiting = c.service.exceptions("E", "S", "CHECKER", theirs.closeNo()).getFirst();
+            assertThat(waiting.status()).isEqualTo("ASSIGNED");
+            c.service.approveCarry("E", "S", "CHECKER", theirs.closeNo(), waiting.exceptionNo(),
+                    new ApproveCarryReq(waiting.version()), "A");
+            assertThat(c.preview()).as("同意以后再预览还是这份").isEqualTo(mine);
+            assertThat(c.count("fnb_close_run")).isEqualTo(1);
+            assertThat(c.count("fnb_close_exception")).isEqualTo(1);
+            c.sign(theirs);
+            assertThat(c.dayStatus()).isEqualTo("CLOSED");
+        });
+    }
+
+    private static ExceptionVO item(Context c, CloseVO close, String source) {
+        return c.service.exceptions("E", "S", "A", close.closeNo()).stream()
+                .filter(row -> source.equals(row.sourceRef())).findFirst().orElseThrow();
+    }
+
+    private static ExceptionVO propose(Context c, CloseVO close, String source, String nextDayNo) {
+        var row = item(c, close, source);
+        return c.service.proposeCarry("E", "S", "MAKER", close.closeNo(), row.exceptionNo(),
+                new ProposeCarryReq(row.version(), "OWNER", nextDayNo, "明天接着查"), "P" + source);
+    }
+
+    private static ExceptionVO approve(Context c, CloseVO close, String source, String actor) {
+        var row = item(c, close, source);
+        return c.service.approveCarry("E", "S", actor, close.closeNo(), row.exceptionNo(),
+                new ApproveCarryReq(row.version()), "A" + source + actor);
+    }
+
+    /** 内容变了另建一份：没办完的那几件，提案与同意原样带过去，旧的那份不改；两个人的检查照旧 */
+    @Test
+    void aChangedDayKeepsTheEarlierProposalsAndApprovals() {
+        run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.batch("B3", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var old = c.preview();
+            propose(c, old, "B1", next.dayNo());
+            var approved = approve(c, old, "B1", "CHECKER");
+            var proposed = propose(c, old, "B3", next.dayNo());
+            c.prepaid("B2", "PAID", 500, 500, 0);
+
+            var renewed = c.preview();
+            assertThat(renewed.revision()).isEqualTo(2);
+            assertThat(item(c, renewed, "B1")).usingRecursiveComparison()
+                    .ignoringFields("exceptionNo", "closeNo", "version").isEqualTo(approved);
+            assertThat(item(c, renewed, "B3")).usingRecursiveComparison()
+                    .ignoringFields("exceptionNo", "closeNo", "version").isEqualTo(proposed);
+            assertThat(item(c, old, "B1")).isEqualTo(approved);
+            assertThat(item(c, old, "B3")).isEqualTo(proposed);
+
+            refused(ErrorCode.FOOD_DAY_UNRESOLVED, () -> c.sign(renewed));
+            refused(ErrorCode.FOOD_CARRY_SAME_PERSON, () -> approve(c, renewed, "B3", "MAKER"));
+            approve(c, renewed, "B3", "CHECKER");
+            assertThat(c.preview()).isEqualTo(renewed);
+            c.sign(renewed);
+            assertThat(c.dayStatus()).isEqualTo("CLOSED");
+            assertThat(c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(1), "CNY")).issues())
+                    .extracting(Issue::sourceRef).containsExactlyInAnyOrder(
+                            item(c, renewed, "B1").exceptionNo(), item(c, renewed, "B3").exceptionNo());
+        });
+    }
+
+    /** 办完了的不带；只从最新那份带，中间没有的，更早那份上的提案不会又冒出来 */
+    @Test
+    void aFinishedItemDoesNotBringAnOldProposalBack() {
+        run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var first = c.preview();
+            propose(c, first, "B1", next.dayNo());
+            approve(c, first, "B1", "CHECKER");
+            c.sql.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B1'");
+            assertThat(c.service.exceptions("E", "S", "A", c.preview().closeNo())).isEmpty();
+            c.sql.update("UPDATE fnb_order_batch SET status='UNKNOWN' WHERE batch_no='B1'");
+            var third = c.preview();
+            assertThat(third.revision()).isEqualTo(3);
+            var row = item(c, third, "B1");
+            assertThat(row.status()).isEqualTo("OPEN");
+            assertThat(row.proposedBy()).isNull();
+            assertThat(row.approvedBy()).isNull();
+        });
+    }
+
+    /** 要去的那天已经签了、负责人不在了：提案不算数，要重新提。内容没变也一样，不然这天永远签不掉 */
+    @Test
+    void aProposalThatNoLongerStandsHasToBeMadeAgain() {
+        for (boolean changed : List.of(true, false)) for (boolean ownerLeft : List.of(true, false)) run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var later = c.service.open("E", "S", "MAKER", DAY.plusDays(2), "LATER");
+            var old = c.preview();
+            propose(c, old, "B1", next.dayNo());
+            approve(c, old, "B1", "CHECKER");
+            if (ownerLeft) c.owners.clear();
+            else c.sign(c.preview(1));
+            if (changed) c.prepaid("B2", "PAID", 500, 500, 0);
+
+            var renewed = c.preview();
+            assertThat(renewed.closeNo()).isNotEqualTo(old.closeNo());
+            var row = item(c, renewed, "B1");
+            assertThat(row.status()).isEqualTo("OPEN");
+            assertThat(row.ownerNo()).isNull();
+            assertThat(row.approvedBy()).isNull();
+            assertThat(c.preview()).as("没有新的提案就不再另建").isEqualTo(renewed);
+            refused(ErrorCode.FOOD_DAY_UNRESOLVED, () -> c.sign(renewed));
+            c.owners.add("OWNER");
+            propose(c, renewed, "B1", later.dayNo());
+            approve(c, renewed, "B1", "CHECKER");
+            assertThat(c.sign(renewed).status()).isEqualTo("SIGNED");
+        });
+    }
+
+    /** 已经有新的一份，还拿旧的那份来提、来同意：明说要重新预览，一个字都不写 */
+    @Test
+    void anOldCloseNoLongerTakesProposalsOrApprovals() {
+        run(c -> {
+            c.batch("B1", null, "UNKNOWN", "PREPAY");
+            c.batch("B3", null, "UNKNOWN", "PREPAY");
+            c.day();
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var old = c.preview();
+            propose(c, old, "B1", next.dayNo());
+            var before = c.service.exceptions("E", "S", "A", old.closeNo());
+            c.prepaid("B2", "PAID", 500, 500, 0);
+            var renewed = c.preview();
+            refused(ErrorCode.FOOD_DAY_CHANGED, () -> approve(c, old, "B1", "CHECKER"));
+            refused(ErrorCode.FOOD_DAY_CHANGED, () -> propose(c, old, "B3", next.dayNo()));
+            assertThat(c.service.exceptions("E", "S", "A", old.closeNo())).isEqualTo(before);
+            approve(c, renewed, "B1", "CHECKER");
+            assertThat(item(c, renewed, "B1").status()).isEqualTo("CARRIED");
         });
     }
 
@@ -719,13 +875,51 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.sql.update("UPDATE fnb_business_day SET starts_at=?,ends_at=? WHERE day_no=?", now.minusHours(1),
                     now.plusHours(1), next.dayNo());
             refused(ErrorCode.CONFLICT, () -> c.service.adjust("E", "S", "A",
-                    new AdjustmentReq(signed.closeNo(), signed.dayNo(), "ROOT-B1", "原因", "批"), "K1"));
-            var request = new AdjustmentReq(signed.closeNo(), next.dayNo(), "ROOT-B1", "原因", "批");
+                    new AdjustmentReq(signed.closeNo(), signed.dayNo(), "ROOT-B1", "原因", "SF2"), "K1"));
+            var request = new AdjustmentReq(signed.closeNo(), next.dayNo(), "ROOT-B1", "原因", "SF2");
             var first = c.service.adjust("E", "S", "A", request, "K2");
             assertThat(c.service.adjust("E", "S", "A", request, "K3").operationNo()).isEqualTo(first.operationNo());
             assertThat(c.count("fnb_close_adjustment")).isEqualTo(1);
+            refused(ErrorCode.CONFLICT, () -> c.service.adjust("E", "S", "A",
+                    new AdjustmentReq(signed.closeNo(), next.dayNo(), "ROOT-B1", "原因", "SF3"), "K4"));
+            assertThat(c.sql.queryForObject("SELECT approval_ref FROM fnb_close_adjustment", String.class))
+                    .isEqualTo("CHOSEN_BY_PROPOSER:SF2");
+            assertThat(c.service.adjustments("E", "S", "A", signed.closeNo())).singleElement().satisfies(row -> {
+                assertThat(row.adjustmentNo()).isEqualTo(first.operationNo());
+                assertThat(row.dayNo()).isEqualTo(next.dayNo());
+                assertThat(row.coreReference()).isEqualTo("ROOT-B1");
+                assertThat(row.proposerNo()).isEqualTo("A");
+                assertThat(row.approverNo()).isEqualTo("SF2");
+                assertThat(row.approvalKind()).isEqualTo("CHOSEN_BY_PROPOSER");
+                assertThat(row.createdAt()).isCloseTo(java.time.Instant.now(),
+                        org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MINUTES));
+            });
+            refused(ErrorCode.NOT_FOUND, () -> c.service.adjustments("E", "S", "A", "NONE"));
+            // 以前随手填的批准编号照原文列出来，不说成是选的同意人
+            c.sql.update("UPDATE fnb_close_adjustment SET approval_ref='批'");
+            assertThat(c.service.adjustments("E", "S", "A", signed.closeNo())).singleElement().satisfies(row -> {
+                assertThat(row.approverNo()).isEqualTo("批");
+                assertThat(row.approvalKind()).isNull();
+            });
             assertThat(c.service.get("E", "S", "A", signed.closeNo())).isEqualTo(signed);
             assertThat(c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(1), "CNY")).issues()).isEmpty();
+        });
+    }
+
+    /** 单号打错，或是别天的单：说得出是找不到单，不叫人重试 */
+    @Test
+    void correctionNeedsAnOrderOfThatDay() {
+        run(c -> {
+            c.prepaid("B1", "PAID", 1200, 1200, 0);
+            c.day();
+            var signed = c.sign(c.preview());
+            var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
+            var now = LocalDateTime.now(ZoneOffset.UTC);
+            c.sql.update("UPDATE fnb_business_day SET starts_at=?,ends_at=? WHERE day_no=?", now.minusHours(1),
+                    now.plusHours(1), next.dayNo());
+            refused(ErrorCode.FOOD_ADJUST_ORDER_MISSING, () -> c.service.adjust("E", "S", "A",
+                    new AdjustmentReq(signed.closeNo(), next.dayNo(), "TYPO", "原因", "SF2"), "K1"));
+            assertThat(c.count("fnb_close_adjustment")).isZero();
         });
     }
 
@@ -793,6 +987,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         final Map<String, View> views = new HashMap<>();
         final Map<String, IndustryOrderPort.Result> core = new HashMap<>();
         final BusinessCloseServiceImpl service;
+        /** 本店在职、能看订单的人 */
+        final Set<String> owners = new HashSet<>(Set.of("OWNER"));
         private int keys;
 
         Context(Fixture f, SqlSessionTemplate session, PlatformTransactionManager manager) {
@@ -847,7 +1043,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     session.getMapper(KitchenEventMapper.class), returns, settlements, items, operations,
                     new FoodIndustryOperationsMapper(f.source()),
                     new UnbilledBatchReceivable(lines, components, returns, returnItems, json),
-                    new IndustryBatchCollectionPortImpl(batches, lines, checks, receipts, settlements, items, json),
+                    new IndustryBatchCollectionPortImpl(batches, lines, checks, receipts, settlements, items,
+                            new UnbilledBatchReceivable(lines, components, returns, returnItems, json), json),
                     new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items, () -> roots,
                             () -> storeOrders, json, Clock.systemUTC(), manager)
                             .withReturns(components, returns, returnItems)
@@ -921,7 +1118,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         }
 
         CloseVO preview() {
-            return service.preview("E", "S", "MAKER", QUERY, "KEY" + ++keys);
+            return service.preview("E", "S", "MAKER", QUERY, owners, "KEY" + ++keys);
         }
 
         CloseVO sign(CloseVO preview) {
@@ -1027,7 +1224,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         }
 
         CloseVO preview(int later) {
-            return service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(later), "CNY"), "KEY" + ++keys);
+            return service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(later), "CNY"), owners,
+                    "KEY" + ++keys);
         }
 
         /** 按批次结帐的那张单，和批次原来的零售订单不是同一张 */
@@ -1082,7 +1280,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             sql.update("INSERT INTO fnb_return_amendment(entity_no,store_no,approval_no,return_no,status,receipt_snapshot,"
                     + "updated_at) VALUES('E','S',?,?,'CONFIRMED',?,?)", "A-" + returnNo, returnNo,
                     json.writeValueAsString(new ReturnRefundRecords.Progress(List.of(
-                            new ReturnRefundRecords.Attempt("K" + returnNo, null, view, at)), true)),
+                            new ReturnRefundRecords.Attempt("K" + returnNo, null, view, at)), true, null)),
                     LocalDateTime.ofInstant(at, ZoneId.systemDefault()));
         }
 

@@ -48,8 +48,10 @@ export function platformNav(nav: NavSection[] = NAV): NavSection[] {
     { ...mall, label: '平台商城', pinBottom: false },
     { key: 'customers', label: '客户管理', icon: 'Users', modules: ['dashboard', 'customer', 'member', 'merchant'], href: '/customers?tab=overview', match: ['/customers'],
       children: aliases.filter(l => l.href.startsWith('/customers')) },
-    { key: 'orders', label: '订单中心', icon: 'ReceiptText', modules: ['order', 'aftersale'], href: '/orders', match: ['/orders', '/after-sales'],
-      children: [pick('/orders', '经营订单'), pick('/orders?tab=exception', '经营订单'), pick('/after-sales', '经营订单')] },
+    // 门店订单三页的接口在 ai-shop（/ops/store-orders 等），不放进支付中心页签；权限 pay:order:view（TDD-运营端门店订单与异常收款页面）
+    { key: 'orders', label: '订单中心', icon: 'ReceiptText', modules: ['order', 'aftersale'], href: '/orders', match: ['/orders', '/after-sales', '/store-orders'],
+      children: [pick('/orders', '经营订单'), pick('/orders?tab=exception', '经营订单'), pick('/after-sales', '经营订单'),
+        pick('/store-orders'), pick('/store-orders?tab=terminal'), pick('/store-orders?tab=abnormal')] },
     { key: 'paySettings', label: PAY_CENTER_SECTION_LABEL.settings.zh, icon: 'SlidersHorizontal', modules: ['pay'], href: '/payment-center?tab=channels', match: ['/payment-center'],
       children: pay('settings') },
     // 收单业务沿用 paymentMerchant：菜单顺序与个人偏好按 key 存，改 key 会让已有设置失效

@@ -118,15 +118,15 @@ class DayOverviewIT extends StoreSaleFixture {
             paid(context, booked.get(1).payment().storeOrderNo(), 1000);
             login(LoginUser.consumer("USR1", "customer"));
             var service = context.getBean(AppointmentService.class);
-            service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 1));
+            service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 1, null));
 
             retailLists.set(0);
             int one = queries(context, () -> assertThat(service.listMyAppointments("USR1",
-                    new MyAppointmentQuery(null, null, null, 2, 1)).records()).hasSize(1));
+                    new MyAppointmentQuery(null, null, null, 2, 1, null)).records()).hasSize(1));
             assertThat(retailLists).hasValue(1);
             var all = new ArrayList<MyAppointmentVO>();
             int four = queries(context, () -> all.addAll(service.listMyAppointments("USR1",
-                    new MyAppointmentQuery(null, null, null, 1, 20)).records()));
+                    new MyAppointmentQuery(null, null, null, 1, 20, null)).records()));
             assertThat(retailLists).hasValue(2);
             assertThat(four).isEqualTo(one);
             assertThat(all).hasSize(4).allSatisfy(row -> assertThat(row.payment())
@@ -136,7 +136,7 @@ class DayOverviewIT extends StoreSaleFixture {
                     booked.get(1).payment().storeOrderNo(), TradeState.PAID, "TWD", 1000L, 1000L));
 
             onRetailRead = () -> { throw new IllegalStateException("retail down"); };
-            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20)).records()
+            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20, null)).records()
                     .get(2).payment()).isEqualTo(new AppointmentPaymentVO(
                             booked.get(1).payment().storeOrderNo(), TradeState.PAID, null, null, 1000L));
 

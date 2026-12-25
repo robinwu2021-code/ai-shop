@@ -287,6 +287,14 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(1, eventsOf(order, "STORE_ORDER_REFUNDED").size());
         samePaid(order, eventsOf(order, "STORE_ORDER_REFUNDED").getFirst());
 
+        // X57：退过一项的单按净收开票
+        var invoiced = context.getBean(ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl.class).load(
+                new ai.neargo.shop.spi.invoice.InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER",
+                order.subOrderNo());
+        assertEquals(TOTAL - 3_300, invoiced.totalMinor());
+        assertEquals(TOTAL - 3_300, invoiced.lines().stream().mapToLong(l -> l.amountMinor()).sum());
+        assertEquals("退款|-3300", invoiced.lines().getLast().name() + "|" + invoiced.lines().getLast().amountMinor());
+
         // 退款推进过版本号：拿旧版本记履约会被拒，重读后照常做完
         assertConflict(() -> fulfillments.fulfill(command(order, started.subOrderVersion(), Map.of(a, 2, b, 1)), "F2-OLD"));
         assertConflict(() -> done(order, "F2-OVER", Map.of(a, 3, b, 1)));
@@ -679,8 +687,8 @@ class IndustryServiceOrderMysqlTest {
     /** 行业按门店现价建的到店单（美业默认走这条）也能按行退；行业按行查得到退了几份。只按金额退的不动份数 */
     @Test
     void storePricedServiceOrderIsRefundedByLineToo() {
-        when(context.getBean(ai.neargo.shop.spi.product.GoodsQueryPort.class).bookingSnapshot("E1", "S1", "SKU-A"))
-                .thenCallRealMethod();
+        when(context.getBean(GoodsQueryPort.class).bookingSnapshot("E1", "S1", "SKU-A"))
+                .thenReturn(sku("SKU-A", "G-A", 2_500));
         var order = store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1",
                 "BEAUTY", Fulfillments.STORE_VERIFY, "BTSU-LINE", "K-BTSU-LINE", "TWD",
                 List.of(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-1", "SKU-A", null, 2, 5_000),
@@ -699,7 +707,7 @@ class IndustryServiceOrderMysqlTest {
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
                 new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class),
-                stock, null, JsonMapper.builder().build());
+                stock, null, JsonMapper.builder().build(), amendments());
         assertEquals(List.of(0, 0), port.items("E1", "S1", no).stream().map(i -> i.refundedQuantity()).toList());
 
         assertEquals(2_500, refunds.refund(REFUND, new RefundCmd(no, null, "只做一项", "RF-SP-2",
@@ -1250,7 +1258,7 @@ class IndustryServiceOrderMysqlTest {
         when(context.getBean(OrderActivityService.class).evaluate(any(), any(), any(), any(), any(), eq(no), anyList()))
                 .thenAnswer(call -> new OrderActivityService.Offer(no, "滿額折", minor,
                         weights(call.getArgument(6)), true));
-        when(activities.apply(any(), any(), any(), any(), any(), any(), any(), eq(no), eq(minor), anyList()))
+        when(activities.apply(any(), any(), any(), any(), any(), any(), eq("TWD"), eq(no), eq(minor), anyList()))
                 .thenAnswer(call -> new OrderActivityService.Use("USE-" + no, "AV-1",
                         weights(call.getArgument(9)), true));
     }

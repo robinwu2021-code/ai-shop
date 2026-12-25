@@ -45,6 +45,12 @@ export function money(minorAmount: number, currency = DEFAULT_CURRENCY) {
   return new Intl.NumberFormat(localeTag(), { style: "currency", currency }).format((minorAmount ?? 0) / MINOR_UNIT);
 }
 
+/** 单据金额。币种由后端给，后端也取不到时只显示数字、不带货币符号 —— 不猜成人民币。 */
+export function orderMoney(minorAmount: number, currency?: string | null) {
+  return currency ? money(minorAmount, currency)
+    : new Intl.NumberFormat(localeTag(), { minimumFractionDigits: 2 }).format((minorAmount ?? 0) / MINOR_UNIT);
+}
+
 /** 表单里按元填的金额 → 分。填的不是「非负、最多两位小数」就给 null，由调用方拦住提交。 */
 export function yuanToMinor(input: string): number | null {
   return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? Math.round(Number(input) * MINOR_UNIT) : null;

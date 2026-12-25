@@ -243,6 +243,29 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT version FROM fnb_table",Long.class)).isEqualTo(version);
         });
     }
+    /** 帐单并到别桌：占用记成换走，不是客人先走。 */
+    @Test void aMergedTableIsRecordedAsMoved() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");
+            var check=c.getBean(CheckService.class).openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            tableOps(c,(entity,store,table,actor) -> { }).mergedAway("E","A",check.checkNo(),"actor");
+            assertThat(f.sql().queryForObject("SELECT end_reason FROM fnb_table_occupancy",String.class)).isEqualTo("MOVED");
+            assertThat(state(f,t)).isEqualTo("TO_CLEAN");
+        });
+    }
+    /** 并桌做到一半断了，由后台收尾：帐单是并走的记成换走，其他的照旧是清台。 */
+    @Test void aMergeFinishedInTheBackgroundIsRecordedAsMovedToo() {
+        for(var example:java.util.Map.of("MERGED","MOVED","VOIDED","CLEARED").entrySet()) run(c -> {
+            var f=fixture(c);var t=table(c,"T1");
+            CheckServiceImpl impl=AopTestUtils.getUltimateTargetObject(c.getBean(CheckService.class));
+            impl.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open");
+            f.sql().update("UPDATE fnb_check SET status=?,service_state='RELEASED'",example.getKey());
+            assertThat(impl.recoverClosings(100)).isOne();
+            assertThat(f.sql().queryForObject("SELECT end_reason FROM fnb_table_occupancy",String.class))
+                    .isEqualTo(example.getValue());
+            assertThat(state(f,t)).isEqualTo("TO_CLEAN");
+        });
+    }
     /** 预约、候位入座的先付桌：没付款时帐单照旧占着；付了款，空帐单作废，同一段占用转给先付单，坐下的时间不变。 */
     @Test void aPaidOrderTakesOverTheSeatOfAnEmptyPrepayCheck() {
         for(boolean interrupted:List.of(false,true)) run(c -> {
@@ -559,6 +582,21 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                         .check().partySize()).isEqualTo(3);
             });
         }
+    }
+    /** 换桌、加桌之后，客人坐下的时间照旧，不从换桌那刻重算 */
+    @Test void movingKeepsTheTimeTheGuestsSatDown() {
+        run(c -> {
+            var f=fixture(c);var first=table(c,"T1");var target=table(c,"T2");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(first,2,"EXCLUSIVE"),"open").check();
+            var sat=Instant.parse("2026-12-24T03:00:00Z");
+            var at=java.time.LocalDateTime.ofInstant(sat,ZoneOffset.UTC);
+            f.sql().update("UPDATE fnb_check SET opened_at=?",at);
+            f.sql().update("UPDATE fnb_table_occupancy SET started_at=?",at);
+            s.transferCheck("E","A",check.checkNo(),"actor",new TransferCheckReq(0L,"换到窗边",null,List.of(target.tableNo()),
+                    List.of(new TableVersionReq(first.tableNo(),1L),new TableVersionReq(target.tableNo(),0L))),"move");
+            var seat=s.getCheck("E","A",check.checkNo()).occupancies().getFirst();
+            assertThat(seat.tableNo()).isEqualTo(target.tableNo());assertThat(seat.startedAt()).isEqualTo(sat);
+        });
     }
     @Test void transferAndCombineAreAtomicAndRecoverOriginalOperation() {
         run(c -> {
@@ -1043,11 +1081,37 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var lines=s.listLines("E","A",check.checkNo()).lines();
             assertThat(lines.getFirst().kitchenStatus()).isEqualTo("SERVED");
             assertThat(lines.getFirst().tasks()).containsExactly(
-                    new CheckLinesVO.KitchenTaskVO("KT1","HOT","MAKE","SERVED",3),
-                    new CheckLinesVO.KitchenTaskVO("KT2","PASS","PACK","VOIDED",1));
+                    new CheckLinesVO.KitchenTaskVO("KT1","HOT","MAKE","SERVED",3,0,null),
+                    new CheckLinesVO.KitchenTaskVO("KT2","PASS","PACK","VOIDED",1,0,null));
             assertThat(lines.get(1).tasks()).isEmpty();
             assertThat(lines.get(1).kitchenStatus()).isEqualTo("NOT_SENT");
         });
+    }
+    /** 桌台明细的任务带催菜次数与最近时间；别的动作、别的商家的同号任务不算 */
+    @Test void linesCarryHowOftenAndWhenTheKitchenWasUrged() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            KitchenLifecycleAcceptanceTest.table(f.sql(),ai.neargo.shop.food.entity.FnbKitchenEvent.class,"fnb_kitchen_event");
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","1");line(f,"L2","B1","G1","1");
+            task(f,"KT1","L1","HOT","MAKE","MAKING",1);task(f,"KT2","L2","HOT","MAKE","QUEUED",0);
+            kitchenEvent(f,"E","KT1","URGE","2026-12-24T04:01:00");kitchenEvent(f,"E","KT1","URGE","2026-12-24T04:06:00");
+            kitchenEvent(f,"E","KT1","START","2026-12-24T04:09:00");kitchenEvent(f,"OTHER","KT2","URGE","2026-12-24T04:09:00");
+            var template=c.getBean("foodSqlSessionTemplate",org.mybatis.spring.SqlSessionTemplate.class);
+            if(!template.getConfiguration().hasMapper(ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper.class))
+                template.getConfiguration().addMapper(ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper.class);
+            ((CheckServiceImpl)org.springframework.test.util.AopTestUtils.getTargetObject(s))
+                    .setKitchenEvents(template.getMapper(ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper.class));
+            var lines=s.listLines("E","A",check.checkNo()).lines();
+            assertThat(lines.getFirst().tasks()).containsExactly(new CheckLinesVO.KitchenTaskVO(
+                    "KT1","HOT","MAKE","MAKING",1,2,java.time.Instant.parse("2026-12-24T04:06:00Z")));
+            assertThat(lines.get(1).tasks()).containsExactly(
+                    new CheckLinesVO.KitchenTaskVO("KT2","HOT","MAKE","QUEUED",0,0,null));
+        });
+    }
+    private static void kitchenEvent(Fixture f,String entity,String task,String action,String utc) {
+        f.sql().update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,created_at,version,deleted)"
+                +" VALUES('MAIN',?,?,?,?,1,?,0,0)",entity,"EV"+System.nanoTime(),task,action,java.time.LocalDateTime.parse(utc));
     }
     /** 分过份的菜：这桌只列这桌的份与份数，带赠菜编号；没分过为空 */
     @Test void linesListThePortionsOnThisTable() {

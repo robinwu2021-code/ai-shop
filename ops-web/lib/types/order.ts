@@ -157,6 +157,8 @@ export interface Order {
   items: OrderItem[];
   /** 实付，最小货币单位（分） */
   payAmount: number;
+  /** 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 */
+  currency?: string | null;
   /** 下单时间（ISO 8601 字符串） */
   createdAt: string;
   /** 支付时间。未支付为 null */

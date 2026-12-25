@@ -78,6 +78,11 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         if (result.checkNo() != null || result.payment() != null) throw malformed();
         return result;
     }
+    @Override public DiningSettlementVO staffCancel(String entity, String store, String actor, String settlementNo,
+            long version, String reason) {
+        return invoke(() -> api.staffCancel(new DiningCheckoutInternalApi.StaffCancel(entity, store, actor,
+                settlementNo, version, reason)), settlementNo, store, null);
+    }
     private static DiningSettlementVO invoke(Supplier<DiningSettlementVO> operation, String no, String store, String batch) {
         var result = call(operation);
         // 后付一桌结帐（batchNo 为空）在门店订单建成前没有单号
@@ -98,6 +103,7 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST; case 403 -> ErrorCode.FORBIDDEN; case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT; case 423 -> ErrorCode.FOOD_RETURN_PENDING;
+                case 422 -> ErrorCode.FOOD_TABLE_FEE_INVALID;
                 case 503 -> ErrorCode.PRICING_OWNER_UNSUPPORTED; default -> null;
             };
             if (code != null) throw BizException.of(code); throw failure;

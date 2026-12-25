@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
@@ -27,6 +28,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Line;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Reduction;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Release;
 import ai.neargo.shop.trade.event.SubOrderCompletion;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingFeeScopePort;
@@ -490,10 +492,42 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 .eq(OrdIndustryOrderSource::getStoreNo, row.storeNo())
                 .eq(OrdIndustryOrderSource::getOrderNo, row.orderNo())
                 .eq(OrdIndustryOrderSource::getSubOrderNo, row.subOrderNo())));
-        return new Reference(new Scope(row.tenantNo(), row.entityNo(), row.storeNo()),
+        return reference(source);
+    }
+
+    private static Reference reference(OrdIndustryOrderSource source) {
+        return new Reference(new Scope(source.getTenantNo(), source.getEntityNo(), source.getStoreNo()),
                 new PricingSourceRef(source.getSourceSystem(), source.getSourceType(), source.getSourceNo(),
                         source.getSourceVersion(), null, null),
-                row.orderNo(), row.subOrderNo());
+                source.getOrderNo(), source.getSubOrderNo());
+    }
+
+    @Override
+    public void waive(String entityNo, String storeNo, String orderNo, String operatorNo, List<Release> waived) {
+        write(() -> {
+            var source = sources.selectOne(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                    .eq(OrdIndustryOrderSource::getTenantNo, "MAIN").eq(OrdIndustryOrderSource::getEntityNo, entityNo)
+                    .eq(OrdIndustryOrderSource::getStoreNo, storeNo).eq(OrdIndustryOrderSource::getOrderNo, orderNo));
+            if (source == null) throw missing();
+            var f = facts(reference(source), true);
+            if (!"POSTPAY".equals(source.getOrderMode())
+                    || Fulfillments.MERCHANT_DELIVERY.equals(f.sub().getFulfillment())) throw bad();
+            if (!Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING).contains(f.sub().getStatus())) return null;
+            // 交付记到一半时改份数或版本，那一次就再也记不完
+            exclusive(f);
+            boolean changed = false;
+            for (var target : waived) {
+                var item = f.items().stream()
+                        .filter(i -> target.sourceComponentRef().equals(i.getSourceComponentRef())).findFirst()
+                        .orElseThrow(IndustryOrderAmendmentServiceImpl::bad);
+                var more = target.cancelled().subtract(progress.of(item).voided()).min(outstanding(item));
+                if (more.signum() <= 0) continue;
+                progress.release(f.sub(), item, more, operatorNo);
+                changed = true;
+            }
+            if (changed) closeSatisfied(f, operatorNo);
+            return null;
+        });
     }
 
     private static OrdItem item(Facts f, Long id) {

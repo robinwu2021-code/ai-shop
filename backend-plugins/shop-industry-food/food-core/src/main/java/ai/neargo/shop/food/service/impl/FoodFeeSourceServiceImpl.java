@@ -1,309 +1,236 @@
 package ai.neargo.shop.food.service.impl;
 
-import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.food.service.support.BusinessCommandJournal;
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.food.config.FoodFeatures;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
 import ai.neargo.shop.food.dto.FoodFeeSourceContracts.BindReq;
 import ai.neargo.shop.food.dto.FoodFeeSourceContracts.BindingVO;
+import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OrderLineInput;
-import ai.neargo.shop.food.entity.FoodBusinessOperationRow;
+import ai.neargo.shop.food.entity.FnbCheck;
+import ai.neargo.shop.food.entity.FnbFeeSourceBinding;
+import ai.neargo.shop.food.lifecycle.FoodFeeSourceLifecycle;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.DiningPriceFactsPolicy;
-import ai.neargo.shop.food.policy.FoodCommandFingerprint;
-import ai.neargo.shop.food.lifecycle.FoodFeeSourceLifecycle;
 import ai.neargo.shop.food.service.FoodFeeSourceService;
+import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.support.BusinessCommandJournal;
+import ai.neargo.shop.food.service.support.TableFees;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Source;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.TreeMap;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+/**
+ * 附加费绑定，和逐单报价时挂附加费。两个开关分别管（TDD-餐饮附加费开关与两张表 §2）：堂食后付的整桌费用在结帐时算
+ * （{@link TableFees}），这里不挂；先付、外带、打包费与锅底逐单算。
+ */
 @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER)
 public class FoodFeeSourceServiceImpl implements FoodFeeSourceService, FoodFeeSourceLifecycle {
-    private final FoodBusinessOperationsMapper mapper;
+    private static final String BIND = "BIND_FOOD_FEE_SOURCE";
+    private static final BigDecimal MAX_PACKAGES = new BigDecimal("10000");
+
+    private final FeeSourceBindingMapper bindings;
+    private final CheckMapper checks;
+    private final StoreOperationService policies;
+    private final Supplier<IndustryTableFeePort> tableFees;
+    private final FoodFeatures features;
     private final ObjectMapper json;
     private final BusinessCommandJournal journal;
 
-    public FoodFeeSourceServiceImpl(FoodBusinessOperationsMapper mapper, ObjectMapper json) {
-        this.mapper = mapper;
+    public FoodFeeSourceServiceImpl(FoodBusinessOperationsMapper mapper, FeeSourceBindingMapper bindings,
+            CheckMapper checks, StoreOperationService policies, Supplier<IndustryTableFeePort> tableFees,
+            FoodFeatures features, ObjectMapper json) {
+        this.bindings = bindings;
+        this.checks = checks;
+        this.policies = policies;
+        this.tableFees = tableFees;
+        this.features = features;
         this.json = json;
         journal = new BusinessCommandJournal(mapper, json);
     }
 
     @Override
     public BindingVO bind(String e, String store, String actor, BindReq req, String key) {
-        if (req == null || req.kind() == null || req.reason() == null || req.reason().isBlank())
-            bad();
-        CartInputPolicy.key(e);
-        CartInputPolicy.key(store);
-        CartInputPolicy.key(actor);
+        if (!features.anyFees()) throw unsupported();
+        validate(e, store, actor, req);
+        return journal.execute(key, BIND, e, store, actor, PricingSnapshotHash.of(req), BindingVO.class,
+                () -> sql(() -> save(e, store, req)));
+    }
+
+    private static void validate(String e, String store, String actor, BindReq req) {
+        require(req != null && req.kind() != null && req.reason() != null && !req.reason().isBlank());
+        for (String key : List.of(e, store, actor)) CartInputPolicy.key(key);
         CartInputPolicy.key(req.ruleNo());
         CartInputPolicy.key(req.revisionNo());
         CartInputPolicy.key(req.unit());
-        if (req.checkNo() != null) {
-            CartInputPolicy.key(req.checkNo());
-            if (mapper.feeCheck(e, store, req.checkNo()).size() != 1)
-                throw BizException.of(ErrorCode.NOT_FOUND);
+        if (req.checkNo() != null) CartInputPolicy.key(req.checkNo());
+        require(req.waiverEvidence() == null
+                || !req.waiverEvidence().isBlank() && req.waiverEvidence().length() <= 255);
+        var packages = req.packageQuantity();
+        require(req.kind() == Kind.PACKAGING
+                ? packages != null && packages.signum() > 0 && packages.scale() <= 0
+                        && packages.compareTo(MAX_PACKAGES) <= 0
+                : packages == null);
+        // 只有锅底能指定菜；服务费、茶位费、低消都照整桌算（用户 2026-12-24）
+        var refs = req.basisSourceRefs();
+        require(refs == null || refs.isEmpty() || req.kind() == Kind.HOTPOT && refs.size() <= 100
+                && new HashSet<>(refs).size() == refs.size());
+    }
+
+    private BindingVO save(String e, String store, BindReq req) {
+        var check = req.checkNo() == null ? null : checks.selectOne(Wrappers.<FnbCheck>lambdaQuery()
+                .eq(FnbCheck::getEntityNo, e)
+                .eq(FnbCheck::getStoreNo, store)
+                .eq(FnbCheck::getCheckNo, req.checkNo())
+                .in(FnbCheck::getStatus, "OPEN", "SETTLING")
+                .eq(FnbCheck::getServiceState, "OPEN"));
+        if (req.checkNo() != null && check == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        // 停掉总是可以；要收的必须真的收得到，不让老板以为已经在收
+        if (req.enabled() && !collectable(e, store, check, req.kind())) throw unsupported();
+        String scope = check == null ? FnbFeeSourceBinding.STORE : check.getCheckNo();
+        var row = bindings.selectOne(Wrappers.<FnbFeeSourceBinding>lambdaQuery()
+                .eq(FnbFeeSourceBinding::getEntityNo, e)
+                .eq(FnbFeeSourceBinding::getStoreNo, store)
+                .eq(FnbFeeSourceBinding::getBindingScope, scope)
+                .eq(FnbFeeSourceBinding::getRuleNo, req.ruleNo())
+                .last("FOR UPDATE"));
+        if (req.expectedVersion() != (row == null ? -1 : row.getVersion())) throw conflict();
+        boolean created = row == null;
+        if (created) {
+            row = new FnbFeeSourceBinding();
+            row.setEntityNo(e);
+            row.setStoreNo(store);
+            row.setBindingNo(BizKey.next("FFBD"));
+            row.setBindingScope(scope);
+            row.setCheckNo(req.checkNo());
+            row.setRuleNo(req.ruleNo());
+            row.setVersion(0L);
         }
-        if (req.contractScopeNo() != null) CartInputPolicy.key(req.contractScopeNo());
-        if (req.waiverEvidence() != null
-                && (req.waiverEvidence().isBlank() || req.waiverEvidence().length() > 255)) bad();
-        if (req.kind() == Kind.PACKAGING
-                && (req.packageQuantity() == null
-                        || req.packageQuantity().signum() <= 0
-                        || req.packageQuantity().scale() > 0
-                        || req.packageQuantity().compareTo(new BigDecimal("10000")) > 0)) bad();
-        if (req.kind() != Kind.PACKAGING && req.packageQuantity() != null) bad();
-        if (req.basisSourceRefs() != null
-                && (req.basisSourceRefs().size() > 100
-                        || new HashSet<>(req.basisSourceRefs()).size()
-                                != req.basisSourceRefs().size())) bad();
-        String scope = req.checkNo() == null ? "*" : req.checkNo();
-        return journal.execute(
-                key,
-                "BIND_FOOD_FEE_SOURCE", e, store,
-                actor,
-                PricingSnapshotHash.of(req),
-                BindingVO.class,
-                () -> {
-                    var current = mapper.feeBinding(e, store, req.ruleNo(), scope, true);
-                    if (current.isEmpty() && req.expectedVersion() != -1
-                            || !current.isEmpty()
-                                    && current.getFirst().number("version")
-                                            != req.expectedVersion()) conflict();
-                    if (current.isEmpty())
-                        mapper.insertFeeBinding(
-                                e,
-                                store,
-                                BizKey.next("FFBD"),
-                                req.checkNo(),
-                                req.ruleNo(),
-                                req.revisionNo(),
-                                scope,
-                                req.kind().name(),
-                                req.unit(),
-                                req.packageQuantity(),
-                                json.writeValueAsString(req.basisSourceRefs()),
-                                req.waiverEvidence(),
-                                req.enabled(),
-                                actor);
-                    else if (mapper.updateFeeBinding(
-                                    e,
-                                    store,
-                                    req.ruleNo(),
-                                    scope,
-                                    req.revisionNo(),
-                                    req.kind().name(),
-                                    req.unit(),
-                                    req.packageQuantity(),
-                                    json.writeValueAsString(req.basisSourceRefs()),
-                                    req.waiverEvidence(),
-                                    req.enabled(),
-                                    req.expectedVersion(),
-                                    actor)
-                            != 1) conflict();
-                    mapper.bindingContract(e, store, req.ruleNo(), scope, req.contractScopeNo());
-                    return view(mapper.feeBinding(e, store, req.ruleNo(), scope, false).getFirst());
-                });
+        row.setRevisionNo(req.revisionNo());
+        row.setKind(req.kind().name());
+        row.setUnit(req.unit());
+        row.setPackageQuantity(req.packageQuantity());
+        row.setBasisSourceRefs(req.basisSourceRefs() == null || req.basisSourceRefs().isEmpty() ? null
+                : json.writeValueAsString(req.basisSourceRefs()));
+        row.setWaiverEvidence(req.waiverEvidence());
+        row.setEnabled(req.enabled());
+        try {
+            if ((created ? bindings.insert(row) : bindings.updateById(row)) != 1) throw conflict();
+        } catch (DuplicateKeyException another) {
+            throw conflict();
+        }
+        return view(row);
+    }
+
+    /** 这家店（这张桌）现在收不收得到这一种 */
+    private boolean collectable(String e, String store, FnbCheck check, Kind kind) {
+        if (!TableFees.KINDS.contains(kind)) return features.orderFees();
+        String mode = check != null ? check.getPayMode()
+                : policies.getPolicy(e, store, new GetPolicyQuery(Instant.now())).payPolicy();
+        if ("POSTPAY".equals(mode)) return features.fees() && tableFees.get() != null;
+        // 先付没有预点单可以数人头
+        return features.orderFees() && check == null && kind != Kind.TEA;
     }
 
     @Override
     public List<BindingVO> bindings(String e, String store, String check) {
-        return mapper.feeBindings(e, store, check).stream().map(this::view).toList();
+        if (!features.anyFees()) return List.of();
+        return sql(() -> bindings.selectList(Wrappers.<FnbFeeSourceBinding>lambdaQuery()
+                .eq(FnbFeeSourceBinding::getEntityNo, e)
+                .eq(FnbFeeSourceBinding::getStoreNo, store)
+                .in(FnbFeeSourceBinding::getBindingScope,
+                        check == null ? List.of(FnbFeeSourceBinding.STORE) : List.of(FnbFeeSourceBinding.STORE, check))
+                .orderByAsc(FnbFeeSourceBinding::getRuleNo, FnbFeeSourceBinding::getCheckNo)))
+                .stream().map(this::view).toList();
     }
 
     @Override
     public DiningPriceFacts attach(String e, String store, CartVO cart, DiningPriceFacts facts) {
-        DiningPriceFactsPolicy.validate(
-                facts, e, store, cart.cartNo(), cart.version(), facts.payload().subjectNo());
-        var selected = new TreeMap<String, BindingVO>();
-        for (var row : mapper.feeBindings(e, store, cart.checkNo())) {
-            var b = view(row);
-            if (b.enabled()) selected.put(b.ruleNo(), b);
-            else selected.remove(b.ruleNo());
-        }
-        if (selected.isEmpty()) return facts;
+        DiningPriceFactsPolicy.validate(facts, e, store, cart.cartNo(), cart.version(), facts.payload().subjectNo());
+        if (!features.orderFees()) return facts;
         var fees = new ArrayList<Source>();
-        for (var binding : selected.values()) {
-            var refs =
-                    binding.basisSourceRefs() == null || binding.basisSourceRefs().isEmpty()
-                            ? cart.lines().stream()
-                                    .map(OrderLineInput::sourceLineRef)
-                                    .distinct()
-                                    .sorted()
-                                    .toList()
-                            : binding.basisSourceRefs();
-            var original =
-                    facts.payload().units().stream()
-                            .filter(u -> refs.contains(u.sourceLineNo()))
-                            .toList();
-            if (original.isEmpty()
-                    || !new HashSet<>(refs)
-                            .equals(
-                                    new HashSet<>(
-                                            original.stream()
-                                                    .map(DiningPriceFacts.Unit::sourceLineNo)
-                                                    .toList()))) conflict();
-            BigDecimal quantity;
-            String scope = cart.checkNo() == null ? cart.cartNo() : cart.checkNo();
-            switch (binding.kind()) {
-                case TEA -> {
-                    if (cart.checkNo() == null) continue;
-                    var checks = mapper.feeCheck(e, store, cart.checkNo());
-                    if (checks.size() != 1) conflict();
-                    quantity = BigDecimal.valueOf(checks.getFirst().number("party_size"));
-                }
-                case HOTPOT -> {
-                    scope = cart.cartNo();
-                    if (binding.basisSourceRefs() == null
-                            || binding.basisSourceRefs().isEmpty()
-                            || original.stream().anyMatch(u -> u.amountMinor() != 0)) conflict();
-                    quantity =
-                            original.stream()
-                                    .map(DiningPriceFacts.Unit::quantity)
-                                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-                }
-                case PACKAGING -> {
-                    quantity = binding.packageQuantity();
-                    scope = cart.cartNo();
-                }
-                case SERVICE, MINIMUM -> quantity = BigDecimal.ONE;
-                default -> throw BizException.of(ErrorCode.BAD_REQUEST);
-            }
-            // Existing economic contracts follow original accepted sources through current
-            // responsibility.
-            // A new contract requires an explicit binding choice; historical applications never
-            // move.
-            if (cart.checkNo() != null
-                    && binding.kind() != Kind.PACKAGING
-                    && binding.kind() != Kind.HOTPOT) {
-                var inherited =
-                        mapper.inheritedFeeContracts(e, store, cart.checkNo(), binding.ruleNo());
-                var scopes =
-                        inherited.stream().map(row -> row.text("scope_no")).distinct().toList();
-                String explicit = binding.contractScopeNo();
-                if (explicit != null) {
-                    if (!explicit.equals(cart.checkNo()) && !scopes.contains(explicit)) conflict();
-                    scope = explicit;
-                } else {
-                    if (scopes.size() > 1) conflict();
-                    if (scopes.size() == 1) scope = scopes.getFirst();
-                }
-                final String selectedScope = scope;
-                var originalContract =
-                        inherited.stream()
-                                .filter(row -> selectedScope.equals(row.text("scope_no")))
-                                .findFirst();
-                if (binding.kind() == Kind.TEA && originalContract.isPresent())
-                    quantity = originalContract.get().decimal("quantity");
-            }
-            String contractHash =
-                    PricingSnapshotHash.of(
-                            Arrays.asList(
-                                    binding.ruleNo(),
-                                    binding.revisionNo(),
-                                    scope,
-                                    binding.kind(),
-                                    quantity,
-                                    refs,
-                                    binding.waiverEvidence()));
-            var claim =
-                    mapper.cartFeeContract(
-                            e, store, cart.cartNo(), cart.version(), binding.ruleNo());
-            if (claim.isEmpty())
-                mapper.cartFeeContract(
-                        e,
-                        store,
-                        cart.cartNo(),
-                        cart.version(),
-                        binding.ruleNo(),
-                        binding.revisionNo(),
-                        scope,
-                        binding.kind().name(),
-                        quantity,
-                        contractHash);
-            else if (!contractHash.equals(claim.getFirst().text("source_hash"))) conflict();
-            fees.add(
-                    new Source(
-                            binding.ruleNo(),
-                            binding.revisionNo(),
-                            scope,
-                            binding.kind(),
-                            quantity,
-                            binding.unit(),
-                            refs,
-                            binding.waiverEvidence()));
+        for (var row : sql(() -> TableFees.active(bindings, e, store, cart.checkNo()))) {
+            var binding = view(row);
+            // 有预点单的是堂食后付：整桌的留给结帐算。没有预点单就没有人数，茶位费收不了
+            if (TableFees.KINDS.contains(binding.kind()) && (cart.checkNo() != null || binding.kind() == Kind.TEA))
+                continue;
+            fees.add(source(binding, cart, facts));
         }
         if (fees.isEmpty()) return facts;
         var p = facts.payload();
-        var payload =
-                new DiningPriceFacts.Payload(
-                        p.entityNo(),
-                        p.subjectNo(),
-                        p.cart(),
-                        p.menus(),
-                        p.identities(),
-                        p.offers(),
-                        p.restrictions(),
-                        p.units(),
-                        p.composition(),
-                        p.currency(),
-                        p.amountMinor(),
-                        p.delivery(),
-                        fees);
+        var payload = new DiningPriceFacts.Payload(p.entityNo(), p.subjectNo(), p.cart(), p.menus(), p.identities(),
+                p.offers(), p.restrictions(), p.units(), p.composition(), p.currency(), p.amountMinor(), p.delivery(),
+                fees);
         return DiningPriceFactsPolicy.validate(
-                new DiningPriceFacts(
-                        facts.schemaVersion(), payload, PricingSnapshotHash.of(payload)),
-                e,
-                store,
-                cart.cartNo(),
-                cart.version(),
-                p.subjectNo());
+                new DiningPriceFacts(facts.schemaVersion(), payload, PricingSnapshotHash.of(payload)),
+                e, store, cart.cartNo(), cart.version(), p.subjectNo());
     }
 
-    private BindingVO view(FoodBusinessOperationRow r) {
-        var refs = json.readTree(r.text("basis_source_refs"));
-        List<String> values = null;
-        if (refs != null && refs.isArray()) {
-            var list = new ArrayList<String>();
-            refs.forEach(v -> list.add(v.asText()));
-            values = List.copyOf(list);
-        }
-        Object enabled = r.get("enabled");
-        return new BindingVO(
-                r.text("binding_no"),
-                r.text("check_no"),
-                r.text("rule_no"),
-                r.text("revision_no"),
-                Kind.valueOf(r.text("kind")),
-                r.text("unit"),
-                r.decimal("package_quantity"),
-                values,
-                r.text("waiver_evidence"),
-                Boolean.TRUE.equals(enabled) || enabled instanceof Number n && n.intValue() == 1,
-                r.number("version"),
-                r.text("contract_scope_no"));
+    private static Source source(BindingVO binding, CartVO cart, DiningPriceFacts facts) {
+        boolean chosen = binding.basisSourceRefs() != null;
+        var refs = chosen ? binding.basisSourceRefs()
+                : cart.lines().stream().map(OrderLineInput::sourceLineRef).distinct().sorted().toList();
+        var units = facts.payload().units().stream().filter(u -> refs.contains(u.sourceLineNo())).toList();
+        if (units.isEmpty() || !new HashSet<>(refs).equals(
+                units.stream().map(DiningPriceFacts.Unit::sourceLineNo).collect(Collectors.toSet()))) throw conflict();
+        var quantity = switch (binding.kind()) {
+            case HOTPOT -> {
+                if (!chosen || units.stream().anyMatch(u -> u.amountMinor() != 0)) throw conflict();
+                yield units.stream().map(DiningPriceFacts.Unit::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+            }
+            case PACKAGING -> binding.packageQuantity();
+            default -> BigDecimal.ONE;
+        };
+        return new Source(binding.ruleNo(), binding.revisionNo(), cart.cartNo(), binding.kind(), quantity,
+                binding.unit(), refs, binding.waiverEvidence());
     }
 
-    private static void bad() {
-        throw BizException.of(ErrorCode.BAD_REQUEST);
+    private BindingVO view(FnbFeeSourceBinding row) {
+        return new BindingVO(row.getBindingNo(), row.getCheckNo(), row.getRuleNo(), row.getRevisionNo(),
+                Kind.valueOf(row.getKind()), row.getUnit(), row.getPackageQuantity(),
+                row.getBasisSourceRefs() == null ? null
+                        : Arrays.asList(json.readValue(row.getBasisSourceRefs(), String[].class)),
+                row.getWaiverEvidence(), Boolean.TRUE.equals(row.getEnabled()), row.getVersion());
     }
 
-    private static void conflict() {
-        throw BizException.of(ErrorCode.CONFLICT);
+    private static void require(boolean ok) {
+        if (!ok) throw BizException.of(ErrorCode.BAD_REQUEST);
+    }
+
+    private static BizException conflict() {
+        return BizException.of(ErrorCode.CONFLICT);
+    }
+
+    private static BizException unsupported() {
+        return BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    private static <T> T sql(Supplier<T> body) {
+        return DataScopeContext.executeWithoutScope(body);
     }
 }

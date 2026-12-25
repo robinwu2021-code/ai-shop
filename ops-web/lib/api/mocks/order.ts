@@ -7,7 +7,7 @@ import type { OrderApi } from "../contracts/order";
 import { fail, notFound } from "@/lib/biz-error";
 import { wait } from "./_wait";
 
-type ImpactMockOrder = Order & { storeNo?: string; storeName?: string; currency?: string };
+type ImpactMockOrder = Order & { storeNo?: string; storeName?: string };
 
 /**
  * 按门店筛。种子订单大多没带 storeNo（早于「一单一店」），
@@ -201,6 +201,7 @@ export const orderMock: OrderApi = {
       buyerNickname: tail ? `尾号 ${tail}` : (userNo ?? ""),
       items: lines.map((x) => x.line),
       payAmount: lines.reduce((s, x) => s + x.line.price * x.line.qty, 0),
+      currency: "CNY",
       createdAt: now, paidAt: null, statusAt: now,
     };
     db.orders.unshift(order);

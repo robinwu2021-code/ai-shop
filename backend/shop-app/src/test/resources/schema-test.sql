@@ -21371,6 +21371,55 @@ INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:stock:align','BIZ_ROLE_PERMS','盘点后对齐全店可售量','biz:stock:align','IMPLEMENTED',1,'INLINE','ACTION',850,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:stock:align');
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS','OPS_FINANCE','门店订单','门店订单','/store-orders',
+       'pay:order:view','pay:order:view','IMPLEMENTED',1,'P-4.1','MENU','MENU',142,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__STORE_ORDERS');
+INSERT IGNORE INTO sys_role_point (role_code,point_code,end_code,created_at,updated_at)
+SELECT 'SUPER_ADMIN','OPS_FINANCE__STORE_ORDERS','OPS',NOW(),NOW() FROM DUAL
+WHERE EXISTS (SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__STORE_ORDERS' AND end_code='OPS');
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL','OPS_FINANCE','终端收款','门店订单','/store-orders?tab=terminal',
+       'pay:order:view','pay:order:view','IMPLEMENTED',1,'P-4.2','MENU','MENU',144,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL');
+INSERT IGNORE INTO sys_role_point (role_code,point_code,end_code,created_at,updated_at)
+SELECT 'SUPER_ADMIN','OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL','OPS',NOW(),NOW() FROM DUAL
+WHERE EXISTS (SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL' AND end_code='OPS');
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL','OPS_FINANCE','异常收款','门店订单','/store-orders?tab=abnormal',
+       'pay:order:view','pay:order:view','IMPLEMENTED',1,'P-4.2','MENU','MENU',146,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL');
+INSERT IGNORE INTO sys_role_point (role_code,point_code,end_code,created_at,updated_at)
+SELECT 'SUPER_ADMIN','OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL','OPS',NOW(),NOW() FROM DUAL
+WHERE EXISTS (SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL' AND end_code='OPS');
+INSERT IGNORE INTO notify_scene_channel (tenant_no, scene_code, audience, channel, enabled, push_level, created_at, updated_at)
+SELECT 'MAIN', t.scene_code, 'B_STAFF', t.channel, 1, 'NORMAL', NOW(), NOW()
+FROM (
+    SELECT 'MERCHANT_COLLECTION_RECEIVED' AS scene_code, 'INAPP' AS channel UNION ALL
+    SELECT 'MERCHANT_COLLECTION_RECEIVED', 'PUSH'
+) t
+WHERE NOT EXISTS (
+    SELECT 1 FROM notify_scene_channel m
+    WHERE m.scene_code = t.scene_code AND m.audience = 'B_STAFF' AND m.channel = t.channel
+);
+INSERT IGNORE INTO notify_scene_channel (tenant_no, scene_code, audience, channel, enabled, push_level, created_at, updated_at)
+SELECT 'MAIN', t.scene_code, 'C_USER', t.channel, t.enabled, 'NORMAL', NOW(), NOW()
+FROM (
+    SELECT 'ENTITLEMENT_USED' AS scene_code, 'INAPP' AS channel, 1 AS enabled UNION ALL
+    SELECT 'ENTITLEMENT_USED', 'PUSH', 1 UNION ALL
+    SELECT 'ENTITLEMENT_GRANTED', 'INAPP', 1 UNION ALL
+    SELECT 'ENTITLEMENT_GRANTED', 'PUSH', 0
+) t
+WHERE NOT EXISTS (
+    SELECT 1 FROM notify_scene_channel m
+    WHERE m.scene_code = t.scene_code AND m.audience = 'C_USER' AND m.channel = t.channel
+);
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'FINANCE','ACT__PAY_FUNDS_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_FUNDS_VIEW' AND perm_code='pay:funds:view' AND deleted=0) AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='FINANCE' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='FINANCE' AND point_code='ACT__PAY_FUNDS_VIEW' AND end_code='OPS' AND deleted=0);
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'FINANCE','OPS_FINANCE__PAYCENTER_FUND_SUMMARY','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__PAYCENTER_FUND_SUMMARY' AND perm_code='pay:funds:view' AND deleted=0) AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='FINANCE' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='FINANCE' AND point_code='OPS_FINANCE__PAYCENTER_FUND_SUMMARY' AND end_code='OPS' AND deleted=0);
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'FINANCE','OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS' AND perm_code='pay:funds:view' AND deleted=0) AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='FINANCE' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='FINANCE' AND point_code='OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS' AND end_code='OPS' AND deleted=0);

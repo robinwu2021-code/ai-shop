@@ -457,6 +457,8 @@ public enum ErrorCode {
     AFTERSALE_LINES_STOCK_RESERVED(20049, "err.trade.aftersale_lines_stock_reserved"),
     /** 可以只退几件，但要选「仅退款」：货还没发出，没有东西可寄回 */
     AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
+    /** 店员代下的先付单记在会员名下，会员看得到，但只能到门店柜台付 */
+    ORDER_PAY_AT_COUNTER(20051, "err.trade.order_pay_at_counter"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),
@@ -690,6 +692,8 @@ public enum ErrorCode {
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
     MEMBER_CODE_INVALID(40041, "err.member.code_invalid"),
     MEMBER_GUEST_UNAVAILABLE(40042, "err.member.guest_unavailable"),
+    /** 会员是本店的，但还没有顾客帐号：用不了会员优惠，不带会员照样能下单 */
+    MEMBER_ACCOUNT_REQUIRED(40050, "err.member.account_required"),
 
     // ---- 5xxxx 资金 ----
     SPLIT_RECEIVER_NOT_READY(50001, "err.settle.receiver_not_ready"),
@@ -1686,6 +1690,8 @@ public enum ErrorCode {
     FOOD_PORTION_QTY_INVALID(80142, "err.food.portion_qty_invalid"),
     /** 有一桌正在结帐或收过钱，不能合并；下一步是先结完或取消结帐 */
     FOOD_CHECK_NOT_MERGEABLE(80143, "err.food.check_not_mergeable"),
+    /** 整桌附加费算不出来（规则没了、种类或单位对不上），不能结帐；下一步是改附加费设置，或先停用它，重试没有用 */
+    FOOD_TABLE_FEE_INVALID(80144, "err.food.table_fee_invalid"),
     /** 点菜被拒：这道菜沽清、停售或下架了，参数是菜名。不复用 BAD_REQUEST：下一步是换一道菜 */
     FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
     /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
@@ -1694,6 +1700,14 @@ public enum ErrorCode {
     FOOD_DISH_STOCK_UNSUPPORTED(80145, "err.food.dish_stock_unsupported"),
     /** 取消开台、放台被拒：厨房还有没上完、没退完的菜（赠送的、还没进厨房的也算）。不复用 CONFLICT：下一步是上菜或退菜，不是重试 */
     FOOD_DISHES_UNFINISHED(80146, "err.food.dishes_unfinished"),
+    /** 餐饮补记：选的同意人现在不行（离职、没有日结权限、不是这家店的，或就是提出的人）。下一步是重新选一位 */
+    FOOD_ADJUST_APPROVER_INVALID(80147, "err.food.adjust_approver_invalid"),
+    /** 餐饮补记：关帐那天没有这张单。不复用 CONFLICT：下一步是核对单号，不是重试 */
+    FOOD_ADJUST_ORDER_MISSING(80148, "err.food.adjust_order_missing"),
+    /** 餐饮结转：提出的人自己来同意。不复用 CONFLICT：下一步是换另一位店长或老板来同意，刷新没有用 */
+    FOOD_CARRY_SAME_PERSON(80149, "err.food.carry_same_person"),
+    /** 餐饮结转：选的负责人现在不行（离职、不是这家店的，或看不到订单）。下一步是重新选一位 */
+    FOOD_CARRY_OWNER_INVALID(80150, "err.food.carry_owner_invalid"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 

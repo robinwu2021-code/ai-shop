@@ -75,10 +75,10 @@ class PricingTaxSettingServiceTest {
         root.execute("CREATE DATABASE " + url.substring(url.lastIndexOf('/') + 1) + "_tax");
         var data = new DriverManagerDataSource(url + "_tax", "root", "");
         jdbc = new JdbcTemplate(data);
-        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).contains("MariaDB");
-        String ddl = Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V8__sys_setting.sql"));
-        int start = ddl.indexOf("CREATE TABLE");
-        jdbc.execute(ddl.substring(start, ddl.indexOf(';', start)));
+        assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).doesNotContain("MariaDB");
+        String ddl = Files.readString(Path.of("../shop-app/src/test/resources/schema-mysql-test.sql"));
+        int start = ddl.indexOf("CREATE TABLE IF NOT EXISTS sys_setting\n");
+        jdbc.execute(ddl.substring(start, ddl.indexOf("\n$$\n", start)));
         jdbc.execute("CREATE TABLE sys_idempotent(id BIGINT AUTO_INCREMENT PRIMARY KEY,idem_key VARCHAR(128),"
                 + "endpoint VARCHAR(128),user_no VARCHAR(64),request_hash CHAR(64),result_json LONGTEXT,"
                 + "created_at DATETIME,expire_at DATETIME,UNIQUE(idem_key,endpoint)) ENGINE=InnoDB");
@@ -221,7 +221,7 @@ class PricingTaxSettingServiceTest {
     void auditTransactionRollbackCannotEraseAReportedSuccessfulSettingOrReceipt() {
         var audit = new AuditLogPort() {
             @Override public void record(String action, String target, String detail) {
-                // Emulate a MariaDB deadlock victim: the server already rolled back the whole physical transaction.
+                // Emulate a MySQL deadlock victim: the server already rolled back the whole physical transaction.
                 jdbc.execute("ROLLBACK");
                 throw new PessimisticLockingFailureException("audit transaction was a deadlock victim");
             }

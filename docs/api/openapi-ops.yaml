@@ -1517,6 +1517,11 @@ components:
         payAmount:
           type: "number"
           description: "实付，最小货币单位（分）"
+        currency:
+          type:
+            - "string"
+            - "null"
+          description: "实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号"
         createdAt:
           type: "string"
           description: "下单时间（ISO 8601 字符串）"
@@ -36580,6 +36585,120 @@ paths:
               required:
                 - "type"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
+  "/ops/store-orders":
+    get:
+      operationId: "listStoreOrders"
+      summary: "listStoreOrders"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/store-order/detail":
+    post:
+      operationId: "getStoreOrder"
+      summary: "getStoreOrder"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/terminal-payments":
+    get:
+      operationId: "listTerminalPaymentExceptions"
+      summary: "listTerminalPaymentExceptions"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "array"
+                    items:
+                      type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/abnormal-payments":
+    get:
+      operationId: "listAbnormalPayments"
+      summary: "listAbnormalPayments"
+      tags:
+        - "store-order"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "array"
+                    items:
+                      type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
   "/ops/store/operational-review":
     get:
       operationId: "getStoreOperationalReview"

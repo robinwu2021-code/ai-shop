@@ -80,6 +80,9 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private static final String ACCEPTED = "DINING_ORDER_ACCEPTED";
     private static final String EXCEPTION = "FOOD_ORDER_EXCEPTION";
     private static final String SETTLEMENT = "DINING_SETTLEMENT_CHANGED";
+    private static final String CHECK_CHANGED = "FOOD_CHECK_CHANGED";
+    /** 菜从一张帐单搬到另一张：两张各发一条事件，搬去的那张带 {@code moved} */
+    private static final Set<String> MOVES = Set.of("CHECK_MERGE", "CHECK_LINE_SPLIT", "MOVE_LINES", "MOVE_BATCH");
     private static final Pattern FIELD = Pattern.compile("\\{([A-Za-z0-9_]+)}");
     /** 不指定设备时，收银、服务员通知分别由哪类设备领。 */
     private static final Map<String, String> ANY_DEVICE = Map.of("CASHIER", "OFFLINE_POS", "WAITER", "ORDER_SCREEN");
@@ -217,6 +220,9 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         if (entity == null || store == null) return 0;
         String action = ACCEPTED.equals(event.eventType()) ? "ACCEPTED" : text(payload, "action");
         if (action == null) return 0;
+        // 一次操作只提醒一次，说搬去的那桌
+        if (CHECK_CHANGED.equals(event.eventType()) && MOVES.contains(action) && !payload.path("moved").isObject())
+            return 0;
         var matched = rules.selectList(Wrappers.<FnbNoticeRule>lambdaQuery()
                 .eq(FnbNoticeRule::getEntityNo, entity)
                 .eq(FnbNoticeRule::getStoreNo, store)

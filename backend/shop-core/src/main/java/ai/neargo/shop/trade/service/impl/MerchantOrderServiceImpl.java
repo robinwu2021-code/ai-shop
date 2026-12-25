@@ -17,6 +17,8 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -172,6 +174,16 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     /** Express commands need package facts before the legacy JSON view is reconstructed. */
     private StoreMarkets storeMarkets;
+
+    /** 运营端查单：单上没写币种时，按门店所在市场取 */
+    private MerchantQueryPort merchants;
+    private MarketPort markets;
+
+    @Autowired
+    public void setMarketFacts(MerchantQueryPort merchants, MarketPort markets) {
+        this.merchants = merchants;
+        this.markets = markets;
+    }
 
     @Autowired
     public void setStoreMarkets(StoreMarkets markets) {
@@ -330,7 +342,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                             offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null));
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null));
+                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null, null,
+                    storeSaleDetail == null ? null : storeSaleDetail.onlineMethod(sub), null, null));
         } else if (main == null && sub.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", null, nz(sub.getPayAmount()),
                     sub.getPaidAt(), null, sub.getStoreOrderNo(), null));
@@ -1967,6 +1980,27 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         i.getQty() == null ? 0 : i.getQty(),
                         i.getPrice() == null ? 0L : i.getPrice())).toList(),
                 s.getPayAmount() == null ? 0L : s.getPayAmount(),
-                created, null, statusAt);
+                created, null, statusAt, opsCurrencyOf(s, main == null ? null : main.getCurrency()));
+    }
+
+    /** 单上的币种，再取整笔付款的，再按门店所在市场；都没有给空，不当成人民币 */
+    private String opsCurrencyOf(OrdSubOrder s, String paymentCurrency) {
+        if (hasText(s.getCurrency())) {
+            return s.getCurrency();
+        }
+        if (hasText(paymentCurrency)) {
+            return paymentCurrency;
+        }
+        // 不用 StoreMarkets：它查不到时回落部署默认市场，这里要的是事实
+        String market = merchants == null ? null : merchants.storeProfileOf(s.getStoreNo())
+                .map(MerchantQueryPort.StoreProfile::market).orElse(null);
+        // 只有台湾主数据的部署，问哪个市场都给台湾那条，所以核对市场码
+        return !hasText(market) || markets == null ? null : markets.find(market)
+                .filter(m -> market.trim().equalsIgnoreCase(m.market()))
+                .map(MarketPort.MarketBrief::currency).orElse(null);
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

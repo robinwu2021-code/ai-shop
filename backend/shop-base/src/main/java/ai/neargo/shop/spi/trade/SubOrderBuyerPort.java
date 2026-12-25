@@ -1,6 +1,8 @@
 package ai.neargo.shop.spi.trade;
 
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * message → trade：一张子单是谁买的、属于哪一单。
@@ -43,14 +45,21 @@ public interface SubOrderBuyerPort {
     /** 订单收件人称呼快照，存量为空。 */
     Optional<String> receiverSalutationOf(String subOrderNo);
 
+    /**
+     * 这些单是哪几家店的。门店单号、付款单号都认：顾客消息的事件里大多只有单号，而开关按门店存。
+     *
+     * @return 查不到时为空
+     */
+    Set<String> storesOf(Collection<String> orderNos);
+
     /** 这张单怎么交付，来单提醒按它选文案；查不到子单时为空。 */
     Optional<Placement> placementOf(String subOrderNo);
 
     /**
      * @param fulfillment 履约方式（{@code Fulfillments}）；门店收银结帐即交付的为空
-     * @param foodBill    餐饮后付的结帐单：菜在付款前就下过、做过，付清不算来了新单
+     * @param alreadyAnnounced 下单时已经提醒过，这张单只是收钱（例如餐饮后付的结帐单），付清不算来了新单
      */
-    record Placement(String fulfillment, boolean foodBill) {
+    record Placement(String fulfillment, boolean alreadyAnnounced) {
     }
 
     record Buyer(String userNo, String orderNo) {

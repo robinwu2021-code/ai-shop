@@ -5,6 +5,7 @@ import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh.Signal;
 import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjectionJob;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
@@ -97,6 +98,7 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
                 storeOrder)).as("点菜单跟着记为已付").isEqualTo("PAID");
         assertThat(storeOrderStatus(bill)).isEqualTo("COMPLETED");
         assertThat(owed(batch)).as("收清就不在待收清单里").isNull();
+        assertThat(retailTraded(batch)).as("零售给报表的成交等于实收").isEqualTo(due);
 
         toKitchen(batch);
         packAndHandOver(batch);
@@ -230,6 +232,32 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
                 "BATCH:" + batch)).isZero();
+        assertThat(retailTraded(batch)).as("坏帐不是成交").isZero();
+        assertThat(payStateAfterSweep(batch)).isEqualTo("CANCELLED");
+    }
+
+    /** 没收款就全退光的：没有应收，点菜单也不再算未付 */
+    @Test
+    void aPickupReturnedInFullIsNoLongerUnpaid() throws Exception {
+        dropLegacyPartyChecks();
+        allowWalkInOrders();
+        String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "郑小姐"))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        var dishes = foodLines(batch);
+        stopAndReturn(batch, dishes.getFirst());
+        assertThat(payStateAfterSweep(batch)).as("还有一道没收").isEqualTo("UNPAID");
+        stopAndReturn(batch, dishes.getLast());
+        assertThat(owed(batch)).isNull();
+        assertThat(payStateAfterSweep(batch)).isEqualTo("CANCELLED");
+    }
+
+    /** 零售补扫一轮之后，这批的点菜单记成什么 */
+    private String payStateAfterSweep(String batch) {
+        var swept = context.getAutowireCapableBeanFactory().createBean(StoreOrderProjectionJob.class).run(null);
+        assertThat(swept.error()).as(swept.toString()).isNull();
+        return sql.queryForObject("SELECT s.pay_state FROM ord_store_order s JOIN " + ind("fnb_core_order_binding")
+                + " b ON b.store_order_no=s.store_order_no WHERE b.batch_no=?", String.class, batch);
     }
 
     /** 隔天还没收的：日结列为未收，确认后能关 */

@@ -14,6 +14,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.shop.common.PayModes;
@@ -33,6 +34,7 @@ import ai.neargo.shop.spi.marketing.GroupJoinPort.GroupQuote;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -2212,6 +2214,8 @@ public class OrderServiceImpl implements OrderService {
             sub.setPayGroupNo(orderNo);
             sub.setUserNo(userNo);
             sub.setEntityNo(g.merchantNo);
+            // 与主单同一种币：投影也会从主单抄，这里写明才不靠数据库默认的台币
+            sub.setCurrency(order.getCurrency());
             /*
              * 社区冗余进子单（V137）：数据域的锚点只能是**本表上的一列**，
              * 而社区在主单上。不写这一句，接上数据域之后配了社区域的运营
@@ -2582,6 +2586,12 @@ public class OrderServiceImpl implements OrderService {
                                     false,
                                     "请向门店收银员确认人工收款声明")));
         }
+        // 一种都用不了、带原因：付款页把按钮置灰，顾客不会点进去才报错
+        if (paidAtCounterOnly(order)) {
+            return new OrderPayMethodVO(order.getCurrency(), true, List.of(new OrderPayMethodVO.Method("COUNTER", null,
+                    Messages.get("order.pay_method.counter"), false,
+                    Messages.get(ErrorCode.ORDER_PAY_AT_COUNTER.msgKey()))));
+        }
         String mainNo = order.getPayGroupNo();
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
@@ -2638,6 +2648,21 @@ public class OrderServiceImpl implements OrderService {
         return new ai.neargo.shop.trade.dto.OrderPayMethodVO(currency, anyConfigured, methods);
     }
 
+    /**
+     * 店员代下、记在会员名下的先付单：行业的付款入口只认顾客自己下的单，这种只能到柜台付
+     * （零售-店员代客先付单用会员优惠 §5.1）。没有会员的代客单顾客本来就看不到，不在此列。
+     */
+    private boolean paidAtCounterOnly(OrdOrder order) {
+        if (industryOrderSources == null || !OrdOrder.WAIT_PAY.equals(order.getStatus())) return false;
+        return DataScopeContext.executeWithoutScope(
+                () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                        .eq(OrdIndustryOrderSource::getTenantNo, order.getTenantNo())
+                        .eq(OrdIndustryOrderSource::getOrderNo, order.getPayGroupNo())
+                        .eq(OrdIndustryOrderSource::getOrderMode, "PREPAY")
+                        .isNotNull(OrdIndustryOrderSource::getPartyNo)
+                        .ne(OrdIndustryOrderSource::getBuyerNo, ""))) > 0;
+    }
+
     private boolean industryOwned(OrdOrder order) {
         return industryOrderSources != null && DataScopeContext.executeWithoutScope(
                 () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
@@ -2685,6 +2710,7 @@ public class OrderServiceImpl implements OrderService {
         OrdOrder order = resolveOrder(orderNo);
         requireFunded(order);
         orderNo = order.getPayGroupNo();
+        if (paidAtCounterOnly(order)) throw BizException.of(ErrorCode.ORDER_PAY_AT_COUNTER);
         if (industryOwned(order)) {
             // Source-owned checkout pins the original route, payer and attempt; generic retail pay cannot bypass it.
             throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
@@ -2931,12 +2957,13 @@ public class OrderServiceImpl implements OrderService {
      * （同一张支付单号）。合并支付单已在本事务锁住且只在第一次转已付时走到这里；每张门店订单另有唯一键兜底。
      * 记不上只告警：这几行是给门店订单看收款与对帐的，订单付款状态以合并支付单为准，不能因此把付款回滚掉。
      */
-    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel) {
+    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel, String paymentMethod) {
         if (payGroupLedger == null || order.getPayAmount() == null || order.getPayAmount() <= 0) return;
         var subs = subOrders(order.getPayGroupNo());
         long[] shares = shares(order.getPayAmount(), subs.stream()
                 .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
         var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now());
+        String method = PaymentMethods.known(paymentMethod) ? paymentMethod : null;
         for (int i = 0; i < subs.size(); i++) {
             var sub = subs.get(i);
             if (shares[i] <= 0) continue;
@@ -2944,7 +2971,7 @@ public class OrderServiceImpl implements OrderService {
                 payGroupLedger.insertPayGroupShare(sub.getEntityNo(), sub.getStoreNo(),
                         ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
                         sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
-                        sub.getStoreOrderNo(), payOrderNo, channel, at);
+                        sub.getStoreOrderNo(), payOrderNo, channel, method, at);
             } catch (RuntimeException e) {
                 log.error("[order] 合并支付单 {} 付款分摊到 {} 记不上：{}", order.getPayGroupNo(), sub.getStoreOrderNo(),
                         e.toString());
@@ -3029,7 +3056,10 @@ public class OrderServiceImpl implements OrderService {
         order.setPayTradeNo(confirmed.tradeNo());
         order.setPaidAt(System.currentTimeMillis());
         orderMapper.updateById(order);
-        if (!offline) recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel());
+        if (!offline) {
+            recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel(),
+                    receipt == null ? null : receipt.paymentMethod());
+        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
         }

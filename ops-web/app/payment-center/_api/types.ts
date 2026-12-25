@@ -184,7 +184,7 @@ export interface TerminalRow {
 }
 export const TERMINAL_DEVICE_STATUSES = ["INACTIVE", "ACTIVE", "LOST"] as const;
 export const TERMINAL_CONFIG_STATES = ["UNVERIFIED", "VERIFIED", "ENABLED", "DISABLED", "RETIRED"] as const;
-export const ACTIVATION_STATES = ["NONE", "ISSUED", "CLAIMED", "KEY_BOUND", "RECOVERY", "REVOKED"] as const;
+export const ACTIVATION_STATES = ["PENDING", "NONE", "ISSUED", "CLAIMED", "KEY_BOUND", "RECOVERY", "REVOKED"] as const;
 
 /** 旧合同的终端行（mock 与 PayBy / SoftPOS 面板沿用；新后端不再返回） */
 export interface LegacyTerminalRow {

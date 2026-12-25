@@ -30,7 +30,8 @@ public class PaymentExceptionNoticesImpl implements PaymentExceptionNotices {
     private static final String STORE_ORDER = "STORE_ORDER";
     private static final String BIZ_COLLECT = "BIZ_COLLECT";
     /** 这几种的业务单号是合并支付单号 */
-    private static final List<String> GROUP_TYPES = List.of(PaymentPort.MALL_ORDER, "PAY_GROUP", PaymentPort.FOOD_CHECK);
+    private static final List<String> GROUP_TYPES = List.of(PaymentPort.PAY_GROUP,
+            PaymentPort.legacyBizType(false), PaymentPort.legacyBizType(true));
 
     private final PaymentExceptionNoticeMapper notices;
     private final OfflinePaymentMapper payments;

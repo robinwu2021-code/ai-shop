@@ -23,7 +23,7 @@ public class BizStoreSettingsController {
     public record View(ai.neargo.shop.merchant.dto.StoreProfileVO profile,java.util.Map<String,String> sectionVersions,List<String> allowedActions) {}
     private View view(StoreSettingsService.View v) {
         List<String> allowed=new ArrayList<>();
-        if(permissions.canBiz(BizPerms.STORE_ADMIN)) { allowed.add("EDIT_BASIC"); allowed.add("EDIT_CONTACT"); }
+        if(permissions.canBiz(BizPerms.STORE_ADMIN)) { allowed.add("EDIT_BASIC"); allowed.add("EDIT_CONTACT"); allowed.add("EDIT_PUBLIC_PHONE"); }
         if(permissions.canBiz(BizPerms.STORE)) allowed.add("EDIT_HOURS");
         return new View(v.profile(),v.sectionVersions(),List.copyOf(allowed));
     }
@@ -44,6 +44,14 @@ public class BizStoreSettingsController {
     public View contact(@Valid @RequestBody Contact req) {
         return view(service.contact(BizContext.requireMerchantNo(),BizContext.requireStoreNo(),
             req.expectedVersion(),req.contactName(),req.contactPhone()));
+    }
+    /** 比联系电话多收一个 #：对外的常是带分机的市话。 */
+    public record PublicPhone(@NotBlank @Size(max=128) String expectedVersion,
+                              @NotNull @Size(max=32) @Pattern(regexp="[0-9+().#\\s-]*") String publicPhone) {}
+    @PostMapping("/biz/store/settings/public-phone") @PreAuthorize("@perm.canBiz('"+BizPerms.STORE_ADMIN+"')")
+    public View publicPhone(@Valid @RequestBody PublicPhone req) {
+        return view(service.publicPhone(BizContext.requireMerchantNo(),BizContext.requireStoreNo(),
+            req.expectedVersion(),req.publicPhone()));
     }
     @PostMapping("/biz/store/settings/hours") @PreAuthorize("@perm.canBiz('"+BizPerms.STORE+"')")
     public View hours(@Valid @RequestBody Hours req) {

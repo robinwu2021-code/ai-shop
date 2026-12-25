@@ -37,7 +37,7 @@ public final class PickupReceipts {
     public static final String COLLECTED = "COLLECTED";
     /** 作废之后，没开始做的菜已经停掉；没有这一条的由恢复任务接着停 */
     static final String KITCHEN_STOPPED = "KITCHEN_STOPPED";
-    static final String BATCH = "ORDER_BATCH";
+    public static final String BATCH = "ORDER_BATCH";
 
     private final OrderBatchMapper batches;
     private final OperationReceiptMapper receipts;

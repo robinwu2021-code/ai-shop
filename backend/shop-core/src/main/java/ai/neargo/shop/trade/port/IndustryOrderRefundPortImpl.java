@@ -14,6 +14,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.service.IndustryOrderAmendmentService;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty;
@@ -56,10 +57,11 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     private final StockPort stock;
     private final IndustryStockHolds holds;
     private final ObjectMapper json;
+    private final IndustryOrderAmendmentService amendments;
 
     public IndustryOrderRefundPortImpl(StoreOrderRefundService refunds, SubOrderMapper orders, OrderItemMapper items,
             IndustryOrderSourceMapper sources, ObjectProvider<InventoryDemandPlanPort> demandPlans, StockPort stock,
-            IndustryStockHolds holds, ObjectMapper json) {
+            IndustryStockHolds holds, ObjectMapper json, IndustryOrderAmendmentService amendments) {
         this.refunds = refunds;
         this.orders = orders;
         this.items = items;
@@ -68,6 +70,7 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
         this.stock = stock;
         this.holds = holds;
         this.json = json;
+        this.amendments = amendments;
     }
 
     @Override
@@ -145,6 +148,11 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
         } catch (UnsupportedOperationException unsupported) {
             log.warn("[industry-refund] {} 的库存不支持部分放回，停做的数量待人工调整", orderNo);
         }
+    }
+
+    @Override
+    public void waive(String entityNo, String storeNo, String orderNo, String operatorNo, List<Release> waived) {
+        amendments.waive(entityNo, storeNo, orderNo, operatorNo, waived);
     }
 
     private void releasePlan(Plan plan, String operationNo, List<Release> releases) {

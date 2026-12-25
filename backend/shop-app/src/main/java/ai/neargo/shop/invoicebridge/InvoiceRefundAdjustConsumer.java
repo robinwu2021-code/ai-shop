@@ -81,7 +81,7 @@ public class InvoiceRefundAdjustConsumer implements OutboxConsumer {
         var scope = new InvoicePort.Scope(TENANT, refunded.entityNo(), refunded.storeNo(), "SYSTEM");
         try {
             var done = invoices.adjustForRefund(scope, SOURCE_TYPE, refunded.subOrderNo(), refunded.refundNo(),
-                    refunded.refundMinor(), refunded.full());
+                    refunded.refundMinor(), refunded.refundedMinorTotal(), refunded.full());
             log.info("[invoice-refund-adjust] {} 退款 {} 发票处理 {} {}", refunded.subOrderNo(), refunded.refundNo(),
                     done.action(), done.allowanceNo() != null ? done.allowanceNo() : done.invoiceNo());
         } catch (BizException e) {

@@ -157,13 +157,15 @@ class BeautyPolicyPublicationIT {
     void capabilitiesChangeOnlyWhenSent() {
         runner().run(context -> {
             var service = context.getBean(ai.neargo.shop.beauty.service.StorePolicyService.class);
-            var on = java.util.Set.of("CHECKOUT_BENEFIT");
+            var on = java.util.Set.of("CHECKOUT_BENEFIT", "CUSTOMER_PAY");
             publishWith(service, "A", 0, on);
             assertThat(service.getPolicy("E", "S", "ACTOR",
                     new ai.neargo.shop.beauty.dto.StorePolicyQuery(null, null)).policy().capabilities()).isEqualTo(on);
             publishWith(service, "B", 1, null);
             assertThat(service.getPolicy("E", "S", "ACTOR",
                     new ai.neargo.shop.beauty.dto.StorePolicyQuery(null, null)).policy().capabilities()).isEqualTo(on);
+            assertThatThrownBy(() -> publishWith(service, "X", 2, java.util.Set.of("CUSTOMER_PAYS")))
+                    .isInstanceOf(BizException.class);
             publishWith(service, "C", 2, java.util.Set.of());
             assertThat(service.getPolicy("E", "S", "ACTOR",
                     new ai.neargo.shop.beauty.dto.StorePolicyQuery(null, null)).policy().capabilities()).isEmpty();

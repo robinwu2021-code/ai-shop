@@ -13,6 +13,7 @@ import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
 import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskDeltaReq;
@@ -153,6 +154,14 @@ public class BizKitchenTaskController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var c=requireCurrentStore(request);
         return service.remake(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),taskNo,req,key);
+    }
+    /** 坏了一份、马上重做：报损和重做单一起记下。先报损再重做的两步，付清的桌会在中间转待清。 */
+    @PostMapping("/biz/x/food/task/loss-remake/create")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.STOCK+"') and @perm.canBiz('"+BizPerms.AFTERSALE+"')")
+    public TicketVO lossRemake(@Valid @RequestBody LossRemakeReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var c=requireCurrentStore(request);
+        return service.lossRemake(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),req,key);
     }
     @GetMapping("/biz/x/food/tasks/{taskNo}/events")
     @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")

@@ -360,7 +360,7 @@ CREATE TABLE IF NOT EXISTS ord_split_share
     paid_minor bigint NOT NULL DEFAULT 0,
     status varchar(10) NOT NULL DEFAULT 'UNPAID',
     record_no varchar(32) DEFAULT NULL,
-    line_refs json DEFAULT NULL,
+    line_refs TEXT DEFAULT NULL,
     paid_at datetime(3) DEFAULT NULL,
     deleted tinyint NOT NULL DEFAULT 0,
     version bigint NOT NULL DEFAULT 0,

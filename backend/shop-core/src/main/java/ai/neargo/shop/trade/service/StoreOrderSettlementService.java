@@ -64,7 +64,9 @@ public interface StoreOrderSettlementService {
     /** 这张子单的终端退款（P3 刷卡 T-10）：按入账顺序，金额为正 */
     java.util.List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo);
 
-    record TerminalRefundLine(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt) { }
+    /** @param refundedThroughMinor 退完这一笔，这张单一共退了多少（现金、线上、售后都算，退回异常收款不算） */
+    record TerminalRefundLine(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt,
+                              long refundedThroughMinor) { }
 
     /**
      * 终端撤销 / 退款入账（P3 刷卡任务书 S-8）：写一行退款流水（{@code ord_payment} 负数、purpose=REFUND），

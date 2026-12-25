@@ -25,7 +25,7 @@ class OrderDeliveryGateTest {
     /** 同样的字面量在这些类里是付款手段（刷卡）、订单类型或履约类型，不是商品种类 */
     private static final Set<String> OTHER_MEANING = Set.of("StoreOrderValues.java", "OfflineReceiptCodes.java",
             "StoreOrderRefundService.java", "StoreOrderRefundServiceImpl.java", "StoreOrderSettlementServiceImpl.java",
-            "IndustryFulfillmentCodes.java");
+            "IndustryFulfillmentCodes.java", "IndustryTerminalRefundPortImpl.java", "CashShiftServiceImpl.java");
 
     @Test
     @DisplayName("★★ 交易域不写商品种类的字面量，一律用 GoodsTypes")

@@ -1351,6 +1351,330 @@
       ]
     },
     {
+      "scene": "KITCHEN_REMAKE",
+      "group": "FOOD",
+      "name": "后厨重做单",
+      "title": "重做单 · 请重新制作",
+      "purpose": "通知档口重新制作",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "KITCHEN_REMAKE"
+      ],
+      "sourceContract": "food.kitchen-remake-snapshot",
+      "triggers": [
+        "KITCHEN_REMADE"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "重做单 · 请重新制作",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.tableLabel",
+          "label": "桌号/取餐号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.remakeNo",
+          "label": "重做批次",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalReleaseNo",
+          "label": "原下达批次",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalTicketNo",
+          "label": "原制作票",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.remakeReason",
+          "label": "重做原因",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        },
+        {
+          "path": "system.originalTicketState",
+          "type": "OriginalTicketState",
+          "required": true,
+          "generatedBy": "SERVER"
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "桌号或外带号（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.callName",
+          "label": "外带称呼",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.batchNo",
+          "label": "批次号",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.batchSeq",
+          "label": "第几批",
+          "type": "Integer",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 90,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.tableLabel",
+        "fields.remakeNo",
+        "fields.originalReleaseNo",
+        "fields.originalTicketNo",
+        "fields.stationName",
+        "fields.remakeReason",
+        "lines",
+        "system.originalTicketState"
+      ],
+      "systemWarningRules": [
+        {
+          "when": {
+            "path": "system.originalTicketState.status",
+            "op": "EQ",
+            "value": "UNKNOWN"
+          },
+          "warningCode": "ORIGINAL_TICKET_RESULT_UNKNOWN",
+          "text": "原票结果待核实，请核对原制作情况",
+          "mandatory": true
+        }
+      ]
+    },
+    {
+      "scene": "KITCHEN_LOSS",
+      "group": "FOOD",
+      "name": "后厨报损单",
+      "title": "报损单 · 这几份作废",
+      "purpose": "通知档口这几份已报损",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "KITCHEN_LOSS"
+      ],
+      "sourceContract": "food.kitchen-loss-snapshot",
+      "triggers": [
+        "KITCHEN_LOSS_RECORDED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "报损单 · 这几份作废",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.tableLabel",
+          "label": "桌号/取餐号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.lossNo",
+          "label": "报损批次",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalReleaseNo",
+          "label": "原下达批次",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.originalTicketNo",
+          "label": "原制作票",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.lossReason",
+          "label": "报损原因",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        },
+        {
+          "path": "system.originalTicketState",
+          "type": "OriginalTicketState",
+          "required": true,
+          "generatedBy": "SERVER"
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "桌号或外带号（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.callName",
+          "label": "外带称呼",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.batchNo",
+          "label": "批次号",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.batchSeq",
+          "label": "第几批",
+          "type": "Integer",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 90,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.tableLabel",
+        "fields.lossNo",
+        "fields.originalReleaseNo",
+        "fields.originalTicketNo",
+        "fields.stationName",
+        "fields.lossReason",
+        "lines",
+        "system.originalTicketState"
+      ],
+      "systemWarningRules": [
+        {
+          "when": {
+            "path": "system.originalTicketState.status",
+            "op": "EQ",
+            "value": "UNKNOWN"
+          },
+          "warningCode": "ORIGINAL_TICKET_RESULT_UNKNOWN",
+          "text": "原票结果待核实，请核对原制作情况",
+          "mandatory": true
+        }
+      ]
+    },
+    {
       "scene": "URGE",
       "group": "FOOD",
       "name": "后厨催菜单",
@@ -1810,6 +2134,450 @@
         {
           "path": "fields.transferNo",
           "label": "换台单号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.fromTableLabel",
+          "label": "原桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.toTableLabel",
+          "label": "新桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "从哪桌到哪桌（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 0,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.transferNo",
+        "fields.fromTableLabel",
+        "fields.toTableLabel",
+        "fields.stationName",
+        "lines"
+      ]
+    },
+    {
+      "scene": "TABLE_COMBINE",
+      "group": "FOOD",
+      "name": "加桌单",
+      "title": "加桌单 · 未出菜品桌号已改",
+      "purpose": "告知档口本桌加了桌，未出菜品按新桌号送",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "FOOD_TABLE_COMBINE"
+      ],
+      "sourceContract": "food.table-combine-snapshot",
+      "triggers": [
+        "FOOD_TABLE_COMBINED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "加桌单 · 未出菜品桌号已改",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.transferNo",
+          "label": "操作单号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.fromTableLabel",
+          "label": "原桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.toTableLabel",
+          "label": "新桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "从哪桌到哪桌（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 0,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.transferNo",
+        "fields.fromTableLabel",
+        "fields.toTableLabel",
+        "fields.stationName",
+        "lines"
+      ]
+    },
+    {
+      "scene": "CHECK_MERGE",
+      "group": "FOOD",
+      "name": "并桌单",
+      "title": "并桌单 · 未出菜品改送并入的桌",
+      "purpose": "告知档口两桌并成一桌，未出菜品改送并入的桌",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "FOOD_CHECK_MERGE"
+      ],
+      "sourceContract": "food.check-merge-snapshot",
+      "triggers": [
+        "FOOD_CHECK_MERGED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "并桌单 · 未出菜品改送并入的桌",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.transferNo",
+          "label": "操作单号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.fromTableLabel",
+          "label": "原桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.toTableLabel",
+          "label": "新桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "从哪桌到哪桌（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 0,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.transferNo",
+        "fields.fromTableLabel",
+        "fields.toTableLabel",
+        "fields.stationName",
+        "lines"
+      ]
+    },
+    {
+      "scene": "DISH_MOVE",
+      "group": "FOOD",
+      "name": "移菜单",
+      "title": "移菜单 · 单上菜品改送新桌",
+      "purpose": "告知档口单上的菜改送另一桌",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "FOOD_DISH_MOVE"
+      ],
+      "sourceContract": "food.dish-move-snapshot",
+      "triggers": [
+        "FOOD_DISHES_MOVED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "移菜单 · 单上菜品改送新桌",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.transferNo",
+          "label": "操作单号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.fromTableLabel",
+          "label": "原桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.toTableLabel",
+          "label": "新桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        }
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.placeTitle",
+          "label": "从哪桌到哪桌（票面标题）",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.diningMode",
+          "label": "用餐方式",
+          "type": "String",
+          "required": false
+        },
+        {
+          "path": "fields.locale",
+          "label": "票面文字",
+          "type": "String",
+          "required": false
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 0,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.transferNo",
+        "fields.fromTableLabel",
+        "fields.toTableLabel",
+        "fields.stationName",
+        "lines"
+      ]
+    },
+    {
+      "scene": "BATCH_MOVE",
+      "group": "FOOD",
+      "name": "移批次单",
+      "title": "移批次单 · 单上菜品改送新桌",
+      "purpose": "告知档口整批菜改送另一桌",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "FOOD_BATCH_MOVE"
+      ],
+      "sourceContract": "food.batch-move-snapshot",
+      "triggers": [
+        "FOOD_BATCH_MOVED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "移批次单 · 单上菜品改送新桌",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.transferNo",
+          "label": "操作单号",
           "type": "String",
           "required": true
         },

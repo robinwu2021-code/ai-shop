@@ -40,6 +40,18 @@ const REASONS: Record<string, Copy> = {
     "en": "That time has already passed. Please choose another time",
     "ar": "لقد مضى هذا الوقت، يرجى اختيار وقت آخر",
   },
+  OUTSIDE_SALE_HOURS: {
+    "zh-CN": "这个时间不提供选的项目，请换一个时间",
+    "zh-TW": "這個時間不提供選的項目，請換一個時間",
+    "en": "A selected service is not offered at that time. Please choose another time",
+    "ar": "إحدى الخدمات المختارة غير متاحة في هذا الوقت، يرجى اختيار وقت آخر",
+  },
+  SERVICE_CHANGED: {
+    "zh-CN": "项目的价格或内容刚改过，请重新选时间",
+    "zh-TW": "項目的價格或內容剛改過，請重新選時間",
+    "en": "The service was just updated. Please choose the time again",
+    "ar": "تم تحديث الخدمة للتو، يرجى اختيار الوقت من جديد",
+  },
   CURRENT_HOLD_EXISTS: {
     "zh-CN": "这笔预约已经占着一个时段，请刷新后再试",
     "zh-TW": "這筆預約已經佔著一個時段，請重新整理後再試",
@@ -63,6 +75,48 @@ const REASONS: Record<string, Copy> = {
     "zh-TW": "這次結帳建不成訂單，請重新結帳",
     "en": "This checkout could not create an order. Please check out again",
     "ar": "تعذّر إنشاء طلب لهذا الدفع، يرجى إعادة المحاولة من جديد",
+  },
+  CUSTOMER_PAY_OFF: {
+    "zh-CN": "请到柜台付款",
+    "zh-TW": "請到櫃檯付款",
+    "en": "Please pay at the counter",
+    "ar": "يرجى الدفع عند الكاونتر",
+  },
+  DUE_CHANGED: {
+    "zh-CN": "应付金额有变动，请重新确认账单",
+    "zh-TW": "應付金額有變動，請重新確認帳單",
+    "en": "The amount due has changed. Please review the bill again",
+    "ar": "تغيّر المبلغ المستحق، يرجى مراجعة الفاتورة مرة أخرى",
+  },
+  PROPOSAL_CLOSED: {
+    "zh-CN": "这项加项已经失效，请联系店员",
+    "zh-TW": "這項加項已經失效，請聯絡店員",
+    "en": "This added service is no longer available to confirm. Please ask the staff",
+    "ar": "لم تعد هذه الخدمة الإضافية متاحة للتأكيد، يرجى سؤال الموظفين",
+  },
+  ITEM_TERMS_CHANGED: {
+    "zh-CN": "价格或时间有变动，这一项没有加上，请联系店员",
+    "zh-TW": "價格或時間有變動，這一項沒有加上，請聯絡店員",
+    "en": "The price or duration has changed, so this service was not added. Please ask the staff",
+    "ar": "تغيّر السعر أو المدة، لذلك لم تُضف هذه الخدمة، يرجى سؤال الموظفين",
+  },
+  TOO_MANY_ITEMS: {
+    "zh-CN": "这张服务单的项目已经到上限，请联系店员",
+    "zh-TW": "這張服務單的項目已達上限，請聯絡店員",
+    "en": "This service order has reached its item limit. Please ask the staff",
+    "ar": "بلغ طلب الخدمة هذا الحد الأقصى من العناصر، يرجى سؤال الموظفين",
+  },
+  CHECKOUT_UNCONFIRMED: {
+    "zh-CN": "上一次结账还没有结果，请稍后再试",
+    "zh-TW": "上一次結帳還沒有結果，請稍後再試",
+    "en": "The previous checkout is still being confirmed. Please try again shortly",
+    "ar": "لا يزال الدفع السابق قيد التأكيد، يرجى المحاولة بعد قليل",
+  },
+  ZERO_AMOUNT: {
+    "zh-CN": "这张单合计 0 元，不用线上付款，请到柜台处理",
+    "zh-TW": "這張單合計 0 元，不用線上付款，請到櫃檯處理",
+    "en": "The total is zero, so there is nothing to pay online. Please see the counter",
+    "ar": "الإجمالي صفر ولا يلزم الدفع عبر الإنترنت، يرجى مراجعة الكاونتر",
   },
   PAYMENT_IN_PROGRESS: {
     "zh-CN": "付款正在处理，请稍后再试",

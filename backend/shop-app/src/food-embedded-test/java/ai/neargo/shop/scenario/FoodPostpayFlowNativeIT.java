@@ -11,13 +11,8 @@ import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.report.ReportAffectedDaysPort;
-import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
-import ai.neargo.shop.spi.report.ReportContracts.Partition;
-import ai.neargo.shop.spi.report.ReportContracts.Scope;
-import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
-import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -553,19 +548,6 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 context.getBean(ModuleDataSources.INDUSTRY_TX_MANAGER, PlatformTransactionManager.class));
         return days.affectedDays(new ReportAffectedDaysPort.Change("MAIN", bill, bill, Instant.now())).stream()
                 .map(ReportAffectedDaysPort.AffectedDay::businessDate).toList();
-    }
-
-    /** 零售给经营报表的成交额；报表没开时这个来源没有装配，这里单独建一个 */
-    private long retailTraded(String batch) {
-        String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
-                + " WHERE batch_no=?", String.class, batch);
-        var start = Instant.parse("2026-01-01T00:00:00Z");
-        var facts = context.getAutowireCapableBeanFactory().createBean(IndustryReportFactsPortAdapter.class)
-                .readSnapshot(new SourceQuery(new Partition(new Scope("MAIN", "M0001", STORE),
-                        LocalDate.of(2026, 1, 1), 1), new DayEvidence("D1", "P1", 0, "UTC", 0, start,
-                        start.plusSeconds(86400)), "ACTOR", List.of(root), 100)).facts();
-        return facts.stream().filter(f -> "ORDER_TRANSACTED_AMOUNT".equals(f.metricCode()))
-                .mapToLong(f -> f.value().amountMinor()).sum();
     }
 
     /** 操作记录跟着菜走：在第二桌看得到它在第一桌下的单、移来的那一次，时间都落在刚才（两种时区口径都换对了） */

@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PriceTaxMode;
@@ -34,6 +35,7 @@ import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Reduction;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Release;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingFeeScopePort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -48,6 +50,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentRows;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
@@ -206,6 +209,74 @@ class IndustryOrderAmendmentServiceTest {
         verifyNoInteractions(f.inventory);
     }
 
+    /** 收清后退掉没交的一份：剩下的已经交过就收尾，完成事件只发一次；同一个累计数再报不会多免 */
+    @Test
+    void aPortionReturnedAfterCollectingNoLongerHoldsTheOrderOpen() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        f.delivered = BigDecimal.ONE;
+        doAnswer(call -> {
+            f.sub.setStatus(OrdSubOrder.COMPLETED);
+            return null;
+        }).when(f.writer).order(eq(f.sub), eq(OrderEvent.VERIFIED), any(), eq("actor"), anyString(), any());
+        for (int i = 0; i < 2; i++) f.waive("1");
+        assertThat(f.released).isEqualByComparingTo("1");
+        verify(f.writer).order(any(), any(), any(), any(), anyString(), any());
+        verify(f.events).publish(any());
+        verifyNoInteractions(f.inventory);
+    }
+
+    /** 剩下的还没交：只记下来，不收尾；收款前改单免掉的已经在累计数里，乱序到的旧数也不倒退 */
+    @Test
+    void waivingIsCumulativeAndNeverTouchesWhatWasDelivered() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        f.waive("1");
+        f.waive("0");
+        assertThat(f.released).isEqualByComparingTo("1");
+        assertThat(f.sub.getVersion()).as("只记一次").isEqualTo(1L);
+        verifyNoInteractions(f.writer);
+
+        var amended = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        amended.released = BigDecimal.ONE;
+        amended.waive("1");
+        assertThat(amended.released).isEqualByComparingTo("1");
+
+        var served = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        served.delivered = BigDecimal.ONE;
+        served.waive("2");
+        assertThat(served.released).as("交过的一份免不掉").isEqualByComparingTo("1");
+
+        var all = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        all.waive("2");
+        verify(all.writer).order(eq(all.sub), eq(OrderEvent.VERIFIED), any(), eq("actor"), anyString(), any());
+    }
+
+    /** 已了结的单直接返回；正在交餐的让调用方稍后再报；先付单、外送、认不出的组件不收 */
+    @Test
+    void waivingLeavesFinishedOrdersAloneAndWaitsForAHandoverInProgress() {
+        for (var status : List.of(OrdSubOrder.COMPLETED, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED)) {
+            var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+            f.sub.setStatus(status);
+            f.waive("1");
+            assertThat(f.released).as(status).isZero();
+        }
+        var busy = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        when(busy.persistence.pendingFulfillments("MAIN", "SUB")).thenReturn(1L);
+        assertWaiveRefused(busy, REF, ErrorCode.CONFLICT);
+        var prepaid = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        prepaid.bound.setOrderMode("PREPAY");
+        assertWaiveRefused(prepaid, REF, ErrorCode.BAD_REQUEST);
+        var delivery = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        delivery.sub.setFulfillment(Fulfillments.MERCHANT_DELIVERY);
+        assertWaiveRefused(delivery, REF, ErrorCode.BAD_REQUEST);
+        assertWaiveRefused(new Fixture(IndustrySourceFixture.DEMO_SOURCE), "x", ErrorCode.BAD_REQUEST);
+    }
+
+    private static void assertWaiveRefused(Fixture f, String component, ErrorCode code) {
+        assertThatThrownBy(() -> f.service.waive("E", "S", "O", "actor", List.of(new Release(component, BigDecimal.ONE))))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
+        assertThat(f.released).isZero();
+    }
+
     private static void assertCode(Fixture f, ErrorCode code) {
         assertThatThrownBy(() -> f.service.amend(f.command(), "KEY")).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));
@@ -230,6 +301,7 @@ class IndustryOrderAmendmentServiceTest {
         Runnable whileWaitingForTheLock = () -> { };
         final Reference ref;
         OrdIndustryOrderSource bound;
+        final OrdSubOrder sub = new OrdSubOrder();
         List<IndustryAmendmentSourcePort> registered = List.of(food, demo);
         final IndustryOrderAmendmentServiceImpl service;
 
@@ -261,7 +333,6 @@ class IndustryOrderAmendmentServiceTest {
                 other.run();
                 return order;
             });
-            var sub = new OrdSubOrder();
             sub.setId(1L);
             sub.setStoreOrderNo("SUB");
             sub.setStatus(OrdSubOrder.WAIT_FULFILL);
@@ -288,6 +359,10 @@ class IndustryOrderAmendmentServiceTest {
 
         Command command() {
             return new Command(ref, "actor", 0, "RETURN", RETURN_HASH, List.of(reduction()), "guest changed", null);
+        }
+
+        void waive(String cumulative) {
+            service.waive("E", "S", "O", "actor", List.of(new Release(REF, new BigDecimal(cumulative))));
         }
 
         IndustryAmendmentSourcePort evidence(String system) {

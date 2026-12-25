@@ -39,14 +39,19 @@ public class InternalDiningCheckoutController {
     public DiningCheckoutQuoteVO staffBatchQuote(@RequestBody DiningCheckoutInternalApi.StaffBatchQuote r) {
         return service.staffBatchQuote(r.entity(), r.store(), r.actor(), r.batchNo(), r.version(), r.benefit());
     }
+    @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/cancel")
+    public DiningSettlementVO staffCancel(@RequestBody DiningCheckoutInternalApi.StaffCancel r) {
+        return service.staffCancel(r.entity(), r.store(), r.actor(), r.settlementNo(), r.version(), r.reason());
+    }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/recover-original")
     public DiningSettlementVO recoverOriginal(@RequestBody DiningCheckoutInternalApi.Original request) {
         return service.recoverOriginal(request.entity(), request.store(), request.number());
     }
     @ExceptionHandler(BizException.class) public ResponseEntity<Void> failure(BizException error) {
         int status = switch (error.errorCode()) {
-            case BAD_REQUEST -> 400; case FORBIDDEN -> 403; case NOT_FOUND -> 404; case CONFLICT -> 409;
-            case FOOD_RETURN_PENDING -> 423;
+            case BAD_REQUEST -> 400; case FORBIDDEN -> 403; case NOT_FOUND -> 404;
+            case CONFLICT, STORE_ORDER_STATE_INVALID -> 409;
+            case FOOD_RETURN_PENDING -> 423; case FOOD_TABLE_FEE_INVALID -> 422;
             case PRICING_OWNER_UNSUPPORTED -> 503; default -> 500;
         }; return ResponseEntity.status(status)
                 .header(InternalServiceResponses.ERROR_CODE_HEADER, error.errorCode().name()).build();

@@ -5,6 +5,7 @@ import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
 import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import java.time.LocalDate;
 
@@ -21,4 +22,9 @@ public interface StoreOperationService {
     /** Saves one business-day exception without modifying shared store hours. */
     OperationVO saveCalendar(String entityNo, String storeNo, LocalDate localDate, String actorNo,
             SaveCalendarReq req, String idempotencyKey);
+    /** 今天（按门店时区与切日算的营业日）起设过的日子；门店还没有营业设定时回 NOT_FOUND。 */
+    ServiceCalendarDaysVO calendar(String entityNo, String storeNo);
+    /** 那天改回照平常营业：拿掉设定，留操作记录；没设过回 NOT_FOUND，版本对不上回 CONFLICT。 */
+    OperationVO removeCalendar(String entityNo, String storeNo, LocalDate localDate, String actorNo, Long version,
+            String idempotencyKey);
 }

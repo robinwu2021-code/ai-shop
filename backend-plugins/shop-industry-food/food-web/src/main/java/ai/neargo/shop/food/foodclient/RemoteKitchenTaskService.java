@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
@@ -43,6 +44,9 @@ public class RemoteKitchenTaskService implements KitchenTaskService {
     }
     @Override public TicketVO remake(String entity,String store,String actor,String task,RemakeReq req,String key) {
         return invoke(() -> api.remake(new KitchenInternalApi.RemakeCommand(entity,store,actor,task,key,req)));
+    }
+    @Override public TicketVO lossRemake(String entity,String store,String actor,LossRemakeReq req,String key) {
+        return invoke(() -> api.lossRemake(new KitchenInternalApi.LossRemakeCommand(entity,store,actor,key,req)));
     }
     @Override public List<EventVO> events(String entity,String store,String task) {
         return invoke(() -> api.events(new KitchenInternalApi.TaskQuery(entity,store,task)));

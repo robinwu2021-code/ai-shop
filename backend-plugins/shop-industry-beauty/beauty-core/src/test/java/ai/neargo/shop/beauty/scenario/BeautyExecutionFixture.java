@@ -63,6 +63,7 @@ abstract class BeautyExecutionFixture {
                 .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
                         MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
                         (proxy, method, args) -> {
+                            if ("staffDisplayNames".equals(method.getName())) return java.util.Map.of("A", "王店長");
                             if (!"marketOf".equals(method.getName())) throw new AssertionError(method.getName());
                             return "E".equals(args[0]) ? "TW" : null;
                         }))

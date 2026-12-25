@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.MerchantOrderService;
@@ -37,6 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class OrderListDateRangeTest {
 
+    /** 列表按业务日切，不跟运行机器的时区走（TDD-统一业务时区）；用例也按它算「今天」和当天最后一秒 */
+    private static final BusinessCalendar CALENDAR = BusinessCalendar.current();
     private static final String ENTITY = "M0001";
     private static final String STORE = "S-RANGE-PROBE";
 
@@ -60,9 +63,9 @@ class OrderListDateRangeTest {
     @Test
     @DisplayName("★★★ to 含那一整天 —— 当天 23:59:59 的单必须进来")
     void toIncludesTheWholeDay() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = CALENDAR.today();
         // 今天最后一秒的一单。`< to 00:00`（忘了 +1 天）会把它连同整天一起排除
-        seed(today.atTime(23, 59, 59));
+        seed(CALENDAR.dayStartLocal(today.plusDays(1)).minusSeconds(1));
 
         var page = orders.list(ENTITY, List.of(STORE), null, null, today, today, 1, 10);
 
@@ -75,9 +78,9 @@ class OrderListDateRangeTest {
     @Test
     @DisplayName("★★ 区间外的单不进来，且 from/to 可以只给一个")
     void filtersOutsideTheRange() {
-        LocalDate today = LocalDate.now();
-        seed(today.minusDays(5).atTime(12, 0));
-        seed(today.atTime(12, 0));
+        LocalDate today = CALENDAR.today();
+        seed(CALENDAR.dayStartLocal(today.minusDays(5)).plusHours(12));
+        seed(CALENDAR.dayStartLocal(today).plusHours(12));
 
         // 只给 from：从今天起 → 只剩今天那一单
         assertThat(orders.list(ENTITY, List.of(STORE), null, null, today, null, 1, 10).total())

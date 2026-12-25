@@ -2035,7 +2035,7 @@
     {
       "key": "ops-web",
       "label": "运营端",
-      "count": 164,
+      "count": 167,
       "domains": [
         {
           "name": "平台设置",
@@ -3838,6 +3838,45 @@
             },
             {
               "app": "ops-web",
+              "route": "/store-orders",
+              "title": "门店订单",
+              "domain": "经营财务",
+              "group": "门店订单",
+              "matrix": "P-4.1",
+              "tab": false,
+              "status": "已实现",
+              "proto": null,
+              "protoUrl": null,
+              "preview": "http://localhost:3000/store-orders"
+            },
+            {
+              "app": "ops-web",
+              "route": "/store-orders?tab=terminal",
+              "title": "终端收款",
+              "domain": "经营财务",
+              "group": "门店订单",
+              "matrix": "P-4.2",
+              "tab": false,
+              "status": "已实现",
+              "proto": null,
+              "protoUrl": null,
+              "preview": "http://localhost:3000/store-orders?tab=terminal"
+            },
+            {
+              "app": "ops-web",
+              "route": "/store-orders?tab=abnormal",
+              "title": "异常收款",
+              "domain": "经营财务",
+              "group": "门店订单",
+              "matrix": "P-4.2",
+              "tab": false,
+              "status": "已实现",
+              "proto": null,
+              "protoUrl": null,
+              "preview": "http://localhost:3000/store-orders?tab=abnormal"
+            },
+            {
+              "app": "ops-web",
               "route": "/merchants?tab=admission",
               "title": "准入押金",
               "domain": "经营财务",
@@ -4312,5 +4351,5 @@
       ]
     }
   ],
-  "total": 345
+  "total": 348
 }

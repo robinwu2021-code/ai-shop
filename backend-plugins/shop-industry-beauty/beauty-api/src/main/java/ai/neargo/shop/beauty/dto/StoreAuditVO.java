@@ -12,8 +12,10 @@ import java.time.Instant;
  * @param refNo 记在哪个号上：有服务单的是服务单号，还没有的是预约号，认领散客的是散客号
  * @param fromPersonnelNo 换技师时原来的技师
  * @param toPersonnelNo 换技师时接手的技师
+ * @param fromPersonnelName 原来那位的称呼；已不在本店任职或暂时查不到时为空
+ * @param toPersonnelName 接手那位的称呼；为空的情形同上
  */
 public record StoreAuditVO(String action, String detail, boolean critical, String operatorName, String refNo,
         String workOrderNo, String appointmentNo, String aftersaleNo, String fromPersonnelNo, String toPersonnelNo,
-        Instant at) {
+        String fromPersonnelName, String toPersonnelName, Instant at) {
 }

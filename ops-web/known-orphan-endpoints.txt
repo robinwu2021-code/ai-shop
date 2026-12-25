@@ -68,16 +68,10 @@ POST /ops/merchant/{entityNo}/pay-service/migrate
 # 方案只要求后端：登录日志查询与设备绑定强制停用，给运营排查与处置盗用设备用；运营端页面未排期，接上后从这里删
 POST /ops/login-logs/search
 POST /ops/device-bindings/revoke
-# ── 2026-12-14 追加 1 条：门店刷卡异常收款只读列表（P3 刷卡 review B5，TDD-门店销售单指定终端收款 §2.2）──
-# 给财务看核对不过、还没退回 / 已退回的终端收款；运营端页面另排（退回由门店在 Pocket 发起，运营端只看）。
-GET /ops/terminal-payments
-
-# ── 2026-12-17 追加 4 条：页面在 near-pay 运营端（订单领域开发方案第 1、6 期）──
-# 「重复付款」与「门店订单」两页做在 near-pay 的 ops-web，经同一运营会话调这里；本仓库的运营端不再做支付类页面。
-GET /ops/abnormal-payments
+# ── 2026-12-17 追加 4 条，2026-12-22 剩 1 条（TDD-运营端门店订单与异常收款页面）──
+# 门店订单、终端收款、异常收款三个只读页已做在本仓库运营端（/store-orders），那几条查询随之删掉。
+# 留下的这条是异常收款在运营端确认退回：页面只看不退，接上后再删。
 POST /ops/abnormal-payments/return
-GET /ops/store-orders
-POST /ops/store-order/detail
 # ── 2026-12-17 追加 21 条：旧支付运营转发（同上，G2）──
 # 下游 near-pay /internal/pay/v1/ops/* 一律回「旧收单链路已下线」，页面已删；后端转发与其审批回写一起删时，这一段整段去掉。
 GET /ops/payments/apps

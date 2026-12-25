@@ -797,9 +797,22 @@ public final class StoreSaleCheckout {
         if (TradeState.terminal(state) && row.getFailureCode() != null)
             throw BeautyReasons.conflict(row.getFailureCode());
         if (!TradeState.AWAITING_PAYMENT.equals(state)) throw BeautyReasons.conflict(PAYMENT_IN_PROGRESS);
-        var link = collections.getObject().link(new StoreOrderCollectionPort.LinkCommand(entityNo, storeNo,
-                row.getStoreOrderNo(), requestKey, LINK_EXPIRE_MINUTES));
-        return new AppointmentPaymentLinkVO(link.storeOrderNo(), link.payUrl(), link.expireAt());
+        return link(row, requestKey);
+    }
+
+    /** 给一张待付的门店订单要付款链接；零售正在用别的方式收它时回 {@code PAYMENT_IN_PROGRESS}。必须在事务外调用。 */
+    AppointmentPaymentLinkVO link(BtyServiceSubmission row, String requestKey) {
+        try {
+            var link = collections.getObject().link(new StoreOrderCollectionPort.LinkCommand(row.getEntityNo(),
+                    row.getStoreNo(), row.getStoreOrderNo(), requestKey, LINK_EXPIRE_MINUTES));
+            return new AppointmentPaymentLinkVO(link.storeOrderNo(), link.payUrl(), link.expireAt());
+        } catch (BizException refused) {
+            if (COLLECTING.contains(refused.errorCode())
+                    || refused.errorCode() == ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS) {
+                throw BeautyReasons.conflict(PAYMENT_IN_PROGRESS);
+            }
+            throw refused;
+        }
     }
 
     /**

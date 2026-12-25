@@ -8,6 +8,10 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.TriggerType;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,12 +27,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
-/** 单子受理了、厨房任务还没生成的这段时间里放台（TDD-餐饮关台放台作废与改人数 AC9） */
+/** 单子受理了、厨房任务还没生成的这段时间里放台（TDD-餐饮关台放台作废与改人数 AC9）。要跑恢复任务，所以自己分库、带任务库 */
+@TestPropertySource(properties = FoodSplitDatabases.ALLOW_JOB_STORE)
 class FoodReleaseGapNativeIT extends FoodPayFlowNativeSupport {
     @MockitoSpyBean CheckBusinessGuardService guard;
 
+    @DynamicPropertySource
+    static void split(DynamicPropertyRegistry registry) {
+        FoodSplitDatabases.bind(registry);
+    }
+
+    @Override JdbcTemplate fixtureTemplate(JdbcTemplate main) {
+        return FoodSplitDatabases.fixture(main);
+    }
+
+    @Override JdbcTemplate tradeSql() {
+        return new JdbcTemplate(FoodSplitDatabases.source("_trd"));
+    }
+
     @Override
     String payPolicy() { return "POSTPAY"; }
+
+    @Test
+    @Override
+    void nativeMigrationsAndRealHostStartTogether() {
+        FoodSplitDatabases.verify(context);
+    }
 
     /** 菜还没进厨房：不能放台，帐单不变；菜照样进得了厨房 */
     @Test

@@ -9,12 +9,18 @@ import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
 
 /** Original-key restaurant placement and source binding; core remains the order and payment owner. */
 public interface DiningOrderService {
     /** Current-store staff placement does not authorize any debit or invent an anonymous customer. */
     default DiningOrderBatchVO staffPlace(String entity, String store, String actor,
             CreateStaffDiningOrderReq request, String key) {
+        return staffPlace(entity, store, actor, request, key, DiningPlaceAuthority.NONE);
+    }
+    /** 报价带人工折扣时按 {@code authority} 放行；没有权限也没有授权单回 {@code BIZ_ROLE_FORBIDDEN}，后付单一律不收 */
+    default DiningOrderBatchVO staffPlace(String entity, String store, String actor,
+            CreateStaffDiningOrderReq request, String key, DiningPlaceAuthority authority) {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
     /** Persists an original cancellation intention; absence or timeout is never proof of cancellation. */
