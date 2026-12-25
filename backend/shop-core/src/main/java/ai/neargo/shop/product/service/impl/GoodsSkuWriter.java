@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.service.MerchantGoodsService.Sku;
@@ -69,8 +70,14 @@ public class GoodsSkuWriter {
     public record Saved(List<PrdSku> rows, Map<String, Integer> initialStock) {
     }
 
+    /** 请求里没带编号的是新规格 */
+    static boolean isNew(Sku sku) {
+        return sku.skuNo() == null || sku.skuNo().isBlank();
+    }
+
+    /** @param taxPreset 门店预设税别，只给新规格用；空 = 税别留空 */
     public Saved save(String merchantNo, String goodsNo, String ownerStore, List<Sku> given,
-                      List<SpecGroup> groups) {
+                      List<SpecGroup> groups, TaxClass taxPreset) {
         if (given.size() > MAX_SKUS) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -88,17 +95,19 @@ public class GoodsSkuWriter {
         Set<String> kept = new HashSet<>();
         for (Sku sku : given) {
             // 别家或别件商品的 SKU 号不能借来改
-            if (sku.skuNo() != null && !sku.skuNo().isBlank() && !own.contains(sku.skuNo())) {
+            boolean isNew = isNew(sku);
+            if (!isNew && !own.contains(sku.skuNo())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
-            boolean isNew = sku.skuNo() == null || sku.skuNo().isBlank();
             String skuNo = isNew ? BizKey.next(BizKey.SKU) : sku.skuNo();
             if (isNew && sku.stock() < 0) {
                 throw BizException.of(ErrorCode.BAD_REQUEST); // 负数会让它一上架就欠着货
             }
             for (var price : prices(sku, knownMarkets).entrySet()) {
                 String key = skuNo + "@" + price.getKey();
-                saved.add(writeRow(byKey.get(key), merchantNo, goodsNo, skuNo, price, sku, valueNoByDim));
+                // 税别只认本市场那一行
+                TaxClass tax = isNew && stock.homeMarket().equals(price.getKey()) ? taxPreset : null;
+                saved.add(writeRow(byKey.get(key), merchantNo, goodsNo, skuNo, price, sku, valueNoByDim, tax));
                 kept.add(key);
             }
             if (isNew) {
@@ -141,7 +150,7 @@ public class GoodsSkuWriter {
     }
 
     private PrdSku writeRow(PrdSku current, String merchantNo, String goodsNo, String skuNo, Map.Entry<String, Long> price,
-                            Sku sku, Map<Integer, Map<String, String>> valueNoByDim) {
+                            Sku sku, Map<Integer, Map<String, String>> valueNoByDim, TaxClass tax) {
         boolean fresh = current == null;
         PrdSku row = fresh ? new PrdSku() : current;
         if (fresh) {
@@ -149,6 +158,11 @@ public class GoodsSkuWriter {
             row.setGoodsNo(goodsNo);
             row.setEntityNo(merchantNo);
             row.setMarket(price.getKey());
+        }
+        if (tax != null) {
+            row.setTaxClass(tax.name());
+            row.setPromotionEligible(1);
+            row.setVersion(1L); // 0 留给「没配过」：配好的规格版本是 0 会试算不了
         }
         List<String> values = sku.optionValues() == null ? List.of() : sku.optionValues();
         row.setOptionValues(json.writeValueAsString(values));

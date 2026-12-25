@@ -8,6 +8,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.GoodsRevisionService;
 import ai.neargo.shop.product.service.MerchantGoodsQueryService;
@@ -57,7 +58,8 @@ public class GoodsSaveEngine {
         this.query = query;
     }
 
-    public GoodsVO save(String merchantNo, SaveCommand given, boolean publishing) {
+    /** @param taxPreset 新规格要带的税别，由调用方在事务开始之前读好（{@link GoodsTaxPreset}） */
+    public GoodsVO save(String merchantNo, SaveCommand given, boolean publishing, TaxClass taxPreset) {
         String current = BizContext.current().currentStoreNo();
         writes.lockOwnership(merchantNo, current);
         // 没有 SKU 价格无从谈起，上架后 C 端会显示 ¥0；类目必填
@@ -91,7 +93,7 @@ public class GoodsSaveEngine {
             }
         }
         support.publishSkuUpserted(merchantNo, g,
-                skuWriter.save(merchantNo, g.getGoodsNo(), g.getStoreNo(), cmd.skus(), cmd.specGroups()));
+                skuWriter.save(merchantNo, g.getGoodsNo(), g.getStoreNo(), cmd.skus(), cmd.specGroups(), taxPreset));
         if (!publishing) {
             revisions.recordSave(g.getGoodsNo(), g.getEntityNo(), commands.write(cmd), commands.summarize(g, cmd),
                     cmd.entrySource());
