@@ -197,6 +197,51 @@ class ServiceAftersaleIT extends StoreSaleFixture {
         });
     }
 
+    /** 台币实付带零头：这一份与默认金额都向下取到整元，零头退不了。 */
+    @Test
+    void oddCentsOfTaiwanDollarsAreCutOff() {
+        storePrice = 1099;
+        aftersale().run(context -> {
+            var order = served(context, "0.25");
+            var quote = quote(context, order, taskAt(1));
+            assertThat(quote.paidMinor()).isEqualTo(1000);
+            assertThat(quote.refundableMinor()).isEqualTo(1000);
+            assertThat(quote.suggestedMinor()).isEqualTo(700);
+            refused(() -> apply(context, "A", order, 1099L, "K1"), ErrorCode.BAD_REQUEST);
+            refused(() -> apply(context, "A", order, 1L, "K2"), ErrorCode.BAD_REQUEST);
+            assertThat(apply(context, "A", order, 1000L, "K3").status()).isEqualTo("APPLIED");
+        });
+    }
+
+    /** 实付不到一元：没有能退的。 */
+    @Test
+    void lessThanOneTaiwanDollarIsNothingToRefund() {
+        storePrice = 99;
+        aftersale().run(context -> {
+            var quote = quote(context, served(context, "0.25"), taskAt(1));
+            assertThat(quote.paidMinor()).isZero();
+            assertThat(quote.refundableMinor()).isZero();
+            assertThat(quote.suggestedMinor()).isZero();
+        });
+    }
+
+    /** 台币以外的币种收得到最小单位，不取整。 */
+    @Test
+    void otherCurrenciesKeepTheirCents() {
+        storePrice = 1099;
+        aftersale().run(context -> {
+            var order = served(context, "0.25");
+            retail.replaceAll((client, v) -> new IndustryStoreOrderPort.View(v.storeOrderNo(), client, v.status(),
+                    "CNY", v.totalMinor(), v.paidMinor(), v.refundedMinor()));
+            var quote = quote(context, order, taskAt(1));
+            assertThat(quote.currency()).isEqualTo("CNY");
+            assertThat(quote.paidMinor()).isEqualTo(1099);
+            assertThat(quote.refundableMinor()).isEqualTo(1099);
+            assertThat(quote.suggestedMinor()).isEqualTo(824);
+            assertThat(apply(context, "A", order, 1099L, "K").appliedMinor()).isEqualTo(1099);
+        });
+    }
+
     // ------------------------------------------------------------------ 退款结果
 
     /** AC6：开了工一点没做的按份退；同意的金额与这一份不同时，零售不退，改按金额退。 */
@@ -530,7 +575,7 @@ class ServiceAftersaleIT extends StoreSaleFixture {
 
     private WorkOrderVO paidWorkOrder(ApplicationContext context, int qty) {
         var booked = book(context, qty, CreateMyAppointmentReq.ONLINE, "BOOK");
-        paid(context, booked.payment().storeOrderNo(), 1000L * qty);
+        paid(context, booked.payment().storeOrderNo(), storePrice * qty);
         var opened = arrive(context, booked.appointmentNo());
         login(LoginUser.merchant("A", "operator"));
         return opened;

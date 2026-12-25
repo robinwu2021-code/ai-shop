@@ -11,6 +11,7 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
 import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
@@ -430,10 +431,11 @@ public class BeautySourceConfiguration {
             ObjectProvider<IndustryTerminalRefundPort> terminalRefunds,
             ObjectProvider<LightApprovalPort> approvals,
             ObjectProvider<MediaStore> media,
+            ObjectProvider<CashSteps> cashSteps,
             RedoAppointments redos,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ServiceAftersaleServiceImpl(db, access, execution, orders, tasks, bindings, submissions, aftersales,
-                storeOrders, refunds, terminalRefunds, approvals, media, redos, clock);
+                storeOrders, refunds, terminalRefunds, approvals, media, cashSteps, redos, clock);
     }
 
     /** 收退款异常待办（TDD-美业收退款异常待办）。 */

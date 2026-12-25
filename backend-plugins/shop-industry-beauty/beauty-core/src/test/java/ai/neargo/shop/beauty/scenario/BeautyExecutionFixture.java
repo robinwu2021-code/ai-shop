@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -51,7 +52,7 @@ abstract class BeautyExecutionFixture {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 LoginUser.merchant("ACTOR", "operator"), null, List.of()));
     }
-    /** 门店 S 归主体 E，在台湾市场（币种 TWD、时区台北）。 */
+    /** 门店 S 归主体 E，在台湾市场（币种 TWD、库内两位小数、时区台北），与上线的市场配置一样。 */
     ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
                 .withUserConfiguration(
@@ -70,10 +71,14 @@ abstract class BeautyExecutionFixture {
                 .withBean(MarketPort.class, () -> (MarketPort) Proxy.newProxyInstance(
                         MarketPort.class.getClassLoader(), new Class<?>[] {MarketPort.class},
                         (proxy, method, args) -> {
-                            if (!"find".equals(method.getName())) throw new AssertionError(method.getName());
-                            return Optional.of(new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true))
-                                    .filter(m -> m.market().equals(args[0]));
+                            var taiwan = new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true);
+                            return switch (method.getName()) {
+                                case "all" -> List.of(taiwan);
+                                case "find" -> Optional.of(taiwan).filter(m -> m.market().equals(args[0]));
+                                default -> throw new AssertionError(method.getName());
+                            };
                         }))
+                .withBean(CashSteps.class)
                 .withPropertyValues(database.dataSourceProperties())
                 .withPropertyValues("shop.beauty.enabled=true");
     }
