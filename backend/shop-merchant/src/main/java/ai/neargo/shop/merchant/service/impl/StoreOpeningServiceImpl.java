@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,7 +47,7 @@ public class StoreOpeningServiceImpl implements StoreOpeningService {
                         MerchantAdminPort.QuickStartCommand command, Contact contact) {
         if(sourceStoreNo!=null && sourceStoreNo.isBlank()) sourceStoreNo=null;
         // A request without contact keeps the digest it had before phone/hours existed
-        String digest=StoreContentVersion.hash(json.writeValueAsString(new Intent(entityNo,sourceStoreNo,command,contact.empty()?null:contact)));
+        String digest=Digests.sha256Hex(json.writeValueAsString(new Intent(entityNo,sourceStoreNo,command,contact.empty()?null:contact)));
         jdbc.update("INSERT IGNORE INTO mch_store_opening_request(tenant_no,actor_key,request_no,intent_hash,created_at) VALUES(?,?,?,?,?)",
             user.tenantNo(),actor(user),requestNo,digest,System.currentTimeMillis());
         var rows=jdbc.query("SELECT intent_hash,entity_no,store_no FROM mch_store_opening_request WHERE tenant_no=? AND actor_key=? AND request_no=? FOR UPDATE",

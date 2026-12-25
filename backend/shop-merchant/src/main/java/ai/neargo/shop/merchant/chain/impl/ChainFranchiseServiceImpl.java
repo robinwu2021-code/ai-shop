@@ -1,11 +1,11 @@
 package ai.neargo.shop.merchant.chain.impl;
 
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
@@ -96,7 +96,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
     @Override
     public Map<String, Object> invite(Actor a, String chainNo, FranchiseInvite c, String key) {
         String m = access.group(a, chainNo);
-        var digest = hash(db.encode(c));
+        var digest = Digests.sha256Hex(db.encode(c));
         return db.write(() -> {
             scopes.lock(a, m);
             access.require(a, m, chainNo, "chain.manage");
@@ -136,7 +136,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
         var invited = invitation(a, storeNo, franchiseNo);
         String chainNo = str(invited, "chain_no"), entityNo = str(invited, "franchisee_entity_no");
         String m = access.group(a, chainNo);
-        String digest = hash(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_ACCEPT", key);
+        String digest = Digests.sha256Hex(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_ACCEPT", key);
         var original = db.replay(command, digest);
         if (original != null) return original;
         if (!"INVITED".equals(str(invited, "status"))) throw BizException.of(ErrorCode.CHAIN_FRANCHISE_STATE_INVALID);
@@ -174,7 +174,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
             result.put("bindingNo", bindingNo);
             result.put("changeNo", changeNo);
             db.emit(a, command, storeNo, "CHAIN_INVITATION_ACCEPT", digest, result);
-            db.emit(a, hash(command + "|" + chainNo), chainNo, "CHAIN_STORE_CHANGED", digest, result);
+            db.emit(a, Digests.sha256Hex(command + "|" + chainNo), chainNo, "CHAIN_STORE_CHANGED", digest, result);
             return result;
         }));
     }
@@ -183,7 +183,7 @@ public class ChainFranchiseServiceImpl implements ChainFranchiseService {
     public Map<String, Object> decline(Actor a, String storeNo, String franchiseNo, String key) {
         var invited = invitation(a, storeNo, franchiseNo);
         String m = access.group(a, str(invited, "chain_no"));
-        String digest = hash(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_DECLINE", key);
+        String digest = Digests.sha256Hex(franchiseNo), command = db.commandId(a, franchiseNo, "CHAIN_INVITATION_DECLINE", key);
         return db.write(() -> {
             scopes.lock(a, m);
             var replay = db.replay(command, digest);

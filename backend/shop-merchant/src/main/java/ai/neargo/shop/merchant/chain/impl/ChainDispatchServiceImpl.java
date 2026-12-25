@@ -2,7 +2,6 @@ package ai.neargo.shop.merchant.chain.impl;
 
 import static ai.neargo.shop.merchant.brand.ManagementModels.text;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.bool;
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.instant;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
@@ -10,6 +9,7 @@ import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
@@ -183,7 +183,7 @@ public class ChainDispatchServiceImpl implements ChainDispatchService {
         text(key, 64);
         var chain = chain(a, chainNo);
         String m = str(chain, "management_no");
-        var digest = hash(db.encode(c));
+        var digest = Digests.sha256Hex(db.encode(c));
         return db.write(() -> {
             scopes.lock(a, m);
             require(a, m, chainNo);
@@ -417,7 +417,7 @@ public class ChainDispatchServiceImpl implements ChainDispatchService {
         text(key, 64);
         String chainNo = resolver.chain(a, null, storeNo);
         var keep = c.keep() == null ? List.<String>of() : List.copyOf(new LinkedHashSet<>(c.keep()));
-        var digest = hash(db.encode(Map.of("dispatchNo", c.dispatchNo(), "keep", keep)));
+        var digest = Digests.sha256Hex(db.encode(Map.of("dispatchNo", c.dispatchNo(), "keep", keep)));
         return db.write(() -> {
             String command = db.commandId(a, storeNo, "CHAIN_DISPATCH_APPLY", key);
             var prior = db.replay(command, digest);

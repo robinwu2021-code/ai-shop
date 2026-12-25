@@ -4,11 +4,11 @@ import static ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import static ai.neargo.shop.merchant.brand.ManagementModels.Page;
 import static ai.neargo.shop.merchant.brand.ManagementModels.text;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.bool;
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels;
 import ai.neargo.shop.merchant.brand.ManagementQueryService;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
@@ -34,7 +34,7 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
  public ManagementQueryServiceImpl(ManagementRepository db,ManagementScopeService scopes,ManagementTokenCodec tokens,CollectingMerchants collecting){this.db=db;this.scopes=scopes;this.tokens=tokens;this.collecting=collecting;}
  public Page list(Actor a,String m,String type,String brand,String keyword,String status,String cursor,int size){
   scopes.resolve(a,m);if(size<1||size>100)throw BizException.of(ErrorCode.BAD_REQUEST);
-  String fingerprint=hash(db.encode(Arrays.asList(a.tenantNo(),a.actorKey(),m,type,brand,keyword,status)));long before=Long.MAX_VALUE;
+  String fingerprint=Digests.sha256Hex(db.encode(Arrays.asList(a.tenantNo(),a.actorKey(),m,type,brand,keyword,status)));long before=Long.MAX_VALUE;
   if(cursor!=null){var c=tokens.decode("RESOURCE_CURSOR",cursor);if(!fingerprint.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);before=((Number)c.get("before")).longValue();}
   String table,column,permission;
   switch(type){case "BRAND"->{table="mch_brand";column="brand_no";permission="brand.read";}case "CHAIN"->{table="mch_chain";column="chain_no";permission="chain.manage";}case "ENTITY"->{table="mch_entity";column="entity_no";permission="entity.read";}case "STORE"->{table="mch_store";column="store_no";permission="store.read";}default->throw BizException.of(ErrorCode.BAD_REQUEST);}
@@ -68,7 +68,7 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
   if(!manage&&!"EFFECTIVE".equals(view))throw BizException.of(ErrorCode.BAD_REQUEST);
   if(manage)scopes.require(a,m,"SPACE",m,"management.grant.manage");
   if(!manage&&actorNo!=null&&!a.actorKey().equals(actorNo))throw BizException.of(ErrorCode.FORBIDDEN);
-  String target=manage?actorNo:a.actorKey();String fingerprint=hash(db.encode(Arrays.asList(a.tenantNo(),a.actorKey(),m,type,view,target)));long before=Long.MAX_VALUE;
+  String target=manage?actorNo:a.actorKey();String fingerprint=Digests.sha256Hex(db.encode(Arrays.asList(a.tenantNo(),a.actorKey(),m,type,view,target)));long before=Long.MAX_VALUE;
   if(size<1||size>100)throw BizException.of(ErrorCode.BAD_REQUEST);
   if(cursor!=null){var c=tokens.decode("RESOURCE_CURSOR",cursor);if(!fingerprint.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);before=((Number)c.get("before")).longValue();}
   var raw=db.rows("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND deleted=0 AND id<? AND (? IS NULL OR resource_type=?) AND (? IS NULL OR actor_no=?) ORDER BY id DESC LIMIT ?",a.tenantNo(),m,before,type,type,target,target,size+1);var chosen=raw.stream().limit(size).toList();
@@ -80,7 +80,7 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
   scopes.require(a,m,"BRAND",brand,"brand.read");
   if(db.one("SELECT brand_no FROM mch_brand WHERE tenant_no=? AND management_no=? AND brand_no=? AND deleted=0",a.tenantNo(),m,brand)==null)throw BizException.of(ErrorCode.NOT_FOUND);
   if(size<1||size>100)throw BizException.of(ErrorCode.BAD_REQUEST);
-  String fingerprint=hash(db.encode(List.of(a.tenantNo(),a.actorKey(),m,brand))),after="";
+  String fingerprint=Digests.sha256Hex(db.encode(List.of(a.tenantNo(),a.actorKey(),m,brand))),after="";
   if(cursor!=null){var c=tokens.decode("GRANT_OPTION_CURSOR",cursor);if(!fingerprint.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);after=(String)c.get("after");}
   var args=new ArrayList<Object>(List.of(a.tenantNo(),m,a.actorKey(),m,brand));
   String owned="";var entities=scopes.ownerAccounts(a).stream().map(r->str(r,"entity_no")).distinct().toList();
@@ -110,7 +110,7 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
   var entities=new TreeSet<String>();for(var owner:scopes.ownerAccounts(a))entities.add(str(owner,"entity_no"));
   for(var g:db.rows("SELECT * FROM mch_grant WHERE grant_kind='PERMISSION' AND tenant_no=? AND management_no=? AND actor_no=? AND deleted=0",a.tenantNo(),m,a.actorKey()))if(bool(g,"delegatable")&&scopes.valid(a,g,new HashSet<>())){String e=scopes.resourceEntity(a,str(g,"resource_type"),str(g,"resource_no"));if(!e.isEmpty())entities.add(e);}
   if(entities.isEmpty())return new Page(List.of(),null);
-  String fingerprint=hash(db.encode(List.of(a.tenantNo(),a.actorKey(),m,entities)));String after="";
+  String fingerprint=Digests.sha256Hex(db.encode(List.of(a.tenantNo(),a.actorKey(),m,entities)));String after="";
   if(cursor!=null){var c=tokens.decode("RECIPIENT_CURSOR",cursor);if(!fingerprint.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);after=(String)c.get("after");}
   var args=new ArrayList<Object>(List.of(a.tenantNo(),after));args.addAll(entities);args.add(size+1);
   var rows=db.rows("SELECT mch_account_no,display_name FROM mch_account WHERE tenant_no=? AND mch_account_no>? AND status='ACTIVE' AND deleted=0 AND entity_no IN ("+String.join(",",Collections.nCopies(entities.size(),"?"))+") ORDER BY mch_account_no LIMIT ?",args.toArray());
@@ -130,7 +130,7 @@ public class ManagementQueryServiceImpl implements ManagementQueryService {
  }
  public Page audit(Actor a,String brand,String cursor,int size){
   var row=db.one("SELECT management_no FROM mch_brand WHERE tenant_no=? AND brand_no=? AND deleted=0",a.tenantNo(),brand);if(row==null)throw BizException.of(ErrorCode.NOT_FOUND);String m=str(row,"management_no");scopes.resolve(a,m);scopes.require(a,m,"BRAND",brand,"brand.audit.read");
-  if(size<1||size>100)throw BizException.of(ErrorCode.BAD_REQUEST);var scope=hash(a.tenantNo()+a.actorKey()+brand);long before=Long.MAX_VALUE;
+  if(size<1||size>100)throw BizException.of(ErrorCode.BAD_REQUEST);var scope=Digests.sha256Hex(a.tenantNo()+a.actorKey()+brand);long before=Long.MAX_VALUE;
   if(cursor!=null){var c=tokens.decode("AUDIT_CURSOR",cursor);if(!scope.equals(c.get("scope")))throw BizException.of(ErrorCode.CONFLICT);before=((Number)c.get("before")).longValue();}
   // 变更历史在统一审计里（G6）：按审计对象倒序翻页
   var rows=db.audit().byTarget(ai.neargo.shop.merchant.brand.ManagementRepository.auditTarget(a.tenantNo(),brand),before,size+1);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.paysync;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
@@ -196,12 +197,7 @@ public class StoreSyncPublisher {
     /** sys_outbox.event_no 是 varchar(64)：超长时换成稳定哈希（同一输入同一事件号，幂等不变）。 */
     static String fit(String no) {
         if (no.length() <= 64) return no;
-        try {
-            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(no.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return "NPSH:" + java.util.HexFormat.of().formatHex(d).substring(0, 59);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return "NPSH:" + Digests.sha256Hex(no).substring(0, 59);
     }
 
     Cursor cursor() {

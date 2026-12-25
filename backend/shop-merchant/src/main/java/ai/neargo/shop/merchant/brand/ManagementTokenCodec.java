@@ -1,10 +1,9 @@
 package ai.neargo.shop.merchant.brand;
 import ai.neargo.shop.common.*;
+import ai.neargo.shop.common.codec.Digests;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -16,7 +15,7 @@ public class ManagementTokenCodec {
  public ManagementTokenCodec(@Value("${shop.management.signing-key:${shop.pay.entitlement.cursor-key:}}") String key,ObjectMapper json){this.key=key;this.json=json;}
  private byte[] sign(String body){
   if(key==null||key.length()<32)throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
-  try{var mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));return mac.doFinal(("MANAGEMENT-v1|"+body).getBytes(StandardCharsets.UTF_8));}catch(java.security.GeneralSecurityException e){throw new IllegalStateException(e);}
+  return Digests.hmacSha256(key.getBytes(StandardCharsets.UTF_8),("MANAGEMENT-v1|"+body).getBytes(StandardCharsets.UTF_8));
  }
  public String encode(String purpose,Map<String,Object> facts,int seconds){
   var body=new LinkedHashMap<>(facts);body.put("purpose",purpose);body.put("expiresAt",Instant.now().plusSeconds(seconds).getEpochSecond());
