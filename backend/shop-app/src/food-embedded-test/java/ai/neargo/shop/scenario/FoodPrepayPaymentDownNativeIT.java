@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobStatus;
@@ -140,6 +143,8 @@ class FoodPrepayPaymentDownNativeIT extends FoodPayFlowNativeSupport {
                 root(order))).as("不留人工单").isZero();
         returnLateMoney();
         returnLateMoney();
+        verify(nearPay, times(1).description("真的退成一次，第二轮不再退")).requestRefund(
+                argThat(refund -> PaymentPort.PAY_GROUP.equals(refund.bizType()) && refund.amountMinor() == due(order)));
         recoverNow(order);
         assertThat(net(order)).as("只留应付的").isEqualTo(due(order));
         assertThat(storeOrderStatus(storeOrder(order))).isEqualTo("WAIT_FULFILL");
