@@ -5,8 +5,8 @@
 # 用法：run.sh <start|stop|restart|logs|status>
 set -eu
 B=/data0/app/ai-shop-v2-beauty; NAME=ai-shop-v2-beauty; A="${1:-status}"
-RELEASE=$(cat "$B/release-ref" 2>/dev/null || echo 116f9611e-paydict)
-JAR=$B/releases/shop-app-v2-$RELEASE-beauty.jar
+RELEASE=$(cat "$B/release-ref" 2>/dev/null || echo 116f9611e-paydict-beauty)
+JAR=$B/releases/shop-app-v2-$RELEASE.jar
 # near-pay 地址（TDD-主应用对接near-pay-v2 S4）：缺省仍是 .80 的 near-pay；切 near-pay-test 时在 $B/conf/pay-target
 # 写一行 http://192.168.3.166:18083 再 restart（前提：166 放行 81、登记 ai-shop 调用方、两边 internal-token 同一把）。
 # 写 pay-target 时同步看 D5：用户令牌转发器要走同一地址，需清空 env 里的 NEARPAY_BIZ_ORIGIN 并打开
@@ -24,7 +24,7 @@ ARGS="--shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-
 case "$A" in
   start|restart) docker rm -f $NAME >/dev/null 2>&1 || true
     docker run -d --name $NAME --network host --restart unless-stopped --memory 1400m --user 65534:65534 \
-      --label "ai-shop.release=v2-$RELEASE-beauty" \
+      --label "ai-shop.release=v2-$RELEASE" \
       -e SHOP_OUTBOX_LEGACY_SCAN=false -e SHOP_OUTBOX_PLATFORM_MODE=unified -e SHOP_OUTBOX_PUMP=false \
       --env SHOP_POS_FEATURE_CATALOG_DATABASE_ENABLED=true --env SHOP_POS_FEATURE_CATALOG_ENFORCE_SERVICE_ENTITLEMENTS=true \
       --env-file $B/conf/ai-shop-all-v2.env --env-file $B/conf/goods-editor-qa.env --env-file $B/conf/retail-v2-notification.env --env-file $B/conf/inventory-svc-client.env \

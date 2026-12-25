@@ -31,7 +31,8 @@ public final class MemberMappers {
                     SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.customer_no=m.person_no
                     AND p.store_no=#{store} AND p.deleted=0))
                 """)
-        String posMemberPerson(String tenant,String entity,String store,String member);
+        String posMemberPerson(@Param("tenant") String tenant, @Param("entity") String entity,
+                               @Param("store") String store, @Param("member") String member);
 
         /** 结账能选的会员：比上面多一种，店员在柜台加的、本人还没有顾客账号的（线索）。拉黑的仍不能选 */
         @org.apache.ibatis.annotations.Select("SELECT m.person_no FROM mbr_member m WHERE m." + MemberRows.ENTITY_SQL + """

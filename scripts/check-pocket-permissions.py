@@ -52,8 +52,10 @@ for key, group, title, names, auth in entries:
     points = [client[n] for n in re.findall(r"PermCodes\.(\w+)", names)]
     used.update(points)
     rows.append((group, key, title, " | ".join(points), "仅终端退款，须在线核销" if key == "refund" else "否"))
-if used != codes:
-    parser.error(f"未在功能表找到 {sorted(codes - used)}")
+# 打印代理与补打画面直接看这几个码，岗位模板里没有对应的功能项
+page_only = {client[n] for n in ("PRINT_READ", "PRINT_RESOLVE", "PRINT_SUBMIT")}
+if used != codes - page_only:
+    parser.error(f"未在功能表找到 {sorted(codes - page_only - used)}")
 print(f"共 {len(rows)} 个功能项")
 if args.table:
     header = ("分组", "Pocket 功能键", "显示项", "服务端权限码（任一）", "当前 Pocket 缺权申请范围")

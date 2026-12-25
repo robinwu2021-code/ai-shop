@@ -18,8 +18,8 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useI18n } from "@/lib/i18n";
 import { fmtTime } from "@/lib/utils";
 import { explainError, explainKey } from "../_api/errors";
-import type { ApprovalView, Fact, HistoryEntry, Round, Segment, Step } from "../_api/types";
-import { QUERY_KEY, displayTitle, sourceHref, useAc, useApprovalStatusMap, useOkRun, useOpsKit } from "../_kit";
+import type { ApprovalView, Fact, Round, Segment, Step } from "../_api/types";
+import { QUERY_KEY, displayTitle, sourceHref, useAc, useApprovalStatusMap, useCategoryMap, useOkRun, useOpsKit } from "../_kit";
 
 export default function ApprovalDetailPage() {
   return <Suspense><ApprovalDetail /></Suspense>;
@@ -31,8 +31,10 @@ function ApprovalDetail() {
   const { locale } = useI18n();
   const params = useSearchParams();
   const no = params.get("no") ?? "";
+  const instanceNo = params.get("instance") ?? "";
   const q = useQuery({ queryKey: [QUERY_KEY, "approval", no], queryFn: () => api.approval(no), enabled: !!no });
   const back = <Link href="/approvals" className="txt-caption focus-ring text-primary-ink hover:underline">{c.back}</Link>;
+  if (!no && instanceNo) return <InstanceDetail no={instanceNo} back={back} />;
   if (!no) return <div><TabHeader tabs={[{ key: "detail", label: c.detailTitle }]} value="detail" onChange={() => {}} action={back} /><EmptyState title={c.noApproval} /></div>;
   if (q.isPending) return <div className="space-y-3"><Skeleton className="h-6 w-1/3" /><Skeleton className="h-40 w-full" /></div>;
   if (q.error) return <ErrorState error={new Error(explainError(q.error, locale))} onRetry={() => void q.refetch()} />;
@@ -58,7 +60,6 @@ function Detail({ a, reload }: { a: ApprovalView; reload: () => void }) {
     FAILED: { label: c.seg_FAILED, tone: "danger" }, REJECTED: { label: c.seg_REJECTED, tone: "danger" },
     ABANDONED: { label: c.seg_ABANDONED, tone: "muted" }, CANCELLED: { label: c.seg_CANCELLED, tone: "muted" }, SKIPPED: { label: c.seg_SKIPPED, tone: "muted" },
   };
-  const history = useQuery({ queryKey: [QUERY_KEY, "history", a.instanceNo], queryFn: () => api.history(a.instanceNo!), enabled: !!a.instanceNo });
   const mine = a.mine;
   const source = sourceHref(a.subject);
 
@@ -117,19 +118,81 @@ function Detail({ a, reload }: { a: ApprovalView; reload: () => void }) {
             { header: c.comment, cell: (r) => r.comment ?? "—" },
             { header: c.decidedAt, cell: (r) => fmtTime(r.atMs) },
           ]} /> },
-          { title: c.sectionHistory, content: <DataTable compact rows={history.data ?? []} loading={history.isPending && !!a.instanceNo} error={history.error} onRetry={() => void history.refetch()}
-            rowKey={(h) => String(h.seq ?? h.atMs)} empty={c.emptyHistory} columns={[
-              { header: c.decidedAt, cell: (h) => fmtTime(h.atMs) },
-              { header: c.colStep, cell: (h) => h.actionName ?? h.action ?? "—" },
-              { header: c.colStatus, cell: (h) => `${h.fromName ?? h.from ?? ""} → ${h.toName ?? h.to ?? ""}` },
-              { header: c.decidedBy, cell: (h) => h.actorText ?? (typeof h.actor === "string" ? h.actor : h.actor?.displayName ?? h.actor?.ref) ?? "—" },
-              { header: c.comment, cell: (h) => h.reason ?? "—" },
-            ]} /> },
+          { title: c.sectionHistory, content: <History instanceNo={a.instanceNo} /> },
         ]}
         actions={actions}
       />
       {dialog}
     </>
+  );
+}
+
+const FAILED = "failed_";
+
+/**
+ * 还没有审批单的流程（执行节点排在审批之前，或审批段全被跳过）：给出基本信息与流转记录；
+ * 停在失败节点上的可以重试 / 放弃。迁移代号由 OpsKit 审批模板固定生成：failed_x → retry_x / abandon_x（放弃要写原因）。
+ * 能不能做由 OpsKit 判，拒绝时弹框里显示原因。
+ */
+function InstanceDetail({ no, back }: { no: string; back: React.ReactNode }) {
+  const c = useAc();
+  const api = useOpsKit();
+  const run = useOkRun();
+  const { locale } = useI18n();
+  const { confirm, dialog } = useConfirm();
+  const catMap = useCategoryMap();
+  const q = useQuery({ queryKey: [QUERY_KEY, "instance", no], queryFn: () => api.instance(no) });
+  if (q.isPending) return <div className="space-y-3"><Skeleton className="h-6 w-1/3" /><Skeleton className="h-40 w-full" /></div>;
+  if (q.error) return <ErrorState error={new Error(explainError(q.error, locale))} onRetry={() => void q.refetch()} />;
+  const r = q.data;
+  const source = sourceHref(r.subject);
+  const code = r.status?.code ?? "";
+  const node = r.open !== false && code.startsWith(FAILED) ? code.slice(FAILED.length) : null;
+  const go = (prefix: "retry" | "abandon", name: string) => void confirm({
+    title: c.transitionTitle.replace("{name}", name), danger: prefix === "abandon",
+    requireReason: prefix === "abandon", reasonHint: c.transitionHint,
+    action: (reason) => run(() => api.transition(no, `${prefix}_${node}`, reason || undefined)),
+  });
+  return (
+    <div>
+      <TabHeader tabs={[{ key: "detail", label: displayTitle(r) }]} value="detail" onChange={() => {}} desc={r.process?.name ?? r.process?.code} action={back} />
+      <DetailBody
+        sections={[
+          { title: c.sectionBasic, desc: c.noApproval, fields: [
+            { label: c.colInstanceNo, value: r.instanceNo },
+            { label: c.colStatus, value: <span className="inline-flex items-center gap-2"><StatusBadge value={r.statusCategory ?? ""} map={catMap} />{r.status?.name ?? r.status?.code}</span> },
+            { label: c.subject, value: <span className="inline-flex gap-2">{r.subject?.display?.title ?? r.subject?.ref}{source && <Link className="focus-ring text-primary-ink hover:underline" href={source}>{c.openSource}</Link>}</span>, full: true },
+            { label: c.colRequester, value: r.createdBy?.displayName ?? r.createdBy?.ref ?? "—" },
+            { label: c.colRequestedAt, value: fmtTime(r.createdAtMs) },
+          ] },
+          { title: c.sectionHistory, content: <History instanceNo={r.instanceNo} /> },
+        ]}
+        actions={node ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="destructive" onClick={() => go("abandon", c.abandon)}>{c.abandon}</Button>
+            <Button onClick={() => go("retry", c.retry)}>{c.retry}</Button>
+          </div>
+        ) : undefined}
+      />
+      {dialog}
+    </div>
+  );
+}
+
+/** 流转记录：按流程实例取 */
+function History({ instanceNo }: { instanceNo?: string }) {
+  const c = useAc();
+  const api = useOpsKit();
+  const history = useQuery({ queryKey: [QUERY_KEY, "history", instanceNo], queryFn: () => api.history(instanceNo!), enabled: !!instanceNo });
+  return (
+    <DataTable compact rows={history.data ?? []} loading={history.isPending && !!instanceNo} error={history.error} onRetry={() => void history.refetch()}
+      rowKey={(h) => String(h.seq ?? h.atMs)} empty={c.emptyHistory} columns={[
+        { header: c.decidedAt, cell: (h) => fmtTime(h.atMs) },
+        { header: c.colStep, cell: (h) => h.actionName ?? h.action ?? "—" },
+        { header: c.colStatus, cell: (h) => `${h.fromName ?? h.from ?? ""} → ${h.toName ?? h.to ?? ""}` },
+        { header: c.decidedBy, cell: (h) => h.actorText ?? (typeof h.actor === "string" ? h.actor : h.actor?.displayName ?? h.actor?.ref) ?? "—" },
+        { header: c.comment, cell: (h) => h.reason ?? "—" },
+      ]} />
   );
 }
 

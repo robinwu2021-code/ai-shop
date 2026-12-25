@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 import ai.neargo.shop.beauty.dto.ArrivalChallengeVO;
+import ai.neargo.shop.beauty.dto.CustomerGatesVO;
 import ai.neargo.shop.beauty.dto.CustomerIdentityVO;
 import ai.neargo.shop.beauty.dto.GuestClaimVO;
 import ai.neargo.shop.beauty.dto.GuestRegistrationVO;
@@ -25,6 +26,9 @@ import ai.neargo.shop.spi.security.InternalRequestBinding;
 
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -33,6 +37,8 @@ import java.util.stream.Stream;
 
 /** Actual beauty DTOs preserve historical values while rejecting invented transport success. */
 class BeautyReceptionResponsesTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private static InternalCall<?> call(String action, String target) {
         return new InternalCall<>(
                 new InternalRequestBinding(
@@ -139,6 +145,21 @@ class BeautyReceptionResponsesTest {
                                                                                         detail))
                                                         .isInstanceOf(
                                                                 IllegalArgumentException.class)));
+    }
+
+    /** 单独部署时两个顾客开关原样传回；旧的美业服务没回这个字段，是「不知道」，不当成关着。 */
+    @Test
+    void detailKeepsTheCustomerGatesAndAnOlderServerSaysNothing() {
+        var root = new WorkOrderVO("W", "A", 1, "OPEN", null, "UNBOUND", "O", "SUCCEEDED", List.of("T"),
+                OffsetDateTime.parse("2026-10-20T10:00:00Z"));
+        var plain = new WorkOrderDetailVO(root, new CustomerIdentityVO("USER", "U"), 1, List.of(task("T")), List.of());
+        var sent = (ObjectNode) JSON.valueToTree(plain.withCustomerGates(new CustomerGatesVO(true, false)));
+        var call = call("GET_WORK_ORDER", "W");
+        assertThat(BeautyReceptionResponses.require(call, JSON.treeToValue(sent, WorkOrderDetailVO.class))
+                .customerGates()).isEqualTo(new CustomerGatesVO(true, false));
+        sent.remove("customerGates");
+        assertThat(BeautyReceptionResponses.require(call, JSON.treeToValue(sent, WorkOrderDetailVO.class))
+                .customerGates()).isNull();
     }
 
     @Test

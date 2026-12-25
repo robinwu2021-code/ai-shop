@@ -102,7 +102,7 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 |---|---|---|
 | `COUPON_NOT_ACTIVE` | 券停发或过期 | 停下，下一轮再试 |
 | `COUPON_SOLD_OUT` | 券发完了 | 跳过这个人 |
-| `COUPON_USER_LIMIT`（新，40050） | 这个人已领满 | 跳过这个人 |
+| `COUPON_USER_LIMIT`（新，40051） | 这个人已领满 | 跳过这个人 |
 | `COUPON_BUDGET_EXCEEDED` | 券的预算不够 | 跳过这个人 |
 | `NOT_FOUND` | 券不存在了 | 跳过这个人 |
 | `CONFLICT` | 同时有人在改，或门店正在办归属变更 | 跳过这个人 |
@@ -183,7 +183,7 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 - 零售报价 `unavailable[].reason` 加取值 `MEMBER_ACCOUNT_REQUIRED`：店员点名的券、活动用不上，报价照出。自动带出时直接跳过，不列。
 - 行业建单和试算沿用「点名的用不上就整笔拒绝」。错误码不变（`COUPON_NOT_APPLICABLE`、`ACTIVITY_CHOICE_UNAVAILABLE`），
   `data.reason` 带 `MEMBER_ACCOUNT_REQUIRED`。
-- 新错误码 `MEMBER_ACCOUNT_REQUIRED`（40051），四语词条齐全。
+- 错误码用零售已有的 `MEMBER_ACCOUNT_REQUIRED`（40050），见[店员代客的先付单](零售-店员代客先付单用会员优惠.md) §7。
 - `STORE_ORDER_PAID`、`STORE_ORDER_REFUNDED`、`AFTER_SALE_REFUNDED` 末尾加 `memberNo`，只在选了会员而他没有账号时有值。
   旧消费者按名字读，不受影响。
 

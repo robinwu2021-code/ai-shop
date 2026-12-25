@@ -52,12 +52,16 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     /** 一笔异常收款（{@code p}）退回明确失败过几次：{@link #recordFailedReturn} 每次失败记一条 */
     String FAILED_RETURNS = "COALESCE(JSON_LENGTH(p.offline_history),0)";
 
-    /** 待人工退回的异常收款：重复款、多收，和自动退失败满次数停下来的晚到款（含线上）。刷卡机收的由终端异常单退回原终端 */
+    /**
+     * 待人工退回的异常收款：重复款、多收，和自动退失败满次数停下来的（晚到的，以及线上付的多收）。刷卡机收的由终端异常单
+     * 退回原终端
+     */
     String ABNORMAL = "p.tenant_no='MAIN' AND p.purpose=" + PAY + " AND p.status=" + CONFIRMED + " AND p.deleted=0"
             + " AND p.pay_order_no IS NOT NULL"
             + " AND ((p.source=" + STORE_COLLECT + " AND p.exception_reason IN (" + DUPLICATE + ","
             + AMOUNT_MISMATCH + "))"
-            + " OR (p.source IN (" + STORE_COLLECT + "," + ONLINE + ") AND p.exception_reason=" + LATE
+            + " OR ((p.source IN (" + STORE_COLLECT + "," + ONLINE + ") AND p.exception_reason=" + LATE
+            + " OR p.source=" + ONLINE + " AND p.exception_reason=" + AMOUNT_MISMATCH + ")"
             + " AND " + FAILED_RETURNS + ">=" + LATE_AUTO_RETURN_LIMIT + "))" + """
                 AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
                     AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)""";
@@ -148,11 +152,15 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     int recordLateReturn(@Param("recordNo") String recordNo, @Param("refundNo") String refundNo,
             @Param("amountMinor") long amountMinor, @Param("at") String at);
 
-    /** 一张门店订单上该退回的异常收款合计（退没退都算）：不属于这张订单的钱，判断「退完」时要扣掉 */
+    /**
+     * 一张门店订单上该退回的异常收款合计（退没退都算）：不属于这张订单的钱，判断「退完」时要扣掉。
+     * 线上只算多收的；晚到的不算，{@link #onlinePaid} 本来就没有它
+     */
     @Select("SELECT COALESCE(SUM(" + RETURN_DUE + "),0)"
             + " FROM ord_payment p WHERE p.tenant_no='MAIN'"
-            + " AND p.store_order_no=#{no} AND p.source=" + STORE_COLLECT
-            + " AND p.purpose=" + PAY + " AND p.status=" + CONFIRMED + " AND p.exception_reason IS NOT NULL"
+            + " AND p.store_order_no=#{no} AND (p.source=" + STORE_COLLECT + " AND p.exception_reason IS NOT NULL"
+            + " OR p.source=" + ONLINE + " AND p.exception_reason=" + AMOUNT_MISMATCH + ")"
+            + " AND p.purpose=" + PAY + " AND p.status=" + CONFIRMED
             + " AND p.deleted=0 ")
     long abnormalDue(String no);
     String SCOPE = " source=" + OFFLINE + " AND offline_request_hash IS NOT NULL AND deleted=0 ";
@@ -358,11 +366,11 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " AND deleted=0 ORDER BY id")
     List<java.util.Map<String, Object>> orderRefunds(String entityNo, String subOrderNo);
 
-    /** 门店订单线上付的实收（合并支付单分摊到它的那一行）；晚到的不算 */
+    /** 门店订单线上付的实收（合并支付单分摊到它的那一行）；晚到的不算，多收的整笔都算（超出的由 {@link #abnormalDue} 扣） */
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND store_order_no=#{no} AND source=" + ONLINE + " AND purpose=" + PAY
             + " AND status=" + CONFIRMED
-            + " AND deleted=0 AND exception_reason IS NULL ")
+            + " AND deleted=0 AND COALESCE(exception_reason,'')<>" + LATE)
     long onlinePaid(String no);
 
     @Select("""
@@ -438,25 +446,32 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, String bizType,
             LocalDateTime receivedAt);
 
-    /** 订单改造 C7：线上晚到、还没退回、还该自动退的付款 */
+    /**
+     * 线上付的、还没退回、还该自动退的异常付款：晚到的退全额（订单改造 C7），多收的只退多出的部分。多收那笔有一部分属于订单，
+     * 正被订单退款占着的先等它有结果，否则分不清回来的是哪一笔。
+     */
     @Select("""
-            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor,p.note AS biz_type,p.record_no,
-            """ + FAILED_RETURNS + " AS failed_returns FROM ord_payment p"
+            SELECT p.store_no,p.store_order_no,p.pay_order_no,
+            """ + RETURN_DUE + " AS amount_minor,p.note AS biz_type,p.record_no,"
+            + FAILED_RETURNS + " AS failed_returns FROM ord_payment p"
             + " WHERE p.tenant_no='MAIN' AND p.source=" + ONLINE + " AND p.purpose=" + PAY
-            + " AND p.exception_reason=" + LATE
+            + " AND p.exception_reason IN (" + LATE + "," + AMOUNT_MISMATCH + ")"
             + " AND p.pay_order_no IS NOT NULL AND p.deleted=0"
             + " AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN'"
             + " AND r.corrects_record_no=p.record_no"
-            + " AND r.purpose=" + REFUND + " AND r.deleted=0)"
-            + " AND " + FAILED_RETURNS + "<" + LATE_AUTO_RETURN_LIMIT + """
+            + " AND r.purpose=" + REFUND + " AND r.note=" + RETURN + " AND r.deleted=0)"
+            + " AND NOT EXISTS (SELECT 1 FROM ord_refund_obligation o WHERE o.tenant_no='MAIN'"
+            + " AND o.source_no=p.record_no AND o.execution_no LIKE 'SRX%'"
+            + " AND o.state IN ('PENDING','PROCESSING') AND o.deleted=0)"
+            + " AND " + RETURN_DUE + " > 0 AND " + FAILED_RETURNS + "<" + LATE_AUTO_RETURN_LIMIT + """
              ORDER BY p.id LIMIT #{limit}
             """)
     List<java.util.Map<String, Object>> lateOnlinePayments(int limit);
 
-    /** 订单改造 C7：线上晚到那一行 */
-    @Select("SELECT store_order_no,store_no,record_no,method,pay_channel,amount_minor FROM ord_payment"
+    /** 线上付的异常付款那一行：晚到的（订单改造 C7）或多收的 */
+    @Select("SELECT store_order_no,store_no,record_no,method,pay_channel,amount_minor,exception_reason FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + ONLINE + " AND purpose=" + PAY
-            + " AND exception_reason=" + LATE + " AND deleted=0"
+            + " AND exception_reason IN (" + LATE + "," + AMOUNT_MISMATCH + ") AND deleted=0"
             + " LIMIT 1 ")
     java.util.Map<String, Object> lateOnlineRow(String no);
 
@@ -522,6 +537,20 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " AND (source=" + STORE_COLLECT + " OR (source=" + OFFLINE + " AND offline_request_hash IS NOT NULL))"
             + " ORDER BY id ")
     List<ShareRow> shareLedger(String sub);
+
+    /** 一笔异常收款还该退回多少；退回过的、刷卡机收的（退回原终端）为空 */
+    @Select("SELECT " + RETURN_DUE + " FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.record_no=#{recordNo}"
+            + " AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN'"
+            + " AND r.corrects_record_no=p.record_no AND r.purpose=" + REFUND + " AND r.note=" + RETURN
+            + " AND r.deleted=0)"
+            + " AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
+            + " AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)")
+    Long pendingReturn(@Param("recordNo") String recordNo);
+
+    /** 一张门店订单收成的每一笔，读最新已提交的并锁住。算不算多收同 {@link #RETURN_DUE} */
+    @Select("SELECT amount_minor FROM ord_payment WHERE tenant_no='MAIN' AND store_order_no=#{no} AND purpose=" + PAY
+            + " AND status=" + CONFIRMED + " AND amount_minor>0 AND deleted=0 FOR UPDATE")
+    List<Long> lockReceived(@Param("no") String storeOrderNo);
 
     /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"

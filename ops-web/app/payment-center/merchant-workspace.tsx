@@ -24,7 +24,7 @@ import { useCan } from "@/lib/use-can";
 import { fmtTime } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { MERCHANT_WS_COPY, type MerchantWsCopy } from "./merchant-workspace-copy";
-import { DetailLoader, MiniTable, joinCsv, reasonField, usePc, yesNo, type C } from "./shared";
+import { DetailLoader, LoadError, MiniTable, isNotFound, joinCsv, reasonField, usePc, yesNo, type C } from "./shared";
 import { EntityApplicationSections, InvoiceUsageSection, VIEW_SENSITIVE, erLabel, useErc } from "./entity-review";
 import { buildEntityRequestMore, channelMaterialOptions } from "@/app/payment-center/_api/tw-onboarding";
 import { twChannelLabel } from "./tw-health";
@@ -327,12 +327,13 @@ export function EntityPanel({ api, row }: { api: PayCenterApi; row: MerchantRow 
     queryFn: () => api.merchants.entityMaterials(row.merchantNo, rev!.revisionNo), gcTime: 0, staleTime: 0, retry: false,
   });
   if (pick.q.isPending) return <Skeleton className="h-24 w-full" />;
+  if (pick.q.error) return <LoadError q={pick.q} />;
   if (!rev) return <Notice tone="info">{c.emptyProfiles}</Notice>;
   return (
     <>
       <Notice tone="info" className="mb-4">{m.entityNote}</Notice>
       <RevisionSelect revisions={pick.revisions} value={rev.revisionNo} onChange={pick.setPicked} />
-      {materials.isPending ? <Skeleton className="h-24 w-full" /> : materials.error ? <Notice tone="info">{m.noEntity}</Notice> : (
+      {materials.isPending ? <Skeleton className="h-24 w-full" /> : materials.error ? (isNotFound(materials.error) ? <Notice tone="info">{m.noEntity}</Notice> : <LoadError q={materials} />) : (
         <EntityMaterialsView api={api} merchantNo={row.merchantNo} revisionNo={rev.revisionNo} data={materials.data!} />
       )}
     </>
@@ -434,8 +435,9 @@ export function EntityMoreForm({ api, row, run, onDone }: { api: PayCenterApi; r
   const rev = pick.current;
   const materials = useQuery({ queryKey: ["pay-center", NAME, "entity", api.source, row.merchantNo, rev?.revisionNo], enabled: !!rev, queryFn: () => api.merchants.entityMaterials(row.merchantNo, rev!.revisionNo), gcTime: 0, retry: false });
   if (pick.q.isPending || (rev && materials.isPending)) return <Skeleton className="h-24 w-full" />;
+  if (pick.q.error) return <LoadError q={pick.q} />;
   if (!rev) return <Notice tone="info">{c.emptyProfiles}</Notice>;
-  if (materials.error || !materials.data) return (<><RevisionSelect revisions={pick.revisions} value={rev.revisionNo} onChange={pick.setPicked} /><Notice tone="info">{m.noEntity}</Notice></>);
+  if (materials.error || !materials.data) return (<><RevisionSelect revisions={pick.revisions} value={rev.revisionNo} onChange={pick.setPicked} />{!materials.error || isNotFound(materials.error) ? <Notice tone="info">{m.noEntity}</Notice> : <LoadError q={materials} />}</>);
   const data = materials.data;
   const cmOptions = channelMaterialOptions(data).map((o) => ({ value: o.value, label: `${twChannelLabel(tw, o.channel)} · ${o.key}` }));
   const photoOptions = Object.keys(data.storePhotos ?? {}).map((p) => ({ value: p, label: erLabel(er, "ph", p) }));

@@ -59,11 +59,24 @@ public class OnlinePaymentServiceImpl implements OnlinePaymentService {
         AfterCommit.run("关支付单 orderNo=" + payGroupNo, () -> close(port, payGroupNo, industry, reason));
     }
 
-    void close(PaymentPort port, String payGroupNo, boolean industry, String reason) {
+    @Override
+    public boolean closeNow(String payGroupNo, boolean industry, String reason) {
+        PaymentPort port = ports.getIfAvailable();
+        if (port == null) return false;
+        try {
+            PaymentPort.PaymentHandle closed = close(port, payGroupNo, industry, reason);
+            return closed == null || "CLOSED".equals(closed.status());
+        } catch (RuntimeException refused) {
+            log.warn("[online-pay] {} 的支付单现在关不掉：{}", payGroupNo, refused.toString());
+            return false;
+        }
+    }
+
+    PaymentPort.PaymentHandle close(PaymentPort port, String payGroupNo, boolean industry, String reason) {
         String current = bizType(industry);
         PaymentPort.PaymentHandle closed = port.closePayment(current, payGroupNo, reason);
         String legacy = PaymentPort.legacyBizType(industry);
-        if (closed == null && !legacy.equals(current)) port.closePayment(legacy, payGroupNo, reason);
+        return closed == null && !legacy.equals(current) ? port.closePayment(legacy, payGroupNo, reason) : closed;
     }
 
     @Override
@@ -79,6 +92,7 @@ public class OnlinePaymentServiceImpl implements OnlinePaymentService {
     @Override
     public PaymentPort.RefundHandle refundLate(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
                                                String operatorNo, String reason) {
+        if (bizType == null) return refund(true, payOrderNo, amountMinor, outRefundNo, operatorNo, reason);
         PaymentPort port = ports.getIfAvailable();
         if (port == null) return null;
         return port.requestRefund(new PaymentPort.InternalRefundCmd(bizType, payOrderNo, outRefundNo, outRefundNo,

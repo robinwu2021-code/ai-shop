@@ -705,6 +705,7 @@
     "POST /ops/topics/{topicNo}/goods"
   ],
   "RISK": [
+    "GET /ops/abnormal-payments",
     "GET /ops/after-sales",
     "GET /ops/after-sales/fast-refund-rule",
     "POST /ops/auth/forgot",
@@ -728,12 +729,16 @@
     "POST /ops/message/read-all",
     "GET /ops/message/unread-count",
     "GET /ops/order",
+    "GET /ops/order-payment-resolutions",
     "GET /ops/orders",
     "GET /ops/orders/{orderNo}",
     "GET /ops/orders/{orderNo}/interventions",
     "GET /ops/orders/exceptions",
     "GET /ops/orders/parent/{parentNo}",
     "GET /ops/payments/close-rule",
+    "GET /ops/payments/exceptions",
+    "GET /ops/payments/orders",
+    "GET /ops/payments/orders/{payOrderNo}",
     "GET /ops/risk-events",
     "POST /ops/risk-events/{eventNo}/decide",
     "GET /ops/risk-rules",
@@ -742,7 +747,10 @@
     "POST /ops/staffs/me/api-keys",
     "POST /ops/staffs/me/api-keys/{keyNo}/revoke",
     "POST /ops/staffs/me/password",
-    "GET /ops/stream"
+    "POST /ops/store-order/detail",
+    "GET /ops/store-orders",
+    "GET /ops/stream",
+    "GET /ops/terminal-payments"
   ],
   "SUPER_ADMIN": [
     "GET /ops/abnormal-payments",
@@ -1334,6 +1342,7 @@
     "GET /ops/x/commerce/support/operations/{operationNo}"
   ],
   "SUPPORT": [
+    "GET /ops/abnormal-payments",
     "GET /ops/after-sales",
     "POST /ops/after-sales/{afterSaleNo}/decide",
     "POST /ops/after-sales/{afterSaleNo}/recover",
@@ -1388,6 +1397,7 @@
     "GET /ops/notify-quota",
     "POST /ops/notify-quota",
     "GET /ops/order",
+    "GET /ops/order-payment-resolutions",
     "GET /ops/orders",
     "GET /ops/orders/{orderNo}",
     "GET /ops/orders/{orderNo}/cancel-impact",
@@ -1399,6 +1409,9 @@
     "POST /ops/orders/proxy",
     "GET /ops/payments/close-rule",
     "PUT /ops/payments/close-rule",
+    "GET /ops/payments/exceptions",
+    "GET /ops/payments/orders",
+    "GET /ops/payments/orders/{payOrderNo}",
     "GET /ops/push-tasks",
     "POST /ops/push-tasks",
     "POST /ops/push-tasks/{taskNo}/cancel",
@@ -1416,7 +1429,10 @@
     "POST /ops/staffs/me/api-keys",
     "POST /ops/staffs/me/api-keys/{keyNo}/revoke",
     "POST /ops/staffs/me/password",
+    "POST /ops/store-order/detail",
+    "GET /ops/store-orders",
     "GET /ops/stream",
+    "GET /ops/terminal-payments",
     "GET /ops/tickets",
     "POST /ops/tickets/{ticketNo}/assign",
     "POST /ops/tickets/{ticketNo}/close",
@@ -1425,6 +1441,7 @@
     "POST /ops/tickets/{ticketNo}/reply"
   ],
   "TECH_OPS": [
+    "GET /ops/abnormal-payments",
     "GET /ops/api-resources",
     "GET /ops/api-resources/summary",
     "GET /ops/app-versions",
@@ -1466,8 +1483,12 @@
     "POST /ops/message/{messageNo}/read",
     "POST /ops/message/read-all",
     "GET /ops/message/unread-count",
+    "GET /ops/order-payment-resolutions",
     "GET /ops/orders/proxy-limit",
     "POST /ops/orders/proxy-limit",
+    "GET /ops/payments/exceptions",
+    "GET /ops/payments/orders",
+    "GET /ops/payments/orders/{payOrderNo}",
     "PUT /ops/plan-defs/{planCode}",
     "GET /ops/rule-texts",
     "POST /ops/rule-texts",
@@ -1477,6 +1498,9 @@
     "POST /ops/staffs/me/api-keys",
     "POST /ops/staffs/me/api-keys/{keyNo}/revoke",
     "POST /ops/staffs/me/password",
-    "GET /ops/stream"
+    "POST /ops/store-order/detail",
+    "GET /ops/store-orders",
+    "GET /ops/stream",
+    "GET /ops/terminal-payments"
   ]
 }

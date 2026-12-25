@@ -148,7 +148,9 @@ class BackendI18nParityTest {
         Set<String> notificationKeys = new LinkedHashSet<>();
         var calls = Pattern.compile("Messages\\.get\\(\\s*\"([^\"]+)\"");
         // 发票厂商显示名称（TDD-发票B端接口补齐 AC4）是第二个字面量 Messages.get 生产者
+        // 付款页上「到店付款」这一种的名称（零售-店员代客先付单用会员优惠 §5.1）由订单服务给
         for (String root : List.of("../shop-core/src/main/java/ai/neargo/shop/message",
+                "../shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java",
                 "../shop-core/src/main/java/ai/neargo/shop/promotion", "../shop-core/src/main/java/ai/neargo/shop/member",
                 "../invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice")) {
             try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of(root))) {
@@ -201,7 +203,7 @@ class BackendI18nParityTest {
 
         // 平台内置岗位：键由岗位模板码拼出来；简体与模板名一致才会翻译（PlatformRoleNames），两边要对得上
         var roleNames = new java.util.TreeMap<String, String>();
-        for (String script : List.of("V7__role_catalog", "V8__food_role_templates")) {
+        for (String script : List.of("V7__role_catalog", "V8__food_role_templates", "V12__beauty_manager_template")) {
             var roleMatcher = Pattern.compile("'MAIN','([A-Z_]+)',1,'([^']+)','',|'([A-Z_]+)' AS code,'([^']+)' AS name")
                     .matcher(java.nio.file.Files.readString(
                             java.nio.file.Path.of("src/main/resources/db/n_base/" + script + ".sql")));

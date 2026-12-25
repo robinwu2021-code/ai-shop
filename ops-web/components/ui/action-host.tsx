@@ -45,6 +45,8 @@ export interface ActionSpec<T> {
   visible?: (row: T | null) => boolean;
   /** 决定 visible 的数据还在加载：地址栏深链接（?action=）等它就绪再还原，不当成「无权」清掉。 */
   pending?: () => boolean;
+  /** 只在详情底栏出、不进行操作列：可用与否要看详情才知道的操作（列表行判不出来，放在行上会每行都亮）。 */
+  detailOnly?: boolean;
   /** 危险操作：在「更多」里置底并以红色显示。 */
   danger?: boolean;
   // ── drawer ──

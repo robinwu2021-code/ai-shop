@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
@@ -16,6 +17,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.shop.common.PayModes;
@@ -2588,6 +2590,12 @@ public class OrderServiceImpl implements OrderService {
                                     false,
                                     "请向门店收银员确认人工收款声明")));
         }
+        // 一种都用不了、带原因：付款页把按钮置灰，顾客不会点进去才报错
+        if (paidAtCounterOnly(order)) {
+            return new OrderPayMethodVO(order.getCurrency(), true, List.of(new OrderPayMethodVO.Method("COUNTER", null,
+                    Messages.get("order.pay_method.counter"), false,
+                    Messages.get(ErrorCode.ORDER_PAY_AT_COUNTER.msgKey()))));
+        }
         String mainNo = order.getPayGroupNo();
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
@@ -2644,6 +2652,21 @@ public class OrderServiceImpl implements OrderService {
         return new ai.neargo.shop.trade.dto.OrderPayMethodVO(currency, anyConfigured, methods);
     }
 
+    /**
+     * 店员代下、记在会员名下的先付单：行业的付款入口只认顾客自己下的单，这种只能到柜台付
+     * （零售-店员代客先付单用会员优惠 §5.1）。没有会员的代客单顾客本来就看不到，不在此列。
+     */
+    private boolean paidAtCounterOnly(OrdOrder order) {
+        if (industryOrderSources == null || !OrdOrder.WAIT_PAY.equals(order.getStatus())) return false;
+        return DataScopeContext.executeWithoutScope(
+                () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                        .eq(OrdIndustryOrderSource::getTenantNo, order.getTenantNo())
+                        .eq(OrdIndustryOrderSource::getOrderNo, order.getPayGroupNo())
+                        .eq(OrdIndustryOrderSource::getOrderMode, "PREPAY")
+                        .isNotNull(OrdIndustryOrderSource::getPartyNo)
+                        .ne(OrdIndustryOrderSource::getBuyerNo, ""))) > 0;
+    }
+
     private boolean industryOwned(OrdOrder order) {
         return industryOrderSources != null && DataScopeContext.executeWithoutScope(
                 () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
@@ -2691,6 +2714,7 @@ public class OrderServiceImpl implements OrderService {
         OrdOrder order = resolveOrder(orderNo);
         requireFunded(order);
         orderNo = order.getPayGroupNo();
+        if (paidAtCounterOnly(order)) throw BizException.of(ErrorCode.ORDER_PAY_AT_COUNTER);
         if (industryOwned(order)) {
             // Source-owned checkout pins the original route, payer and attempt; generic retail pay cannot bypass it.
             throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
@@ -2952,10 +2976,28 @@ public class OrderServiceImpl implements OrderService {
                         ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
                         sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
                         sub.getStoreOrderNo(), payOrderNo, channel, method, at);
+                markOverpaid(sub, payOrderNo);
             } catch (RuntimeException e) {
                 log.error("[order] 合并支付单 {} 付款分摊到 {} 记不上：{}", order.getPayGroupNo(), sub.getStoreOrderNo(),
                         e.toString());
             }
+        }
+    }
+
+    /**
+     * 店员已收过一部分、线上又付了全额：线上那笔标成多收，多出的由 {@code LateCollectionReturnJob} 原路退（零售-先收部分现金再线上
+     * 付全额 §6 丙）。只看行业先付单：零售线上单上记的现金只作参考，不算进应收。
+     */
+    private void markOverpaid(OrdSubOrder sub, String payOrderNo) {
+        if (!StoreOrderGate.industryPrepay(sub)) return;
+        long over = payGroupLedger.lockReceived(sub.getStoreOrderNo()).stream().mapToLong(Long::longValue).sum()
+                - sub.getPayAmount();
+        if (over <= 0) return;
+        if (payOrderNo == null
+                || payGroupLedger.markCollectionException(payOrderNo, AbnormalReason.AMOUNT_MISMATCH) == 0) {
+            log.error("[order] {} 多收 {}，但标不上异常（支付单 {}），需人工退", sub.getStoreOrderNo(), over, payOrderNo);
+        } else {
+            log.warn("[order] {} 店员已收过一部分，线上又付了全额：多收 {}，待自动原路退 {}", sub.getStoreOrderNo(), over, payOrderNo);
         }
     }
 

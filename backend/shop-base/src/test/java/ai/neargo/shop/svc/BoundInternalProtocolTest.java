@@ -192,6 +192,17 @@ class BoundInternalProtocolTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** 会员没有顾客帐号：没跟着换包的一边照旧当「数据不存在」，换了的凭错误码名认得出来 */
+    @Test
+    void memberWithoutAnAccountIs404AndNamesTheReason() {
+        var coded = InternalServiceResponses.invokeCoded(TOKEN, TOKEN, () -> {
+            throw BizException.of(ErrorCode.MEMBER_ACCOUNT_REQUIRED);
+        });
+        assertThat(coded.getStatusCode().value()).isEqualTo(404);
+        assertThat(coded.getHeaders().getFirst(InternalServiceResponses.ERROR_CODE_HEADER))
+                .isEqualTo("MEMBER_ACCOUNT_REQUIRED");
+    }
+
     @Test
     void sharedResourceDependencyIs503ForBothLegacyAndBoundInternalCalls() {
         var legacy = InternalServiceResponses.invoke(TOKEN, TOKEN, () -> {

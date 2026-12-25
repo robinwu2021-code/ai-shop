@@ -73,14 +73,15 @@ it('has an explicit primary root matrix for all twelve backend roles', () => {
     MERCHANT_BD: ['commerce', 'customers', 'orders'],
     // V683：商品运营持 merchant:merchant:read，按码推算商城分区可见（真实菜单按功能点下发）
     PRODUCT_OPS: ['iam', 'commerce', 'customers', 'orders'],
-    CS: ['iam', 'customers', 'orders'],
+    // V791：客服、风控、技术运维持 pay:order:view，按码推算这两个入口可见；真实菜单按功能点下发，V792 给了「门店订单」三个
+    CS: ['iam', 'customers', 'orders', 'paymentMerchant', 'paySettlement'],
     CAMPAIGN_OPS: ['customers', 'orders'],
     COMMUNITY_OPS: ['iam', 'customers', 'orders'],
     AUDITOR: ['iam', 'customers'],
     // 财务持 pay:order:view：收单业务（订单）与结算（渠道账单）可见
     FINANCE: ['iam', 'customers', 'orders', 'paymentMerchant', 'paySettlement', 'eInvoice'],
-    RISK: ['customers', 'orders'],
-    ANALYST: [], TECH_OPS: ['iam'], ELEC_ADMIN: ['customers'],
+    RISK: ['customers', 'orders', 'paymentMerchant', 'paySettlement'],
+    ANALYST: [], TECH_OPS: ['iam', 'orders', 'paySettings', 'paymentMerchant', 'paySettlement'], ELEC_ADMIN: ['customers'],
   };
   expect(Object.keys(BACKEND_ROLE_PERMS).sort()).toEqual(Object.keys(expected).sort());
   for (const [role, perms] of Object.entries(BACKEND_ROLE_PERMS)) {
@@ -91,7 +92,7 @@ it('has an explicit primary root matrix for all twelve backend roles', () => {
       expect(hrefs).not.toContain('/merchants?tab=payment');
       expect(hrefs).not.toContain('/merchants?tab=payment-onboarding');
       expect(hrefs).not.toContain('/merchants?tab=payment-channels');
-      expect(hrefs.some(href => href === '/payment-center?tab=orders')).toBe(role === 'FINANCE');
+      expect(hrefs.some(href => href === '/payment-center?tab=orders')).toBe(['FINANCE', 'CS', 'RISK', 'TECH_OPS'].includes(role));
     }
   }
 });

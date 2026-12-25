@@ -457,6 +457,8 @@ public enum ErrorCode {
     AFTERSALE_LINES_STOCK_RESERVED(20049, "err.trade.aftersale_lines_stock_reserved"),
     /** 可以只退几件，但要选「仅退款」：货还没发出，没有东西可寄回 */
     AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
+    /** 店员代下的先付单记在会员名下，会员看得到，但只能到门店柜台付 */
+    ORDER_PAY_AT_COUNTER(20051, "err.trade.order_pay_at_counter"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),
@@ -686,14 +688,14 @@ public enum ErrorCode {
     /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
     TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
     /** 券还有，但这个人已经领到每人上限。与 {@link #COUPON_SOLD_OUT} 分开：那个是谁都发不出去了 */
-    COUPON_USER_LIMIT(40050, "err.marketing.coupon_user_limit"),
-    /** 选的会员是店员在柜台加的，本人还没登录过、没有顾客账号；这一步非有账号不可（买次卡、先付单按会员报价） */
-    MEMBER_ACCOUNT_REQUIRED(40051, "err.member.account_required"),
+    COUPON_USER_LIMIT(40051, "err.marketing.coupon_user_limit"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
     MEMBER_CODE_INVALID(40041, "err.member.code_invalid"),
     MEMBER_GUEST_UNAVAILABLE(40042, "err.member.guest_unavailable"),
+    /** 会员是店员在柜台加的，本人还没有顾客帐号；这一步非有帐号不可（买次卡、先付单按会员报价） */
+    MEMBER_ACCOUNT_REQUIRED(40050, "err.member.account_required"),
 
     // ---- 5xxxx 资金 ----
     SPLIT_RECEIVER_NOT_READY(50001, "err.settle.receiver_not_ready"),

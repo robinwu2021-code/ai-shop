@@ -52,6 +52,7 @@ export interface OpsKitApi {
   decide(no: string, body: { taskNo: string; decision: "APPROVE" | "REJECT"; reason?: string }): Promise<ApprovalView>;
   withdraw(no: string): Promise<ApprovalView>;
   instances(q: InstanceQuery): Promise<Page<InstanceRow>>;
+  instance(instanceNo: string): Promise<InstanceRow>;
   transition(instanceNo: string, code: string, comment?: string): Promise<unknown>;
   history(instanceNo: string): Promise<HistoryEntry[]>;
   subjectHistory(type: string, ref: string): Promise<SubjectHistory>;
@@ -115,6 +116,7 @@ export function createOpsKitApi(opts: OpsKitClientOptions = {}): OpsKitApi {
     decide: (no, body) => call("POST", `/approvals/${enc(no)}/decide`, body),
     withdraw: (no) => call("POST", `/approvals/${enc(no)}/withdraw`, {}),
     instances: (q) => call("POST", "/instances/query", q),
+    instance: (no) => call("GET", `/instances/${enc(no)}`),
     transition: (no, code, comment) => call("POST", `/instances/${enc(no)}/transitions/${enc(code)}`, comment ? { comment } : {}),
     history: (no) => call("GET", `/instances/${enc(no)}/history`),
     subjectHistory: (type, ref) => call("GET", `/subjects/${enc(type)}/${enc(ref)}/history`),

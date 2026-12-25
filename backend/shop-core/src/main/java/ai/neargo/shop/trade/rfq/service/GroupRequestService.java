@@ -47,16 +47,18 @@ public interface GroupRequestService {
      * <p>{@link #requestList()} 按当前登录者过滤——只看自己的；
      * 这一条是运营端全量视图：哪个邻居在等什么货、报价到了哪一步。
      *
-     * @param status 为空给全部；传 {@code COLLECTING} / {@code QUOTED} / {@code CLOSED}
+     * @param status  为空给全部；传 {@code COLLECTING} / {@code QUOTED} / {@code CLOSED}
+     * @param keyword 需求单号 / 标题 / 发起人昵称，可空
      */
-    List<RequestVO> opsDemands(String status);
+    List<RequestVO> opsDemands(String status, String keyword);
 
     /**
      * 平台报价列表。**不按 merchantNo 过滤**——平台要看到所有商家的报价。
      *
-     * @param status 为空给全部；传 {@code BREACH} 就是毁约档
+     * @param status  为空给全部；传 {@code BREACH} 就是毁约档
+     * @param keyword 报价单号 / 需求标题 / 商家名，可空
      */
-    List<OpsQuoteVO> opsQuotes(String status);
+    List<OpsQuoteVO> opsQuotes(String status, String keyword);
 
     /**
      * 平台改价（P-8.2.4）。留痕走与商家改价同一条路径，公示的是同一份价格历史。

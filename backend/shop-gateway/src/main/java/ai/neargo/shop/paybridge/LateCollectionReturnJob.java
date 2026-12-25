@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 /**
  * 晚到的付款自动退（订单改造 K6，状态机 §10 第 4 条）：门店订单取消（含逾期取消）之后才付成功的收款码 / 付款链接，挂上时已记为
  * 异常 {@code LATE}；本任务逐笔向 near-pay 原路退全额（外部退款号由支付单号与已失败次数算出，重发幂等），退成功记一行退回抵掉。
+ * 店员先收过一部分、线上又付了全额的（线上那笔异常 {@code AMOUNT_MISMATCH}），只退多出的部分，其余同晚到。
  * near-pay 明确回失败才记一次失败，下一轮先拿失败过的号再问，都仍是失败才换号再退；处理中、调用出错都沿用原号。失败满
  * {@link OfflinePaymentMapper#LATE_AUTO_RETURN_LIMIT} 次不再自动退，转到异常收款待办等人处理。
  * 退款结果也可能先由 {@code REFUND_SUCCEEDED} 事件记上，两边同一个退款号只记一次。终端单（刷卡、钱包码、扫码）的晚到收款不在本任务里：取数时已排除，由终端异常单「退回」到原终端执行。
@@ -74,7 +75,7 @@ public class LateCollectionReturnJob implements JobHandler {
     @Bean
     public JobDeclaration lateCollectionReturnDeclaration() {
         return new JobDeclaration(NAME, "取消后到账的收款自动退回",
-                "门店订单取消后才付成功的收款码 / 付款链接（异常 LATE），逐笔向 near-pay 原路退全额；退成功记一行退回（幂等），失败满次数转人工",
+                "门店订单取消后才付成功的收款码 / 付款链接（异常 LATE），逐笔向 near-pay 原路退全额；店员先收过一部分、线上又付全额的，只退多出的部分；退成功记一行退回（幂等），失败满次数转人工",
                 "shop-app", "45 */5 * * * *", true,
                 110, 120, true, true);
     }
@@ -138,7 +139,7 @@ public class LateCollectionReturnJob implements JobHandler {
                 log.warn("[{}] {} 退回失败：{}", NAME, payOrderNo, e.toString());
             }
         }
-        // 订单改造 C7 / G4：线上单关了之后才付成功的，按 near-pay 业务类型原路退
+        // 线上付的：单关了之后才付成功的退全额（订单改造 C7 / G4），店员先收过一部分的退多出的部分
         var lateOnline = online == null ? java.util.List.<java.util.Map<String, Object>>of()
                 : DataScopeContext.executeWithoutScope(() -> payments.lateOnlinePayments(Math.max(1, limit)));
         for (var row : lateOnline) {
