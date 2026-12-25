@@ -127,6 +127,31 @@ class IndustryReportFactsServiceTest {
         dineBatch(share("C1",Status.NOTHING_DUE,null,0),share("C2",Status.WRITTEN_OFF,null,0));
         expect(0,0,0);
     }
+    private static List<Long> tableFees(SourceSnapshot snapshot) {
+        return snapshot.facts().stream().filter(f->f.metricCode().equals("ORDER_TABLE_FEE_AMOUNT"))
+                .map(f->f.value().amountMinor()).toList();
+    }
+    /** 菜 270、附加费 27、实收 297 */
+    @Test void tableFeeIsListedNextToTheTradedAmount() {
+        dineBatch(share("C1",Status.SETTLED,"BILL1",270));
+        var without=service.readSnapshot(query());
+        assertThat(tableFees(without)).as("没有附加费就没有这一项").isEmpty();
+        when(dineBatches.tableFees(List.of("BILL1"))).thenReturn(List.of(new DineBatchMapper.TableFee("BILL1","B1","AED",27)));
+        expect(270,1,1);
+        var with=service.readSnapshot(query());
+        assertThat(tableFees(with)).containsExactly(27L);
+        assertThat(with.sourceVersion()).isNotEqualTo(without.sourceVersion());
+    }
+    @Test void tableFeeOfAnotherBatchOrAnUnpaidBillIsNotListed() {
+        dineBatch(share("C1",Status.SETTLED,"BILL1",270));
+        when(dineBatches.tableFees(List.of("BILL1"))).thenReturn(List.of(new DineBatchMapper.TableFee("BILL1","B0","AED",27)));
+        assertThat(tableFees(service.readSnapshot(query()))).as("归结帐单第一批的那一天").isEmpty();
+        when(dineBatches.tableFees(List.of("BILL1"))).thenReturn(List.of(new DineBatchMapper.TableFee("BILL1","B1","AED",27)));
+        dineBatch(share("C1",Status.COLLECTING,"BILL1",270));
+        assertThat(tableFees(service.readSnapshot(query()))).isEmpty();
+        when(dineBatches.paidOrders(List.of("BILL1"))).thenReturn(List.of("BILL1"));
+        assertThat(tableFees(service.readSnapshot(query()))).containsExactly(27L);
+    }
     @Test void batchFoodDoesNotKnowKeepsTheOldRule() {
         dineBatch();
         when(food.collections("E1","S1",List.of("B1"))).thenReturn(List.of());
