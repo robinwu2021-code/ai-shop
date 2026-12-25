@@ -83,7 +83,7 @@
 | AC | 测试 |
 |---|---|
 | AC1 | `AppointmentMatchingSearchTest#saleHoursFollowTheVisitNotTheMomentOfBooking` |
-| AC2 | 看代码：六条路径都经过 `allocatePlan`，只有这一处判。没有逐条路径各写一例 |
+| AC2 | `AppointmentMatchingSearchTest#everyWayToArrangeAVisitFollowsSaleHours`：改约、现场开单、加项、重排各验时段内与时段外；新约见 AC1 |
 | AC3 | `AppointmentMatchingSearchTest#emptyAvailabilityTellsNotOfferedFromFullyBooked` |
 | AC4 | `CustomerBookingIT#changedServiceIsNamedWhenBooking` |
 | AC5 | `CustomerBookingIT#cancellingWhatCanNoLongerBeCancelledSaysWhy`、`#lateCancellationAndArrival` |
