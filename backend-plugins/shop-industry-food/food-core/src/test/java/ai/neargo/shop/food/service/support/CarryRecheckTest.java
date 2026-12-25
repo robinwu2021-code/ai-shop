@@ -1,4 +1,4 @@
-package ai.neargo.shop.food.service.impl;
+package ai.neargo.shop.food.service.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,7 +18,6 @@ import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.DiningOrderService;
-import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import ai.neargo.shop.observability.MdcTasks;
 import java.time.Clock;
 import java.time.Duration;
@@ -59,7 +58,7 @@ class CarryRecheckTest {
     }
 
     private void finished() {
-        verify(lease, timeout(1000)).finish(7L, "E", "S", LEASE, DiningTransactionRecoveryServiceImpl.FINISHED);
+        verify(lease, timeout(1000)).finish(7L, "E", "S", LEASE, OrderRecoveryLease.FINISHED);
     }
 
     private void leaseIsKept() {

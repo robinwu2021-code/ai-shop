@@ -5,6 +5,7 @@ import ai.neargo.shop.food.service.support.PriceFactsReuse;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
+import ai.neargo.shop.food.service.support.OriginalOrderRecovery;
 import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
@@ -2210,7 +2211,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         .or().le(FnbOrderBatch::getNextRecoveryAt, now))));
         for (var batch : held) {
             try {
-                FoodStuckOrderServiceImpl.recoverOrder(this, entity, store, batch.getBatchNo());
+                OriginalOrderRecovery.recover(this, entity, store, batch.getBatchNo());
             } catch (RuntimeException still) {
                 log.info("[food] 批次 {} 补查后仍没有结果：{}", batch.getBatchNo(), still.getMessage());
             }
