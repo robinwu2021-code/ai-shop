@@ -13,6 +13,7 @@
     "prn_batch": {"ddl": "12-n_service.sql", "db": "n_service"},
     "prn_job": {"ddl": "12-n_service.sql", "db": "n_service"},
     "prn_attempt": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_device_log": {"ddl": "12-n_service.sql", "db": "n_service"},
     "biz_print_fact": {"ddl": "05-n_trade.sql", "db": "n_trade"}
   },
   "retired": [

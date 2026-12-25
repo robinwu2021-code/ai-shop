@@ -6,10 +6,6 @@
 #   ReportDailyRollupJob  失败说明里带异常原文，并且要先记日志，**长期保留**
 #   backend-plugins/ 下的由餐饮、美业会话替换，换完删行
 #
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/AppointmentRecoveryJob.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/BeautyNoticeJob.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/BeautyStoreSaleRecoveryJob.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/ReceptionRecoveryJob.java 1
 backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/DiningTransactionRecoveryJob.java 1
 backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodMaintenanceJobs.java 1
 backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodNoticeExpiryJob.java 1

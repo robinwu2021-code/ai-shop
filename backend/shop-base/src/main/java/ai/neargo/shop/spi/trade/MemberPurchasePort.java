@@ -12,8 +12,14 @@ import java.util.List;
  */
 public interface MemberPurchasePort {
 
-    /** 一个人在这家主体的成交单，新的在前。{@code storeNo} 为空 = 全部门店 */
-    PageData<Purchase> purchases(String userNo, String entityNo, String storeNo, long page, long size);
+    /**
+     * 一个人在这家主体的成交单，新的在前。{@code storeNo} 为空 = 全部门店。
+     *
+     * @param userNo   他的账号；没有账号为空
+     * @param orderNos 另外已知是他的门店订单号：没有账号时在柜台成交的单，订单上没有账号，只能按单号认
+     */
+    PageData<Purchase> purchases(String userNo, List<String> orderNos, String entityNo, String storeNo,
+                                 long page, long size);
 
     /** 在这家主体成交过的账号，去重；散客没有账号，不在内。{@code storeNo} 为空 = 全部门店 */
     List<String> buyers(String entityNo, String storeNo);

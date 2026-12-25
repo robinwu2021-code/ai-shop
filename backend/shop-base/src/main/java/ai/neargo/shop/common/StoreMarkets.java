@@ -3,6 +3,7 @@ package ai.neargo.shop.common;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class StoreMarkets {
+
+    private static final Set<String> TRADITIONAL = Set.of("TW", "HK", "MO");
 
     private final ObjectProvider<MerchantQueryPort> merchants;
     private final String defaultMarket;
@@ -47,6 +50,16 @@ public class StoreMarkets {
                 .filter(m -> !m.isBlank())
                 .map(m -> m.trim().toUpperCase(Locale.ROOT))
                 .orElse(defaultMarket);
+    }
+
+    /** 不在请求里（定时任务、消息消费）时，给这家主体的人看的文案用什么语言 */
+    public Locale localeOfEntity(String entityNo) {
+        return localeOf(ofEntity(entityNo));
+    }
+
+    /** 台湾、香港、澳门用繁体，其余（含不知道市场）用简体 */
+    public static Locale localeOf(String market) {
+        return market != null && TRADITIONAL.contains(market) ? Locale.TRADITIONAL_CHINESE : Locale.SIMPLIFIED_CHINESE;
     }
 
     /** 部署默认市场：平台自己（没有主体）的东西按它 */

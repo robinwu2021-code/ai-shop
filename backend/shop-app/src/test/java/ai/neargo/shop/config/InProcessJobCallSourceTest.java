@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.javacrumbs.shedlock.core.DefaultLockingTaskExecutor;
@@ -76,7 +77,9 @@ class InProcessJobCallSourceTest {
 
             @Override
             public JobResult run(JobInvocation in) {
-                nested.add(invoker.get().invoke("LOCAL", name(), in, 10));
+                // 第二次触发放到另一条线程：ShedLock 对同一线程里同名的锁可重入（LockAssert.alreadyLockedBy），
+                // 同线程套着调会直接再跑任务体、无限递归；真实的重叠也总是另一条线程或另一个实例
+                nested.add(CompletableFuture.supplyAsync(() -> invoker.get().invoke("LOCAL", name(), in, 10)).join());
                 return JobResult.ok("ok");
             }
         };

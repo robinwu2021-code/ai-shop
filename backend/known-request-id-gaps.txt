@@ -18,10 +18,6 @@
 #
 backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/mock/CommerceMockApplication.java 1
 backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/mock/MockCommercePlatform.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentCoordinator.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java 1
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java 1
 backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/stream/FoodKdsStreamTransportImpl.java 2
 backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/stream/FoodTableStreamTransportImpl.java 2
 backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/job/InvoiceDeliveryJob.java 2

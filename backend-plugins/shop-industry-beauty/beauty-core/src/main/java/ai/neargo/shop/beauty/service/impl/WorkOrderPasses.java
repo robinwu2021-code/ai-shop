@@ -14,6 +14,7 @@ import ai.neargo.shop.beauty.service.WorkOrderPassService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -22,7 +23,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 
 /** 服务单码的唯一读写处；库里只有摘要。 */
 public final class WorkOrderPasses implements WorkOrderPassService {
@@ -61,7 +61,7 @@ public final class WorkOrderPasses implements WorkOrderPassService {
             // 锁住服务单：两个人同时出码，也只留最后一张
             var order = found(orders.selectScopedForUpdate(entity, store, workOrder));
             if (!order.billable()) throw BizException.of(ErrorCode.CONFLICT);
-            var now = now();
+            var now = UtcTime.nowTruncatedToMillis(clock);
             passes.update(null, live(order, now).isNull(BtyWorkOrderPass::getRedeemedBy));
             var pass = new BtyWorkOrderPass();
             pass.setTenantNo(BeautyTenant.NO);
@@ -84,7 +84,7 @@ public final class WorkOrderPasses implements WorkOrderPassService {
         access.merchant(entity, store, actor, true);
         db.industryTx(() -> {
             var order = found(orders.selectScopedForUpdate(entity, store, workOrder));
-            if (passes.update(null, live(order, now())) > 0) {
+            if (passes.update(null, live(order, UtcTime.nowTruncatedToMillis(clock))) > 0) {
                 record(BeautyAudit.Action.WORK_ORDER_PASS_REVOKE, order);
             }
             return null;
@@ -96,7 +96,7 @@ public final class WorkOrderPasses implements WorkOrderPassService {
         access.consumer(user);
         return db.industryTx(() -> {
             var pass = found(passes.lock(GuestCredentialCrypto.hash(code)));
-            var now = now();
+            var now = UtcTime.nowTruncatedToMillis(clock);
             if (pass.getRedeemedBy() == null && pass.getExpiresAt().isAfter(now)) {
                 pass.setRedeemedBy(user);
                 pass.setRedeemedAt(now);
@@ -110,7 +110,7 @@ public final class WorkOrderPasses implements WorkOrderPassService {
 
     /** 这个账号扫过码、现在还能看的那张服务单；不能看为空。 */
     BtyWorkOrder admitted(String user, String workOrder) {
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis(clock);
         return db.read(() -> passes.selectList(Wrappers.<BtyWorkOrderPass>lambdaQuery()
                         .eq(BtyWorkOrderPass::getTenantNo, BeautyTenant.NO)
                         .eq(BtyWorkOrderPass::getWorkOrderNo, workOrder)
@@ -142,10 +142,6 @@ public final class WorkOrderPasses implements WorkOrderPassService {
     private void record(BeautyAudit.Action action, BtyWorkOrder order) {
         db.audit.record(action, order.getEntityNo(), order.getStoreNo(), order.getWorkOrderNo(), null,
                 BeautyAudit.facts("workOrderNo", order.getWorkOrderNo(), "appointmentNo", order.getAppointmentNo()));
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 
     private static <T> T found(T row) {
