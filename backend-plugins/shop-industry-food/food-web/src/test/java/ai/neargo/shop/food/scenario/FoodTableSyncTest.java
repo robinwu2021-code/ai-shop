@@ -97,6 +97,8 @@ class FoodTableSyncTest {
             refresh.signal(Signal.table("E", "A", List.of("CHECK:CHECK2")));
             refresh.signal(Signal.table("E", "B", List.of("CHECK:CHECK1")));
             refresh.signal(new Signal("E", "A", FoodDeviceRefresh.KITCHEN, List.of()));
+            // 外带的变化只给店员
+            refresh.signal(Signal.table("E", "A", List.of()));
             refresh.signal(Signal.table("E", "A", List.of("CHECK:CHECK1")));
             refresh.signal(Signal.table("E", "A", List.of("TABLE:T1")));
             // 沽清是整店的：本店的顾客也收，别的门店不收
@@ -184,8 +186,9 @@ class FoodTableSyncTest {
             refresh.signal(Signal.table("E", "A", List.of("TABLE:T9")));
             refresh.signal(Signal.table("E", "B", List.of("CHECK:OTHER")));
             refresh.signal(new Signal("E", "A", FoodDeviceRefresh.QUEUE, List.of()));
+            refresh.signal(Signal.table("E", "A", List.of()));
             String pushed = result.getResponse().getContentAsString();
-            assertThat(pushed.split("event:refresh", -1)).hasSize(4);
+            assertThat(pushed.split("event:refresh", -1)).hasSize(5);
             assertThat(pushed).contains("CHECK:CHECK1", "TABLE:T9").doesNotContain("OTHER", "QUEUE");
             verifyNoInteractions(c.getBean(FoodTableViewService.class));
         });
@@ -227,7 +230,7 @@ class FoodTableSyncTest {
             assertThat(s.kind()).isEqualTo(FoodDeviceRefresh.TABLE);
             assertThat(s.storeNo()).isEqualTo("A");
         });
-        // 自取批次查不到预点单：不发
+        // 查不到预点单也查不到桌、又认不出是外带的：不发
         assertThat(seen).extracting(Signal::refs).containsExactly(
                 List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"),
                 List.of("CHECK:CHECK1"), List.of("CHECK:CHECK1"), List.of("TABLE:T1", "SESSION:G1"),
@@ -264,6 +267,58 @@ class FoodTableSyncTest {
         consumer.handle(envelope("P4", "DINING_ORDER_CHANGED", json.writeValueAsString(
                 new DiningOrderChanged("E", "A", null, "B7", null, "RETURN_APPROVED", 1, List.of()))));
         assertThat(seen).hasSize(4).extracting(Signal::refs).containsOnly(List.of("TABLE:T7"));
+    }
+
+    /** 自取、外送没有预点单也没有桌：受理、下单与撤单、退菜、出品进度各发一次本店的信号，不带单号桌号。 */
+    @Test
+    void takeawayBatchesRefreshTheWholeStoreOnce() {
+        var json = JsonMapper.builder().build();
+        for (String fulfillment : List.of("PICKUP", "DELIVERY")) {
+            var views = mock(FoodTableViewService.class);
+            when(views.fulfillmentOfBatch("E", "B8")).thenReturn(fulfillment);
+            var refresh = new InProcessFoodDeviceRefresh();
+            var seen = new ArrayList<Signal>();
+            refresh.listen(seen::add);
+            var consumer = new FoodTableSyncConsumer(refresh, views, json);
+            consumer.handle(envelope("W1", "DINING_ORDER_ACCEPTED", json.writeValueAsString(
+                    new DiningOrderAccepted("B8", "E", "A", null, null, null, null, fulfillment, Instant.EPOCH))));
+            consumer.handle(envelope("W2", DiningOrderPlaced.TYPE, json.writeValueAsString(
+                    new DiningOrderPlaced("E", "A", "B8", null, fulfillment, "SO8", "PLACED"))));
+            // 这两种事件自己带着取餐方式，不用问餐饮核心
+            verifyNoInteractions(views);
+            consumer.handle(envelope("W3", "DINING_ORDER_CHANGED", json.writeValueAsString(
+                    new DiningOrderChanged("E", "A", null, "B8", null, "RETURN_APPROVED", 1, List.of()))));
+            consumer.handle(envelope("W4", "DINING_SERVICE_EVENT", json.writeValueAsString(service("B8"))));
+            assertThat(seen).hasSize(4).containsOnly(Signal.table("E", "A", List.of()));
+        }
+    }
+
+    /** 堂食一时查不到桌、餐饮核心不通：不能变成整店刷。 */
+    @Test
+    void aDineInBatchWithoutATableNeverRefreshesTheWholeStore() {
+        var json = JsonMapper.builder().build();
+        var views = mock(FoodTableViewService.class);
+        when(views.fulfillmentOfBatch("E", "B7")).thenReturn("DINE_IN");
+        when(views.fulfillmentOfBatch("E", "DOWN")).thenThrow(new IllegalStateException("offline"));
+        var refresh = new InProcessFoodDeviceRefresh();
+        var seen = new ArrayList<Signal>();
+        refresh.listen(seen::add);
+        var consumer = new FoodTableSyncConsumer(refresh, views, json);
+        for (String batch : List.of("B7", "GONE", "DOWN")) {
+            consumer.handle(envelope("X1", "DINING_ORDER_ACCEPTED", json.writeValueAsString(
+                    new DiningOrderAccepted(batch, "E", "A", null, null, null, null, "DINE_IN", Instant.EPOCH))));
+            consumer.handle(envelope("X2", DiningOrderPlaced.TYPE, json.writeValueAsString(
+                    new DiningOrderPlaced("E", "A", batch, null, "DINE_IN", "SO7", "CANCELLED"))));
+            consumer.handle(envelope("X3", "DINING_ORDER_CHANGED", json.writeValueAsString(
+                    new DiningOrderChanged("E", "A", null, batch, null, "RETURN_APPROVED", 1, List.of()))));
+            consumer.handle(envelope("X4", "DINING_SERVICE_EVENT", json.writeValueAsString(service(batch))));
+        }
+        assertThat(seen).isEmpty();
+    }
+
+    private static DiningServiceEvent service(String batch) {
+        return new DiningServiceEvent("EV-" + batch, "E", "A", batch, null, null, null, null, "HOT", "MAKE", 1,
+                "READY", BigDecimal.ONE, null, null, Instant.EPOCH);
     }
 
     /** 先付共用车按桌推；换桌两张桌都推；沽清推整店的菜单信号。早先没有桌号的购物车事件照样读得进来。 */

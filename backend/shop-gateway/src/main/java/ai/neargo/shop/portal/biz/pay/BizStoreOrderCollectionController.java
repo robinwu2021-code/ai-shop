@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.biz.pay;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.paybridge.StoreOrderCollectionService;
+import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -29,9 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizStoreOrderCollectionController {
 
     private final StoreOrderCollectionService collections;
+    private final CounterOperator operator;
 
-    public BizStoreOrderCollectionController(StoreOrderCollectionService collections) {
+    public BizStoreOrderCollectionController(StoreOrderCollectionService collections, CounterOperator operator) {
         this.collections = collections;
+        this.operator = operator;
     }
 
     /**
@@ -52,7 +55,7 @@ public class BizStoreOrderCollectionController {
     @PostMapping("/biz/store-orders/collections")
     public StoreOrderCollectionService.Collection create(@RequestBody @Valid CreateBody body) {
         return collections.collection(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
+                operator.currentNo(),
                 new StoreOrderCollectionService.Create(body.storeOrderNo(), body.presentAs(), body.requestKey(),
                         body.amountMinor(), body.expireMinutes(), body.splitShareNo()), null);
     }

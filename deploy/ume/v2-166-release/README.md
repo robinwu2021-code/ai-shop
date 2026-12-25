@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | `01-beauty-tenant-default.sql` | `n_industry` | `bty_service_step.tenant_no` 默认 `MAIN`（只改默认值） | 是 | — |
 | `02-industry-commission-rule.sql` | `n_industry` | 补建设计 DDL 有、.61 没有的 `ind_commission_rule`（无代码读写，只为与设计一致） | 是（`IF NOT EXISTS`） | — |
-| `03-food-remaining-tables.sql` | `n_trade_v2` | 餐饮校验要求、但不在 `industry-release/02-food-trade.sql` 里的 60 张餐饮表，从 `ai_shop_ume` 取定义、不搬数据 | 否（执行一次） | 02 已执行；旧库这 60 张为 0 行（11-29 只读核对）；目标库无同名表 |
+| `03-food-remaining-tables.sql` | `n_trade_v2` | 餐饮校验要求、但不在 `industry-release/02-food-trade.sql`（2026-12-24 已作废）里的 60 张餐饮表，从 `ai_shop_ume` 取定义、不搬数据 | 否（执行一次） | 02 已执行；旧库这 60 张为 0 行（11-29 只读核对）；目标库无同名表 |
 | `04-food-flyway-history.sql` | `n_trade_v2` | 建 `fnb_flyway_history` 并补登基线 + V1–V37，校验和取自按冻结脚本真实执行的结果 | 否 | 03 已执行 |
 | `05-beauty-private-schema.sql` | `n_trade_v2` | 美业私有迁移 V1–V11（含 V9.1）的结果：30 张私有表、5 个触发器、`bty_flyway_history` 12 行 | 否 | 目标库无 `bty_` 表；含 DELIMITER，用 mysql 客户端 |
 | `07-platform-supplement-pending.sql` | `n_platform` | 平台换表第 2 步补充里 .61 上未满足的 103 条（逐条判定见 `07-platform-supplement-report.tsv`） | 否（执行前重新判定） | 先执行 `industry-release/03-store-role-backfill.sql` |
@@ -33,6 +33,9 @@
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
 | `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **.61 已执行（2026-12-24 04:15Z，用户批准，由 nearpay 会话执行）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-67-68-20261224-121506.sql.gz`；角色授权没变，要在角色页勾选 |
 | `68-ops-pay-funds-settlement-perms.sql` | `n_base` | nearpay 资金结算六页的 3 个权限码和 5 个菜单功能点，恢复「结算记录」菜单，停用旧「资金流水」菜单；等同迁移 V785（TDD-支付运营端经网关转发与权限下沉 §12） | 是 | **.61 已执行（2026-12-24 04:15Z，用户批准，由 nearpay 会话执行）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-67-68-20261224-121506.sql.gz`；角色授权没变，要在角色页勾选 |
+| `69-ops-pay-builtin-role-grants.sql` | `n_base` | 给预置角色财务、风控、技术运维、客服授支付运营权限，共 25 条功能点授权，只增不减；等同迁移 V791（TDD-支付运营端经网关转发与权限下沉 §13） | 是 | **.61 已执行（2026-12-25 04:08Z，用户批准，由 nearpay 会话执行，新增 25 条，原有授权没变）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-69-20261225-120847.sql.gz`；67、68 之后执行，先备份 `sys_role_point`；可先于新后端包 |
+| `70-collection-notice-scene.sql` | `n_service` | 收款成功的场景×通道两行，门店才能打开收款推送；等同迁移 V789（[审查单](../../../docs/technical/审查单-平台场景表-收款成功通知-2026-12-24.md)） | 是 | **未执行，要审查和用户批准**；与上包没有先后要求 |
+| `71-entitlement-notice-scenes.sql` | `n_service` | 核销成功、权益到账的场景×通道四行；等同迁移 V790（[审查单](../../../docs/technical/审查单-平台场景表-核销与权益到账-2026-12-24.md)） | 是 | **未执行，要审查和用户批准**；与上包、与 70 都没有先后要求 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

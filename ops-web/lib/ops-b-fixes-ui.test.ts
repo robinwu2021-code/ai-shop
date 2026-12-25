@@ -36,8 +36,6 @@ import EInvoiceRequestsPage from "@/app/e-invoices/requests/page";
 import { E_INVOICE_COPY } from "@/app/e-invoices/copy";
 import { DemandsTab } from "@/app/groups/demands-tab";
 import { GROUPS_COPY } from "@/app/groups/copy";
-import { IssueCouponDialog } from "@/app/marketing/coupon-dialogs";
-import { MARKETING_COPY } from "@/app/marketing/copy";
 import { BanTab } from "@/app/merchants/ban-tab";
 import { MERCHANTS_COPY } from "@/app/merchants/copy";
 import { MerchantListTab } from "@/app/merchants/merchant-list-tab";
@@ -58,7 +56,13 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); vi.restoreAllMocks(); });
 
-const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const tick = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/** 先等一拍，再等到查询与提交都落定：只等固定毫秒数，机器一忙就偶发失败。封顶 1 秒，留给故意不落定的用例。 */
+const settle = async (ms = 20) => {
+  await tick(ms);
+  for (let i = 0; i < 50 && client.isFetching() + client.isMutating() > 0; i++) await tick(20);
+  await tick(0);
+};
 async function render(node: ReactNode) {
   await act(async () => root.render(h(QueryClientProvider, { client }, node)));
   await settle();
@@ -120,12 +124,6 @@ it("B2 已通过的评价能下架、不再出「通过」；已下架的能恢�
   await settle();
   expect(btn(r.btnPass, host)).toBeDefined();
   expect(host.querySelector('tbody button[aria-haspopup="menu"]')).toBeNull();
-});
-
-it("B3 发券只有「指定用户」可选", async () => {
-  await render(h(IssueCouponDialog, { c: MARKETING_COPY.zh, onClose: vi.fn(), coupon: { couponNo: "C1", name: "券", budget: 100, issuedAmount: 0, type: "CASH", value: 10, threshold: 0 } as unknown as Coupon }));
-  const enabled = [...top().querySelectorAll<HTMLOptionElement>("#iss-target option")].filter((o) => !o.disabled).map((o) => o.value);
-  expect(enabled).toEqual(["SINGLE_USER"]);
 });
 
 it("B4 违规：类型送后端并回第 1 页；商家只列前 8 家时写明总数；封禁的单独查", async () => {

@@ -15,10 +15,10 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.PosHoldRefusal;
 import ai.neargo.shop.trade.service.PosHoldService.Claim;
@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PosHoldOrderTest {
     private static final Scope CASHIER = new Scope("E1", "S1", "U1", false, false);
     private static final Counter DESK = new Counter("E1", "S1", "U1");
-    private static final String TOKEN = "0123456789abcdef", HASH = CheckoutDigests.hash(TOKEN);
+    private static final String TOKEN = "0123456789abcdef", HASH = Digests.sha256Hex(TOKEN);
     private static final Claim CLAIM = new Claim("H1", HASH);
 
     private final PosHoldMapper holds = mock(PosHoldMapper.class);

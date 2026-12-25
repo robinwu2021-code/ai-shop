@@ -18,6 +18,7 @@ import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
+import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -651,6 +652,20 @@ class WalkInRecoveryIT extends ReceptionFixture {
         });
     }
     /** 店里标明的顾客指定：一次办成的、断了再恢复的都写到预约项目上；没标明的留空。 */
+    /** 6.15：断线后同键重试、由恢复补建的，来源同样是现场开单（预约通知靠它略过）。 */
+    @Test void walkInSourceSurvivesRetryAndRecovery() {
+        business().run(c -> {
+            login(LoginUser.merchant("A", "operator"));
+            receivedOnly(c, "RETRY");
+            assertThat(c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", walkIn(), "RETRY")
+                    .operationState()).isEqualTo("SUCCEEDED");
+            String operationNo = receivedOnly(c, "RECOVER", walkIn(start.plusHours(2)));
+            assertThat(c.getBean(ServiceOperationRecoveryService.class).recoverOperation("E", "S", "A", operationNo)
+                    .state()).isEqualTo("SUCCEEDED");
+            assertThat(sql.queryForList("SELECT source FROM bty_appointment", String.class))
+                    .containsExactly(BtyAppointment.WALK_IN, BtyAppointment.WALK_IN);
+        });
+    }
     @Test void walkInRecordsWhomTheCustomerAskedForEvenAfterRecovery() {
         business().run(c -> {
             login(LoginUser.merchant("A", "operator"));

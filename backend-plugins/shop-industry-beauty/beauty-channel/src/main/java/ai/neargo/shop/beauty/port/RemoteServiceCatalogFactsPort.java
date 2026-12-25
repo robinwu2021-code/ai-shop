@@ -26,6 +26,12 @@ public class RemoteServiceCatalogFactsPort implements ServiceCatalogFactsPort {
         requireStore(result.store(), storeNo);
         return result;
     }
+    @Override
+    public StoreServices services(String storeNo) {
+        var result = query(() -> api.services(new ServiceCatalogFactsInternalApi.StoreLookup(storeNo)));
+        requireStore(result.store(), storeNo);
+        return result;
+    }
     private void requireStore(Store store, String storeNo) {
         if (store == null || !storeNo.equals(store.storeNo()) || store.entityNo() == null
                 || store.entityNo().isBlank() || store.status() == null) {

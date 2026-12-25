@@ -110,8 +110,14 @@ public final class ActivityVOs {
 
     }
 
-    /** @param activityName 冲突的那个活动叫什么 —— 只给活动号，商家认不出是哪个 */
+    /**
+     * @param activityName 冲突的那个活动叫什么 —— 只给活动号，商家认不出是哪个
+     * @param startAt      开始时刻（毫秒），空 = 没有开始限制
+     * @param endAt        结束时刻（毫秒），空 = 长期
+     * @param storeNos     在哪几家门店，空列表 = 全部门店
+     */
     public record ConflictVO(String goodsNo, String activityNo, String activityName,
-                             String benefitType) {
+                             String benefitType, Long startAt, Long endAt, List<String> storeNos,
+                             String triggerType) {
     }
 }

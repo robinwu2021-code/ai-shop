@@ -121,6 +121,26 @@ class BizNotifyFlowTest {
                 .containsExactly("MA-NOTICE-1");
     }
 
+    @Autowired
+    private ai.neargo.shop.merchant.service.impl.StoreRoleGrants roleGrants;
+
+    @Test
+    @DisplayName("餐饮店长只收自己那家店的：别的店、没这个角色、账号停用的都不返回；原来按主体找人的不变")
+    void foodRolesResolveInTheirOwnStoreOnly() {
+        account("MA-FOOD-1", ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
+        account("MA-FOOD-2", "DISABLED");
+        account("MA-FOOD-3", ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
+        roleGrants.grant("ST-M0001", "MA-FOOD-1", "SYS_FNB_MANAGER", "SYSTEM");
+        roleGrants.grant("ST-M0001", "MA-FOOD-2", "SYS_FNB_MANAGER", "SYSTEM");
+        roleGrants.grant("ST-M0001", "MA-FOOD-3", "SYS_FNB_CASHIER", "SYSTEM");
+        var managers = java.util.Set.of("SYS_FNB_MANAGER");
+        assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-M0001", managers)).containsExactly("MA-FOOD-1");
+        assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-OTHER", managers)).isEmpty();
+        assertThat(merchantStaffPort.storeStaffUserNos("M0001", null, managers)).isEmpty();
+        assertThat(merchantStaffPort.staffUserNos("M0001", java.util.Set.of("MANAGER", "CLERK", "CS")))
+                .doesNotContain("MA-FOOD-1", "MA-FOOD-3");
+    }
+
     private void account(String no, String status) {
         var row = new ai.neargo.shop.merchant.entity.MchAccount();
         row.setMchAccountNo(no);

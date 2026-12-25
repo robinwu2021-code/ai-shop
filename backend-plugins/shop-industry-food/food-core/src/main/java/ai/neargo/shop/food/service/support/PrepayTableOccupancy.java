@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.port.PrepayTableCarts;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -39,6 +40,14 @@ public final class PrepayTableOccupancy {
         return this;
     }
 
+    private Supplier<EmptyPrepayChecks> checks = () -> null;
+
+    /** 装上后，预约、候位入座的先付桌付了款，占用从那张空帐单转给先付单。 */
+    public PrepayTableOccupancy withChecks(Supplier<EmptyPrepayChecks> checks) {
+        this.checks = checks;
+        return this;
+    }
+
     /** 批次提交之后调：不让占用没写成影响已经成功的下单或撤单，下一轮扫描会补。 */
     public void afterBatchChanged(String entity, String store, String frozenRequest) {
         String tableNo = PrepayDiningBatches.tableOf(frozenRequest);
@@ -65,6 +74,9 @@ public final class PrepayTableOccupancy {
                 if (transfer != null && transfer.follow(entity, store, tableNo)) {
                     return true;
                 }
+                if (takeSeat(entity, store, tableNo, dining)) {
+                    return true;
+                }
                 var first = dining.getFirst();
                 tables.openPrepay(entity, store, tableNo, first.getBatchNo(), first.getAcceptedAt(),
                         () -> !batches.dining(entity, store, tableNo).isEmpty());
@@ -87,6 +99,25 @@ public final class PrepayTableOccupancy {
         });
     }
 
+    /**
+     * 桌上坐着一张空的先付帐单（预约到店、候位入座）、客人已经付了款：作废空帐单，占用接着算这桌先付客人的。
+     * 没付款之前不动，付不成时桌还是他们的。先作废帐单（交易库）再改占用（行业库），中断了由后台扫描接着做。
+     */
+    private boolean takeSeat(String entity, String store, String tableNo, List<FnbOrderBatch> dining) {
+        var empty = checks.get();
+        var seat = empty == null ? null : tables.soleSeat(entity, tableNo);
+        // 入座之前下的单是上一桌客人的
+        var paid = seat == null ? null : dining.stream()
+                .filter(b -> "ACCEPTED".equals(b.getStatus()) && b.getCreatedAt() != null
+                        && !b.getCreatedAt().isBefore(seat.getStartedAt()))
+                .findFirst().orElse(null);
+        if (paid == null || !empty.closeEmpty(entity, store, seat.getCheckNo())) {
+            return false;
+        }
+        tables.seatToPrepay(entity, store, seat, paid.getBatchNo());
+        return true;
+    }
+
     /** 后台扫描：到时的结束；有在用餐的批次却没有占用的（上线前的旧单、下单后没写成的）补上。返回改了的桌数。 */
     public int recover(int limit) {
         return DataScopeContext.executeWithoutScope(() -> {
@@ -103,12 +134,23 @@ public final class PrepayTableOccupancy {
                 // 待清、已经有人坐的桌不补：客人已经走了，或占着的是别的来源
                 if (tableNo != null && idle(batch.getEntityNo(), batch.getStoreNo(), tableNo)) {
                     changed += settled(batch.getEntityNo(), batch.getStoreNo(), tableNo) ? 1 : 0;
+                } else if (tableNo != null && seated(batch.getEntityNo(), batch.getStoreNo(), tableNo)) {
+                    changed++;
                 } else if (tableNo != null && transfers.get() != null) {
                     changed += transfers.get().follow(batch.getEntityNo(), batch.getStoreNo(), tableNo) ? 1 : 0;
                 }
             }
             return changed;
         });
+    }
+
+    private boolean seated(String entity, String store, String tableNo) {
+        try {
+            return takeSeat(entity, store, tableNo, batches.dining(entity, store, tableNo));
+        } catch (RuntimeException later) {
+            LOG.warn("FOOD prepay seat skipped: {} {}", tableNo, later.toString());
+            return false;
+        }
     }
 
     private boolean idle(String entity, String store, String tableNo) {

@@ -9,7 +9,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.config.FoodFeatures;
 import ai.neargo.shop.food.dto.ActionLogVO;
 import ai.neargo.shop.food.dto.CancelCheckReq;
 import ai.neargo.shop.food.dto.CheckVO;
@@ -17,18 +19,25 @@ import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbLineGift;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
+import ai.neargo.shop.food.entity.FnbOrderException;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
@@ -37,6 +46,10 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.TableFees;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -49,6 +62,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
@@ -58,7 +72,7 @@ import tools.jackson.databind.ObjectMapper;
 /** 先吃后付的桌收尾：取消开台、作废（TDD-餐饮关台放台作废与改人数）。批次、退菜、结帐单是真实的行，零售应收是假的。 */
 class CheckClosingTest extends FoodWriteGuardFixture {
     private record Context(CheckService service, JdbcTemplate db, CheckVO check, Map<String, Retail> retail,
-            CheckCartService carts, AtomicReference<Runnable> whileReadingRetail) {
+            CheckCartService carts, AtomicReference<Runnable> whileReadingRetail, DiningPostpayCheckout postpay) {
         String no() { return check.checkNo(); }
 
         void batch(String batch, String status) {
@@ -72,6 +86,17 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             db.update("INSERT INTO fnb_core_order_binding(tenant_no,entity_no,batch_no,payment_root_no,store_order_no,status) "
                     + "VALUES('MAIN','E',?,?,?,'BOUND')", batch, "O-" + batch, "S-" + batch);
             retail.put("O-" + batch, new Retail(status, owed));
+        }
+
+        /** 不欠钱的一道菜（赠送）和它在厨房的任务 */
+        void dish(String role, String status) {
+            if (retail.isEmpty()) {
+                billed("B1", "WAIT_PAY", 0);
+                db.update("INSERT INTO fnb_order_line(tenant_no,entity_no,batch_no,food_line_no,source_line_ref,qty) "
+                        + "VALUES('MAIN','E','B1','FL1','L1',1)");
+            }
+            db.update("INSERT INTO fnb_kitchen_task(entity_no,food_line_no,task_no,task_role,status) "
+                    + "VALUES('E','FL1',?,?,?)", role, role, status);
         }
 
         void returned(String number, String batch, String status) {
@@ -133,20 +158,25 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             var f = base.fixture(c, "POSTPAY");
             var db = f.sql();
             var sql = c.getBean("foodSqlSessionTemplate", SqlSessionTemplate.class);
-            for (var mapper : List.of(OrderBatchMapper.class, OrderLineMapper.class, OrderComponentMapper.class,
+            for (var mapper : List.of(OrderExceptionMapper.class, OrderLinePortionMapper.class, LineGiftMapper.class,
+                    OrderBatchMapper.class, OrderLineMapper.class, OrderComponentMapper.class,
                     CoreOrderBindingMapper.class, ReturnMapper.class, ReturnItemMapper.class, SettlementItemMapper.class))
                 if (!sql.getConfiguration().hasMapper(mapper)) sql.getConfiguration().addMapper(mapper);
             for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbOrderComponent.class,
                     FnbCoreOrderBinding.class, FnbReturn.class, FnbReturnItem.class, FnbSettlement.class,
-                    FnbSettlementItem.class)) {
+                    FnbSettlementItem.class, FnbOrderException.class, FnbLineGift.class)) {
                 db.execute("DROP TABLE IF EXISTS " + TableInfoHelper.getTableInfo(type).getTableName());
                 CartServiceTest.create(db, type);
             }
             for (String table : List.of("fnb_check_batch_membership", "fnb_check_line_membership")) db.execute("DROP TABLE " + table);
-            db.execute("CREATE TABLE fnb_check_batch_membership (entity_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),"
+            db.execute("CREATE TABLE fnb_check_batch_membership ("
+                    + "tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "detached_at DATETIME(3),deleted INT DEFAULT 0)");
             PortionTable.create(db);
-            db.execute("CREATE TABLE fnb_check_line_membership (entity_no VARCHAR(32),store_no VARCHAR(32) DEFAULT 'A',"
+            db.execute("CREATE TABLE fnb_check_line_membership ("
+                    + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
+                    + "store_no VARCHAR(32) DEFAULT 'A',"
                     + "check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
 
@@ -175,10 +205,24 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             CheckServiceImpl impl = AopTestUtils.getUltimateTargetObject(service);
             impl.setPostpay(beans.getBeanProvider(DiningPostpayCheckout.class));
             impl.setCarts(beans.getBeanProvider(CheckCartService.class));
+            var json = new ObjectMapper();
+            var manager = c.getBean("transactionManager", PlatformTransactionManager.class);
+            impl.setUnfinished(new UnfinishedDishes(sql.getMapper(CheckMapper.class),
+                    new FoodIndustryOperationsMapper(db.getDataSource()), sql.getMapper(ReturnItemMapper.class),
+                    new LinePortions(sql.getMapper(OrderLinePortionMapper.class), sql.getMapper(LineGiftMapper.class),
+                            sql.getMapper(ReturnMapper.class), json),
+                    new OrderExceptionRecords(sql.getMapper(OrderExceptionMapper.class),
+                            sql.getMapper(OrderBatchMapper.class), (event, options) -> null, json, Clock.systemUTC(),
+                            manager)));
+            impl.setServiceForms(new FoodBusinessOperationsMapper(db.getDataSource(), db.getDataSource(),
+                    db.getDataSource(), FoodFeatures.of(new MockEnvironment())));
+            db.execute("CREATE TABLE IF NOT EXISTS fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),food_line_no VARCHAR(32),task_no VARCHAR(32),station_no VARCHAR(32),"
+                    + "task_role VARCHAR(32),status VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0)");
             var table = base.table(c, "T1");
             var check = service.openCheck("E", "A", "actor", new OpenCheckReq(List.of(table.tableNo()), 2, "POSTPAY", null,
                     List.of(new TableVersionReq(table.tableNo(), table.version())), "EXCLUSIVE", List.of(), null), "open").check();
-            test.accept(new Context(service, db, check, retail, carts, hook));
+            test.accept(new Context(service, db, check, retail, carts, hook, postpay));
         });
     }
 
@@ -199,6 +243,50 @@ class CheckClosingTest extends FoodWriteGuardFixture {
                     List.of(t.text("SELECT occupancy_no FROM fnb_table_occupancy"))), "clear")).isEqualTo(done);
             verify(t.carts(), atLeastOnce()).closeCheckCarts("E", "A", t.no(), "actor");
         });
+    }
+
+    /** 菜全赠送、一分不欠，厨房还没做完的不能取消开台，哪一步都不行；都上了或退了才能。 */
+    @Test void dishesTheKitchenHasNotFinishedKeepTheTableOpen() {
+        for (String status : List.of("HELD", "QUEUED", "MAKING", "READY")) run(t -> {
+            t.dish("MAKE", "SERVED");
+            t.dish("PACK", status);
+            DiningSessionTest.code(() -> t.clear(status), ErrorCode.FOOD_DISHES_UNFINISHED);
+            t.untouched("OPEN");
+            t.db().update("UPDATE fnb_kitchen_task SET status='VOIDED' WHERE task_role='PACK'");
+            t.clear("done");
+            t.finished("CLEARED");
+        });
+        run(t -> {
+            // 算完欠款之后又回到厨房
+            t.dish("MAKE", "SERVED");
+            t.whileReadingRetail().set(() -> t.db().update("UPDATE fnb_kitchen_task SET status='QUEUED'"));
+            DiningSessionTest.code(() -> t.clear("race"), ErrorCode.FOOD_DISHES_UNFINISHED);
+            t.untouched("OPEN");
+        });
+    }
+
+    /** 受理了、还没进厨房的也没做完；整道退了、店员处理成不用做、单子没受理的不算。 */
+    @Test void dishesNotYetSentToTheKitchenKeepTheTableOpen() {
+        Map<String, Consumer<Context>> settled = Map.of(
+                "整道退了", t -> {
+                    t.returned("R1", "B1", "APPROVED");
+                    t.db().update("UPDATE fnb_return SET kitchen_status='HANDLED'");
+                    t.db().update("INSERT INTO fnb_return_item(tenant_no,entity_no,return_no,food_line_no,qty,"
+                            + "kitchen_disposition) VALUES('MAIN','E','R1','FL1',1,'CANCEL')");
+                },
+                "已口头通知厨房", t -> t.db().update("INSERT INTO fnb_order_exception(tenant_no,entity_no,store_no,"
+                        + "exception_no,kind,source_no,batch_no,status,resolution) VALUES('MAIN','E','A','EX1',"
+                        + "'KITCHEN_OVERDUE','B1','B1','HANDLED','COOKED')"),
+                "被拒的单", t -> t.db().update("UPDATE fnb_order_batch SET status='FAILED'"));
+        settled.forEach((name, settle) -> run(t -> {
+            t.dish("MAKE", "QUEUED");
+            t.db().update("DELETE FROM fnb_kitchen_task");
+            DiningSessionTest.code(() -> t.clear(name), ErrorCode.FOOD_DISHES_UNFINISHED);
+            t.untouched("OPEN");
+            settle.accept(t);
+            t.clear("done");
+            t.finished("CLEARED");
+        }));
     }
 
     /** 空车、关了的车不挡；车里有菜、正在提交、状态不明的挡。 */
@@ -286,6 +374,27 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             t.whileReadingRetail().set(() -> t.billed("B2", "WAIT_PAY", 1500));
             DiningSessionTest.code(() -> t.cancel(false, "race"), ErrorCode.CONFLICT);
             t.untouched("RELEASED");
+        });
+    }
+
+    /** 附加费的设置坏了：照样能作废，没收的只记菜钱，并标明附加费未知；菜钱是 0 也要写明不收 */
+    @Test void writingOffWithoutKnowingTheFeesSaysSo() {
+        for (long dishes : List.of(1500L, 0L)) run(t -> {
+            t.postpay().withTableFees(mock(TableFees.class, call -> {
+                throw BizException.of(ErrorCode.FOOD_TABLE_FEE_INVALID);
+            }));
+            t.billed("B1", "WAIT_PAY", dishes);
+            t.release();
+            DiningSessionTest.code(() -> t.cancel(false, "plain"), ErrorCode.CONFLICT);
+            t.untouched("RELEASED");
+            var done = t.cancel(true, "off");
+            assertThat(done.unpaidMinor()).isEqualTo(dishes);
+            assertThat(done.feesUnknown()).isTrue();
+            var log = t.service().listActions("E", "A", t.no(), null).records().stream()
+                    .filter(a -> "CANCEL".equals(a.action())).findFirst().orElseThrow();
+            assertThat(log.unpaidMinor()).isEqualTo(dishes);
+            assertThat(log.feesUnknown()).isTrue();
+            assertThat(t.cancel(true, "off")).as("重放").isEqualTo(done);
         });
     }
 

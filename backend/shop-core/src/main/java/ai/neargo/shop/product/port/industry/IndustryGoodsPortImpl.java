@@ -9,7 +9,9 @@ import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -24,11 +26,14 @@ public class IndustryGoodsPortImpl implements IndustryGoodsPort {
     private final GoodsMapper goods;
     private final IndustryCatalogSqlMapper sql;
     private final ObjectMapper json;
+    private final CallerTransaction caller;
 
-    public IndustryGoodsPortImpl(GoodsMapper goods, IndustryCatalogSqlMapper sql, ObjectMapper json) {
+    public IndustryGoodsPortImpl(GoodsMapper goods, IndustryCatalogSqlMapper sql, ObjectMapper json,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager products) {
         this.goods = goods;
         this.sql = sql;
         this.json = json;
+        this.caller = new CallerTransaction(products);
     }
 
     @Override
@@ -89,10 +94,8 @@ public class IndustryGoodsPortImpl implements IndustryGoodsPort {
 
     private PrdGoods row(String entityNo, String goodsNo, boolean lock) {
         var query = query(entityNo).eq(PrdGoods::getGoodsNo, goodsNo);
-        if (lock) {
-            query.last("FOR UPDATE");
-        }
-        return DataScopeContext.executeWithoutScope(() -> goods.selectOne(query));
+        query.last(lock, "FOR UPDATE");
+        return caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> goods.selectOne(query)));
     }
 
     private static LambdaQueryWrapper<PrdGoods> query(String entityNo) {

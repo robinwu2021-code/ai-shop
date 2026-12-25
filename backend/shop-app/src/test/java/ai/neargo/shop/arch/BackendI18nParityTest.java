@@ -76,6 +76,16 @@ class BackendI18nParityTest {
         }
     }
 
+    /** 繁体只登记已经翻译的几条，其余回落简体，所以不要求键集一致；登记了的要对得上简体那条 */
+    @Test
+    @DisplayName("★ 繁体词条：不重复、不多出、占位符与简体一致")
+    void traditionalChineseEntriesMatchTheBase() throws IOException {
+        String path = "i18n/messages_zh_TW.properties";
+        assertThat(allKeysOf(path)).doesNotHaveDuplicates();
+        assertThat(keysOf(path)).isNotEmpty().isSubsetOf(keysOf(BASE));
+        assertThat(placeholdersOf(BASE)).containsAllEntriesOf(placeholdersOf(path));
+    }
+
     @Test
     @DisplayName("★ 词条不能是空值 —— 空串会渲染成一个什么都不说的提示框")
     void noEmptyValues() throws IOException {
@@ -138,7 +148,9 @@ class BackendI18nParityTest {
         Set<String> notificationKeys = new LinkedHashSet<>();
         var calls = Pattern.compile("Messages\\.get\\(\\s*\"([^\"]+)\"");
         // 发票厂商显示名称（TDD-发票B端接口补齐 AC4）是第二个字面量 Messages.get 生产者
+        // 付款页上「到店付款」这一种的名称（零售-店员代客先付单用会员优惠 §5.1）由订单服务给
         for (String root : List.of("../shop-core/src/main/java/ai/neargo/shop/message",
+                "../shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java",
                 "../shop-core/src/main/java/ai/neargo/shop/promotion", "../shop-core/src/main/java/ai/neargo/shop/member",
                 "../invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice")) {
             try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of(root))) {
@@ -179,6 +191,34 @@ class BackendI18nParityTest {
         }
         assertThat(keysOf(BASE)).containsAll(blockerKeys);
         referenced.addAll(blockerKeys);
+
+        // 餐饮整桌附加费在门店订单上的行名
+        Set<String> feeKeys = new LinkedHashSet<>();
+        var feeMatcher = Pattern.compile("Messages\\.get\\(\"(food\\.fee\\.[a-z]+)\"").matcher(java.nio.file.Files.readString(
+                java.nio.file.Path.of("../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/"
+                        + "service/support/TableFees.java")));
+        while (feeMatcher.find()) feeKeys.add(feeMatcher.group(1));
+        assertThat(keysOf(BASE)).containsAll(feeKeys);
+        referenced.addAll(feeKeys);
+
+        // 平台内置岗位：键由岗位模板码拼出来；简体与模板名一致才会翻译（PlatformRoleNames），两边要对得上
+        var roleNames = new java.util.TreeMap<String, String>();
+        for (String script : List.of("V7__role_catalog", "V8__food_role_templates", "V12__beauty_manager_template")) {
+            var roleMatcher = Pattern.compile("'MAIN','([A-Z_]+)',1,'([^']+)','',|'([A-Z_]+)' AS code,'([^']+)' AS name")
+                    .matcher(java.nio.file.Files.readString(
+                            java.nio.file.Path.of("src/main/resources/db/n_base/" + script + ".sql")));
+            while (roleMatcher.find()) {
+                boolean core = roleMatcher.group(1) != null;
+                roleNames.put("role.platform." + roleMatcher.group(core ? 1 : 3).toLowerCase(java.util.Locale.ROOT),
+                        roleMatcher.group(core ? 2 : 4));
+            }
+        }
+        var base = new java.util.Properties();
+        try (var reader = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("src/main/resources/" + BASE))) {
+            base.load(reader);
+        }
+        assertThat(roleNames).hasSizeGreaterThan(10).allSatisfy((key, name) -> assertThat(base.getProperty(key)).as(key).isEqualTo(name));
+        referenced.addAll(roleNames.keySet());
 
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {

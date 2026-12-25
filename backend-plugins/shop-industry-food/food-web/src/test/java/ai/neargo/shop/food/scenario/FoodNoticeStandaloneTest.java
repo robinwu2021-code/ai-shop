@@ -124,6 +124,9 @@ class FoodNoticeStandaloneTest {
                 .thenReturn(new FoodTableViewInternalApi.TableOfBatch("T7"));
         when(api.prepayDiningTables(new FoodTableViewInternalApi.Store("E", "A"))).thenReturn(Set.of("T7"));
         assertThat(remote.tableOfBatch("E", "B1")).isEqualTo("T7");
+        when(api.fulfillmentOfBatch(new FoodTableViewInternalApi.Batch("E", "B2")))
+                .thenReturn(new FoodTableViewInternalApi.FulfillmentOfBatch("PICKUP"));
+        assertThat(remote.fulfillmentOfBatch("E", "B2")).isEqualTo("PICKUP");
         assertThat(remote.prepayDiningTables("E", "A")).containsExactly("T7");
     }
 

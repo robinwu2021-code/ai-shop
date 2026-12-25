@@ -1,6 +1,7 @@
 package ai.neargo.shop.storedvalue.service;
 
 import ai.neargo.shop.storedvalue.dto.StoredValueRechargeVOs.RechargeVO;
+import java.util.List;
 
 /**
  * 办理储值：建单 → 店员确认收到钱 → 记收款 → 入账。确认收到钱之后只往前做，中途断了由恢复任务接着做。
@@ -20,6 +21,14 @@ public interface StoredValueRechargeService {
     RechargeVO reverse(CloseCmd cmd);
 
     RechargeVO get(String entityNo, String storeNo, String rechargeNo);
+
+    /**
+     * 一家店的储值单，新的在前。
+     *
+     * @param memberNo 只看这位会员的；空 = 全部。没绑手机号的会员报 {@code SV_CUSTOMER_UNBOUND}
+     * @param status   只看这个状态的；空 = 全部
+     */
+    List<RechargeVO> list(String entityNo, String storeNo, String memberNo, String status, int limit);
 
     /** 把停在中间的单做完；每张单独做，一张做不成不挡后面的 */
     Recovered recover(int limit);

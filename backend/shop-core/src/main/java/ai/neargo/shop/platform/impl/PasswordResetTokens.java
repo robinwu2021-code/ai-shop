@@ -1,13 +1,12 @@
 package ai.neargo.shop.platform.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import org.springframework.stereotype.Component;
 
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,7 +53,7 @@ public class PasswordResetTokens {
         byte[] raw = new byte[32];
         random.nextBytes(raw);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-        pending.put(hash(token), new Entry(staffNo, Instant.now().plus(TTL)));
+        pending.put(Digests.sha256Hex(token), new Entry(staffNo, Instant.now().plus(TTL)));
         return token;
     }
 
@@ -67,20 +66,11 @@ public class PasswordResetTokens {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
-        Entry e = pending.remove(hash(token));
+        Entry e = pending.remove(Digests.sha256Hex(token));
         if (e == null || Instant.now().isAfter(e.expireAt())) {
             return Optional.empty();
         }
         return Optional.of(e.staffNo());
-    }
-
-    private static String hash(String token) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
     }
 
     private void sweep() {

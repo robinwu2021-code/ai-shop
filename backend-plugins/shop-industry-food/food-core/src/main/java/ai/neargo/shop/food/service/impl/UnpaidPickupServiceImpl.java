@@ -15,6 +15,7 @@ import ai.neargo.shop.food.service.FoodPickupCallService;
 import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -51,6 +52,14 @@ public class UnpaidPickupServiceImpl implements UnpaidPickupService {
     /** 装上后，作废的那一单不再叫号 */
     public UnpaidPickupServiceImpl withCalls(Supplier<FoodPickupCallService> calls) {
         this.calls = calls;
+        return this;
+    }
+
+    private Supplier<WrittenOffKitchenStop> stops = () -> null;
+
+    /** 装上后，作废的那一单没开始做的菜停掉；不装时厨房照做 */
+    public UnpaidPickupServiceImpl withKitchenStop(Supplier<WrittenOffKitchenStop> stops) {
+        this.stops = stops;
         return this;
     }
 
@@ -110,6 +119,8 @@ public class UnpaidPickupServiceImpl implements UnpaidPickupService {
         var batch = sql(() -> receipts.takeaway(entity, store, batchNo));
         var done = checkout.writeOff(batch, version, request);
         uncall(entity, store, batchNo);
+        var kitchen = stops.get();
+        if (kitchen != null) kitchen.stop(new PickupReceipts.WrittenOff(entity, store, done));
         return new UnpaidPickupVO.Cancelled(batchNo, done.operationNo(), done.unpaidMinor(), done.currency());
     }
 

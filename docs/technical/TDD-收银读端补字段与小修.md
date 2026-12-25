@@ -1,10 +1,10 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入；§2.15 于 2026-12-24 补，后端已实现，未合入；§2.16 于 2026-12-25 补，已实现，未合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
-创建：2026-12-23 · 最后更新：2026-12-24
+创建：2026-12-23 · 最后更新：2026-12-25
 
-Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改、把停售与限量的拒绝提前到试算；不加接口、迁移、权限码、错误码。
+Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改、把停售与限量的拒绝提前到试算；除 §2.15 加一个查询接口外，不加接口、迁移、权限码、错误码。
 
 ## 验收标准
 
@@ -28,6 +28,12 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC18：Given 试算之后名额被别人用完，或活动规则改了 When 按报价建单 Then 仍回 40035，`data` 与试算被拒时同一个结构。
 - AC19：When 自动带出 Then 用不上的活动照旧跳过，返回与以前相同，也不多查一次。
 - AC20：Given 本店货架把「蔬菜」改名「本地时鲜」、「饮料」没改名 When 没有商品权限的收银员读 `/biz/register/products` Then 两类商品分别带「本地时鲜」「饮料」和店主排的顺序，与 `/biz/store/categories` 的名字相同；不在本店货架上的只带类目号。
+- AC21：Given 送出一笔收款、没收到回应 When 用同一把收款键查 Then 记上了的回 `RECORDED`，带记录号、单号、份额、金额、方式、时刻；分开付的一份、只收了一部分的单同样答得出；查多少次都不写库。
+- AC22：Given 这把键没记上 When 查并带上门店订单号 Then 回 `NOT_RECORDED`，带这张单现在的状态、应收与已收，App 据此决定用原单再收还是另建。
+- AC23：Given 那一笔记上后被作废或退款 When 查 Then 作废的回 `VOIDED`；退款的仍是 `RECORDED`，`record.status=REFUNDED`。
+- AC24：Given 键是别的门店用过的，或没有任何收款权限 When 查 Then 前者回 `NOT_RECORDED`、不透露别店有这笔；后者回 70006。
+- AC25：Given 店员备货、发货、取消、收款或退款过的单 When 读 `/biz/order/full` Then `operations[]` 每行带 `operatorName`；顾客、平台、系统做的，查不到、没填过姓名的为空，不报错。
+- AC26：Given 收款终端刷卡、收款码、付款链接收的单 When 读 `/biz/order/full` Then `payments[]` 那一行带发起收款的店员 `operatorNo`、`operatorName`；顾客线上自己付的两项都为空。整张单只取一次姓名。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -44,6 +50,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC14 到 AC16 | §2.10 `StoreSaleDiscounts`、`MerchantOrderServiceImpl`、`StoreOrderServiceImpl#view` |
 | AC17 到 AC19 | §2.11 `ActivityRefusal`、`OrderBenefitPortImpl` |
 | AC20 | §2.12 `RegisterShelves`、`BizRegisterController` |
+| AC21 到 AC24 | §2.15 `CollectOutcomeService`、`BizCollectOutcomeController` |
+| AC25、AC26 | §2.16 `StoreOrderReceipts#named`、`OfflinePaymentMapper#storeSalePayments` |
 
 **孤立项**：没有。
 
@@ -320,10 +328,124 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - 分类按 `categorySort` 从小到大排；数字相同的再按 `categoryNo` 排，免得每次载入次序不一样。「其他」排最后。
 - 没选的做法：另开分类端点（多一条权限规则和迁移，商品上仍要补类目号）；放宽 `/biz/store/categories` 的权限；给收银员装修权限（会连配送规则一起放开）。
 
+### 2.13 行业先付单的应付、行名与付款明细（X41，2026-12-24）
+
+行业先付单指餐饮堂食 / 自取先付、美业到店服务先付：由行业端口建，不是门店销售单（`STORE_SALE`）。
+
+| 接口 | 以前 | 现在 |
+|---|---|---|
+| `/biz/order/full` 等商家详情的 `amount.payableMinor` | 商品 + 运费 − 优惠 − 积分，漏了服务费 | 直接取单上记的应收 `pay_amount`；旧单没记的照旧相加 |
+| 同上的 `payments[]`、`receipts[]` | 只有到店服务先付、且收齐后才读收款流水；堂食 / 自取当面收的只有一行汇总，方式与入口为空 | 行业先付单当面收的都读流水，每笔一行；还没收齐时也读，已收的部分看得到 |
+| `/biz/store-orders` 详情的 `lines[].name` | 只给开票品名，先付单没填就是空 | 开票品名没填时给菜名、服务名；`frozen` 与「待补开票资料」仍只看开票品名 |
+
+顾客端与运营端同一口径（2026-12-24 补）：
+
+| 接口 | 以前 | 现在 |
+|---|---|---|
+| 顾客端订单列表、订单详情、付款页的 `amount.payableMinor` | 相加得出，漏了服务费：付款页显示的比实际扣的少 | 门店订单取自己的 `pay_amount`，付款页取整笔付款的 `pay_amount`；没记的旧单照旧相加 |
+| 运营端查单列表的 `amount` | 应付同上；币种写死 `CNY` | 应付取 `pay_amount`；币种取单上的，没记的旧单才当 `CNY` |
+| 运营端订单查询 `/ops/orders`、详情、兄弟单、异常单（2026-12-25 补） | 没有币种，页面一律当人民币显示，台币单也是 | 多返回 `currency`：取单上的，没记取整笔付款的，再没有按门店所在市场取；都取不到为空，不当成人民币。运营端订单查询、异常单、代客操作、门店抽屉的订单按它显示，为空时只显示数字 |
+
+**不改的，口径如此**：先付单的行 `payableMinor` 为空（没有柜台报价给它分摊优惠）；线下收款的 `payEntry` 为空（没有入口可言）。顾客线上付的 `payEntry` 仍为空：near-pay 查单不回收款入口。
+
+**顾客线上付的付款方式（P12，2026-12-25 补）**：near-pay 查单本来就回 `paymentMethod`，以前在查单端口那里丢掉了。
+
+| 环节 | 以前 | 现在 |
+|---|---|---|
+| 查单结果 `OrdinaryPaymentPort.Attempt`、`SettlePort.PaymentReceipt` | 没有付款方式 | 多一项 `paymentMethod`，可空；旧支付接口不回，仍为空 |
+| 收款流水 `ord_payment.method`（线上收款行） | 不写 | 写 near-pay 给的方式；没给或不认识的留空，不拿渠道码顶替。列早就有，不改表 |
+| 商家详情 `payments[].paymentMethod`（线上付的） | 空 | 取流水上的，如 `LINE_PAY`、`CARD_WEB` |
+| 订单列表 `paymentMethods`、运营端门店订单详情、餐饮与美业看到的付款方式 | 空，或显示渠道产品码 | 跟着流水显示同一套词 |
+
+不变的：接口没有新增栏位，只是原来为空的有值；按日汇总、交班汇总里线上收款仍归 `ONLINE` 一行（旧的线上收款没有记方式，走旧售后退的也只能归这一行，拆开会收在一行、退在另一行）。
+2026-12-25 之前付的单没有记，仍为空，不回填。先付款、后来才记成晚到异常的那一笔也不记方式。
+
+**退款照原收款的方式记（2026-12-25 补）**：收款码、付款链接收的钱原路退时，退款行没有写方式，汇总里收款在 `LINE_PAY` 等那一行，退款却落在 `OTHER`。现在退款行抄原收款那一行的 `method`，原行没记过的仍为空。
+
+| 哪里 | 以前 | 现在 |
+|---|---|---|
+| 按日汇总 `/biz/order/money-summary` 的 `money[]` | 这类退款、退回的重复款与多收款都在 `OTHER` | 在原收款的方式那一行；总额不变 |
+| 交班汇总的各方式明细 | 同上（用同一条取方式的规则） | 同上；哪些退款算进哪个班不变 |
+| 日结单、交班的现金数 | 只算现金 | 不变 |
+| 运营端门店订单详情、退款列表里单独的退款流水 | 方式为空 | 有值 |
+| 线上收款的退款行 | 方式为空 | 同样抄原收款的方式；两张汇总仍归 `ONLINE` 一行，数字不变 |
+
+终端刷卡、扫码的退款以前就抄原行，不受影响。已经记下的退款行不回填，查以前的日子仍会看到它们在 `OTHER`。不改表，接口没有新增栏位。
+
+### 2.14 台湾店看到繁体（X42，2026-12-24）
+
+以前服务端只认简体、英文、阿文，`zh-Hant`、`zh-TW` 都落到简体。现在 `I18nConfig` 把 `zh-Hant*`、`zh-TW`、`zh-HK`、`zh-MO` 归到繁体，读 `messages_zh_TW.properties`；**没有繁体词条的回落简体**，这次只放了两组：
+
+| 哪里 | 简体 | 繁体 |
+|---|---|---|
+| 登录身份名（`/biz/auth/identities` 等的 `role`） | 店主、店长、店员、理货员、配送员、客服 | 店主、**主管**、店員、理貨員、外送員、客服 |
+| 券面 `benefitText`（顾客券包、到店核销、柜台可用券） | 减 20 元、8.5 折、兑换 …、次卡、免运费 | 折 20 元、8.5 折、兌換 …、次卡、免運費 |
+
+- **店长的繁体是「主管」**：Pocket 按身份名认人，「店長」在它那边是老板。判断身份一律用 `roleCodes`，名称只给人看。
+- 金额按券上币别的小数位，去掉多余的 0；早先没记币别的券按两位小数。
+- 换语言是全局的：字典里已有繁体名的（如行业名）也跟着给繁体。运营端验证码、重置密码两封邮件没有繁体模板时，照旧回落默认语言。
+- 错误提示 424 条还没有繁体，仍显示简体，要另立项翻译。
+
+**补：平台内置岗位与附加费名（2026-12-24）**。上面只认 `MANAGER`、`CLERK` 等六个旧码，平台共享岗位的码是 `SYS_…`（餐饮三个是 `SYS_FNB_…`），没有覆盖到：
+
+| 哪里 | 以前 | 现在 |
+|---|---|---|
+| 登录身份名（`/biz/auth/identities` 等的 `role`） | 显示角色码，如 `SYS_FNB_CASHIER` | 岗位名，按请求语言：餐饮收银员 / 餐飲收銀員 |
+| `/biz/context` 的 `staffRoleNames`、`/biz/roles` 的 `name` | 内置岗位给库里的简体 | 按请求语言 |
+| 附加费三项写进门店订单的名称 | 服务费、茶位费、低消补差 | 繁体：服務費、茶位費、低消補差（照结账那位店员的语言写入，之后不变） |
+
+- 名称放在词条 `role.platform.*`（四种语言），简体要与 n_base 的岗位模板名一致。**库里的名称与简体词条相同才翻译**：运营改过名的、商家自己取的，原样返回。
+- 登录身份里共享店长仍叫「主管」，与旧码同一个词：旧版 Pocket 按这段文字认人，「店長」在它那边是老板。同一个原因，商家自建的岗位在登录身份里仍给角色码，没有改成名称。`staffRoleNames`、`/biz/roles` 只供显示，用「店長」。
+- 没有改的：券到期、生日等自动通知由定时任务发，没有请求语言，仍是简体。
+
+### 2.15 按收款键查有没有记上（2026-12-24）
+
+收银机送出一笔现金或其他付款后断网，不知道后端记了没有。以前只能重送，或拿整张单的已收去猜；分开付、收过一部分的单猜不出来。
+
+`GET /biz/offline-record/outcome`，契约 `docs/api/collect-outcome.openapi.json`。
+
+| 入参（查询串） | 说明 |
+|---|---|
+| `idempotencyKey` | 必填，≤128。记账时放在 `Idempotency-Key` 头里的那把键，一字不差；分几笔收的每笔各查各的 |
+| `storeOrderNo` | 选填，≤64。这笔要记到哪张单。没记上时后端不知道是哪张，要看单的状态就得带 |
+
+| 返回 | 说明 |
+|---|---|
+| `state` | `RECORDED` 记上了；`VOIDED` 记上过、后来作废了；`NOT_RECORDED` 没记上 |
+| `record` | `recordNo`、`storeOrderNo`、`splitShareNo`、`amountMinor`、`currency`、`method`（`CASH` / `BANK_TRANSFER` / `EXTERNAL_POS` / `OTHER`）、`receivedAt` 实收时刻、`recordedAt` 记上的时刻（都带门店时区）、`status`（`RECORDED` / `VOIDED` / `REFUNDED`）。没记上为空 |
+| `order` | `storeOrderNo`、`status`（`AWAITING_PAYMENT` / `PAID` / `CANCELLED` / `REFUNDED`，与 `/biz/store-order` 同一口径）、`currency`、`totalMinor`、`paidMinor`、`refundedMinor`。记上了取那笔实际记到的单，不看入参；那笔没挂单，或没记上又没带单号，为空 |
+
+- **键在哪**：`ord_payment.request_key`，存的是键连同主体、门店的散列，唯一键 `uk_ord_payment_entity_no_source_request_key`。现成可查，不加列、不加表，收款的写入路径一行没改。
+- **别的门店的键回 `NOT_RECORDED`，不回无权**：门店参与散列，同一把键在两家店算出来不一样，后端分不出「没有」和「别家的」；回无权也等于告诉对方别店有这笔。
+- **单不是本店的、或不存在，回 10404**，与记账入口相同。只在没记上时才看这个单号。线上商城单不在内，它走 `/biz/order/offline-pay/confirm`，不用这把键。
+- **`NOT_RECORDED` 是此刻没有**：迟到的请求仍可能到。再收时必须用同一把键、同一张单、同样的内容，迟到的那次才会被挡住；换新键就可能记两笔。只有单已取消，才另建单、换新键。
+- `VOIDED` 的键不能再用：重送只会拿回那条作废的记录，要再收就换新键。
+- 先读单、再查键：回 `NOT_RECORDED` 时，`order` 不会已经含着这一笔。
+- **权限**：能收现金（`pay:cash:receive`）或能登记其他付款（`mch:pay:offline:record`）的就能查，不加权限码。同店另一位收银员也查得到：交接班后要能接着处理。
+- 不包括：刷卡终端、收款码、付款链接（各有自己的查询）、储值、行业自己的结帐。
+
+### 2.16 完整详情带操作人与收款人的姓名（2026-12-25）
+
+`GET /biz/order/full` 只加三个可空的返回字段，原有字段一个不改，不加迁移。
+
+| 字段 | 内容 |
+|---|---|
+| `operations[].operatorName` | `operatorNo` 在这家主体填的姓名（现名，改名后跟着变） |
+| `payments[].operatorNo` | 收款人，意思与 `receipts[].operatorNo` 相同：线下收的是记账的人，与 `confirmedBy` 同值；终端刷卡、收款码、付款链接、储值是发起收款的人 |
+| `payments[].operatorName` | 上面那个号的姓名 |
+
+- **记录里存的是哪种号**：两种都有。经 `StaffOperatorPort` 写的是员工号（`mch_account_no`）；备货、送达两处写的是商家号；更早的旧行可能是登录号或会员号。`MerchantQueryPort#staffDisplayNames` 三种人员号都认，且只在本主体内找，所以不用先分清；商家号对不上人，姓名为空。
+- **只给店里的人取名**：`operatorType` 是 `USER`、`PLATFORM`、`SYSTEM` 的行不取。店主可能拿同一个号在自己店里下单，不挡的话顾客做的事会显示成店员的名字。柜台单的行没有 `operatorType`，都是店里做的，照取。
+- **顾客线上付的没有收款人**：线上商城单的付款两项都为空，这是口径，不是漏了。扫立牌自己付的，`operatorNo` 是固定的系统标记 `STANDEE`（与 `receipts[]` 现状相同），姓名为空。
+- **刷卡机**：收款终端刷卡时库里记了发起的店员（`ord_terminal_payment.operator_no`），以前详情没带出来。外接刷卡机是店员手工记的，本来就有 `confirmedBy`。
+- `confirmedBy`、`confirmedByName` 不变，仍只有线下收款有；要显示收款人的，改读新的两项即可，不用分线上线下。
+- 付款明细与操作纪录的人合在一起，一次取完姓名。
+- 不包括：柜台单的「收款成功」那一行 `operations[]`，终端刷卡、收款码收的 `operatorNo` 仍为空，因为流水行本来就没记，收款人看 `payments[]`。
+
 ### 契约变更
 
-- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
-- **库表、迁移、权限码、词条、配置项**：没有。
+- **端点**：§2.15 新增 `GET /biz/offline-record/outcome`；其余没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；§2.16 `/biz/order/full` 加三个返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
+- **库表、迁移、权限码、配置项**：没有。**词条**：§2.14 的券面五条与内置岗位 `role.platform.*` 十四条，另加繁体词条文件。
 - **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）；§2.11 的结构在 `counter-quote.openapi.json` 的 `ActivityRefusal`。
 
 ### 模块设计
@@ -342,12 +464,17 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 修改 | `shop-base/…/spi/product/SaleRestrictionPort.java`、`shop-core/…/product/port/SaleRestrictionBook.java` | §2.9 清单与判定 |
 | 修改 | `shop-core/…/trade/service/impl/CounterQuoteServiceImpl.java` | §2.9 试算时问 |
 | 新增 | `shop-core/…/trade/service/impl/StoreSaleDiscounts.java` | §2.10 读优惠明细与行实付，两个读端共用 |
+| 新增 | `shop-merchant/…/merchant/service/impl/PlatformRoleNames.java` | §2.14 补：内置岗位名按语言给 |
+| 修改 | `shop-base/…/common/Messages.java`、`StoreRoleGrants.java`、`MerchantRoleServiceImpl.java`、`LoginIdentityServiceImpl.java`、`messages*.properties` | §2.14 补 |
 | 修改 | `OrderVO.java`、`StoreOrderService.java`、`MerchantOrderServiceImpl.java`、`StoreOrderServiceImpl.java` | §2.10 加字段 |
 | 新增 | `shop-base/…/spi/marketing/ActivityRefusal.java` | §2.11 原因与差多少，取值只在这里登记 |
 | 修改 | `PosActivityPort.java`、`ActivityPricingServiceImpl.java`、`UnifiedOrderActivityPricingServiceImpl.java`、`PmtActivity.java` | §2.11 判断的同时给原因 |
 | 修改 | `shop-core/…/promotion/port/OrderBenefitPortImpl.java` | §2.11 收齐原因，组成 `data` |
 | 新增 | `shop-core/…/product/service/RegisterShelves.java` | §2.12 这一页商品在本店叫什么分类、排第几 |
 | 修改 | `shop-core/…/product/api/biz/BizRegisterController.java` | §2.12 投影加三个字段 |
+| 新增 | `shop-core/…/trade/service/CollectOutcomeService.java`、`service/impl/CollectOutcomeServiceImpl.java`、`api/biz/BizCollectOutcomeController.java` | §2.15 |
+| 修改 | `OfflineRecordService(Impl)`、`OfflinePaymentMapper`、`OfflineReceipt`、`ShopStoreMemberRoutes` | §2.15 按键读一笔、带份额；新路径进门店准入表 |
+| 修改 | `MerchantOrderFullVO.java`、`StoreOrderReceipts.java`、`StoreSaleDetail.java`、`MerchantOrderServiceImpl.java`、`OfflinePaymentMapper.java` | §2.16 三个字段，一次取名 |
 
 ## §3 没做的，各自先要定什么
 
@@ -380,6 +507,18 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC18 | `OrderBenefitPortTest#occupyingSaysWhyToo`、`StoreOrderOneQuoteTest#theLastPieceGoneBetweenQuoteAndOrderIsRefused` | ✅ |
 | AC19 | `OrderBenefitPortTest#theSmallerOrderActivityIsExclusive` | ✅ |
 | AC20 | `RegisterShelvesTest`、`RegisterProductTest#registerProductsCarryTheirShelf` | ✅ |
+| §2.13 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
+| §2.13 顾客端与运营端 | `FoodPrepayCounterCollectionTest#customerAndPlatformSeeTheSameDue`，修之前是红的 | ✅ H2 |
+| §2.14 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
+| AC21 | `CollectOutcomeTest#aRecordedPartOfTheOrderIsFoundByItsKey`、`#eachShareAnswersForItself`、`#aReceiptWithoutAnOrderHasNoOrderPart` | ✅ |
+| AC22 | `CollectOutcomeTest#anUnknownKeyTellsHowTheOrderStands` | ✅ |
+| AC23 | `CollectOutcomeTest#aVoidedReceiptIsNotReportedAsRecorded`、`#aRefundedReceiptWasStillRecorded` | ✅ |
+| AC24 | `CollectOutcomeTest#anotherStoresKeyLooksUnused`、`#aColleagueSeesItAndTheReceiptsOwnOrderWins`；`BizCollectOutcomeTest`（两个权限码、门店准入表）；`BizEndpointPermTest` 守住注解真的在 | ✅ |
+| AC25 | `OnlineOrderDeskTest#fullNamesTheStaffInOneLookup` | ✅ |
+| AC26 | `StoreOrderReceiptsTest#paymentLinesNameTheSameCollector`（直接跑 SQL，H2）、`StoreSalePaymentsTest#offlinePaymentsSayHowTheyWerePaid`、`OnlineOrderDeskTest#anOnlinePaymentHasNoCollector`、`#fullNamesTheStaffInOneLookup`（只查一次） | ✅ |
+| §2.13 退款的方式 | `StoreOrderMysqlTest#refundsOfACollectionStayOnTheLineOfItsPaymentMethod`、`#lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush`，修之前都是红的 | ✅ MySQL 9.7 |
+| §2.13 运营端两张详情 | `FoodPrepayCounterCollectionTest#bothOpsDetailsShowTheFeeTheDishAndHowItWasPaid`，没有改代码，钉住现状 | ✅ |
+| §2.14 补 | `StoreEmployeeLoginFlowTest#platformRoleNamesFollowTheLanguage`，修之前是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -390,3 +529,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 §2.10、§2.11（2026-12-23）改到的文件与模块设计一致。没有验证：两台收银机同时抢最后一份时 40035 的原因、经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。
 
 §2.12（2026-12-24）改到的文件与模块设计一致。没有验证：经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。Pocket 要改成用这三个字段组成分类栏，改之前仍显示「其他」。
+
+§2.15（2026-12-24）改到的文件与模块设计一致。没有验证：没权限时真的回 70006（单测只核对注解里的两个码）、真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。
+
+§2.16（2026-12-25）改到的文件与模块设计一致，另把 `StatusLogStore#params` 的入参由整行换成那一列的文字，运营端也用它。没有验证：真 MySQL、经 HTTP 的真实响应、与 Pocket 联调。

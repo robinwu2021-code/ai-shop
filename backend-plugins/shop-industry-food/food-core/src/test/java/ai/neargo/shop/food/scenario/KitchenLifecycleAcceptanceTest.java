@@ -102,6 +102,47 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 催菜只数不改任务：重送不多算，别的门店、商家的不算，上完就不在队列里 */
+    @Test
+    void theQueueTellsHowOftenAndWhenEachTaskWasUrged() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
+            f.line("L1", "B1", "SEAT1", null); f.line("L2", "B1", "SEAT1", null);
+            f.task("URGED", "TICKET", "L1", "MAKE", "QUEUED", "1", "0", "0", "0");
+            f.task("CALM", "TICKET", "L2", "MAKE", "QUEUED", "1", "0", "0", "0");
+            f.batch("BX", "C2", "OTHER", "ACCEPTED"); f.ticket("TX", "BX"); f.line("LX", "BX", "SEAT1", null);
+            f.task("ELSEWHERE", "TX", "LX", "MAKE", "QUEUED", "1", "0", "0", "0");
+            f.service.act("E", "OTHER", "A", "ELSEWHERE", urge(0), "elsewhere");
+            f.sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,created_at,version,deleted)"
+                    + " VALUES('MAIN','FOREIGN','EVF','CALM','URGE',1,CURRENT_TIMESTAMP,0,0)");
+
+            var before = java.time.Instant.now().minusSeconds(2);
+            f.service.act("E", "S", "A", "URGED", urge(0), "first");
+            f.service.act("E", "S", "A", "URGED", urge(0), "first");
+            f.sql.update("UPDATE fnb_kitchen_event SET created_at=? WHERE task_no='URGED'", LocalDateTime.of(2026, 10, 25, 4, 1));
+            assertThat(f.queued("URGED").urgeCount()).as("重送不多算").isEqualTo(1);
+            assertThat(f.queued("URGED").lastUrgedAt()).isEqualTo("2026-10-25T04:01:00Z");
+            f.service.act("E", "S", "A", "URGED", urge(1), "second");
+            assertThat(f.queued("URGED").urgeCount()).isEqualTo(2);
+            assertThat(f.queued("URGED").lastUrgedAt()).isBetween(before, java.time.Instant.now().plusSeconds(2));
+            assertThat(f.queued("CALM").urgeCount()).as("别的商家的同号任务不算").isZero();
+            assertThat(f.queued("CALM").lastUrgedAt()).isNull();
+            assertThat(f.service.queue("E", "S", "STATION", null)).extracting(t -> t.taskNo())
+                    .containsExactly("CALM", "URGED");
+
+            f.service.act("E", "S", "A", "URGED", new TaskActionReq(2L, "START", BigDecimal.ONE, null), "start");
+            assertThat(f.queued("URGED").urgeCount()).as("开始做不算催").isEqualTo(2);
+            f.service.act("E", "S", "A", "URGED", new TaskActionReq(3L, "READY", BigDecimal.ONE, null), "ready");
+            f.service.act("E", "S", "A", "URGED", new TaskActionReq(4L, "SERVE", BigDecimal.ONE, null), "serve");
+            assertThat(f.service.queue("E", "S", "STATION", null)).extracting(t -> t.taskNo()).containsExactly("CALM");
+        });
+    }
+
+    private static TaskActionReq urge(long version) {
+        return new TaskActionReq(version, "URGE", BigDecimal.ONE, "guest waiting");
+    }
+
     @Test
     void courseFailureOnLaterTaskRollsBackEarlierTaskEventsOutboxAndIdempotency() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
@@ -140,6 +181,66 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(f.status("EATEN")).isEqualTo("SERVED");
             assertThat(f.status("RETURNED")).isEqualTo("VOIDED");
             assertThat(f.count("fnb_kitchen_event")).isEqualTo(1);
+        });
+    }
+
+    /** 整轮叫起：每道菜照旧一条事件，只有第一条带着这次要做的菜；先退的份数扣掉，打包这类不是做菜的不算。 */
+    @Test
+    void firingACourseHandsTheWholeListToOneEvent() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.course("COURSE", "C1", "HELD");
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.batch("B2", "C1", "S", "ACCEPTED");
+            f.ticket("K1", "B1"); f.ticket("K2", "B2");
+            for (String n : List.of("1", "2", "3")) f.line("L" + n, "B1", "SEAT", "COURSE");
+            f.line("L4", "B2", "SEAT", "COURSE");
+            f.task("T1", "K1", "L1", "MAKE", "HELD", "3", "0", "0", "0");
+            f.sql.update("UPDATE fnb_kitchen_task SET void_qty=1 WHERE task_no='T1'");
+            f.task("T2", "K1", "L2", "PACK", "HELD", "1", "0", "0", "0");
+            f.task("T3", "K1", "L3", "MAKE", "VOIDED", "1", "0", "0", "0");
+            f.task("T4", "K2", "L4", "MAKE", "HELD", "1", "0", "0", "0");
+            var req = new CourseActionReq(0L, "FIRE", "guest ready", null);
+            f.service.actCourse("E", "S", "A", "COURSE", req, "fire");
+            f.service.actCourse("E", "S", "A", "COURSE", req, "fire");
+            assertThat(f.published).extracting(DiningServiceEvent::taskNo).containsExactly("T1", "T2", "T4");
+            assertThat(f.published).extracting(DiningServiceEvent::reason).containsOnly("guest ready");
+            assertThat(f.published.getFirst().fired()).extracting(DiningServiceEvent.Fired::taskNo)
+                    .containsExactly("T1", "T4");
+            assertThat(f.published.getFirst().fired().getFirst().qty()).isEqualByComparingTo("2");
+            assertThat(f.published.subList(1, 3)).allSatisfy(e -> assertThat(e.fired()).isEmpty());
+        });
+    }
+
+    /** 选几道一次叫起：合成一份菜单；同一个键重送不再叫；有一道过期就都不动；不是同一桌的拒绝。 */
+    @Test
+    void firingPickedDishesIsAllOrNothing() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.batch("B2", "C2", "S", "ACCEPTED");
+            f.ticket("K1", "B1"); f.ticket("K2", "B2");
+            for (String n : List.of("1", "2", "3")) f.line("L" + n, "B1", "SEAT", null);
+            f.line("L4", "B2", "SEAT", null);
+            for (String n : List.of("1", "2", "3")) f.task("T" + n, "K1", "L" + n, "MAKE", "HELD", "1", "0", "0", "0");
+            f.task("T4", "K2", "L4", "MAKE", "HELD", "1", "0", "0", "0");
+            for (var bad : List.of(List.of(new FireItem("T1", 0L), new FireItem("T2", 7L)),
+                    List.of(new FireItem("T1", 0L), new FireItem("T4", 0L)),
+                    List.of(new FireItem("T1", 0L), new FireItem("T1", 0L))))
+                assertThatThrownBy(() -> f.service.fire("E", "S", "A", new BatchFireReq(bad), "bad" + bad.hashCode()))
+                        .isInstanceOf(BizException.class);
+            assertThat(f.status("T1")).isEqualTo("HELD");
+            assertThat(f.published).isEmpty();
+            var req = new BatchFireReq(List.of(new FireItem("T2", 0L), new FireItem("T1", 0L)));
+            var done = f.service.fire("E", "S", "A", req, "pick");
+            assertThat(done.events()).extracting(EventVO::taskNo).containsExactly("T1", "T2");
+            assertThat(f.service.fire("E", "S", "A", req, "pick")).isEqualTo(done);
+            assertThat(List.of(f.status("T1"), f.status("T2"), f.status("T3"))).containsExactly("QUEUED", "QUEUED", "HELD");
+            assertThat(f.published).hasSize(2);
+            assertThat(f.published.getFirst().fired()).extracting(DiningServiceEvent.Fired::taskNo)
+                    .containsExactly("T1", "T2");
+            assertThat(f.published.getLast().fired()).isEmpty();
+            // 单独叫起一道：自己就是一份
+            f.service.act("E", "S", "A", "T3", new TaskActionReq(0L, "FIRE", BigDecimal.ONE, null), "one");
+            assertThat(f.published.getLast().fired()).extracting(DiningServiceEvent.Fired::taskNo).containsExactly("T3");
         });
     }
 
@@ -208,6 +309,74 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(f.sql.queryForObject("SELECT ticket_no FROM kitchen_acceptance_outbox WHERE action='START'", String.class)).isEqualTo(remake.ticketNo());
             assertThat(f.sql.queryForObject("SELECT qty FROM kitchen_acceptance_outbox WHERE action='START'", BigDecimal.class)).isEqualByComparingTo("1");
             assertThat(f.qty("ORIGINAL", "making_qty")).isEqualByComparingTo("3");
+        });
+    }
+
+    /** 报损与重做一次做完：各记一条，一张重做单；同键重放不多记，换了内容或被拒绝的什么都不留 */
+    @Test
+    void lossAndRemakeAreRecordedTogetherOnce() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1"); f.line("L1", "B1", "SEAT1", null);
+            f.task("ORIGINAL", "TICKET", "L1", "MAKE", "MAKING", "3", "3", "2", "1");
+            for (var refused : List.of(new LossRemakeReq("ORIGINAL", 1L, BigDecimal.ONE, "stale"),
+                    new LossRemakeReq("ORIGINAL", 0L, new BigDecimal("3"), "more than left"),
+                    new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, " ")))
+                assertThatThrownBy(() -> f.service.lossRemake("E", "S", "A", refused, "refused"))
+                        .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> f.service.lossRemake("E", "FOREIGN", "A",
+                    new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, "foreign"), "foreign"))
+                    .isInstanceOf(BizException.class);
+            assertThat(f.count("fnb_kitchen_event")).isZero();
+            assertThat(f.count("fnb_kitchen_ticket")).isEqualTo(1);
+            assertThat(f.count("kitchen_acceptance_outbox")).isZero();
+
+            var req = new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, "打翻了");
+            var made = f.service.lossRemake("E", "S", "A", req, "K1");
+            assertThat(made.kind()).isEqualTo("REMAKE");
+            assertThat(made.originalTicketNo()).isEqualTo("TICKET");
+            assertThat(made.tasks()).singleElement().satisfies(t -> {
+                assertThat(t.qty()).isEqualByComparingTo("1");
+                assertThat(t.status()).isEqualTo("QUEUED");
+            });
+            assertThat(f.service.lossRemake("E", "S", "A", req, "K1")).isEqualTo(made);
+            for (String key : List.of("K1", "K2"))
+                assertThatThrownBy(() -> f.service.lossRemake("E", "S", "A",
+                        new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, "做坏了"), key))
+                        .isInstanceOf(BizException.class);
+            assertThat(f.sql.queryForList("SELECT CONCAT(event_type,':',reason) FROM fnb_kitchen_event"
+                    + " WHERE task_no='ORIGINAL' AND qty=1 ORDER BY id", String.class))
+                    .containsExactly("LOSS:打翻了", "REMAKE:打翻了");
+            assertThat(f.sql.queryForList("SELECT action FROM kitchen_acceptance_outbox", String.class))
+                    .containsExactlyInAnyOrder("LOSS", "REMAKE");
+            assertThat(f.count("fnb_kitchen_ticket")).isEqualTo(2);
+            assertThat(f.count("fnb_kitchen_task")).isEqualTo(2);
+        });
+    }
+
+    /** 同一把键先后用在报损与报损并重做上：后一个被拒绝、什么都不留，不会把前一个的结果当成自己的 */
+    @Test
+    void oneKeyIsNotSharedBetweenLossAndLossRemake() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
+            f.line("L1", "B1", "SEAT1", null); f.line("L2", "B1", "SEAT1", null);
+            // 与正式库同名的唯一键
+            f.sql.execute("CREATE UNIQUE INDEX uk_kitchen_event_operation ON fnb_kitchen_event(operation_key)");
+            f.task("FIRST", "TICKET", "L1", "MAKE", "MAKING", "3", "3", "0", "0");
+            f.task("SECOND", "TICKET", "L2", "MAKE", "MAKING", "3", "3", "0", "0");
+            var loss = new TaskActionReq(0L, "LOSS", BigDecimal.ONE, "打翻了");
+            f.service.act("E", "S", "A", "FIRST", loss, "K1");
+            assertThatThrownBy(() -> f.service.lossRemake("E", "S", "A",
+                    new LossRemakeReq("FIRST", 1L, BigDecimal.ONE, "打翻了"), "K1")).isInstanceOf(BizException.class);
+            assertThat(f.count("fnb_kitchen_event")).isEqualTo(1);
+            assertThat(f.count("fnb_kitchen_ticket")).isEqualTo(1);
+
+            f.service.lossRemake("E", "S", "A", new LossRemakeReq("SECOND", 0L, BigDecimal.ONE, "打翻了"), "K2");
+            assertThatThrownBy(() -> f.service.act("E", "S", "A", "SECOND",
+                    new TaskActionReq(1L, "LOSS", BigDecimal.ONE, "打翻了"), "K2")).isInstanceOf(BizException.class);
+            assertThat(f.sql.queryForList("SELECT CONCAT(task_no,':',event_type) FROM fnb_kitchen_event ORDER BY id",
+                    String.class)).containsExactly("FIRST:LOSS", "SECOND:LOSS", "SECOND:REMAKE");
         });
     }
 
@@ -392,19 +561,21 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         IndustrySchema.create(db.getDataSource(), "ind_config_revision");
         db.execute("CREATE TABLE kitchen_acceptance_outbox(event_no VARCHAR(32),task_no VARCHAR(32),ticket_no VARCHAR(32),action VARCHAR(32),qty DECIMAL(24,6))");
         // Test transport sink: real JDBC writes prove event publication shares business rollback.
+        var published = new ArrayList<DiningServiceEvent>();
         OutboxPublisher outbox = (event, options) -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             var e = (DiningServiceEvent) event;
             db.update("INSERT INTO kitchen_acceptance_outbox VALUES (?,?,?,?,?)", e.eventNo(), e.taskNo(), e.ticketNo(), e.action(), e.qty());
+            published.add(e);
             return null;
         };
         var service = new KitchenTaskServiceImpl(c.getBean(OrderBatchMapper.class), c.getBean(OrderLineMapper.class), c.getBean(OrderComponentMapper.class), c.getBean(ConfigRevisionMapper.class), c.getBean(KitchenTicketMapper.class), c.getBean(KitchenTaskMapper.class), c.getBean(KitchenEventMapper.class), c.getBean(CourseMapper.class), c.getBean(CheckMapper.class), c.getBean(ReturnItemMapper.class), c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), outbox);
-        var f = new Kitchen(db, service);
+        var f = new Kitchen(db, service, published);
         for (String check : List.of("C1", "C2")) db.update("INSERT INTO fnb_check(tenant_no,entity_no,store_no,check_no,status,version,deleted) VALUES ('MAIN','E','S',?,'OPEN',0,0)", check);
         return f;
     }
 
-    record Kitchen(JdbcTemplate sql, KitchenTaskServiceImpl service) {
+    record Kitchen(JdbcTemplate sql, KitchenTaskServiceImpl service, List<DiningServiceEvent> published) {
         void batch(String no, String check, String store, String status) {
             sql.update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,batch_no,check_no,status,accepted_at,version,deleted) VALUES ('MAIN','E',?,?,?,?,?,0,0)", store,no,check,status,LocalDateTime.of(2026,10,25,0,0));
         }
@@ -422,6 +593,9 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         }
         void loss(String no,String task,String qty,String readyLoss) {
             sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,ready_loss_qty,version,deleted) VALUES ('MAIN','E',?,?,'LOSS',?,?,0,0)",no,task,new BigDecimal(qty),new BigDecimal(readyLoss));
+        }
+        ai.neargo.shop.food.dto.KitchenContracts.TaskVO queued(String task) {
+            return service.queue("E", "S", null, null).stream().filter(t -> t.taskNo().equals(task)).findFirst().orElseThrow();
         }
         long count(String table) { return sql.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }
         String text(String query) { return sql.queryForObject(query,String.class); }

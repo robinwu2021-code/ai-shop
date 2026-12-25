@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /** 商家团（C-8.1）。一期的团由商家和运营铺出来，C 端也能开（C-GB-05）。 */
 @Getter
@@ -38,8 +39,8 @@ public class MktGroupBuy extends BaseEntity {
     private String entityNo;
     private String title;
     private String cover;
-    private Long groupPriceMinor;
-    private Long originPriceMinor;
+    private Long groupPriceAmount;
+    private Long originPriceAmount;
 
     /** 起团人数。 */
     private Integer minCount;
@@ -54,8 +55,8 @@ public class MktGroupBuy extends BaseEntity {
      * 每个后付的人都会再走一遍，团照旧是 FORMED —— 挂在状态上的话，
      * 第 5、第 6 个人付款时会再通知一遍全团。
      */
-    private Long notifiedAt;
-    private Long endAt;
+    private LocalDateTime notifiedAt;
+    private LocalDateTime endAt;
 
     /**
      * 成团范围：自提点。

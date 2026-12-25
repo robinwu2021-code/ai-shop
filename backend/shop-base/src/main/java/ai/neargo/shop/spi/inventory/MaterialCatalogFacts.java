@@ -1,11 +1,7 @@
 package ai.neargo.shop.spi.inventory;
 
+import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort.MaterialFact;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
@@ -32,18 +28,8 @@ public final class MaterialCatalogFacts {
         if (!validDefinition(item, entity, name, unit, weighed, source)) {
             throw new IllegalArgumentException("Invalid material definition");
         }
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (String value : new String[]{"material-definition:v1", entity, item, name, unit,
-                    weighed.toString(), source, "BASE_ONLY", "INTEGER_ONLY"}) {
-                byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return IdempotencyScope.requestHash("material-definition:v1", entity, item, name, unit,
+                weighed.toString(), source, "BASE_ONLY", "INTEGER_ONLY");
     }
 
     public static boolean validFact(MaterialFact fact) {

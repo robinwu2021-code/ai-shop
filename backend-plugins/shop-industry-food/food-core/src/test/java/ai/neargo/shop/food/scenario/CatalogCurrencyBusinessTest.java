@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,8 +26,6 @@ import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.RepublishConfigReq;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.PublicationMarketPolicy;
@@ -115,15 +114,15 @@ class CatalogCurrencyBusinessTest {
     }
 
     static ModifierServiceImpl modifiers(AssertableApplicationContext c, Sources source, ConfigReceipts actions) {
-        return new ModifierServiceImpl(c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
+        return new ModifierServiceImpl(c.getBean(ModifierPort.class),
                 actions, c.getBean(RequestIdempotencyPort.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                 source.currencies);
     }
 
     static ConfigRevisionServiceImpl publications(AssertableApplicationContext c, Sources source) {
-        return new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class), c.getBean(ModifierMapper.class),
-                c.getBean(ModifierComponentMapper.class), c.getBean(OptionSpecPort.class),
+        return new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class), c.getBean(ModifierPort.class),
+                c.getBean(OptionSpecPort.class),
                 c.getBean(ConfigReceipts.class),
                 c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
@@ -249,7 +248,7 @@ class CatalogCurrencyBusinessTest {
             var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             assertThatThrownBy(() -> service.createModifier("E", "A", "actor", addon(), "bad"))
                     .isInstanceOf(BizException.class);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_modifier", Integer.class)).isZero();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_dim", Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
         });
     }
@@ -262,7 +261,7 @@ class CatalogCurrencyBusinessTest {
                             () -> source.clock.at = AT.plusSeconds(31)), c.getBean(PlatformTransactionManager.class)));
             assertThatThrownBy(() -> service.createModifier("E", "A", "actor", addon(), "expired"))
                     .isInstanceOf(BizException.class);
-            for (String table : List.of("fnb_modifier", "fnb_operation_receipt", "sys_idempotent")) {
+            for (String table : List.of("prd_spec_dim", "fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
             }
         });

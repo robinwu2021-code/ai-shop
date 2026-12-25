@@ -164,7 +164,7 @@
 {"order":{…OrderVO…},"currency":"TWD","remark":"放门口，不用按铃",
  "customer":{"nickname":"张先生","receiverName":"张先生","phone":"0912…678","salutation":null},
  "source":{"caller":"RETAIL","trafficSource":"MERCHANT_OWNED","admissionKind":null,"payScene":"ONLINE"},
- "payments":[{"kind":"ONLINE","channel":"LINEPAY","amountMinor":38100,"at":…,"channelTradeNo":"LP…5521","payDocumentNo":"…","confirmedBy":null}],
+ "payments":[{"kind":"ONLINE","channel":"LINEPAY","amountMinor":38100,"at":…,"channelTradeNo":"LP…5521","payDocumentNo":"…","confirmedBy":null,"confirmedByName":null}],
  "operations":[{"at":…,"event":"…","fromStatus":"WAIT_FULFILL","status":"FULFILLING","label":"已发货","operatorType":"MERCHANT","operatorNo":"…"}],
  "invoice":{"requestNo":"…","status":"PENDING","titleType":"PERSONAL","title":"…","invoiceNo":null,"issuedAt":null,"amountMinor":38100}}
 ```

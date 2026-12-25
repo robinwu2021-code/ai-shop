@@ -25,7 +25,7 @@ class OrderDeliveryGateTest {
     /** 同样的字面量在这些类里是付款手段（刷卡）、订单类型或履约类型，不是商品种类 */
     private static final Set<String> OTHER_MEANING = Set.of("StoreOrderValues.java", "OfflineReceiptCodes.java",
             "StoreOrderRefundService.java", "StoreOrderRefundServiceImpl.java", "StoreOrderSettlementServiceImpl.java",
-            "IndustryFulfillmentCodes.java");
+            "IndustryFulfillmentCodes.java", "IndustryTerminalRefundPortImpl.java", "CashShiftServiceImpl.java");
 
     @Test
     @DisplayName("★★ 交易域不写商品种类的字面量，一律用 GoodsTypes")
@@ -74,9 +74,10 @@ class OrderDeliveryGateTest {
     void everyPaidOrAcceptedPathRegistersDelivery() {
         var paid = Pattern.compile("OrderEvent\\.(PAY_CONFIRMED|PAID|ACCEPT_UNPAID)\\b"
                 + "|setStatus\\(OrdSubOrder\\.WAIT_FULFILL\\)");
-        // 状态机自己的定义不算；到店服务单由行业库记交付；PaymentPortImpl 是主干挂接，建单时就建了单元
+        // 状态机自己的定义不算；到店服务单由行业库记交付；PaymentPortImpl 是主干挂接，建单时就建了单元；
+        // StoreOrderClosingServiceImpl 只读流水，查已经发生的付清
         var exempt = Set.of("OrderTransitions.java", "OrderStateMachine.java", "OrderEvent.java",
-                "IndustryOrderServiceImpl.java", "PaymentPortImpl.java");
+                "IndustryOrderServiceImpl.java", "PaymentPortImpl.java", "StoreOrderClosingServiceImpl.java");
         var paths = sources(TRADE).stream().filter(f -> !exempt.contains(f.getFileName().toString()))
                 .filter(f -> paid.matcher(String.join("\n", code(f))).find()).toList();
         assertThat(paths.stream().map(f -> f.getFileName().toString())).containsExactlyInAnyOrder("OrderServiceImpl.java",

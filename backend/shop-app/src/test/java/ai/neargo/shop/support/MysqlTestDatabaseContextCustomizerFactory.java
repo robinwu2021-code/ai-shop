@@ -36,6 +36,8 @@ public final class MysqlTestDatabaseContextCustomizerFactory implements ContextC
     static final String SWITCH = "SHOP_TEST_DB";
     static final String MEMBER_SWITCH = "SHOP_TEST_MEMBER_DB";
     private static final String MEMBER_HANDLE = "shop.modules.member-marketing.datasource";
+    /** application-h2db.yml 给所有测试绑的默认句柄：与主库同库，不算测试自己绑过 */
+    private static final String MEMBER_DEFAULT_HANDLE = "member";
     static final String TRADE_SWITCH = "SHOP_TEST_TRADE_DB";
     /** 测试类自己要交易库按设计结构单独建时设它（{@code @TestPropertySource(properties = "shop.test.trade-db=separate")}） */
     static final String TRADE_PROPERTY = "shop.test.trade-db";
@@ -76,7 +78,8 @@ public final class MysqlTestDatabaseContextCustomizerFactory implements ContextC
             // SHOP_TEST_MEMBER_DB=separate：会员营销句柄绑到第三个库（同一份建表脚本），跑真 MySQL 双库；
             // 测试自己已绑了会员营销句柄的不覆盖
             String member = "separate".equalsIgnoreCase(System.getenv(MEMBER_SWITCH))
-                    && !context.getEnvironment().containsProperty(MEMBER_HANDLE) ? db + "_mm" : null;
+                    && MEMBER_DEFAULT_HANDLE.equals(context.getEnvironment().getProperty(MEMBER_HANDLE))
+                    ? db + "_mm" : null;
             if (member != null) {
                 create(member, "schema-mysql-test.sql");
                 props.put(MEMBER_HANDLE, "mmtest");

@@ -33,7 +33,4 @@ public interface ServiceSubmissionService {
     default ServiceSubmissionVO resume(String entityNo, String currentStoreNo, String actorNo, String submissionNo) {
         throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
     }
-
-    ServiceSubmissionVO getSubmission(
-            String entityNo, String currentStoreNo, String actorNo, String submissionNo);
 }

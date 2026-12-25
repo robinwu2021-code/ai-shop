@@ -3,8 +3,10 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardIssueFailureVO;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardSaveCmd;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardVO;
+import ai.neargo.shop.promotion.service.TimesCardIssueService;
 import ai.neargo.shop.promotion.service.TimesCardTemplateService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -19,15 +21,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 次卡的定义。查卡、扣次与兑换券同一个入口：{@link BizCouponController}。 */
+/** 次卡的定义，以及付清后没发出去的卡。查卡、扣次与兑换券同一个入口：{@link BizCouponController}。 */
 @Profile("api")
 @RestController
 public class BizTimesCardController {
 
     private final TimesCardTemplateService cards;
+    private final TimesCardIssueService issues;
 
-    public BizTimesCardController(TimesCardTemplateService cards) {
+    public BizTimesCardController(TimesCardTemplateService cards, TimesCardIssueService issues) {
         this.cards = cards;
+        this.issues = issues;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
@@ -60,6 +64,23 @@ public class BizTimesCardController {
     @PostMapping("/biz/times-card/status/update")
     public TimesCardVO setStatus(@RequestBody @Valid StatusReq req) {
         return cards.setStatus(BizContext.requireMerchantNo(), req.cardNo(), req.status());
+    }
+
+    /** 付清了却没发出去的次卡，只列自己能管的店 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @GetMapping("/biz/times-card/issue-failure/list")
+    public List<TimesCardIssueFailureVO> issueFailures() {
+        return issues.failures(BizContext.requireMerchantNo(), BizContext.current().allowedStoresOrAll());
+    }
+
+    /** 按订单现状再发一次；重复点不会多发 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @PostMapping("/biz/times-card/issue-failure/retry")
+    public TimesCardIssueFailureVO retryIssue(@RequestBody @Valid RetryIssueReq req) {
+        return issues.retry(BizContext.requireMerchantNo(), BizContext.current().allowedStoresOrAll(), req.issueNo());
+    }
+
+    public record RetryIssueReq(@NotBlank String issueNo) {
     }
 
     public record UpdateReq(@NotBlank String cardNo, @NotNull @Valid TimesCardSaveCmd card) {

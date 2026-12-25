@@ -291,6 +291,21 @@
                             "type": "string",
                             "nullable": true,
                             "description": "确认人：员工号；旧端点确认的是商家号"
+                          },
+                          "confirmedByName": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "确认人在这家店填的姓名；没填过、查不到或不是员工的为空，界面回退显示 confirmedBy"
+                          },
+                          "operatorNo": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "收款人：线下的与 confirmedBy 同值；终端刷卡、收款码、付款链接是发起收款的店员；扫立牌自己付的是 STANDEE；顾客线上自己付的没有收款人，为空"
+                          },
+                          "operatorName": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "收款人在这家店填的姓名；没填过、查不到或不是员工的为空"
                           }
                         }
                       }
@@ -357,6 +372,47 @@
                             }
                           }
                         }
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "description": "操作纪录，按时间先后",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "中文原文，不随语言变"
+                          },
+                          "action": {
+                            "type": "string",
+                            "nullable": true,
+                            "maxLength": 40,
+                            "description": "固定代号，端上按它翻译；全表见 TDD-线上单当面收款与备注取消 §2.10。交易库 V25 之前写的旧行为空；空的或不认识的，显示 label"
+                          },
+                          "params": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "代号的可变参数，值一律是字符串；没有就是空对象，没有值的参数不出现"
+                          },
+                          "operatorNo": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "操作人的号，按 operatorType 解释；柜台单的行没有 operatorType，都是店里的人"
+                          },
+                          "operatorName": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "操作人在这家店填的姓名（现名）；只有店里的人做的才有，没填过、查不到的为空，界面回退显示 operatorNo"
+                          }
+                        },
+                        "required": [
+                          "params"
+                        ]
                       }
                     }
                   }

@@ -1,9 +1,24 @@
 package ai.neargo.shop.beauty.scenario;
 
+import ai.neargo.shop.beauty.api.mp.MpItemProposalController;
+import ai.neargo.shop.beauty.api.mp.MpWorkOrderPassController;
+import ai.neargo.shop.beauty.dto.RedeemWorkOrderPassReq;
+import ai.neargo.shop.beauty.dto.RedeemedWorkOrderVO;
+import ai.neargo.shop.beauty.dto.WorkOrderPassVO;
+import ai.neargo.shop.beauty.service.ItemProposalService;
+import ai.neargo.shop.beauty.service.WorkOrderPassService;
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
+import ai.neargo.shop.beauty.service.WorkOrderService;
+import ai.neargo.shop.beauty.dto.MyWorkOrderBillVO;
+import ai.neargo.shop.beauty.dto.PayMyWorkOrderReq;
+import ai.neargo.shop.beauty.dto.WorkOrderPaymentLinkVO;
+import ai.neargo.shop.beauty.api.mp.MpWorkOrderController;
+import ai.neargo.shop.common.ErrorCode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -101,11 +116,108 @@ class BeautyBookingIngressTest {
             return null;
         });
     }
+    /** 顾客账单与付款：只认登录的顾客，编号不在路径上，缺版本、缺金额、缺幂等键都到不了业务。 */
+    @Test void workOrderBillAndPaymentUseOnlyTheCurrentCustomer() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        var checkout = mock(CustomerCheckoutService.class);
+        when(checkout.bill("C", "BTWO1")).thenReturn(new MyWorkOrderBillVO("BTWO1", 3, "TWD", List.of(), 1000L, 0, 0,
+                MyWorkOrderBillVO.PAYABLE, null));
+        when(checkout.pay("C", new PayMyWorkOrderReq("BTWO1", 3L, 1000L), "K1")).thenReturn(
+                new WorkOrderPaymentLinkVO("SO1", "https://pay/x", null, 1000, 0));
+        var mvc = MockMvcBuilders.standaloneSetup(new MpWorkOrderController(
+                beans.getBeanProvider(WorkOrderService.class), beans.getBeanProvider(CustomerCheckoutService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        String body = "{\"workOrderNo\":\"BTWO1\",\"expectedRevision\":3,\"expectedDueMinor\":1000}";
+        var bill = get("/mp/x/beauty/work-order/bill").param("workOrderNo", "BTWO1");
+        mvc.perform(bill).andExpect(status().isUnauthorized());
+        as(LoginUser.consumer("C", "c"), () -> mvc.perform(bill)
+                .andExpect(jsonPath("$.code").value(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE.code())));
+        beans.registerSingleton("checkout", checkout);
+        as(LoginUser.merchant("M", "m"), () -> {
+            mvc.perform(bill).andExpect(jsonPath("$.code").value(10403));
+            mvc.perform(payment(body).header("Idempotency-Key", "K1")).andExpect(jsonPath("$.code").value(10403));
+        });
+        as(LoginUser.consumer("C", "c"), () -> {
+            for (String broken : List.of("{\"workOrderNo\":\"BTWO1\",\"expectedRevision\":3}",
+                    "{\"workOrderNo\":\"BTWO1\",\"expectedDueMinor\":1000}",
+                    "{\"expectedRevision\":3,\"expectedDueMinor\":1000}",
+                    "{\"workOrderNo\":\"BTWO1\",\"expectedRevision\":3,\"expectedDueMinor\":-1}")) {
+                mvc.perform(payment(broken).header("Idempotency-Key", "K1"))
+                        .andExpect(jsonPath("$.code").value(10400));
+            }
+            mvc.perform(payment(body)).andExpect(jsonPath("$.code").value(10400));
+        });
+        verifyNoInteractions(checkout);
+        as(LoginUser.consumer("C", "c"), () -> {
+            mvc.perform(bill).andExpect(jsonPath("$.dueMinor").value(1000))
+                    .andExpect(jsonPath("$.blockReason").doesNotExist());
+            mvc.perform(payment(body).header("Idempotency-Key", "K1"))
+                    .andExpect(jsonPath("$.storeOrderNo").value("SO1")).andExpect(jsonPath("$.payMinor").value(1000));
+        });
+    }
+    /** 同意、不同意加项：要登录，只传加项号；美业单独部署时回「暂时不可用」。 */
+    @Test void decidingAnAddedItemUsesOnlyTheCurrentCustomer() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        var proposals = mock(ItemProposalService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new MpItemProposalController(
+                beans.getBeanProvider(ItemProposalService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        var confirm = post("/mp/x/beauty/item-proposal/confirm").contentType("application/json")
+                .content("{\"proposalNo\":\"P1\",\"userNo\":\"VICTIM\"}");
+        var decline = post("/mp/x/beauty/item-proposal/decline").contentType("application/json")
+                .content("{\"proposalNo\":\"P1\"}");
+        as(LoginUser.consumer("C", "c"), () -> mvc.perform(confirm)
+                .andExpect(jsonPath("$.code").value(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE.code())));
+        beans.registerSingleton("proposals", proposals);
+        mvc.perform(confirm).andExpect(status().isUnauthorized());
+        mvc.perform(decline).andExpect(status().isUnauthorized());
+        as(LoginUser.consumer("C", "c"), () -> mvc.perform(post("/mp/x/beauty/item-proposal/confirm")
+                .contentType("application/json").content("{}")).andExpect(jsonPath("$.code").value(10400)));
+        verifyNoInteractions(proposals);
+        as(LoginUser.consumer("C", "c"), () -> {
+            mvc.perform(confirm).andExpect(status().isOk());
+            mvc.perform(decline).andExpect(status().isOk());
+        });
+        verify(proposals).confirm("C", "P1");
+        verify(proposals).decline("C", "P1");
+    }
+    /** 兑换服务单码：要登录的顾客；码不会出现在日志用的文字里。 */
+    @Test void redeemingAPassNeedsAConsumer() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        var passes = mock(WorkOrderPassService.class);
+        beans.registerSingleton("passes", passes);
+        when(passes.redeem("C", "SECRET")).thenReturn(new RedeemedWorkOrderVO("BTWO1", null));
+        var mvc = MockMvcBuilders.standaloneSetup(new MpWorkOrderPassController(
+                beans.getBeanProvider(WorkOrderPassService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        var redeem = post("/mp/x/beauty/work-order-pass/redeem").contentType("application/json")
+                .content("{\"code\":\"SECRET\"}");
+        mvc.perform(redeem).andExpect(status().isUnauthorized());
+        verifyNoInteractions(passes);
+        as(LoginUser.consumer("C", "c"), () -> {
+            mvc.perform(redeem).andExpect(jsonPath("$.workOrderNo").value("BTWO1"));
+            mvc.perform(post("/mp/x/beauty/work-order-pass/redeem").contentType("application/json").content("{}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+        assertThat(new RedeemWorkOrderPassReq("SECRET").toString()).doesNotContain("SECRET");
+        assertThat(new WorkOrderPassVO("W", "SECRET", null).toString()).doesNotContain("SECRET");
+    }
+    private interface Steps { void run() throws Exception; }
+    private static MockHttpServletRequestBuilder payment(String body) {
+        return post("/mp/x/beauty/work-order/pay").contentType("application/json").content(body);
+    }
+    private void as(LoginUser user, Steps steps) {
+        DelegatedIdentityContext.call(identity(user), () -> {
+            try { steps.run(); }
+            catch (Exception e) { throw new RuntimeException(e); }
+            return null;
+        });
+    }
     @Test void publicAvailabilityRemainsAnonymous() throws Exception {
         var beans = new DefaultListableBeanFactory();
         var availability = mock(AppointmentAvailabilityService.class);
         when(availability.queryPublicAvailability(any())).thenReturn(
-                new PublicAvailabilityVO(List.of(), OffsetDateTime.parse("2026-10-22T10:00Z"), false));
+                new PublicAvailabilityVO(List.of(), OffsetDateTime.parse("2026-10-22T10:00Z"), false, null));
         beans.registerSingleton("availability", availability);
         var mvc = MockMvcBuilders.standaloneSetup(new MpAvailabilityController(
                 beans.getBeanProvider(AppointmentAvailabilityService.class))).build();

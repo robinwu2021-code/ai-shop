@@ -174,6 +174,18 @@ class M6bCouponFlowTest {
     }
 
     @Test
+    @DisplayName("★★ 券面上那句话跟请求语言走，金额、折数不带多余的 .0")
+    void benefitTextFollowsTheRequestLanguage() throws Exception {
+        String token = login("13000130019");
+        receive(token, platformCoupon("语言券", 2000L, 5000L));
+        for (var e : java.util.Map.of("zh-CN", "减 20 元", "zh-Hant", "折 20 元", "zh-TW", "折 20 元", "en", "20 off").entrySet()) {
+            mvc().perform(get("/mp/my-coupons").header("Authorization", "Bearer " + token)
+                            .header("Accept-Language", e.getKey()))
+                    .andExpect(jsonPath("$.data[0].benefitText").value(e.getValue()));
+        }
+    }
+
+    @Test
     @DisplayName("券库存发完就不能再领（并发下也不能超发）")
     void couponStockIsLimited() throws Exception {
         String couponNo = platformCoupon("限量券", 500L, 1000L, 1, 1);

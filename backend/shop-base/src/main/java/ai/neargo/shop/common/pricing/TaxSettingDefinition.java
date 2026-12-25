@@ -1,5 +1,6 @@
 package ai.neargo.shop.common.pricing;
 
+import ai.neargo.shop.common.codec.Digests;
 import java.util.Set;
 import tools.jackson.core.JacksonException;
 
@@ -49,6 +50,6 @@ public record TaxSettingDefinition(boolean custom, Integer rateBp, PriceTaxMode 
         if (version < 0 || version > 9007199254740991L) {
             throw new IllegalArgumentException("JSON-safe tax setting version required");
         }
-        return PricingJson.hash("TAX_SETTING_V1\n" + owner + "\n" + version + "\n" + canonicalJson());
+        return Digests.sha256Hex("TAX_SETTING_V1\n" + owner + "\n" + version + "\n" + canonicalJson());
     }
 }

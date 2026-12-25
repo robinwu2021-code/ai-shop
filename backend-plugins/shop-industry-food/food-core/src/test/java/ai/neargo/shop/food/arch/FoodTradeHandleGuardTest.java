@@ -44,7 +44,6 @@ class FoodTradeHandleGuardTest {
         assertThat(entities).containsExactlyInAnyOrder(
                 "FnbSettlement", "FnbSettlementItem", "FnbChargeIntent", "FnbBusinessSharePlan",
                 "FnbReturn", "FnbReturnItem", "FnbReturnAmendment", "FnbReturnAction",
-                "FnbBundle", "FnbBundleGroup", "FnbBundleChoice", "FnbModifier", "FnbModifierComponent",
                 "FnbMenuChannelBinding");
     }
 }

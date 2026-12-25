@@ -2,6 +2,7 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs;
 import ai.neargo.shop.member.dto.MemberVOs.GradeRuleVO;
 import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
@@ -166,8 +167,8 @@ class MemberQueries {
                     .map(m -> new MemberVOs.MyMembershipVO(m.getEntityNo(),
                             merchantPort.find(m.getEntityNo())
                                     .map(x -> x.merchantName()).orElse(m.getEntityNo()),
-                            m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentMinor()),
-                            nz(m.getReachOptOut()) == 1, nz(m.getJoinedAt()), m.getBirthday()))
+                            m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentAmount()),
+                            nz(m.getReachOptOut()) == 1, nz(UtcTime.millis(m.getJoinedAt())), m.getBirthday()))
                     .toList();
         });
     }
@@ -199,11 +200,13 @@ class MemberQueries {
                 .eq(q.level() != null && (q.storeNo() == null || q.storeNo().isBlank()),
                         MbrMember::getLevel, q.level())
                 .eq(q.source() != null, MbrMember::getSource, q.source())
-                .le(idleBefore != null && !storeScoped, MbrMember::getLastOrderAt, idleBefore)
-                .le(q.lastOrderBefore() != null, MbrMember::getLastOrderAt, q.lastOrderBefore())
-                .ge(q.lastOrderAfter() != null, MbrMember::getLastOrderAt, q.lastOrderAfter())
-                .ge(q.spentMin() != null, MbrMember::getTotalSpentMinor, q.spentMin())
-                .le(q.spentMax() != null, MbrMember::getTotalSpentMinor, q.spentMax());
+                .eq(q.gradeCode() != null, MbrMember::getGradeCode, q.gradeCode())
+                .isNull(Boolean.TRUE.equals(q.ungraded()), MbrMember::getGradeCode)
+                .le(idleBefore != null && !storeScoped, MbrMember::getLastOrderAt, UtcTime.of(idleBefore))
+                .le(q.lastOrderBefore() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderBefore()))
+                .ge(q.lastOrderAfter() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderAfter()))
+                .ge(q.spentMin() != null, MbrMember::getTotalSpentAmount, q.spentMin())
+                .le(q.spentMax() != null, MbrMember::getTotalSpentAmount, q.spentMax());
 
         /*
          * 按手机号找人：**必须是完整号**。
@@ -211,8 +214,9 @@ class MemberQueries {
          * 完整号先经人档解析成 personNo，再按它精确匹配；号不存在时返回空页而不是报错。
          */
         if (q.phone() != null && !q.phone().isBlank()) {
-            String personNo = personPort.resolveOrCreateByPhone(q.phone()).personNo();
-            w.eq(MbrMember::getPersonNo, personNo);
+            // 只查不建：查一个没来过的号码不该替他留一份人档
+            String personNo = personPort.findByPhone(q.phone()).map(PersonPort.PersonView::personNo).orElse(null);
+            w.eq(personNo != null, MbrMember::getPersonNo, personNo).apply(personNo == null, "1 = 0");
         }
         /*
          * 标签取交集：选两个标签是「都要满足」。并集会算出比单选任何一个都大的人群 ——
@@ -239,13 +243,15 @@ class MemberQueries {
          */
         if (q.reachTaskNo() != null && !q.reachTaskNo().isBlank()) {
             String outcome = q.reachOutcome();
-            List<String> nos = reachLogMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
+            // 「没来的」与效果页上的人数用同一段查询
+            List<String> nos = MemberQuery.REACH_NOT_OPENED.equals(outcome)
+                    ? reachLogMapper.absentMembers(entityNo, q.reachTaskNo())
+                    : reachLogMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
                             .eq(MbrReachLog::getEntityNo, entityNo)
                             .eq(MbrReachLog::getTaskNo, q.reachTaskNo())
-                            .eq(MbrReachLog::getOutcome, "SENT")
+                            .eq(MbrReachLog::getOutcome, MbrReachLog.SENT)
                             .isNotNull(MemberQuery.REACH_ORDERED.equals(outcome), MbrReachLog::getOrderedAt)
-                            .isNotNull(MemberQuery.REACH_OPENED.equals(outcome), MbrReachLog::getOpenedAt)
-                            .isNull(MemberQuery.REACH_NOT_OPENED.equals(outcome), MbrReachLog::getOpenedAt))
+                            .isNotNull(MemberQuery.REACH_OPENED.equals(outcome), MbrReachLog::getOpenedAt))
                     .stream().map(MbrReachLog::getMemberNo).distinct().toList();
             w.in(MbrMember::getMemberNo, nos.isEmpty() ? List.of("__none__") : nos);
         }
@@ -259,21 +265,21 @@ class MemberQueries {
                     .eq(MbrMemberStore::getEntityNo, entityNo)
                     .eq(MbrMemberStore::getStoreNo, q.storeNo())
                     .eq(q.level() != null, MbrMemberStore::getLevel, q.level())
-                    .le(idleBefore != null, MbrMemberStore::getLastOrderAt, idleBefore)
-                    .le(q.lastOrderBefore() != null, MbrMemberStore::getLastOrderAt, q.lastOrderBefore())
-                    .ge(q.lastOrderAfter() != null, MbrMemberStore::getLastOrderAt, q.lastOrderAfter()));
+                    .le(idleBefore != null, MbrMemberStore::getLastOrderAt, UtcTime.of(idleBefore))
+                    .le(q.lastOrderBefore() != null, MbrMemberStore::getLastOrderAt, UtcTime.of(q.lastOrderBefore()))
+                    .ge(q.lastOrderAfter() != null, MbrMemberStore::getLastOrderAt, UtcTime.of(q.lastOrderAfter())));
             List<String> nos = new ArrayList<>(storeRows.stream().map(MbrMemberStore::getMemberNo).toList());
             /*
              * 门店行只在这家店下过单之后才写（MemberTotals#addStoreOrder）。在本店录入、还没消费的会员（含线索）
-             * 没有门店行，却是本店的人：按「首次归属门店」补进来（2026-11-24 v2：柜台建了会员，名单里没有）。
+             * 门店行上没有会员号，却是本店的人：按「首次归属门店，或在本店有档案」补进来
+             * （2026-11-24 v2：柜台建了会员，名单里没有；别的门店加过、在本店再加一次的也一样）。
              * 只在没有门店行专属条件（门店等级、沉睡、下单时间）时补 —— 那些条件对没下过单的人恒不成立。
              */
             boolean storeRowOnlyFilters = q.level() != null || idleBefore != null
                     || q.lastOrderBefore() != null || q.lastOrderAfter() != null;
             if (!storeRowOnlyFilters) {
-                memberMapper.selectList(MemberRows.ofEntity(entityNo)
-                                .select(MbrMember::getMemberNo)
-                                .eq(MbrMember::getFirstStoreNo, q.storeNo()))
+                memberMapper.selectList(MemberRows.ofStore(entityNo, q.storeNo())
+                                .select(MbrMember::getMemberNo))
                         .forEach(m -> { if (!nos.contains(m.getMemberNo())) nos.add(m.getMemberNo()); });
             }
             // 一个都没有时给一个不可能命中的值，否则 in() 空集合会被 MyBatis-Plus 忽略掉，
@@ -299,7 +305,8 @@ class MemberQueries {
                 sources.list(memberNo),
                 tagService.tagsOf(entityNo, memberNo),
                 last == null ? null : new MemberVOs.LastReach(last.getTaskNo(),
-                        last.getScene(), nz(last.getSentAt()), last.getOpenedAt(), last.getOrderedAt()),
+                        last.getScene(), nz(UtcTime.millis(last.getSentAt())),
+                        UtcTime.millis(last.getOpenedAt()), UtcTime.millis(last.getOrderedAt())),
                 m.getGradeCode(), m.getLevelRuleVersionNo(), m.getBirthday()));
     }
 
@@ -315,9 +322,9 @@ class MemberQueries {
         String masked = person.map(PersonPort.PersonView::phoneMasked).orElse(null);
         String level = m.getLevel();
         Integer orders = m.getOrderCount();
-        Long spent = m.getTotalSpentMinor();
+        Long spent = m.getTotalSpentAmount();
         Integer d90 = m.getD90OrderCount();
-        Long last = m.getLastOrderAt();
+        Long last = UtcTime.millis(m.getLastOrderAt());
         if (storeNo != null && !storeNo.isBlank()) {
             MbrMemberStore st = storeMapper.selectOne(Wrappers.<MbrMemberStore>lambdaQuery()
                     .eq(MbrMemberStore::getMemberNo, m.getMemberNo())
@@ -325,16 +332,16 @@ class MemberQueries {
             if (st != null) {
                 level = st.getLevel();
                 orders = st.getOrderCount();
-                spent = st.getTotalSpentMinor();
+                spent = st.getTotalSpentAmount();
                 d90 = st.getD90OrderCount();
-                last = st.getLastOrderAt();
+                last = UtcTime.millis(st.getLastOrderAt());
             }
         }
         Integer days = last == null ? null : (int) ((System.currentTimeMillis() - last) / DAY);
         GradeThreshold grade = tiers.stream().filter(t -> t.code().equals(m.getGradeCode())).findFirst().orElse(null);
         return new MemberVO(m.getMemberNo(), m.getPersonNo(), tail, masked, m.getStatus(), m.getSource(),
                 level, m.getFirstStoreNo(), orders, spent, d90, last, days,
-                nz(m.getReachOptOut()) == 1, m.getRemark(), nz(m.getJoinedAt()), List.of(),
+                nz(m.getReachOptOut()) == 1, m.getRemark(), nz(UtcTime.millis(m.getJoinedAt())), List.of(),
                 m.getGradeCode(), grade == null ? null : grade.name(),
                 // 报价只给正式会员打折（MemberQueryPort#gradeDiscount），这里不能说得比它多
                 grade == null || !MbrMember.ACTIVE.equals(m.getStatus()) ? null : grade.payableRateBp());

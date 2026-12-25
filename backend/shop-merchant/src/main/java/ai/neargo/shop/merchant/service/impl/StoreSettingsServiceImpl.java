@@ -1,4 +1,5 @@
 package ai.neargo.shop.merchant.service.impl;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -29,13 +30,13 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
         var p=profiles.profile(entity,store);
         if(p.name()==null) throw BizException.of(ErrorCode.NOT_FOUND);
         return new View(p,Map.of("BASIC",version(p.name(),p.address(),p.addressDetail()),"HOURS",version(p.openHours()),
-            "CONTACT",version(p.contactName(),p.contactPhone())));
+            "CONTACT",version(p.contactName(),p.contactPhone()),"PUBLIC_PHONE",version(p.publicPhone())));
     }
     private static String version(String... fields) {
         // Length framing distinguishes null, empty and concatenation boundaries.
         StringBuilder value=new StringBuilder();
         for(String field:fields) value.append(field==null ? "-1:" : field.length()+":"+field);
-        return StoreContentVersion.hash(value.toString());
+        return Digests.sha256Hex(value.toString());
     }
     /** A settings write must hit exactly the selected store; anything else is reported, never a silent 200. */
     private static void updated(int rows) {
@@ -60,6 +61,13 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
         updated(DataScopeContext.executeWithoutScope(()->stores.update(null,Wrappers.<MchStore>lambdaUpdate()
             .eq(MchStore::getEntityNo,entity).eq(MchStore::getStoreNo,store)
             .set(MchStore::getContactName,name.trim()).set(MchStore::getContactPhone,phone.trim()))));
+        return load(entity,store);
+    }
+    @Override @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public View publicPhone(String entity,String store,String expected,String phone) {
+        requireVersion(entity,store,"PUBLIC_PHONE",expected);
+        updated(DataScopeContext.executeWithoutScope(()->stores.update(null,Wrappers.<MchStore>lambdaUpdate()
+            .eq(MchStore::getEntityNo,entity).eq(MchStore::getStoreNo,store).set(MchStore::getPublicPhone,phone.trim()))));
         return load(entity,store);
     }
     @Override @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)

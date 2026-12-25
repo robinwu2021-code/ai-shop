@@ -1,5 +1,6 @@
 package ai.neargo.shop.common.pricing;
 
+import ai.neargo.shop.common.codec.Digests;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -15,7 +16,7 @@ public final class PricingSnapshotHash {
         if (json.getBytes(StandardCharsets.UTF_8).length > 2097152) {
             throw new IllegalArgumentException("Bounded source snapshot required");
         }
-        return PricingJson.hash("PRICING_SOURCE_V1\n" + json);
+        return Digests.sha256Hex("PRICING_SOURCE_V1\n" + json);
     }
 
     private static Object normalize(JsonNode node) {

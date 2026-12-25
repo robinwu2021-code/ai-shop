@@ -1,6 +1,7 @@
 package ai.neargo.shop.authcaptcha;
 
 import ai.neargo.shop.auth.captcha.*;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.user.service.EmailOtpService;
 import ai.neargo.shop.auth.captcha.impl.BizCaptchaServiceImpl;
 
@@ -40,7 +41,7 @@ class BizCaptchaServiceTest {
 
     ImageCaptchaTrack solution(BizCaptchaService.Challenge challenge) {
         String data = jdbc.queryForObject("SELECT payload FROM sys_auth_captcha_state WHERE state_key=?",
-                String.class, JdbcCaptchaStore.hash(challenge.challengeId()));
+                String.class, Digests.sha256Hex(challenge.challengeId()));
         var state = json.readTree(data);
         int target = Math.round(state.path("validData").path("percentage").floatValue()
                 * challenge.backgroundImageWidth());

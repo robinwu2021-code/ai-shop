@@ -42,14 +42,10 @@ import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CardView;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -129,6 +125,10 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         this.expireAfter = expireAfter;
     }
 
+    /** 按份收之前关掉顾客打开着的线上付款；单测装配可为空 */
+    @Autowired(required = false)
+    private OnlineCheckoutGate onlineCheckout;
+
     // ------------------------------------------------------------------ 发起
 
     @Override
@@ -136,10 +136,15 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
+        if (onlineCheckout != null) onlineCheckout.requireNotPaidOnline(storeOrderNo);
         // ADR-071 Q2：同单有待付的收款码 / 付款链接就先作废它；顾客可能正在付款时不发起
         if (collections != null && !collections.revokeFor(scope.storeNo(), storeOrderNo, cmd.splitShareNo(),
                 scope.operatorNo())) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
+        }
+        // 没给金额就是收剩下的；按份收时那一份多少还没算，先当部分款
+        if (onlineCheckout != null && (cmd.amountMinor() != null || cmd.splitShareNo() != null)) {
+            onlineCheckout.closeBeforePartial(storeOrderNo, cmd.amountMinor() == null ? 0 : cmd.amountMinor());
         }
         // 摘要末段原是 productCode（S-5 起恒为空串），现放收款方式：刷卡仍为空串，已落库尝试的同 key 重放不会误判冲突
         String sha = CollectionShares.terminalDigest(cmd.terminalNo(), cmd.amountMinor(), cmd.currency(),
@@ -178,8 +183,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         }
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || !StoreOrderGate.counter(sub)) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!order.getCurrency().equals(cmd.currency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
-        long due = order.getPayAmount() - settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
-                sub.getStoreOrderNo(), order.getCurrency());
+        long paid = settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getStoreOrderNo(),
+                order.getCurrency()), due = order.getPayAmount() - paid;
         if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (cmd.splitShareNo() != null) {
             var split = splits == null ? null : splits.getIfAvailable();
@@ -189,6 +194,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         }
         long amount = cmd.amountMinor() == null ? due : cmd.amountMinor();
         if (amount != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+        if (onlineCheckout != null) onlineCheckout.requireClosed(sub, paid + amount);
         // near-pay 对 TWD 只收整数元（G4）：建单前就拦，不留一行注定失败的占位
         if (!cashSteps.onStep(amount, cmd.currency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (hasActive(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
@@ -788,14 +794,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     private Instant instant(LocalDateTime at) {
         return at == null ? null : at.atZone(clock.getZone()).toInstant();
-    }
-
-    static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static <T> T unscoped(Supplier<T> action) {

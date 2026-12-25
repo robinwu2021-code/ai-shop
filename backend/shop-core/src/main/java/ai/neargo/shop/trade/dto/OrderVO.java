@@ -777,6 +777,17 @@ public record OrderVO(String orderNo,
                     goods + freight - discount - pointsDeduct, paid,
                     pointsDeduct, pointsUsed, 0, currency);
         }
+
+        /**
+         * 已建好的单：应付以单上记的应收为准。上面几项加不出它 —— 服务费、税外加、积分都不在里面，
+         * 收银端照加出来的数收款会少收。
+         *
+         * @param due 单上记的应收；旧单没记的（空）保留加出来的数
+         */
+        public Amount withPayable(Long due) {
+            return due == null ? this : new Amount(goodsMinor, freightMinor, discountMinor, due, paidMinor,
+                    pointsDeductMinor, pointsUsed, pointsEarn, currency);
+        }
     }
 
     public record ItemVO(String goodsNo,

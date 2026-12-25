@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static ai.neargo.shop.food.scenario.BundleServiceTest.choice;
 import static ai.neargo.shop.food.scenario.BundleServiceTest.group;
@@ -21,12 +23,7 @@ import ai.neargo.shop.food.dto.CreateBundleReq;
 import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.policy.BundlePublicationSource;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.service.BundleService;
@@ -122,9 +119,9 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
             b.replaceDefinition("E","A","MEAL","actor",new ReplaceBundleDefinitionReq(0L,
                     List.of(group("G1","0","0",null)),List.of(choice("C1","G1","SIDE","INCLUDED","0","1","0"))),"zero");
             code(() -> s.publishBundle("E","A","MEAL","actor",req(1),"zero-pub"),ErrorCode.BAD_REQUEST);
-            f.sql().update("UPDATE fnb_bundle_group SET max_qty=1");
-            f.sql().update("INSERT INTO fnb_bundle(entity_no,sku_no,config_version,status) "
-                    + "VALUES('E','SIDE',0,'DRAFT')");
+            f.sql().update("UPDATE prd_bundle_group SET max_qty=1");
+            f.sql().update("INSERT INTO prd_spec_dim(entity_no,dim_no,code,scope,usage_type,status,selection_rules) "
+                    + "VALUES('E','SIDE','SIDE','MCH_BUNDLE','BUNDLE','DRAFT','{\"configVersion\":0}')");
             code(() -> s.publishBundle("E","A","MEAL","actor",req(1),"nested"),ErrorCode.BAD_REQUEST);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision",Integer.class)).isZero();
         });
@@ -132,7 +129,7 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
     @Test void rereadsWholeDefinitionAfterRemoteAuthorityEvenWhenHeadVersionWasNotBumped() {
         run((c,f) -> {
             prepared(c); var control=c.getBean(Sources.class);
-            control.duringSku=() -> f.sql().update("UPDATE fnb_bundle_group SET name='raced'");
+            control.duringSku=() -> f.sql().update("UPDATE prd_bundle_group SET name='raced'");
             code(() -> c.getBean(ConfigRevisionService.class).publishBundle("E","A","MEAL","actor",req(1),"race"),
                     ErrorCode.CONFLICT);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision",Integer.class)).isZero();
@@ -224,9 +221,8 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
                 @Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             var b=new MapperFactoryBean<>(ConfigRevisionMapper.class);b.setSqlSessionTemplate(template);return b;
         }
-        @Bean ConfigRevisionService publications(ConfigRevisionMapper revisions,ModifierMapper modifiers,
-                ModifierComponentMapper components,OptionSpecPort options,
-                BundleMapper bundles,BundleGroupMapper bundleGroups,BundleChoiceMapper choices,ConfigReceipts actions,
+        @Bean ConfigRevisionService publications(ConfigRevisionMapper revisions,ModifierPort modifiers,
+                OptionSpecPort options,BundlePort bundles,ConfigReceipts actions,
                 RequestIdempotencyPort idem,@Qualifier("foodOutboxPublisher") OutboxPublisher outbox,ObjectMapper json,
                 PlatformTransactionManager manager,OptionGroupServiceTest.Sources specs,Sources control) {
             var goods=mock(GoodsCatalogQueryPort.class);
@@ -241,9 +237,9 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
                 var receipt=outbox.publish(event,publishing);
                 if(control.fail.get())throw new IllegalStateException("after-publication");return receipt;
             };
-            return new ConfigRevisionServiceImpl(revisions,modifiers,components,options,actions,idem,
+            return new ConfigRevisionServiceImpl(revisions,modifiers,options,actions,idem,
                     checked,json,manager,goods,specs,Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"),ZoneOffset.UTC),
-                    new BundlePublicationSource(bundles,bundleGroups,choices,control.enabled::get));
+                    new BundlePublicationSource(bundles,control.enabled::get));
         }
     }
 }

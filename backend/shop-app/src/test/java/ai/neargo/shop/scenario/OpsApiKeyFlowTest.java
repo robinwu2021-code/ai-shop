@@ -158,7 +158,7 @@ class OpsApiKeyFlowTest {
                     """, merchant, merchant, merchant, merchant);
             rights.update("""
                     INSERT INTO ent_issue_batch (tenant_no,batch_no,entity_no,template_version_no,issue_mode,audience_snapshot,
-                      planned_count,issued_count,max_exposure_minor,status,issued_at,created_at,updated_at)
+                      planned_count,issued_count,max_exposure_amount,status,issued_at,created_at,updated_at)
                     VALUES ('MAIN',?,?,?,'SINGLE_USER','{"target":"SINGLE_USER"}',1,1,100,'COMPLETED',
                       CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                     """, merchant, merchant, merchant);

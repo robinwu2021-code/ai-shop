@@ -1,5 +1,7 @@
 package ai.neargo.shop.member.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
@@ -25,21 +27,34 @@ import java.util.Optional;
  */
 @Component
 public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
-    @Override public String requireUser(String tenant,String entity,String store,String memberNo) {
-        var person = memberMapper.posMemberPerson(tenant, entity, store, memberNo);
+    @Override public String userOf(String tenant, String entity, String store, String memberNo) {
+        String person = checkoutPerson(tenant, entity, store, memberNo);
         if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        return personPort.find(person).map(PersonPort.PersonView::userNo)
-                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+        String user = personPort.find(person)
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).userNo();
+        return user == null || user.isBlank() ? null : user;
     }
 
     @Override public String requirePerson(String tenant, String entity, String store, String memberNo) {
-        String person = memberMapper.posMemberPerson(tenant, entity, store, memberNo);
+        String person = personOf(tenant, entity, store, memberNo);
         if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return person;
     }
 
     @Override public boolean active(String tenant,String entity,String store,String memberNo) {
-        return memberNo != null && memberMapper.posMemberPerson(tenant, entity, store, memberNo) != null;
+        return memberNo != null && checkoutPerson(tenant, entity, store, memberNo) != null;
+    }
+
+    /** 绕开数据域的理由同 {@link #personOf} */
+    private String checkoutPerson(String tenant, String entity, String store, String memberNo) {
+        return DataScopeContext.executeWithoutScope(() ->
+                memberMapper.checkoutPerson(tenant, entity, store, memberNo));
+    }
+
+    /** 租户、主体、门店都在条件里；店员登录时按数据范围再收一次会收成查不到人 */
+    private String personOf(String tenant, String entity, String store, String memberNo) {
+        return DataScopeContext.executeWithoutScope(() ->
+                memberMapper.posMemberPerson(tenant, entity, store, memberNo));
     }
 
 
@@ -63,12 +78,12 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
         return memberMapper.selectList(MemberRows.ofEntity(q.entityNo()).eq(MbrMember::getStatus, MbrMember.ACTIVE)
                         .gt(MbrMember::getId, q.afterId())
                         .in(!q.birthdays().isEmpty(), MbrMember::getBirthday, q.birthdays())
-                        .ge(q.lastOrderFrom() != null, MbrMember::getLastOrderAt, q.lastOrderFrom())
-                        .le(q.lastOrderTo() != null, MbrMember::getLastOrderAt, q.lastOrderTo())
+                        .ge(q.lastOrderFrom() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderFrom()))
+                        .le(q.lastOrderTo() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderTo()))
                         .orderByAsc(MbrMember::getId).last("LIMIT " + q.limit())).stream()
                 .map(m -> new DueMember(m.getId(),
                         personPort.find(m.getPersonNo()).map(PersonPort.PersonView::userNo).orElse(null),
-                        m.getBirthday(), m.getLastOrderAt())).toList();
+                        m.getBirthday(), UtcTime.millis(m.getLastOrderAt()))).toList();
     }
 
     @Override
@@ -129,6 +144,16 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
                 personPort.findByUser(userNo).map(PersonPort.PersonView::personNo)
                         .map(person -> memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                                 .eq(MbrMember::getPersonNo, person).eq(MbrMember::getStatus, MbrMember.ACTIVE).last("limit 1")))
+                        .flatMap(m -> gradeService.discount(tenantNo, entityNo, m.getGradeCode())));
+    }
+
+    @Override
+    public Optional<GradeDiscount> memberGradeDiscount(String tenantNo, String entityNo, String memberNo) {
+        // 绕开数据域的理由同 judge
+        return DataScopeContext.executeWithoutScope(() ->
+                Optional.ofNullable(memberMapper.selectOne(MemberRows.ofEntity(entityNo)
+                                .eq(MbrMember::getMemberNo, memberNo)
+                                .in(MbrMember::getStatus, MbrMember.ACTIVE, MbrMember.LEAD)))
                         .flatMap(m -> gradeService.discount(tenantNo, entityNo, m.getGradeCode())));
     }
 

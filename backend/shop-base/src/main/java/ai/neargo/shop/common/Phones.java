@@ -1,5 +1,7 @@
 package ai.neargo.shop.common;
 
+import java.util.List;
+
 /**
  * 手机号的**格式判据**，一处定义。
  *
@@ -28,6 +30,16 @@ public final class Phones {
             if (!digits.startsWith("0")) digits = "0" + digits;
         }
         return digits.matches("09[0-9]{8}") ? digits : null;
+    }
+
+    /** 同一个台湾手机号在库里可能出现的写法（登录存 {@code +886…}，柜台录入存 {@code 09…}）；不是台湾手机号时为空。 */
+    public static List<String> taiwanAliases(String phone) {
+        String local = taiwanMobile(phone);
+        if (local == null) {
+            return List.of();
+        }
+        String national = local.substring(1);
+        return List.of("+886" + national, local, "886" + national, "+8860" + national);
     }
 
     /** 中国大陆手机号。用于 {@code @Pattern(regexp = Phones.CN_MOBILE)}。 */

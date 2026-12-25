@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.notify.PushGateway;
 import ai.neargo.shop.spi.notify.PushProvider;
 import ai.neargo.shop.spi.notify.SendResult;
@@ -14,9 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -135,7 +134,7 @@ public class GetuiPushGateway implements PushGateway {
                 return token;
             }
             String ts = String.valueOf(System.currentTimeMillis());
-            String sign = sha256(appKey + ts + masterSecret);
+            String sign = Digests.sha256Hex(appKey + ts + masterSecret);
             String resp = post("/auth",
                     "{\"sign\":\"" + sign + "\",\"timestamp\":\"" + ts
                             + "\",\"appkey\":\"" + esc(appKey) + "\"}", null);
@@ -153,7 +152,7 @@ public class GetuiPushGateway implements PushGateway {
 
     /** 幂等键：同一设备 + 同一落点 + 同一标题在个推侧视为同一请求。长度要 10–32。 */
     private static String reqId(String clientId, String link, String title) {
-        return sha256(clientId + "|" + link + "|" + title).substring(0, 32);
+        return Digests.sha256Hex(clientId + "|" + link + "|" + title).substring(0, 32);
     }
 
     private String post(String path, String jsonBody, String authToken) {
@@ -175,16 +174,6 @@ public class GetuiPushGateway implements PushGateway {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new PushException("个推接口调用被中断", true);
-        }
-    }
-
-    private static String sha256(String s) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-256")
-                    .digest(s.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(d);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
         }
     }
 

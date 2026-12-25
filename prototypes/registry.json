@@ -3735,6 +3735,227 @@
      "route": "pages/home/index"
     }
    ]
+  },
+  {
+   "slug": "ops-coupon-issues",
+   "file": "ops-coupon-issues.html",
+   "localPreview": "../../../prototypes/ops-coupon-issues.html",
+   "title": "会员营销 · 发放记录与收起的菜单（运营端）",
+   "kind": "pages",
+   "clients": [
+    "ops-web"
+   ],
+   "status": "已落地",
+   "date": "2026-12-23",
+   "summary": "3屏：发放记录含商家批量发放、直接打开已收起页面的说明、发放核销只留退款人工处理。",
+   "docs": [
+    {
+     "label": "TDD",
+     "path": "docs/technical/TDD-会员营销-运营端菜单收起与商户发放记录.md"
+    }
+   ],
+   "screens": [
+    {
+     "id": "s01",
+     "title": "发放记录",
+     "client": "ops-web",
+     "route": "/marketing?tab=issues"
+    },
+    {
+     "id": "s02",
+     "title": "直接打开已收起的页面",
+     "client": "ops-web",
+     "route": "/marketing?tab=member"
+    },
+    {
+     "id": "s03",
+     "title": "发放核销（只留退款）",
+     "client": "ops-web",
+     "route": "/points/transactions"
+    }
+   ]
+  },
+  {
+   "slug": "beauty-booking-h5",
+   "file": "beauty-booking-h5.html",
+   "title": "美业 · 顾客网页预约（独立项目 H5-beautiy）",
+   "kind": "pages",
+   "clients": [
+    "H5-beautiy"
+   ],
+   "status": "在建",
+   "date": "2026-12-24",
+   "summary": "27 屏：门店与项目、选技师和时间、手机号登录、到店付预约、我的预约、改时间、取消，以及约满、没查全、被约走、停售等情况。页面在另一个仓库，首版待用户确认。",
+   "docs": [
+    {
+     "label": "TDD",
+     "path": "docs/technical/TDD-美业顾客网页预约.md"
+    }
+   ],
+   "screens": [
+    {
+     "id": "s01",
+     "title": "门店页",
+     "client": "H5-beautiy",
+     "route": "/booking"
+    },
+    {
+     "id": "s02",
+     "title": "项目详情",
+     "client": "H5-beautiy",
+     "route": "/booking/service"
+    },
+    {
+     "id": "s03",
+     "title": "选技师（可跳过）",
+     "client": "H5-beautiy",
+     "route": "/booking/staff"
+    },
+    {
+     "id": "s04",
+     "title": "选日期和时段",
+     "client": "H5-beautiy",
+     "route": "/booking/time"
+    },
+    {
+     "id": "s05",
+     "title": "确认预约（没登录）",
+     "client": "H5-beautiy",
+     "route": "/booking/confirm"
+    },
+    {
+     "id": "s06",
+     "title": "手机号登录",
+     "client": "H5-beautiy",
+     "route": "/booking/confirm"
+    },
+    {
+     "id": "s07",
+     "title": "确认预约（已登录）",
+     "client": "H5-beautiy",
+     "route": "/booking/confirm"
+    },
+    {
+     "id": "s08",
+     "title": "预约成功",
+     "client": "H5-beautiy",
+     "route": "/booking/done/[appointmentNo]"
+    },
+    {
+     "id": "s09",
+     "title": "我的预约",
+     "client": "H5-beautiy",
+     "route": "/booking/mine"
+    },
+    {
+     "id": "s10",
+     "title": "预约详情",
+     "client": "H5-beautiy",
+     "route": "/booking/mine/[appointmentNo]"
+    },
+    {
+     "id": "s11",
+     "title": "改时间",
+     "client": "H5-beautiy",
+     "route": "/booking/mine/[appointmentNo]/change"
+    },
+    {
+     "id": "s12",
+     "title": "确认改时间",
+     "client": "H5-beautiy",
+     "route": "/booking/mine/[appointmentNo]/change"
+    },
+    {
+     "id": "s13",
+     "title": "确认取消",
+     "client": "H5-beautiy",
+     "route": "/booking/mine/[appointmentNo]"
+    },
+    {
+     "id": "s14",
+     "title": "已取消",
+     "client": "H5-beautiy",
+     "route": "/booking/mine/[appointmentNo]"
+    },
+    {
+     "id": "s15",
+     "title": "载入中",
+     "client": "H5-beautiy",
+     "route": "/booking"
+    },
+    {
+     "id": "s16",
+     "title": "门店没开放网上预约",
+     "client": "H5-beautiy",
+     "route": "/booking"
+    },
+    {
+     "id": "s17",
+     "title": "这天约满",
+     "client": "H5-beautiy",
+     "route": "/booking/time"
+    },
+    {
+     "id": "s18",
+     "title": "没查全",
+     "client": "H5-beautiy",
+     "route": "/booking/time"
+    },
+    {
+     "id": "s19",
+     "title": "时段刚被约走",
+     "client": "H5-beautiy",
+     "route": "/booking/time"
+    },
+    {
+     "id": "s20",
+     "title": "价格或内容有变",
+     "client": "H5-beautiy",
+     "route": "/booking/confirm"
+    },
+    {
+     "id": "s21",
+     "title": "项目停售",
+     "client": "H5-beautiy",
+     "route": "/booking/service"
+    },
+    {
+     "id": "s22",
+     "title": "不能自己取消",
+     "client": "H5-beautiy",
+     "route": "/booking/mine/[appointmentNo]"
+    },
+    {
+     "id": "s23",
+     "title": "操作太频繁",
+     "client": "H5-beautiy",
+     "route": "/booking/time"
+    },
+    {
+     "id": "s24",
+     "title": "没有预约",
+     "client": "H5-beautiy",
+     "route": "/booking/mine"
+    },
+    {
+     "id": "s25",
+     "title": "验证码不对",
+     "client": "H5-beautiy",
+     "route": "/booking/confirm"
+    },
+    {
+     "id": "s26",
+     "title": "没登录看我的预约",
+     "client": "H5-beautiy",
+     "route": "/booking/mine"
+    },
+    {
+     "id": "s27",
+     "title": "结果不明",
+     "client": "H5-beautiy",
+     "route": "/booking/confirm"
+    }
+   ]
   }
 ],
  "index": "https://claude.ai/artifact/B9kA5pc3EQvRo4hoK8YQC9"

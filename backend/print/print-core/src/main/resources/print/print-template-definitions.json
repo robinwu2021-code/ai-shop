@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": "BUILTIN_V2",
-  "note": "COMPACT_V2 新票紧凑语义布局；门店已发布版本与历史冻结布局不自动替换",
+  "note": "COMPACT_V2 新票紧凑语义布局，KITCHEN_V1 厨房四种票的固定版式（块只声明印哪些字段）；门店已发布版本与历史冻结布局不自动替换",
   "templates": [
     {
       "definitionKey": "ORDER_PAID.STANDARD_58",
@@ -1564,37 +1564,20 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
+            "type": "text",
+            "binding": "fields.diningMode"
           },
           {
-            "type": "keyValue",
-            "label": "下达批次",
-            "binding": "fields.releaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "用餐方式",
-            "binding": "fields.diningMode",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -1614,12 +1597,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -1627,7 +1604,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN"
@@ -1649,37 +1626,20 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
+            "type": "text",
+            "binding": "fields.diningMode"
           },
           {
-            "type": "keyValue",
-            "label": "下达批次",
-            "binding": "fields.releaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "用餐方式",
-            "binding": "fields.diningMode",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -1699,12 +1659,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -1712,7 +1666,7 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN"
@@ -1734,37 +1688,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "加菜批次",
-            "binding": "fields.additionNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -1784,12 +1717,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -1797,7 +1724,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_ADD"
@@ -1819,37 +1746,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "加菜批次",
-            "binding": "fields.additionNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -1869,12 +1775,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -1882,7 +1782,7 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_ADD"
@@ -1904,49 +1804,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "退菜批次",
-            "binding": "fields.voidNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "退菜原因",
-            "binding": "fields.voidReason",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -1965,13 +1832,11 @@
             "maxItems": 500
           },
           {
-            "type": "separator"
+            "type": "text",
+            "binding": "fields.voidReason"
           },
           {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
+            "type": "separator"
           }
         ],
         "layout": {
@@ -1979,7 +1844,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_VOID"
@@ -2001,49 +1866,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "退菜批次",
-            "binding": "fields.voidNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "退菜原因",
-            "binding": "fields.voidReason",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2062,13 +1894,11 @@
             "maxItems": 500
           },
           {
-            "type": "separator"
+            "type": "text",
+            "binding": "fields.voidReason"
           },
           {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
+            "type": "separator"
           }
         ],
         "layout": {
@@ -2076,10 +1906,258 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_VOID"
+    },
+    {
+      "definitionKey": "KITCHEN_REMAKE.STANDARD_58",
+      "scene": "KITCHEN_REMAKE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.remakeReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_REMAKE"
+    },
+    {
+      "definitionKey": "KITCHEN_REMAKE.STANDARD_80",
+      "scene": "KITCHEN_REMAKE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.remakeReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_REMAKE"
+    },
+    {
+      "definitionKey": "KITCHEN_LOSS.STANDARD_58",
+      "scene": "KITCHEN_LOSS",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.lossReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_LOSS"
+    },
+    {
+      "definitionKey": "KITCHEN_LOSS.STANDARD_80",
+      "scene": "KITCHEN_LOSS",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.lossReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_LOSS"
     },
     {
       "definitionKey": "URGE.STANDARD_58",
@@ -2098,43 +2176,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "催菜批次",
-            "binding": "fields.urgeNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2154,12 +2205,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2167,7 +2212,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "URGE"
@@ -2189,43 +2234,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "催菜批次",
-            "binding": "fields.urgeNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2245,12 +2263,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2258,7 +2270,7 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "URGE"
@@ -2462,43 +2474,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "叫起编号",
-            "binding": "fields.fireNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2518,12 +2503,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2531,7 +2510,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_FIRE"
@@ -2553,43 +2532,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "叫起编号",
-            "binding": "fields.fireNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2609,12 +2561,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2622,7 +2568,7 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_FIRE"
@@ -2644,37 +2590,20 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.fromTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "换台单号",
-            "binding": "fields.transferNo",
-            "format": "plain"
+            "type": "text",
+            "binding": "fields.toTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "原桌号",
-            "binding": "fields.fromTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "新桌号",
-            "binding": "fields.toTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2694,12 +2623,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2707,7 +2630,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "TABLE_TRANSFER"
@@ -2729,37 +2652,20 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.fromTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "换台单号",
-            "binding": "fields.transferNo",
-            "format": "plain"
+            "type": "text",
+            "binding": "fields.toTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "原桌号",
-            "binding": "fields.fromTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "新桌号",
-            "binding": "fields.toTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2779,12 +2685,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2792,10 +2692,506 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "TABLE_TRANSFER"
+    },
+    {
+      "definitionKey": "TABLE_COMBINE.STANDARD_58",
+      "scene": "TABLE_COMBINE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "TABLE_COMBINE"
+    },
+    {
+      "definitionKey": "TABLE_COMBINE.STANDARD_80",
+      "scene": "TABLE_COMBINE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "TABLE_COMBINE"
+    },
+    {
+      "definitionKey": "CHECK_MERGE.STANDARD_58",
+      "scene": "CHECK_MERGE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "CHECK_MERGE"
+    },
+    {
+      "definitionKey": "CHECK_MERGE.STANDARD_80",
+      "scene": "CHECK_MERGE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "CHECK_MERGE"
+    },
+    {
+      "definitionKey": "DISH_MOVE.STANDARD_58",
+      "scene": "DISH_MOVE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "DISH_MOVE"
+    },
+    {
+      "definitionKey": "DISH_MOVE.STANDARD_80",
+      "scene": "DISH_MOVE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "DISH_MOVE"
+    },
+    {
+      "definitionKey": "BATCH_MOVE.STANDARD_58",
+      "scene": "BATCH_MOVE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "BATCH_MOVE"
+    },
+    {
+      "definitionKey": "BATCH_MOVE.STANDARD_80",
+      "scene": "BATCH_MOVE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "BATCH_MOVE"
     },
     {
       "definitionKey": "PRE_BILL.STANDARD_58",

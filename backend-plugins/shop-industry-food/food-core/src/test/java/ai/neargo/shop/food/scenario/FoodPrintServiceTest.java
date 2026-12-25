@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import java.time.ZoneOffset;
 import java.time.Clock;
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,16 +18,21 @@ import ai.neargo.shop.food.entity.FnbKitchenTask;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbStation;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.PrintFactMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
@@ -41,10 +47,14 @@ import ai.neargo.shop.print.api.PrintFailure;
 import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import ai.neargo.shop.spi.food.CheckChanged.Dish;
+import ai.neargo.shop.spi.food.CheckChanged.Moved;
+import ai.neargo.shop.spi.food.DiningServiceEvent.Fired;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -69,7 +79,11 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
     private static final LocalDateTime FIRST = LocalDateTime.of(2026, 12, 21, 4, 0);
 
     private record Context(FoodPrintServiceImpl service, FoodPrintSourceFactsPortImpl port, Fixture f,
-            List<BusinessPrintFactReady> published) {
+            List<BusinessPrintFactReady> published, CatalogPriceSourcePort markets) {
+        void taiwan() {
+            when(markets.market(any())).thenReturn(marketOf("TW"));
+        }
+
         long facts() {
             return f.sql().queryForObject("SELECT COUNT(*) FROM fnb_print_fact", Long.class);
         }
@@ -87,13 +101,15 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             var sql = context.getBean(SqlSessionTemplate.class);
             for (var type : List.of(OrderBatchMapper.class, OrderLineMapper.class, SettlementMapper.class,
                     KitchenTicketMapper.class, KitchenTaskMapper.class, StationMapper.class, TableMapper.class,
-                    TableOccupancyMapper.class, StorePolicyMapper.class, PrintFactMapper.class))
+                    TableOccupancyMapper.class, StorePolicyMapper.class, PrintFactMapper.class, CheckMapper.class,
+                    OrderLinePortionMapper.class, LineGiftMapper.class, ReturnMapper.class))
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
             for (var entity : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class,
                     FnbKitchenTicket.class, FnbKitchenTask.class, FnbStation.class, FnbTable.class,
-                    FnbTableOccupancy.class, FnbStorePolicy.class))
+                    FnbTableOccupancy.class, FnbStorePolicy.class, FnbReturn.class))
                 create(f, entity);
-            IndustrySchema.create(f.source(), "fnb_print_fact");
+            IndustrySchema.create(f.source(), "fnb_print_fact", "fnb_check_batch_membership",
+                    "fnb_check_line_membership", "fnb_order_line_portion", "fnb_line_gift");
             seed(f);
             var goods = mock(GoodsCatalogQueryPort.class);
             when(goods.getGoodsBatch(any(), any(), anyList())).thenReturn(List.of(
@@ -101,23 +117,27 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     new GoodsCatalogQueryPort.GoodsSummary("G2", "E", "A", "拍黄瓜", null, true, "OK", 1)));
             StoreCardQueryPort stores = numbers -> Map.of("A", new StoreDirectoryPort.StoreCard("A", "一号店", "E",
                     null, "ACTIVE", true, null, null, null, null, 0, 0));
+            CatalogPriceSourcePort markets = mock(CatalogPriceSourcePort.class);
+            when(markets.market(any())).thenReturn(marketOf("CN"));
             var published = new ArrayList<BusinessPrintFactReady>();
             var manager = context.getBean(PlatformTransactionManager.class);
             var service = new FoodPrintServiceImpl(sql.getMapper(PrintFactMapper.class),
                     new FoodPrintServiceImpl.Kitchen(sql.getMapper(KitchenTicketMapper.class),
                             sql.getMapper(KitchenTaskMapper.class), sql.getMapper(StationMapper.class)),
                     new FoodPrintServiceImpl.Orders(sql.getMapper(OrderBatchMapper.class),
-                            sql.getMapper(OrderLineMapper.class), sql.getMapper(SettlementMapper.class)),
+                            sql.getMapper(OrderLineMapper.class), sql.getMapper(SettlementMapper.class),
+                            sql.getMapper(CheckMapper.class), new LinePortions(sql.getMapper(OrderLinePortionMapper.class),
+                                    sql.getMapper(LineGiftMapper.class), sql.getMapper(ReturnMapper.class), JSON)),
                     new FoodPrintServiceImpl.Places(sql.getMapper(TableOccupancyMapper.class),
                             sql.getMapper(TableMapper.class), sql.getMapper(StorePolicyMapper.class),
                             new PrepayDiningBatches(sql.getMapper(OrderBatchMapper.class), null,
                                     Clock.fixed(FIRST.plusMinutes(30).toInstant(ZoneOffset.UTC), ZoneOffset.UTC))),
-                    () -> stores, () -> goods, JSON, manager, manager, (event, options) -> {
+                    () -> stores, () -> goods, () -> markets, JSON, manager, manager, (event, options) -> {
                         published.add((BusinessPrintFactReady) event);
                         return new PublishReceipt("EV" + published.size(), true);
                     });
             test.accept(new Context(service, new FoodPrintSourceFactsPortImpl(sql.getMapper(PrintFactMapper.class)),
-                    f, published));
+                    f, published, markets));
         });
     }
 
@@ -163,7 +183,7 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
     private static void task(JdbcTemplate db, String no, String ticket, String line,
             String station, String qty) {
         db.update("INSERT INTO fnb_kitchen_task(entity_no,task_no,ticket_no,food_line_no,station_no,qty,ready_qty,"
-                + "void_qty,task_role,status) VALUES('E',?,?,?,?,?,0,0,'MAKE','QUEUED')", no, ticket, line, station,
+                + "served_qty,void_qty,task_role,status) VALUES('E',?,?,?,?,?,0,0,0,'MAKE','QUEUED')", no, ticket, line, station,
                 new BigDecimal(qty));
     }
 
@@ -255,8 +275,74 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             var fields = c.document(refs.getFirst()).path("fields");
             assertThat(fields.path("additionNo").asString()).isEqualTo("K2");
             assertThat(fields.path("originalReleaseNo").asString()).isEqualTo("K1");
-            assertThat(fields.has("diningMode")).isFalse();
+            assertThat(fields.path("diningMode").asString()).isEqualTo("堂食");
+            assertThat(fields.path("batchSeq").asInt()).isEqualTo(2);
+            assertThat(fields.path("batchNo").asString()).isEqualTo("B2");
         });
+    }
+
+    /** 厨房四种票要的几样：最大的那行字、用餐方式、第几批、是哪一批；台湾店写繁体，桌号照原样留着。 */
+    @Test void taiwanKitchenTicketsAreWrittenInTraditionalChinese() {
+        run(c -> {
+            c.taiwan();
+            c.f().sql().update("UPDATE fnb_order_line SET display_snapshot='{\"note\":\"不要蔥\",\"orderNote\":\"趕時間\"}'");
+            var made = c.document(c.service().kitchen("E", "A", "B1").getFirst());
+            var fields = made.path("fields");
+            assertThat(fields.path("locale").asString()).isEqualTo("zh-Hant");
+            assertThat(fields.path("placeTitle").asString()).isEqualTo("5 號桌");
+            assertThat(fields.path("tableLabel").asString()).isEqualTo("5");
+            assertThat(fields.path("diningMode").asString()).isEqualTo("內用");
+            assertThat(fields.path("batchSeq").asInt()).isEqualTo(1);
+            assertThat(fields.path("batchNo").asString()).isEqualTo("B1");
+            assertThat(made.path("lines").get(0).path("preparationNote").asString()).isEqualTo("不要蔥；整單：趕時間");
+            for (String action : List.of("VOID", "URGE")) {
+                var event = c.document(c.service().taskEvent("E", "A", "KE-" + action, "TK3", action, BigDecimal.ONE,
+                        null).getFirst()).path("fields");
+                assertThat(event.path("placeTitle").asString()).isEqualTo("5 號桌");
+                assertThat(event.path("diningMode").asString()).isEqualTo("內用");
+                assertThat(event.path("batchSeq").asInt()).isEqualTo(2);
+                assertThat(event.path("batchNo").asString()).isEqualTo("B2");
+            }
+            // 等叫单、结帐单还是通用版式，内容照旧
+            var held = c.document(c.service().taskEvent("E", "A", "KE-HOLD", "TK3", "HOLD", BigDecimal.ONE, null)
+                    .getFirst()).path("fields");
+            assertThat(held.has("locale") || held.has("placeTitle")).isFalse();
+        });
+    }
+
+    /** 桌码不是纯数字时怎么念：字母加「桌」，本来就是中文名的照写，并台连起来；外带是外带号，称呼另放一栏。 */
+    @Test void placeTitleReadsNaturally() {
+        run(c -> {
+            c.taiwan();
+            var expected = Map.of("A08", "A08 桌", "包廂一", "包廂一");
+            expected.forEach((code, title) -> {
+                c.f().sql().update("DELETE FROM fnb_print_fact");
+                c.f().sql().update("UPDATE fnb_table SET code=?", code);
+                assertThat(c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("fields")
+                        .path("placeTitle").asString()).isEqualTo(title);
+            });
+            c.f().sql().update("DELETE FROM fnb_print_fact");
+            c.f().sql().update("UPDATE fnb_table SET code='5'");
+            c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','6')");
+            c.f().sql().update("INSERT INTO fnb_table_occupancy(entity_no,occupancy_no,table_no,check_no) "
+                    + "VALUES('E','O2','T2','C1')");
+            assertThat(c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("fields")
+                    .path("placeTitle").asString()).isEqualTo("5+6 號桌");
+            c.f().sql().update("DELETE FROM fnb_print_fact");
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no=NULL,fulfillment='PICKUP',"
+                    + "frozen_request='{\"partyName\":\"王小姐\"}' WHERE batch_no='B1'");
+            var fields = c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("fields");
+            assertThat(fields.path("placeTitle").asString()).isEqualTo("外帶 B1");
+            assertThat(fields.path("callName").asString()).isEqualTo("王小姐");
+            assertThat(fields.path("diningMode").asString()).isEqualTo("外帶");
+        });
+    }
+
+    private static CatalogPriceSourcePort.MarketFacts marketOf(String market) {
+        var at = FIRST.toInstant(ZoneOffset.UTC);
+        return new CatalogPriceSourcePort.MarketFacts(1, "CATALOG_MARKET",
+                new CatalogPriceSourcePort.MarketScope("E", "A"), new CatalogPriceSourcePort.Market(market, "TWD", 2),
+                at, at.plusSeconds(30), "R");
     }
 
     @Test void ticketNotBuiltYetIsRetriedAndScheduledBatchWaits() {
@@ -393,11 +479,111 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** P2b：换台按工位出单，只列没出完的量；出完的工位不出；整桌出完一张都不出。按换台操作号去重。 */
-    @Test void tableTransferListsOnlyUnfinishedDishesPerStation() {
+    /** 外带没有桌：每张厨房单都写批次号末四位，和店员手机上的外带号对得上；先付、后付一样，还没有门店订单号也写得出。 */
+    @Test void takeawayKitchenTicketsCarryTheNumberStaffSee() {
+        run(c -> {
+            for (String mode : List.of("PREPAY", "POSTPAY")) {
+                String batch = "FBAT2612240000" + ("PREPAY".equals(mode) ? "7K3M" : "9XQ2");
+                String ticket = "K-" + mode, task = "TK-" + mode;
+                c.f().sql().update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,status,fulfillment,pay_mode,"
+                        + "accepted_at,frozen_request) VALUES('E',?,'A','ACCEPTED','PICKUP',?,?,?)", batch, mode, FIRST,
+                        "PREPAY".equals(mode) ? "{\"partyName\":\"王小姐\"}" : "{\"partyName\":\"0912-345-678\"}");
+                line(c.f().sql(), "FL-" + mode, batch, "G1", "S1", "1");
+                ticket(c.f().sql(), ticket, batch, "QUEUED");
+                task(c.f().sql(), task, ticket, "FL-" + mode, "ST1", "1");
+                // 称呼像电话的不印，和叫号同一条规则
+                String expected = "PREPAY".equals(mode) ? "自取 7K3M 王小姐" : "自取 9XQ2";
+                var made = c.service().kitchen("E", "A", batch);
+                assertThat(made).extracting(PrintFactRef::scene).containsExactly("KITCHEN");
+                assertThat(c.document(made.getFirst()).path("fields").path("tableLabel").asString()).isEqualTo(expected);
+                for (String action : List.of("VOID", "URGE", "HOLD", "FIRE")) {
+                    var refs = c.service().taskEvent("E", "A", "KE-" + mode + action, task, action, BigDecimal.ONE, null);
+                    assertThat(c.document(refs.getFirst()).path("fields").path("tableLabel").asString())
+                            .as(action).isEqualTo(expected);
+                }
+            }
+        });
+    }
+
+    private static void hold(Context c, String... tasks) {
+        for (String task : tasks)
+            c.f().sql().update("UPDATE fnb_kitchen_task SET status='HELD' WHERE task_no=?", task);
+    }
+
+    /** 一次叫起：每个工位一张，几道菜合在一起；重送读回同一张；另一次叫起是另一张。 */
+    @Test void firingSeveralDishesPrintsOneTicketPerStation() {
+        run(c -> {
+            c.taiwan();
+            var released = c.service().kitchen("E", "A", "B1");
+            hold(c, "TK1", "TK2", "TK3");
+            var fired = List.of(new Fired("TK1", BigDecimal.ONE), new Fired("TK2", new BigDecimal("2")),
+                    new Fired("TK3", BigDecimal.ONE));
+            var refs = c.service().fire("E", "A", "KE1", fired);
+            assertThat(refs).extracting(PrintFactRef::scene).containsExactly("KITCHEN_FIRE", "KITCHEN_FIRE");
+            var hot = c.document(refs.get(0));
+            assertThat(hot.path("fields").path("placeTitle").asString()).isEqualTo("5 號桌");
+            assertThat(hot.path("fields").path("stationName").asString()).isEqualTo("热菜");
+            assertThat(hot.path("fields").path("locale").asString()).isEqualTo("zh-Hant");
+            assertThat(hot.path("fields").path("fireNo").asString()).isEqualTo("KE1");
+            assertThat(hot.path("fields").path("originalTicketNo").asString()).isEqualTo(released.getFirst().factNo());
+            // 热菜这张跨两批，写不了是第几批
+            assertThat(hot.path("fields").has("batchSeq") || hot.path("fields").has("batchNo")).isFalse();
+            assertThat(hot.path("lines").valueStream().map(l -> l.path("lineRef").asString()))
+                    .containsExactly("TK1", "TK3");
+            var coldTicket = c.document(refs.get(1));
+            assertThat(coldTicket.path("fields").path("batchSeq").asInt()).isEqualTo(1);
+            assertThat(coldTicket.path("lines")).hasSize(1);
+            assertThat(coldTicket.path("lines").get(0).path("quantity").asString()).isEqualTo("2");
+            long before = c.facts();
+            assertThat(c.service().fire("E", "A", "KE1", fired)).isEqualTo(refs);
+            assertThat(c.facts()).isEqualTo(before);
+            assertThat(c.service().fire("E", "A", "KE2", fired)).doesNotContainAnyElementsOf(refs);
+        });
+    }
+
+    /** 叫起时已经退掉的不印，退了一部分的只印剩下的；整张都退完就不出票。换包前发出的旧事件也一样。 */
+    @Test void returnedDishesAreNeverFired() {
+        run(c -> {
+            c.f().sql().update("UPDATE fnb_kitchen_task SET status='VOIDED',void_qty=1 WHERE task_no='TK1'");
+            c.f().sql().update("UPDATE fnb_kitchen_task SET void_qty=1 WHERE task_no='TK2'");
+            var refs = c.service().fire("E", "A", "KE1", List.of(new Fired("TK1", BigDecimal.ONE),
+                    new Fired("TK2", BigDecimal.ONE)));
+            assertThat(refs).hasSize(1);
+            var lines = c.document(refs.getFirst()).path("lines");
+            assertThat(lines).hasSize(1);
+            assertThat(lines.get(0).path("lineRef").asString()).isEqualTo("TK2");
+            assertThat(lines.get(0).path("quantity").asString()).isEqualTo("1");
+            assertThat(c.service().fire("E", "A", "KE2", List.of(new Fired("TK1", BigDecimal.ONE)))).isEmpty();
+            var old = c.service().taskEvent("E", "A", "KE3", "TK2", "FIRE", new BigDecimal("2"), null);
+            assertThat(c.document(old.getFirst()).path("lines").get(0).path("quantity").asString()).isEqualTo("1");
+        });
+    }
+
+    /** 换桌单最大一行：新旧桌号；台湾店用繁体，中文桌名照写，并台连起来。还没叫起的菜标「等叫」。 */
+    @Test void movedTableTicketShowsBothTables() {
+        run(c -> {
+            c.taiwan();
+            c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','8')");
+            c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T3','A','包廂一')");
+            hold(c, "TK3");
+            var refs = c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
+            var doc = c.document(refs.getFirst());
+            assertThat(doc.path("fields").path("placeTitle").asString()).isEqualTo("5 → 8 號桌");
+            assertThat(doc.path("fields").path("diningMode").asString()).isEqualTo("內用");
+            assertThat(doc.path("fields").path("locale").asString()).isEqualTo("zh-Hant");
+            assertThat(doc.path("lines").get(0).has("preparationNote")).isFalse();
+            assertThat(doc.path("lines").get(1).path("preparationNote").asString()).isEqualTo("等叫");
+            assertThat(c.document(c.service().transfer("E", "A", "C1", "OP2", List.of("T1", "T2"), List.of("T3"))
+                    .getFirst()).path("fields").path("placeTitle").asString()).isEqualTo("5+8 → 包廂一");
+        });
+    }
+
+    /** P2b：换台按工位出单，只列没上桌的量，做好没端走的也算；上完的工位不出；整桌上完一张都不出。按换台操作号去重。 */
+    @Test void tableTransferListsOnlyUnservedDishesPerStation() {
         run(c -> {
             c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','8')");
-            c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=2 WHERE task_no='TK2'");
+            c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=1 WHERE task_no='TK1'");
+            c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=2,served_qty=2 WHERE task_no='TK2'");
             c.f().sql().update("UPDATE fnb_kitchen_task SET void_qty=1 WHERE task_no='TK3'");
             var refs = c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
             assertThat(refs).extracting(PrintFactRef::scene).containsExactly("TABLE_TRANSFER");
@@ -410,9 +596,97 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             assertThat(doc.path("lines")).hasSize(1);
             assertThat(doc.path("lines").get(0).path("lineRef").asString()).isEqualTo("TK1");
             assertThat(c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"))).isEqualTo(refs);
-            c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=qty");
+            c.f().sql().update("UPDATE fnb_kitchen_task SET served_qty=qty");
             assertThat(c.service().transfer("E", "A", "C1", "OP2", List.of("T2"), List.of("T1"))).isEmpty();
             assertThat(c.facts()).isEqualTo(1);
+        });
+    }
+
+    private static void secondTable(Fixture f) {
+        f.sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','8')");
+    }
+
+    /** 加桌：出自己那种单，写加完的桌号；规则与换台一样。 */
+    @Test void addedTablePrintsItsOwnTicket() {
+        run(c -> {
+            secondTable(c.f());
+            c.taiwan();
+            var refs = c.service().combine("E", "A", "C1", "OP1", List.of("T1"), List.of("T1", "T2"));
+            assertThat(refs).extracting(PrintFactRef::scene).containsOnly("TABLE_COMBINE").hasSize(2);
+            assertThat(c.document(refs.getFirst()).path("fields").path("placeTitle").asString()).isEqualTo("5 → 5+8 號桌");
+            assertThat(c.port().snapshot(refs.getFirst()).triggerType()).isEqualTo("FOOD_TABLE_COMBINED");
+            assertThat(c.service().combine("E", "A", "C1", "OP1", List.of("T1"), List.of("T1", "T2"))).isEqualTo(refs);
+        });
+    }
+
+    /** 并帐、拆菜、移批次：只印搬走的，拆几份写几份，上过桌的不写；各是各的单，同一次操作重送不重复。 */
+    @Test void movedDishesPrintOnlyWhatMoved() {
+        run(c -> {
+            secondTable(c.f());
+            var from = List.of("T1");
+            var to = List.of("T2");
+            var split = c.service().moved("E", "A", "CHECK_LINE_SPLIT", "OP1",
+                    new Moved(from, to, List.of(new Dish("B1", "FL2", BigDecimal.ONE))));
+            assertThat(split).extracting(PrintFactRef::scene).containsExactly("DISH_MOVE");
+            var doc = c.document(split.getFirst());
+            assertThat(doc.path("fields").path("placeTitle").asString()).isEqualTo("5 → 8 号桌");
+            assertThat(doc.path("fields").path("stationName").asString()).isEqualTo("凉菜");
+            assertThat(doc.path("lines")).hasSize(1);
+            assertThat(doc.path("lines").get(0).path("quantity").asString()).as("点了两份，只拆走一份").isEqualTo("1");
+            assertThat(c.service().moved("E", "A", "CHECK_LINE_SPLIT", "OP1",
+                    new Moved(from, to, List.of(new Dish("B1", "FL2", BigDecimal.ONE))))).isEqualTo(split);
+
+            var batch = c.service().moved("E", "A", "MOVE_BATCH", "OP2",
+                    new Moved(from, to, List.of(new Dish("B2", null, null))));
+            assertThat(batch).extracting(PrintFactRef::scene).containsExactly("BATCH_MOVE");
+            assertThat(c.document(batch.getFirst()).path("lines").get(0).path("lineRef").asString()).isEqualTo("TK3");
+
+            c.f().sql().update("UPDATE fnb_kitchen_task SET served_qty=qty WHERE task_no='TK1'");
+            var merged = c.service().moved("E", "A", "CHECK_MERGE", "OP3", new Moved(from, to, List.of(
+                    new Dish("B1", "FL1", BigDecimal.ONE), new Dish("B1", "FL2", BigDecimal.ONE),
+                    new Dish("B1", "FL2", BigDecimal.ONE))));
+            assertThat(merged).extracting(PrintFactRef::scene).containsExactly("CHECK_MERGE");
+            assertThat(c.document(merged.getFirst()).path("lines").get(0).path("quantity").asString())
+                    .as("拆成两份的同一道菜一起搬，份数相加").isEqualTo("2");
+            assertThat(c.service().moved("E", "A", "MOVE_LINES", "OP4",
+                    new Moved(from, to, List.of(new Dish("B2", "FL3", null)))))
+                    .extracting(PrintFactRef::scene).containsExactly("DISH_MOVE");
+            assertThat(c.service().moved("E", "A", "SET_GUESTS", "OP5",
+                    new Moved(from, to, List.of(new Dish("B1", null, null))))).isEmpty();
+        });
+    }
+
+    /** 换台看菜现在归哪桌：并进来的要改送，已经拆走的不写。 */
+    @Test void transferFollowsDishesThatChangedChecks() {
+        run(c -> {
+            secondTable(c.f());
+            var db = c.f().sql();
+            db.update("INSERT INTO fnb_check_line_membership(entity_no,store_no,membership_no,check_no,batch_no,"
+                    + "food_line_no,active_line_no,qty,unit,operation_no,attached_at) "
+                    + "VALUES('E','A','M1','C2','B1','FL1','FL1',1,'份','X',CURRENT_TIMESTAMP)");
+            var refs = c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
+            assertThat(refs.stream().flatMap(ref -> c.document(ref).path("lines").valueStream())
+                    .map(line -> line.path("lineRef").asString())).containsExactlyInAnyOrder("TK2", "TK3");
+            assertThat(c.service().transfer("E", "A", "C2", "OP2", List.of("T2"), List.of("T1")).stream()
+                    .flatMap(ref -> c.document(ref).path("lines").valueStream())
+                    .map(line -> line.path("lineRef").asString())).containsExactly("TK1");
+        });
+    }
+
+    /** 重做、报损：写份数、原因、原来那张票。 */
+    @Test void remakeAndLossSayWhy() {
+        run(c -> {
+            var released = c.service().kitchen("E", "A", "B1");
+            for (String action : List.of("REMAKE", "LOSS")) {
+                var refs = c.service().taskEvent("E", "A", "KE-" + action, "TK1", action, BigDecimal.ONE, "掉了");
+                assertThat(refs).extracting(PrintFactRef::scene).containsExactly("KITCHEN_" + action);
+                var fields = c.document(refs.getFirst()).path("fields");
+                String name = action.toLowerCase();
+                assertThat(fields.path(name + "No").asString()).isEqualTo("KE-" + action);
+                assertThat(fields.path(name + "Reason").asString()).isEqualTo("掉了");
+                assertThat(fields.path("placeTitle").asString()).isEqualTo("5 号桌");
+                assertThat(fields.path("originalTicketNo").asString()).isEqualTo(released.getFirst().factNo());
+            }
         });
     }
 

@@ -120,6 +120,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     /** 整单已在订单页退完、系统自动停做的 */
     private static final String REFUNDED_KEY = "BRF_";
     private static final String REFUNDED_REASON = "整单已在订单中心退款";
+    /** 没收到钱、作废了的外带 */
+    private static final String WRITTEN_OFF_KEY = "BRW_";
+    private static final String WRITTEN_OFF_REASON = "外带已作废";
     private static final Set<String> WITHDRAWN = Set.of("CANCELLED", "REJECTED");
     /** 付过钱的菜拆不出对应的退款、或可退额不够：厨房缺货时不自动生成，留给人处理 */
     private static final Set<ErrorCode> NOT_REFUNDABLE = Set.of(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE,
@@ -773,20 +776,43 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         return wanted.isEmpty() ? null : normalize(new CreateReq(batch.getVersion(), wanted, reason));
     }
 
+    /**
+     * 为什么停：钱在别处退完了，或外带作废了。
+     *
+     * @param kind       请求键、指纹用的名字
+     * @param scope      请求键里除批次外还要认的东西
+     * @param staffEnds  店员撤回、驳回了自动停做的那张之后，由店员来了结；否则就当作了结，照做
+     */
+    private record Cause(String keyPrefix, String kind, String scope, String reason, boolean staffEnds) { }
+
     @Override
     public RefundedStop stopRefunded(String entity, String store, String storeOrderNo, String batchNo,
             String currency) {
+        return stopUncooked(entity, store, batchNo, currency,
+                new Cause(REFUNDED_KEY, "refunded-return", storeOrderNo, REFUNDED_REASON, true),
+                batch -> paidRefunds.on(batch, storeOrderNo));
+    }
+
+    @Override
+    public RefundedStop stopWrittenOff(String entity, String store, String batchNo, String currency) {
+        return stopUncooked(entity, store, batchNo, currency,
+                new Cause(WRITTEN_OFF_KEY, "written-off-return", "", WRITTEN_OFF_REASON, false),
+                batch -> paidRefunds.writtenOff(batch));
+    }
+
+    private RefundedStop stopUncooked(String entity, String store, String batchNo, String currency, Cause cause,
+            Function<FnbOrderBatch, PaidBatchRefunds.Paid> dishes) {
         outside();
         String after = "", key;
         // 请求键一张接一张：停过的算完，接着看还剩没剩
         while (true) {
-            key = REFUNDED_KEY + FoodCommandFingerprint.hash("refunded-return-key:v1", entity, store, storeOrderNo,
-                    batchNo, after).substring(0, 60);
+            key = cause.keyPrefix() + FoodCommandFingerprint.hash(cause.kind() + "-key:v1", entity, store,
+                    cause.scope(), batchNo, after).substring(0, 60);
             String current = key;
             var row = read(() -> byKey(entity, store, current));
             if (row == null) break;
-            // 店员撤回、驳回了自动停做的：照做，由店员结束这条异常
-            if (WITHDRAWN.contains(row.getStatus())) return new RefundedStop(null, null, true);
+            // 店员撤回、驳回了自动停做的：照做
+            if (WITHDRAWN.contains(row.getStatus())) return new RefundedStop(null, null, cause.staffEnds());
             if (!"HANDLED".equals(row.getKitchenStatus())) {
                 var intent = refundRecords.intent(entity, store, row.getReturnNo(), false);
                 return intent == null || ReturnRefundRecords.stalled(row, intent)
@@ -798,20 +824,20 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         var batch = read(() -> batch(entity, store, batchNo));
         // 没成的单没有菜在做
         if (!"ACCEPTED".equals(batch.getStatus())) return new RefundedStop(null, null, false);
-        var paid = paidRefunds.on(batch, storeOrderNo);
+        var paid = dishes.apply(batch);
         if (paid == null) return new RefundedStop(null, null, false);
         var first = read(() -> uncooked(batch, paid));
         if (first.lines().isEmpty()) return new RefundedStop(null, null, first.waiting());
         Supplier<CreateReq> asked = () -> {
             var now = read(() -> uncooked(batch, paid));
             return now.lines().isEmpty() ? null
-                    : normalize(new CreateReq(batch.getVersion(), now.lines(), REFUNDED_REASON));
+                    : normalize(new CreateReq(batch.getVersion(), now.lines(), cause.reason()));
         };
         var number = request(entity, store, "SYSTEM", batchNo,
-                normalize(new CreateReq(batch.getVersion(), first.lines(), REFUNDED_REASON)), key,
-                FoodCommandFingerprint.hash("refunded-return:v1", entity, store, storeOrderNo, batchNo), "PENDING",
+                normalize(new CreateReq(batch.getVersion(), first.lines(), cause.reason())), key,
+                FoodCommandFingerprint.hash(cause.kind() + ":v1", entity, store, cause.scope(), batchNo), "PENDING",
                 "KEEP", asked, paid,
-                new RefundTarget(storeOrderNo, paid.stockOrderNo(), List.of(), 0, currency)).orElse(null);
+                new RefundTarget(paid.storeOrderNo(), paid.stockOrderNo(), List.of(), 0, currency)).orElse(null);
         // 锁里一看已经都开始做了
         if (number == null) return new RefundedStop(null, null, first.waiting());
         return new RefundedStop(number, read(() -> head(entity, store, number, false)).getVersion(), first.waiting());
@@ -995,6 +1021,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         if (requestKey.startsWith(SHORTAGE_KEY)) return "SHORTAGE";
         if (requestKey.startsWith(UNCOOKED_KEY)) return "UNCOOKED";
         if (requestKey.startsWith(REFUNDED_KEY)) return "REFUNDED";
+        if (requestKey.startsWith(WRITTEN_OFF_KEY)) return "WRITTEN_OFF";
         return requestKey.startsWith(CUSTOMER_KEY) ? "CUSTOMER" : "STAFF";
     }
 

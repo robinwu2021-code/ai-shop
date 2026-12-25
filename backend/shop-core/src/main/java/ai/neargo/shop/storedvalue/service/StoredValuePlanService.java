@@ -19,7 +19,8 @@ public interface StoredValuePlanService {
     /** 充值时用的方案，停用了就拒绝 */
     SvPlan requireActive(String entityNo, String storeNo, String planNo);
 
+    /** @param requestKey 同一家店同一个键只建一个；空 = 每次都新建 */
     record CreateCmd(String entityNo, String storeNo, String operatorNo, String title, long principalMinor,
-                     long bonusMinor) {
+                     long bonusMinor, String requestKey) {
     }
 }

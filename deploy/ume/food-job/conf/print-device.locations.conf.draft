@@ -1,0 +1,16 @@
+# 草稿，没有执行，要用户另行批准（见 ../首店打印安装.md §5）。
+# 加在 166 的 /etc/nginx/snippets/ai-shop-beauty81.locations.conf 里，最后那条 404 之前。
+# 店内 Windows 打印代理：/device/print/v1/{pair,sessions,heartbeat,claims,attempts/**}
+location ^~ /shop-api-v2-beauty/device/print/ {
+    access_log /var/log/nginx/beauty81-latency.log beauty81_latency;
+    proxy_pass http://192.168.3.81:18190/device/print/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $http_x_real_ip;
+    proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+    # 商城靠这个头认 HTTPS，必须覆盖写入；变量的来源见 §5.2
+    proxy_set_header X-Forwarded-Proto $twpay_forwarded_proto;
+    # 代理一次请求最多等 30 秒、最多发 3 MB
+    proxy_read_timeout 35s;
+    client_max_body_size 4m;
+    add_header Cache-Control "no-store" always;
+}

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -28,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -65,6 +67,8 @@ public class ServiceLineRefunds {
     /** 这一次退款的份数刚记到行上 */
     record Applied(String executionNo, List<Line> lines) { }
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final OrderItemMapper items;
     private final StoreOrderRefundMapper plans;
     private final IndustryLineProgress progress;
@@ -72,7 +76,6 @@ public class ServiceLineRefunds {
     private final TradeStatusWriter writer;
     private final OutboxEventBus events;
     private final CashSteps cashSteps;
-    private final JsonMapper json = JsonMapper.builder().build();
 
     public ServiceLineRefunds(OrderItemMapper items, StoreOrderRefundMapper plans,
             IndustryLineProgress progress, StatusCasMapper locks, TradeStatusWriter writer,
@@ -128,7 +131,7 @@ public class ServiceLineRefunds {
         long amount = rest ? left : lines.stream().mapToLong(Line::amountMinor).sum() - balance;
         // 以前付出去的钱超过这几份：要连同上次没退完的份数一起退。刚好够的不用再付，金额为 0，只记份数
         if (!rest && amount < 0) throw BizException.of(ErrorCode.CONFLICT);
-        return new Plan(amount, json.writeValueAsString(new Lines(State.OPEN, lines, amount + balance)));
+        return new Plan(amount, JSON.writeValueAsString(new Lines(State.OPEN, lines, amount + balance)));
     }
 
     /**
@@ -180,8 +183,25 @@ public class ServiceLineRefunds {
                 .forEach(e -> save(e, State.VOID));
     }
 
+    /** 一次退款已经记到行上的件数（行号 → 件数）；只退金额的、还没记上的是空的 */
+    static Map<Long, Integer> appliedQuantities(String linesJson) {
+        return linesJson == null || JSON.readValue(linesJson, Lines.class).state() != State.APPLIED ? Map.of()
+                : quantities(linesJson);
+    }
+
+    /** 两次退款都记了退哪几行，而行或件数不同；有一次没记的分不出，算没有不同 */
+    static boolean differentLines(String one, String other) {
+        return one != null && other != null && !quantities(one).equals(quantities(other));
+    }
+
+    /** 行号 → 件数；只补零头的行不算 */
+    private static Map<Long, Integer> quantities(String linesJson) {
+        return JSON.readValue(linesJson, Lines.class).lines().stream().filter(l -> l.qty() > 0)
+                .collect(Collectors.toMap(Line::orderItemId, Line::qty, Integer::sum));
+    }
+
     private void save(Execution e, State state) {
-        plans.saveLines(e.row().executionNo(), json.writeValueAsString(
+        plans.saveLines(e.row().executionNo(), JSON.writeValueAsString(
                 new Lines(state, e.lines().lines(), e.lines().worthMinor())));
     }
 
@@ -216,7 +236,7 @@ public class ServiceLineRefunds {
         }
         if (!any) return false;
         try {
-            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, "没做的份数已退，其余已交完",
+            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, OrderLogAction.FULFILLED_AFTER_LINE_REFUND.note(),
                     OrderContext.authorizedOnly()
                             .withRequireBuyerConfirm(Integer.valueOf(1).equals(sub.getRequireBuyerConfirm())));
             return SubOrderCompletion.publishIfCompleted(events, sub);
@@ -238,7 +258,7 @@ public class ServiceLineRefunds {
 
     private List<Execution> executions(OrdSubOrder sub) {
         return plans.lineExecutions(sub.getStoreOrderNo()).stream()
-                .map(row -> new Execution(row, json.readValue(row.linesJson(), Lines.class))).toList();
+                .map(row -> new Execution(row, JSON.readValue(row.linesJson(), Lines.class))).toList();
     }
 
     /** 按行退付出去、还没对上份数的钱 */

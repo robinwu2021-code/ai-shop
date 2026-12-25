@@ -96,7 +96,7 @@ public class OpsCouponIssueServiceImpl implements OpsCouponIssueService {
                 single || snapshot == null ? List.of() : List.of(json.readValue(snapshot, AudienceItem[].class)),
                 b.getPlannedCount(), b.getIssuedCount(), b.getSkippedCount(),
                 List.of(json.readValue(b.getSkipReasons(), SkipReason[].class)),
-                b.getMaxExposureMinor(), b.getCurrency(), b.getOperatorNo(),
+                b.getMaxExposureAmount(), b.getCurrency(), b.getOperatorNo(),
                 b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli());
     }
 }

@@ -1,0 +1,71 @@
+# 交易库数据源下用到、交易库迁移（db/n_trade）没有建的表（TradeTablesInMigrationTest）。每行：表 | 不建的理由。只准变短。
+# 来龙去脉见 docs/technical/TDD-交易库迁移补齐在用表.md §1.4。
+
+# 退款与旧权益（用户 2026-12-24 定不建）
+ord_refund_coupon_scope | 退款闭环开关（shop.refund.closure.enabled，默认关）打开才读写；目标并入 ord_refund_obligation
+ord_ent_order_use | 旧权益支付。代码先查表在不在，不在就跳过；目标并入 ord_price_quote_allocation
+ord_ent_payment_seal | 旧权益支付，随 ord_ent_order_use 一起跳过；目标并入 ord_pay_group
+ord_ent_authorization | 旧权益支付，只有旧入口用；要启用须整组建
+ord_ent_source_decision | 同上
+ord_ent_service_order | 同上
+
+# 积分退款与旧退款
+ord_points_refund_execution | 缺表时读作空表（AbsentTables）；目标并入 ord_refund_obligation（kind=POINTS）。用户 2026-12-23 批准不建
+ord_points_refund_binding | 缺表时读作空表（AbsentTables）；只有积分单退款才写，积分抵扣未启用
+ord_refund_execution | 只剩旧实体挂名，没有语句读写它；待删实体
+ord_manual_service_admission | 只有看、退旧的人工收款单才读；这种单不再新建，新库里没有
+
+# 行业试算（未启用，启用时整组定）
+ord_pricing_fee_scope | 行业试算的费用规则与应用；试算未启用
+ord_pricing_fee_application | 行业试算的费用规则与应用；试算未启用
+ord_pricing_fee_advice | 行业试算的费用规则与应用；试算未启用
+ord_pricing_fee_reconciliation | 行业试算的费用规则与应用；试算未启用
+ord_pricing_funding_source | 行业试算的抵扣来源；试算未启用
+ord_manual_price_adjustment | 行业试算的人工改价；试算未启用
+
+# 团购代收与分拣
+ful_group_pickup | 团购代收点。现场也没有，有团时拼团会报错；用户 2026-12-24 定先不建，拼团开不开另定
+ful_batch | 运营端分拣批次。现场也没有；随 ord_fulfillment 归并定
+
+# 餐饮餐牌与外卖渠道的对应（渠道未启用）
+fnb_menu_channel_binding | 餐饮菜单与渠道的对应；设计并入 chn_resource_mapping
+
+# 渠道订单（渠道开关默认关，启用时一起定）
+ord_channel_import | 渠道进单；渠道未启用
+ord_channel_policy | 渠道进单；渠道未启用
+ord_channel_quote | 渠道进单；渠道未启用
+ord_channel_admission_guard | 渠道进单；渠道未启用
+retail_channel_import_guard | 渠道进单；渠道未启用
+retail_channel_order_source | 渠道进单；渠道未启用
+retail_channel_party | 渠道进单；渠道未启用
+rtl_channel_selection | 零售渠道选品；渠道未启用
+rtl_channel_selection_revision | 零售渠道选品；渠道未启用
+rtl_channel_selection_command | 零售渠道选品；渠道未启用
+rtl_channel_selection_draft | 零售渠道选品；渠道未启用
+
+# 渠道接入（shop.commerce.enabled 默认关；另有迁移 db/commerce-integration，归哪个库待定）
+cim_account | 渠道接入；由 db/commerce-integration 建
+cim_after_sale_line_link | 渠道接入；由 db/commerce-integration 建
+cim_after_sale_revision | 渠道接入；由 db/commerce-integration 建
+cim_availability_publication | 渠道接入；由 db/commerce-integration 建
+cim_catalog_scope | 渠道接入；由 db/commerce-integration 建
+cim_catalog_snapshot | 渠道接入；由 db/commerce-integration 建
+cim_catalog_source | 渠道接入；由 db/commerce-integration 建
+cim_connection_revision | 渠道接入；由 db/commerce-integration 建
+cim_fulfillment_line_link | 渠道接入；由 db/commerce-integration 建
+cim_order_line_link | 渠道接入；由 db/commerce-integration 建
+cim_order_link | 渠道接入；由 db/commerce-integration 建
+cim_order_revision | 渠道接入；由 db/commerce-integration 建
+cim_product_profile | 渠道接入；由 db/commerce-integration 建
+cim_provider | 渠道接入；由 db/commerce-integration 建
+cim_redemption_item | 渠道接入；由 db/commerce-integration 建
+cim_resource_mapping | 渠道接入；由 db/commerce-integration 建
+cim_store_connection | 渠道接入；由 db/commerce-integration 建
+cim_sync_policy | 渠道接入；由 db/commerce-integration 建
+
+# 规格取值使用范围与沙盒
+prd_spec_value_usage | 只有打开 shop.product.split-spec-template-reads（默认关，给旧候选库用）才读；2026-11-27 定并入 prd_spec_usage
+sandbox_sku_sale | 支付沙盒验证专用（shop.pay.sandbox-sku.enabled，默认关），由 deploy/ume/qa/oscar-sandbox-sku.sql 临时建
+
+# 不是交易库的表
+sys_event_consumed | 平台库的表：OutboxConfiguration 同时取几个库的连接，扫描分不开

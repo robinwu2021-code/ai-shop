@@ -67,12 +67,40 @@ public class InternalFoodPrintController {
         });
     }
 
+    @PostMapping(FoodPrintFactsInternalApi.ROOT + "/fire")
+    public ResponseEntity<?> fire(@RequestBody FoodPrintFactsInternalApi.Fire c,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> {
+            prints.freezeFire(c.entityNo(), c.storeNo(), c.eventNo(), c.fired());
+            return new FoodPrintFactsInternalApi.Frozen(true);
+        });
+    }
+
     @PostMapping(FoodPrintFactsInternalApi.ROOT + "/transfer")
     public ResponseEntity<?> transfer(@RequestBody FoodPrintFactsInternalApi.Transfer c,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return InternalServiceResponses.invoke(token, given, () -> {
             prints.freezeTransfer(c.entityNo(), c.storeNo(), c.checkNo(), c.transferNo(), c.fromTableNos(),
                     c.toTableNos());
+            return new FoodPrintFactsInternalApi.Frozen(true);
+        });
+    }
+
+    @PostMapping(FoodPrintFactsInternalApi.ROOT + "/combine")
+    public ResponseEntity<?> combine(@RequestBody FoodPrintFactsInternalApi.Transfer c,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> {
+            prints.freezeCombine(c.entityNo(), c.storeNo(), c.checkNo(), c.transferNo(), c.fromTableNos(),
+                    c.toTableNos());
+            return new FoodPrintFactsInternalApi.Frozen(true);
+        });
+    }
+
+    @PostMapping(FoodPrintFactsInternalApi.ROOT + "/moved")
+    public ResponseEntity<?> moved(@RequestBody FoodPrintFactsInternalApi.Moved c,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> {
+            prints.freezeMoved(c.entityNo(), c.storeNo(), c.action(), c.operationNo(), c.moved());
             return new FoodPrintFactsInternalApi.Frozen(true);
         });
     }

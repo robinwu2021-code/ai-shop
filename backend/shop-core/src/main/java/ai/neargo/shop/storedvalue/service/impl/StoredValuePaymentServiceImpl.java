@@ -114,7 +114,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         if (known != null) return view(prior, known);
         var money = currencies.of(cmd.storeNo());
         money.requireWhole(cmd.amountMinor());
-        String person = customers.require(cmd.entityNo(), cmd.storeNo(), cmd.operatorNo(), cmd.customerRef(),
+        String person = customers.require(cmd.entityNo(), cmd.storeNo(), cmd.scannedBy(), cmd.customerRef(),
                 cmd.memberNo());
         SvAccount account = ledger.find(person, cmd.entityNo(), cmd.storeNo(), money.currency());
         if (account == null) throw BizException.of(ErrorCode.SV_BALANCE_INSUFFICIENT);
@@ -338,7 +338,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         u.setAssetKind(i.getAssetKind());
         u.setRedeemMode(SvUsage.POS_ORDER);
         u.setUnits(1);
-        u.setAmountMinor(i.getPayAmount());
+        u.setAmount(i.getPayAmount());
         u.setCurrency(i.getCurrency());
         u.setSourceOrderNo(i.getSourceNo());
         u.setSubOrderNo(i.getSourceNo());

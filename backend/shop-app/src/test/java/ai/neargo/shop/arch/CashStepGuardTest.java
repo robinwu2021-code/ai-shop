@@ -83,7 +83,8 @@ class CashStepGuardTest {
             String code = code(BACKEND.resolve(path));
             for (var call : ALLOCATE.matcher(code).results().toList()) {
                 calls++;
-                assertThat(arguments(code, call.end() - 1)).as(path + " 的分摊没带步长").isEqualTo(3);
+                // 只有两个参数的那个重载不带步长；四个参数的多一个「哪些行是费用」
+                assertThat(arguments(code, call.end() - 1)).as(path + " 的分摊没带步长").isBetween(3, 4);
             }
         }
         assertThat(calls).as("一处分摊都没扫到，类搬走了就跟着改").isPositive();

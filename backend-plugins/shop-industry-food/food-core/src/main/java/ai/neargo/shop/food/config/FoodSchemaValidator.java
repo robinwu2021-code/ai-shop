@@ -91,8 +91,9 @@ public final class FoodSchemaValidator {
         for (String table : expected.keySet())
             places.put(table, FoodIndustryTables.NAMES.contains(table) ? onIndustry
                     : FoodTradeTables.all().contains(table) ? onTrade : main);
-        expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table)
-                && !places.get(table).tables().containsKey(table));
+        var absent = new TreeSet<>(FoodIndustryTables.OPTIONAL);
+        absent.removeIf(table -> places.containsKey(table) && places.get(table).tables().containsKey(table));
+        expected.keySet().removeAll(absent);
 
         List<String> missing = new ArrayList<>();
         expected.forEach((table, fields) -> {
@@ -110,7 +111,7 @@ public final class FoodSchemaValidator {
             missingFoodUniqueKeys(place.source(), here).forEach(key -> missing.add(place.label(key)));
         }
         Collections.sort(missing);
-        return new FoodSchemaReady(true, version, missing);
+        return new FoodSchemaReady(true, version, missing, absent);
     }
 
     /** 单库：餐饮私有迁移的历史要齐、没有来历不明的餐饮表。返回当前版本。 */
@@ -160,8 +161,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "48".equals(current.getVersion().getVersion()),
-                "food migration version must be 48");
+                current != null && "50".equals(current.getVersion().getVersion()),
+                "food migration version must be 50");
         return current.getVersion().getVersion();
     }
 
@@ -205,9 +206,6 @@ public final class FoodSchemaValidator {
                 "fnb_check_freeze", List.of("entity_no,store_no,active_check_no", "freeze_no"));
         contracts.put(
                 "fnb_check_line_membership", List.of("entity_no,active_line_no", "membership_no"));
-        contracts.put(
-                "fnb_fee_contract_claim",
-                List.of("entity_no,store_no,cart_no,cart_version,rule_no"));
         contracts.put(
                 "fnb_fee_source_binding",
                 List.of("binding_no", "entity_no,store_no,binding_scope,rule_no"));
@@ -439,7 +437,6 @@ public final class FoodSchemaValidator {
             expected.get("fnb_table_occupancy")
                     .addAll(List.of("sharing_mode", "source_kind", "source_no", "end_reason",
                             "open_prepay_table_no"));
-            expected.get("fnb_modifier").add("inventory_mode");
             var common =
                     List.of(
                             "id",
@@ -751,21 +748,6 @@ public final class FoodSchemaValidator {
                                     "updated_at",
                                     "updated_by",
                                     "version"));
-            expected.computeIfAbsent("fnb_fee_contract_claim", key -> new TreeSet<>())
-                    .addAll(
-                            List.of(
-                                    "cart_no",
-                                    "cart_version",
-                                    "created_at",
-                                    "entity_no",
-                                    "id",
-                                    "kind",
-                                    "quantity",
-                                    "revision_no",
-                                    "rule_no",
-                                    "scope_no",
-                                    "source_hash",
-                                    "store_no"));
             expected.computeIfAbsent("fnb_fee_source_binding", key -> new TreeSet<>())
                     .addAll(
                             List.of(
@@ -773,7 +755,6 @@ public final class FoodSchemaValidator {
                                     "binding_no",
                                     "binding_scope",
                                     "check_no",
-                                    "contract_scope_no",
                                     "created_at",
                                     "created_by",
                                     "deleted",

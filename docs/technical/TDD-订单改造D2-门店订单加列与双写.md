@@ -26,6 +26,8 @@
 
 1. `caller`：`POS` → `RETAIL`（两张表；P4：.61 上 57 单全是 `POS`）。建单代码同时改写 `RETAIL`（`StoreOrderServiceImpl.CALLER`）；代码和 Pocket 都不读 `caller='POS'`（已查）。旧库两条约束 `ck_counter_order_party`、`ck_counter_sub_party` 原来只认 `POS`，V757 改成认 `POS`、`RETAIL` 两个值（交易库没有这两条约束）。
 2. `order_channel`：`admission_kind='CHANNEL'` → PLATFORM；`admission_kind` ∈ STORE_SALE、MANUAL_OFFLINE，或 `fulfillment` 为空、DINE_IN、APPOINTMENT → STORE；其余 → ONLINE。
+   - 建单时还多一条（2026-12-24，X45）：店员代下的自取（`STORE_PICKUP`）→ STORE，顾客自己下的自取仍是 ONLINE。「店员代下」由行业建单核对过来源（`POS`、`WAITER`）后传进来，库里没有单独一列；到店核销、商家配送不变。加列回填时还没有这种单，所以上面的回填不用改。
+   - 门店订单列表默认不列行业点菜单（`DINE_BATCH`）：店员下的后付外带由结帐单代表，不重复列；没结帐前在餐饮的待收清单里看。
 3. `checkout_at` = `created_at`。2、3 只在脚本本次刚加列时做，重跑不覆盖新包写的值。
 4. `replaces_store_order_no`：被替代的合并支付单下只有一张门店订单时才填（多张时说不清是哪张，留空）。
 5. `ord_payment.store_order_no`：`biz_type='SUB_ORDER'` 的取 `biz_no`；挂在合并支付单上、而那张单只有一张门店订单的取那一张。其余（订金挂预约单、到店单）留空，脚本末尾按 `biz_type`、`purpose` 列出仍为空的行数。

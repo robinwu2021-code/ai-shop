@@ -188,8 +188,10 @@ b-app GET /biz/platform-subsidy/list
 
 # 2026-12-23：次卡的定义（TDD-次卡定义售卖扣次退次）。后端先行，页面在 Pocket 随会员营销功能-20 做。
 b-app GET /biz/times-card/get
+b-app GET /biz/times-card/issue-failure/list
 b-app GET /biz/times-card/list
 b-app POST /biz/times-card/create
+b-app POST /biz/times-card/issue-failure/retry
 b-app POST /biz/times-card/status/update
 b-app POST /biz/times-card/update
 
@@ -207,6 +209,7 @@ b-app GET /biz/stored-value/payment/get
 b-app GET /biz/stored-value/plan/get
 b-app GET /biz/stored-value/plan/list
 b-app GET /biz/stored-value/recharge/get
+b-app GET /biz/stored-value/recharge/list
 b-app GET /biz/stored-value/record/get
 b-app GET /biz/stored-value/record/list
 b-app POST /biz/stored-value/payment/cancel

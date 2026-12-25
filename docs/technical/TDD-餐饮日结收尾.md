@@ -98,10 +98,41 @@
 | `GET closes/{closeNo}` | `close/get` | 看订单 |
 | `POST closes:adjust` | `close/adjust` | 财务 |
 | `GET closes/{closeNo}/exceptions` | `exception/list` | 看订单 |
-| `POST …:propose-carry` | `carry/create` | 财务 |
-| `POST …:approve-carry` | `carry/approve` | 财务 |
+| — | `carry-owner/list`（能选的负责人） | 财务或门店经营（店长） |
+| `POST …:propose-carry` | `carry/create` | 财务或门店经营（店长） |
+| `POST …:approve-carry` | `carry/approve` | 财务或门店经营（店长），不能是提出的人 |
 
 与原提案差 4 个名字：`sign`、`propose-carry`、`approve-carry` 不在仓库的动作词表里，`close/exception/list` 超过 5 段，按现行 URL 规则改成上面的。
+
+### 两个人各用自己的手机（第 2.37 项）
+
+「留到今天」要一个人提出、另一个人同意。原来预览每次都另建一份，提案留在旧的那份上，第二个人打开看不到。
+
+- **内容没变就沿用**：最新一份还是 `REVIEW`，`snapshotHash` 与这次算出来的相同，就回那一份，`previewedBy` 是先预览的人。
+  两个人同时预览也只留一份：读最新那份、另建一份都锁着营业日那一行。营业日还没开时同时预览，可能有一个回 10409，再点一次就是同一份。
+- **指纹里没有时间，也没有这一份自己的提案与同意**，所以提了、同意了再预览还是同一份。会让它变的是：这天的单、收款、退款、退菜、
+  厨房数量、赠送、没处理的事项、未收、补收，桌子改了名（`tableName` 在清单里），前几天结转来的事项办完了，或前一天刚签、又带来一件。
+- **负责人**从 `carry-owner/list` 选：本店在职、有「看订单」权限的人，老板在内，提出的人也能选自己。餐饮三个角色都有这个权限；
+  自建角色没勾「看订单」的不在里面，他也打不开那条事项。提交时后端再查一次，不在清单里回 80150。
+- **姓名**：`exception/list`、`carry/create`、`carry/approve` 都带 `ownerName`、`proposedByName`、`approvedByName`，查不到的没有这一栏。
+
+**内容变了另建一份时，提案与同意都带过去**（用户 12-25 定：「照建議帶過去」）。签之前要把别的事项都处理完，每处理一件内容就变一次，
+不带的话两个人要一直重来。能结转的都不牵涉钱，同意的是「这件事明天谁跟」，与当天别的单无关。
+
+| | 规则 |
+|---|---|
+| 带什么 | 同一件事项（`kind`、`sourceRef` 相同）的状态、提出人、同意人、同意时间与编号、负责人、去哪天、原因，原样照抄；`exceptionNo`、`version` 是新的。旧的那份不改 |
+| 从哪份带 | 只从同一营业日、同一币种**最新**那份；中间那份没有的，更早的不会又带回来 |
+| 不带，回到 `OPEN` 重新提 | 要去的那天这个币种已签或已关；负责人不在 `carry-owner/list` 里了（离职、看不到订单）；同意的不是另一个人 |
+| 办完了的 | 新的那份上没有这件事 |
+
+- **内容没变、但提案已经不算数的，也另建一份**，那件回到 `OPEN`。沿用的话，它要去的那天已签，这一天就永远签不掉。
+- **旧的那份不再收提案与同意**：已经有新的一份时回 80123，要重新预览，不会写进旧的那份后不见。提出、同意与预览都锁营业日，
+  两台手机同时操作时，提成了的一定在新的那份上；正好互相等的，其中一个回 10409，再做一次。
+- **签核照旧查**：每件都要有两个不同的人确认过、要去的那天还没签。**负责人在不在职签核时不查**，由提出时（80150）和预览时拦；
+  预览之后、签核之前才离职的拦不住，那件事照样列在下一天，再结转时要重新选人。
+- 能当负责人的名单由商家接口那一层查好交给日结（`preview` 的 `carryOwners`），餐饮独立部署时跟着内部请求过去。
+  查不到名单时一个都不算数，不会当成谁都可以。
 
 ### 错误码
 
@@ -110,9 +141,11 @@
 | 80120 `FOOD_DAY_NOT_ENDED` | 没过切日时间 | `endsAt`（UTC） |
 | 80121 `FOOD_DAY_UNRESOLVED` | 还有没处理的 | `issues`，字段同 §5 |
 | 80122 `FOOD_DAY_UNCOLLECTED` | 当天有未收，没传 `acceptUncollected=true` | `uncollected`，只列当天的 |
-| 80123 `FOOD_DAY_CHANGED` | 预览之后数据变了 | 无，重新预览 |
+| 80123 `FOOD_DAY_CHANGED` | 预览之后数据变了；或已经有新的一份，还在旧的那份上提结转、同意结转 | 无，重新预览 |
+| 80149 `FOOD_CARRY_SAME_PERSON` | 提出结转的人自己来同意 | 无，换另一位店长或老板来同意 |
+| 80150 `FOOD_CARRY_OWNER_INVALID` | 提结转时选的负责人不在 `carry-owner/list` 里 | 无，重新选一位 |
 
-按这个顺序查：没到时间 → 数据变了 → 没处理的 → 未收。餐饮独立部署时码照样带回，`data` 不带，页面用预览里的清单。
+前四个是签核时的，按这个顺序查：没到时间 → 数据变了 → 没处理的 → 未收。餐饮独立部署时码照样带回，`data` 不带，页面用预览里的清单。
 
 ### 库表
 
@@ -167,7 +200,8 @@
 | 预览 | `close/preview` | `businessDate`、`currency` | 日结单 |
 | 签核 | `close/confirm` | `closeNo`、`snapshotHash`（照预览回传）、`acceptUncollected`（有当天未收时传 `true`） | 日结单 |
 | 再看 | `close/get` | `closeNo` | 日结单 |
-| 可结转的事项 | `exception/list` | `closeNo` | `exceptionNo`、`kind`、`sourceRef`、`status`、`version` 等 |
+| 可结转的事项 | `exception/list` | `closeNo` | 清单，每件：`exceptionNo`、`kind`、`sourceRef`、`status`、`version`、`ownerNo`、`ownerName`、`proposedBy`、`proposedByName`、`approvedBy`、`approvedByName`、`approvedAt`、`nextDayNo`、`reason` |
+| 选负责人 | `carry-owner/list` | `{}` | 清单，每人：`staffNo`（填进 `ownerNo`）、`name`（没填姓名的没有） |
 | 提结转 | `carry/create` | `closeNo`、`exceptionNo`、`version`、`ownerNo`、`nextDayNo`、`reason` | 那件事项 |
 | 批结转 | `carry/approve` | `closeNo`、`exceptionNo`、`version` | 那件事项 |
 | 更正 | `close/adjust` | `originalCloseNo`、`currentDayNo`、`coreReference`、`reason`、`approvalRef` | `operationNo`、`status` |
@@ -201,6 +235,11 @@
 | 结转两个人、没到切日签不了 | `FoodOperationalCloseNativeHttpIT`、`FoodNonPaymentNativeHttpIT#futureBusinessDayPreviewCannotBecomeAnEarlySignedClose` | 通过 |
 | 权限、门店准入、错误码不重号、三种语言齐全 | `OperationsHttpAcceptanceTest`、`BizEndpointPermTest`、`StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission`、`ErrorCodeUniqueTest`、`BackendI18nParityTest` | 通过 |
 | 关账状态从没开过到全签完、快照里没有它；签核人姓名真实查出，查不到只回编号 | `BusinessCloseEvidenceTest#dayStaysClosingUntilEveryCurrencyIsSigned`、`FoodOperationalCloseNativeHttpIT`、`OperationsHttpAcceptanceTest` | 通过 |
+| 内容没变再预览回同一份、另一个人找得到提案并同意、同意后仍是同一份、签得掉 | `BusinessCloseEvidenceTest#theOtherManagerPreviewsTheSameCloseAndFindsTheProposal` | 通过 |
+| 内容变了提案与同意带过去、旧的不改；办完的不带、更早的不带回；去的那天已签或负责人不在了要重新提；旧的那份拒绝再写 | `BusinessCloseEvidenceTest#aChangedDayKeepsTheEarlierProposalsAndApprovals`、`#aFinishedItemDoesNotBringAnOldProposalBack`、`#aProposalThatNoLongerStandsHasToBeMadeAgain`、`#anOldCloseNoLongerTakesProposalsOrApprovals` | 通过 |
+| 一台手机在旧的那份上提出、另一台同时重新预览，提案不会不见 | `FoodOperationalCloseNativeHttpIT#aProposalMadeWhileTheDayChangesIsNeverLost` | 三库分开通过 |
+| 四台手机同时预览只留一份；真实员工的负责人清单与三个姓名 | `FoodOperationalCloseNativeHttpIT#previewingAtTheSameTimeLeavesOneClose`、`#endedDayRequiresDualActorCarryAndPreservesUnresolvedWorkIntoNextDay` | 三库分开通过 |
+| 负责人清单只有编号与姓名、不在清单里的到不了日结服务、谁能看清单、还没人提的那条照样列得出 | `CloseCarryApiTest`、`FoodRolePermissionTest` | 通过 |
 | 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
 
 三库分开时先付那条卡在顾客线上付款确认不了，是零售待改（[换行业库 TDD](TDD-餐饮点餐表换行业库.md) §9 第 1 件），还没走到日结；这一轮没有重跑它。
@@ -216,4 +255,6 @@
 | `HANDOVER` 服务交接 | **没有开关管**，表是共用的 `ind_assignment` | 自己发起不了（接收人不能是自己）；要有第二个员工才会出现，发起人可以取消 |
 
 所以一个人的店不会被这三种卡住。剩下能结转的是送单没落定（`ORDER_PENDING`），一个人结转不了，要等那张单有结果。
-结转的双人规则没有改。
+结转的双人规则没有改。用户 12-25 定（第 73 项）：提出与同意放给有 `biz:finance` 或 `biz:store` 的人，仍要两个不同的人；关账后补记仍只给财务。
+通用「店长」（`MANAGER`）与勾了 `biz:store` 的自建角色，在餐饮店里也因此能结转。零售、美业没有餐饮日结单，不受影响。
+只有老板一个人时，提得出、同意不了，回 80149，提示要另一位店长；先给一名员工店长权限，由那位来同意。

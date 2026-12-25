@@ -700,8 +700,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.f.sql().execute("DROP TABLE fnb_order_batch");
             for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class))
                 create(t.f.sql(), type);
-            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,version,deleted) "
-                    + "VALUES('E','A','CHECK','B1','ACCEPTED',0,0)");
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,fulfillment,"
+                    + "version,deleted) VALUES('E','A','CHECK','B1','ACCEPTED','DINE_IN',0,0)");
             for (String no : List.of("L1", "L2"))
                 t.f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,qty,version,deleted) "
                         + "VALUES('E','B1',?,1,0,0)", no);
@@ -745,6 +745,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(waiting.sessionCount()).isEqualTo(1);
             assertThat(views.checkOfBatch("E", "B1")).isEqualTo("CHECK");
             assertThat(views.checkOfBatch("E", "NONE")).isNull();
+            assertThat(views.fulfillmentOfBatch("E", "B1")).isEqualTo("DINE_IN");
+            assertThat(views.fulfillmentOfBatch("E", "NONE")).isNull();
             // 凭证不对、会话撤了都认不出
             assertThatThrownBy(() -> views.customerAccess(new CartAccess("G1", "wrong", null)))
                     .isInstanceOf(BizException.class);
@@ -850,6 +852,20 @@ class CartServiceTest extends FoodWriteGuardFixture {
     }
     private static OrderLineInput inCourse(String course) {
         return new OrderLineInput("L1","MENU","ITEM","REV","GOODS","SKU",BigDecimal.ONE,null,course,List.of(),List.of());
+    }
+    @Test void lineReferenceLongerThanTheQuoteColumnIsRejectedWhenAddedButOldOnesCanStillBeRemoved() {
+        run(t -> {
+            String cart=cart(t);String fits="L".repeat(32);String tooLong="L".repeat(33);
+            assertThat(t.service.replaceLine("E","A",cart,fits,"staff",new ReplaceCartLineReq(line(fits),0L),"fits")
+                    .version()).isEqualTo(1L);
+            assertThatThrownBy(() -> t.service.replaceLine("E","A",cart,tooLong,"staff",
+                    new ReplaceCartLineReq(line(tooLong),1L),"long")).isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+            // 收紧以前加进车里的长行号：看得到，也删得掉
+            t.f.sql().update("UPDATE fnb_check_cart_item SET source_line_ref=? WHERE cart_no=?",tooLong,cart);
+            assertThat(t.service.archiveLine("E","A",cart,tooLong,"staff",new CartVersionReq(1L),"drop").version())
+                    .isEqualTo(2L);
+        });
     }
     @Test void createsOneSharedCartAndKeepsSameSkuDifferentSourceLines() {
         run(t -> {

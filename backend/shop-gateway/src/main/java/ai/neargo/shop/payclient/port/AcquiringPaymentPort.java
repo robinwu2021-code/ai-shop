@@ -71,7 +71,7 @@ public class AcquiringPaymentPort implements OrdinaryPaymentPort {
         Attempt a = attempt(v, request.userNo());
         return new Attempt(a.paymentNo(), a.outTradeNo(), a.orderNo(), a.userNo(), request.entityNo(),
                 Objects.requireNonNullElse(a.payChannel(), request.payChannel()), a.tradeNo(), a.amountMinor(),
-                a.currency(), a.status(), a.documentNo());
+                a.currency(), a.status(), a.documentNo(), a.paymentMethod());
     }
 
     @Override
@@ -132,6 +132,7 @@ public class AcquiringPaymentPort implements OrdinaryPaymentPort {
         String status = paid ? "SUCCESS" : "CLOSED".equals(v.status()) ? "CLOSED" : "PENDING";
         return new Attempt(won != null ? won.paymentNo() : v.payOrderNo(), v.payOrderNo(), v.outOrderNo(), userNo,
                 null, v.platformProduct(), paid && won != null ? won.outTradeNo() : null,
-                paid ? v.paidMinor() : v.amountMinor(), v.currency(), status, null);
+                paid ? v.paidMinor() : v.amountMinor(), v.currency(), status, null,
+                paid ? v.paymentMethod() : null);
     }
 }

@@ -43,8 +43,8 @@ class CancelReasonLimitTest {
     void anInterventionRemarkFitsTogetherWithTheStatusesInFrontOfIt() {
         longest(InterventionLabel.MAX_REMARK, remark -> new OpsOrderController.InterveneReq("COMPLETED", remark));
         assertThat(InterventionLabel.of(OrderStatusView.FULFILLING, OrderStatusView.COMPLETED,
-                "因".repeat(InterventionLabel.MAX_REMARK))).hasSize(LABEL_WIDTH);
-        assertThat(InterventionLabel.of(OrderStatusView.PAID, OrderStatusView.FULFILLING, " 门店补登 "))
+                "因".repeat(InterventionLabel.MAX_REMARK)).label()).hasSize(LABEL_WIDTH);
+        assertThat(InterventionLabel.of(OrderStatusView.PAID, OrderStatusView.FULFILLING, " 门店补登 ").label())
                 .isEqualTo("人工干预（PAID → FULFILLING）：门店补登");
     }
 

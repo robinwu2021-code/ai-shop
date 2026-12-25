@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -103,7 +104,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                     released ? CurrentState.RELEASED : CurrentState.INCONSISTENT,
                                     reason);
                     String hash =
-                            StockDispositionContract.hash(
+                            Digests.sha256Hex(
                                     json.writeValueAsString(
                                             Arrays.asList(
                                                     "STOCK_RESERVATION_RELEASE_V1",
@@ -194,7 +195,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                                     : CurrentState.INCONSISTENT,
                                     reason);
                     String hash =
-                            StockDispositionContract.hash(
+                            Digests.sha256Hex(
                                     json.writeValueAsString(
                                             Arrays.asList(
                                                     "STOCK_RESERVATION_V1",
@@ -397,7 +398,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                                 })
                         .toList();
         String hash =
-                StockDispositionContract.hash(
+                Digests.sha256Hex(
                         json.writeValueAsString(
                                 Arrays.asList(
                                         "STOCK_DISPOSITION_V1",

@@ -106,7 +106,7 @@
 
 `rsv_` 前缀保留：它是「资源预约」这一能力的表族，现在只有美业用，以后餐饮若要并入也不用再改名。表结构由 `scripts/gen-retail-ddl.py` 生成进 `06-n_industry.sql`（同「从交易库移来的 5 张」的做法），`05-n_trade.sql` 删掉这 11 张。
 
-修订状态收成：`DRAFT` 草稿 → `CONFIRMED` 生效 / `REJECTED` 资源不足；`SUPERSEDED` 被新版取代、`EXPIRED` 草稿过期、`DISCARDED` 放弃。原来的 `APPLYING`（命令已发、等宿主）与 `RELEASING`（等宿主释放）只在两方协议下才有「在途」，一方本地事务里不存在。
+修订状态收成：`DRAFT` 草稿 → `CONFIRMED` 生效 / `REJECTED` 资源不足；`SUPERSEDED` 被新版取代、`EXPIRED` 草稿过期、`DISCARDED` 放弃（12-24 起代码里没有这个状态：从没写过，任务 6.11 删了常量，列注释不改）。原来的 `APPLYING`（命令已发、等宿主）与 `RELEASING`（等宿主释放）只在两方协议下才有「在途」，一方本地事务里不存在。
 
 **主库 `bty_appointment_operation`**：本批一起退役（4-7、4-8 原计划），它记的「操作进度、租约」由修订行本身承担。
 
@@ -275,7 +275,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 **M6 桶计数与过期方式：改文档对齐代码**。
 
 - §2.2 第 4 步写的条件含 `occupied_qty + cleaning_qty`。实际做法：开工时这个项目的确认量从桶里扣掉，使用中的量由开着的实际使用段（`rsv_booking_segment`）计入容量（`capacityUnderLocks`）；清洁不建模。所以桶只维护 `held_qty`、`confirmed_qty`，`occupied_qty`、`cleaning_qty` 恒为 0。两列保留（结构与平台引擎一致，删列要另批），DDL 注释写明「美业不用」。
-- §2.2 末段写「`LOCAL_TTL` 由恢复任务扫到期行释放」。实际：没有任何调用方调 `BeautyBooking.expire`；预留在同一次请求里确认，确认失败当场释放（`CONFIRM_REJECTED`），确认时校验 `expires_at`。所以写入的 `SOURCE_COORDINATED`（由来源单决定）是对的，改用常量 `RsvBooking.SOURCE_COORDINATED`。悬空的 `HELD`（确认前进程中断）没有人清，记入清单。
+- §2.2 末段写「`LOCAL_TTL` 由恢复任务扫到期行释放」。实际：没有任何调用方调 `BeautyBooking.expire`；预留在同一次请求里确认，确认失败当场释放（`CONFIRM_REJECTED`），确认时校验 `expires_at`。所以写入的 `SOURCE_COORDINATED`（由来源单决定）是对的，改用常量 `RsvBooking.SOURCE_COORDINATED`。悬空的 `HELD`（确认前进程中断）没有人清，记入清单。12-22 复核：预留与确认在同一事务，中断会整体回滚，不会留下悬空的 `HELD`；`expire` 12-24 删除（任务 6.11）。
 
 验收：美业 `*Test` 与 `*IT` 不比 P1-1 后多红；`deploy/ume/beauty-booking-industry/gen.py --check` 与新结构一致（期望结构随之重生成）；源码里除 `BeautyTenant` 外不再出现 `'MAIN'` / `"MAIN"`（加进 `BeautyArchitectureTest` 守住）。
 
@@ -331,7 +331,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 偏差：
 - 改约不再「先释放、被拒靠 savepoint 恢复」：先把旧占用自己的确认量记回试算，通过才释放旧的、写新的；所有拒绝都在第一笔写之前，被拒时零写入。
 - 桶计数加量多一道条件 `held_qty+confirmed_qty+qty<=capacity`（调用方事务若在锁前已读过 `rsv_*`，RR 快照可能旧；条件更新兜底）。
-- 新增拒绝码 `HOLD_NOT_EXPIRED`（`expire` 遇到未过期或非 HELD）；保留平台的 `CURRENT_HOLD_EXISTS`、`ACTUAL_OUTSIDE_BOOKING`。状态对、版本不对一律抛 `RESOURCE_DEPENDENCY_UNAVAILABLE`。
+- 新增拒绝码 `HOLD_NOT_EXPIRED`（`expire` 遇到未过期或非 HELD；12-24 随没人调的 `expire` 一起删，任务 6.11）；保留平台的 `CURRENT_HOLD_EXISTS`、`ACTUAL_OUTSIDE_BOOKING`。状态对、版本不对一律抛 `RESOURCE_DEPENDENCY_UNAVAILABLE`。
 - 未搬：维护端用的 `storeStaff`/`employmentsInStore`（Q5 删维护端点）；平台 `ResourceCapacityContractTest`（测平台 SPI JSON 形状）。
 - 美业现有预约流程尚未调用新引擎（B3 切）；B2–B3 之间本地两套并存。
 - **部署前提**：启动核对要求 `n_industry` 已有 7 张 `rsv_*`。v2 含 B2 后再发 166，须先在 .61 跑 §2.9 的 `02-create-booking-tables.sql`（2026-12-05 已执行），否则美业启动拒绝。

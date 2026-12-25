@@ -122,37 +122,16 @@ class FoodEmbeddedStartupIT {
                             new org.springframework.core.io.ClassPathResource("schema-mysql-test.sql"),
                             java.nio.charset.StandardCharsets.UTF_8),
                     false, false, "--", "$$", "/*", "*/");
-            counterCampaignFence(sql, source.getConnection());
             // 建表脚本带着旧迁移链的这几张，正式库从来没有；代码谁还在用，当场报缺表
             for (String table : List.of("ord_industry_amendment", "ord_industry_amendment_line",
                     "ord_industry_fee_line_adjustment", "ord_industry_fulfillment", "ord_industry_fulfillment_progress",
                     "ord_industry_receivable_adjustment"))
                 sql.execute("DROP TABLE `" + table + "`");
-        } catch (java.sql.SQLException | java.io.IOException e) {
+        } catch (java.sql.SQLException e) {
             throw new IllegalStateException("主库建表失败：" + e.getMessage(), e);
         } finally {
             source.destroy();
         }
-    }
-
-    /**
-     * 测试建表脚本由 H2 版转换，不带柜台活动围栏的 MySQL 触发器；本类要验 {@code CounterCampaignFence.validateSchema()}，
-     * 这里按它唯一的出处 V603（由 gen-counter-campaign-owner-fence-schema.mjs 生成）重建围栏表与 21 个触发器。
-     */
-    private static void counterCampaignFence(JdbcTemplate sql, java.sql.Connection c) throws java.io.IOException {
-        String text = new org.springframework.core.io.ClassPathResource(
-                "db/migration/V603__counter_campaign_owner_fence.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-        int open = text.indexOf("DELIMITER $$"), close = text.lastIndexOf("DELIMITER ;");
-        sql.execute("DROP TABLE IF EXISTS mkt_counter_campaign_fence");
-        // 先去注释再按分号切：文件头注释里自带分号
-        String head = text.substring(0, open).lines().filter(l -> !l.strip().startsWith("--"))
-                .collect(java.util.stream.Collectors.joining("\n"));
-        for (String statement : head.split(";")) if (!statement.isBlank()) sql.execute(statement.strip());
-        org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(c,
-                new org.springframework.core.io.support.EncodedResource(new org.springframework.core.io.ByteArrayResource(
-                        text.substring(open + "DELIMITER $$".length(), close).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                        java.nio.charset.StandardCharsets.UTF_8),
-                false, false, "--", "$$", "/*", "*/");
     }
 
     /** 行业库表的全名（同一 MySQL 实例上的 {@code <root>_ind}），供原生 IT 直接查行业库的表、与主库表连查。 */
@@ -181,7 +160,8 @@ class FoodEmbeddedStartupIT {
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V7__recipe.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
-                        new org.springframework.core.io.ClassPathResource("db/n_industry/V11__reservation_preorder.sql"))
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
                 .execute(source);
     }
 
@@ -229,7 +209,6 @@ class FoodEmbeddedStartupIT {
                                 Class.forName(
                                         "ai.neargo.shop.food.service.DiningOrderAuthorityService")))
                 .hasSize(1);
-        context.getBean(ai.neargo.shop.marketing.campaign.CounterCampaignFence.class).validateSchema();
         assertThat(context.getBean(IndustryOrderAmendmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
         assertThat(
                         sql.queryForObject(

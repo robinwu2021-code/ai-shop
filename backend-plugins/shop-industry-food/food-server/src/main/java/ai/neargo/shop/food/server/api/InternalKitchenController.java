@@ -3,6 +3,7 @@ package ai.neargo.shop.food.server.api;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
 import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
 import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
@@ -46,9 +47,17 @@ public class InternalKitchenController {
     public EventVO act(@Valid @RequestBody KitchenInternalApi.TaskCommand c) {
         return service.act(c.entityNo(),c.storeNo(),c.actorNo(),c.taskNo(),c.definition(),c.idempotencyKey());
     }
+    @PostMapping(KitchenInternalApi.FIRE_PATH)
+    public BatchFireVO fire(@Valid @RequestBody KitchenInternalApi.FireCommand c) {
+        return service.fire(c.entityNo(),c.storeNo(),c.actorNo(),c.definition(),c.idempotencyKey());
+    }
     @PostMapping(KitchenInternalApi.REMAKE_PATH)
     public TicketVO remake(@Valid @RequestBody KitchenInternalApi.RemakeCommand c) {
         return service.remake(c.entityNo(),c.storeNo(),c.actorNo(),c.taskNo(),c.definition(),c.idempotencyKey());
+    }
+    @PostMapping(KitchenInternalApi.LOSS_REMAKE_PATH)
+    public TicketVO lossRemake(@Valid @RequestBody KitchenInternalApi.LossRemakeCommand c) {
+        return service.lossRemake(c.entityNo(),c.storeNo(),c.actorNo(),c.definition(),c.idempotencyKey());
     }
     @PostMapping(KitchenInternalApi.EVENTS_PATH)
     public List<EventVO> events(@Valid @RequestBody KitchenInternalApi.TaskQuery c) {

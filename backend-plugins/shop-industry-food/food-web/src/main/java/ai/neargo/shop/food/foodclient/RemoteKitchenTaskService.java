@@ -2,6 +2,8 @@ package ai.neargo.shop.food.foodclient;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
@@ -11,6 +13,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
@@ -42,6 +45,9 @@ public class RemoteKitchenTaskService implements KitchenTaskService {
     @Override public TicketVO remake(String entity,String store,String actor,String task,RemakeReq req,String key) {
         return invoke(() -> api.remake(new KitchenInternalApi.RemakeCommand(entity,store,actor,task,key,req)));
     }
+    @Override public TicketVO lossRemake(String entity,String store,String actor,LossRemakeReq req,String key) {
+        return invoke(() -> api.lossRemake(new KitchenInternalApi.LossRemakeCommand(entity,store,actor,key,req)));
+    }
     @Override public List<EventVO> events(String entity,String store,String task) {
         return invoke(() -> api.events(new KitchenInternalApi.TaskQuery(entity,store,task)));
     }
@@ -50,6 +56,9 @@ public class RemoteKitchenTaskService implements KitchenTaskService {
     }
     @Override public List<CourseVO> courses(String entity,String store,String check) {
         return invoke(() -> api.courses(new KitchenInternalApi.CourseQuery(entity,store,check)));
+    }
+    @Override public BatchFireVO fire(String entity,String store,String actor,BatchFireReq req,String key) {
+        return invoke(() -> api.fire(new KitchenInternalApi.FireCommand(entity,store,actor,key,req)));
     }
     @Override public CourseVO actCourse(String entity,String store,String actor,String course,CourseActionReq req,String key) {
         return invoke(() -> api.actCourse(new KitchenInternalApi.CourseCommand(entity,store,actor,course,key,req)));

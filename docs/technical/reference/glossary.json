@@ -17372,6 +17372,30 @@
           "ar": "رسالة ويتشات"
         },
         {
+          "key": "notifySetting.customerHint.PUSH",
+          "zh-CN": "装了 App 的顾客收到",
+          "en": "Customers with the app",
+          "ar": "للعملاء الذين لديهم التطبيق"
+        },
+        {
+          "key": "notifySetting.customerHint.WXSUB",
+          "zh-CN": "顾客在小程序里同意过才收得到",
+          "en": "Only customers who opted in",
+          "ar": "للعملاء الذين وافقوا فقط"
+        },
+        {
+          "key": "notifySetting.customerNote",
+          "zh-CN": "顾客的站内消息照发，这里只管额外的提醒",
+          "en": "Customers always get the in-app message. These are the extra alerts.",
+          "ar": "تصل الرسالة داخل التطبيق دائمًا، وهذه تنبيهات إضافية."
+        },
+        {
+          "key": "notifySetting.customerTitle",
+          "zh-CN": "发给顾客的消息",
+          "en": "Messages to customers",
+          "ar": "رسائل العملاء"
+        },
+        {
           "key": "notifySetting.emailBad",
           "zh-CN": "邮箱格式不对",
           "en": "Not a valid email",
@@ -17418,6 +17442,12 @@
           "zh-CN": "要在小程序里授权，一次授权一条",
           "en": "Needs opt-in in the mini program; one message per opt-in",
           "ar": "يتطلب الموافقة في البرنامج المصغر؛ رسالة واحدة لكل موافقة"
+        },
+        {
+          "key": "notifySetting.inboxAlways",
+          "zh-CN": "以上每件事都会留在 App 的消息里，这里只管另外怎么提醒。",
+          "en": "Every item above is always kept in the app inbox. This page only controls the extra alerts.",
+          "ar": "كل ما سبق يبقى دائمًا في رسائل التطبيق. هذه الصفحة تتحكم في التنبيهات الإضافية فقط."
         },
         {
           "key": "notifySetting.mail",
@@ -17492,16 +17522,130 @@
           "ar": "طلب إرجاع"
         },
         {
+          "key": "notifySetting.scene.AFTER_SALE_REFUNDED",
+          "zh-CN": "退款结果",
+          "en": "Refund result",
+          "ar": "نتيجة الاسترداد"
+        },
+        {
+          "key": "notifySetting.scene.AFTER_SALE_REJECTED",
+          "zh-CN": "售后没通过",
+          "en": "Return request declined",
+          "ar": "رُفض طلب الإرجاع"
+        },
+        {
+          "key": "notifySetting.scene.AFTER_SALE_RETURN_WAIT",
+          "zh-CN": "请顾客寄回商品",
+          "en": "Please send the item back",
+          "ar": "يُرجى إعادة المنتج"
+        },
+        {
+          "key": "notifySetting.scene.ENTITLEMENT_USED",
+          "zh-CN": "核销成功",
+          "en": "Voucher or card used",
+          "ar": "تم استخدام القسيمة أو البطاقة"
+        },
+        {
+          "key": "notifySetting.scene.GROUP_FAILED",
+          "zh-CN": "拼团没成",
+          "en": "Group buy failed",
+          "ar": "لم يكتمل الشراء الجماعي"
+        },
+        {
+          "key": "notifySetting.scene.GROUP_FORMED",
+          "zh-CN": "拼团成功",
+          "en": "Group buy succeeded",
+          "ar": "نجح الشراء الجماعي"
+        },
+        {
+          "key": "notifySetting.scene.MERCHANT_COLLECTION_RECEIVED",
+          "zh-CN": "收款成功",
+          "en": "Payment received",
+          "ar": "تم استلام الدفعة"
+        },
+        {
+          "key": "notifySetting.scene.ORDER_ARRIVED",
+          "zh-CN": "到货了",
+          "en": "Ready for pickup",
+          "ar": "الطلب جاهز للاستلام"
+        },
+        {
+          "key": "notifySetting.scene.ORDER_PAID",
+          "zh-CN": "支付成功",
+          "en": "Payment successful",
+          "ar": "تم الدفع"
+        },
+        {
           "key": "notifySetting.scene.REVIEW_CREATED",
           "zh-CN": "新评价",
           "en": "New review",
           "ar": "تقييم جديد"
         },
         {
+          "key": "notifySetting.scene.SERVICE_APPOINTMENT_NOTICE",
+          "zh-CN": "预约确认与提醒",
+          "en": "Appointment updates",
+          "ar": "تحديثات الموعد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_PAYMENT_NOTICE",
+          "zh-CN": "服务收款与退款",
+          "en": "Service payments and refunds",
+          "ar": "مدفوعات الخدمة واستردادها"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_SCHEDULE_NOTICE",
+          "zh-CN": "排班与改约",
+          "en": "Schedule changes",
+          "ar": "تغييرات المواعيد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_TASK_NOTICE",
+          "zh-CN": "派工与换人",
+          "en": "Assignments and handovers",
+          "ar": "إسناد المهام وتبديل الموظف"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_TRADE_EXCEPTION",
+          "zh-CN": "服务收退款异常",
+          "en": "Service payment exceptions",
+          "ar": "مشكلات دفع الخدمات"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_COMPLETED",
+          "zh-CN": "订单完成",
+          "en": "Order completed",
+          "ar": "اكتمل الطلب"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_FULFILLMENT_CHANGED",
+          "zh-CN": "配送方式改了",
+          "en": "Delivery method changed",
+          "ar": "تغيّرت طريقة التوصيل"
+        },
+        {
           "key": "notifySetting.scene.SUB_ORDER_PAID",
           "zh-CN": "新订单",
           "en": "New order",
           "ar": "طلب جديد"
+        },
+        {
+          "key": "notifySetting.scene.SUB_ORDER_SHIPPED",
+          "zh-CN": "发货与开始配送",
+          "en": "Shipped or out for delivery",
+          "ar": "تم الشحن أو بدأ التوصيل"
+        },
+        {
+          "key": "notifySetting.scene.WAYBILL_PROGRESSED",
+          "zh-CN": "快递派件",
+          "en": "Parcel out for delivery",
+          "ar": "الطرد قيد التوصيل"
+        },
+        {
+          "key": "notifySetting.scene.WAYBILL_SIGNED",
+          "zh-CN": "快递签收",
+          "en": "Parcel delivered",
+          "ar": "تم تسليم الطرد"
         },
         {
           "key": "notifySetting.sms",
@@ -20810,6 +20954,30 @@
           "ar": "Local agents"
         },
         {
+          "key": "printCenter.alertClerk",
+          "zh-CN": "也通知店员",
+          "en": "Also tell clerks",
+          "ar": "إبلاغ الموظفين أيضًا"
+        },
+        {
+          "key": "printCenter.alertHint",
+          "zh-CN": "站内信一定会发，老板也会收到",
+          "en": "Always sent to the inbox. The owner gets it too",
+          "ar": "يصل دائمًا إلى رسائل التطبيق، ويصل المالك أيضًا"
+        },
+        {
+          "key": "printCenter.alertOn",
+          "zh-CN": "印不出来时通知店长",
+          "en": "Tell the manager when printing fails",
+          "ar": "إبلاغ مدير المتجر عند فشل الطباعة"
+        },
+        {
+          "key": "printCenter.alertPush",
+          "zh-CN": "也推送到手机",
+          "en": "Also push to phones",
+          "ar": "إرسال إشعار إلى الهاتف أيضًا"
+        },
+        {
           "key": "printCenter.autoPrint",
           "zh-CN": "自动打印本场景",
           "en": "Automatically print this scene",
@@ -20946,6 +21114,12 @@
           "zh-CN": "这类单据不能加印（如发票证明联只有一张正本），需要时请改用补印。",
           "en": "Extra copies aren't allowed for this document (an invoice proof has only one original). Use reprint instead.",
           "ar": "لا يُسمح بنسخ إضافية لهذا المستند (لإثبات الفاتورة نسخة أصلية واحدة فقط). استخدم إعادة الطباعة بدلًا من ذلك."
+        },
+        {
+          "key": "printCenter.failure.kitchenAlertRequired",
+          "zh-CN": "厨房单和加菜单开着时一定要通知店长。",
+          "en": "Kitchen tickets must alert the store manager while they are on.",
+          "ar": "يجب إبلاغ مدير المتجر عند تشغيل تذاكر المطبخ."
         },
         {
           "key": "printCenter.failure.paperMismatch",
@@ -21266,6 +21440,12 @@
           "ar": "تأكيد الموعد"
         },
         {
+          "key": "printCenter.scene.BATCH_MOVE",
+          "zh-CN": "移批次单",
+          "en": "Moved batch slip",
+          "ar": "قسيمة نقل الدفعة"
+        },
+        {
           "key": "printCenter.scene.CARD_BALANCE",
           "zh-CN": "权益使用凭证",
           "en": "Benefit usage receipt",
@@ -21284,6 +21464,12 @@
           "ar": "إيصال الدفع للمطعم"
         },
         {
+          "key": "printCenter.scene.CHECK_MERGE",
+          "zh-CN": "并桌单",
+          "en": "Merged checks slip",
+          "ar": "قسيمة دمج الحسابات"
+        },
+        {
           "key": "printCenter.scene.DAY_END",
           "zh-CN": "日结汇总",
           "en": "Day-end summary",
@@ -21294,6 +21480,12 @@
           "zh-CN": "配送交接单",
           "en": "Delivery handover slip",
           "ar": "قسيمة تسليم التوصيل"
+        },
+        {
+          "key": "printCenter.scene.DISH_MOVE",
+          "zh-CN": "移菜单",
+          "en": "Moved dishes slip",
+          "ar": "قسيمة نقل الأصناف"
         },
         {
           "key": "printCenter.scene.HANDOVER",
@@ -21342,6 +21534,18 @@
           "zh-CN": "等叫单",
           "en": "Hold ticket",
           "ar": "تذكرة تعليق التحضير"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_LOSS",
+          "zh-CN": "后厨报损单",
+          "en": "Loss ticket",
+          "ar": "تذكرة الأصناف التالفة"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_REMAKE",
+          "zh-CN": "后厨重做单",
+          "en": "Remake ticket",
+          "ar": "تذكرة إعادة التحضير"
         },
         {
           "key": "printCenter.scene.KITCHEN_VOID",
@@ -21396,6 +21600,12 @@
           "zh-CN": "服务执行单",
           "en": "Service work order",
           "ar": "أمر تنفيذ الخدمة"
+        },
+        {
+          "key": "printCenter.scene.TABLE_COMBINE",
+          "zh-CN": "加桌单",
+          "en": "Added table slip",
+          "ar": "قسيمة إضافة طاولة"
         },
         {
           "key": "printCenter.scene.TABLE_TRANSFER",
@@ -32423,27 +32633,33 @@
           "ar": null
         },
         {
-          "key": "demandStatus.CHOSEN",
-          "zh-CN": "已选定",
-          "en": "Supplier chosen",
-          "ar": null
-        },
-        {
           "key": "demandStatus.CLOSED",
           "zh-CN": "已关闭",
           "en": "Closed",
           "ar": null
         },
         {
-          "key": "demandStatus.OPEN",
+          "key": "demandStatus.COLLECTING",
           "zh-CN": "征集中",
           "en": "Collecting",
           "ar": null
         },
         {
-          "key": "demandStatus.QUOTING",
-          "zh-CN": "报价中",
-          "en": "Quoting",
+          "key": "demandStatus.CONFIRMED",
+          "zh-CN": "已成团",
+          "en": "Confirmed",
+          "ar": null
+        },
+        {
+          "key": "demandStatus.LOCKED",
+          "zh-CN": "已选定报价",
+          "en": "Quote chosen",
+          "ar": null
+        },
+        {
+          "key": "demandStatus.QUOTED",
+          "zh-CN": "已有报价",
+          "en": "Quoted",
           "ar": null
         },
         {
@@ -32636,30 +32852,6 @@
           "key": "groupStatus.PENDING",
           "zh-CN": "待审核",
           "en": "Pending review",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.ALL",
-          "zh-CN": "全体用户",
-          "en": "All users",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.COMMUNITY",
-          "zh-CN": "指定社区",
-          "en": "Selected communities",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.NEW_USER",
-          "zh-CN": "新客",
-          "en": "New customers",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.SINGLE_USER",
-          "zh-CN": "指定用户",
-          "en": "Selected users",
           "ar": null
         },
         {
@@ -33401,6 +33593,12 @@
           "ar": null
         },
         {
+          "key": "phase.pendingDesc",
+          "zh-CN": "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
+          "en": "The service behind this page is not live yet, so it is hidden from the menu. It will return to the menu once it opens.",
+          "ar": null
+        },
+        {
           "key": "phase.suffix",
           "zh-CN": "阶段功能",
           "en": "phase feature",
@@ -34095,6 +34293,36 @@
           "ar": "قسيمة لزيارتك التالية"
         },
         {
+          "key": "coupon.benefit.cash",
+          "zh-CN": "减 {0} 元",
+          "en": "{0} off",
+          "ar": "خصم {0}"
+        },
+        {
+          "key": "coupon.benefit.free_ship",
+          "zh-CN": "免运费",
+          "en": "Free shipping",
+          "ar": "شحن مجاني"
+        },
+        {
+          "key": "coupon.benefit.gift",
+          "zh-CN": "兑换 {0}",
+          "en": "Redeem {0}",
+          "ar": "استبدال {0}"
+        },
+        {
+          "key": "coupon.benefit.percent",
+          "zh-CN": "{0} 折",
+          "en": "Pay {0}/10 of the price",
+          "ar": "ادفع {0}/10 من السعر"
+        },
+        {
+          "key": "coupon.benefit.times",
+          "zh-CN": "次卡",
+          "en": "Multi-use pass",
+          "ar": "بطاقة متعددة الاستخدام"
+        },
+        {
           "key": "coupon.expiry.audience",
           "zh-CN": "{0} 到期的持券会员",
           "en": "Members holding coupons or cards that expire on {0}",
@@ -34509,6 +34737,30 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.adjust_approver_invalid",
+          "zh-CN": "选的同意人不行：要是这家店另一位能做日结的主管，不能选自己。",
+          "en": "Choose another manager of this store who can close the day. You cannot choose yourself.",
+          "ar": "اختر مديرًا آخر في هذا المتجر يمكنه إقفال اليوم. لا يمكنك اختيار نفسك."
+        },
+        {
+          "key": "err.food.adjust_order_missing",
+          "zh-CN": "那个营业日没有这张单，请核对单号。",
+          "en": "No such order on that business day. Check the order number.",
+          "ar": "لا يوجد طلب بهذا الرقم في ذلك اليوم. تحقّق من رقم الطلب."
+        },
+        {
+          "key": "err.food.carry_owner_invalid",
+          "zh-CN": "选的负责人不行：要是这家店在职、能看订单的员工。请重新选一位。",
+          "en": "Choose someone who works at this store and can view orders.",
+          "ar": "اختر موظفًا يعمل حاليًا في هذا المتجر ويمكنه عرض الطلبات."
+        },
+        {
+          "key": "err.food.carry_same_person",
+          "zh-CN": "提出和同意要两个不同的人。请另一位店长或老板来同意；店里只有一位时，先给一名员工店长权限。",
+          "en": "The request and the approval must come from two different people. Ask another manager or the owner to approve. If you are the only one, give a staff member the manager role first.",
+          "ar": "يجب أن يقدّم الطلب شخص ويوافق عليه شخص آخر. اطلب الموافقة من مدير آخر أو من المالك. إن كنت وحدك في المتجر فامنح أحد الموظفين صلاحية المدير أولًا."
+        },
+        {
           "key": "err.food.check_not_mergeable",
           "zh-CN": "有一桌正在结帐或已经收过钱，不能合并。请先结完或取消结帐。",
           "en": "One of the tables is checking out or has been paid, so the bills cannot be merged. Finish or cancel that checkout first.",
@@ -34567,6 +34819,24 @@
           "zh-CN": "{0} 还没有库存资料，没有送厨。请到库存里建好，再送单。",
           "en": "{0} has no stock record. The order was not sent. Set it up in Inventory, then send again.",
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_unsupported",
+          "zh-CN": "{0} 要扣库存，这家店暂时还不能卖，没有下单。请换一道菜；店家可以把它改成不记库存、不用配方。",
+          "en": "{0} deducts stock, which this store cannot sell yet. The order was not placed. Choose another dish; the store can turn off stock tracking and remove its recipe.",
+          "ar": "الصنف {0} يُخصم من المخزون، وهذا غير متاح للبيع في هذا المتجر بعد. لم يُنشأ الطلب. اختر طبقًا آخر، ويمكن للمتجر إيقاف تتبع مخزونه وإلغاء وصفته."
+        },
+        {
+          "key": "err.food.dishes_unfinished",
+          "zh-CN": "这桌还有没上完或没退完的菜，请先上菜或退菜。",
+          "en": "This table still has dishes that have not been served or returned. Serve or return them first.",
+          "ar": "لا تزال على هذه الطاولة أطباق لم تُقدَّم ولم تُرجَع. قدّمها أو أرجعها أولًا."
+        },
+        {
+          "key": "err.food.feature_not_open",
+          "zh-CN": "这个功能还没有开放，暂时不能设置。",
+          "en": "This feature is not available yet, so it cannot be set up for now.",
+          "ar": "هذه الميزة غير متاحة بعد، ولا يمكن إعدادها حاليًا."
         },
         {
           "key": "err.food.line_gifted",
@@ -34645,6 +34915,12 @@
           "zh-CN": "这张桌码已失效，请联系店员更换后再扫。",
           "en": "This table code is no longer valid. Please ask the staff for a new one.",
           "ar": "رمز هذه الطاولة لم يعد صالحًا. يُرجى طلب رمز جديد من الموظفين."
+        },
+        {
+          "key": "err.food.table_fee_invalid",
+          "zh-CN": "附加费的设置有问题，算不出该收多少。请让店长检查附加费设置，或先停用它再结帐。",
+          "en": "The surcharge settings are not valid, so the bill cannot be worked out. Ask the manager to check them, or turn the surcharge off, then check out again.",
+          "ar": "إعدادات الرسوم الإضافية غير صحيحة، لذا لا يمكن حساب الفاتورة. اطلب من المدير مراجعتها أو إيقافها، ثم أعد المحاولة."
         },
         {
           "key": "err.food.table_moving",
@@ -35139,6 +35415,12 @@
           "ar": "يجب أن يكون العدد الإجمالي أكبر من 0"
         },
         {
+          "key": "err.marketing.coupon_user_limit",
+          "zh-CN": "这个人已领满这张券",
+          "en": "This person has already reached the limit for this coupon",
+          "ar": "بلغ هذا الشخص الحد الأقصى من هذه القسيمة"
+        },
+        {
           "key": "err.marketing.enrollment_closed",
           "zh-CN": "报名已截止或不满足报名门槛",
           "en": "Enrollment has closed, or the store does not meet the requirements",
@@ -35223,6 +35505,12 @@
           "ar": "لا يمكن استخدام هذه البطاقة لهذا العنصر"
         },
         {
+          "key": "err.marketing.times_card_not_defined",
+          "zh-CN": "请先为商品的每个规格设置次卡内容，再上架",
+          "en": "Set up a card for every option of this product before listing it",
+          "ar": "أعد البطاقة لكل خيار من خيارات هذا المنتج قبل عرضه للبيع"
+        },
+        {
           "key": "err.marketing.times_card_not_on_sale",
           "zh-CN": "这种次卡已停售",
           "en": "This card is no longer on sale",
@@ -35257,6 +35545,12 @@
           "zh-CN": "超过这种次卡的每人限购张数",
           "en": "This exceeds the purchase limit per person for this card",
           "ar": "يتجاوز هذا حد الشراء للشخص الواحد لهذه البطاقة"
+        },
+        {
+          "key": "err.member.account_required",
+          "zh-CN": "这位会员还没有自己的顾客账号，不能用会员优惠；不带会员照样可以下单",
+          "en": "This member has no customer account yet, so member benefits are unavailable. You can still place the order without the member.",
+          "ar": "ليس لدى هذا العضو حساب عميل بعد، لذلك لا يمكن استخدام مزايا الأعضاء. يمكنك إتمام الطلب من دون اختيار العضو."
         },
         {
           "key": "err.member.audience_empty",
@@ -36519,6 +36813,12 @@
           "ar": "استنفد هذا التاجر حد التحصيل لهذه الفترة."
         },
         {
+          "key": "err.trade.order_pay_at_counter",
+          "zh-CN": "这张单是店员代下的，请到门店柜台付款",
+          "en": "This order was placed by the store. Please pay at the counter.",
+          "ar": "أنشأ المتجر هذا الطلب، يُرجى الدفع عند الكاشير في المتجر."
+        },
+        {
           "key": "err.trade.order_points_manual_required",
           "zh-CN": "该订单包含历史积分，请联系平台人工处理",
           "en": "This order contains historical points. Contact the platform for manual resolution.",
@@ -36658,9 +36958,9 @@
         },
         {
           "key": "err.trade.store_order_state_invalid",
-          "zh-CN": "这张门店订单已付款或已取消，不能进行这个操作",
-          "en": "This store order is already paid or cancelled; the action is not allowed",
-          "ar": "طلب المتجر هذا مدفوع أو ملغى بالفعل؛ لا يمكن تنفيذ هذا الإجراء"
+          "zh-CN": "这张门店订单已付款、已取消，或还在等顾客线上付款，不能进行这个操作",
+          "en": "This store order is already paid, cancelled, or still awaiting online payment; the action is not allowed",
+          "ar": "طلب المتجر هذا مدفوع أو ملغى أو ما زال بانتظار الدفع عبر الإنترنت؛ لا يمكن تنفيذ هذا الإجراء"
         },
         {
           "key": "err.trade.store_order_store_item_unavailable",
@@ -36747,6 +37047,24 @@
           "ar": "الملف المضغوط كبير جدًا. أبقه دون 200 صورة."
         },
         {
+          "key": "food.fee.minimum",
+          "zh-CN": "低消补差",
+          "en": "Minimum spend top-up",
+          "ar": "تكملة الحد الأدنى للإنفاق"
+        },
+        {
+          "key": "food.fee.service",
+          "zh-CN": "服务费",
+          "en": "Service charge",
+          "ar": "رسوم الخدمة"
+        },
+        {
+          "key": "food.fee.tea",
+          "zh-CN": "茶位费",
+          "en": "Cover charge",
+          "ar": "رسوم الجلوس"
+        },
+        {
           "key": "invoice.attention.body",
           "zh-CN": "主体 {0}；对象 {1}；{2}。请到运营端发票页处理。",
           "en": "Entity {0}; subject {1}; {2}. Please review on the ops invoice page.",
@@ -36825,6 +37143,12 @@
           "ar": "انتهت مدة الاسترداد؛ لا يمكن استرداد هذه الدفعة"
         },
         {
+          "key": "order.pay_method.counter",
+          "zh-CN": "到店付款",
+          "en": "Pay at the store",
+          "ar": "الدفع في المتجر"
+        },
+        {
           "key": "points.attention.body",
           "zh-CN": "积分类别 {0}：{1}。参考 {2}，预期 {3}，实际 {4}。请查看积分对账和待办。",
           "en": "Points type {0}: {1}. Reference {2}, expected {3}, actual {4}. Review reconciliation and pending work.",
@@ -36859,6 +37183,96 @@
           "zh-CN": "门店积分账单待确认",
           "en": "Store points statement awaiting confirmation",
           "ar": "كشف نقاط المتجر بانتظار التأكيد"
+        },
+        {
+          "key": "role.platform.beauty_manager",
+          "zh-CN": "美业店长",
+          "en": "Salon manager",
+          "ar": "مدير الصالون"
+        },
+        {
+          "key": "role.platform.clerk",
+          "zh-CN": "收银员",
+          "en": "Cashier",
+          "ar": "أمين الصندوق"
+        },
+        {
+          "key": "role.platform.courier",
+          "zh-CN": "配送员",
+          "en": "Courier",
+          "ar": "مندوب التوصيل"
+        },
+        {
+          "key": "role.platform.cs",
+          "zh-CN": "客服",
+          "en": "Customer service",
+          "ar": "خدمة العملاء"
+        },
+        {
+          "key": "role.platform.finance",
+          "zh-CN": "财务",
+          "en": "Finance",
+          "ar": "المالية"
+        },
+        {
+          "key": "role.platform.fnb_cashier",
+          "zh-CN": "餐饮收银员",
+          "en": "Restaurant cashier",
+          "ar": "أمين صندوق المطعم"
+        },
+        {
+          "key": "role.platform.fnb_manager",
+          "zh-CN": "餐饮店长",
+          "en": "Restaurant manager",
+          "ar": "مدير المطعم"
+        },
+        {
+          "key": "role.platform.fnb_waiter",
+          "zh-CN": "餐饮服务员",
+          "en": "Server",
+          "ar": "نادل"
+        },
+        {
+          "key": "role.platform.manager",
+          "zh-CN": "店长",
+          "en": "Store manager",
+          "ar": "مدير المتجر"
+        },
+        {
+          "key": "role.platform.marketing",
+          "zh-CN": "营销专员",
+          "en": "Marketing",
+          "ar": "التسويق"
+        },
+        {
+          "key": "role.platform.order_taker",
+          "zh-CN": "开单员",
+          "en": "Order taker",
+          "ar": "موظف الطلبات"
+        },
+        {
+          "key": "role.platform.picker",
+          "zh-CN": "理货员",
+          "en": "Stock clerk",
+          "ar": "موظف المخزون"
+        },
+        {
+          "key": "role.platform.product_manager",
+          "zh-CN": "商品管理员",
+          "en": "Product manager",
+          "ar": "مدير المنتجات"
+        },
+        {
+          "key": "role.platform.receptionist",
+          "zh-CN": "前台接待",
+          "en": "Receptionist",
+          "ar": "موظف الاستقبال"
+        },
+        {
+          "key": "role.platform.technician",
+          "zh-CN": "技师",
+          "en": "Technician",
+          "ar": "فني"
         }
       ]
     }
@@ -37066,6 +37480,13 @@
       "zh": "导出文件：各模块共用。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.file.export"
+    },
+    {
+      "table": "file_media_asset",
+      "class": "SysMediaAsset",
+      "zh": "图片资产记账。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.media"
     },
     {
       "table": "ful_batch",
@@ -38748,13 +39169,6 @@
       "package": "ai.neargo.shop.platform.entity"
     },
     {
-      "table": "sys_media_asset",
-      "class": "SysMediaAsset",
-      "zh": "图片资产记账。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.media"
-    },
-    {
       "table": "sys_media_purge_batch",
       "class": "SysMediaPurgeBatch",
       "zh": "一次人工确认对应一行。",
@@ -39788,23 +40202,9 @@
       },
       {
         "host": "BizKey",
-        "name": "SCOPE_MEMBER",
-        "value": "MSM",
-        "zh": "品牌、门店范围会员的旧号，不再发（新号用 MEMBER）。",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "STORE_MEMBER_PROFILE",
         "value": "MSP",
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "MEMBER_SCOPE_LINK",
-        "value": "MSL",
-        "zh": "旧对照表的号，不再发",
         "module": "shop-base"
       },
       {
@@ -39929,8 +40329,8 @@
       {
         "host": "BizKey",
         "name": "PROMO_AUTO_COUPON",
-        "value": "PAC",
-        "zh": "自动发券规则（pmt_auto_coupon_rule）",
+        "value": "ACR",
+        "zh": "自动发券规则（pmt_auto_coupon_rule）。",
         "module": "shop-base"
       },
       {
@@ -40893,6 +41293,13 @@
         "module": "shop-base"
       },
       {
+        "host": "Line",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "开票前已经退掉的钱：sourceLineRef 是它，或它加冒号再加税别。",
+        "module": "shop-base"
+      },
+      {
         "host": "LogisticsEvents",
         "name": "AGG_WAYBILL",
         "value": "WAYBILL",
@@ -41429,6 +41836,41 @@
         "name": "REFUNDED",
         "value": "REFUNDED",
         "zh": "对外状态：已全额退款。",
+        "module": "shop-base"
+      },
+      {
+        "host": "Closing",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Closing",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "STAFF",
+        "value": "STAFF",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "CUSTOMER",
+        "value": "CUSTOMER",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "SYSTEM",
+        "value": "SYSTEM",
+        "zh": "",
         "module": "shop-base"
       },
       {
@@ -42198,7 +42640,7 @@
         "host": "MemberQuery",
         "name": "REACH_NOT_OPENED",
         "value": "NOT_OPENED",
-        "zh": "某次触达里：没来的（没点进店）",
+        "zh": "某次触达里：没来的（没点进店，到统计截止也没买过）",
         "module": "shop-core"
       },
       {
@@ -42353,6 +42795,13 @@
         "name": "SCENE_COUPON",
         "value": "COUPON",
         "zh": "发券通知",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrReachLog",
+        "name": "SENT",
+        "value": "SENT",
+        "zh": "outcome：真的发出去了",
         "module": "shop-core"
       },
       {
@@ -42521,6 +42970,27 @@
         "name": "WAYBILL_SIGNED",
         "value": "WAYBILL_SIGNED",
         "zh": "快递已签收（C 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "COLLECTION_RECEIVED",
+        "value": "MERCHANT_COLLECTION_RECEIVED",
+        "zh": "收款成功（B 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "ENTITLEMENT_GRANTED",
+        "value": "ENTITLEMENT_GRANTED",
+        "zh": "权益到账、核销成功（C 端）。",
+        "module": "shop-core"
+      },
+      {
+        "host": "NotifyScene",
+        "name": "ENTITLEMENT_USED",
+        "value": "ENTITLEMENT_USED",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -44082,6 +44552,20 @@
         "name": "COMMITTED",
         "value": "COMMITTED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "EXCEPTION",
+        "value": "EXCEPTION",
+        "zh": "该发而没发出去，原因在 reasonCode。",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ABORTED",
+        "value": "ABORTED",
+        "zh": "没发出去，之后退款或取消了，不用再发",
         "module": "shop-core"
       },
       {
@@ -48658,7 +49142,7 @@
       {
         "host": "SysMediaAsset",
         "name": "RECLAIMABLE",
-        "value": "RECLAIMABLE",
+        "value": "RECLAIM",
         "zh": "扫描判定无人引用，进待回收清单。",
         "module": "shop-store-mybatis"
       },
@@ -49782,6 +50266,7 @@
           "AFTERSALE_LINES_POINTS_USED",
           "AFTERSALE_LINES_STOCK_RESERVED",
           "AFTERSALE_LINES_REFUND_ONLY",
+          "ORDER_PAY_AT_COUNTER",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -49857,9 +50342,12 @@
           "TIMES_CARD_SKU_INVALID",
           "TIMES_CARD_SOLD_OUT",
           "TIMES_CARD_USER_LIMIT",
+          "TIMES_CARD_NOT_DEFINED",
+          "COUPON_USER_LIMIT",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
+          "MEMBER_ACCOUNT_REQUIRED",
           "SPLIT_RECEIVER_NOT_READY",
           "SPLIT_EXPIRED",
           "WITHDRAW_STATE_ILLEGAL",
@@ -50079,8 +50567,16 @@
           "FOOD_LINE_SPLIT",
           "FOOD_PORTION_QTY_INVALID",
           "FOOD_CHECK_NOT_MERGEABLE",
+          "FOOD_TABLE_FEE_INVALID",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_DISH_STOCK_UNSUPPORTED",
+          "FOOD_DISHES_UNFINISHED",
+          "FOOD_ADJUST_APPROVER_INVALID",
+          "FOOD_ADJUST_ORDER_MISSING",
+          "FOOD_CARRY_SAME_PERSON",
+          "FOOD_CARRY_OWNER_INVALID",
+          "FOOD_FEATURE_NOT_OPEN",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
@@ -50891,6 +51387,113 @@
         "module": "shop-core"
       },
       {
+        "name": "OrderLogAction",
+        "values": [
+          "ORDER_PLACED",
+          "ORDER_PLACED_BY_PLATFORM",
+          "ORDER_PLACED_BY_PLATFORM_NEW_BUYER",
+          "ORDER_ACCEPTED_UNPAID",
+          "CHANNEL_ORDER_ACCEPTED",
+          "POINTS_ACCEPTED",
+          "PAYMENT_SUCCEEDED",
+          "PAID_AWAITING_SERVICE",
+          "PAID_USE_WITH_CODE",
+          "PAID_AWAITING_PREPARATION",
+          "OFFLINE_PAYMENT_CONFIRMED",
+          "COUNTER_PAID",
+          "COUNTER_PAID_AWAITING_SERVICE",
+          "COUNTER_PAID_AWAITING_MEAL",
+          "COUNTER_PAID_IN_FULL",
+          "DINE_BILL_MERGED",
+          "DINE_BILLS_MERGED",
+          "DINE_BILL_WRITTEN_OFF",
+          "DINE_BILL_ALL_RETURNED",
+          "DINE_BILL_COMPLIMENTARY",
+          "ORDER_CANCELLED_BY_BUYER",
+          "ORDER_CANCELLED_BY_PLATFORM",
+          "ORDER_CANCELLED_BY_MERCHANT",
+          "ORDER_CANCELLED_BY_STAFF",
+          "PAYMENT_TIMED_OUT",
+          "ORDER_CLOSED_TIMED_OUT",
+          "PAYMENT_CLOSED_NOT_FOUND",
+          "ORDER_CLOSED_NOT_FOUND",
+          "PAYMENT_CLOSED",
+          "ORDER_CLOSED",
+          "PREPARATION_STARTED",
+          "SHIPPED",
+          "WAYBILL_CHANGED",
+          "WAYBILL_CORRECTED",
+          "DELIVERY_STARTED",
+          "DELIVERED_BY_MERCHANT",
+          "RIDER_PICKED_UP",
+          "FULFILLMENT_METHOD_CHANGED",
+          "ARRIVED_AT_PICKUP",
+          "PICKUP_DAMAGE_REPORTED",
+          "PICKUP_DAMAGE_REPORTED_NO_NOTE",
+          "PICKUP_SHORTAGE_REPORTED",
+          "PICKUP_SHORTAGE_REPORTED_NO_NOTE",
+          "PICKED_UP",
+          "VERIFIED",
+          "VERIFIED_AWAITING_BUYER",
+          "NEIGHBOR_PICKUP_VERIFIED",
+          "STORE_PICKUP_VERIFIED",
+          "SERVICE_COMPLETED",
+          "INDUSTRY_LINES_DELIVERED",
+          "FULFILLED_AFTER_REDUCTION",
+          "FULFILLED_AFTER_LINE_REFUND",
+          "RECEIPT_CONFIRMED",
+          "RECEIPT_AUTO_ON_SIGNED",
+          "RECEIPT_AUTO_AFTER_SIGNED",
+          "RECEIPT_AUTO_AFTER_SHIPPED",
+          "ORDER_STATUS_INTERVENED",
+          "AFTER_SALE_APPLIED",
+          "AFTER_SALE_APPLIED_TO_PLATFORM",
+          "AFTER_SALE_APPLIED_UNPREPARED",
+          "REFUND_STARTED_UNPREPARED",
+          "AFTER_SALE_WITHDRAWN",
+          "AFTER_SALE_ESCALATED",
+          "AFTER_SALE_AWAITING_RETURN",
+          "AFTER_SALE_APPROVED_LABELED",
+          "AFTER_SALE_APPROVED_IN_TRANSIT",
+          "REFUND_APPROVED",
+          "AFTER_SALE_REJECTED",
+          "RETURN_SHIPPED",
+          "RETURN_RECEIVED",
+          "RETURN_EXPIRED",
+          "REFUND_CONFIRMED",
+          "REFUND_CONFIRMED_AS_EXCEPTION",
+          "REMINDED_CONFIRM_REFUND",
+          "REMINDED_MERCHANT_OVERDUE",
+          "REMINDED_RETURN_UNCONFIRMED",
+          "ARBITRATED_REFUND",
+          "ARBITRATED_CLOSED",
+          "SYSTEM_REFUND_GROUP_ENDED",
+          "SYSTEM_REFUND_BEFORE_CUT_OFF",
+          "SYSTEM_REFUND_GROUP",
+          "SYSTEM_REFUND_PERIOD",
+          "REFUND_COMPENSATED_CLOSED",
+          "REFUND_COMPENSATED_RETRIED",
+          "REFUND_RESTARTED",
+          "REFUND_ARRIVED",
+          "REFUND_ARRIVAL_VERIFIED",
+          "CASH_REFUNDED",
+          "POINTS_REFUNDED",
+          "ZERO_CASH_REFUND_SETTLED",
+          "REFUND_AND_BENEFITS_SETTLED",
+          "ORDER_CASH_FULLY_REFUNDED",
+          "STORE_CASH_REFUNDED",
+          "STORE_TERMINAL_REFUNDED",
+          "STORE_PAYMENT_REFUNDED",
+          "SALE_CREATED",
+          "SALE_PAID",
+          "SALE_PAYMENT_EXCEPTION",
+          "SALE_EXCEPTION_RETURNED",
+          "SALE_REFUNDED"
+        ],
+        "zh": "操作纪录里每一种操作的固定代号（TDD-线上单当面收款与备注取消 §2.10），存 ord_status_log.action_code。",
+        "module": "shop-base"
+      },
+      {
         "name": "OrderStatus",
         "values": [
           "PENDING_INVENTORY",
@@ -51313,6 +51916,7 @@
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
           "MANUAL_CONFIRMED",
+          "QUEUE_ACCEPTED",
           "LOCAL_FALLBACK"
         ],
         "zh": "",
@@ -51554,6 +52158,7 @@
           "QUOTA_USED_UP",
           "BUDGET_SHORT",
           "MEMBER_REQUIRED",
+          "MEMBER_ACCOUNT_REQUIRED",
           "CUSTOMER_NOT_ELIGIBLE",
           "CUSTOMER_LIMIT_REACHED",
           "STORE_NOT_INCLUDED",
@@ -52104,6 +52709,16 @@
       {
         "name": "State",
         "values": [
+          "RECORDED",
+          "VOIDED",
+          "NOT_RECORDED"
+        ],
+        "zh": "记上了。",
+        "module": "shop-core"
+      },
+      {
+        "name": "State",
+        "values": [
           "OPEN",
           "APPLIED",
           "VOID"
@@ -52438,6 +53053,16 @@
         "module": "shop-gateway"
       },
       {
+        "name": "TimesCardIssueReason",
+        "values": [
+          "NO_BUYER",
+          "NO_CARD",
+          "ISSUE_FAILED"
+        ],
+        "zh": "付清了的次卡为什么没发出去，记在 ent_grant.reason_code。",
+        "module": "shop-core"
+      },
+      {
         "name": "TraceStatus",
         "values": [
           "PICKED",
@@ -52567,6 +53192,15 @@
           "PENDING"
         ],
         "zh": "覆盖项的生效状态。"
+      },
+      {
+        "name": "AbnormalPaymentStatus",
+        "client": "ops-web",
+        "values": [
+          "PENDING",
+          "RETURNED"
+        ],
+        "zh": ""
       },
       {
         "name": "ActivityRuleKind",
@@ -53113,12 +53747,13 @@
         "name": "DemandStatus",
         "client": "ops-web",
         "values": [
-          "OPEN",
-          "QUOTING",
-          "CHOSEN",
+          "COLLECTING",
+          "QUOTED",
+          "LOCKED",
+          "CONFIRMED",
           "CLOSED"
         ],
-        "zh": ""
+        "zh": "求团需求状态。"
       },
       {
         "name": "DepositTxnType",
@@ -53690,9 +54325,6 @@
         "name": "IssueTarget",
         "client": "ops-web",
         "values": [
-          "ALL",
-          "NEW_USER",
-          "COMMUNITY",
           "SINGLE_USER"
         ],
         "zh": "发放对象类型（P-7.1.2 发放留痕）。"
@@ -56041,6 +56673,29 @@
         "zh": "开业审核结论。"
       },
       {
+        "name": "StoreOrderKind",
+        "client": "ops-web",
+        "values": [
+          "NORMAL",
+          "QUICK_PAY",
+          "DINE_BATCH"
+        ],
+        "zh": ""
+      },
+      {
+        "name": "StoreOrderPayState",
+        "client": "ops-web",
+        "values": [
+          "UNPAID",
+          "PAID",
+          "PARTIAL_REFUNDED",
+          "REFUNDED",
+          "CANCELLED",
+          "PLATFORM_PAID"
+        ],
+        "zh": ""
+      },
+      {
         "name": "StorePauseReason",
         "client": "ops-web",
         "values": [
@@ -56216,6 +56871,15 @@
         "zh": ""
       },
       {
+        "name": "TerminalExceptionStatus",
+        "client": "ops-web",
+        "values": [
+          "EXCEPTION",
+          "RETURNED"
+        ],
+        "zh": ""
+      },
+      {
         "name": "TestIdentityType",
         "client": "ops-web",
         "values": [
@@ -56351,7 +57015,7 @@
       "host": "CommerceRoutePolicy",
       "name": "BIZ",
       "type": "String",
-      "value": "\"END_BIZ_APP\", POS = \"END_APP_POS\", RETAIL = \"END_RETAIL\"",
+      "value": "\"END_BIZ_APP\", POS = \"END_APP_POS\", RETAIL = \"END_RETAIL\", FNB = \"END_FNB\"",
       "zh": "",
       "module": "commerce"
     },
@@ -56685,86 +57349,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_ARCHIVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/archive\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_RESUME",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/resume\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_STATUS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/status\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_SAVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/save\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "HISTORY_RETURN_REVERSE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/history-return/reverse\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "HISTORY_RETURN_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/history-return/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "FEE_RULES",
       "type": "String",
       "value": "\"/internal/pay/fee-rules\"",
@@ -57013,38 +57597,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SALE_RESERVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/sale/reserve\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SALE_RELEASE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/sale/release\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SALE_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/sale/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LIFECYCLE_EXPIRE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/lifecycle/expire\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "OWNER_RESOLVE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/owners/resolve\"",
@@ -57053,201 +57605,9 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "ENT_PRICING_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/capabilities/pricing\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "ENT_CAPABILITIES",
       "type": "String",
       "value": "\"/internal/pay/entitlement/capabilities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LIFECYCLE_REMINDERS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/lifecycle/expiring-soon\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_IMPORT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/import\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_IMPORT_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/import/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN_PREPARED",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan/prepared\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN_VERIFY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan/verify\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_VERIFY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage/verify\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_MANIFEST",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage-manifest\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_ASSESS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage/assess\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_ALIAS_COMPARE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/alias/compare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_ALIAS_RECOGNIZE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/alias/recognize\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_ALIAS_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/alias/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_SNAPSHOT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/snapshot\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_ESTIMATE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/estimate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_QUOTE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/quote\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_PREPARE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/prepare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_COMMIT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/commit\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_RELEASE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/release\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_REVERSE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/reverse\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/query\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -57983,7 +58343,7 @@
       "host": "IndustrySourceDeclaration",
       "name": "FOOD",
       "type": "IndustrySourceDeclaration",
-      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true)",
+      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true, ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED)",
       "zh": "餐饮的声明，照抄放开之前写死的范围。",
       "module": "shop-base"
     },
@@ -59688,7 +60048,7 @@
       "name": "PAY_RESTRICTION_VIEW",
       "type": "String",
       "value": "\"pay:restriction:view\"",
-      "zh": "near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色）",
+      "zh": "near-pay 风控：收款限制、争议案件（V784 登记，V791 授给风控，争议查看另给财务、客服）",
       "module": "shop-base-auth"
     },
     {
@@ -59720,7 +60080,7 @@
       "name": "PAY_FUNDS_VIEW",
       "type": "String",
       "value": "\"pay:funds:view\"",
-      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色。",
+      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785 登记，V791 授给财务。",
       "module": "shop-base-auth"
     },
     {
@@ -60853,6 +61213,14 @@
     },
     {
       "host": "NotifyScene",
+      "name": "OPT_IN",
+      "type": "Set<String>",
+      "value": "Set.of(COLLECTION_RECEIVED, ENTITLEMENT_USED)",
+      "zh": "门店没设过时不外发的场景：上线前只有站内信，默认打开会让手机突然开始响。",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
       "name": "ALL",
       "type": "Set<String>",
       "value": "Set.of( ORDER_PAID, ORDER_ARRIVED, SUB_ORDER_COMPLETED, AFTER_SALE_REFUNDED, SUB_ORDER_PAID, AFTER_SALE_APPLIED, REVIEW_CREATED, NEW_GOODS_ON_SALE, SUB_ORDER_SHIPPED, SUB_ORDER_FULFILLMENT_CHANGED, GROUP_FORMED, GROUP_FAILED, AFTER_SALE_REJECTED, AFTER_SALE_RETURN_WAIT, WAYBILL_PROGRESSED, WAYBILL_SIGNED, SERVICE_APPOINTMENT_NOTICE, SERVICE_PAYMENT_NOTICE, SERVICE_TASK_NOTICE, SERVICE_SCHEDULE_NOTICE, SERVICE_TRADE_EXCEPTION)",
@@ -61065,6 +61433,14 @@
       "type": "String",
       "value": "\"EAN13|UPC|ITF14|STORE|PLU\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecDimRules",
+      "name": "LIBRARY_SCOPES",
+      "type": "List<String>",
+      "value": "List.of(PLATFORM, MERCHANT)",
+      "zh": "规格库的归属范围。",
       "module": "shop-core"
     },
     {
@@ -61433,6 +61809,14 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('\" + OrdOrder.WAIT_OFFLINE_PAY + \"','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('\" + OrdOrder.POINTS_PENDING + \"','TO_POINTS') THEN '\" + OrdOrder.POINTS_PENDING + \"'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
+      "module": "shop-core"
+    },
+    {
+      "host": "StatusLogStore",
+      "name": "LABEL_WIDTH",
+      "type": "int",
+      "value": "64",
+      "zh": "label 的列宽",
       "module": "shop-core"
     },
     {
@@ -62893,6 +63277,14 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "MEDIA",
+      "type": "String",
+      "value": "\"media\"",
+      "zh": "服务库上的图片记账 file_media_asset：上传、扫描、回收、凭证核对都读写它。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MEMBER_MARKETING_BINDING",
       "type": "String",
       "value": "\"shop.modules.member-marketing.datasource\"",
@@ -63221,9 +63613,33 @@
     },
     {
       "host": "ModuleDataSources",
+      "name": "MEDIA_TX_MANAGER",
+      "type": "String",
+      "value": "\"mediaTxManager\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "MEDIA_DATA_SOURCE",
+      "type": "String",
+      "value": "\"mediaDataSource\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
+      "name": "MEDIA_SQL_SESSION_FACTORY",
+      "type": "String",
+      "value": "\"mediaSqlSessionFactory\"",
+      "zh": "",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ModuleDataSources",
       "name": "MODULES",
       "type": "List<String>",
-      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS)",
+      "value": "List.of( INVOICE, PRINT, PLATFORM, PAY_MERCHANT, TRADE, PRODUCT, INDUSTRY, COMMON, MEMBER_MARKETING, NOTIFICATION, RISK, JOB, LOGISTICS, MEDIA)",
       "zh": "守卫测试也读这份清单。",
       "module": "shop-store-mybatis"
     },

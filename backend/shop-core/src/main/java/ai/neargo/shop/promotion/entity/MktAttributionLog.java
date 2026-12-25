@@ -51,7 +51,7 @@ public class MktAttributionLog {
     /** 人可读的判定依据 —— 客服要能直接念给商家听。 */
     private String reason;
 
-    private Long at;
+    private LocalDateTime at;
 
     // ---------------------------------------------------------------- V121
 

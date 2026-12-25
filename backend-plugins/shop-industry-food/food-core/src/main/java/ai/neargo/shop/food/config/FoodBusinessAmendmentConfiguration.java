@@ -7,8 +7,11 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
@@ -30,6 +33,8 @@ import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.food.port.FoodAmendmentSourcePortImpl;
 import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
+import ai.neargo.shop.food.service.support.UndeliveredReturns;
 import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
@@ -62,8 +67,10 @@ public class FoodBusinessAmendmentConfiguration {
     @Bean
     IndustryBatchCollectionPort foodBatchCollections(OrderBatchMapper batches, OrderLineMapper lines,
             CheckMapper checks, OperationReceiptMapper actions, SettlementMapper settlements,
-            SettlementItemMapper settlementItems, ObjectMapper json) {
-        return new IndustryBatchCollectionPortImpl(batches, lines, checks, actions, settlements, settlementItems, json);
+            SettlementItemMapper settlementItems, OrderComponentMapper components, ReturnMapper returns,
+            ReturnItemMapper returnItems, ObjectMapper json) {
+        return new IndustryBatchCollectionPortImpl(batches, lines, checks, actions, settlements, settlementItems,
+                new UnbilledBatchReceivable(lines, components, returns, returnItems, json), json);
     }
 
     @Bean
@@ -93,12 +100,14 @@ public class FoodBusinessAmendmentConfiguration {
     PaidReturnApproval paidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns,
             ReturnItemMapper items, OrderBatchMapper batches, ReturnActionMapper actions, KitchenTaskService kitchen,
             PaidBatchRefunds paid, ObjectProvider<IndustryOrderRefundPort> refunds, ObjectMapper json,
+            KitchenTaskMapper tasks, KitchenEventMapper kitchenEvents,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> outbox, BatchStock stock,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new PaidReturnApproval(intents, returns, items, batches,
                 new ReturnKitchenSettlement(returns, items, batches, actions, kitchen, manager, orderManager), paid,
-                refunds::getObject, json, manager, orderManager).withEvents(outbox.getIfAvailable()).withStock(stock);
+                refunds::getObject, json, manager, orderManager).withEvents(outbox.getIfAvailable()).withStock(stock)
+                .withUndelivered(new UndeliveredReturns(returns, items, tasks, kitchenEvents, json));
     }
 
     @Bean

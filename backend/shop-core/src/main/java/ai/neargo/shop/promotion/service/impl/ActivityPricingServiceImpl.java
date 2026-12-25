@@ -1,10 +1,12 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityRule;
@@ -18,7 +20,6 @@ import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
 import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
@@ -69,6 +70,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     @Override
+    public List<String> accountOnly(String tenant, List<String> activityNos) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            // 新模型活动按人记次数；其余的看有没有限定人群
+            var ids = new HashSet<>(activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
+                            .eq(PmtActivity::getTenantNo, tenant).in(PmtActivity::getActivityNo, activityNos)
+                            .isNotNull(PmtActivity::getDraftSnapshot)).stream()
+                    .map(PmtActivity::getActivityNo).toList());
+            scopes.audience(activityNos).forEach(r -> ids.add(r.getActivityNo()));
+            return activityNos.stream().filter(ids::contains).toList();
+        });
+    }
+
+    @Override
     @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
     public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines) {
@@ -88,7 +102,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
         long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
         String snapshot = ruleSnapshot(head, eval, entity, currency);
-        String version = ActivityCommandDeduplicator.hash(snapshot);
+        String version = Digests.sha256Hex(snapshot);
         var taken = quota.reserve(new Request(Counter.MERCHANT, tenant, activityNo, version, head.getName(), null, userNo,
                 orderNo, subOrderNo, entity, store, currency, 1, off, 0L, off, EntUsage.POS_ORDER, snapshot, true));
         return new Use(taken.usageNo(), version, weights, !itemOffer);
@@ -96,11 +110,12 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
 
     /** 这一刻的规则全文；它的摘要就是老模型活动的版本号，试算与占用都从这里取 */
     private String ruleSnapshot(PmtActivity head, PosEval eval, String entity, String currency) {
-        return snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
-                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
+        return snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmount(),
+                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmount(),head.getBenefitQty(),head.getBenefitRef(),
                 currency,eval.goodsScopes().stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),eval.rules(),
-                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),eval.market().timeZone(),
-                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
+                head.getScheduleType(),UtcTime.millis(head.getStartAt()),UtcTime.millis(head.getEndAt()),
+                head.getScheduleRule(),eval.market().timeZone(),
+                entity,head.getStoreNo(),head.getQuota(),head.getBudgetAmount(),
                 eval.audience().stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
     }
 
@@ -169,7 +184,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             goods.add(new CampaignPort.GoodsLine(l.goodsNo(), amount, l.quantity()));
             weights[i] = switch (head.getBenefitType()) {
                 case "PRICE" -> priced.contains(l.goodsNo())
-                        ? Math.multiplyExact(CashStepPolicy.floor(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmountMinor())),step),l.quantity()) : 0;
+                        ? Math.multiplyExact(CashStepPolicy.floor(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmount())),step),l.quantity()) : 0;
                 case "GIFT" -> "QTY".equals(head.getTriggerType()) && (head.getBenefitRef()==null || head.getBenefitRef().equals(l.goodsNo()))
                         && nz(head.getTriggerQty()) > 0 && nz(head.getBenefitQty()) > 0
                         ? Math.multiplyExact(CashStepPolicy.floor(l.unitPriceMinor(),step), (long) giftQty(head, l.quantity(), giftsApart)) : 0;
@@ -180,7 +195,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var group = new CampaignPort.MerchantAmount(entity, base, goods.stream().mapToInt(CampaignPort.GoodsLine::qty).sum(), store, goods, false);
         long off;
         if (itemOffer) off = java.util.Arrays.stream(weights).sum();
-        else if ("CUT".equals(head.getBenefitType()) && cutTriggerHits(head, group)) off = Math.min(base,nz(head.getBenefitAmountMinor()));
+        else if ("CUT".equals(head.getBenefitType()) && cutTriggerHits(head, group)) off = Math.min(base,nz(head.getBenefitAmount()));
         else if ("COMBO".equals(head.getBenefitType())) {
             var combo = comboHit(head,group);
             off = combo == null || combo.points() != 0 ? 0 : combo.off();
@@ -288,7 +303,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var eval = onlineEvaluate(head, shopper, lines);
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
         String snapshot = ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency());
-        String version = ActivityCommandDeduplicator.hash(snapshot);
+        String version = Digests.sha256Hex(snapshot);
         // 送的东西不是减的钱，记 0；占的预算照实记
         long amount = PmtActivity.BENEFIT_GIFT.equals(head.getBenefitType()) ? 0 : eval.off();
         var taken = quota.reserve(new Request(Counter.MERCHANT, shopper.tenantNo(), head.getActivityNo(), version,
@@ -326,7 +341,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             }
         }
         return new OnlineOffer(new Offer(head.getActivityNo(), head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
-                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency())),
+                Digests.sha256Hex(ruleSnapshot(head, eval, shopper.entityNo(), shopper.currency())),
                 limitedPrice(head)), 0, null, gifts);
     }
 
@@ -389,7 +404,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         var eval = judged.eval();
         return eval == null ? new Judged(null, judged.refusal()) : new Judged(new Offer(
                 activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
-                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head)), null);
+                Digests.sha256Hex(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head)), null);
     }
 
     @Override
@@ -524,8 +539,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 continue;
             }
             boolean newOnly = scopes.audience(List.of(a.getActivityNo())).stream().anyMatch(r -> PmtActivityAudience.NON_MEMBER.equals(r.getAudienceType()));
-            out.add(new CampaignPort.ActivityTag(a.getActivityNo(), a.getName(), nz(a.getBenefitAmountMinor()),
-                    PmtActivity.TRIGGER_AMOUNT.equals(trig) ? nz(a.getTriggerAmountMinor()) : 0L,
+            out.add(new CampaignPort.ActivityTag(a.getActivityNo(), a.getName(), nz(a.getBenefitAmount()),
+                    PmtActivity.TRIGGER_AMOUNT.equals(trig) ? nz(a.getTriggerAmount()) : 0L,
                     PmtActivity.TRIGGER_QTY.equals(trig) && a.getTriggerQty() != null ? a.getTriggerQty() : 0,
                     newOnly));
         }
@@ -570,7 +585,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                     continue;
                 }
                 // 减不能超过商品额：券那边同一条规矩，否则会减出负数
-                long off = Math.min(nz(a.getBenefitAmountMinor()), g.goodsAmount());
+                long off = Math.min(nz(a.getBenefitAmount()), g.goodsAmount());
                 /*
                  * 也不能超过剩余预算：预算剩 4 元时照减 6 元，扣预算那条带条件的 UPDATE 会拒掉这一单，
                  * 而活动看起来还「有预算」—— 之后每一单都减、每一单都扣不进去，预算形同虚设。
@@ -604,9 +619,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (orderNo == null || orderNo.isBlank()) {
             return;
         }
+        giveBack(quota.ofOrder(orderNo));
+    }
+
+    @Override
+    @Transactional
+    public void releaseStoreOrder(String orderNo, String storeOrderNo) {
+        giveBack(quota.ofOrder(orderNo).stream().filter(u -> storeOrderNo.equals(u.getSubOrderNo())).toList());
+    }
+
+    private void giveBack(List<EntUsage> used) {
         // 一次占用可能有两行（平台、商家各出一份），按占用退。活动号排序：多张单同时取消时加锁顺序一致
         Map<String, EntUsage> uses = new TreeMap<>();
-        for (EntUsage u : quota.ofOrder(orderNo)) {
+        for (EntUsage u : used) {
             uses.putIfAbsent(u.getActivityNo() + "|" + u.getOperationNo(), u);
         }
         for (EntUsage u : uses.values()) {
@@ -621,10 +646,10 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             return java.util.List.of();
         }
         // 名字取用的时候那一个。只送积分的组合也有一行（减 0），那不是「优惠依据」，不列
-        return quota.ofOrder(orderNo).stream()
-                .filter(u -> u.getAmountMinor() > 0 && u.getTitle() != null && !u.getTitle().isBlank())
+        return quota.recordsOf(orderNo).stream()
+                .filter(u -> u.getAmount() > 0 && u.getTitle() != null && !u.getTitle().isBlank())
                 .map(u -> new CampaignPort.AppliedDiscount(CampaignPort.AppliedDiscount.ACTIVITY, u.getTitle(),
-                        u.getAmountMinor(), u.getEntityNo(), u.getFunder()))
+                        u.getAmount(), u.getEntityNo(), u.getFunder()))
                 .toList();
     }
 
@@ -782,7 +807,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             if (!cutTriggerHits(a, scoped)) {
                 continue;
             }
-            long off = Math.min(nz(a.getBenefitAmountMinor()), amount);
+            long off = Math.min(nz(a.getBenefitAmount()), amount);
             out.add(new PlatformHit(a, e.getEnrollmentNo(), off, platformShare(a, off), goods));
         }
         return out;
@@ -809,8 +834,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     /** 满减的门槛差多少；到了为空，认不得的门槛说不清 */
     private static ActivityRefusal cutShort(PmtActivity a, CampaignPort.MerchantAmount g) {
         return switch (a.getTriggerType() == null ? PmtActivity.TRIGGER_NONE : a.getTriggerType()) {
-            case PmtActivity.TRIGGER_AMOUNT -> g.goodsAmount() >= nz(a.getTriggerAmountMinor()) ? null
-                    : ActivityRefusal.amountShort(nz(a.getTriggerAmountMinor()) - g.goodsAmount());
+            case PmtActivity.TRIGGER_AMOUNT -> g.goodsAmount() >= nz(a.getTriggerAmount()) ? null
+                    : ActivityRefusal.amountShort(nz(a.getTriggerAmount()) - g.goodsAmount());
             case PmtActivity.TRIGGER_QTY -> nz(a.getTriggerQty()) <= 0 ? ActivityRefusal.of(Reason.UNKNOWN)
                     : g.goodsQty() >= nz(a.getTriggerQty()) ? null
                     : ActivityRefusal.quantityShort(nz(a.getTriggerQty()) - g.goodsQty());
@@ -822,7 +847,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     @Override
     public Map<String, Long> flashPrices(String userNo, Collection<String> goodsNos) {
         Map<String, Long> out = new HashMap<>();
-        flashWinners(userNo, goodsNos).forEach((goodsNo, a) -> out.put(goodsNo, nz(a.getBenefitAmountMinor())));
+        flashWinners(userNo, goodsNos).forEach((goodsNo, a) -> out.put(goodsNo, nz(a.getBenefitAmount())));
         return out;
     }
 
@@ -838,7 +863,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         Map<String, CampaignPort.PriceOffer> out = new HashMap<>();
         flashWinners(userNo, goodsNos).forEach((goodsNo, activity) ->
                 out.put(goodsNo, new CampaignPort.PriceOffer(
-                        activity.getActivityNo(), nz(activity.getBenefitAmountMinor()))));
+                        activity.getActivityNo(), nz(activity.getBenefitAmount()))));
         return out;
     }
 
@@ -862,7 +887,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 }
                 // **取最低价**：与满减「取最优」同一侧 —— 都往对用户有利的方向走
                 out.merge(goodsNo, a, (current, candidate) ->
-                        nz(candidate.getBenefitAmountMinor()) < nz(current.getBenefitAmountMinor()) ? candidate : current);
+                        nz(candidate.getBenefitAmount()) < nz(current.getBenefitAmount()) ? candidate : current);
             }
         }
         return out;

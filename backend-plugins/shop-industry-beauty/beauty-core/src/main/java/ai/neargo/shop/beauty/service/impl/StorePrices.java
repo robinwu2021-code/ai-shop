@@ -57,7 +57,8 @@ public final class StorePrices {
         return market(entity).timeZone();
     }
 
-    private MarketPort.MarketBrief market(String entity) {
+    /** 主体所在市场；没有或停用的当作不存在。 */
+    public MarketPort.MarketBrief market(String entity) {
         return markets.getObject().find(merchants.getObject().marketOf(entity))
                 .filter(MarketPort.MarketBrief::enabled)
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));

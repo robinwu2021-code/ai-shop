@@ -8,6 +8,7 @@ import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnable
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import java.util.List;
 import ai.neargo.shop.food.dto.OperationVO;
@@ -51,7 +52,7 @@ public class InternalBusinessCloseController {
     }
     @PostMapping("/internal/food/business-close/preview")
     public CloseVO preview(@Valid @RequestBody PreviewCommand c) {
-        return service.preview(c.entity(),c.store(),c.actor(),c.request(),c.key());
+        return service.preview(c.entity(),c.store(),c.actor(),c.request(),c.carryOwners(),c.key());
     }
     @PostMapping("/internal/food/business-close/get")
     public CloseVO get(@Valid @RequestBody GetQuery c) {
@@ -64,6 +65,11 @@ public class InternalBusinessCloseController {
     @PostMapping("/internal/food/business-close/adjust")
     public OperationVO adjust(@Valid @RequestBody AdjustCommand c) {
         return service.adjust(c.entity(),c.store(),c.actor(),c.request(),c.key());
+    }
+
+    @PostMapping("/internal/food/business-close/adjustments")
+    public List<AdjustmentVO> adjustments(@Valid @RequestBody GetQuery c) {
+        return service.adjustments(c.entity(),c.store(),c.actor(),c.closeNo());
     }
 
     @PostMapping("/internal/food/business-close/exceptions")
@@ -87,7 +93,9 @@ public class InternalBusinessCloseController {
             case NOT_FOUND -> 404;
             case CONFLICT -> 409;
             case FOOD_DAY_CHANGED -> 412;
+            case FOOD_ADJUST_ORDER_MISSING -> 422;
             case FOOD_DAY_UNRESOLVED -> 423;
+            case FOOD_CARRY_SAME_PERSON -> 424;
             case FOOD_DAY_NOT_ENDED -> 425;
             case FOOD_DAY_UNCOLLECTED -> 428;
             default -> 500;

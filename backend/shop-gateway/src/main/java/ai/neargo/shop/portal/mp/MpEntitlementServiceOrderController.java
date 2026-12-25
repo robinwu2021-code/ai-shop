@@ -4,9 +4,9 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.paybridge.dto.EntitlementServiceViews;
 import ai.neargo.shop.paybridge.dto.EntitlementServiceViews.ServiceView;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.trade.service.EntitlementServiceOrderService;
 import java.util.List;
@@ -40,6 +40,6 @@ public class MpEntitlementServiceOrderController {
         if (user.realm() != Realm.CONSUMER) throw BizException.of(ErrorCode.FORBIDDEN);
         // Context IDs are bounded independently from the public idempotency key (up to 128 characters).
         return new EntitlementContext(user.tenantNo(), user.userNo(),
-                ActivityCommandDeduplicator.hash(request), ActivityCommandDeduplicator.hash(payload));
+                Digests.sha256Hex(request), Digests.sha256Hex(payload));
     }
 }

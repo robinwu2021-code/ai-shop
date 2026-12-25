@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
@@ -32,8 +34,10 @@ import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.StockPort;
@@ -156,6 +160,12 @@ class IndustryOrderServiceTest {
     void authority() {
         service.setOwnershipWrites(ownershipWrites);
         service.setSaleRestrictions(saleRestrictions);
+        // 不用 @Mock：再多一个 ObjectProvider，@InjectMocks 会把它当成库存的那个注入构造器
+        GoodsPricingPolicyPort goodsPolicies = mock();
+        ObjectProvider<InvoicePort> invoices = mock();
+        service.setInvoiceFacts(goodsPolicies, invoices);
+        lenient().when(goodsPolicies.taxClasses(new GoodsPricingPolicyPort.Scope("MAIN", "E", "S"), Set.of("SKU")))
+                .thenReturn(Map.of("SKU", TaxClass.ZERO_RATED));
         service.setStatusWriter(new TradeStatusWriter(statusCas, logs));
         lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
         lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
@@ -236,23 +246,70 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(intents, preparations, sources, inventoryProviders, payments, quotes);
     }
 
-    @Test
-    void unprovenStockAuthorityCannotPublishAnOriginalOrder() {
+    /** 库存不归库存服务管：记库存的、有配方的都不收，说得出是哪道菜，而且在写意图之前就拒，什么都不留 */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void platformStockRefusesADishThatWouldBeDeductedBeforeLeavingAnything(boolean recipe) {
         ReflectionTestUtils.setField(service, "stockAuthority", "PLATFORM");
-        assertThatThrownBy(
-                        () ->
-                                service.place(
-                                        command(
-                                                identity,
-                                                new Credentials(null, null, "U"),
-                                                Mode.PREPAY),
-                                        "K"))
-                .isInstanceOfSatisfying(
-                        BizException.class,
-                        e ->
-                                assertThat(e.errorCode())
-                                        .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
-        verifyNoInteractions(preparations, inventoryProviders, payments, items, quotes);
+        var staff = new Identity("MAIN", "E", "S", "U", "STAFF");
+        var command = command(staff, null, Mode.POSTPAY);
+        var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var rice = bundleUnit("1".repeat(64), "G_RICE", "SKU_RICE", "1", 500);
+        var cola = bundleUnit("2".repeat(64), "G_COLA", "SKU_COLA", "1", 300);
+        var snapshot = PricingSourceFacts.freeze(scope, null, source, "POS", "b".repeat(64), List.of(
+                new PricingSourceFactsPort.Component(PricingSourceFactsPort.Kind.MAIN, rice),
+                new PricingSourceFactsPort.Component(PricingSourceFactsPort.Kind.ADDON, cola)));
+        when(preparations.staff(scope, source)).thenReturn(
+                new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64)));
+        doReturn(recipe ? Set.of() : Set.of("SKU_COLA")).when(managed).managedSkus(any());
+        if (recipe) when(sources.demandPlan(eq(command), any(), any())).thenAnswer(call ->
+                new InventoryDemandPlanPort.Plan(
+                        new InventoryReservationPort.Scope("MAIN", "E", call.getArgument(1)), "DPLAN", null,
+                        List.of(new InventoryDemandPlanPort.Branch(cola.componentRef(), call.getArgument(2), "S",
+                                "RECIPE_MATERIAL", cola.quantity(), "EA", List.of(new InventoryDemandPlanPort.Leaf(
+                                        "SYRUP", "MATERIAL", BigDecimal.ONE, "EA", "d".repeat(64))), "RECIPE_V1"))));
+        when(goods.snapshot(List.of("SKU_COLA"), Map.of("E", "S"))).thenReturn(Map.of("SKU_COLA",
+                new GoodsQueryPort.SkuSnapshot("SKU_COLA", "G_COLA", "E", "可乐", null, "regular", "NORMAL", "CATEGORY",
+                        300, 0, true, List.of(Fulfillments.DINE_IN), null, null, "NORMAL", null, null, "S")));
+
+        assertThatThrownBy(() -> service.placeForService(command, "K", Fulfillments.DINE_IN, true))
+                .isInstanceOfSatisfying(BizException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED);
+                    assertThat(e.args()).containsExactly("可乐");
+                });
+        verify(intents, never()).insert(any(OrdCreateIntent.class));
+        verifyNoInteractions(numbers, inventoryProviders, payments, items, quotes, saleRestrictions);
+    }
+
+    /** 店员送扫码建的车只限后付、且车上没有顾客身份；先付的、带顾客身份的、别的来源都拒，什么都不写。撤单同一条规则 */
+    @ParameterizedTest
+    @CsvSource({"PREPAY,QR,", "POSTPAY,QR,H5_SESSION", "PREPAY,QR,H5_SESSION", "POSTPAY,H5,", "POSTPAY,POS,H5_SESSION"})
+    void staffCannotSendACartThatIsNotShared(Mode mode, String channel, String customer) {
+        var command = command(new Identity("MAIN", "E", "S", "U", "STAFF"), null, mode);
+        var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        var snapshot = PricingSourceFacts.freeze(scope, customer, source, channel, "b".repeat(64),
+                List.of(new PricingSourceFactsPort.Component(PricingSourceFactsPort.Kind.MAIN,
+                        bundleUnit("1".repeat(64), "G", "SKU", "1", 500))));
+        when(preparations.staff(scope, source)).thenReturn(
+                new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64)));
+        when(sources.cancellationForStore(command, "K", Fulfillments.DINE_IN)).thenReturn(snapshot);
+
+        assertUnsupported(() -> service.placeForService(command, "K", Fulfillments.DINE_IN, true));
+        assertUnsupported(() -> service.cancelForStore(command, "K", Fulfillments.DINE_IN));
+        verify(intents, never()).insert(any(OrdCreateIntent.class));
+        verifyNoInteractions(numbers, inventoryProviders, payments, items, quotes);
+    }
+
+    /** 到店服务单本来就不占库存，库存归谁管都照收 */
+    @Test
+    void platformStockStillTakesStoreServices() {
+        ReflectionTestUtils.setField(service, "stockAuthority", "PLATFORM");
+        markets("TWD");
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+        verifyNoInteractions(inventoryProviders);
+        verify(sources, never()).demandPlan(any(), any(), any());
     }
 
     /** 餐饮点餐 M9 步骤 7b：先付待付款的单走零售关单；后付不收；已不是待付款的原样回覆、不再关。 */
@@ -294,7 +351,8 @@ class IndustryOrderServiceTest {
         doReturn(unpaid("O1", "PREPAY", "WAIT_PAY"), unpaid("O1", "PREPAY", "CLOSED"))
                 .when(subject).getForStore(scope, "STAFF", "O1");
         assertThat(subject.cancelUnpaidForStore(scope, "STAFF", "O1", "店员取消").status()).isEqualTo("CLOSED");
-        verify(closer).closeUnpaid("O1", "店员取消");
+        verify(closer).cancelUnpaid("O1", "店员取消", "STAFF");
+        verify(closer, never()).closeUnpaid(any(), any());
 
         assertThatThrownBy(() -> service.cancelUnpaid(new Identity("MAIN", "E", "S", "U", "STAFF"), "O1", "店员取消"))
                 .isInstanceOf(BizException.class);
@@ -404,27 +462,30 @@ class IndustryOrderServiceTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-        "100,PREPAY,false,0,STORE_PICKUP,CNY",
-        "0,PREPAY,false,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,false,0,STORE_PICKUP,CNY",
-        "0,POSTPAY,false,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,0,STORE_PICKUP,CNY",
-        "0,POSTPAY,true,0,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,20,STORE_PICKUP,CNY",
-        "100,POSTPAY,true,20,DINE_IN,CNY",
-        "0,POSTPAY,true,0,DINE_IN,CNY",
+    @CsvSource({
+        "100,PREPAY,false,0,STORE_PICKUP,CNY,H5",
+        "0,PREPAY,false,0,STORE_PICKUP,CNY,H5",
+        "100,POSTPAY,false,0,STORE_PICKUP,CNY,H5",
+        "0,POSTPAY,false,0,STORE_PICKUP,CNY,H5",
+        "100,POSTPAY,true,0,STORE_PICKUP,CNY,POS",
+        "0,POSTPAY,true,0,STORE_PICKUP,CNY,POS",
+        "100,POSTPAY,true,20,STORE_PICKUP,CNY,POS",
+        "100,POSTPAY,true,20,DINE_IN,CNY,POS",
+        "0,POSTPAY,true,0,DINE_IN,CNY,POS",
         // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
-        "100,PREPAY,false,0,DINE_IN,CNY",
-        "100,PREPAY,true,0,DINE_IN,CNY",
+        "100,PREPAY,false,0,DINE_IN,CNY,H5",
+        "100,PREPAY,true,0,DINE_IN,CNY,POS",
         // 台湾门店的两条主线：桌边后付、柜台先付
-        "100,POSTPAY,true,0,DINE_IN,TWD",
-        "100,PREPAY,true,0,DINE_IN,TWD",
+        "100,POSTPAY,true,0,DINE_IN,TWD,POS",
+        "100,PREPAY,true,0,DINE_IN,TWD,POS",
+        // 后付桌的共用购物车：顾客扫码建的，由店员整车送出
+        "100,POSTPAY,true,0,DINE_IN,TWD,QR",
         // 先付店的外带：店员代下，当面收款
-        "100,PREPAY,true,0,STORE_PICKUP,CNY"
+        "100,PREPAY,true,0,STORE_PICKUP,CNY,POS"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
-            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency) {
+            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency,
+            String channel) {
         markets(currency);
         long goodsAmount = price * 2;
         long tax = price == 0 ? 0 : 10;
@@ -458,7 +519,7 @@ class IndustryOrderServiceTest {
                         new PricingSourceFactsPort.Scope("MAIN", "E", "S"),
                         staff ? null : "H5_SESSION",
                         source,
-                        staff ? "POS" : "H5",
+                        channel,
                         "b".repeat(64),
                         List.of(
                                 new PricingSourceFactsPort.Component(
@@ -547,7 +608,7 @@ class IndustryOrderServiceTest {
                         null,
                         "S");
         when(goods.snapshot(List.of("SKU"), Map.of("E", "S"))).thenReturn(Map.of("SKU", sku));
-        if (mode == Mode.PREPAY)
+        if (mode == Mode.PREPAY && !staff)
             when(merchants.payCapabilityOf("E", "S"))
                     .thenReturn(
                             new MerchantQueryPort.PayCapability(
@@ -663,6 +724,9 @@ class IndustryOrderServiceTest {
         assertThat(result.currency()).isEqualTo(currency);
         assertThat(writtenOrder.get().getCurrency()).isEqualTo(currency);
         assertThat(writtenSub.get().getFulfillment()).isEqualTo(fulfillment);
+        // 店员代下的自取是门店订单；顾客自己下的自取仍是线上（X45）
+        assertThat(writtenSub.get().getOrderChannel()).isEqualTo(
+                staff || Fulfillments.DINE_IN.equals(fulfillment) ? "STORE" : "ONLINE");
         // 餐饮单记行业：主单、子单 caller=FOOD，列表「零售」不再把它算进去（订单页完整方案 S03）
         assertThat(writtenOrder.get().getCaller()).isEqualTo("FOOD");
         assertThat(writtenSub.get().getCaller()).isEqualTo("FOOD");
@@ -693,6 +757,11 @@ class IndustryOrderServiceTest {
         assertThat(writtenItem.get().getQty()).isEqualTo(2);
         assertThat(writtenItem.get().getAmount()).isEqualTo(goodsAmount);
         assertThat(writtenItem.get().getPaidShareMinor()).isEqualTo(due);
+        // 先付单自己开票，建单时冻结开票资料；后付的点菜单不开票（开的是结帐单），留空
+        boolean invoiced = mode == Mode.PREPAY;
+        assertThat(writtenItem.get()).extracting(OrdItem::getLineKind, OrdItem::getInvoiceName, OrdItem::getTaxClass,
+                OrdItem::getInvoiceDataSource).containsExactly(invoiced ? "SKU" : null, invoiced ? "Dish" : null,
+                invoiced ? "ZERO_RATED" : null, invoiced ? "GOODS" : null);
         assertThat(result.allocations())
                 .singleElement()
                 .satisfies(
@@ -1490,9 +1559,9 @@ class IndustryOrderServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"STORE_PICKUP", "DINE_IN"})
+    @CsvSource({"STORE_PICKUP,POS", "DINE_IN,POS", "DINE_IN,QR"})
     void cancellationBeforeIntentCreatesOriginalTombstoneAndBlocksLatePlacement(
-            String fulfillment) {
+            String fulfillment, String channel) {
         var actor = new Identity("MAIN", "E", "S", "U", "STAFF");
         var command = command(actor, null, Mode.POSTPAY);
         var unit =
@@ -1513,7 +1582,7 @@ class IndustryOrderServiceTest {
                         scope,
                         null,
                         source,
-                        "POS",
+                        channel,
                         "b".repeat(64),
                         List.of(
                                 new PricingSourceFactsPort.Component(
@@ -1632,6 +1701,70 @@ class IndustryOrderServiceTest {
                 && sale.lines().getFirst().enforce()));
     }
 
+    /** 店员代下、只给了代客方：报价算的是哪位会员，四处的买家、限购、显示的顾客名就都是他；代客方照旧留着 */
+    @Test
+    void staffOrderForAPartyBelongsToTheMemberInTheQuote() {
+        markets("TWD");
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        f.limited(3);
+        f.quotedFor("U");
+
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+
+        assertThat(List.of(f.intent.get().getUserNo(), f.binding.get().getBuyerNo(), f.order.get().getUserNo(),
+                f.sub.get().getUserNo())).containsOnly("U");
+        assertThat(f.binding.get().getPartyNo()).isEqualTo("WALK_IN");
+        assertThat(f.sub.get().getBuyerNickname()).isEqualTo("Buyer");
+        verify(limits).requireMeasured(eq("U"), any(), eq(Map.of("G", 3)));
+    }
+
+    /** 报价没带会员的散客单与以前一样：没有买家，显示代客方的名字 */
+    @Test
+    void staffOrderForAPartyWithoutAMemberStaysAnonymous() {
+        markets("TWD");
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+        assertThat(List.of(f.intent.get().getUserNo(), f.binding.get().getBuyerNo(), f.order.get().getUserNo(),
+                f.sub.get().getUserNo())).containsOnly("");
+        assertThat(f.sub.get().getBuyerNickname()).isEqualTo("Walk-in");
+    }
+
+    @Test
+    void anAnonymousPartyStillCannotBuyWhatIsLimitedPerPerson() {
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        f.limited(3);
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 报价之后会员的帐号停用了：不建单 */
+    @Test
+    void aMemberWhoseAccountIsNoLongerActiveCannotBeTheBuyer() {
+        var f = new ServiceOrder(false, "SERVICE", "TWD", "TWD");
+        f.quotedFor("U-GONE");
+        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
+    /** 顾客自己下单：报价算的是别的会员就拒绝，不能借这条路把单记到别人名下 */
+    @Test
+    void aCustomerCannotPlaceAQuotePricedForAnotherMember() {
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        var own = f.byCustomer();
+        f.quotedFor("U-OTHER");
+        var priced = checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64));
+        when(checkout.revalidateCustomer(own.source(), own.credentials(), "PQ", "a".repeat(64))).thenReturn(
+                new PricingCheckoutPort.QuoteVO(priced.quoteNo(), priced.status(), priced.expiresAt(),
+                        priced.sourceVersion(), priced.sourceHash(), priced.currency(), priced.lines(),
+                        priced.totals(), priced.confirmationDigest(), List.of(), null));
+        assertThatThrownBy(() -> service.placeForService(own, "OWN", Fulfillments.STORE_VERIFY, false))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+        verifyNoInteractions(inventoryProviders, payments, items);
+    }
+
     /** 实物商品不走到店服务；试算单的币种必须就是来源价格的币种 */
     @ParameterizedTest
     @CsvSource({"NORMAL,TWD", "VIRTUAL,TWD", "CARD,TWD", "SERVICE,CNY"})
@@ -1666,6 +1799,24 @@ class IndustryOrderServiceTest {
 
         assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
                 .isEqualTo("WAIT_PAY");
+    }
+
+    /** 支付服务连不上：店员代下的当面收现金，照建、根本不去问；顾客自己下的照旧被挡，什么都没写 */
+    @Test
+    void prepayByStaffIsTakenWhilePaymentIsDownAndCustomersAreStillRefused() {
+        markets("TWD");
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        var down = new IllegalStateException("pay down");
+        lenient().when(merchants.payCapabilityOf("E", "S")).thenThrow(down);
+        var own = f.byCustomer();
+        assertThatThrownBy(() -> service.placeForService(own, "OWN", Fulfillments.STORE_VERIFY, false)).isSameAs(down);
+        verifyNoInteractions(inventoryProviders, payments, items);
+
+        clearInvocations(merchants);
+        assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+        verify(merchants, never()).payCapabilityOf(any(), any());
+        verify(merchants, never()).activeChannelsOf(any(), any());
     }
 
     /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道，顾客就能自己下先付单 */
@@ -1772,6 +1923,25 @@ class IndustryOrderServiceTest {
             documents();
         }
 
+        /** 这张报价算的是哪位会员 */
+        void quotedFor(String userNo) {
+            lenient().when(quotes.get(any(), eq("PQ"))).thenReturn(stored(userNo));
+        }
+
+        private static PricingQuoteCommands.QuoteVO stored(String userNo) {
+            String result = userNo == null ? "{}" : "{\"benefits\":{\"userNo\":\"" + userNo + "\"}}";
+            return new PricingQuoteCommands.QuoteVO("PQ", "READY", Instant.now().plusSeconds(120).toString(),
+                    "a".repeat(64), "b".repeat(64), "c".repeat(64), "{}", "{}", "{}", result, null);
+        }
+
+        /** 这件每人限购几份 */
+        void limited(int perUser) {
+            when(goods.snapshot(List.of("SKU"), Map.of("E", "S"))).thenReturn(Map.of("SKU",
+                    new GoodsQueryPort.SkuSnapshot("SKU", "G", "E", "Service", null, "60min", "SERVICE", "CATEGORY",
+                            200, 0, true, List.of(Fulfillments.STORE_VERIFY), null, null, "NORMAL", perUser, null,
+                            "S")));
+        }
+
         /** 同一张单由登录顾客自己下 */
         Command byCustomer() {
             var demo = IndustrySourceFixture.DEMO_SOURCE;
@@ -1812,6 +1982,7 @@ class IndustryOrderServiceTest {
                 ((OrdItem) call.getArgument(0)).setId(10L);
                 return 1;
             });
+            quotedFor(null);
             lenient().when(quotes.retain(any(), eq("PQ"), eq(orderNo))).thenReturn(new PricingQuoteCommands.QuoteVO(
                     "PQ", "READY", Instant.now().plusSeconds(120).toString(), "a".repeat(64), "b".repeat(64),
                     "c".repeat(64), "{}", "{}", "{}", "{}", orderNo));

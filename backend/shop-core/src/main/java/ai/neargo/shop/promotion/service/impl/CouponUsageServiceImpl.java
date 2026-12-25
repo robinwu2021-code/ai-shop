@@ -86,7 +86,7 @@ public class CouponUsageServiceImpl implements CouponUsageService {
                     u.getTitle(), u.getInstanceNo(), i.getDocumentNo(),
                     phones.computeIfAbsent(u.getUserNo(), no -> people.findByUser(no)
                             .map(PersonPort.PersonView::phoneMasked).orElse(null)),
-                    u.getRedeemMode(), u.getStoreNo(), u.getOperatorNo(), u.getUnits(), u.getAmountMinor(),
+                    u.getRedeemMode(), u.getStoreNo(), u.getOperatorNo(), u.getUnits(), u.getAmount(),
                     u.getCurrency(), u.getSourceOrderNo(), millis(u.getOccurredAt()),
                     u.getRevertedAt() == null ? null : millis(u.getRevertedAt()));
         }).toList();

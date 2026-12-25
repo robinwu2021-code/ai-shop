@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityVersion;
@@ -16,7 +17,6 @@ import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.policy.ActivityEligibilityPolicy;
 import ai.neargo.shop.promotion.policy.PromotionFeatureGate;
 import ai.neargo.shop.promotion.service.ActivityParticipationService;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
@@ -78,7 +78,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
     }
     private Reserved doReserve(EntitlementContext ctx, ReserveActivity cmd) {
         // Stable source identity excludes revisions; a revised request cannot consume capacity twice.
-        String hash = ActivityCommandDeduplicator.hash(json.writeValueAsString(cmd));
+        String hash = Digests.sha256Hex(json.writeValueAsString(cmd));
         var replay = reservations.selectOne(Wrappers.<PmtActivityReservation>lambdaQuery()
                 .eq(PmtActivityReservation::getReservationType,"ACTIVITY")
                 .eq(PmtActivityReservation::getTenantNo, ctx.tenantNo())
@@ -134,7 +134,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         row.setSourceSnapshot(json.writeValueAsString(cmd.sourceRef()));
         row.setSourceKey(cmd.sourceRef().grantKey()); row.setActivityNo(cmd.activityNo());row.setVersionNo(cmd.versionNo());
         row.setTierNo(cmd.tierNo());row.setUserNo(cmd.userNo());row.setEntityNo(cmd.entityNo());row.setStoreNo(cmd.storeNo());
-        row.setCurrency(cmd.currency());row.setQuotaUnits(cmd.quantity());row.setBudgetMinor(amount);row.setStatus("RESERVED");
+        row.setCurrency(cmd.currency());row.setQuotaUnits(cmd.quantity());row.setBudgetAmount(amount);row.setStatus("RESERVED");
         row.setPermitSnapshot(json.writeValueAsString(permit));row.setPayloadHash(hash);
         row.setVersion(0L); row.setDeleted(0); row.setCreatedBy(ctx.actorNo());row.setUpdatedBy(ctx.actorNo());
         row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));row.setUpdatedAt(row.getCreatedAt());
@@ -170,7 +170,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         var row=reservations.lock(tenant,reservationNo);
         if(row==null || !"RESERVED".equals(row.getStatus())) return;
         changed(reservations.discard(tenant,reservationNo));
-        changed(budgets.settle(tenant,row.getActivityNo(),row.getQuotaUnits(),row.getBudgetMinor(),0,0));
+        changed(budgets.settle(tenant,row.getActivityNo(),row.getQuotaUnits(),row.getBudgetAmount(),0,0));
         changed(participants.settle(tenant,row.getActivityNo(),row.getUserNo(),row.getQuotaUnits(),0));
     }
     @Override @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
@@ -199,15 +199,15 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         var row=reservations.lock(ctx.tenantNo(),no);
         var permit=json.readValue(row.getPermitSnapshot(),ParticipationPermit.class);
         if(!ref.equals(permit.sourceRef()) || binding == null
-                || !ActivityCommandDeduplicator.hash(json.writeValueAsString(binding)).equals(row.getPayloadHash())) conflict();
+                || !Digests.sha256Hex(json.writeValueAsString(binding)).equals(row.getPayloadHash())) conflict();
         String status=commit?"COMMITTED":"RELEASED";
         if(status.equals(row.getStatus())) {
             if(!Objects.equals(fact,row.getPayFactNo())) conflict(); return view(row,ref);
         }
         if(!"RESERVED".equals(row.getStatus())) conflict();
         changed(reservations.settle(ctx.tenantNo(),no,status,fact));
-        changed(budgets.settle(ctx.tenantNo(),row.getActivityNo(),row.getQuotaUnits(),row.getBudgetMinor(),
-                commit?row.getQuotaUnits():0,commit?row.getBudgetMinor():0));
+        changed(budgets.settle(ctx.tenantNo(),row.getActivityNo(),row.getQuotaUnits(),row.getBudgetAmount(),
+                commit?row.getQuotaUnits():0,commit?row.getBudgetAmount():0));
         changed(participants.settle(ctx.tenantNo(),row.getActivityNo(),row.getUserNo(),row.getQuotaUnits(),commit?row.getQuotaUnits():0));
         row.setStatus(status); row.setPayFactNo(fact);return view(row,ref);
     }
@@ -222,7 +222,7 @@ public class ActivityParticipationServiceImpl implements ActivityParticipationSe
         var state="COMMITTED".equals(row.getStatus())?State.CONFIRMED:State.valueOf(row.getStatus());
         boolean held=state==State.RESERVED;
         return new ParticipationView(row.getReservationNo(),state,ref,held?row.getQuotaUnits():0,
-                held?row.getBudgetMinor():0,row.getCurrency(),state==State.CONFIRMED?row.getPayFactNo():null);
+                held?row.getBudgetAmount():0,row.getCurrency(),state==State.CONFIRMED?row.getPayFactNo():null);
     }
     private ActivityParticipationOutcomePort source(SourceRef ref) {
         var matching=outcomes.orderedStream().filter(p->p.supports(ref)).toList();

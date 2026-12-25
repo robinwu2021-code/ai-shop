@@ -19,6 +19,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -49,20 +50,32 @@ public class StoreRefundListServiceImpl implements StoreRefundListService {
         }
         var after = q.cursor() == null || q.cursor().isBlank() ? null : decode(q.cursor());
         int size = Math.clamp(q.size(), 1, MAX_SIZE);
+        var takenOver = takenOver(entityNo, storeNo, days);
         // 主体与门店已写在条件里
-        var heads = unscoped(() -> refunds.page(entityNo, storeNo, days, null, states, after == null ? null : after.at(),
-                after == null ? null : after.refundNo(), size + 1));
+        var heads = unscoped(() -> refunds.page(entityNo, storeNo, days, null, takenOver, states,
+                after == null ? null : after.at(), after == null ? null : after.refundNo(), size + 1));
         boolean more = heads.size() > size;
         if (more) heads = heads.subList(0, size);
         if (heads.isEmpty()) return new Page(List.of(), null);
         var nos = heads.stream().map(StoreRefundListMapper.Head::refundNo).toList();
-        var legs = unscoped(() -> refunds.legs(entityNo, storeNo, null, nos)).stream()
+        var legs = unscoped(() -> refunds.legs(entityNo, storeNo, null, nos, takenOver)).stream()
                 .collect(Collectors.groupingBy(StoreRefundListMapper.Leg::refundNo));
         var operators = legs.values().stream().map(l -> l.getFirst().operatorNo()).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         var names = operators.isEmpty() ? Map.<String, String>of() : merchants.staffDisplayNames(entityNo, operators);
         var rows = heads.stream().map(h -> row(h, legs.get(h.refundNo()), names)).toList();
         return new Page(rows, more ? encode(heads.getLast()) : null);
+    }
+
+    /**
+     * 失败、但已由后一次退款接手的那些笔，列表不再列。只在读的时候认，记录与失败原因都还在库里
+     * （TDD-售后退款走统一退款单 §2.11、§2.15）。
+     */
+    private Set<Long> takenOver(String entityNo, String storeNo, DayRange days) {
+        return unscoped(() -> refunds.retried(entityNo, storeNo, days)).stream()
+                .filter(r -> r.afterSaleNo() != null
+                        || !ServiceLineRefunds.differentLines(r.refundLines(), r.laterLines()))
+                .map(StoreRefundListMapper.Retried::id).collect(Collectors.toSet());
     }
 
     @Override

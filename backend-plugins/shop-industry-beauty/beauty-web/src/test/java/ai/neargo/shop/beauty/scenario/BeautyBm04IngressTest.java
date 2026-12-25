@@ -56,6 +56,7 @@ import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
@@ -370,13 +371,6 @@ class BeautyBm04IngressTest {
                         "W",
                         new BeautyReceptionInternalApi.WorkOrderRef("W")),
                 new WireCase(
-                        "getSubmission",
-                        "BAPI-072",
-                        "GET_SUBMISSION",
-                        "MERCHANT",
-                        "SUB",
-                        new BeautyReceptionInternalApi.SubmissionRef("SUB")),
-                new WireCase(
                         "getTrace",
                         "BAPI-137",
                         "GET_TRACE",
@@ -619,7 +613,8 @@ class BeautyBm04IngressTest {
                                 new MpReceptionController(
                                         beans.getBeanProvider(ReceptionService.class)),
                                 new MpWorkOrderController(
-                                        beans.getBeanProvider(WorkOrderService.class)),
+                                        beans.getBeanProvider(WorkOrderService.class),
+                                        beans.getBeanProvider(CustomerCheckoutService.class)),
                                 new BizAppointmentController(
                                         beans.getBeanProvider(AppointmentService.class),
                                         directoryProvider),
@@ -712,7 +707,6 @@ class BeautyBm04IngressTest {
         return switch (method) {
             case "claimGuest" -> "guestNo";
             case "getWorkOrder", "getMyWorkOrder", "submitServices", "getBill" -> "workOrderNo";
-            case "getSubmission" -> "submissionNo";
             case "getTrace" -> "businessNo";
             case "openWorkOrderFromAppointment" -> "appointmentNo";
             case "getOperation", "recoverOperation" -> "operationNo";
@@ -734,7 +728,6 @@ class BeautyBm04IngressTest {
                     case "checkInMyAppointment" -> "/mp/x/beauty/arrival/create";
                     case "submitServices" -> "/biz/x/beauty/service-submission/create";
                     case "getBill" -> "/biz/x/beauty/work-order/bill";
-                    case "getSubmission" -> "/biz/x/beauty/service-submission/get";
                     case "getTrace" -> "/biz/x/beauty/trace/get";
                     case "openWorkOrderFromAppointment" ->
                             "/biz/x/beauty/work-order/create";
@@ -803,7 +796,6 @@ class BeautyBm04IngressTest {
                         "getMyWorkOrder",
                         "submitServices",
                         "getBill",
-                        "getSubmission",
                         "getTrace",
                         "openWorkOrderFromAppointment",
                         "getOperation",

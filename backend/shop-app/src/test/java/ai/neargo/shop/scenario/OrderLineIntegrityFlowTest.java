@@ -1,12 +1,10 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
-import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
+import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
+import ai.neargo.shop.promotion.entity.PmtActivity;
+import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.support.TestLogin;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -48,22 +47,24 @@ class OrderLineIntegrityFlowTest {
     private static final String GOODS = "G0001";
     private static final String SKU_A = "SK0001";
     private static final String SKU_B = "SK0002";
-    private static final String CAMPAIGN_PREFIX = "CPLINE";
     private static final int BAD_REQUEST = 10400;
 
     private static int seq;
 
+    /** 本用例建的活动；货是种子货，不清掉会让后面的用例也送赠品 */
+    private String activityNo;
+
     @Autowired private WebApplicationContext context;
     @Autowired private ObjectMapper json;
     @Autowired private ai.neargo.shop.common.OtpStore otpStore;
-    @Autowired private CampaignMapper campaignMapper;
+    @Autowired private ActivityService activities;
     @Autowired private JdbcTemplate jdbc;
 
-    @BeforeEach
     @AfterEach
-    void clearOwnCampaigns() {
-        DataScopeContext.executeWithoutScope(() -> campaignMapper.delete(
-                Wrappers.<MktCampaign>lambdaQuery().likeRight(MktCampaign::getCampaignNo, CAMPAIGN_PREFIX)));
+    void dropOwnActivity() {
+        if (activityNo == null) return;
+        MerchantActivityFixtures.drop(jdbc, activityNo);
+        jdbc.update("delete from pmt_activity where activity_no=?", activityNo);
     }
 
     @Test
@@ -120,20 +121,13 @@ class OrderLineIntegrityFlowTest {
 
     // ------------------------------------------------------------------ helpers
 
+    /** 经商家保存活动的同一个入口建：下单只认 pmt_activity，旧表 mkt_campaign 已不参与算价 */
     private void buyGift(int buyN, int giftM) {
         long now = System.currentTimeMillis();
-        MktCampaign c = new MktCampaign();
-        c.setCampaignNo(CAMPAIGN_PREFIX + System.nanoTime());
-        c.setEntityNo("M0001");
-        c.setType(MktCampaign.BUY_GIFT);
-        c.setName("行完整性·买赠");
-        c.setStatus(MktCampaign.RUNNING);
-        c.setBuyN(buyN);
-        c.setGiftM(giftM);
-        c.setGoodsNos("[\"" + GOODS + "\"]");
-        c.setStartAt(now - 1000L);
-        c.setEndAt(now + Duration.ofDays(1).toMillis());
-        campaignMapper.insert(c);
+        activityNo = activities.save("M0001", new ActivityDraft(null, "行完整性·买赠", "BASKET", null,
+                PmtActivity.TRIGGER_QTY, null, buyN, PmtActivity.BENEFIT_GIFT, null, giftM, GOODS,
+                PmtActivity.ONE_OFF, now - 1000L, now + Duration.ofDays(1).toMillis(), null, 50, null,
+                List.of(), List.of(GOODS)), "OP").activityNo();
     }
 
     private static String line(String sku, int qty) {

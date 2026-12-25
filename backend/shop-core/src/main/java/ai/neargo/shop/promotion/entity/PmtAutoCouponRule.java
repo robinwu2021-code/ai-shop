@@ -27,7 +27,7 @@ public class PmtAutoCouponRule extends BaseEntity {
     private Integer enabled;
     /** 进度：会员表主键扫到哪了，0 = 从头 */
     private Long scanAfterId;
-    /** 上次处理的时间（UTC），久没处理的先处理 */
+    /** 上次处理的时间（UTC），久没处理的先处理。与 {@code lastError} 同一句写入，所以也是出错的时间 */
     private LocalDateTime scannedAt;
     /** 最近一次发不出去的原因码，发成后清空 */
     private String lastError;

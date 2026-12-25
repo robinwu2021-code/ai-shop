@@ -92,6 +92,8 @@ export const dashboardMock: Pick<MerchantApi,
         gmvMinor: list.reduce((s, o) => s + o.amount.payableMinor, 0),
         refundOrders: 0,
         refundMinor: 0,
+        discountMinor: 0,
+        receivedMinor: list.reduce((s, o) => s + o.amount.payableMinor, 0),
         complete: true,
       });
     }

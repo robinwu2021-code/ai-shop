@@ -51,7 +51,7 @@
 | `POST appointment/customer/update` | 管理预约 + 顾客资料 | `appointmentNo`、`expectedRevision`，加 `memberNo` 或 `guestNo` 恰一个 → 预约详情 |
 | `GET reception-exception/list` | 看预约 | `open`（默认 true）、`appointmentNo` 可空 → 最近 100 条。行里 `exception` 是那条异常，其余是登记时的说明与预约现在的状态 |
 | `POST reception-exception/resolve` | 管理预约 | `requestNo`、`resolution`、`note` → 那一条 |
-| `GET service-submission/list` | 同 `service-submission/get` | `workOrderNo` → 还在进行的结账，付清的不在里面；含没建成的预约线上付 |
+| `GET service-submission/list` | 看预约（原同 `service-submission/get`，那个接口 12-24 已删） | `workOrderNo` → 还在进行的结账，付清的不在里面；含没建成的预约线上付 |
 | `POST service-submission/resume` | 同结账 | `submissionNo` → 送审现状 |
 
 加字段：

@@ -1,0 +1,99 @@
+# near-pay 对商城开放的内部接口，由 scripts/gen-near-pay-internal-api.py 生成，不要手改
+# near-pay baf41cf744（2026-12-25）
+DELETE /internal/pay/v1/biz/stores/{}/app-grants/{}
+GET /internal/pay/settle-invoices RETIRED
+GET /internal/pay/v1/biz/entities/{}/channel-accounts
+GET /internal/pay/v1/biz/stores/{}/app-grants
+GET /internal/pay/v1/biz/stores/{}/collect-status
+GET /internal/pay/v1/biz/stores/{}/collection-methods
+GET /internal/pay/v1/biz/stores/{}/funds/accounts
+GET /internal/pay/v1/biz/stores/{}/funds/daily
+GET /internal/pay/v1/biz/stores/{}/funds/overview
+GET /internal/pay/v1/biz/stores/{}/funds/payouts
+GET /internal/pay/v1/biz/stores/{}/funds/rates
+GET /internal/pay/v1/biz/stores/{}/funds/reconcile
+GET /internal/pay/v1/biz/stores/{}/funds/store-daily
+GET /internal/pay/v1/biz/stores/{}/method-preferences
+GET /internal/pay/v1/biz/stores/{}/order-receipts
+GET /internal/pay/v1/biz/stores/{}/payment-links
+GET /internal/pay/v1/biz/stores/{}/payment-orders/lookup
+GET /internal/pay/v1/biz/stores/{}/payment-orders/summary
+GET /internal/pay/v1/biz/stores/{}/payment-orders/{}
+GET /internal/pay/v1/biz/stores/{}/qr-codes
+GET /internal/pay/v1/biz/stores/{}/refunds
+GET /internal/pay/v1/biz/stores/{}/statement
+GET /internal/pay/v1/ops/exceptions RETIRED
+GET /internal/pay/v1/ops/notifies RETIRED
+GET /internal/pay/v1/ops/orders RETIRED
+GET /internal/pay/v1/ops/orders/{} RETIRED
+GET /internal/pay/v1/ops/qr-codes RETIRED
+GET /internal/pay/v1/ops/refunds RETIRED
+GET /internal/pay/v1/settle/invoiceable
+GET /internal/pay/v2/biz/stores/{}/app-grants
+GET /internal/pay/v2/catalog/channels
+GET /internal/pay/v2/catalog/channels/{}
+GET /internal/pay/v2/channel-catalog
+GET /internal/pay/v2/entity-profiles/{}/approved-registration
+GET /internal/pay/v2/entity-profiles/{}/commands/{}
+GET /internal/pay/v2/entity-profiles/{}/files/{}/content
+GET /internal/pay/v2/entity-profiles/{}/files/{}/preview
+GET /internal/pay/v2/entity-profiles/{}/profile-draft
+GET /internal/pay/v2/entity-profiles/{}/profile-template
+GET /internal/pay/v2/merchants/{}/capability-progress
+GET /internal/pay/v2/source-links/onboardings
+GET /internal/pay/v2/source-links/relink-check
+GET /internal/pay/v2/source-links/status
+GET /internal/pay/v2/source-links/store-claims/{}
+GET /internal/pay/v2/store-channel-status
+GET /internal/pay/v2/store-photos
+GET /internal/pay/v2/store-photos/content
+GET /internal/pay/v2/store-photos/{}/content
+POST /internal/opskit/webhook
+POST /internal/pay/report-facts/snapshot RETIRED
+POST /internal/pay/settle-invoices/{}/issue RETIRED
+POST /internal/pay/settle-invoices/{}/reject RETIRED
+POST /internal/pay/v1/biz/standee-codes/resolve
+POST /internal/pay/v1/biz/stores/{}/app-grants
+POST /internal/pay/v1/biz/stores/{}/collections
+POST /internal/pay/v1/biz/stores/{}/payment-links/{}/reissue
+POST /internal/pay/v1/biz/stores/{}/payment-links/{}/void
+POST /internal/pay/v1/biz/stores/{}/payment-orders/search
+POST /internal/pay/v1/biz/stores/{}/payment-orders/{}/query
+POST /internal/pay/v1/biz/stores/{}/qr-codes
+POST /internal/pay/v1/biz/stores/{}/refunds
+POST /internal/pay/v1/biz/stores/{}/terminal-profile
+POST /internal/pay/v1/ops/exceptions/{}/ignore RETIRED
+POST /internal/pay/v1/ops/exceptions/{}/refund RETIRED
+POST /internal/pay/v1/ops/notifies/{}/resend RETIRED
+POST /internal/pay/v1/ops/refunds/{}/review RETIRED
+POST /internal/pay/v1/refunds
+POST /internal/pay/v1/refunds/prepare
+POST /internal/pay/v1/refunds/query
+POST /internal/pay/v1/settle/unsettled-facts
+POST /internal/pay/v2/biz/stores/{}/app-grants/{}
+POST /internal/pay/v2/biz/stores/{}/app-grants/{}/revoke
+POST /internal/pay/v2/checkout-codes
+POST /internal/pay/v2/entity-profiles/summaries
+POST /internal/pay/v2/entity-profiles/{}/channel-requests
+POST /internal/pay/v2/entity-profiles/{}/contact
+POST /internal/pay/v2/entity-profiles/{}/files
+POST /internal/pay/v2/entity-profiles/{}/profile-draft
+POST /internal/pay/v2/entity-profiles/{}/review-submissions
+POST /internal/pay/v2/entity-profiles/{}/revision-discards
+POST /internal/pay/v2/entity-profiles/{}/revisions
+POST /internal/pay/v2/onboardings/refresh-due
+POST /internal/pay/v2/payments
+POST /internal/pay/v2/payments/close
+POST /internal/pay/v2/payments/query
+POST /internal/pay/v2/payments/start
+POST /internal/pay/v2/source-links/apply
+POST /internal/pay/v2/source-links/store-claims/prepare
+POST /internal/pay/v2/source-links/store-claims/{}/abort
+POST /internal/pay/v2/source-links/store-claims/{}/commit
+POST /internal/pay/v2/store-channel-status/refresh
+POST /internal/pay/v2/store-photos
+POST /internal/pay/v2/store-projections/sync
+PUT /internal/pay/v1/biz/stores/{}/collection-methods
+PUT /internal/pay/v1/biz/stores/{}/method-preferences
+PUT /internal/pay/v1/biz/stores/{}/qr-codes/{}/disabled
+PUT /internal/pay/v1/ops/qr-codes/{}/disabled RETIRED

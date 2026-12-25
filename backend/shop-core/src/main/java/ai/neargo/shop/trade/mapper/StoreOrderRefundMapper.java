@@ -156,6 +156,14 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     long afterSaleRefunds(@Param("no") String storeOrderNo,
             @Param("done") boolean done);
 
+    /** 同上，到这个时刻为止已退成的（算某一笔退款之前一共退了多少） */
+    @Select("""
+            SELECT COALESCE(SUM(amount_minor),0) FROM ord_refund_obligation
+            WHERE tenant_no='MAIN' AND store_order_no=#{no} AND kind='CASH' AND execution_no LIKE 'RF-%' AND deleted=0
+                AND state='SUCCEEDED' AND finished_at<=#{at}
+            """)
+    long afterSaleRefundsBy(@Param("no") String storeOrderNo, @Param("at") long at);
+
     /** 别的退款还在途、占着这笔收款的金额 */
     @Select("""
             SELECT COALESCE(SUM(amount_minor),0) FROM ord_refund_obligation
@@ -172,11 +180,11 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
             """)
     long countRefund(@Param("sourceNo") String sourceNo, @Param("refundNo") String refundNo);
 
-    record OnlineLeg(String storeOrderNo, String sourceNo, String payChannel) { }
+    record OnlineLeg(String storeOrderNo, String sourceNo, String method, String payChannel) { }
 
     /** 线上付的那笔上，用这个 near-pay 退款单号的一笔订单退款（合并付款有几张订单，退款单号只属于其中一张） */
     @Select("""
-            SELECT o.store_order_no,o.source_no,p.pay_channel
+            SELECT o.store_order_no,o.source_no,p.method,p.pay_channel
             FROM ord_payment p JOIN ord_refund_obligation o ON o.tenant_no='MAIN' AND o.source_no=p.record_no
             WHERE p.tenant_no='MAIN' AND p.pay_order_no=#{payOrderNo} AND p.deleted=0
                 AND p.source=""" + ONLINE + """

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.points.PointsRedeemPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -222,7 +223,7 @@ public class OrderPointsSourceOrdersImpl implements PointsOrderPlacementCoordina
                             PaymentEvent.POINTS_READY,
                             Actor.SYSTEM,
                             null,
-                            "积分受理完成",
+                            OrderLogAction.POINTS_ACCEPTED.note(),
                             new PaymentContext(
                                     PayModes.OFFLINE.equals(draft.scene()), true, true, false));
                     root.setPayAmount(draft.basePayMinor() - outcome.minor());

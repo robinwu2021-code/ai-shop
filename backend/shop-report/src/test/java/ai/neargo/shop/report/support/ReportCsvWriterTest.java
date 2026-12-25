@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.report.ReportContracts.Attribution;
 import ai.neargo.shop.spi.report.ReportContracts.MetricFact;
 import ai.neargo.shop.spi.report.ReportContracts.MetricValue;
@@ -28,6 +29,6 @@ class ReportCsvWriterTest {
         String text=new String(bytes,StandardCharsets.UTF_8);
         assertThat(text).startsWith("\uFEFF").contains("\"'=1+1\"").contains("\"-123456789012345678\"");
         assertThat(text).doesNotContain("\"'-123456789012345678\"");
-        assertThat(ReportCsvWriter.checksum(bytes)).hasSize(64);
+        assertThat(Digests.sha256Hex(bytes)).hasSize(64);
     }
 }

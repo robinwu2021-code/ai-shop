@@ -61,15 +61,22 @@ class CustomerReportingMysqlTest {
   }
   @Test void historicalStoreSourcesKeepIdentifiersWithoutLeakingCurrentOutOfScopeMetadata(){
     db.update("UPDATE mbr_member SET first_store_no='S3' WHERE member_no='M3'");
-    db.update("INSERT INTO mbr_member_source(tenant_no,source_no,member_no,entity_no,source_type,store_no,occurred_at,is_first,created_at,updated_at) VALUES('MAIN','MOVED_SRC','M1','E1','ORDER','S3',600,0,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+    db.update("INSERT INTO mbr_member_source(tenant_no,source_no,member_no,entity_no,source_type,store_no,occurred_at,is_first,created_at,updated_at) VALUES('MAIN','MOVED_SRC','M1','E1','ORDER','S3','1970-01-01 00:00:00.600',0,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
     // A mismatched denormalized entity anchor must not establish a store relation.
     db.update("INSERT INTO mbr_store_profile(tenant_no,member_no,entity_no,store_no,store_profile_no,customer_no,first_seen_at,created_at,updated_at,created_by,updated_by) VALUES('MAIN','M3','E2','S2','MISMATCH','PS2',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP(),'TEST','TEST')");
-    db.update("INSERT INTO mbr_member_source(tenant_no,source_no,member_no,entity_no,source_type,store_no,occurred_at,is_first,created_at,updated_at) VALUES('MAIN','BAD_ANCHOR','M3','E2','ORDER','S2',700,0,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+    db.update("INSERT INTO mbr_member_source(tenant_no,source_no,member_no,entity_no,source_type,store_no,occurred_at,is_first,created_at,updated_at) VALUES('MAIN','BAD_ANCHOR','M3','E2','ORDER','S2','1970-01-01 00:00:00.700',0,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
     assertEquals(0,reporting.members(one,filter("S3",null,1,20)).total());
     assertEquals(1,reporting.members(one,filter("S2",null,1,20)).total());
     var person=reporting.member(one,"PS1");assertEquals(List.of("S1","S2"),person.stores().stream().map(StoreLink::storeNo).toList());
     var moved=person.sources().stream().filter(src->src.sourceNo().equals("MOVED_SRC")).findFirst().orElseThrow();assertEquals("S3",moved.storeNo());assertNull(moved.storeName());
     var origin=reporting.member(one,"PS2");assertEquals("S3",origin.person().sourceStoreNo());assertNull(origin.person().sourceStoreName());assertNull(origin.memberships().getFirst().sourceStoreName());assertTrue(origin.sources().isEmpty());assertTrue(origin.stores().isEmpty());
+  }
+  @Test void memberAddedAtAnotherStoreCountsForThatStoreBeforeBuyingThere(){
+    assertTrue(reporting.member(one,"PS2").stores().stream().noneMatch(x->x.storeNo().equals("S2")));
+    // 录入时的门店档案只有人档号，会员号和主体要等他在本店第一单才补
+    db.update("INSERT INTO mbr_store_profile(tenant_no,store_no,store_profile_no,customer_no,first_seen_at,created_at,updated_at,created_by,updated_by) VALUES('MAIN','S2','ADDED','PS2',UTC_TIMESTAMP(),UTC_TIMESTAMP(),UTC_TIMESTAMP(),'TEST','TEST')");
+    assertEquals(Set.of("PS1","PS2"),reporting.members(one,filter("S2",null,1,20)).records().stream().map(Person::personNo).collect(java.util.stream.Collectors.toSet()));
+    assertTrue(reporting.member(one,"PS2").stores().stream().anyMatch(x->x.storeNo().equals("S2")));
   }
   @Test void operatingEntityBootstrapSupportsHistoricalAndMysql9AccountCollations(){
     // Full MySQL9 historical replay normalizes legacy tables to 0900; V648 remains frozen at 520.

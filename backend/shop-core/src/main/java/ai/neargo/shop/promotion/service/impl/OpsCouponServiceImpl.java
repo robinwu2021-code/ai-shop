@@ -192,7 +192,7 @@ public class OpsCouponServiceImpl implements OpsCouponService {
                 EntTemplate t = version.get(b.getTemplateVersionNo());
                 DirectTarget target = json.readValue(b.getAudienceSnapshot(), DirectTarget.class);
                 return new CouponIssueVO(b.getBatchNo(), t.getTemplateNo(), t.getTitle(), target.target(),
-                        target.targetDesc(), b.getIssuedCount(), amount(t, b.getMaxExposureMinor()), b.getOperatorNo(),
+                        target.targetDesc(), b.getIssuedCount(), amount(t, b.getMaxExposureAmount()), b.getOperatorNo(),
                         b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli(), b.getDocumentNo());
             }).toList();
         });
@@ -242,12 +242,12 @@ public class OpsCouponServiceImpl implements OpsCouponService {
     private static OpsCouponVO vo(EntTemplate t, PmtActivityBudget q, int redeemed) {
         boolean platform = PmtActivity.PLATFORM_ENTITY.equals(t.getEntityNo());
         return new OpsCouponVO(t.getTemplateNo(), t.getTitle(), percent(t) ? DISCOUNT : FULL_CUT,
-                t.couponStatus(), t.getBenefitValue(), nz(t.getMinAmountMinor()), t.getFunder(),
+                t.couponStatus(), t.getBenefitValue(), nz(t.getMinAmount()), t.getFunder(),
                 platform ? null : t.getEntityNo(), millis(t.getValidFrom()), millis(t.getValidUntil()),
-                nz(q.getBudgetLimitMinor()), amount(t, q.getBudgetUsedMinor()), Math.toIntExact(q.getQuotaUsed()), redeemed,
+                nz(q.getBudgetLimitAmount()), amount(t, q.getBudgetUsedAmount()), Math.toIntExact(q.getQuotaUsed()), redeemed,
                 t.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 t.getArchivedAt() == null ? null : millis(t.getArchivedAt()), Math.toIntExact(q.getQuotaLimit()),
-                q.getPerUserLimit(), nz(t.getBenefitCapMinor()), t.getDocumentNo());
+                q.getPerUserLimit(), nz(t.getBenefitCapAmount()), t.getDocumentNo());
     }
 
     /** 折扣券减多少要看订单，按封顶算出来的不是「已发放金额」，报 0 */

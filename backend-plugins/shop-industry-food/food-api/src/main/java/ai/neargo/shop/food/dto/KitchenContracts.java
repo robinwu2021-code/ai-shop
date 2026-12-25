@@ -4,10 +4,12 @@ import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.product.CatalogRevisionDeserializer;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -31,7 +33,21 @@ public final class KitchenContracts {
             @Size(max=255) String reason) {
         @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException(name); }
     }
+    /** 一次叫起几道菜：都在同一桌（或同一张外带单），要么全部叫起，要么都不动；厨房每个出品站一张叫起单。 */
+    public record BatchFireReq(@NotNull @Size(min=1,max=100) List<@Valid @NotNull FireItem> tasks) { }
+    public record FireItem(@NotBlank @Size(max=32) String taskNo,
+            @JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version) { }
+    public record BatchFireVO(List<EventVO> events) {
+        public BatchFireVO { events=List.copyOf(events); }
+    }
     public record RemakeReq(@JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version,
+            @JsonDeserialize(using=SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull BigDecimal qty,
+            @NotBlank @Size(max=255) String reason) {
+        @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException(name); }
+    }
+    /** 报损几份就重做几份；{@code reason} 两条记录都写它 */
+    public record LossRemakeReq(@NotBlank @Size(max=32) String taskNo,
+            @JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version,
             @JsonDeserialize(using=SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull BigDecimal qty,
             @NotBlank @Size(max=255) String reason) {
         @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException(name); }
@@ -86,12 +102,32 @@ public final class KitchenContracts {
     /**
      * @param title 菜名；{@code specText} 规格，{@code optionText} 顾客选的口味与加料，{@code tableLabel} 桌号。
      *     这四项只有厨显的队列会带，查不到或不在桌上就是空
+     * @param urgeCount 催过几次，{@code lastUrgedAt} 最近一次；没催过是 0 与空。
+     *     也只有厨显的队列会查，按批次读的（退菜、核销）固定是 0 与空
      */
     public record TaskVO(String taskNo, String ticketNo, String batchNo, String foodLineNo, String componentNo,
             String stationNo, String taskRole, long routeVersion, BigDecimal qty, BigDecimal makingQty,
             BigDecimal readyQty, BigDecimal servedQty, BigDecimal voidQty, String status,
             String seatNo, String courseNo, long version, String ticketKind, String originalTicketNo,
-            String title, String specText, String optionText, String tableLabel) { }
+            String title, String specText, String optionText, String tableLabel,
+            int urgeCount, Instant lastUrgedAt) {
+        /** 没查催菜的 */
+        public TaskVO(String taskNo, String ticketNo, String batchNo, String foodLineNo, String componentNo,
+                String stationNo, String taskRole, long routeVersion, BigDecimal qty, BigDecimal makingQty,
+                BigDecimal readyQty, BigDecimal servedQty, BigDecimal voidQty, String status,
+                String seatNo, String courseNo, long version, String ticketKind, String originalTicketNo,
+                String title, String specText, String optionText, String tableLabel) {
+            this(taskNo, ticketNo, batchNo, foodLineNo, componentNo, stationNo, taskRole, routeVersion, qty, makingQty,
+                    readyQty, servedQty, voidQty, status, seatNo, courseNo, version, ticketKind, originalTicketNo,
+                    title, specText, optionText, tableLabel, 0, null);
+        }
+
+        public TaskVO urged(int count, Instant last) {
+            return new TaskVO(taskNo, ticketNo, batchNo, foodLineNo, componentNo, stationNo, taskRole, routeVersion,
+                    qty, makingQty, readyQty, servedQty, voidQty, status, seatNo, courseNo, version, ticketKind,
+                    originalTicketNo, title, specText, optionText, tableLabel, count, last);
+        }
+    }
     public record EventVO(String eventNo, String taskNo, String action, BigDecimal qty, String reason,
             String inventoryDocNo) { }
     public record TicketVO(String ticketNo, String batchNo, String kind, String originalTicketNo,

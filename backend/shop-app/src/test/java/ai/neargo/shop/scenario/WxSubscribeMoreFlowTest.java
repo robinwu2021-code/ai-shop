@@ -35,6 +35,8 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -128,7 +130,7 @@ class WxSubscribeMoreFlowTest {
         grant(a.userNo, WxSubscribePort.SCENE_GROUP_RESULT);
 
         eventBus.publish(new MarketingEvents.GroupSettled("GRP-WSM-3", MarketingEvents.GroupSettled.FAILED,
-                "砂糖橘 5 斤", List.of(a.userNo, c.userNo)));
+                "砂糖橘 5 斤", List.of(a.userNo, c.userNo), Map.of()));
         drainOutbox();
 
         assertThat(sentTo(a.openId)).singleElement().satisfies(s -> {
@@ -164,6 +166,42 @@ class WxSubscribeMoreFlowTest {
             assertThat(s.scene()).isEqualTo(WxSubscribePort.SCENE_DELIVERY_START);
             assertThat(s.summary()).contains(delivery).contains("配送中");
         });
+    }
+
+    @Autowired
+    private ai.neargo.shop.message.notify.MerchantNotifyPrefs prefs;
+    @Autowired
+    private ai.neargo.shop.spi.trade.SubOrderBuyerPort orders;
+
+    @Test
+    @DisplayName("门店关了「开始配送」的微信：这家店的单不发，站内信照发；再打开就发（TDD-打印出票与消息门店配置 §3.4）")
+    void aStoreThatTurnedItOffDoesNotMessageItsCustomers() throws Exception {
+        Person b = aWechatUser("wx-open-wsm-store");
+        grant(b.userNo, WxSubscribePort.SCENE_DELIVERY_START);
+        String scene = "SUB_ORDER_SHIPPED";
+        try {
+            prefs.set("LG-STORE", scene, "WXSUB", false, "T");
+            String quiet = shipByMerchant(b.userNo);
+            assertThat(sentTo(b.openId)).isEmpty();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=? AND title='开始配送'",
+                    Integer.class, b.userNo)).isEqualTo(1);
+            assertThat(orders.storesOf(Set.of(quiet))).containsExactly("LG-STORE");
+            assertThat(orders.storesOf(Set.of("O-" + quiet))).as("付款单号也认").containsExactly("LG-STORE");
+            assertThat(orders.storesOf(Set.of("NOPE"))).isEmpty();
+        } finally {
+            prefs.set("LG-STORE", scene, "WXSUB", true, "T");
+        }
+        shipByMerchant(b.userNo);
+        assertThat(sentTo(b.openId)).hasSize(1);
+    }
+
+    private String shipByMerchant(String userNo) {
+        String no = OrderLogisticsFixture.seed(jdbc, true, userNo, "MERCHANT_DELIVERY");
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", no);
+        eventBus.publish("WSM-STORE-" + no, new OrderEvents.SubOrderShipped(no, "O-" + no, "LG-MERCHANT", userNo,
+                "MERCHANT_DELIVERY", null, null));
+        drainOutbox();
+        return no;
     }
 
     // ---------------------------------------------------------------- 商家

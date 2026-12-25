@@ -30,6 +30,11 @@ public interface FoodTableViewService {
         return null;
     }
 
+    /** 批次的取餐方式（{@code DINE_IN}、{@code PICKUP}、{@code DELIVERY}）；批次不存在时为空。 */
+    default String fulfillmentOfBatch(String entity, String batchNo) {
+        return null;
+    }
+
     /**
      * 先付门店里估计有人在用餐的桌（TDD-餐饮先付堂食 §2.3 甲，推算、不占台）：桌上有待付的先付堂食批次，
      * 或最近 {@code 90} 分钟内受理过，或有没过期的先付桌码会话。

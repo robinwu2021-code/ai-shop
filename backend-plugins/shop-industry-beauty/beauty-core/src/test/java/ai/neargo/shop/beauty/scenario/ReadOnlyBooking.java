@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.scenario;
 
 import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +54,6 @@ final class ReadOnlyBooking implements BeautyBooking {
     @Override public Outcome release(Scope scope, Source source, Target target, String reason) { throw write(); }
     @Override public Outcome extend(Scope scope, Source source, Target target, String addedPlan) { throw write(); }
     @Override public Outcome releaseItem(Scope scope, Source source, Target target, String itemNo) { throw write(); }
-    @Override public Outcome expire(Scope scope, Source source, Target target) { throw write(); }
     @Override public Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo) {
         throw write();
     }
@@ -68,12 +68,12 @@ final class ReadOnlyBooking implements BeautyBooking {
             String nextPlan, String itemNo) {
         throw write();
     }
-    @Override public boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo,
-            HandOver change) {
+    @Override public AssigneeUnavailableReason handOverObstacle(Scope scope, String holdNo, String frozenPlan,
+            String itemNo, HandOver change) {
         throw write();
     }
-    @Override public boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan,
-            String itemNo) {
+    @Override public AssigneeUnavailableReason reassignObstacle(Scope scope, String holdNo, String frozenPlan,
+            String nextPlan, String itemNo, String to) {
         throw write();
     }
     @Override public Outcome prolong(Scope scope, Source source, Target target, String frozenPlan, String itemNo,

@@ -75,7 +75,7 @@ class OnlineMemberPriceTest {
         var cmd = c.cart(null, null, null, "A*2", "B*1");
         assertThat(c.orders.preview(cmd).discountLines()).extracting(OrderVO.DiscountLine::kind).containsExactly("ACTIVITY");
 
-        cut.setBenefitAmountMinor(500L);
+        cut.setBenefitAmount(500L);
         var preview = c.orders.preview(cmd);
         assertThat(preview.discountLines()).extracting(d -> d.kind() + " " + d.name() + " " + d.amountMinor())
                 .containsExactly("MEMBER_PRICE 金卡 1053");

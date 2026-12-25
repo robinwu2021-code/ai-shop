@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.service.lifecycle.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.settle.OrdinaryRefundPort;
 import ai.neargo.shop.spi.settle.RefundDispatchResult;
@@ -15,9 +16,6 @@ import ai.neargo.shop.trade.order.entity.OrdPaymentResolution;
 import ai.neargo.shop.trade.order.mapper.PaymentResolutionMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionOpsService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
@@ -162,12 +160,7 @@ public class PaymentResolutionOpsServiceImpl implements PaymentResolutionOpsServ
     }
 
     private static String executionNo(OrdPaymentResolution row) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256").digest((row.getTenantNo() + "|"
-                    + row.getPayNo() + "|" + row.getPaymentNo()).getBytes(StandardCharsets.UTF_8));
-            return "PR" + HexFormat.of().formatHex(digest).substring(0, 48);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return "PR" + Digests.sha256Hex(row.getTenantNo() + "|" + row.getPayNo() + "|" + row.getPaymentNo())
+                .substring(0, 48);
     }
 }

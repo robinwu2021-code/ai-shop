@@ -7,40 +7,27 @@ import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
-import type { Coupon, IssueTarget } from "@/lib/types";
+import type { Coupon } from "@/lib/types";
 import { Field } from "@/components/ui/drawer";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { MarketingCopy } from "./copy";
 import { couponValue } from "./coupon-format";
 
 interface Props { c: MarketingCopy; coupon: Coupon; onClose: () => void }
 
-/** 后端目前只接「指定用户」，其余三种返回 10501；列出来但不可选，避免点了才知道不通 */
-const SUPPORTED_TARGET: IssueTarget = "SINGLE_USER";
-
-const TARGET_OPTIONS = (c: MarketingCopy): { value: IssueTarget; label: string }[] => [
-  { value: "ALL", label: c.targetAll },
-  { value: "NEW_USER", label: c.targetNewUser },
-  { value: "COMMUNITY", label: c.targetCommunity },
-  { value: "SINGLE_USER", label: c.targetSingleUser },
-];
-
 /** 发券：一次发放 = 一条留痕记录 + 一次预算占用 */
 export function IssueCouponDialog({ c, coupon, onClose }: Props) {
   const qc = useQueryClient();
-  const targetOptions = TARGET_OPTIONS(c);
-  const [form, setForm] = useState<{ target: IssueTarget; targetDesc: string; userNo: string; count: string }>({
-    target: SUPPORTED_TARGET, targetDesc: "", userNo: "", count: "1",
-  });
+  const [form, setForm] = useState({ targetDesc: "", userNo: "", count: "1" });
   const issue = useMutation({
     mutationFn: () =>
       api.issueCoupon({
         couponNo: coupon.couponNo,
-        target: form.target,
-        targetDesc: form.targetDesc || targetOptions.find((o) => o.value === form.target)!.label,
-        userNo: form.userNo.trim() || undefined,
+        target: "SINGLE_USER",
+        targetDesc: form.targetDesc || c.targetSingleUser,
+        userNo: form.userNo.trim(),
         count: Number(form.count),
       }),
     onSuccess: (r) => {
@@ -55,7 +42,7 @@ export function IssueCouponDialog({ c, coupon, onClose }: Props) {
     <FormDialog
       open title={fill(c.issueTitle, { name: coupon.name })} desc={coupon.documentNo ?? undefined} onClose={onClose}
       submitText={c.btnConfirmIssue} submitting={issue.isPending}
-      disabled={form.target === "SINGLE_USER" && !form.userNo.trim()}
+      disabled={!form.userNo.trim()}
       onSubmit={() => issue.mutate()}
     >
       <Field className="mb-0" label={c.fieldRemainBudget}>
@@ -63,31 +50,11 @@ export function IssueCouponDialog({ c, coupon, onClose }: Props) {
         <span className="ms-2 text-muted-foreground">{fill(c.perCoupon, { value: couponValue(coupon, c) })}</span>
       </Field>
       <div className="space-y-1">
-        <Label htmlFor="iss-target">{c.fieldTarget}</Label>
-        <Select
-          id="iss-target" className="w-full" value={form.target}
-          onChange={(e) => { const target = e.target.value as IssueTarget; setForm((p) => ({ ...p, target })); }}
-        >
-          {targetOptions.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.value !== SUPPORTED_TARGET}>
-              {o.value === SUPPORTED_TARGET ? o.label : fill(c.targetUnsupported, { target: o.label })}
-            </option>
-          ))}
-        </Select>
+        <Label htmlFor="iss-user" required>{c.fieldUserNo}</Label>
+        <Input id="iss-user" className="w-full" value={form.userNo} placeholder={c.userNoPlaceholder}
+          onChange={(e) => { const userNo = e.target.value; setForm((p) => ({ ...p, userNo })); }} />
+        <p className="txt-caption text-muted-foreground">{c.userNoHint}</p>
       </div>
-      {/*
-        收券人。只在 SINGLE_USER 时出现，因为只有这一种后端能真发 ——
-        其余三种的收件人在入口处就不存在（「定向说明」是自由文本，
-        给不出社区号也给不出 userNo），后端会返回 10501「还没做完」。
-      */}
-      {form.target === "SINGLE_USER" && (
-        <div className="space-y-1">
-          <Label htmlFor="iss-user" required>{c.fieldUserNo}</Label>
-          <Input id="iss-user" className="w-full" value={form.userNo} placeholder={c.userNoPlaceholder}
-            onChange={(e) => { const userNo = e.target.value; setForm((p) => ({ ...p, userNo })); }} />
-          <p className="txt-caption text-muted-foreground">{c.userNoHint}</p>
-        </div>
-      )}
       <div className="space-y-1">
         <Label htmlFor="iss-desc">{c.fieldTargetDesc}</Label>
         <Input id="iss-desc" className="w-full" value={form.targetDesc} placeholder={c.targetDescPlaceholder}

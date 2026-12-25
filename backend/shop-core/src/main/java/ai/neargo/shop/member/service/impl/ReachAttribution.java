@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
@@ -62,7 +63,7 @@ public class ReachAttribution {
         return Boolean.TRUE.equals(DataScopeContext.executeWithoutScope(() -> {
             MbrReachLog r = reachMapper.selectOne(Wrappers.<MbrReachLog>lambdaQuery()
                     .eq(MbrReachLog::getReachNo, reachNo));
-            if (r == null || r.getOpenedAt() != null || now > r.getSentAt() + windowMillis()) {
+            if (r == null || r.getOpenedAt() != null || now > UtcTime.millis(r.getSentAt()) + windowMillis()) {
                 return false;
             }
             if (!isBuyer(r.getMemberNo(), userNo)) {
@@ -70,7 +71,7 @@ public class ReachAttribution {
                 return false;
             }
             return reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
-                    .set(MbrReachLog::getOpenedAt, now)
+                    .set(MbrReachLog::getOpenedAt, UtcTime.of(now))
                     .eq(MbrReachLog::getReachNo, reachNo)
                     .isNull(MbrReachLog::getOpenedAt)) == 1;
         }));
@@ -86,16 +87,16 @@ public class ReachAttribution {
         MbrReachLog r = reachMapper.selectOne(Wrappers.<MbrReachLog>lambdaQuery()
                 .eq(MbrReachLog::getEntityNo, entityNo)
                 .eq(MbrReachLog::getMemberNo, memberNo)
-                .ge(MbrReachLog::getSentAt, paidAt - windowMillis())
-                .le(MbrReachLog::getSentAt, paidAt)
+                .ge(MbrReachLog::getSentAt, UtcTime.of(paidAt - windowMillis()))
+                .le(MbrReachLog::getSentAt, UtcTime.of(paidAt))
                 .orderByDesc(MbrReachLog::getSentAt)
                 .last("limit 1"));
         if (r == null || r.getOrderedAt() != null) {
             return;
         }
         reachMapper.update(null, Wrappers.<MbrReachLog>lambdaUpdate()
-                .set(MbrReachLog::getOrderedAt, paidAt)
-                .set(MbrReachLog::getOrderedAmountMinor, amountMinor)
+                .set(MbrReachLog::getOrderedAt, UtcTime.of(paidAt))
+                .set(MbrReachLog::getOrderedAmount, amountMinor)
                 .set(MbrReachLog::getOrderedRef, orderNo)
                 .eq(MbrReachLog::getId, r.getId())
                 .isNull(MbrReachLog::getOrderedAt));
@@ -107,9 +108,9 @@ public class ReachAttribution {
                 .eq(MbrReachLog::getEntityNo, entityNo)
                 .eq(MbrReachLog::getOrderedRef, orderNo);
         reachMapper.update(null, orderVoided
-                ? change.set(MbrReachLog::getOrderedAt, null).set(MbrReachLog::getOrderedAmountMinor, null)
+                ? change.set(MbrReachLog::getOrderedAt, null).set(MbrReachLog::getOrderedAmount, null)
                         .set(MbrReachLog::getOrderedRef, null)
-                : change.setSql("ordered_amount_minor = ordered_amount_minor - {0}", amountMinor));
+                : change.setSql("ordered_amount = ordered_amount - {0}", amountMinor));
     }
 
     /** 归因窗口（毫秒）。配错了按默认，不该变成「永远算」或「永远不算」 */

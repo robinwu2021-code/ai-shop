@@ -1,17 +1,16 @@
 package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizIdentityResolver;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.dto.StaffVO;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.merchant.service.PosStaffPinService;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -113,19 +112,15 @@ public class StoreStaffRoster {
 
     /** 内容摘要：名册不变则版本不变，端上可据此跳过重建。 */
     private static String version(List<Member> members, boolean enabled) {
-        try {
-            var md = MessageDigest.getInstance("SHA-256");
-            md.update((byte) (enabled ? 1 : 0));
-            for (Member m : members) {
-                md.update(String.join("\u0001", m.staffId(), String.valueOf(m.employeeCode()), String.valueOf(m.name()),
-                        String.join(",", m.roles()), String.join(",", m.permissions()), m.status(),
-                        String.valueOf(m.pinSet()), String.valueOf(m.mustSetPin()), String.valueOf(m.pinHash()))
-                        .getBytes(StandardCharsets.UTF_8));
-                md.update((byte) 0);
-            }
-            return HexFormat.of().formatHex(md.digest()).substring(0, 16);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+        var content = new ByteArrayOutputStream();
+        content.write(enabled ? 1 : 0);
+        for (Member m : members) {
+            content.writeBytes(String.join("\u0001", m.staffId(), String.valueOf(m.employeeCode()), String.valueOf(m.name()),
+                    String.join(",", m.roles()), String.join(",", m.permissions()), m.status(),
+                    String.valueOf(m.pinSet()), String.valueOf(m.mustSetPin()), String.valueOf(m.pinHash()))
+                    .getBytes(StandardCharsets.UTF_8));
+            content.write(0);
         }
+        return Digests.sha256Hex(content.toByteArray()).substring(0, 16);
     }
 }

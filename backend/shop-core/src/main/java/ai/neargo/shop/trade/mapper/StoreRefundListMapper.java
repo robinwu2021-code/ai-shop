@@ -11,6 +11,7 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.STORE_COLLECT;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.common.time.DayRange;
+import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.payment.StoreRefundCodes;
 import ai.neargo.shop.trade.payment.StoreRefundCodes.Sql;
@@ -39,14 +40,37 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
     /** 没有计划、也不是终端退的流水，用退款号认 */
     String RECORD_NO = "COALESCE(p.request_key,p.record_no)";
 
+    /** 已由后一次接手的失败（{@link #retried}）不列 */
+    String NOT_TAKEN_OVER = " <if test='takenOver != null and !takenOver.isEmpty()'> AND o.id NOT IN"
+            + " <foreach collection='takenOver' item='id' open='(' separator=',' close=')'>#{id}</foreach></if>";
+
+    /** 这次退款退哪几行：记在它的第一笔上（{@code ServiceLineRefunds}），没按行退的为空 */
+    String LINES_OF = "(SELECT MAX(f.result_json) FROM ord_refund_obligation f WHERE f.tenant_no='MAIN' AND f.deleted=0"
+            + " AND f.execution_no=";
+
+    /** @param afterSaleNo 两次都是替它退的；空 = 都是柜台自己发起的，这时才看退哪几行 */
+    record Retried(long id, String afterSaleNo, String refundLines, String laterLines) { }
+
     /**
-     * 退款单的这一笔（{@code o}）失败了，但同一张售后又发起过一次：再退的就是没退成的那部分，由后一次接手，这一笔不用再处理。
-     * 只在读的时候认，失败的记录与原因都还在库里。
+     * 退款单里失败、之后又退过的那些笔，每有一次后来的退款一行。同一张售后的：后来又发起过就算，再退的就是没退成的那部分；
+     * 柜台自己发起的：两次之间没有记关联，后来那笔退的是同一笔收款、同样金额，而且已经退成。
      */
-    String TAKEN_OVER = "(o.state='FAILED' AND o.after_sale_no IS NOT NULL AND EXISTS (SELECT 1"
-            + " FROM ord_refund_obligation n WHERE n.tenant_no='MAIN' AND n.store_order_no=o.store_order_no"
-            + " AND n.after_sale_no=o.after_sale_no AND n.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%'"
-            + " AND n.execution_no&lt;&gt;o.execution_no AND n.id&gt;o.id AND n.deleted=0))";
+    @Select("SELECT o.id, o.after_sale_no, " + LINES_OF + "o.execution_no) AS refund_lines, "
+            + LINES_OF + "n.execution_no) AS later_lines"
+            + " FROM ord_refund_obligation o"
+            + " JOIN ord_store_order s ON s.tenant_no='MAIN' AND s.store_order_no=o.store_order_no"
+            + " JOIN ord_refund_obligation n ON n.tenant_no='MAIN' AND n.store_order_no=o.store_order_no AND n.id>o.id"
+            + " AND n.execution_no<>o.execution_no AND n.deleted=0"
+            + " AND n.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%'"
+            + " AND (n.after_sale_no=o.after_sale_no OR n.after_sale_no IS NULL AND o.after_sale_no IS NULL"
+            + " AND n.source_no=o.source_no AND n.amount_minor=o.amount_minor"
+            + " AND n.state='" + OrdRefundExecution.SUCCEEDED + "')"
+            + " WHERE o.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo} AND o.deleted=0"
+            + " AND o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%'"
+            + " AND o.state='" + OrdRefundExecution.FAILED + "'"
+            + " AND o.created_at>=#{days.startLocal} AND o.created_at<#{days.endLocal}")
+    List<Retried> retried(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+            @Param("days") DayRange days);
 
     /** 每笔一行，三段的列一一对应 */
     String LEGS = "SELECT o.execution_no AS refund_no, " + Sql.ORDER + " AS origin, o.id AS seq, o.store_order_no,"
@@ -63,7 +87,7 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
             + " AND t.refund_attempt_no=o.authority_proof"
             + " WHERE o.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo} AND o.deleted=0"
             + " AND o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%' AND o.state&lt;&gt;'"
-            + RefundObligationMapper.SKIPPED + "' AND NOT " + TAKEN_OVER + " <if test='days != null'> AND o." + FROM_DAY + " AND o." + TO_DAY
+            + RefundObligationMapper.SKIPPED + "'" + NOT_TAKEN_OVER + " <if test='days != null'> AND o." + FROM_DAY + " AND o." + TO_DAY
             + " <if test='nos != null'> AND o.execution_no" + IN_NOS + "</if>"
             + " UNION ALL SELECT t.refund_attempt_no, " + Sql.TERMINAL + ", t.id, t.store_order_no, NULL, 'CARD', p.method,"
             + " p.pay_channel, t.pay_order_no, t.amount_minor, t.currency, " + TERMINAL_STATE + ", t.fail_code,"
@@ -108,7 +132,8 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
             + " OR (r.requested_at=#{at} AND r.refund_no &lt; #{after}))</if></where>"
             + " ORDER BY r.requested_at DESC, r.refund_no DESC LIMIT #{limit}</script>")
     List<Head> page(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo, @Param("days") DayRange days,
-            @Param("nos") Collection<String> nos, @Param("states") Collection<String> states,
+            @Param("nos") Collection<String> nos, @Param("takenOver") Collection<Long> takenOver,
+            @Param("states") Collection<String> states,
             @Param("at") LocalDateTime at, @Param("after") String after, @Param("limit") int limit);
 
     /** @param settledAt 与建行时间同一存法；{@code receivedAt} 是 UTC，见 {@link ai.neargo.shop.trade.payment.OrderPaymentTimes} */
@@ -119,7 +144,7 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
 
     @Select("<script>" + LEGS + " ORDER BY refund_no, seq</script>")
     List<Leg> legs(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo, @Param("days") DayRange days,
-            @Param("nos") Collection<String> nos);
+            @Param("nos") Collection<String> nos, @Param("takenOver") Collection<Long> takenOver);
 
     record PayRefund(String refundNo, String storeOrderNo, String payOrderNo) { }
 

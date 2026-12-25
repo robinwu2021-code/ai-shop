@@ -2,10 +2,8 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.neargo.shop.common.pricing.TaxClass;
-import ai.neargo.shop.spi.trade.PricingFeeFacts;
-import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
-import ai.neargo.shop.trade.service.PricingFeeRuleService;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
@@ -15,9 +13,9 @@ import java.util.Map;
 
 /**
  * 台币先付单带服务费：算出零头的落到整元，付款照这个数收，逐道退完正好退完。
- * 附加费功能缺省关着（shop.food.fees.enabled），只在这个类里打开。
+ * 逐单附加费缺省关着（shop.food.order-fees.enabled），只在这个类里打开。
  */
-@TestPropertySource(properties = "shop.food.fees.enabled=true")
+@TestPropertySource(properties = "shop.food.order-fees.enabled=true")
 class FoodPrepayChargeNativeIT extends FoodPayFlowNativeSupport {
     @Override String payPolicy() { return "PREPAY"; }
 
@@ -26,15 +24,7 @@ class FoodPrepayChargeNativeIT extends FoodPayFlowNativeSupport {
 
     @Test
     void serviceChargeIsWholeDollarsAndFullyRefunded() throws Exception {
-        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
-        var saved = context.getBean(PricingFeeRuleService.class).save(
-                new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
-                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(PricingFeeFacts.Kind.SERVICE,
-                        PricingFeeFacts.Method.PERCENT, "TABLE", "TWD", 0, 1000, TaxClass.STANDARD),
-                        "ACTIVE", "native fee"), host.key());
-        host.post("/biz/x/food/business-operations/foodFeeSource/bind", Map.of("request", Map.of(
-                "expectedVersion", -1, "ruleNo", rule, "revisionNo", saved.revisionNo(), "kind", "SERVICE",
-                "unit", "TABLE", "reason", "native fee", "enabled", true)), staff, host.key());
+        chargeFee(null, Kind.SERVICE, Method.PERCENT, "TABLE", 0, 1000);
 
         var charged = staffPlace(Map.of(), atTable());
         assertThat(charged.path("amountMinor").asLong()).as("10.60 元收 11 元").isEqualTo(10600 + 1100);

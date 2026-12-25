@@ -2,10 +2,17 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import org.springframework.core.env.Environment;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
+import ai.neargo.shop.food.service.support.TableFees;
+import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
 import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.HandoverReports;
+import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
@@ -31,6 +38,7 @@ import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.CashSteps;
@@ -51,14 +59,9 @@ import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -91,6 +94,7 @@ import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.impl.DiningPricingServiceImpl;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
@@ -172,6 +176,7 @@ import ai.neargo.shop.food.service.impl.TableServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort;
 import java.util.Optional;
 import java.util.Locale;
@@ -251,9 +256,7 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(ConfigRevisionService.class)
-    ConfigRevisionService configRevisionService(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, ProductPorts ports,
-            BundleMapper bundles, BundleGroupMapper bundleGroups, BundleChoiceMapper bundleChoices,
+    ConfigRevisionService configRevisionService(ConfigRevisionMapper revisions, ProductPorts ports,
             ConfigReceipts actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
@@ -269,13 +272,11 @@ public class FoodAutoConfiguration {
             @Value("${shop.food.station-publication-enabled:false}") boolean stationPublicationEnabled,
             CatalogCurrencyService currencies,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager,
-            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(goods);
-        return new ConfigRevisionServiceImpl(revisions, modifiers, components, ports.options(), actions, idem,
+        return new ConfigRevisionServiceImpl(revisions, ports.modifiers(), ports.options(), actions, idem,
                 publisher, json, manager, catalog, (entity, numbers) -> specs.getObject().getValues(entity, numbers),
-                Clock.systemUTC(), new BundlePublicationSource(bundles, bundleGroups, bundleChoices,
-                        () -> bundlePublicationEnabled),
+                Clock.systemUTC(), new BundlePublicationSource(ports.bundles(), () -> bundlePublicationEnabled),
                 new RecipePublicationSource(recipeHeads, recipeLines, recipeAdjustments, ports.options(),
                         () -> recipePublicationEnabled, json),
                 materialCatalog.port(),
@@ -295,8 +296,7 @@ public class FoodAutoConfiguration {
                 stationPublicationEnabled
                         ? new StationPublicationSource(stationHeads, ports.routes(), () -> true) : null,
                 channelAuthority::getIfAvailable, channelBindings, currencies).withStoreMenus(ports.menus())
-                .withProductTransactions(productManager).withIndustryTransactions(industryManager)
-                .withTradeTransactions(tradeManager);
+                .withProductTransactions(productManager).withIndustryTransactions(industryManager);
     }
 
     @Bean
@@ -307,12 +307,15 @@ public class FoodAutoConfiguration {
             SalesRestrictionService restrictions, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<DishOfferQueryPort> offers, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
-            @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition) {
+            @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition,
+            @Value("${shop.inventory.stock-authority:PLATFORM}") String stockAuthority,
+            ObjectProvider<InvManagedPort> managed) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(goods);
         return new CatalogServiceImpl(ports.menus(), calendars, sessions, revisions, operation, restrictions,
                 numbers -> stores.getObject().cards(numbers), catalog,
                 (entity, store, numbers) -> offers.getObject().getOffers(entity, store, numbers),
-                json, manager, Clock.systemUTC()).withPrepayComposition(prepayComposition);
+                json, manager, Clock.systemUTC()).withPrepayComposition(prepayComposition)
+                .withStockRules(stockAuthority, managed::getIfAvailable);
     }
 
     @Bean
@@ -356,9 +359,10 @@ public class FoodAutoConfiguration {
             ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectProvider<MenuChannelAuthorityPort> authority) {
+            ObjectProvider<MenuChannelAuthorityPort> authority, FoodSchemaReady schema) {
         return new MenuChannelBindingServiceImpl(bindings, ports.menus(), actions, ReleasingIdempotency.wrap(idem),
-                json, manager, authority::getIfAvailable);
+                json, manager, authority::getIfAvailable)
+                .withTables(schema.has(FoodIndustryTables.CHANNEL_BINDINGS));
     }
 
     @Bean
@@ -370,11 +374,12 @@ public class FoodAutoConfiguration {
             ConfigReceipts actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            CatalogCurrencyService currencies) {
+            CatalogCurrencyService currencies, FoodSchemaReady schema) {
         return new MenuServiceImpl(ports.menus(), policies, actions, ReleasingIdempotency.wrap(idem), publisher, json,
                 manager, Clock.systemUTC(), new MenuCompositionSource(ports.menus(),
                         new LazyGoodsMetadataQueryPortImpl(goods), ports.options()), channels,
-                channelAuthority::getIfAvailable, currencies);
+                channelAuthority::getIfAvailable, currencies)
+                .withChannelTables(schema.has(FoodIndustryTables.CHANNEL_BINDINGS));
     }
 
     @Bean
@@ -384,39 +389,37 @@ public class FoodAutoConfiguration {
             RecipeAdjustmentMapper adjustments, ProductPorts ports,
             RequestIdempotencyPort idem, ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs, ai.neargo.shop.food.spi.FoodMaterialSource materials,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
         return new RecipeServiceImpl(heads, lines, actions, ReleasingIdempotency.wrap(idem), json, manager, catalog,
                 materials.port(),
-                adjustments, ports.options(), currencies);
+                adjustments, ports.options(), currencies).withProductTransactions(productManager);
     }
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(BundleService.class)
-    BundleService bundleService(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
-            ConfigReceipts actions, RequestIdempotencyPort idem,
+    BundleService bundleService(ProductPorts ports, ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
-        return new BundleServiceImpl(heads, groups, choices, actions, idem, json, manager,
-                catalog, currencies);
+        return new BundleServiceImpl(ports.bundles(), actions, idem, json, manager, catalog, currencies);
     }
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(ModifierService.class)
-    ModifierService modifierService(ModifierMapper heads, ModifierComponentMapper components,
-            ConfigReceipts actions, RequestIdempotencyPort idem,
+    ModifierService modifierService(ProductPorts ports, ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
-        return new ModifierServiceImpl(heads, components, actions, idem, json, manager, catalog, currencies);
+        return new ModifierServiceImpl(ports.modifiers(), actions, idem, json, manager, catalog, currencies);
     }
 
     @Bean
@@ -424,12 +427,12 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(OptionGroupService.class)
     OptionGroupService optionGroupService(ProductPorts ports, ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json, @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            DishProfiles dishes, ModifierMapper modifiers, ObjectProvider<GoodsCatalogQueryPort> catalogs,
+            DishProfiles dishes, ObjectProvider<GoodsCatalogQueryPort> catalogs,
             ObjectProvider<SpecValueCatalogQueryPort> specs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(catalogs);
         return new OptionGroupServiceImpl(ports.options(), actions, ReleasingIdempotency.wrap(idem), json, manager,
-                dishes, modifiers, catalog,
+                dishes, ports.modifiers(), catalog,
                 (entity, numbers) -> specs.getObject().getValues(entity, numbers), currencies);
     }
 
@@ -476,10 +479,10 @@ public class FoodAutoConfiguration {
             OrderLineMapper lines, CoreOrderBindingMapper bindings, CheckCartMapper carts, GuestSessionMapper sessions,
             KitchenTaskMapper tasks, KitchenEventMapper events, ReturnMapper returns, ReturnItemMapper returnItems,
             ReturnActionMapper returnActions, FoodReturnAmendmentMapper approvals, SettlementMapper settlements,
-            TableOccupancyOperations tableOps, ObjectMapper json) {
+            TableOccupancyOperations tableOps, ObjectMapper json, ObjectProvider<IndustryStoreOrderPort> storeOrders) {
         return new TableRecords(new TableRecords.Orders(checks, tables, occupancies, operations, receipts, batches,
                 lines, bindings, carts, sessions), new TableRecords.Followups(tasks, events, returns, returnItems,
-                returnActions, approvals, settlements), tableOps, json);
+                returnActions, approvals, settlements), tableOps, json).withStoreOrders(storeOrders::getIfAvailable);
     }
 
     @Bean
@@ -515,13 +518,15 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings,
             ObjectProvider<CheckCartService> carts, ObjectProvider<SalesQuotaClaimService> quotas,
             ObjectProvider<KitchenTaskService> kitchen, OrderExceptionService exceptions,
+            WrittenOffKitchenStop writtenOff, HandoverReports handovers,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
                 afterSales, Clock.systemUTC(), manager, orderManager).withPaidLookup(items)
                 .withCartSettlement(carts.getIfAvailable()).withQuotaSettlement(quotas.getIfAvailable())
                 .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings)
-                .withOrderExceptions(exceptions);
+                .withOrderExceptions(exceptions).withWrittenOffStops(writtenOff)
+                .withHandoverReports(handovers);
     }
 
     /** 要店员处理的点单异常：厨房受理与缺货退菜都看它的处理结果。 */
@@ -586,10 +591,12 @@ public class FoodAutoConfiguration {
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager, DiningPostpayCheckout postpay,
+            ObjectProvider<PrepayTableOccupancy> prepayTables,
             @Value("${shop.food.h5.return-origins:}") String returnOrigins) {
         var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager, orderManager);
         service.setPostpay(postpay);
+        service.setPrepayTables(prepayTables::getIfAvailable);
         service.setReturnOrigins(ReturnOrigins.of(List.of(returnOrigins.split(","))));
         return service;
     }
@@ -600,6 +607,14 @@ public class FoodAutoConfiguration {
     LinePortions linePortions(OrderLinePortionMapper portions, LineGiftMapper gifts, ReturnMapper returns,
             ObjectMapper json) {
         return new LinePortions(portions, gifts, returns, json);
+    }
+
+    /** 人工折扣：后付结帐与先付下单共用 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    ManualDiscounts manualDiscounts(OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
+            ObjectMapper json) {
+        return new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC());
     }
 
     /** 订单改造 V2：后付一桌结帐建一张门店订单 */
@@ -613,8 +628,9 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
-            PickupReceipts pickups, OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<CashSteps> cashSteps, LinePortions portions) {
+            PickupReceipts pickups, ManualDiscounts discounts,
+            ObjectProvider<CashSteps> cashSteps, LinePortions portions, FeeSourceBindingMapper feeSources,
+            ObjectProvider<IndustryTableFeePort> tableFees, Environment environment) {
         var steps = cashSteps.getIfAvailable();
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
                 roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
@@ -623,7 +639,9 @@ public class FoodAutoConfiguration {
                 .withCashStep(steps == null ? currency -> 1 : steps::of)
                 .withPickups(pickups)
                 .withPortions(portions)
-                .withManualDiscounts(new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC()));
+                .withTableFees(FoodFeatures.of(environment).fees()
+                        ? new TableFees(feeSources, checks, tableFees::getIfUnique) : null)
+                .withManualDiscounts(discounts);
     }
 
     @Bean
@@ -637,8 +655,28 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     UnpaidPickupServiceImpl unpaidPickupService(OrderBatchMapper batches, PickupReceipts receipts,
-            DiningPostpayCheckout checkout, ObjectProvider<FoodPickupCallService> calls) {
-        return new UnpaidPickupServiceImpl(batches, receipts, checkout).withCalls(calls::getIfAvailable);
+            DiningPostpayCheckout checkout, ObjectProvider<FoodPickupCallService> calls,
+            WrittenOffKitchenStop stops) {
+        return new UnpaidPickupServiceImpl(batches, receipts, checkout).withCalls(calls::getIfAvailable)
+                .withKitchenStop(() -> stops);
+    }
+
+    /** 上菜、交给骑手后报给零售，没报成的补报 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    HandoverReports handoverReports(OrderBatchMapper batches, OrderLineMapper lines, ReturnItemMapper returns,
+            OperationReceiptMapper receipts, ObjectMapper json, ObjectProvider<IndustryFulfillmentPort> retail,
+            ObjectProvider<KitchenTaskService> kitchen) {
+        return new HandoverReports(batches, lines, returns, receipts, json, retail::getIfUnique, kitchen::getObject,
+                Clock.systemUTC());
+    }
+
+    /** 作废的外带把没开始做的菜停掉 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    WrittenOffKitchenStop writtenOffKitchenStop(PickupReceipts receipts, DiningPostpayCheckout checkout,
+            ObjectProvider<BusinessReturnService> returns, ObjectProvider<BusinessReturnApprovalService> approvals) {
+        return new WrittenOffKitchenStop(receipts, checkout, returns::getObject, approvals::getObject);
     }
 
     @Bean
@@ -689,7 +727,7 @@ public class FoodAutoConfiguration {
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
             ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables,
-            ObjectProvider<BusinessReturnService> returns, DiningPostpayCheckout postpay,
+            ObjectProvider<BusinessReturnService> returns, DiningPostpayCheckout postpay, ManualDiscounts discounts,
             @Value("${shop.food.takeaway-postpay-enabled:false}") boolean takeawayPostpay,
             @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
@@ -697,7 +735,8 @@ public class FoodAutoConfiguration {
                 kitchen, publisher, components, actions).withSettlements(checkout::getIfAvailable)
                 .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable)
-                .withTakeawayPostpay(postpay, takeawayPostpay).withPrepayComposition(prepayComposition);
+                .withTakeawayPostpay(postpay, takeawayPostpay).withPrepayComposition(prepayComposition)
+                .withManualDiscounts(discounts);
     }
 
     @Bean
@@ -784,19 +823,27 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(PrepayTableOccupancy.class)
     PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
             TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts,
-            ObjectProvider<PrepayTableTransfer> transfers) {
+            ObjectProvider<PrepayTableTransfer> transfers, ObjectProvider<CheckService> checks) {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
                 .withOccupancies(() -> tables), tables, carts::getIfAvailable)
-                .withTransfers(transfers::getIfAvailable);
+                .withTransfers(transfers::getIfAvailable)
+                .withChecks(() -> checks.getIfAvailable() instanceof EmptyPrepayChecks local ? local : null);
+    }
+
+    /** 这桌的菜厨房做完了没有：放台、取消开台、付清后转待清共用。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    UnfinishedDishes unfinishedDishes(CheckMapper checks, FoodIndustryOperationsMapper industry,
+            ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions) {
+        return new UnfinishedDishes(checks, industry, returns, portions, exceptions);
     }
 
     /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
-    PaidCheckTables paidCheckTables(CheckMapper checks, OrderLineMapper lines, FoodIndustryOperationsMapper industry,
-            ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions,
+    PaidCheckTables paidCheckTables(CheckMapper checks, OrderLineMapper lines, UnfinishedDishes unfinished,
             TableOccupancyOperations tables) {
-        return new PaidCheckTables(checks, lines, industry, returns, portions, exceptions, tables);
+        return new PaidCheckTables(checks, lines, unfinished, tables);
     }
 
     /** 先付桌换到空桌（TDD-餐饮先付换桌与完成 §2）。 */

@@ -408,6 +408,16 @@ class StoreOrderProjectionTest {
         assertThat(StoreOrderChannel.of("LEGACY_FUNDED", null)).isEqualTo("STORE");
         assertThat(StoreOrderChannel.of("LEGACY_FUNDED", "EXPRESS")).isEqualTo("ONLINE");
         assertThat(StoreOrderChannel.of("LEGACY_FUNDED", "STORE_VERIFY")).isEqualTo("ONLINE");
+        assertThat(StoreOrderChannel.of("LEGACY_FUNDED", "STORE_PICKUP")).isEqualTo("ONLINE");
+    }
+
+    @Test
+    @DisplayName("★★ 店员代下只改自取：到店服务、配送、平台单照旧（X45）")
+    void staffPlacedPickupIsAStoreOrder() {
+        assertThat(StoreOrderChannel.of("LEGACY_FUNDED", "STORE_PICKUP", true)).isEqualTo("STORE");
+        assertThat(StoreOrderChannel.of("LEGACY_FUNDED", "STORE_VERIFY", true)).isEqualTo("ONLINE");
+        assertThat(StoreOrderChannel.of("LEGACY_FUNDED", "MERCHANT_DELIVERY", true)).isEqualTo("ONLINE");
+        assertThat(StoreOrderChannel.of("CHANNEL", "STORE_PICKUP", true)).isEqualTo("PLATFORM");
     }
 
     private Map<String, Object> row(String s) {

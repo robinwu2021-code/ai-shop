@@ -58,7 +58,7 @@
 ### 没收到钱的单
 - `POST /biz/x/food/batch/unpaid-pickup/list`：本店后付、没收清的外带，带取餐码、称呼、应收、下单时间、是否已取走。
 - `POST /biz/x/food/batch/unpaid-pickup/cancel`：权限 `biz:aftersale`，必填原因；没收的金额写进操作记录，与帐单作废同一口径。
-  正在收款、收过钱、退菜没批完的拒绝。已经做的菜用掉的原料不加回。
+  正在收款、收过钱、退菜没批完的拒绝。还没开始做的菜停掉并放回库存，已经做的不加回（§2.1「作废后」）。
 - 还没进厨房处理的，走现有退菜，不走作废。
 - 日结：没收清的每天都列为 `AR`，收了或作废了才消。作废后不再列，这一条要改日结的判断。
 
@@ -145,11 +145,44 @@
 ### 记录放哪里
 行业库的 `fnb_operation_receipt`，`object_type=ORDER_BATCH`，不改表：
 `RELEASE_UNPAID`（没收款先交餐）、`CANCEL_UNPAID`（作废）、`COLLECTED`（已收清，待收清单据此不再读它）。
+`KITCHEN_STOPPED`（作废后的菜已经停过，不用再补，操作人是系统）。
 前两种记操作人、时间、原因，`result_json` 记没收的金额与币种。
 
 ### 作废后
-- 日结不再列这一批的 `AR`；不能再收款、不能再核销取餐；菜占着的成品库存不放回，与整桌作废一样。
+- 日结不再列这一批的 `AR`；不能再收款、不能再核销取餐。
+- 厨房（用户 2026-12-24 定）：还没开始做的连同打包任务一起停，发本店的桌台刷新，停掉的菜各出一张退菜单；
+  在做的、做好的不自动停，留给店员处理；餐已经取走的整批不停。照整单退款停菜的那一套做（`BusinessReturnService#stopWrittenOff`）：
+  系统建一张不退钱的退菜单并批准，来源（`origin`）是 `WRITTEN_OFF`，店员撤回了它就照做，不再停。
+- 库存（用户 2026-12-24 定）：只放回这次停掉的份数；在做的、做好的不放。按累计数放，重放、补做不会多放。
+- 作废成了、菜没停成：`food-transaction-recovery` 每轮补停，停完记 `KITCHEN_STOPPED`；库存没放成的由退菜的补偿接着放。
+- 单独退过加料、套餐里一项的菜，剩下的凑不成整份，停不了，厨房会照做，要店员自己去停。
 - 正在收款或收过钱：10409；退菜没批完：`FOOD_RETURN_PENDING`。
+
+### 退过菜的外带怎么交（X53，2026-12-24）
+- 退掉的不算：停做的、做好又退掉的都减掉，厨房选了照做的仍要给（`KeptDishes`，叫号也用它）。剩下的都交接了就能凭码取。
+- 没有用料清单（菜都不记库存，首店就是这样）又退过菜的，不走整单核销，改用零售现有的 `fulfill`（`PICKUP`，带取餐码）按剩下的逐行回报；
+  没退过的照旧。有用料清单的本来就按交接数回报，不变。零售代码没有改。
+- 库存只出交出去的份数，停做的放回。
+- 缺货停做：退菜单等店员批准，不挡先取走剩下的；批准、退款成功后订单走到完成。
+- 作废过的不能取，不论作废前退没退过。
+- 收款之后才退的：能取，但点菜单停在待履约，要零售配合，见[交接](零售-后付外带收款后退菜走不到完成.md)。
+
+### 零售那张点菜单的付款状态（X54，2026-12-24）
+原来餐饮不告诉零售后付外带的收款情况，造成两件事：
+
+| 情况 | 原来 | 现在 |
+|---|---|---|
+| 收清了 | 点菜单记已付，但经营报表的成交额、成交笔数是 0 | 报表成交等于实收 |
+| 没收款作废、没收款全退光 | 点菜单一直记未付 | 零售下一轮补扫（每分钟）记成已取消 |
+
+- 不挡日结：日结看餐饮自己的作废记录。不挡交班：交班只看现金流水。报表没有多出应收：应收取的是下单额加改单，不看付没付，和堂食一样。
+- 一直记未付会挡住的：带会员的顾客注销、门店或主体关店注销的在途单检查；补扫每轮也白问一次。
+- 只改餐饮的 `IndustryBatchCollectionPortImpl`，不改表、不改零售代码。
+
+**旧数据**：不用写脚本。
+- 点菜单：升级后零售的 `store-order-projection` 自己补，7 天内下的直接改；更早的只统计张数，写在任务结果里，
+  看过数再开 `shop.job.store-order-projection.fix-old-dine-batches=true`（对先吃后付的旧点菜单一起生效），改完可以关掉。
+- 报表：已经算好的日子不会自己变，用过后付外带的那几天要重算一次。首店还没开业，没有这种日子。
 
 ## §3 不做
 - 外带后付不能挂到堂食的桌上一起结。
@@ -176,11 +209,14 @@
 | 同时操作 | `DiningPostpayCheckoutTest#collectingAndReleasingAtTheSameTimeOnlyOneWins`、`#writingOffAndReleasingAtTheSameTimeOnlyOneWins`、`#aRefusedHandoverLeavesNoReleaseBehind` |
 | 收清后退菜 | `PaidReturnRefundTest#collectedTakeawayRefundsOnePortionThenTheRest`、`#shortageOnACollectedTakeawayAsksForTheRefund`、`#refundMadeElsewhereOnACollectedTakeawayIsTiedToItsBatch` |
 | AC6 | `DiningPostpayCheckoutTest#oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid`、`DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
+| 作废后停菜、放库存 | `PaidReturnRefundTest#writingOffATakeawayStopsWhatTheKitchenHasNotStarted`、`#writingOffATakeawayLeavesWhatIsBeingCookedToTheStaff`、`#writingOffATakeawayNeverStopsCookedOrHandedOverFood`、`#writtenOffTakeawayIsStoppedLaterWhenTheKitchenWasDown`、`#stockOfAWrittenOffTakeawayIsGivenBackLaterWhenInventoryWasDown`、`#stopWithdrawnByTheStaffIsNotTriedAgain`；`FoodTakeawayPostpayNativeIT#writingOffAPickupStopsTheDishNotYetStarted`、`#writingOffAfterReturningADishGivesBackOnlyTheRest` |
+| 退过菜再交餐（X53） | `DiningPickupVerificationServiceTest`；`FoodPartialPickupNativeIT`（有用料清单：先付、收款前退、收款后退、缺货停做）、`FoodPlatformStockPostpayNativeIT#takeawayWithOneDishReturnedIsStillPickedUp`（不记库存：先付、后付） |
+| 点菜单付款状态、报表成交（X54） | `DiningPostpayCheckoutTest#aTakeawayAnswersWhetherItWasCollectedOrWrittenOff`；`FoodTakeawayPostpayNativeIT#checkoutCollectsThePickupAndTheCodeHandsItOver`、`#aWrittenOffPickupCanNoLongerBeCollected`、`#aPickupReturnedInFullIsNoLongerUnpaid` |
 
 **零售放行后已验**（X7、X10）：建收款单、收清、点菜单记为已付、凭取餐码取走，见
 `FoodTakeawayPostpayNativeIT#checkoutCollectsThePickupAndTheCodeHandsItOver`。
 
 **还没验**
 - 扫码、刷卡收外带收款单；真机。
-- 营业额只算收款单，是零售那边的做法（见[零售-餐饮外带收款与取餐码](零售-餐饮外带收款与取餐码.md)），整链里没有核对报表数字。
+- 营业额只算收款单，是零售那边的做法（见[零售-餐饮外带收款与取餐码](零售-餐饮外带收款与取餐码.md)）。整链核对了零售给经营报表的成交额，没有跑报表页面。
 - 单独部署餐饮服务时的内部接口只编译过，没跑过。

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -24,8 +25,6 @@ import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
 import ai.neargo.shop.trade.policy.PricingDefinitions.TemplateRevision;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingConfigEvidenceService;
-import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
-import ai.neargo.shop.trade.service.PricingFundingCapabilityService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,7 +37,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Narrow actual negative capability evidence: a missing owner is never interpreted as zero supported benefits. */
+/** 门店定价配置的能力凭证：行业单用不了支付侧的券和储值，连同门店、税率、配置版本一起冻结。只读商城自己的数据，不调支付。 */
 @Service
 public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceService {
     private final PricingDefinitions definitions;
@@ -46,7 +45,6 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     private final MerchantScopeFactsPort owners;
     private final PricingMarketPolicy markets;
     private final IndustrySourceRegistry industries;
-    private final PricingFundingCapabilityService funding;
     private final PricingTaxSettingPort taxes;
     private final Clock clock;
     private String homeMarket = "CN";
@@ -59,16 +57,15 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     @Autowired
     public PricingConfigEvidenceServiceImpl(PricingDefinitions definitions,
             StoreDirectoryPort stores, MerchantScopeFactsPort owners, PricingMarketPolicy markets,
-            IndustrySourceRegistry industries, PricingFundingCapabilityService funding, PricingTaxSettingPort taxes) {
-        this(definitions, stores, owners, markets, industries, funding, taxes, Clock.systemUTC());
+            IndustrySourceRegistry industries, PricingTaxSettingPort taxes) {
+        this(definitions, stores, owners, markets, industries, taxes, Clock.systemUTC());
     }
     public PricingConfigEvidenceServiceImpl(PricingDefinitions definitions,
             StoreDirectoryPort stores, MerchantScopeFactsPort owners, PricingMarketPolicy markets,
-            IndustrySourceRegistry industries, PricingFundingCapabilityService funding, PricingTaxSettingPort taxes,
-            Clock clock) {
+            IndustrySourceRegistry industries, PricingTaxSettingPort taxes, Clock clock) {
         this.definitions = definitions; this.stores = stores; this.owners = owners;
         this.markets = markets; this.industries = industries;
-        this.funding = funding; this.taxes = taxes; this.clock = clock;
+        this.taxes = taxes; this.clock = clock;
     }
     @Override public Evidence load(Scope scope) {
         if (scope == null || scope.template() || TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -113,21 +110,15 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
         var resource = owned.resource();
         var ownerScope = new PricingFundingCapabilities.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                 owned.source().sourceSystem(), owned.source().primaryPricingType(), market.currency());
-        var coupons = unsupported(Family.ORDER_COUPON, ownerScope);
-        // 储值是付款方式、不参与报价，没有来源可问；行业来源的结论一直是「来源不支持」，凭证内容不变
+        // 支付侧的券和储值都已下线，没有来源可问。它们以前只认零售自己的单，行业来源的结论一直是「来源不支持」，
+        // 在这里直接得出，凭证内容和参考号都不变
+        var coupons = PricingFundingCapabilities.freeze(Family.ORDER_COUPON, ownerScope, Status.SOURCE_UNSUPPORTED);
         var stored = PricingFundingCapabilities.freeze(Family.STORED_VALUE, ownerScope, Status.SOURCE_UNSUPPORTED);
         var tax = taxes.resolve(new PricingTaxSettingPort.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo()));
         if (tax == null || !scope.tenantNo().equals(tax.tenantNo()) || !scope.entityNo().equals(tax.entityNo())
                 || !scope.storeNo().equals(tax.storeNo())) throw blocked();
         return new Current(owned.source(), new Facts(scope.tenantNo(), card.entityNo(), card.storeNo(), card.status(),
                 market.market(), market.currency(), market.currencyScale(), resource, coupons, stored, tax));
-    }
-    private Snapshot unsupported(Family family, PricingFundingCapabilities.Scope scope) {
-        var value = funding.inspect(family, scope);
-        try { PricingFundingCapabilities.validate(value, family, scope); }
-        catch (IllegalArgumentException invalid) { throw blocked(); }
-        if (value.status() != Status.SOURCE_UNSUPPORTED) throw blocked();
-        return value;
     }
     private Owned resource(Scope scope) {
         return DataScopeContext.executeWithoutScope(() -> {
@@ -153,7 +144,7 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
     }
     private static TemplateRevision checked(TemplateRevision template) {
         if (template == null || !Integer.valueOf(3).equals(template.schemaVersion())
-                || !PricingRuntimeConfigPolicy.sha256(template.definition()).equals(template.definitionHash())) {
+                || !Digests.sha256Hex(template.definition()).equals(template.definitionHash())) {
             throw blocked();
         }
         return template;

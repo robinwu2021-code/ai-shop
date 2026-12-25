@@ -5,12 +5,16 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
+import ai.neargo.shop.trade.service.StoreOrderService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -30,7 +34,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>门店零售单（{@code STORE_SALE}）按开票时机开</b>（TDD-统一订单与开票资料 AC8）：本单 {@code invoice_timing}
  * 优先，没有就取门店开票设定；{@code ON_PAID} 才开（买受人用预存的，没有按一般消费者），资料不齐（26002）跳过留给补资料后手动开；
- * {@code MANUAL} / {@code LATER} 不开。它不看主体的「自动开立」—— 门店设定是更细的那一层。其他订单照旧。
+ * {@code MANUAL} / {@code LATER} 不开。它不看主体的「自动开立」—— 门店设定是更细的那一层。
+ * 餐饮在门店下的先付单与结帐单同一做法（X47）；顾客线上下的、美业的和其他订单照旧看主体的开关。
  *
  * <p><b>捕获的业务动作</b>：来源不可开（金额组成不支持）、没开通、预存买受人已不合规 —— 这几种重试也不会变，
  * 主体不具开立资格（{@code 10400} + {@code reason=INVOICE_NOT_ELIGIBLE}，开关打开后主体变成核定免用等）同样跳过：
@@ -80,19 +85,27 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
         return invoices != null && "ORDER_PAID".equals(eventType);
     }
 
+    /** 事件框架调的是这个方法，内部调 {@link #consume} 不经代理：不在这里也标，发票提交后补发的打印事件会因夹在外层主库事务里而发不出去 */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public DeliveryResult deliver(SysOutbox event) {
+        return OutboxConsumer.super.deliver(event);
+    }
+
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void consume(SysOutbox event) {
         String orderNo = json.readValue(event.getPayload(), OrderEvents.OrderPaid.class).orderNo();
         if (!orderNo.equals(event.getAggregateId())) throw new IllegalArgumentException("Order identity mismatch");
         RuntimeException retry = null;
-        // 订单改造 K3：单店零售单没有合并支付单，ORDER_PAID 的 orderNo 就是门店订单号
+        // 订单改造 K3：单店零售单没有合并支付单，ORDER_PAID 的 orderNo 就是门店订单号；行业先付单在门店收款的也是
         for (var sub : subOrders.selectList(new QueryWrapper<OrdSubOrder>().and(w -> w.eq("pay_group_no", orderNo)
-                .or(x -> x.isNull("pay_group_no").eq("store_order_no", orderNo))))) {
+                .or().eq("store_order_no", orderNo)))) {
+            if (sub.getPayGroupNo() != null && !orderNo.equals(sub.getPayGroupNo()) && !soldInStore(sub)) continue;
             if (!PAID.contains(sub.getStatus()) || sub.getEntityNo() == null || sub.getStoreNo() == null) continue;
             var scope = new InvoicePort.Scope(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), "SYSTEM");
             try {
-                if (STORE_SALE.equals(sub.getAdmissionKind())) issueStoreSale(scope, sub);
+                if (soldInStore(sub)) issueStoreSale(scope, sub);
                 else invoices.issueIfAutomatic(scope, "SUB_ORDER", sub.getStoreOrderNo())
                         .ifPresent(r -> invoices.uploadNow(scope, r.invoiceNo()));
             } catch (BizException e) {
@@ -109,6 +122,14 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
             }
         }
         if (retry != null) throw retry;
+    }
+
+    /** 门店零售单，或门店渠道里照结帐单开票的行业先付单（餐饮）；后付的点菜单由结帐单开，不算 */
+    private static boolean soldInStore(OrdSubOrder sub) {
+        return STORE_SALE.equals(sub.getAdmissionKind())
+                || StoreOrderChannel.STORE.equals(sub.getOrderChannel())
+                && StoreOrderService.KIND_NORMAL.equals(sub.getOrderKind())
+                && StoreOrderIndustryPolicy.prepayInvoicedAsSale(sub.getCaller());
     }
 
     /** 重试也不会变的业务拒绝：跳过，留给收银员手动开。 */

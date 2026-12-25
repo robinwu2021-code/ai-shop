@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**59 个权限码 × 6 个角色 × 616 个受控功能点**
-（另有 0 个登录即可、68 个「任一权限即可」）。
+统计：**59 个权限码 × 6 个角色 × 629 个受控功能点**
+（另有 0 个登录即可、69 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -21,18 +21,18 @@
 
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
-| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 99 | ✅ | — | — | — | — | — |
+| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 108 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
-| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
+| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 51 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 25 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
+| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 16 | ✅ | — | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
-| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 15 | ✅ | — | ✅ | — | — | — |
 | `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
@@ -58,9 +58,9 @@
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
+| `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `biz:print:simulate` | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:receive` | `SV_RECHARGE_RECEIVE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
-| `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `biz:print:extra` | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
 | `biz:sv:refund` | `SV_REFUND` | 装置软件更新 | 1 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:read` | `PRICING_TAX_READ` | 查看当前授权商家的有效税配置 | 0 | ✅ | — | — | — | — | — |
@@ -96,6 +96,10 @@
 | 设发货源 | PUT | `/biz/inventory/locations/:id/source` | `mLocationSetSource` | locations |
 | 会员经营口径 | GET | `/biz/member-settings` | `mMemberSettings` | member-settings |
 | 改口径（店主） | PUT | `/biz/member-settings` | `mSaveMemberSettings` | member-settings |
+| 改本店的邮件接收地址 | PUT | `/biz/notify/email` | `mSaveNotifyEmail` | notify-settings |
+| 改本店的额外短信接收号 | PUT | `/biz/notify/sms-phones` | `mSaveNotifyPhones` | notify-settings |
+| 录入本店的企业微信群机器人地址 | PUT | `/biz/notify/wecom` | `mSaveNotifyWecom` | notify-settings |
+| 往本店的企微群发一条测试 | POST | `/biz/notify/wecom/test` | `mTestNotifyWecom` | notify-settings |
 | 我的套餐（档位/用量/三档对比） | GET | `/biz/plan` | `mMyPlan` | me、plan、stores |
 | 自助开通试用（一主体一次） | POST | `/biz/plan/trial` | `mStartTrial` | plan、stores |
 | 改角色 | POST | `/biz/role` | `mUpdateRole` | role-detail |
@@ -114,6 +118,10 @@
 | 改门店名与地址 | POST | `/biz/store/rename` | `mRenameStore` | stores |
 | 设门店代码（对外链接那一段） | POST | `/biz/store/slug` | `mSetStoreSlug` | stores |
 | 停用/启用门店 | POST | `/biz/store/status` | `mSetStoreStatus` | stores |
+| —（b-app 未接） | — | `/biz/notify/setting/update` | — | — |
+| —（b-app 未接） | — | `/biz/notify/wecom/update` | — | — |
+| —（b-app 未接） | — | `/biz/notify/sms-phones/update` | — | — |
+| —（b-app 未接） | — | `/biz/notify/email/update` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases/offers` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases/{}` | — | — |
@@ -134,6 +142,7 @@
 | —（b-app 未接） | — | `/biz/member-grade/stop` | — | — |
 | —（b-app 未接） | — | `/biz/store/settings/basic` | — | — |
 | —（b-app 未接） | — | `/biz/store/settings/contact` | — | — |
+| —（b-app 未接） | — | `/biz/store/settings/public-phone` | — | — |
 | —（b-app 未接） | — | `/biz/auth/pos-pin/policy` | — | — |
 | —（b-app 未接） | — | `/biz/staff/{}/status` | — | — |
 | —（b-app 未接） | — | `/biz/staff/{}/store` | — | — |
@@ -368,6 +377,8 @@
 | —（b-app 未接） | — | `/biz/times-card/create` | — | — |
 | —（b-app 未接） | — | `/biz/times-card/update` | — | — |
 | —（b-app 未接） | — | `/biz/times-card/status/update` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/issue-failure/list` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/issue-failure/retry` | — | — |
 | —（b-app 未接） | — | `/biz/activity-presets` | — | — |
 | —（b-app 未接） | — | `/biz/marketing-summary` | — | — |
 | —（b-app 未接） | — | `/biz/activities/{}/effect` | — | — |
@@ -572,6 +583,29 @@
 | —（b-app 未接） | — | `/biz/invoice-setup/store-settings` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-setup/store-items` | — | — |
 
+### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
+
+**可用角色**：老板、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/store-orders` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/offline-import` | — | — |
+| —（b-app 未接） | — | `/biz/store-order/quote/create` | — | — |
+| —（b-app 未接） | — | `/biz/store-order/quote/get` | — | — |
+| —（b-app 未接） | — | `/biz/store-order/quote/confirm` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/order/remark/update` | — | — |
+| —（b-app 未接） | — | `/biz/order/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/register/products` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
+| —（b-app 未接） | — | `/biz/member/coupon/list` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/check/quote` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/batch/settlement/create` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/batch/settlement/quote` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/settlement/cancel` | — | — |
+
 ### `biz:print:read`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -594,28 +628,6 @@
 | —（b-app 未接） | — | `/biz/print/requests` | — | — |
 | —（b-app 未接） | — | `/biz/print/requests/{}` | — | — |
 | —（b-app 未接） | — | `/biz/print/scenes` | — | — |
-
-### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
-
-**可用角色**：老板、店员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/store-orders` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/offline-import` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/quote/create` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/quote/get` | — | — |
-| —（b-app 未接） | — | `/biz/store-order/quote/confirm` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
-| —（b-app 未接） | — | `/biz/order/remark/update` | — | — |
-| —（b-app 未接） | — | `/biz/order/cancel` | — | — |
-| —（b-app 未接） | — | `/biz/register/products` | — | — |
-| —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
-| —（b-app 未接） | — | `/biz/member/coupon/list` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/check/quote` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/batch/settlement/create` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/batch/settlement/quote` | — | — |
 
 ### `biz:invoice:setup`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
 
@@ -933,6 +945,15 @@
 | —（b-app 未接） | — | `/biz/stored-value/recharge/create` | — | — |
 | —（b-app 未接） | — | `/biz/stored-value/recharge/cancel` | — | — |
 
+### `pay:sv:recharge:read`　查看主体级权益目录，不授予变更能力
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/stored-value/recharge/get` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/recharge/list` | — | — |
+
 ### `biz:print:simulate`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -949,14 +970,6 @@
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/stored-value/recharge/receive` | — | — |
-
-### `pay:sv:recharge:read`　查看主体级权益目录，不授予变更能力
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/stored-value/recharge/get` | — | — |
 
 ### `biz:print:extra`　外部收款更正与作废，不含退款
 
@@ -1021,6 +1034,7 @@
 | `member-tags` | `biz:customer` | `biz:customer` | 老板 | — |
 | `messages` | **无** | `biz:aftersale` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:aftersale）　店员（缺 biz:aftersale）　理货员（缺 biz:aftersale）　配送员（缺 biz:aftersale）　客服（缺 biz:aftersale） |
 | `my-specs` | `biz:goods` | `biz:goods` | 老板 | — |
+| `notify-settings` | `biz:store` | `biz:store:admin` | 老板 | — |
 | `offline-sale` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
 | `order` | `biz:order:view` | `biz:ship`、`biz:order:view`、`biz:receive`、`biz:aftersale`、`biz:store` | 老板、店长 | 店长（缺 biz:ship、biz:receive、biz:aftersale、biz:store） |
 | `orders` | `biz:order:view` | `biz:order:view`、`biz:aftersale` | 老板、店长 | 店长（缺 biz:aftersale） |
@@ -1155,6 +1169,10 @@
 | `/biz/member/order/list` | `biz:customer` | 老板 |
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
+| `/biz/notify/email/update` | `biz:store:admin` | 老板 |
+| `/biz/notify/setting/update` | `biz:store:admin` | 老板 |
+| `/biz/notify/sms-phones/update` | `biz:store:admin` | 老板 |
+| `/biz/notify/wecom/update` | `biz:store:admin` | 老板 |
 | `/biz/order/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/order/delivery-completions` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/delivery-task/assign` | `biz:ship` | 老板 |
@@ -1343,6 +1361,7 @@
 | `/biz/store/settings/basic` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/contact` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/hours` | `biz:store` | 老板 |
+| `/biz/store/settings/public-phone` | `biz:store:admin` | 老板 |
 | `/biz/store/ship-setting/update` | `biz:store:admin` | 老板 |
 | `/biz/store/{}/categories` | `biz:store` | 老板 |
 | `/biz/store/{}/entity` | `biz:store:admin` | 老板 |
@@ -1361,6 +1380,7 @@
 | `/biz/stored-value/recharge/cancel` | `pay:sv:recharge:create` | 老板 |
 | `/biz/stored-value/recharge/create` | `pay:sv:recharge:create` | 老板 |
 | `/biz/stored-value/recharge/get` | `pay:sv:recharge:read` | 老板 |
+| `/biz/stored-value/recharge/list` | `pay:sv:recharge:read` | 老板 |
 | `/biz/stored-value/recharge/receive` | `pay:sv:recharge:receive` | 老板 |
 | `/biz/stored-value/recharge/reverse` | `biz:sv:refund` | 老板 |
 | `/biz/stored-value/record/get` | `pay:sv:account:read` | 老板 |
@@ -1371,6 +1391,8 @@
 | `/biz/stores/{}/receivables/{}` | `undefined` | 老板 |
 | `/biz/times-card/create` | `biz:campaign` | 老板 |
 | `/biz/times-card/get` | `biz:campaign` | 老板 |
+| `/biz/times-card/issue-failure/list` | `biz:campaign` | 老板 |
+| `/biz/times-card/issue-failure/retry` | `biz:campaign` | 老板 |
 | `/biz/times-card/list` | `biz:campaign` | 老板 |
 | `/biz/times-card/status/update` | `biz:campaign` | 老板 |
 | `/biz/times-card/update` | `biz:campaign` | 老板 |
@@ -1434,6 +1456,7 @@
 | `/biz/x/food/service-entitlements/extend` | `biz:verify` | 老板 |
 | `/biz/x/food/service-entitlements/grant` | `biz:verify` | 老板 |
 | `/biz/x/food/service-entitlements/list` | `biz:verify` | 老板 |
+| `/biz/x/food/settlement/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/x/food/settlements/{}` | `biz:order:view` | 老板、店长 |
 
 > 这些是「写了、测了、没人调用」—— 要么排期接上，要么从 `REQUIRED` 删掉。
@@ -1540,6 +1563,7 @@
 - `/biz/merchant/store-openings`　
 - `/biz/merchant/store-openings/{}`　
 - `/biz/merchant/store-setup`　
+- `/biz/offline-record/outcome`　
 - `/biz/pay/v2/channel-catalog`　
 - `/biz/register/holds`　
 - `/biz/store/context`　

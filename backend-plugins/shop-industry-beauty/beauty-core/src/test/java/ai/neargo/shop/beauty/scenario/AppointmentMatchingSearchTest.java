@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.PublicAvailabilityQuery;
 import ai.neargo.shop.beauty.dto.PublicServiceVO;
 import ai.neargo.shop.beauty.dto.PublicStoreVO;
@@ -16,11 +18,13 @@ import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq;
 import ai.neargo.shop.beauty.dto.ServiceSalesVO;
 import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
+import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.service.impl.ServiceDefinitions;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
 import ai.neargo.shop.beauty.service.impl.AppointmentAvailabilityServiceImpl;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
+import ai.neargo.shop.beauty.service.impl.FrozenAppointmentScope;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
@@ -33,8 +37,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -47,6 +53,7 @@ class AppointmentMatchingSearchTest {
     private final List<AppointmentItemReq> items = List.of(new AppointmentItemReq("SKU", 1));
     private final BeautyBooking.Scope scope = new BeautyBooking.Scope("MAIN", "E", "S");
     private final AtomicInteger reads = new AtomicInteger();
+    private ServiceSalesVO sales = sales();
 
     @Test
     void flexibleShortRoleIsReassignedSoAutomaticPreviewAndPublicSlotRemainAvailable() {
@@ -215,6 +222,89 @@ class AppointmentMatchingSearchTest {
         assertThat(instead.items().getFirst().requestedPersonnelNo()).isEqualTo("P2");
     }
 
+    /** 售卖时段管到店时间：此刻不在时段内也能约时段内的；时段外的拒绝并说明。含开始、不含结束。 */
+    @Test
+    void saleHoursFollowTheVisitNotTheMomentOfBooking() {
+        int minute = at.getHour() * 60 + at.getMinute();
+        var day = new StringBuilder("0000000");
+        day.setCharAt(at.getDayOfWeek().getValue() - 1, '1');
+        sales = sales(new StoreSalesCatalogPort.Window(day.toString(), minute, minute + 5));
+        var open = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 1, 60)), List.of(60));
+        assertThat(open.match(scope, false, items, List.of(), null, at).startAt()).isEqualTo(at);
+
+        sales = sales(new StoreSalesCatalogPort.Window(day.toString(), minute - 5, minute));
+        var closed = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 1, 60)), List.of(60));
+        reads.set(0);
+        assertThatThrownBy(() -> closed.match(scope, false, items, List.of(), null, at))
+                .isInstanceOfSatisfying(BizException.class, failure -> {
+                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(BeautyReasons.reasonOf(failure)).isEqualTo(BeautyReasons.OUTSIDE_SALE_HOURS);
+                });
+        assertThat(reads).as("时段外不必再去查技师和占用").hasValue(0);
+    }
+
+    /** 改约、现场开单、到店后加项、到店后重排与新约同一条判断：时段内都排得出，时段外都说明原因。 */
+    @Test
+    void everyWayToArrangeAVisitFollowsSaleHours() {
+        int minute = at.getHour() * 60 + at.getMinute();
+        var hours = Map.of(true, new StoreSalesCatalogPort.Window("1111111", minute, minute + 5),
+                false, new StoreSalesCatalogPort.Window("1111111", 0, minute));
+        var requirement = rule("A", "STAFF", 1, 60);
+        var frozen = new FrozenAppointmentScope(List.of(new AppointmentPlanItemVO("I", "SKU", "G", "D", 1, 1000, 60,
+                at, at.plusHours(1), 1L, 2L)), List.of(new WorkOrderTaskSnapshotVO(1, "G", "SKU", "D", "h", 60, 0, 0,
+                        List.of(requirement), List.of(), List.of())), "P",
+                new PublishStorePolicyVersionReq.CancellationRule(0, true), List.of(), null);
+        var target = new BeautyBooking.Target("H", 1);
+        hours.forEach((offered, window) -> {
+            sales = sales(window);
+            var matching = fixture(List.of(staff("R1", "P1")), List.of(requirement), List.of(60));
+            Map<String, Supplier<AppointmentMatching.Matched>> ways = Map.of(
+                    "改约", () -> matching.match(scope, true, items, List.of(), null, at, target),
+                    "现场开单", () -> matching.matchWalkIn(scope, items, List.of(), null, at, Instant.now()),
+                    "加项", () -> matching.matchAddition(scope, "SKU", null, null, at.toInstant(), Instant.now()),
+                    "重排", () -> matching.matchFrozen(scope, frozen,
+                            List.of(new AppointmentAssignmentReq(0, "A", "R1", "P1")), at, target));
+            ways.forEach((way, arrange) -> {
+                if (offered) {
+                    assertThat(arrange.get().startAt()).as(way).isEqualTo(at);
+                    return;
+                }
+                assertThatThrownBy(arrange::get).as(way).isInstanceOfSatisfying(BizException.class, failure ->
+                        assertThat(BeautyReasons.reasonOf(failure)).isEqualTo(BeautyReasons.OUTSIDE_SALE_HOURS));
+            });
+        });
+    }
+
+    /** 查时段：整段都不提供的说明原因，只是没人有空的不说。 */
+    @Test
+    void emptyAvailabilityTellsNotOfferedFromFullyBooked() {
+        var query = new PublicAvailabilityQuery("S", items, at, at.plusMinutes(10));
+        // 除了这一天，每天都卖
+        var day = new StringBuilder("1111111");
+        day.setCharAt(at.getDayOfWeek().getValue() - 1, '0');
+        sales = sales(new StoreSalesCatalogPort.Window(day.toString(), 0, 1440));
+        var notOffered = new AppointmentAvailabilityServiceImpl(null, fixture(List.of(staff("R1", "P1")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(60)), null, null).queryPublicAvailability(query);
+        assertThat(notOffered.candidates()).isEmpty();
+        assertThat(notOffered.complete()).isTrue();
+        assertThat(notOffered.reason()).isEqualTo(BeautyReasons.OUTSIDE_SALE_HOURS);
+
+        sales = sales();
+        // 班只排十分钟，做不完一小时的项目
+        var full = new AppointmentAvailabilityServiceImpl(null, fixture(List.of(staff("R1", "P1")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(10)), null, null).queryPublicAvailability(query);
+        assertThat(full.candidates()).isEmpty();
+        assertThat(full.complete()).isTrue();
+        assertThat(full.reason()).isNull();
+    }
+
+    private static ServiceSalesVO sales(StoreSalesCatalogPort.Window... windows) {
+        // saleableNow 固定给 false：不该再有人看它
+        return new ServiceSalesVO("C", "GROUP", 0, "UTC", windows.length == 0
+                ? StoreSalesCatalogPort.SalesMode.UNRESTRICTED : StoreSalesCatalogPort.SalesMode.WINDOWED,
+                List.of(windows), false);
+    }
+
     private AppointmentMatching asymmetric() {
         // The actual DTO validates this supported single-step, same-item 15/60-minute definition.
         new PublishServiceDefinitionVersionReq("SKU", 0L, new PublishServiceDefinitionVersionReq.Duration(60, 0, 0),
@@ -255,19 +345,19 @@ class AppointmentMatchingSearchTest {
             List<BeautyBooking.Capacity> capacities) {
         var policy = new PublishStorePolicyVersionReq.Policy(7,
                 new PublishStorePolicyVersionReq.CancellationRule(0, true), Set.of("PREPAID_SINGLE"));
-        var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null);
+        var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null, "TWD",
+                "Asia/Taipei", null);
         var product = new PublicServiceVO("S", "SKU", "G", "service", null, 1000, "D",
                 new PublishServiceDefinitionVersionReq.Duration(60, 0, 0), List.of(), store,
-                new ServiceSalesVO("C", "GROUP", 0, "UTC", StoreSalesCatalogPort.SalesMode.UNRESTRICTED,
-                        List.of(), true));
+                sales, null);
         var catalog = mock(ServiceCatalogQueryService.class);
         when(catalog.getPublicStore("S")).thenReturn(store);
         when(catalog.getPublicService(any(), any())).thenReturn(product);
         var facts = mock(ServiceCatalogFactsPort.class);
-        var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null);
+        var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null, null);
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
-                "service", null, 1000, 60, 1L, 2L));
+                "service", null, 1000, 60, 1L, 2L, null));
         PersonnelFactsPort personnel = q -> {
             read();
             return resources.stream().filter(r -> r.personnelNo() != null).map(r ->

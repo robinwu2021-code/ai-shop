@@ -1,12 +1,9 @@
 package ai.neargo.shop.product.policy;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.store.entity.PrdStoreCategory;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 
 /**
  * 主体按平台类目设置记不记库存（V345，TDD-商品纳入进销存开关 §3），放在 {@code prd_store_category} 的「主体级行」上：
@@ -43,13 +40,7 @@ public final class CategoryInvSwitches {
 
     /** 「主体 + 平台类目」→ 32 位以内的行编号 */
     public static String keyOf(String entityNo, String categoryNo) {
-        try {
-            byte[] d = MessageDigest.getInstance("SHA-256")
-                    .digest((entityNo + "|" + categoryNo).getBytes(StandardCharsets.UTF_8));
-            return "INV" + HexFormat.of().formatHex(d).substring(0, 29);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return "INV" + Digests.sha256Hex(entityNo + "|" + categoryNo).substring(0, 29);
     }
 
     private CategoryInvSwitches() {

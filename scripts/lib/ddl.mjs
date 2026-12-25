@@ -30,6 +30,9 @@ export const MIGRATION_DIR = "backend/shop-app/src/main/resources/db/migration";
  */
 export const PAY_MIGRATION_DIR = "backend/pay/pay-domain/src/main/resources/db/pay";
 
+/** 会员营销库（n_member）的迁移目录，自己一条 Flyway 历史。默认不进 `readSchema`，对会员营销表的守卫显式带上它。 */
+export const MEMBER_MIGRATION_DIR = "backend/shop-core/src/main/resources/db/n_member";
+
 // 元器件的迁移目录（ai_shop_elec）2026-09-30 随元器件迁到独立项目 ai-hxkey，不再在这里扫。
 
 /** 每张表都有、不参与任何业务关系的审计列 */
@@ -186,7 +189,7 @@ export function readSchema(root, dirs = [MIGRATION_DIR]) {
   // 下游也直接读取完整子句，不再用 [^;]* 把合法的元数据截短。
   for (const { table, action } of alterActions(sql)) {
     const m = action.match(
-      /^(ADD(?:\s+COLUMN)?|RENAME\s+COLUMN|DROP\s+COLUMN|MODIFY(?:\s+COLUMN)?)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(\w+)(?:\s+([\w()]+))?([\s\S]*)$/i,
+      /^(ADD(?:\s+COLUMN)?|RENAME\s+COLUMN|DROP\s+COLUMN|MODIFY(?:\s+COLUMN)?|CHANGE\s+COLUMN)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?`?(\w+)`?(?:\s+([\w()`]+))?([\s\S]*)$/i,
     );
     if (!m) continue;
     const [, opRaw, col, rest, tail] = m;
@@ -225,9 +228,19 @@ export function readSchema(root, dirs = [MIGRATION_DIR]) {
         if (cm) hit.comment = cm;
         break;
       }
+      case "CHANGE COLUMN": {
+        // `CHANGE COLUMN a b 类型 …` —— rest 是新名，类型与注释在 tail 里
+        const hit = t.cols.find((c) => c.name === col);
+        if (!hit || !rest) break;
+        hit.name = rest.replaceAll("`", "");
+        hit.type = tail.trim().split(/[\s(]/)[0].toLowerCase();
+        hit.nullable = !/NOT NULL/i.test(tail);
+        hit.comment = commentOf(tail) || hit.comment;
+        break;
+      }
       case "RENAME COLUMN": {
         // `RENAME COLUMN a TO b` —— rest 是 "TO"，新名在 tail 里
-        const to = tail?.trim().split(/\s+/)[0];
+        const to = tail?.trim().split(/\s+/)[0]?.replaceAll("`", "");
         const hit = t.cols.find((c) => c.name === col);
         if (hit && to) hit.name = to;
         break;
@@ -325,8 +338,10 @@ function* createDefinitions(sql) {
 /** Read complete ALTER statements from the same quote/comment mask used by CREATE. */
 function* alterActions(sql) {
   const { clean, code } = sqlText(sql);
-  const header = /\bALTER\s+TABLE\s+(\w+)\s+/gi;
-  for (let m; (m = header.exec(code));) {
+  const header = /\bALTER\s+TABLE\s+`?(\w+)`?\s+/gi;
+  // 反引号在 code 里被抹成空格，表名只能从 clean 认；命中落在引号或注释里的跳过
+  for (let m; (m = header.exec(clean));) {
+    if (code[m.index].toUpperCase() !== "A") continue;
     const start = header.lastIndex;
     const terminator = code.indexOf(";", start);
     const end = terminator < 0 ? code.length : terminator;

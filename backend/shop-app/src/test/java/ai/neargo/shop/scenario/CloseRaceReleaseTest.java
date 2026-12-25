@@ -153,6 +153,10 @@ class CloseRaceReleaseTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         assertCancelPublished(payNo, subs, "不想要了");
+        for (String no : subs) {
+            assertThat(jdbc.queryForObject("SELECT operator_type FROM ord_status_log WHERE sub_order_no=?"
+                    + " AND event='CANCEL'", String.class, no)).as("记下是顾客取消的").isEqualTo("USER");
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.*;
 import ai.neargo.shop.food.dto.CheckCollaborationContracts.*;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.*;
@@ -17,6 +18,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.*;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningSessionService;
@@ -100,7 +102,6 @@ public class OrderOperationsAcceptanceTest {
     void serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes() {
         for (String status : List.of("APPROVED", "REJECTED", "CANCELLED", "BUSINESS_REQUESTED", "APPROVAL_PENDING", "APPROVAL_UNKNOWN")) {
             var f = new Collaboration();
-            f.db.execute("CREATE TABLE fnb_kitchen_task (entity_no VARCHAR(32),food_line_no VARCHAR(32),status VARCHAR(32),deleted INT DEFAULT 0)");
             f.db.update("INSERT INTO fnb_return VALUES ('E','S','R1',?,0)", status);
             f.db.update("INSERT INTO fnb_return_item VALUES ('E','R1','L1',0)");
             if (FnbReturn.UNSETTLED.contains(status)) {
@@ -113,6 +114,17 @@ public class OrderOperationsAcceptanceTest {
                 verify(f.tables).release("E", "S", "C1", "staff");
             }
         }
+    }
+
+    /** 厨房还有没做完的菜：回与取消开台相同的提示，什么都不改；判断本身见 {@link CheckClosingTest} */
+    @Test
+    void serviceReleaseWaitsForTheKitchen() {
+        var f = new Collaboration();
+        when(f.unfinished.any("E", "S", "C1")).thenReturn(true);
+        DiningSessionTest.code(() -> f.service.releaseService("E", "S", "staff", "C1", 0, "客人离店", "release"),
+                ErrorCode.FOOD_DISHES_UNFINISHED);
+        assertThat(f.text("SELECT service_state FROM fnb_check WHERE check_no='C1'")).isNull();
+        verifyNoInteractions(f.tables);
     }
 
     /** 被拒的送单没有送成，不挡放台；还没有结果的要等 */
@@ -536,6 +548,7 @@ public class OrderOperationsAcceptanceTest {
         final DiningSessionService sessions = mock(DiningSessionService.class);
         final CheckCartService carts = mock(CheckCartService.class);
         final TableOccupancyOperations tables = mock(TableOccupancyOperations.class);
+        final UnfinishedDishes unfinished = mock(UnfinishedDishes.class);
         @SuppressWarnings("unchecked")
         Collaboration() {
             var ds = new DriverManagerDataSource("jdbc:h2:mem:order_ops_"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
@@ -575,6 +588,7 @@ public class OrderOperationsAcceptanceTest {
             var tableProvider = (ObjectProvider<TableOccupancyOperations>) mock(ObjectProvider.class);
             when(tableProvider.getIfAvailable()).thenReturn(tables);
             service.setTables(tableProvider);
+            service.setUnfinished(unfinished);
         }
         String text(String sql) { return db.queryForObject(sql,String.class); }
         long count(String table) { return db.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -52,7 +53,7 @@ class PrepareFactFlowTest {
             }
             return call.callRealMethod();
         }).when(writer).order(any(OrdSubOrder.class), eq(OrderEvent.PREPARE), any(Actor.class),
-                anyString(), anyString(), any(OrderContext.class));
+                anyString(), any(StatusNote.class), any(OrderContext.class));
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> orders.prepare("M0001", "ST0001", no));
@@ -87,7 +88,10 @@ class PrepareFactFlowTest {
     }
 
     private String insertOrder() {
-        String no = "PF-" + UUID.randomUUID();
+        // 开始备货会出拣货单：票面读合并支付单，打印事实的单号列只有 32 位
+        String no = "PF-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        jdbc.update("insert into ord_pay_group (pay_group_no, user_no, status, created_at, updated_at) "
+                + "values (?, 'U-PREPARE', 'PAID', now(), now())", "P-" + no);
         jdbc.update("insert into ord_store_order (store_order_no, pay_group_no, user_no, entity_no, store_no, "
                         + "status, fulfillment, pay_amount, goods_amount, tenant_no, version, deleted, "
                         + "created_at, updated_at) values (?, ?, 'U-PREPARE', 'M0001', 'ST0001', "

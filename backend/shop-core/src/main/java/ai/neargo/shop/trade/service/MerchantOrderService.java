@@ -310,13 +310,13 @@ public interface MerchantOrderService {
      * 与 {@code ord_after_sale}，两张表都归这个域。报表模块只负责把结果存起来，
      * 把查询搬过去就变成「报表域直接读交易域的表」。
      *
-     * <p><b>口径与 {@link #stats} 共用 {@code OrdSubOrder.TRANSACTED}</b> ——
-     * 分岔的表现是「总览说 3 单，点进去只有 2 单」，而两边各自都说得通。
+     * <p><b>口径与门店首页的 {@link MoneySummaryService} 相同</b>：成交都用 {@code TransactedOrders}，按结帐时间归日
+     * （离线单是下单那天，不是补传那天）；收与退用同一组合计。
      *
-     * <p><b>成交归下单日，退款归 {@code refundedAt} 那一天</b>，不回冲原单那天：
+     * <p><b>成交归结帐日，退款归退款那一天</b>，不回冲原单那天：
      * 回冲的话，昨天截图发群里的数字今天再看会变。
      *
-     * @param from 含；按下单时间/退款时间落在 [from, to] 里算
+     * @param from 含；按结帐时间/退款时间落在 [from, to] 里算
      * @param to   含
      */
     java.util.List<DailyAgg> dailyStoreAggregates(java.time.LocalDate from, java.time.LocalDate to);
@@ -355,7 +355,11 @@ public interface MerchantOrderService {
                     int buyers, int newBuyers,
                     int ownedOrders, long ownedGmvMinor, int attributedOrders,
                     long commissionMinor, long serviceFeeMinor,
-                    long freightIncomeMinor, long netMinor) {
+                    long freightIncomeMinor, long netMinor,
+                    /** 成交单的优惠合计 */
+                    long discountMinor,
+                    /** 实收，同 {@link MoneySummaryService.Business#receivedMinor()} */
+                    long receivedMinor) {
     }
 
     /**
@@ -423,41 +427,44 @@ public interface MerchantOrderService {
      * @param statusAt    进入当前状态的时刻。异常单「卡了多久」从这里算，不是从下单时间算
      * @param deliveries  每行服务做了几份。只有详情给，没有登记过的给空数组；列表、兄弟单、异常队列里是 null
      * @param paymentExceptions 多收的付款，只供显示，不算进 payAmount。与 deliveries 一样只有详情给
+     * @param currency    payAmount 与各行 price 的币种。取单上的，没记按门店所在市场；都取不到为空，端上不带货币符号
      */
     record OpsOrderVO(String orderNo, String parentNo, String status, String merchantNo,
                       String merchantName, String communityNo, String pickupNo,
                       String fulfillType, String trafficSource, String buyerNickname,
                       java.util.List<ItemVO> items, long payAmount,
                       long createdAt, Long paidAt, long statusAt, PaymentResolutionView paymentResolution,
-                      List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions) {
+                      List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions,
+                      String currency) {
 
         /** Preserve legacy callers while detail alone adds the safe financial-conflict projection. */
         public OpsOrderVO(String orderNo, String parentNo, String status, String merchantNo,
                           String merchantName, String communityNo, String pickupNo,
                           String fulfillType, String trafficSource, String buyerNickname,
                           List<ItemVO> items, long payAmount,
-                          long createdAt, Long paidAt, long statusAt) {
+                          long createdAt, Long paidAt, long statusAt, String currency) {
             this(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo, fulfillType,
-                    trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt, null, null, null);
+                    trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt, null, null, null,
+                    currency);
         }
 
         /** Authorized detail adds conflict facts without changing existing list projections. */
         public OpsOrderVO withPaymentResolution(PaymentResolutionView resolution) {
             return new OpsOrderVO(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo,
                     fulfillType, trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt,
-                    resolution, deliveries, paymentExceptions);
+                    resolution, deliveries, paymentExceptions, currency);
         }
 
         public OpsOrderVO withDeliveries(List<ServiceDeliveryVO> progress) {
             return new OpsOrderVO(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo,
                     fulfillType, trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt,
-                    paymentResolution, progress, paymentExceptions);
+                    paymentResolution, progress, paymentExceptions, currency);
         }
 
         public OpsOrderVO withPaymentExceptions(List<PaymentExceptionVO> exceptions) {
             return new OpsOrderVO(orderNo, parentNo, status, merchantNo, merchantName, communityNo, pickupNo,
                     fulfillType, trafficSource, buyerNickname, items, payAmount, createdAt, paidAt, statusAt,
-                    paymentResolution, deliveries, exceptions);
+                    paymentResolution, deliveries, exceptions, currency);
         }
 
         public record ItemVO(String skuNo, String title, int qty, long price) {

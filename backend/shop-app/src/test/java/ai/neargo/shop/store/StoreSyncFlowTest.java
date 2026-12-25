@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import ai.neargo.commerce.api.common.CommerceModel;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import java.util.HashSet;
 import java.util.List;
@@ -360,6 +361,37 @@ class StoreSyncFlowTest {
                 .path("code").asInt());
         assertEquals(10400, call(o[0], o[1], get("/biz/store/snapshots/members").param("limit", "501"))
                 .path("code").asInt());
+    }
+
+    /** 名单里有明文手机号：开单与会员管理两个权限都有才给，只能开单的收银员下载不了。走真实登录与完整的权限检查 */
+    @Test
+    void member_snapshot_needs_order_create_and_customer() throws Exception {
+        String[] o = owner("15965030091");
+        String member = enroll(o, "15965030092", "王小姐");
+        String sale = staffWith(o, "15965030093", "biz:order:create");
+        String viewer = staffWith(o, "15965030094", "biz:customer");
+        String both = staffWith(o, "15965030095", "biz:order:create", "biz:customer");
+        for (String token : List.of(sale, viewer)) {
+            JsonNode env = call(token, o[1], get("/biz/store/snapshots/members"));
+            assertEquals(ErrorCode.BIZ_ROLE_FORBIDDEN.code(), env.path("code").asInt(), env.toString());
+            assertFalse(env.toString().contains(member), "被拒时不带任何会员资料");
+        }
+        assertEquals(Set.of(member), texts(ok(both, o[1], get("/biz/store/snapshots/members")).path("items"), "memberNo"));
+    }
+
+    /** 只有这几个权限的店员，回登录后的令牌 */
+    private String staffWith(String[] o, String phone, String... perms) throws Exception {
+        String role = ok(o[0], o[1], body(post("/biz/roles"), "{\"name\":\"R" + phone + "\",\"perms\":"
+                + json.writeValueAsString(perms) + "}")).path("roleCode").asText();
+        String no = ok(o[0], o[1], body(post("/biz/staff"), "{\"loginPhone\":\"" + phone + "\"}"))
+                .path("mchAccountNo").asText();
+        ok(o[0], o[1], body(post("/biz/staff/" + no + "/store"),
+                "{\"storeNo\":\"" + o[1] + "\",\"role\":\"" + role + "\"}"));
+        String token = login(phone);
+        Set<String> held = new HashSet<>();
+        ok(token, o[1], get("/biz/context")).path("perms").forEach(p -> held.add(p.asText()));
+        assertEquals(Set.of(perms), held);
+        return token;
     }
 
     @Test

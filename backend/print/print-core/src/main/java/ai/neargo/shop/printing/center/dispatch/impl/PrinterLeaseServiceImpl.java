@@ -56,53 +56,66 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
         json = c;
     }
 
+    /** 一次最多清掉多少张不能再打的任务，免得停了很久的打印机把一个事务拖得太长；剩下的下一次接着清。 */
+    private static final int MAX_SKIPS = 50;
+
+    /** 这台打印机下一张能打的任务；过时的、来源不再允许打的，就地标记后接着找。调用方已锁住打印机行。 */
+    private PrnJob nextPrintable(PrintScope scope, String printerNo) {
+        for (int skipped = 0; skipped < MAX_SKIPS; skipped++) {
+            var job =
+                    jobs.selectOne(
+                            PrintSupport.<PrnJob>scoped(scope)
+                                    .eq("printer_no", printerNo)
+                                    .isNull("cancel_requested_at")
+                                    .in("delivery_stage", List.of("PENDING", "RETRY_WAIT"))
+                                    .and(q -> q.isNull("next_retry_at").or().le("next_retry_at", now()))
+                                    .orderByDesc("priority")
+                                    .orderByAsc("printer_sequence")
+                                    .last("LIMIT 1 FOR UPDATE"));
+            if (job == null) return null;
+            if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(now())) {
+                String before = job.getDeliveryStage();
+                PrintSupport.stage(job, "STALE");
+                job.setFinishedAt(now());
+
+                job.setUpdatedAt(now());
+                jobs.updateById(job);
+                alerts.jobChanged(scope, job, before);
+                continue;
+            }
+            var request =
+                    requests.selectOne(
+                            PrintSupport.<PrnRequest>scoped(scope)
+                                    .eq("request_no", job.getRequestNo()));
+            require(request != null, "print.requestMissing");
+            if (!"PRINTER_TEST".equals(job.getScene())) {
+                var ref = json.read(request.getSourceRef(), PrintFactRef.class);
+                var guard = sources.require(ref.sourceType()).executionGuard(ref);
+                if (!guard.allowed()) {
+                    PrintSupport.stage(job, 
+                            guard.decision() == GuardDecision.CANCEL_UNSUBMITTED_EXECUTION
+                                    ? "CANCELLED"
+                                    : "STALE");
+                    job.setLastErrorCode("print.sourceExecutionHeld");
+
+                    job.setUpdatedAt(now());
+                    jobs.updateById(job);
+                    continue;
+                }
+            }
+            return job;
+        }
+        return null;
+    }
+
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public PreparedPrintAttempt prepare(PrintScope scope, String printerNo, String worker) {
         // 打印机行就是投递闸（D4 E2）：先锁它，再挑任务
         var p = PrinterRuntimeRows.lock(printers, scope, printerNo);
         if (p == null || !scope.storeNo().equals(p.getStoreNo()) || !"ACTIVE".equals(p.getStatus())) return null;
         if (p.getActiveAttemptNo() != null) return null;
-        var job =
-                jobs.selectOne(
-                        PrintSupport.<PrnJob>scoped(scope)
-                                .eq("printer_no", printerNo)
-                                .isNull("cancel_requested_at")
-                                .in("delivery_stage", List.of("PENDING", "RETRY_WAIT"))
-                                .and(q -> q.isNull("next_retry_at").or().le("next_retry_at", now()))
-                                .orderByDesc("priority")
-                                .orderByAsc("printer_sequence")
-                                .last("LIMIT 1 FOR UPDATE"));
+        var job = nextPrintable(scope, printerNo);
         if (job == null) return null;
-        if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(now())) {
-            String before = job.getDeliveryStage();
-            PrintSupport.stage(job, "STALE");
-            job.setFinishedAt(now());
-
-            job.setUpdatedAt(now());
-            jobs.updateById(job);
-            alerts.jobChanged(scope, job, before);
-            return null;
-        }
-        var request =
-                requests.selectOne(
-                        PrintSupport.<PrnRequest>scoped(scope)
-                                .eq("request_no", job.getRequestNo()));
-        require(request != null, "print.requestMissing");
-        if (!"PRINTER_TEST".equals(job.getScene())) {
-            var ref = json.read(request.getSourceRef(), PrintFactRef.class);
-            var guard = sources.require(ref.sourceType()).executionGuard(ref);
-            if (!guard.allowed()) {
-                PrintSupport.stage(job, 
-                        guard.decision() == GuardDecision.CANCEL_UNSUBMITTED_EXECUTION
-                                ? "CANCELLED"
-                                : "STALE");
-                job.setLastErrorCode("print.sourceExecutionHeld");
-
-                job.setUpdatedAt(now());
-                jobs.updateById(job);
-                return null;
-            }
-        }
         var attempt = init(new PrnAttempt(), scope);
         attempt.setAttemptNo(no("AT"));
         attempt.setAttemptKind("SEND");

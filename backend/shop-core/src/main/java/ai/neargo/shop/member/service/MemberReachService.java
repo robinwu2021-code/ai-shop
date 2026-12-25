@@ -111,7 +111,8 @@ public interface MemberReachService {
      * @param settled        归因窗口已关：数字不会再变。没关时界面写「统计中」——
      *                       免得商家第二天看到 2 单就判定这次失败
      * @param orderedMembers 下单的人，最多 {@link #ORDERED_MEMBERS_LIMIT} 个；列表接口里为空
-     * @param notOpened      没来的人数（发出 − 来了）。「没来的存人群」按它
+     * @param notOpened      没来的人数：没点进店，到 {@code statsUntil} 也没买过。
+     *                       没点推送、直接来买的不算，所以它加上 {@code opened} 不一定等于 {@code sent}。「没来的存人群」同一口径
      */
     record ReachTaskVO(String taskNo, String scene, String title, String body, String audienceDesc,
                        long sentAt, long statsUntil, boolean settled,

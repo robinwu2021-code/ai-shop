@@ -52,11 +52,11 @@ class ActivityQuotaOverrunLedgerTest {
 
         assertThat(quotaUsed(activityNo)).as("份数不超").isEqualTo(1);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "select redeem_mode, amount_minor from ent_usage where source_order_no=? and activity_no=?",
+                "select redeem_mode, amount from ent_usage where source_order_no=? and activity_no=?",
                 "O-OVR-2-" + seq, activityNo);
         assertThat(rows).as("★ 超发的那一单在账上查不到 —— 减了钱却只有一条 WARN").hasSize(1);
         assertThat(rows.get(0).get("redeem_mode")).isEqualTo("QUOTA_OVERRUN");
-        assertThat(((Number) rows.get(0).get("amount_minor")).longValue()).isEqualTo(500L);
+        assertThat(((Number) rows.get(0).get("amount")).longValue()).isEqualTo(500L);
 
         pricing.release("O-OVR-2-" + seq);
         assertThat(quotaUsed(activityNo)).as("超发那一单本来没占份数，取消时不能退走别人的那一份").isEqualTo(1);

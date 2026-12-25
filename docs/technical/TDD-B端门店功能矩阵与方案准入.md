@@ -84,7 +84,7 @@
 | `FNB_REPORT` | 营业日报、日结 | FNB | END_FNB |  | `biz:order:view` | `biz:finance` `biz:store` | - | ✓ | ✓ | U | U | - | U | U |
 | `SVC_BOOKING` | 预约、签到、改约、结账 | SERVICE | END_SERVICE |  | `biz:booking:view` `biz:booking:manage` | `biz:booking:manage` | - | ✓ | ✓ | M | U | - | - | - |
 | `SVC_CATALOG` | 服务项目、门店政策 | SERVICE | END_SERVICE |  | `biz:store` | `biz:store` | - | ✓ | ✓ | M | - | - | - | - |
-| `SVC_SCHEDULE` | 技师、资源、排班 | SERVICE | END_SERVICE |  | `biz:store:admin` | `biz:store:admin` | - | ✓ | ✓ | - | - | - | - | - |
+| `SVC_SCHEDULE` | 技师、资源、排班 | SERVICE | END_SERVICE |  | `biz:store` `biz:store:admin` | `biz:store:admin` | - | ✓ | ✓ | - | - | - | - | - |
 | `SVC_REPORT` | 服务业报表 | SERVICE | END_SERVICE |  | `biz:customer` | — | - | ✓ | ✓ | U | - | - | - | - |
 | `MEMBERS` | 会员 | MARKETING | END_MARKETING |  | `biz:customer` | `biz:customer` | - | ✓ | ✓ | M | - | - | - | - |
 | `CAMPAIGN` | 营销活动 | MARKETING | END_MARKETING |  | `biz:campaign` | `biz:campaign` | - | ✓ | ✓ | M | - | - | - | - |
@@ -94,7 +94,7 @@
 角色列是从 `BizPerms` 预置角色**算出来**的（接口也是现算），不是另一份手写表。值得产品留意的几处：
 
 - `SVC_BOOKING`：店长看与管、店员只看，由 V640 写进预置角色（§4-1）。
-- `SVC_CATALOG`、`SVC_SCHEDULE`：按美业接口实际判权对齐（开发计划 B2 审计）。服务项目与门店政策是 `biz:store`；技师、资源、排班是 `biz:store:admin`，店长默认没有，要店主在角色里勾选。
+- `SVC_CATALOG`、`SVC_SCHEDULE`：按美业接口实际判权对齐（开发计划 B2 审计）。服务项目与门店政策是 `biz:store`；房间、班次、技能、请假是 `biz:store`；技师建档与登录账号是 `biz:store:admin`。所以 `SVC_SCHEDULE` 有任一个就能用，`biz:store:admin` 才算能管（2026-12-25，逐条接口见 [TDD-店长预约权限](TDD-店长预约权限.md) §2.1）。预置店长两个都没有，要店主另外给。
 - `COLLECT`、`CASHIER`：店长、店员的收款权限 `BizPerms` 早有，但库里一直没有（判权读库），V640 一并补齐（§4-1）。
 - `COLLECT_QR`、`PAY_STATEMENT`：沿用「店长也碰不了钱」的既有规则，默认只有店主。
 - 餐饮权限码取自已实现的 `/biz/x/food/*`（`food-system-design.json`），服务业取自 `beauty-api-design.json`（读 = view 或 manage，写 = manage）；不另造专用码（§4-3）。
@@ -203,7 +203,7 @@ GET /biz/stores/{storeNo}/features
 - 读门店权益要走 `FoundationQueryService#store`，它会锁订阅账户行（`mch_subscription_account`，`lockSubscriptionAccount`）。挂到进销存、出品看板这类高频接口上，同一家店的请求会被串行化。
 - 框架里现成的拦截是业务端会话：`POST /biz/stores/{storeNo}/end-sessions` 换一张端上下文令牌，之后请求带令牌头，`CommerceRoutePolicy` 的 `END_PROTECTED` 通道验令牌，不再逐请求查库。这要求 App 先换令牌，现在的 App 还没接，直接把路由改成 `END_PROTECTED` 会让现有门店全部被拒。
 - **落地方案**（App 接入时做，作为后续任务）：
-  1. `CommerceRoutePolicy#endCode / entryPermission` 认识 `END_RETAIL / END_FNB / END_SERVICE / END_MARKETING / END_CHAIN`；
+  1. `CommerceRoutePolicy#endCode / entryPermissions` 认识 `END_RETAIL / END_FNB / END_SERVICE / END_MARKETING / END_CHAIN`（`END_RETAIL`、`END_FNB` 已认，后者见 [TDD-子行业与能力端验收](./TDD-子行业与能力端验收.md) A3）；
   2. 把 `/biz/inventory/**`、`/biz/group*`（零售）、`/biz/x/food/**`（餐饮）、预约与排班接口（服务业）、`/biz/member*` 与营销（营销）登记为 `END_PROTECTED` 并绑对应权益码；
   3. App 在 `/features` 返回某功能 `AVAILABLE` 时调 `end-sessions` 换令牌并缓存到 `nextBoundaryAt`；
   4. 旧模型门店不走这条通道，行为不变。

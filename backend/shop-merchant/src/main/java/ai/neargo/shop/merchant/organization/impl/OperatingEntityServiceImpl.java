@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.organization.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.user.AccountStatus;
 import ai.neargo.shop.merchant.organization.OperatingEntityService;
 
@@ -65,7 +66,7 @@ public class OperatingEntityServiceImpl implements OperatingEntityService {
     }
     public View create(Actor actor, Create command, String key) {
         String name = command.name().trim();
-        String hash = hash(db.encode(Arrays.asList(name, command.market().name(), command.legalSubjectId())));
+        String hash = Digests.sha256Hex(db.encode(Arrays.asList(name, command.market().name(), command.legalSubjectId())));
         return db.write(() -> {
             var account = account(actor, true);
             String owner = str(account,"user_no");

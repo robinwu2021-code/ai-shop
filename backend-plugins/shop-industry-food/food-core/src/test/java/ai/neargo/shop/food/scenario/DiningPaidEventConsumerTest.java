@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.food.service.impl.DiningOrderServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPaidEventConsumer;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,20 @@ class DiningPaidEventConsumerTest {
         retail.setEventType("STORE_ORDER_CANCELLED");
         consumer.consume(retail);
         verifyNoMoreInteractions(local);
+    }
+
+    /** 店员撤单的原因是店员自己填的，认不出来；零售的事件写明是「取消」，就不能当成超时 */
+    @Test void staffCancelIsNotTakenForATimeout() {
+        var local = mock(DiningTransactionRecoveryServiceImpl.class);
+        when(provider.getIfAvailable()).thenReturn(local);
+        var event = storeOrderPaid("FOOD");
+        event.setEventType("STORE_ORDER_CANCELLED");
+        event.setPayload(event.getPayload().replace("}", ",\"event\":\"CANCEL\",\"reason\":\"客人走了\"}"));
+        consumer.consume(event);
+        verify(local).reconcileStoreOrder("E", "SO", DiningOrderServiceImpl.STAFF_CANCEL_REASON);
+        event.setPayload(event.getPayload().replace("CANCEL", "TIMEOUT").replace("客人走了", "PAY_TIMEOUT"));
+        consumer.consume(event);
+        verify(local).reconcileStoreOrder("E", "SO", "PAY_TIMEOUT");
     }
 
     @Test void remoteRecoveryIsLeftToPolling() {

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
+import static ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING;
 import static ai.neargo.shop.common.config.ModuleDataSources.PRODUCT;
 import static ai.neargo.shop.common.config.ModuleDataSources.TRADE;
 import static ai.neargo.shop.media.MediaRefColumn.inModule;
@@ -60,15 +61,15 @@ public class CoreMediaRefs implements MediaRefSource {
 
                 // —— 售后与评价：用户传的凭证 ——
                 of("ord_after_sale", "images", "售后 · 凭证图", "after_sale_no"),
-                of("rvw_review", "images", "评价 · 图", "review_no"),
-                of("rvw_appeal", "images", "差评申诉 · 举证图", "appeal_no"),
+                inModule(MEMBER_MARKETING, "rvw_review", "images", "评价 · 图", "review_no"),
+                inModule(MEMBER_MARKETING, "rvw_appeal", "images", "差评申诉 · 举证图", "appeal_no"),
                 // 评价里带的是下评价那一刻的头像快照，与 usr_account.avatar 指向同一张文件
-                of("rvw_review", "avatar", "评价 · 头像快照", "review_no"),
+                inModule(MEMBER_MARKETING, "rvw_review", "avatar", "评价 · 头像快照", "review_no"),
                 // 评价正文可能嵌图片地址
-                of("rvw_review", "content", "评价 · 正文内嵌", "review_no"),
+                inModule(MEMBER_MARKETING, "rvw_review", "content", "评价 · 正文内嵌", "review_no"),
 
                 // —— 营销 ——
-                of("pmt_group", "cover", "拼团 · 封面", "group_no"),
+                inModule(MEMBER_MARKETING, "pmt_group", "cover", "拼团 · 封面", "group_no"),
                 inModule(TRADE, "rfq_request", "images", "求购 · 图", "request_no"),
 
                 /*

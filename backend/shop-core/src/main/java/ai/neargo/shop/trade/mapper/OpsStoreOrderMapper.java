@@ -69,7 +69,7 @@ public interface OpsStoreOrderMapper extends TradeSqlMapper {
     List<Map<String, Object>> refunds(String no);
 
     @Select("""
-            SELECT event,from_status,status,label,operator_type,operator_no,at FROM ord_status_log
+            SELECT event,from_status,status,label,action_code,action_params,operator_type,operator_no,at FROM ord_status_log
             WHERE sub_order_no=#{no} AND tenant_no='MAIN' ORDER BY id
             """)
     List<Map<String, Object>> timeline(String no);

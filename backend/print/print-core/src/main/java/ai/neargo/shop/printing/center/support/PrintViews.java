@@ -32,6 +32,10 @@ public final class PrintViews {
             actions.add("EXTRA");
         if (state.equals("RETRY_WAIT") && actor.dataScopes().contains("biz:print:resolve"))
             actions.add("RETRY");
+        // 测试票没有来源可查，过时了再试印一次就行
+        if (state.equals("STALE")
+                && !"PRINTER_TEST".equals(j.getScene())
+                && actor.dataScopes().contains("biz:print:resolve")) actions.add("RELEASE");
         if (!java.util.Set.of("COMPLETED", "FAILED", "CANCELLED").contains(state)
                 && actor.dataScopes().contains("biz:print:submit")) actions.add("CANCEL");
         if (java.util.Set.of("DISPATCHING", "ACCEPTED", "PRINTING", "UNKNOWN").contains(state)

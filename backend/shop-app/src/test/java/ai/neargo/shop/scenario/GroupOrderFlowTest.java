@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.service.GroupOpenService;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -20,6 +21,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 
@@ -181,7 +183,8 @@ class GroupOrderFlowTest {
                 "select activity_no, initiator_user_no, end_at, created_at from pmt_group where group_no=?", groupNo);
         assertThat(g.get("activity_no")).as("团要挂上活动号（D6）").isEqualTo(activityNo);
         assertThat(g.get("initiator_user_no")).isNotNull();
-        long hours = (((Number) g.get("end_at")).longValue() - System.currentTimeMillis() + 60_000) / 3_600_000L;
+        long end = UtcTime.millis(((Timestamp) g.get("end_at")).toLocalDateTime());
+        long hours = (end - System.currentTimeMillis() + 60_000) / 3_600_000L;
         assertThat(hours).as("★ 成团时限没取活动里的 6 小时").isEqualTo(6);
 
         String before = mvc().perform(get("/mp/group-buy")).andReturn().getResponse().getContentAsString();

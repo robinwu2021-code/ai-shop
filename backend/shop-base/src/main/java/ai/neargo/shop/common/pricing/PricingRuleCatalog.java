@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.RuleDefinition.BenefitKind;
 import ai.neargo.shop.common.pricing.RuleDefinition.CountLimits;
 import ai.neargo.shop.common.pricing.RuleDefinition.EvaluatorType;
@@ -213,7 +214,7 @@ public final class PricingRuleCatalog {
         var contents = new TreeMap<String, Object>();
         SPECS.forEach((no, spec) -> contents.put(no,
                 List.of(1, spec.type().name(), PricingJson.canonical(PricingJson.parse(spec.parametersJson())))));
-        return PricingJson.hash(PricingJson.JSON.writeValueAsString(contents) + "PRICING_RULE_SPEC_V4");
+        return Digests.sha256Hex(PricingJson.JSON.writeValueAsString(contents) + "PRICING_RULE_SPEC_V4");
     }
 
     static String semanticHash(int schemaVersion) {
@@ -222,7 +223,7 @@ public final class PricingRuleCatalog {
         specsForSchema(schemaVersion).forEach((no, spec) -> contents.put(no,
                 List.of(version(no, schemaVersion), spec.type().name(),
                         PricingJson.canonical(PricingJson.parse(spec.parametersJson())))));
-        return PricingJson.hash(PricingJson.JSON.writeValueAsString(contents) + "PRICING_RULE_SPEC_V5");
+        return Digests.sha256Hex(PricingJson.JSON.writeValueAsString(contents) + "PRICING_RULE_SPEC_V5");
     }
 
     public static String registryVersion(int schemaVersion) {

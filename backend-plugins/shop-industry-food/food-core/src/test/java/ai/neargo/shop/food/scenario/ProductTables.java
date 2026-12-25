@@ -5,12 +5,16 @@ import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
 import ai.neargo.shop.product.mapper.SalesQuotaSqlMapper;
 import ai.neargo.shop.product.mapper.StationRouteSqlMapper;
 import ai.neargo.shop.product.mapper.StoreMenuSqlMapper;
+import ai.neargo.shop.product.port.industry.BundlePortImpl;
 import ai.neargo.shop.product.port.industry.IndustryGoodsPortImpl;
+import ai.neargo.shop.product.port.industry.ModifierPortImpl;
 import ai.neargo.shop.product.port.industry.OptionSpecPortImpl;
 import ai.neargo.shop.product.port.industry.SalesQuotaPortImpl;
 import ai.neargo.shop.product.port.industry.StationRoutePortImpl;
 import ai.neargo.shop.product.port.industry.StoreMenuPortImpl;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
@@ -22,6 +26,8 @@ import ai.neargo.shop.store.mapper.CatalogMappers.SalesQuotaMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StockLockMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.BundleChoiceMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.BundleGroupMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
@@ -38,6 +44,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,7 +54,8 @@ public final class ProductTables {
     private static final Path SCHEMA = Path.of("../../../backend/shop-app/src/test/resources/schema-product-test.sql");
     private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage",
         "prd_fulfillment_requirement", "prd_store_catalog", "prd_store_category", "prd_catalog_item",
-        "prd_catalog_item_sku", "prd_catalog_schedule", "prd_sales_quota", "prd_stock_lock"};
+        "prd_catalog_item_sku", "prd_catalog_schedule", "prd_sales_quota", "prd_stock_lock", "prd_bundle_group",
+        "prd_bundle_choice"};
 
     private ProductTables() { }
 
@@ -104,6 +112,22 @@ public final class ProductTables {
                 + "VALUES(?,'GOODS',?,?,'OPTION','',?)", entity, goods, group, sort);
     }
 
+    /** 直接塞一个单项加料，绕过命令。 */
+    public static void addon(JdbcTemplate sql, String entity, String number, String name, String status) {
+        sql.update("INSERT INTO prd_spec_dim(entity_no,dim_no,code,name,scope,usage_type,status,selection_rules) "
+                + "VALUES(?,?,?,?,'MCH_MODIFIER','MODIFIER',?,'{\"kind\":\"ADDON\"}')",
+                entity, number, number, name, status);
+    }
+
+    /** 直接改规格头附加内容里的一项（套餐、加料的已发布版本与库存方式都在里面），绕过命令。 */
+    public static void rule(JdbcTemplate sql, String number, String field, String value) {
+        var json = new ObjectMapper();
+        var rules = (tools.jackson.databind.node.ObjectNode) json.readTree(sql.queryForObject(
+                "SELECT selection_rules FROM prd_spec_dim WHERE dim_no=?", String.class, number));
+        sql.update("UPDATE prd_spec_dim SET selection_rules=? WHERE dim_no=?",
+                json.writeValueAsString(rules.put(field, value)), number);
+    }
+
     /** 直接塞一份餐牌草稿；status 取 DRAFT、PUBLISHED、DISABLED。 */
     public static void menu(JdbcTemplate sql, String entity, String store, String menu, String status) {
         sql.update("INSERT INTO prd_store_catalog(entity_no,store_no,catalog_no,catalog_version_no,stage,name,"
@@ -118,7 +142,7 @@ public final class ProductTables {
         return new StoreMenuPortImpl(mapper(template, StoreCatalogMapper.class),
                 mapper(template, StoreCategoryMapper.class), mapper(template, CatalogItemMapper.class),
                 mapper(template, CatalogItemSkuMapper.class), mapper(template, CatalogScheduleMapper.class),
-                mapper(template, StoreMenuSqlMapper.class), json);
+                mapper(template, StoreMenuSqlMapper.class), json, transactions(template));
     }
 
     /** 直接塞一条没有时限的限量规则。 */
@@ -132,17 +156,39 @@ public final class ProductTables {
 
     public static SalesQuotaPort quotas(SqlSessionTemplate template) {
         return new SalesQuotaPortImpl(mapper(template, SalesQuotaMapper.class),
-                mapper(template, StockLockMapper.class), mapper(template, SalesQuotaSqlMapper.class));
+                mapper(template, StockLockMapper.class), mapper(template, SalesQuotaSqlMapper.class),
+                transactions(template));
+    }
+
+    public static StationRoutePort routes(SqlSessionTemplate template) {
+        return new StationRoutePortImpl(mapper(template, StationRouteSqlMapper.class), transactions(template));
     }
 
     public static OptionSpecPort options(SqlSessionTemplate template, ObjectMapper json) {
         return new OptionSpecPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
-                mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
+                mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json,
+                transactions(template));
     }
 
     public static IndustryGoodsPort goods(SqlSessionTemplate template, ObjectMapper json) {
         return new IndustryGoodsPortImpl(mapper(template, GoodsMapper.class),
-                mapper(template, IndustryCatalogSqlMapper.class), json);
+                mapper(template, IndustryCatalogSqlMapper.class), json, transactions(template));
+    }
+
+    public static BundlePort bundles(SqlSessionTemplate template, ObjectMapper json) {
+        return new BundlePortImpl(mapper(template, SpecDimMapper.class), mapper(template, BundleGroupMapper.class),
+                mapper(template, BundleChoiceMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json,
+                transactions(template));
+    }
+
+    public static ModifierPort modifiers(SqlSessionTemplate template, ObjectMapper json) {
+        return new ModifierPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
+                mapper(template, IndustryCatalogSqlMapper.class), json, transactions(template));
+    }
+
+    /** 事务按数据源认，另建一个管理器也认得调用方开的那笔 */
+    private static DataSourceTransactionManager transactions(SqlSessionTemplate template) {
+        return new DataSourceTransactionManager(template.getConfiguration().getEnvironment().getDataSource());
     }
 
     static <T> T mapper(SqlSessionTemplate template, Class<T> type) {
@@ -167,7 +213,7 @@ public final class ProductTables {
         }
 
         @Bean StationRoutePort stationRoutePort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
-            return new StationRoutePortImpl(mapper(template, StationRouteSqlMapper.class));
+            return routes(template);
         }
 
         @Bean StoreMenuPort storeMenuPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
@@ -177,6 +223,16 @@ public final class ProductTables {
 
         @Bean SalesQuotaPort salesQuotaPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             return quotas(template);
+        }
+
+        @Bean BundlePort bundlePort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return bundles(template, json);
+        }
+
+        @Bean ModifierPort modifierPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return modifiers(template, json);
         }
 
         @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {

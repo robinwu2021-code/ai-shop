@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.spi;
 
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
@@ -9,6 +11,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
@@ -41,8 +44,16 @@ public interface KitchenInternalApi {
     @PostExchange(QUEUE_PATH) List<TaskVO> queue(@RequestBody QueueQuery command);
     String ACT_PATH="/internal/food/kitchen/act";
     @PostExchange(ACT_PATH) EventVO act(@RequestBody TaskCommand command);
+    String FIRE_PATH="/internal/food/kitchen/fire";
+    @PostExchange(FIRE_PATH) BatchFireVO fire(@RequestBody FireCommand command);
+    record FireCommand(@NotBlank String entityNo,@NotBlank String storeNo,@NotBlank String actorNo,
+            @NotBlank String idempotencyKey,@Valid @NotNull BatchFireReq definition) { }
     String REMAKE_PATH="/internal/food/kitchen/remake";
     @PostExchange(REMAKE_PATH) TicketVO remake(@RequestBody RemakeCommand command);
+    String LOSS_REMAKE_PATH="/internal/food/kitchen/loss-remake";
+    @PostExchange(LOSS_REMAKE_PATH) TicketVO lossRemake(@RequestBody LossRemakeCommand command);
+    record LossRemakeCommand(@NotBlank String entityNo,@NotBlank String storeNo,@NotBlank String actorNo,
+            @NotBlank String idempotencyKey,@Valid @NotNull LossRemakeReq definition) { }
     String EVENTS_PATH="/internal/food/kitchen/events";
     @PostExchange(EVENTS_PATH) List<EventVO> events(@RequestBody TaskQuery command);
     String CREATECOURSE_PATH="/internal/food/kitchen/create-course";

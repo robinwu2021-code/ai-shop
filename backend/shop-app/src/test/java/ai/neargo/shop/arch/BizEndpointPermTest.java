@@ -189,21 +189,8 @@ class BizEndpointPermTest {
                     // 收「新订单」提醒的店员反而绑不上（ADR-018）
                     "/biz/push-token",
                     "/biz/push-token/unregister",
-                    /*
-                     * 通知设置（TDD-来单四渠道与商家通知设置）。同 /biz/message 的理由：
-                     * 作用域由 BizContext.merchantNo 限住，改的永远是自己这家店的设置；
-                     * 要权限码的话，恰恰是收不到来单提醒的那个人没法去把开关打开。
-                     */
-                    "/biz/notify/setting",
-                    "/biz/notify/wecom",
-                    "/biz/notify/wecom/test",
-                    "/biz/notify/sms-phones",
-                    "/biz/notify/email",
-                    // 上面四个 PUT 的 POST 写法（TDD-零售接口方法合规）：同一个处理逻辑，同一判法
-                    "/biz/notify/setting/update",
-                    "/biz/notify/wecom/update",
-                    "/biz/notify/sms-phones/update",
-                    "/biz/notify/email/update");
+                    // 通知设置只有查看是登录即可；同一路径的 PUT 与其余写接口要 biz:store:admin（见 REQUIRED）
+                    "/biz/notify/setting");
 
     /**
      * 端点 → 需要的权限码。
@@ -213,6 +200,15 @@ class BizEndpointPermTest {
     private static final Map<String, String> REQUIRED =
             new LinkedHashMap<>() {
                 {
+                    // 改通知设置影响整店的人（TDD-打印出票与消息门店配置 §3.5）
+                    put("/biz/notify/setting/update", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/wecom", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/wecom/update", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/wecom/test", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/sms-phones", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/sms-phones/update", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/email", BizPerms.STORE_ADMIN);
+                    put("/biz/notify/email/update", BizPerms.STORE_ADMIN);
                     // Entity-plan purchases keep the existing store-admin guard; resource ownership remains in the service.
                     put("/biz/plan/purchases", BizPerms.STORE_ADMIN);
                     put("/biz/plan/purchases/offers", BizPerms.STORE_ADMIN);
@@ -719,6 +715,7 @@ class BizEndpointPermTest {
                     put("/biz/stored-value/recharge/cancel", BizPerms.SV_RECHARGE_CREATE);
                     put("/biz/stored-value/recharge/reverse", BizPerms.SV_REFUND);
                     put("/biz/stored-value/recharge/get", BizPerms.SV_RECHARGE_READ);
+                    put("/biz/stored-value/recharge/list", BizPerms.SV_RECHARGE_READ);
                     put("/biz/stored-value/payment/create", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/get", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/cancel", BizPerms.SV_CONSUME_CREATE);
@@ -745,6 +742,8 @@ class BizEndpointPermTest {
                     put("/biz/times-card/create", BizPerms.CAMPAIGN);
                     put("/biz/times-card/update", BizPerms.CAMPAIGN);
                     put("/biz/times-card/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/list", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/retry", BizPerms.CAMPAIGN);
                     put("/biz/activity-presets", BizPerms.CAMPAIGN);
                     put("/biz/card-product-presets", BizPerms.GOODS);
                     put("/biz/marketing-summary", BizPerms.CAMPAIGN);
@@ -800,6 +799,7 @@ class BizEndpointPermTest {
                     put("/biz/store/settings/basic", BizPerms.STORE_ADMIN);
                     // 联系人与基本资料同档：改的是对外展示的主体联系信息
                     put("/biz/store/settings/contact", BizPerms.STORE_ADMIN);
+                    put("/biz/store/settings/public-phone", BizPerms.STORE_ADMIN);
                     put("/biz/store/settings/hours", BizPerms.STORE);
                     put("/biz/store/status", BizPerms.STORE_ADMIN);
                     put("/biz/store/default", BizPerms.STORE_ADMIN);
@@ -1076,6 +1076,7 @@ class BizEndpointPermTest {
                     put("/biz/x/food/check/quote", BizPerms.ORDER_CREATE);
                     put("/biz/x/food/batch/settlement/create", BizPerms.ORDER_CREATE);
                     put("/biz/x/food/batch/settlement/quote", BizPerms.ORDER_CREATE);
+                    put("/biz/x/food/settlement/cancel", BizPerms.ORDER_CREATE);
                     put("/biz/stores/{storeNo}/channel-order-policies", BizPerms.STORE_ADMIN);
                     put(
                             "/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}",
@@ -1131,13 +1132,16 @@ class BizEndpointPermTest {
      *
      * <p>{@code /biz/express/companies} 是另一类「任一」：发货页（{@code biz:ship}）与发货设置页（{@code biz:store}）
      * 都要读这份快递公司清单（TDD-商户App快递公司 E6）。
+     *
+     * <p>{@code /biz/offline-record/outcome}：能收现金或能登记其他付款的都要能查这笔有没有记上。
      */
-    private static final Set<String> ANY_OF = Set.of("/biz/register/holds", "/biz/dashboard/todo", "/biz/express/companies");
+    private static final Set<String> ANY_OF = Set.of("/biz/register/holds", "/biz/dashboard/todo", "/biz/express/companies",
+            "/biz/offline-record/outcome");
 
     /*
      * 注册开店与商城（commerce）。三类判权都不进 REQUIRED，因为它们不是一个固定的 BizPerms 码：
      *  · FOUNDATION_READS：建店前的账号级读取（@perm.merchantAccount()）与所选店成员读取（@perm.memberOfSelectedStore）
-     *  · END_ENTRY_DUTY：端准入，码随请求的端变化（@perm.canBiz(@commerceRoutePolicy.entryDuty(..))）
+     *  · END_ENTRY_DUTY：端准入，码随请求的端变化，任一即可（@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(..))）
      *  · 商城买家路由（/biz/stores/{storeNo}/mall/**）：可移植 starter 不挂 Spring Security 注解，
      *    每个方法体内调 context.buyer(store, "commerce:…")，宿主按实时会话与门店岗位判权，判不过 403。
      * 下面的 commerceDecisionsAreEnforced 逐条核对代码里真的有这道判权。
@@ -1238,7 +1242,7 @@ class BizEndpointPermTest {
             String pre = e.method().annotations().getOrDefault("PreAuthorize", "");
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
-            else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
+            else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(");
             else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
                     || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());

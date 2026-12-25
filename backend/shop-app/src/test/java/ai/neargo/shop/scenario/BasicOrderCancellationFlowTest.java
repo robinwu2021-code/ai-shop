@@ -87,6 +87,6 @@ class BasicOrderCancellationFlowTest {
     }
 
     private long budget(String activity) {
-        return jdbc.queryForObject("select budget_used_minor from pmt_activity where activity_no=?", Long.class, activity);
+        return jdbc.queryForObject("select budget_used_amount from pmt_activity where activity_no=?", Long.class, activity);
     }
 }

@@ -2,6 +2,7 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
@@ -241,7 +242,7 @@ public class AudienceResolver {
                 .isNotNull(MbrReachLog::getSentAt)
                 .orderByDesc(MbrReachLog::getSentAt)
                 .last("limit 1"));
-        return last == null ? null : last.getSentAt();
+        return last == null ? null : UtcTime.millis(last.getSentAt());
     }
 
     /** 场景的最小间隔天数。读不出来按最保守的一档 —— 配错了不该变成「不限频次」 */

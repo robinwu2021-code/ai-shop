@@ -32,7 +32,7 @@ class PosActivityQuoteTest {
         var activity=new PmtActivity();
         activity.setActivityNo("A1");activity.setEntityNo("E1");activity.setStoreNo("S1");
         activity.setOwner("MERCHANT");activity.setStatus("RUNNING");
-        activity.setTriggerType("GOODS");activity.setBenefitType("PRICE");activity.setBenefitAmountMinor(60L);
+        activity.setTriggerType("GOODS");activity.setBenefitType("PRICE");activity.setBenefitAmount(60L);
         var goods=new PmtActivityGoods();goods.setScopeType("GOODS");goods.setRefNo("G1");
         when(scopes.goods(any())).thenReturn(List.of(goods));
         when(heads.selectOne(any())).thenReturn(activity);
@@ -66,7 +66,7 @@ class PosActivityQuoteTest {
         var activity=new PmtActivity();
         activity.setActivityNo("A1");activity.setName("第二件六折");activity.setEntityNo("E1");activity.setStoreNo("S1");
         activity.setOwner("MERCHANT");activity.setStatus("RUNNING");
-        activity.setTriggerType("GOODS");activity.setBenefitType("PRICE");activity.setBenefitAmountMinor(60L);
+        activity.setTriggerType("GOODS");activity.setBenefitType("PRICE");activity.setBenefitAmount(60L);
         var goods=new PmtActivityGoods();goods.setScopeType("GOODS");goods.setRefNo("G1");
         when(scopes.goods(any())).thenReturn(List.of(goods));
         when(heads.selectOne(any())).thenReturn(activity);

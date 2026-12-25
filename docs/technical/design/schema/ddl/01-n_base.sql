@@ -153,6 +153,7 @@ CREATE TABLE `mch_store` (
   `coord_sys` varchar(8) DEFAULT NULL COMMENT '坐标系：GCJ02 / WGS84 / BD09',
   `contact_name` varchar(64) DEFAULT NULL COMMENT '门店联系人姓名',
   `contact_phone` varchar(32) DEFAULT NULL COMMENT '门店联系电话',
+  `public_phone` varchar(32) DEFAULT NULL COMMENT '对外电话，顾客看得到；店主自己填',
   `industry_code` varchar(32) DEFAULT NULL COMMENT '门店行业编码，取值来自通用字典',
   `sub_industry_code` varchar(48) DEFAULT NULL COMMENT '门店子行业编码',
   `industry_text` varchar(40) DEFAULT NULL COMMENT '行业名称快照，用于展示',

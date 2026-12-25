@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DiningPickupContracts.PickupVerificationVO;
 import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
+import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
@@ -13,11 +14,14 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.policy.CustodyFulfillmentPolicy;
 import ai.neargo.shop.food.service.DiningPickupVerificationService;
 import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.service.support.KeptDishes;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.ItemTarget;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.VerifyPickup;
@@ -33,8 +37,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Local readiness is inspected before a remote original-owner verification; no stock write uses
@@ -48,10 +54,17 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
     private final OrderLineMapper lines;
     private final OrderComponentMapper components;
     private UnpaidPickupServiceImpl unpaid;
+    private ReturnItemMapper returns;
 
     /** 装上后，店员后付外带没收清时先拦。 */
     public DiningPickupVerificationServiceImpl withUnpaid(UnpaidPickupServiceImpl unpaid) {
         this.unpaid = unpaid;
+        return this;
+    }
+
+    /** 装上后，退过菜的外带把剩下的交接完就能凭码取走。 */
+    public DiningPickupVerificationServiceImpl withReturns(ReturnItemMapper returns) {
+        this.returns = returns;
         return this;
     }
 
@@ -96,10 +109,7 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
                 || !req.verifyCode().matches("[0-9]{6}")) throw bad();
         var reference = reference(entity, store, batch);
         var gate = unpaid == null ? null : unpaid.gate(entity, store, actor, batch, req, mayRelease, key);
-        var custody =
-                kitchen.custodyReceipts(entity, store, batch).stream()
-                        .filter(r -> "CUSTODY_HANDOVER".equals(r.action()))
-                        .toList();
+        var custody = handovers(entity, store, batch);
         if (!custody.isEmpty() && exactPlan(entity, store, batch) != null) {
             var selected =
                     req.custodyOperationNo() == null
@@ -139,6 +149,15 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
             if (receipt == null || !reference.equals(receipt.reference())) throw unsupported();
             return new PickupVerificationVO(batch, true, receipt);
         }
+        var rest = rest(entity, batch, custody);
+        if (!rest.isEmpty()) {
+            // 没有用料清单、又退过菜：整单核销会把退掉的也算交了，按剩下的逐行回报
+            var receipt = handOver(gate, reference, actor, key, () ->
+                    owner().fulfill(new IndustryFulfillmentPort.Fulfill(reference, actor, req.expectedVersion(),
+                            "PICKUP", custody.getLast().operationNo(), null, req.verifyCode(), null, null, rest), key));
+            if (receipt == null || !reference.equals(receipt.reference())) throw unsupported();
+            return new PickupVerificationVO(batch, true, receipt);
+        }
         if (!handed(entity, store, batch)) throw BizException.of(ErrorCode.CONFLICT);
         var receipt = handOver(gate, reference, actor, key, () ->
                 owner().verifyPickup(
@@ -165,7 +184,29 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
         var reference = reference(entity, store, batch);
         var receipt = owner().query(reference, actor, key);
         if (receipt == null || !reference.equals(receipt.reference())) throw unsupported();
-        return new PickupVerificationVO(batch, handed(entity, store, batch), receipt);
+        boolean handed = handed(entity, store, batch)
+                || !rest(entity, batch, handovers(entity, store, batch)).isEmpty();
+        return new PickupVerificationVO(batch, handed, receipt);
+    }
+
+    private List<CustodyReceiptVO> handovers(String entity, String store, String batch) {
+        return kitchen.custodyReceipts(entity, store, batch).stream()
+                .filter(r -> "CUSTODY_HANDOVER".equals(r.action())).toList();
+    }
+
+    /** 退过菜、剩下的都交接了：每个零售行该记几份。没退过、还没交接完、全退光的都是空 */
+    private List<ItemTarget> rest(String entity, String batch, List<CustodyReceiptVO> handovers) {
+        if (returns == null || handovers.isEmpty()) return List.of();
+        return DataScopeContext.executeWithoutScope(() -> {
+            var ordered = lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                            .eq(FnbOrderLine::getEntityNo, entity)
+                            .eq(FnbOrderLine::getBatchNo, batch)).stream()
+                    .collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, FnbOrderLine::getQty));
+            var kept = KeptDishes.of(returns, entity, ordered);
+            boolean returned = ordered.entrySet().stream()
+                    .anyMatch(line -> kept.get(line.getKey()).compareTo(line.getValue()) < 0);
+            return returned ? CustodyFulfillmentPolicy.rest(handovers, ordered, kept) : List.of();
+        });
     }
 
     private Reference reference(String entity, String store, String number) {
@@ -225,8 +266,7 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
     }
 
     private boolean handed(String entity, String store, String batch) {
-        // The original owner currently issues entire original items. Net kitchen quantities cannot
-        // prove that demand: partial cancellation requires a separate original-owner contract.
+        // 整单核销会把每一行都算交了，退过菜的不能走这里，见 rest
         if (lines == null || components == null) return false;
         return DataScopeContext.executeWithoutScope(
                 () -> {

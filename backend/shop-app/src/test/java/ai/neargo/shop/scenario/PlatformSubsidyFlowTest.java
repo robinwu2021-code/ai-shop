@@ -231,7 +231,7 @@ class PlatformSubsidyFlowTest {
     /** 状态故意写成已回补：整单退会先改它，补贴照样要认得出是哪个活动 */
     private void usageRow(String funder, long amount) {
         jdbc.update("insert into ent_usage (tenant_no, usage_no, usage_type, promo_type, activity_no, user_no, entity_no,"
-                        + " store_no, title, amount_minor, currency, funder, source_order_no, status, occurred_at, created_at, updated_at, version)"
+                        + " store_no, title, amount, currency, funder, source_order_no, status, occurred_at, created_at, updated_at, version)"
                         + " values ('MAIN', ?, 'USE', 'ACTIVITY', ?, 'U1', ?, 'S1', '平台满减', ?, 'TWD', ?, ?, 'REVERTED',"
                         + " now(), now(), now(), 0)",
                 no + "-" + funder, "PT-" + no, entity, amount, funder, "PG-" + no);

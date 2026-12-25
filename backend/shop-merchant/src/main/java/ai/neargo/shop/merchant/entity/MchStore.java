@@ -239,6 +239,8 @@ public class MchStore extends BaseEntity {
     /** 门店日常联系人，与寄件联系人及主体证照资料独立。 */
     private String contactName;
     private String contactPhone;
+    /** 对外电话，顾客看得到。只收店主自己填的，不拿 {@link #contactPhone} 顶替。 */
+    private String publicPhone;
     private String openHours;
     private String address;
 

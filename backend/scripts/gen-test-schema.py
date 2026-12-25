@@ -912,6 +912,10 @@ def replay_statements(statements, tables, order, seeds, renames, altered):
             #    而它要搬的是存量自提点的归属，H2 测试库里一行都没有 —— 搬无可搬。
             if re.search(r"\b(join|select)\b", low):
                 pass
+            elif re.fullmatch(r"update (\w+) set (\w+)\s*=\s*(?!null\b)[a-z_]\w* where \2 is null", low.strip().rstrip(";")):
+                # 新列照抄旧列（如 `SET customer_no=user_no WHERE customer_no IS NULL`）也是回填存量数据：
+                # 建库时表是空的，搬无可搬；而旧列后来会被删掉，重放时就停在这一句。
+                pass
             elif re.search(r"\bJSON_[A-Za-z_]+\s*\(", _sql_code_mask(stmt), re.I):
                 # JSON writes to an empty business owner are historical backfills,
                 # not replayable seeds. Never silently discard a seeded-table write.

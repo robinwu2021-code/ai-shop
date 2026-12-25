@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,11 +18,15 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues.Admission;
@@ -32,6 +37,7 @@ import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentLifecycleService;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
@@ -39,6 +45,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +65,7 @@ class OnlineOrderDeskTest {
     private final OrderService orders = mock(OrderService.class);
     private final OfflinePaymentMapper receipts = mock(OfflinePaymentMapper.class);
     private final PaymentLifecycleService lifecycle = mock(PaymentLifecycleService.class);
+    private final OrderStatusLogMapper logs = mock(OrderStatusLogMapper.class);
     private final OrdSubOrder first = sub(1L, "SO1", "S1");
     private final OrdSubOrder second = sub(2L, "SO2", "S1");
     private final OrdOrder payment = payment(OrdOrder.WAIT_OFFLINE_PAY);
@@ -67,7 +76,7 @@ class OnlineOrderDeskTest {
         var tx = mock(PlatformTransactionManager.class);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service = new MerchantOrderServiceImpl(subs, mock(OrderItemMapper.class), payments, orders,
-                mock(OrderStatusLogMapper.class), mock(UserQueryPort.class), mock(AfterSaleMapper.class),
+                logs, mock(UserQueryPort.class), mock(AfterSaleMapper.class),
                 mock(ShipmentTraceQueryPort.class));
         service.setOfflineTransactions(tx);
         service.setOfflineReceipts(receipts);
@@ -151,10 +160,14 @@ class OnlineOrderDeskTest {
         second.setRemark("少冰");
         second.setStoreRemark("老客人");
         when(receipts.groupOfflineMethod("E1", "PG1")).thenReturn("TRANSFER");
+        MerchantQueryPort merchants = mock();
+        when(merchants.staffDisplayNames("E1", Set.of(CLERK))).thenReturn(Map.of(CLERK, "小陈"));
+        service.setStoreReceipts(new StoreOrderReceipts(mock(), mock(), merchants));
 
         var full = service.full("E1", "S1", "SO2");
 
         assertThat(full.payments()).singleElement().satisfies(p -> {
+            assertThat(p.confirmedByName()).isEqualTo("小陈");
             assertThat(p.kind()).isEqualTo("OFFLINE");
             assertThat(p.paymentMethod()).isEqualTo("BANK_TRANSFER");
             assertThat(p.amountMinor()).isEqualTo(1000L);
@@ -162,6 +175,62 @@ class OnlineOrderDeskTest {
         });
         assertThat(full.remark()).isEqualTo("少冰");
         assertThat(full.storeRemark()).isEqualTo("老客人");
+    }
+
+    @Test
+    @DisplayName("详情：时间线带代号与参数；加代号之前的旧行代号为空、参数是空对象，原文照旧")
+    void fullShowsWhatEachLogLineWas() {
+        var old = new OrdStatusLog();
+        old.setLabel("已下单，待付款");
+        when(logs.selectList(any())).thenReturn(List.of(old, StatusLogStore.row("SO2", "CANCELLED",
+                OrderLogAction.ORDER_CANCELLED_BY_MERCHANT.note("卖完了"), OrdStatusLog.BY_MERCHANT, CLERK)));
+
+        assertThat(service.full("E1", "S1", "SO2").operations())
+                .extracting(MerchantOrderFullVO.Operation::label, MerchantOrderFullVO.Operation::action,
+                        MerchantOrderFullVO.Operation::params)
+                .containsExactly(tuple("已下单，待付款", null, Map.of()),
+                        tuple("商家取消：卖完了", "ORDER_CANCELLED_BY_MERCHANT", Map.of("reason", "卖完了")));
+    }
+
+    @Test
+    @DisplayName("详情：操作人与收款人的姓名一次取完；顾客、平台做的不取名，查不到的为空")
+    void fullNamesTheStaffInOneLookup() {
+        payment.setOfflineConfirmedAt(1L);
+        payment.setOfflineConfirmedBy(CLERK);
+        when(logs.selectList(any())).thenReturn(List.of(
+                StatusLogStore.row("SO2", "WAIT_PAY", OrderLogAction.ORDER_PLACED.note(), OrdStatusLog.BY_USER, CLERK),
+                StatusLogStore.row("SO2", "WAIT_FULFILL", OrderLogAction.PREPARATION_STARTED.note(),
+                        OrdStatusLog.BY_MERCHANT, "SF-2"),
+                StatusLogStore.row("SO2", "WAIT_FULFILL", OrderLogAction.PREPARATION_STARTED.note(),
+                        OrdStatusLog.BY_MERCHANT, "E1"),
+                StatusLogStore.row("SO2", "CANCELLED", OrderLogAction.PAYMENT_TIMED_OUT.note(), OrdStatusLog.BY_SYSTEM,
+                        null)));
+        MerchantQueryPort merchants = mock();
+        when(merchants.staffDisplayNames("E1", Set.of(CLERK, "SF-2", "E1")))
+                .thenReturn(Map.of(CLERK, "小陈", "SF-2", "阿明"));
+        service.setStoreReceipts(new StoreOrderReceipts(mock(), mock(), merchants));
+
+        var full = service.full("E1", "S1", "SO2");
+
+        assertThat(full.operations()).extracting(MerchantOrderFullVO.Operation::operatorNo,
+                        MerchantOrderFullVO.Operation::operatorName)
+                .containsExactly(tuple(CLERK, null), tuple("SF-2", "阿明"), tuple("E1", null), tuple(null, null));
+        assertThat(full.payments()).singleElement().returns(CLERK, MerchantOrderFullVO.Payment::operatorNo)
+                .returns("小陈", MerchantOrderFullVO.Payment::operatorName);
+        verify(merchants, times(1)).staffDisplayNames(any(), any());
+    }
+
+    @Test
+    @DisplayName("详情：顾客线上自己付的没有收款人")
+    void anOnlinePaymentHasNoCollector() {
+        payment.setPaidAt(1L);
+        payment.setPayTradeNo("T1");
+        service.setStoreReceipts(new StoreOrderReceipts(mock(), mock(), mock()));
+
+        assertThat(service.full("E1", "S1", "SO2").payments()).singleElement()
+                .returns("ONLINE", MerchantOrderFullVO.Payment::kind)
+                .returns(null, MerchantOrderFullVO.Payment::operatorNo)
+                .returns(null, MerchantOrderFullVO.Payment::operatorName);
     }
 
     @Test

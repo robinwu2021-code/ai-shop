@@ -20,6 +20,7 @@ import ai.neargo.shop.food.server.FoodApplication;
 import ai.neargo.shop.food.service.BundleService;
 import ai.neargo.shop.food.spi.BundleInternalApi;
 import ai.neargo.shop.spi.product.GoodsCatalogInternalApi;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
@@ -73,7 +74,7 @@ class FoodBundlePublicationPrimaryDatabaseTest {
         server.start();
         try {
             var app = new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
                     .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
@@ -191,9 +192,9 @@ class FoodBundlePublicationPrimaryDatabaseTest {
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
                         assertThat(sql.queryForObject("SELECT COUNT(*) FROM ind_config_revision", Integer.class))
                                 .isEqualTo(3);
-                        assertThat(sql.queryForObject("SELECT version FROM fnb_bundle", Long.class)).isEqualTo(4);
-                        assertThat(sql.queryForObject("SELECT config_version FROM fnb_bundle", Long.class))
-                                .isEqualTo(1);
+                        var head = c.getBean(ProductPortStubs.Bundles.class).head("E", "MEAL", false);
+                        assertThat(head.version()).isEqualTo(4);
+                        assertThat(head.configVersion()).isEqualTo(1);
                         for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(5);
                         }
@@ -214,6 +215,9 @@ class FoodBundlePublicationPrimaryDatabaseTest {
                 var document = service.getRevision("E", "A", savedRevision.get()).definitionSnapshot();
                 assertThat(c.getBean(ObjectMapper.class).readTree(document).get("contentSchema").intValue())
                         .isEqualTo(2);
+                // 替身是新的一份：放回那个套餐，下面的「找不到」才只能是因为开关没开
+                c.getBean(ProductPortStubs.Bundles.class).seed(new BundlePort.Head("E", "MEAL", 1, "ACTIVE",
+                        savedRevision.get(), 4));
                 assertThatThrownBy(() -> service.publishBundle("E", "A", "MEAL", "operator",
                         new PublishConfigReq(4L,
                                 OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS), null),

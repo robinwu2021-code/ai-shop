@@ -69,7 +69,7 @@ class DirectRefundEventConsumerTest {
 
     private SysOutbox refunded(String caller) {
         var payload = new StoreOrderRefunded("SO", "G", caller, "E", "A", "RF", 1200, 1500, false, "U", "CNY",
-                3600L, 1L, "SRF", null);
+                3600L, 1L, "SRF", null, null);
         var event = new SysOutbox();
         event.setEventType(payload.eventType());
         event.setPayload(json.writeValueAsString(payload));

@@ -73,6 +73,8 @@ const ROLE_PERMS: Record<Role, string[]> = {
     "review:review:read",
     "merchant:merchant:read",
     "fulfillment:redeem:read",
+    // 支付运营端：只读
+    "pay:order:view", "pay:dispute:view",
     ],
 
   // 财务/结算：分账、结算单、放款、发票、个税代扣（唯一持有打款/分账码的角色）。提现审批 2026-10-09 退役
@@ -85,6 +87,8 @@ const ROLE_PERMS: Record<Role, string[]> = {
     "merchant:merchant:read",
     // 支付运营端（S9）：看支付单、复核退款、看业务通知；处置异常与重推不给
     "pay:order:view", "pay:refund:view", "pay:refund:review", "pay:log:view",
+    // 资金结算六页与争议查看
+    "pay:funds:view", "pay:settlement:view", "pay:settle-rule:view", "pay:settlement:manage", "pay:dispute:view",
   ],
 
   // 风控：刷单、异常裂变、恶意退款、黑名单（可拦截、封禁）
@@ -95,6 +99,8 @@ const ROLE_PERMS: Record<Role, string[]> = {
     "order:order:read",
     "merchant:merchant:read", "merchant:merchant:ban",
     "community:pickup:read",
+    // 支付运营端：收款限制、争议案件，支付单只读
+    "pay:restriction:view", "pay:restriction:manage", "pay:dispute:view", "pay:dispute:manage", "pay:order:view",
     ],
 
   // 数据分析：只读脱敏，无任何写权
@@ -115,6 +121,8 @@ const ROLE_PERMS: Record<Role, string[]> = {
     "message:template:read", "message:template:update",
     "order:pay:read", "order:pay:repair",
     "growth:attribution:read",
+    // 支付运营端：推送失败查看与重发，支付单只读
+    "pay:outbox:view", "pay:outbox:retry", "pay:order:view",
   ],
 
   // 元器件负责人（V371）：元器件后台全部（询报价、供应商、料号与库存、基础数据）+ 工作台，电商其余不碰
@@ -205,16 +213,17 @@ export const BACKEND_ROLE_PERMS: Record<string, string[]> = {
   // member:*（P8）：**看名单与人档，不含看完整号与合并** ——
   // 后四位够他判断「这个人是谁家的会员」；还原成真实号码是申诉处置的事
   PRODUCT_OPS: ["aftersale:refund:read", "aftersale:ticket:read", "community:community:read", "dashboard:overview:read", "group:campaign:audit", "group:campaign:read", "inventory:credential:read", "inventory:stock:read", "marketing:campaign:read", "marketing:campaign:update", "marketing:coupon:issue", "marketing:coupon:read", "marketing:coupon:update", "marketing:slot:read", "member:member:read", "member:person:read", "merchant:merchant:read", "order:order:read", "product:category:read", "product:category:update", "product:sku:audit", "product:sku:read", "product:spec:read", "product:spec:update", "product:std:read", "product:std:update", "product:topic:read", "product:topic:update"],
-  CS: ["aftersale:refund:approve", "aftersale:refund:read", "aftersale:ticket:handle", "aftersale:ticket:read", "community:community:read", "dashboard:overview:read", "message:template:read", "message:template:update", "message:ticket:handle", "message:ticket:read", "order:order:modify", "order:order:proxy", "order:order:read", "review:review:audit", "review:review:read", "review:score:read", "review:score:update"],
+  CS: ["aftersale:refund:approve", "aftersale:refund:read", "aftersale:ticket:handle", "aftersale:ticket:read", "community:community:read", "dashboard:overview:read", "message:template:read", "message:template:update", "message:ticket:handle", "message:ticket:read", "order:order:modify", "order:order:proxy", "order:order:read", "pay:dispute:view", "pay:order:view", "review:review:audit", "review:review:read", "review:score:read", "review:score:update"],
   CAMPAIGN_OPS: ["aftersale:refund:read", "aftersale:ticket:read", "community:community:read", "content:material:audit", "content:material:read", "content:material:update", "dashboard:overview:read", "group:campaign:audit", "group:campaign:read", "growth:attribution:read", "growth:attribution:update", "growth:fission:read", "growth:fission:update", "marketing:campaign:read", "marketing:campaign:update", "marketing:coupon:issue", "marketing:coupon:read", "marketing:coupon:update", "marketing:slot:read", "marketing:slot:update", "order:order:read"],
   COMMUNITY_OPS: ["aftersale:refund:read", "aftersale:ticket:read", "community:community:read", "community:community:update", "community:pickup:read", "community:pickup:update", "community:region:read", "community:region:update", "dashboard:overview:read", "fulfillment:batch:read", "fulfillment:logistics:read", "fulfillment:logistics:replay", "fulfillment:redeem:read", "fulfillment:rule:update", "order:order:read", "system:industry:read", "system:industry:update"],
   AUDITOR: ["community:community:read", "content:material:audit", "content:material:read", "content:material:update", "dashboard:overview:read", "inventory:credential:read", "inventory:stock:read", "product:sku:audit", "product:sku:read", "review:review:audit", "review:review:read", "review:score:read", "review:score:update"],
-  FINANCE: ["aftersale:refund:approve", "aftersale:refund:read", "aftersale:ticket:read", "dashboard:overview:read", "finance:invoice:read", "finance:invoice:verify", "finance:payout:execute", "finance:rate:read", "finance:rate:update", "finance:recon:read", "finance:recon:resolve", "finance:settle:execute", "finance:settle:read", "merchant:admission:read", "merchant:admission:update", "order:order:read", "pay:log:view", "pay:order:view", "pay:refund:review", "pay:refund:view", "system:param:read"],
-  RISK: ["aftersale:refund:read", "aftersale:ticket:read", "dashboard:overview:read", "order:order:read", "risk:blacklist:read", "risk:blacklist:update", "risk:event:handle", "risk:event:read", "risk:rule:read", "risk:rule:update"],
+  FINANCE: ["aftersale:refund:approve", "aftersale:refund:read", "aftersale:ticket:read", "dashboard:overview:read", "finance:invoice:read", "finance:invoice:verify", "finance:payout:execute", "finance:rate:read", "finance:rate:update", "finance:recon:read", "finance:recon:resolve", "finance:settle:execute", "finance:settle:read", "merchant:admission:read", "merchant:admission:update", "order:order:read", "pay:dispute:view", "pay:funds:view", "pay:log:view", "pay:order:view", "pay:refund:review", "pay:refund:view", "pay:settle-rule:view", "pay:settlement:manage", "pay:settlement:view", "system:param:read"],
+  RISK: ["aftersale:refund:read", "aftersale:ticket:read", "dashboard:overview:read", "order:order:read", "pay:dispute:manage", "pay:dispute:view", "pay:order:view", "pay:restriction:manage", "pay:restriction:view", "risk:blacklist:read", "risk:blacklist:update", "risk:event:handle", "risk:event:read", "risk:rule:read", "risk:rule:update"],
   ANALYST: ["community:community:read"],
   TECH_OPS: ["iam:audit:read", "system:param:read", "system:param:update", "system:theme:read", "system:theme:update",
     "system:media:read", "system:media:purge",
-    "system:job:read", "system:job:manage"],
+    "system:job:read", "system:job:manage",
+    "pay:order:view", "pay:outbox:retry", "pay:outbox:view"],
   ELEC_ADMIN: ["dashboard:overview:read"],
 };
 

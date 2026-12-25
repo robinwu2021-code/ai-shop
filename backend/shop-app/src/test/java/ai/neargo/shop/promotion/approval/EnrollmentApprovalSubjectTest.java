@@ -53,12 +53,12 @@ class EnrollmentApprovalSubjectTest {
         e.put("activity_no", "PA-1");
         e.put("entity_no", "E1");
         e.put("quota", 100);
-        e.put("platform_max_minor", platformMax);
-        e.put("merchant_max_minor", 50_000L);
+        e.put("platform_max_amount", platformMax);
+        e.put("merchant_max_amount", 50_000L);
         e.put("status", status);
         e.put("version", version);
         e.put("activity_name", "双十二");
-        e.put("enroll_reserved_minor", 0L);
+        e.put("enroll_reserved_amount", 0L);
         when(db.queryForList(anyString(), eq("EN-1"))).thenReturn(List.of(e));
         when(db.queryForList(anyString(), eq(String.class), eq("EN-1"))).thenReturn(List.of("G1", "G2"));
         return e;

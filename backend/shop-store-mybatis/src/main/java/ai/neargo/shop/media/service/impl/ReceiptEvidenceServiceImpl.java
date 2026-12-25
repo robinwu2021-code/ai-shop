@@ -3,6 +3,7 @@ package ai.neargo.shop.media.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.SysMediaAsset;
 import ai.neargo.shop.media.SysMediaAssetMapper;
@@ -17,11 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -96,7 +93,7 @@ public class ReceiptEvidenceServiceImpl implements ReceiptEvidenceService {
         }
         var uploadedAt = asset.getCreatedAt().toInstant(ZoneOffset.UTC);
         String digest =
-                hash(
+                Digests.sha256Hex(
                         json.writeValueAsString(
                                 List.of(
                                         "MAIN",
@@ -119,17 +116,6 @@ public class ReceiptEvidenceServiceImpl implements ReceiptEvidenceService {
                 asset.getContentType(),
                 uploadedAt,
                 digest);
-    }
-
-    private static String hash(String content) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(content.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable");
-        }
     }
 
     private static BizException invalid() {

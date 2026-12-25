@@ -94,8 +94,9 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             // 查询只读：不写库
             var version = sql.queryForObject("SELECT version FROM bty_service_submission WHERE action='STORE_SALE'",
                     Long.class);
-            var read = context.getBean(ServiceSubmissionService.class).getSubmission("E", "S", "A",
-                    result.submissionNo());
+            var read = context.getBean(ServiceSubmissionService.class).listActive("E", "S", "A",
+                    result.workOrderNo()).getFirst();
+            assertThat(read.submissionNo()).isEqualTo(result.submissionNo());
             assertThat(read.storeOrder()).isEqualTo(result.storeOrder());
             assertThat(read.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
             assertThat(sql.queryForObject("SELECT version FROM bty_service_submission WHERE action='STORE_SALE'",
@@ -537,7 +538,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             var service = context.getBean(AppointmentService.class);
             assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment())
                     .isEqualTo(booked.payment());
-            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20)).records())
+            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20, null)).records())
                     .singleElement().extracting(MyAppointmentVO::payment).isEqualTo(booked.payment());
             login(LoginUser.merchant("A", "operator"));
             assertThat(service.getAppointment("E", "S", "A", booked.appointmentNo()).payment())
@@ -567,6 +568,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
     @Test
     void placementFailureKeepsAppointment() {
         business().run(context -> {
+            customersMayPay();
             loseResponse = true;
             var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
             assertThat(booked.status()).isEqualTo("CONFIRMED");
@@ -616,6 +618,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
     @Test
     void paymentLinkReplaysSameKey() {
         business().run(context -> {
+            customersMayPay();
             // 到店付的预约也能去付款：没建单先建
             var booked = book(context, 1, null, "BOOK");
             assertThat(creates).isEmpty();
@@ -649,6 +652,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
     @Test
     void paidMarksAppointmentSubmissionPaid() {
         business().run(context -> {
+            customersMayPay();
             var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
             paid(context, "SO1", 1000);
             assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);

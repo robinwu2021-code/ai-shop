@@ -89,9 +89,7 @@
       "prd_catalog_item_sku.price": "price_amount",
       "ord_store_order.discount_platform": "discount_platform_amount",
       "ord_store_order.discount_merchant": "discount_merchant_amount",
-      "ord_item.price": "price_amount",
-      "ent_ledger.principal_delta": "principal_delta_amount",
-      "ent_ledger.bonus_delta": "bonus_delta_amount"
+      "ord_item.price": "price_amount"
     }
   },
   "own_no": {
@@ -252,49 +250,6 @@
         "channel_order_no"
       ]
     },
-    "n_member": {
-      "mbr_member": [
-        "member_no"
-      ],
-      "pmt_activity": [
-        "activity_no"
-      ],
-      "pmt_activity_version": [
-        "version_no"
-      ],
-      "pmt_reservation": [
-        "reservation_no"
-      ],
-      "ent_template": [
-        "template_no"
-      ],
-      "ent_issue_batch": [
-        "batch_no"
-      ],
-      "ent_grant": [
-        "grant_no"
-      ],
-      "ent_instance": [
-        "instance_no"
-      ],
-      "ent_ledger": [
-        "entry_no"
-      ],
-      "sv_issuer": [
-        "issuer_no",
-        "version_no"
-      ],
-      "mbr_level_rule": [
-        "rule_no",
-        "version_no"
-      ],
-      "mbr_reach_log": [
-        "reach_no"
-      ],
-      "ent_usage": [
-        "usage_no"
-      ]
-    },
     "n_report": {
       "rpt_build_batch": [
         "build_no"
@@ -302,17 +257,6 @@
     }
   },
   "not_null": {
-    "n_member": {
-      "mbr_member": [
-        "tenant_no",
-        "scope_type",
-        "scope_no",
-        "person_no"
-      ],
-      "mbr_setting": [
-        "entity_no"
-      ]
-    },
     "n_base": {
       "mch_store_setting": [
         "entity_no",
@@ -371,132 +315,6 @@
   },
   "uk_keep_plain": {},
   "keys": {
-    "n_member": {
-      "sv_issuer": {
-        "add": [
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_sv_issuer_version",
-            "columns": [
-              "tenant_no",
-              "issuer_no",
-              "version_no"
-            ],
-            "why": "一个发行方的每一版一行；按发行方取各版也走它"
-          },
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_sv_issuer_version_no",
-            "columns": [
-              "tenant_no",
-              "version_no"
-            ],
-            "why": "批次、账户上只存版本号时按它取"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_sv_issuer_scope",
-            "columns": [
-              "tenant_no",
-              "scope_type",
-              "scope_no",
-              "status"
-            ],
-            "why": "按经营范围找发行方"
-          }
-        ]
-      },
-      "mbr_level_rule": {
-        "add": [
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_mbr_level_rule_version",
-            "columns": [
-              "tenant_no",
-              "version_no"
-            ],
-            "why": "每一版一行；V707 已有"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_mbr_level_rule",
-            "columns": [
-              "tenant_no",
-              "rule_no",
-              "version_no"
-            ],
-            "why": "按规则取各版；V707 已有"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_mbr_level_rule_scope",
-            "columns": [
-              "tenant_no",
-              "scope_type",
-              "scope_no",
-              "status",
-              "effective_from"
-            ],
-            "why": "按范围取当前生效的规则；V707 已有"
-          }
-        ]
-      },
-      "mbr_setting": {
-        "add": [
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_mbr_setting_entity",
-            "columns": [
-              "tenant_no",
-              "entity_no"
-            ],
-            "why": "一个主体一行，查不到就插入、靠它兜底；V224 已有"
-          }
-        ]
-      },
-      "mbr_reach_log": {
-        "add": [
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_mbr_reach_no",
-            "columns": [
-              "reach_no"
-            ],
-            "why": "按触达号归因；V243 已有"
-          },
-          {
-            "kind": "UNIQUE KEY",
-            "name": "uk_mbr_reach_task_member",
-            "columns": [
-              "task_no",
-              "member_no"
-            ],
-            "why": "同一任务每个会员一行（直发的行任务号为空，不受约束）；现行迁移只有普通索引，落地前先核存量"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_mbr_reach_gate",
-            "columns": [
-              "entity_no",
-              "member_no",
-              "scene",
-              "sent_at"
-            ],
-            "why": "频次闸与归因：某会员最近一次触达；V243 已有"
-          },
-          {
-            "kind": "KEY",
-            "name": "idx_mbr_reach_pending",
-            "columns": [
-              "task_no",
-              "outcome",
-              "member_no"
-            ],
-            "why": "预约任务续跑；V729 已有"
-          }
-        ]
-      }
-    },
     "n_base": {
       "mch_category_license": {
         "add": [

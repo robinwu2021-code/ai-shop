@@ -42,16 +42,18 @@ public class CouponWalletServiceImpl implements CouponWalletService {
     private final MerchantQueryPort merchants;
     private final CoreMarketingDocumentNumbers documentNumbers;
     private final ObjectMapper json;
+    private final CouponBenefitTexts benefitTexts;
 
     public CouponWalletServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
             EntInstanceMapper instances, MerchantQueryPort merchants, CoreMarketingDocumentNumbers documentNumbers,
-            ObjectMapper json) {
+            ObjectMapper json, CouponBenefitTexts benefitTexts) {
         this.templates = templates;
         this.quotas = quotas;
         this.instances = instances;
         this.merchants = merchants;
         this.documentNumbers = documentNumbers;
         this.json = json;
+        this.benefitTexts = benefitTexts;
     }
 
     @Override
@@ -92,7 +94,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         int remain = total.getQuotaLimit() == null ? Integer.MAX_VALUE
                 : (int) Math.max(0L, total.getQuotaLimit() - total.getQuotaUsed() - total.getQuotaHeld());
         return new CustomerCoupon(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
-                nz(t.getBenefitCapMinor()), nz(t.getMinAmountMinor()), t.getEntityNo(), t.getFunder(),
+                nz(t.getBenefitCapAmount()), nz(t.getMinAmount()), t.getEntityNo(), t.getFunder(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), remain,
                 mine >= total.getPerUserLimit(), PmtCoupon.ACTIVE, t.getDocumentNo());
     }
@@ -132,7 +134,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         return rows(userNo, null).stream().map(i -> {
             CouponRule r = json.readValue(i.getRuleSnapshot(), CouponRule.class);
             boolean storeCode = PmtCoupon.REDEEM_STORE_CODE.equals(r.redeemMode());
-            return new MyCouponVO(i.getInstanceNo(), r.templateNo(), r.title(), benefitText(r), i.getEntityNo(),
+            return new MyCouponVO(i.getInstanceNo(), r.templateNo(), r.title(), benefitTexts.of(r), i.getEntityNo(),
                     // 码只给到店券：下单抵扣的券显示一个码，顾客会拿着它去店里问
                     r.redeemMode(), storeCode ? i.getInstanceNo().substring(EntInstance.STORE_CODE_PREFIX.length()) : null,
                     r.minAmountMinor(), i.getTotalUnits(), i.getTotalUnits() - i.getRemainingUnits(),
@@ -152,17 +154,6 @@ public class CouponWalletServiceImpl implements CouponWalletService {
                         .eq(userCouponNo != null, EntInstance::getInstanceNo, userCouponNo)
                         .ne(EntInstance::getStatus, EntInstance.REVOKED)
                         .orderByDesc(EntInstance::getId)), EntInstance::getInstanceNo, EntInstance::setDocumentNo));
-    }
-
-    /** 券面上那句话：折扣要说几折，兑换要说换什么 */
-    static String benefitText(CouponRule r) {
-        return switch (r.benefitMode()) {
-            case PmtCoupon.GIFT -> "兑换 " + r.benefitRef();
-            case PmtCoupon.PERCENT -> r.benefitValue() / 1000.0 + " 折";
-            case EntTemplate.SERVICE_UNITS -> "次卡";
-            case PmtCoupon.FREE_SHIP -> "免运费";
-            default -> "减 " + r.benefitValue() / 100.0 + " 元";
-        };
     }
 
     private static long nz(Long v) {

@@ -62,10 +62,12 @@ class FoodPrepayAcquiringFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(acquiring.attemptCount(root)).as("一笔尝试").isEqualTo(1);
         assertThat(acquiring.bizType(root)).isEqualTo("PAY_GROUP");
 
-        acquiring.pay(root);
+        acquiring.pay(root, "LINE_PAY");
         assertThat(host.ok("GET", "/mp/order/" + root + "/pay-result", null, order.buyer().token())
                 .path("status").asString()).isEqualTo("PAID");
         acceptPaid(batch, storeOrder);
+        assertThat(sql.queryForObject("SELECT method FROM ord_payment WHERE store_order_no=? AND source='ONLINE'"
+                + " AND purpose='PAY'", String.class, storeOrder)).as("顾客怎么付的记在收款流水上").isEqualTo("LINE_PAY");
         cookFirstLine(batch);
         refundOneDish(batch, storeOrder, order.placed().path("amountMinor").asLong());
     }

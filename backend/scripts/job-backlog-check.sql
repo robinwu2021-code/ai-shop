@@ -1,6 +1,7 @@
 -- 定时任务第一次启用前的积压检查。只读，不改任何数据。用法见 docs/technical/定时任务-上线手册.md §4。
 -- 库名按 docs/technical/reference/正式数据库清单.md；在 .61:3307 上用只读账号执行。
 -- DATETIME 列存的是 UTC，用 UTC_TIMESTAMP(3) 比；毫秒列用 @now_ms 比。两者都不受会话时区影响。
+-- 第 4、6 条按会员营销库 V15 之后的列写（datetime）；V15 还没执行时这两列是毫秒，跑出来不对。
 SET @now_ms = CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED);
 
 -- 1. outbox-dispatch：没投出去的事件，按类型看多少、最早是哪天
@@ -22,9 +23,9 @@ SELECT 'activity-reservation-recovery', 'COUPON_HOLD', COUNT(*), MIN(expires_at)
  WHERE deleted = 0 AND status = 'HELD' AND source_type = 'ORDER' AND expires_at < UTC_TIMESTAMP(3);
 
 -- 4. group-expire：到期没成团的（会置失败并退款），以及近 3 天失败的（会再核一遍退款）
-SELECT 'group-expire' AS job, status, COUNT(*) AS cnt, FROM_UNIXTIME(MIN(end_at) / 1000) AS oldest
+SELECT 'group-expire' AS job, status, COUNT(*) AS cnt, MIN(end_at) AS oldest
   FROM n_member.pmt_group
- WHERE deleted = 0 AND ((status = 'OPEN' AND end_at < @now_ms)
+ WHERE deleted = 0 AND ((status = 'OPEN' AND end_at < UTC_TIMESTAMP(3))
     OR (status = 'FAILED' AND updated_at >= UTC_TIMESTAMP(3) - INTERVAL 3 DAY)) GROUP BY status;
 
 -- 5. period-cutoff：到点没截单的、不足量且超时没处理的（后者会取消并退款）
@@ -35,10 +36,10 @@ SELECT 'period-cutoff' AS job, status, COUNT(*) AS cnt, MIN(COALESCE(decide_dead
 
 -- 6. scheduled-member-reach：到点没发、发了一半的群发。旧的先在商家端取消，不要补发很久以前的消息
 SELECT 'scheduled-member-reach' AS job, delivery_status, COUNT(*) AS cnt, SUM(matched_count) AS people,
-       FROM_UNIXTIME(MIN(scheduled_at) / 1000) AS oldest, MIN(created_at) AS oldest_created
+       MIN(scheduled_at) AS oldest, MIN(created_at) AS oldest_created
   FROM n_member.mbr_reach_task
  WHERE deleted = 0 AND delivery_status IN ('SCHEDULED', 'SENDING')
-   AND (scheduled_at IS NULL OR scheduled_at <= @now_ms) GROUP BY delivery_status;
+   AND (scheduled_at IS NULL OR scheduled_at <= UTC_TIMESTAMP(3)) GROUP BY delivery_status;
 
 -- 7. coupon-expiry-reminder：3 天内到期、还没提醒过的券与人数。第一次开会一起提醒
 SELECT 'coupon-expiry-reminder' AS job, COUNT(*) AS coupons, COUNT(DISTINCT user_no) AS people
@@ -92,3 +93,16 @@ SELECT 'store-terminal-payment-recon' AS job, status, COUNT(*) AS cnt, MIN(creat
 
 -- 14. 锁表在不在、现在有没有人占着
 SELECT name, lock_until, locked_at, locked_by FROM n_base.shedlock ORDER BY locked_at DESC;
+
+-- 15. times-card-reissue：付清了、含次卡、却没有发放记录的单。启用后会按订单现状补发；只看 oldest 决定手动那次的 days 给多大
+SELECT 'times-card-reissue' AS job, 'NOT_ISSUED' AS status, COUNT(*) AS cnt,
+       FROM_UNIXTIME(MIN(COALESCE(o.paid_at, g.paid_at)) / 1000) AS oldest
+  FROM n_trade_full.ord_store_order o
+  LEFT JOIN n_trade_full.ord_pay_group g ON g.pay_group_no = o.pay_group_no AND g.deleted = 0
+ WHERE o.deleted = 0 AND o.status NOT IN ('REFUNDED', 'CANCELLED') AND COALESCE(o.paid_at, g.paid_at) IS NOT NULL
+   AND EXISTS (SELECT 1 FROM n_trade_full.ord_item i
+                WHERE i.store_order_no = o.store_order_no AND i.category_type = 'CARD' AND i.deleted = 0)
+   AND NOT EXISTS (SELECT 1 FROM n_member.ent_grant e WHERE e.source_type = 'ORDER' AND e.source_no = o.store_order_no)
+UNION ALL
+SELECT 'times-card-reissue', reason_code, COUNT(*), MIN(created_at) FROM n_member.ent_grant
+ WHERE deleted = 0 AND grant_type = 'PAID_CARD' AND status = 'EXCEPTION' GROUP BY reason_code;

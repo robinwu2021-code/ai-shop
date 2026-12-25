@@ -18,14 +18,13 @@ public class BtyAppointmentArrangement extends BaseEntity {
     }
     /**
      * 修订状态（TDD-美业预约收口行业库 §2.1；短值，不超过 10 个字符）：只在这里写字面量，别处引用本常量。
-     * 草稿 → 生效 / 资源拒绝（与资源占用同一事务）；草稿另有过期、放弃，生效的旧版被新版取代。
+     * 草稿 → 生效 / 资源拒绝（与资源占用同一事务）；草稿另有过期，生效的旧版被新版取代。
      */
     public static final String DRAFT = "DRAFT";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String REJECTED = "REJECTED";
     public static final String SUPERSEDED = "SUPERSEDED";
     public static final String EXPIRED = "EXPIRED";
-    public static final String DISCARDED = "DISCARDED";
 
     /** 到店之后的两种变更（{@code action}）：加项、没开工的项目换技师；其余动作见字段说明。 */
     public static final String ADD_ITEM = "ADD_ITEM";

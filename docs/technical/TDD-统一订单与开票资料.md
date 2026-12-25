@@ -52,6 +52,30 @@
 4. 订单索引 paySummary 为空时，在已授权的当前页订单号内批量读取已入账付款方式，恢复现金标签与 H5 信用卡展示。无入账流水时不猜测。
 5. 现金、扫码、刷卡、链接和＋收款确认原单付清后，手动门店 READY 且有权限时前台仅进入一次确认页。延迟更新有限重查，不自动提交。自动门店继续由后端处理。测试覆盖错误单号、金额不符、晚到、重放及退出。
 
+### 2026-12-24 餐饮先付单的开票资料与自动开票（X47，AC2、AC4、AC8、AC14）
+
+不改库表、端点、权限码与配置。问题：行业建单（`IndustryOrderServiceImpl`）不写 `ord_item` 的四栏开票资料，先付单付清后详情显示要补资料；
+门店当面收清的先付单也从不自动开票，因为 `ORDER_PAID` 带的是门店订单号，而消费者只按合并支付单号找。
+
+1. **取值规则一份**：`LineInvoiceFacts`（商品课税别 → 门店默认 → 留空待补），`StoreOrderServiceImpl` 与行业先付单共用。
+2. **只对餐饮生效**：`StoreOrderIndustryPolicy.prepayInvoicedAsSale`（FOOD 是、BEAUTY 否）。美业先付单四栏照旧为空，开票看报价的课税别。
+   打开后，美业课税别不在课税范围、原来拒开的单会落到门店默认而变成可开，主体开了「自动开立」就会开始自动开票，要美业自己定。
+3. **各种行**：
+
+   | 行 | 先付单 | 后付结帐单 |
+   |---|---|---|
+   | 菜 | `SKU` + 菜名 + 商品课税别 | 同左 |
+   | 加料、套餐里的菜 | 各自成行，课税别跟着那道主菜 | 并在主菜那一行 |
+   | 服务费、茶位费等 | 不是订单行；开票时从报价的费用取，课税别按收费规则 | 「其他费用」自订行，课税别取门店默认 |
+
+   所以收费规则的课税别与门店默认不同时，费用在两种单上的课税别会不同。一道菜里主菜与加料的课税别不同，报价就会拒（`TaxEngine`），两条路都下不了单。
+4. **点菜单不写**：后付的点菜单不开票，开的是结帐单。
+5. **自动开票**：餐饮在门店渠道（`order_channel=STORE`）的先付单与结帐单一样看门店的开票时机，不看主体的「自动开立」。
+   顾客线上下的、美业的不变。店员代下的外带要有 X45（渠道记 `STORE`）才适用。
+6. **事件框架的外层事务**：框架调 `OutboxConsumer.deliver`，它内部调 `consume` 不经代理，标在 `consume` 上的 `NOT_SUPPORTED` 不生效。
+   发票库独立时，发票提交后补发「可以打印」的事件会失败：票已开出，事件丢失，消费者重试一次才算完成。
+   自动开票与退款折让两个消费者把 `NOT_SUPPORTED` 也标在 `deliver` 上；零售结帐单同样受益。
+
 ### 快捷收款默认品项与开票（AC3、AC6、AC11）
 
 1. 测试收款码、付款链接、现金、刷卡及未配置、停用、切店、原单重放。复用门店常用品项的 sort、id 顺序，首个启用品项为快捷收款默认，品名与税别成对读取。无配置不得推断销售内容或税别。
@@ -297,6 +321,22 @@ shop-core 146 · invoice-domain 61 · invoice-channel 58 · shop-app 555（Skipp
 BUILD SUCCESS
 ```
 追加「SKU 行回落门店默认税别」后重跑 `-Dtest=StoreOrderMysqlTest`：`Tests run: 22, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS。
+
+### X47 餐饮先付单（2026-12-24）
+
+| 情况 | 测试方法 |
+|---|---|
+| 取值顺序：商品 → 门店默认 → 留空 | `LineInvoiceFactsTest` |
+| 先付单冻结四栏、点菜单留空 | `IndustryOrderServiceTest#frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote` |
+| 美业先付单四栏仍为空 | `IndustryServiceOrderMysqlTest`（每次下单都断言） |
+| 门店渠道先付单看门店时机；美业、线上、点菜单不变；`deliver` 不在外层事务里跑 | `InvoiceAutoIssueConsumerTest` |
+| 同样两道菜：先付外带、先付堂食与后付结帐单的资料、金额、课税别一致，付清即可开 | `FoodPrepayInvoiceNativeIT#prepaidOrdersFreezeTheSameInvoiceFactsAsTheBill` |
+| 套餐加组合加料、整份免税 | `#addOnsAndSetDishesAreTaxedWithTheirMainDish` |
+| 商品不在课税范围，取门店默认 | `#dishOutOfScopeTakesTheStoreDefault` |
+| 付清自动开一张、手动再开仍是那张；退一道菜按退款额折让 | `#paidOrderIsInvoicedOnceAndAReturnedDishBecomesAnAllowance` |
+| 后付外带只有结帐单开票 | `#postpaidTakeawayIsInvoicedByItsBillOnly` |
+
+先付单目前不收人工折扣（`IndustrySourceDeclaration.FOOD` 的 `prepaidConcession=false`，带折扣的报价建单时被拒），所以没有「先付且打折」的用例。
 
 ## §6 对账二 · 设计 → 实现
 

@@ -60,7 +60,7 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
         // 显式钉死这一家后绕域。活动和券减的钱都在使用记录里；同一单两样都用了只算一单
         List<EntUsage> used = DataScopeContext.executeWithoutScope(() ->
                 usages.selectList(Wrappers.<EntUsage>lambdaQuery()
-                        .select(EntUsage::getAmountMinor, EntUsage::getSourceOrderNo)
+                        .select(EntUsage::getAmount, EntUsage::getSourceOrderNo)
                         .eq(EntUsage::getTenantNo, "MAIN")
                         .eq(EntUsage::getEntityNo, entityNo)
                         // 用余额付款也记使用记录，但不是优惠
@@ -69,7 +69,7 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
                         .eq(EntUsage::getUsageType, EntUsage.USE)
                         .eq(EntUsage::getStatus, EntUsage.COMMITTED)
                         .ge(EntUsage::getOccurredAt, LocalDateTime.ofInstant(Instant.ofEpochMilli(monthStart), ZoneOffset.UTC))));
-        long discount = used.stream().mapToLong(EntUsage::getAmountMinor).sum();
+        long discount = used.stream().mapToLong(EntUsage::getAmount).sum();
         int orders = (int) used.stream().map(EntUsage::getSourceOrderNo).filter(Objects::nonNull).distinct().count();
 
         int activities = DataScopeContext.executeWithoutScope(() ->

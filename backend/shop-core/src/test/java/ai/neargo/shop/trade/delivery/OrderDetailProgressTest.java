@@ -6,10 +6,13 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.invoice.InvoicePort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.dto.PaymentExceptionVO;
@@ -35,9 +38,11 @@ import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
 import ai.neargo.shop.trade.service.impl.StoreSaleDiscounts;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -80,6 +85,9 @@ class OrderDetailProgressTest {
                 new StaticListableBeanFactory().getBeanProvider(InvoicePort.class),
                 mock(PlatformTransactionManager.class), mock(StoreOrderSettlementService.class));
         ReflectionTestUtils.setField(service, "lineDelivery", delivery);
+        var steps = mock(CashSteps.class);
+        when(steps.of("TWD")).thenReturn(100L);
+        ReflectionTestUtils.setField(service, "cashSteps", steps);
 
         assertSame(progress, service.get(new Scope("E1", "S1", "OP1", false, false), "OS1").deliveries());
     }
@@ -104,12 +112,39 @@ class OrderDetailProgressTest {
     }
 
     @Test
+    void opsOrderCurrencyIsTheOrdersOwn() {
+        var service = merchantOrders();
+        assertEquals("TWD", service.opsDetail("OS1").currency());
+        order.setCurrency("CNY");
+        assertEquals("CNY", service.opsDetail("OS1").currency());
+    }
+
+    /** 台湾部署的市场主数据问什么市场都答台湾，大陆门店不能因此显示成台币 */
+    @ParameterizedTest
+    @CsvSource({"TW,TWD", "CN,", ","})
+    void opsOrderWithoutCurrencyFollowsTheStoreMarketOrStaysUnknown(String market, String expected) {
+        order.setCurrency("");
+        var merchants = mock(MerchantQueryPort.class);
+        when(merchants.storeProfileOf("S1")).thenReturn(
+                Optional.of(new MerchantQueryPort.StoreProfile("S1", "E1", "店", null, market)));
+        var markets = mock(MarketPort.class);
+        when(markets.find(any())).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "中国台湾", "TWD", 2, "Asia/Taipei", 4.4, true)));
+        var service = merchantOrders();
+        service.setMarketFacts(merchants, markets);
+        assertEquals(expected, service.opsDetail("OS1").currency());
+    }
+
+    @Test
     void opsStoreOrderDetail() {
         var subs = mock(TradeMappers.SubOrderMapper.class);
         when(subs.selectOne(any())).thenReturn(order);
         var service = new OrderPageQueryServiceImpl(subs, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), mock(OpsStoreOrderMapper.class),
-                mock(ai.neargo.shop.trade.support.StoreCalendars.class), delivery, exceptions);
+                mock(ai.neargo.shop.trade.support.StoreCalendars.class), delivery, exceptions,
+                new StaticListableBeanFactory(java.util.Map.of("directory",
+                        mock(ai.neargo.shop.spi.user.OpsCustomerDirectoryPort.class)))
+                        .getBeanProvider(ai.neargo.shop.spi.user.OpsCustomerDirectoryPort.class));
 
         var detail = service.opsDetail("OS1");
         assertSame(progress, detail.deliveries());

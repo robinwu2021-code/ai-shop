@@ -118,7 +118,7 @@ public class PrnAttempt extends BaseEntity {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String reportedStatus;
 
-    /** 证据级别：DEVICE_CONFIRMED 设备确认 / PROVIDER_CONFIRMED 服务商确认 / MANUAL_CONFIRMED 人工确认 */
+    /** 证据级别：DEVICE_CONFIRMED 设备确认 / PROVIDER_CONFIRMED 服务商确认 / MANUAL_CONFIRMED 人工确认 / QUEUE_ACCEPTED 本机打印队列已收下 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String evidenceLevel;
 

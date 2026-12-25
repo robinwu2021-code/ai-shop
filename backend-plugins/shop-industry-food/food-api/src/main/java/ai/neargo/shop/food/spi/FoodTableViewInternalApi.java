@@ -21,6 +21,9 @@ public interface FoodTableViewInternalApi {
     /** 先付堂食批次所在的桌；同上，空值也要能原样回来。 */
     record TableOfBatch(String tableNo) {}
 
+    /** 批次的取餐方式；同上，空值也要能原样回来。 */
+    record FulfillmentOfBatch(String fulfillment) {}
+
     record Store(String entityNo, String storeNo) {}
 
     @PostExchange(ROOT + "/access")
@@ -37,6 +40,9 @@ public interface FoodTableViewInternalApi {
 
     @PostExchange(ROOT + "/table-of-batch")
     TableOfBatch tableOfBatch(@RequestBody Batch request);
+
+    @PostExchange(ROOT + "/fulfillment-of-batch")
+    FulfillmentOfBatch fulfillmentOfBatch(@RequestBody Batch request);
 
     @PostExchange(ROOT + "/prepay-dining-tables")
     Set<String> prepayDiningTables(@RequestBody Store request);

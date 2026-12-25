@@ -115,6 +115,16 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
     "平台活动那一行 entity_no = 'PLATFORM'，不属于任何商家：走 MERCHANT 维度的话，"
     + "只看某些商家的运营连一个平台活动都看不到（整页空白）。边界靠显式 owner = PLATFORM，"
     + "读不到任何商家的活动；报名单那一侧（按商家登记）照常走域",
+  "FissionServiceImpl#list":
+    "邀请有礼也是平台活动行（owner = PLATFORM，trigger_type = FISSION），与 opsList 同一个理由："
+    + "按商家域裁会整页空白；条件钉死 owner = PLATFORM，读不到任何商家的活动",
+  "OpsCouponServiceImpl#issueViews":
+    "入参的发放批次来自上一步已过数据域的查询（ent_issue_batch 登记了 MERCHANT），"
+    + "这里只按这些批次的版本号补券名、单据号，不多出任何一行",
+  "OpsCouponIssueServiceImpl#views":
+    "同上：批次分页已过数据域，这里只给这几行补券名、商家名、单据号",
+  "MerchantReviewRatingQueryImpl#byMerchant":
+    "按入参的商家号汇总评分与条数，商家由调用方给定；只回聚合数，不带出评价内容，也不多出商家",
   "PlatformActivityServiceImpl#requirePlatform":
     "同上：按活动号取平台活动那一行，钉死 owner = PLATFORM。审核页随后列报名走域，只看得到授权商家的报名",
   /*
@@ -126,13 +136,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
    * 「配了只看某商家」这件事才第一次真的生效。
    */
 
-  // 仅活动可售（V340）：商品列表随行的「此刻有没有活动在跑」布尔。
-  // **按已授权主键回捞**：入参 goodsNo 全部来自上一步已过数据域的主查询，返回值只是这些
-  // goodsNo 的子集，带不出任何别家的行。读活动表不能按商家域限定：平台活动（P3a）的
-  // entity_no = 'PLATFORM'，限定了就看不到它，而平台活动点名的货同样算「在活动中」。
-  "SaleGatePortImpl#live":
-    "按已授权的 goodsNo 回捞「有无活动在跑」的布尔（仅活动可售）；返回值是入参子集，"
-    + "不放大可见范围。不按商家域限定，因为平台活动的 owner 是 PLATFORM",
   // #draftOf 不在这张表里：它只被 /biz 端点调用（编辑页读草稿），不在任何
   // ops 查询路径上 —— G1 不扫它，登进来就是死条目。归属由 mine(merchantNo) 在代码里核
 
@@ -469,8 +472,6 @@ const ANCHOR_WAIVED: Record<string, string> = {
   "ent_code_token:PICKUP": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
   "ord_ent_order_use:COMMUNITY": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
   "ord_ent_order_use:PICKUP": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
-  "mbr_identity_ticket:COMMUNITY": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
-  "mbr_identity_ticket:PICKUP": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
 
   // 这是消费者的私有会话操作者上下文，仅由 C 端认证/付款按 token 哈希读取；无运营查询入口。
   // 保留 SELF 过滤。若运营将来直接读该表，下面三种会话应得到空集，不能按商家/片区公开。
@@ -532,11 +533,9 @@ const ANCHOR_WAIVED: Record<string, string> = {
     + "而分拣是按点按天做的，拆散之后那一页就没有意义了",
   "ful_shortage_report:COMMUNITY": "同 ful_batch",
   "ful_shortage_report:MERCHANT": "同上，缺货上报跟着批次走",
-    "mkt_coupon:COMMUNITY": "券属于商家，不属于片区。**看到空白的是**：配了社区域的运营打开券治理页",
-  "mkt_coupon:PICKUP": "同上",
   "mkt_campaign:COMMUNITY": "活动属于商家，不属于片区",
   "mkt_campaign:PICKUP": "同上",
-    "mkt_group_buy:COMMUNITY":
+    "pmt_group:COMMUNITY":
     "拼团挂商家与自提点，不挂片区。**看到空白的是**：配了社区域的运营打开拼团治理页",
   "mkt_quote:COMMUNITY": "报价属于商家，不属于片区",
   "mkt_quote:PICKUP":
@@ -754,9 +753,13 @@ const ANCHOR_WAIVED: Record<string, string> = {
   "mbr_tag:PICKUP": "同上：没有持自提点域的角色能打开",
   "mbr_tag_merge_log:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
   "mbr_tag_merge_log:PICKUP": "同上：没有持自提点域的角色能打开",
-  // 券与活动：券模板、发放记录、用户券都挂在主体上，平台券的主体为空
-  "pmt_apply:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
-  "pmt_apply:PICKUP": "同上：没有持自提点域的角色能打开",
+  // 券与活动：券模板、发放批次、平台补贴都挂在主体上，平台券的主体是 PLATFORM
+  "ent_template:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
+  "ent_template:PICKUP": "同上：没有持自提点域的角色能打开",
+  "ent_issue_batch:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
+  "ent_issue_batch:PICKUP": "同上：没有持自提点域的角色能打开",
+  "pmt_platform_subsidy:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
+  "pmt_platform_subsidy:PICKUP": "同上：没有持自提点域的角色能打开",
 };
 
 // ────────────────────────────────────────────────── 静态扫描
@@ -874,7 +877,7 @@ for (const f of javaFiles()) {
   // `extends BaseMapper<...>` **可能换行、实体名可能带包**（CouponMappers.CouponIssueMapper
   // 两样都占）。原来的单行 `<(\w+)>` 对它一个字都匹配不到 —— 于是那个 Mapper 根本没登记，
   // 简名查找就落到了另一个同名的上，报出一张它从没碰过的表。
-  for (const m of src.matchAll(/interface\s+(\w+)\s+extends\s+(?:BaseMapper|PlatformTableMapper|TradeTableMapper|IndustryTableMapper|PayMerchantTableMapper)<\s*((?:\w+\.)*\w+)\s*>/g)) {
+  for (const m of src.matchAll(/interface\s+(\w+)\s+extends\s+(?:BaseMapper|PlatformTableMapper|TradeTableMapper|IndustryTableMapper|PayMerchantTableMapper|MemberMarketingTableMapper)<\s*((?:\w+\.)*\w+)\s*>/g)) {
     const list = mapperEntity.get(m[1]!) ?? [];
     list.push({ entity: m[2]!.split(".").pop()!, pkg });
     mapperEntity.set(m[1]!, list);
@@ -1384,8 +1387,8 @@ describe("运营端数据域接入", () => {
      * MerchantGovernServiceImpl#qualifications 同一形状：登记后要再加一处绕过，
      * 而 ops 侧的归属本就由 requireInScope 保证。
      */
-    mkt_coupon_issue: "收券人 user_no 不是归属；发放记录与同租户券模板关联，由 mkt_coupon 的 MERCHANT 数据域过滤",
-    ent_legacy_coupon_issue: "运营入口先通过 mkt_coupon 数据域取得券模板；Pay 按该模板和可信租户、主体读取发放记录",
+    ent_usage: "运营券列表先按数据域取券模板（ent_template 已登记），再按这些券汇总用券笔数与金额；只回合计，不列核销明细",
+    pmt_quota: "同上：按已取得的券号读发放额度的合计，没有单独的列表",
 
         ord_invoice_request: "只有 user_no，提申请的是买家；SELF 会让运营只看到自己提的",
     notify_ticket: "同上，工单是买家提的",

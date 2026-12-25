@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberStatsVO;
 import ai.neargo.shop.member.dto.MemberVOs.MemberStoreVO;
 import ai.neargo.shop.member.entity.MbrMember;
@@ -51,28 +52,28 @@ class MemberTotals {
     /** 一单付款计进会员行，只改内存里的值，由调用方存 */
     void addOrder(MbrMember m, long amountMinor, long paidAt) {
         // 事件会晚到：最近取晚的、首次取早的
-        m.setLastOrderAt(m.getLastOrderAt() == null ? paidAt : Math.max(m.getLastOrderAt(), paidAt));
-        m.setFirstOrderAt(m.getFirstOrderAt() == null ? paidAt : Math.min(m.getFirstOrderAt(), paidAt));
+        m.setLastOrderAt(later(m.getLastOrderAt(), UtcTime.of(paidAt)));
+        m.setFirstOrderAt(earlier(m.getFirstOrderAt(), UtcTime.of(paidAt)));
         m.setOrderCount(nz(m.getOrderCount()) + 1);
-        m.setTotalSpentMinor(nz(m.getTotalSpentMinor()) + amountMinor);
+        m.setTotalSpentAmount(nz(m.getTotalSpentAmount()) + amountMinor);
         if (paidAt >= System.currentTimeMillis() - D90) {
             m.setD90OrderCount(nz(m.getD90OrderCount()) + 1);
-            m.setD90SpentMinor(nz(m.getD90SpentMinor()) + amountMinor);
+            m.setD90SpentAmount(nz(m.getD90SpentAmount()) + amountMinor);
         }
-        m.setLevel(levelService.policy().levelOf(m.getD90OrderCount(), m.getLastOrderAt(),
+        m.setLevel(levelService.policy().levelOf(m.getD90OrderCount(), UtcTime.millis(m.getLastOrderAt()),
                 System.currentTimeMillis()));
     }
 
     /** 一笔退款从会员行冲减，只改内存里的值，由调用方存 */
     void subtractOrder(MbrMember m, int orders, long amountMinor, boolean recent, long now) {
         m.setOrderCount(m.getOrderCount() - orders);
-        m.setTotalSpentMinor(m.getTotalSpentMinor() - amountMinor);
+        m.setTotalSpentAmount(m.getTotalSpentAmount() - amountMinor);
         if (recent) {
             // 近 90 天单数每天按窗口重算，可能已经比累计小
             m.setD90OrderCount(Math.max(nz(m.getD90OrderCount()) - orders, 0));
-            m.setD90SpentMinor(Math.max(nz(m.getD90SpentMinor()) - amountMinor, 0));
+            m.setD90SpentAmount(Math.max(nz(m.getD90SpentAmount()) - amountMinor, 0));
         }
-        m.setLevel(levelService.policy().levelOf(nz(m.getD90OrderCount()), m.getLastOrderAt(), now));
+        m.setLevel(levelService.policy().levelOf(nz(m.getD90OrderCount()), UtcTime.millis(m.getLastOrderAt()), now));
     }
 
     /**
@@ -105,15 +106,15 @@ class MemberTotals {
         } else if (!s.getMemberNo().equals(m.getMemberNo()) || !m.getEntityNo().equals(s.getEntityNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        s.setFirstOrderAt(s.getFirstOrderAt() == null ? paidAt : Math.min(s.getFirstOrderAt(), paidAt));
-        s.setLastOrderAt(s.getLastOrderAt() == null ? paidAt : Math.max(s.getLastOrderAt(), paidAt));
+        s.setFirstOrderAt(earlier(s.getFirstOrderAt(), UtcTime.of(paidAt)));
+        s.setLastOrderAt(later(s.getLastOrderAt(), UtcTime.of(paidAt)));
         s.setOrderCount(nz(s.getOrderCount()) + 1);
-        s.setTotalSpentMinor(nz(s.getTotalSpentMinor()) + amountMinor);
+        s.setTotalSpentAmount(nz(s.getTotalSpentAmount()) + amountMinor);
         if (paidAt >= System.currentTimeMillis() - D90) {
             s.setD90OrderCount(nz(s.getD90OrderCount()) + 1);
-            s.setD90SpentMinor(nz(s.getD90SpentMinor()) + amountMinor);
+            s.setD90SpentAmount(nz(s.getD90SpentAmount()) + amountMinor);
         }
-        s.setLevel(levelService.policy().levelOf(s.getD90OrderCount(), s.getLastOrderAt(),
+        s.setLevel(levelService.policy().levelOf(s.getD90OrderCount(), UtcTime.millis(s.getLastOrderAt()),
                 System.currentTimeMillis()));
         if (newProfile) {
             storeMapper.insert(s);
@@ -130,12 +131,12 @@ class MemberTotals {
                 .eq(MbrMemberStore::getMemberNo, m.getMemberNo())
                 .eq(MbrMemberStore::getStoreNo, storeNo).last("FOR UPDATE"));
         s.setOrderCount(s.getOrderCount() - orders);
-        s.setTotalSpentMinor(s.getTotalSpentMinor() - amountMinor);
+        s.setTotalSpentAmount(s.getTotalSpentAmount() - amountMinor);
         if (recent) {
             s.setD90OrderCount(Math.max(nz(s.getD90OrderCount()) - orders, 0));
-            s.setD90SpentMinor(Math.max(nz(s.getD90SpentMinor()) - amountMinor, 0));
+            s.setD90SpentAmount(Math.max(nz(s.getD90SpentAmount()) - amountMinor, 0));
         }
-        s.setLevel(levelService.policy().levelOf(nz(s.getD90OrderCount()), s.getLastOrderAt(), now));
+        s.setLevel(levelService.policy().levelOf(nz(s.getD90OrderCount()), UtcTime.millis(s.getLastOrderAt()), now));
         if (storeMapper.updateById(s) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -147,7 +148,7 @@ class MemberTotals {
                         .eq(MbrMemberStore::getMemberNo, memberNo)
                         .orderByDesc(MbrMemberStore::getLastOrderAt)).stream()
                 .map(s -> new MemberStoreVO(s.getStoreNo(), s.getOrderCount(),
-                        s.getTotalSpentMinor(), s.getLastOrderAt(), nz(s.getIsFirstStore()) == 1))
+                        s.getTotalSpentAmount(), UtcTime.millis(s.getLastOrderAt()), nz(s.getIsFirstStore()) == 1))
                 .toList();
     }
 
@@ -179,7 +180,7 @@ class MemberTotals {
             if (m.reachable()) {
                 reachable++;
             }
-            if (nz(m.getJoinedAt()) >= monthStart) {
+            if (nz(UtcTime.millis(m.getJoinedAt())) >= monthStart) {
                 newThisMonth++;
             }
         }
@@ -217,7 +218,7 @@ class MemberTotals {
             if (m.reachable()) {
                 reachable++;
             }
-            if (nz(m.getJoinedAt()) >= monthStart) {
+            if (nz(UtcTime.millis(m.getJoinedAt())) >= monthStart) {
                 newThisMonth++;
             }
         }
@@ -229,6 +230,14 @@ class MemberTotals {
     Long levelComputedAt() {
         var last = levelService.lastRun();
         return last == null ? null : last.at();
+    }
+
+    private static LocalDateTime later(LocalDateTime known, LocalDateTime at) {
+        return known == null || known.isBefore(at) ? at : known;
+    }
+
+    private static LocalDateTime earlier(LocalDateTime known, LocalDateTime at) {
+        return known == null || known.isAfter(at) ? at : known;
     }
 
     private static int nz(Integer v) {

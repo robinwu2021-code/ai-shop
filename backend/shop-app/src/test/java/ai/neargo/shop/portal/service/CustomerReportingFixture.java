@@ -65,7 +65,15 @@ public final class CustomerReportingFixture {
           new ClassPathResource("db/migration/V725__member_store_profile_metrics.sql"));
       return null;
     });
+    // 旧主库迁移链的毫秒列换成会员营销库 V15 的 UTC 时间
+    toUtc(db,"mbr_member","joined_at");toUtc(db,"mbr_member_source","occurred_at");
     operating(db,"MAIN","OE1","U1","Linked operating entity","TW","E1","ENABLED");operating(db,"MAIN","OE0","U1","Independent operating entity","TW",null,"ENABLED");operating(db,"MAIN","OE2","U2","Out of scope","CN","E2","ENABLED");operating(db,"MAIN","OFF","U1","Disabled","TW","E1","DISABLED");operating(db,"OTHER","OE1","FU1","Foreign operating entity","CN","FE1","ENABLED");
+  }
+  private static void toUtc(JdbcTemplate db,String table,String column) {
+    db.execute("ALTER TABLE "+table+" RENAME COLUMN "+column+" TO "+column+"_ms");
+    db.execute("ALTER TABLE "+table+" ADD COLUMN "+column+" datetime(3)");
+    db.execute("UPDATE "+table+" SET "+column+"=TIMESTAMPADD(MICROSECOND,"+column+"_ms*1000,'1970-01-01 00:00:00.000')");
+    db.execute("ALTER TABLE "+table+" DROP COLUMN "+column+"_ms");
   }
   private static String source(String file) {
     try(var in=new ClassPathResource("db/migration/"+file).getInputStream()) {return new String(in.readAllBytes(),StandardCharsets.UTF_8);}

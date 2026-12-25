@@ -5,6 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi.StockRelease;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi.Waiver;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
@@ -39,6 +40,14 @@ public class CoreIndustryOrderRefundPortImpl implements IndustryOrderRefundPort 
             List<Release> releases) {
         invoke(() -> {
             api.get().releaseStock(new StockRelease(entityNo, storeNo, orderNo, operationNo, releases));
+            return true;
+        });
+    }
+
+    @Override
+    public void waive(String entityNo, String storeNo, String orderNo, String operatorNo, List<Release> waived) {
+        invoke(() -> {
+            api.get().waive(new Waiver(entityNo, storeNo, orderNo, operatorNo, waived));
             return true;
         });
     }

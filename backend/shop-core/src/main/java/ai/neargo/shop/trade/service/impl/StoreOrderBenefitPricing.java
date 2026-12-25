@@ -5,12 +5,12 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.ActivityMode;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.CounterQuoteService.DiscountView;
@@ -56,6 +56,18 @@ final class StoreOrderBenefitPricing {
     /** @param activityMode 空 = 自动带出 */
     record Choice(String activityMode, List<String> activityNos, String couponNo) {}
 
+    /**
+     * 按谁算
+     *
+     * @param memberNo 店员选的会员；散客、只知道账号的为空
+     * @param userNo   顾客账号；散客、没有账号的会员为空
+     */
+    record Buyer(String memberNo, String userNo) {
+        boolean memberWithoutAccount() {
+            return memberNo != null && userNo == null;
+        }
+    }
+
     /** 应收取到步长时去掉的零头叫这个名字，与人工优惠记在一处。只有标价本身带零头时才有 */
     private static final String ROUNDING = "取整";
 
@@ -67,11 +79,12 @@ final class StoreOrderBenefitPricing {
     /**
      * @param activityMinor 活动与会员价合计：报价的头只有活动、券、人工三列
      * @param payable   每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法
+     * @param activityLines 每行减在活动与会员价上的，合计是 {@code activityMinor}
      * @param itemLines 见 {@link Quoted#itemLines}
      * @param memberPrice 见 {@link Quoted#memberPrice}
      */
     record Priced(long goodsMinor, long activityMinor, long couponMinor, long manualMinor, long receivableMinor,
-            long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable,
+            long[] payable, long[] activityLines, List<DiscountView> discounts, List<UnavailableView> unavailable,
             Map<String, List<Integer>> itemLines, MemberPrice memberPrice) {}
 
     private final OrderBenefitPort benefits;
@@ -82,11 +95,34 @@ final class StoreOrderBenefitPricing {
         this.cashSteps = cashSteps;
     }
 
-    Priced price(Scope scope, String userNo, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
+    /**
+     * 柜台报价：没有顾客账号的会员，点名的券和要认账号的活动先拿掉、写明原因，其余照算。
+     * 行业结账不走这里，点名的用不上仍整笔拒绝，原因随错误带回。
+     */
+    Priced counter(Scope scope, Buyer buyer, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
+            Manual manual) {
+        if (!buyer.memberWithoutAccount()) return price(scope, buyer, currency, cart, choice, manual);
+        var blocked = new ArrayList<UnavailableView>();
+        var asked = choice.activityNos() == null ? List.<String>of() : choice.activityNos();
+        var accountOnly = CounterQuoteService.ACTIVITY_EXPLICIT.equals(choice.activityMode())
+                ? benefits.accountOnly(StoreOrderServiceImpl.TENANT, asked) : List.<String>of();
+        accountOnly.forEach(no -> blocked.add(new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
+                CounterQuoteService.REASON_MEMBER_ACCOUNT_REQUIRED)));
+        if (choice.couponNo() != null) blocked.add(new UnavailableView(CounterQuoteService.DISCOUNT_COUPON,
+                choice.couponNo(), CounterQuoteService.REASON_MEMBER_ACCOUNT_REQUIRED));
+        var priced = price(scope, buyer, currency, cart, new Choice(choice.activityMode(),
+                asked.stream().filter(no -> !accountOnly.contains(no)).toList(), null), manual);
+        blocked.addAll(priced.unavailable());
+        return new Priced(priced.goodsMinor(), priced.activityMinor(), priced.couponMinor(), priced.manualMinor(),
+                priced.receivableMinor(), priced.payable(), priced.activityLines(), priced.discounts(), blocked,
+                priced.itemLines(), priced.memberPrice());
+    }
+
+    Priced price(Scope scope, Buyer buyer, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
             Manual manual) {
         long step = cashSteps.of(currency);
         var used = benefits.evaluate(new OrderBenefitPort.Cart(StoreOrderServiceImpl.TENANT, scope.entityNo(),
-                scope.storeNo(), userNo, currency, cart), new OrderBenefitPort.Choice(mode(choice.activityMode()),
+                scope.storeNo(), buyer.userNo(), currency, cart, buyer.memberNo()), new OrderBenefitPort.Choice(mode(choice.activityMode()),
                 choice.activityNos(), choice.couponNo()));
         long[] amounts = cart.stream().mapToLong(OrderBenefitPort.Line::amountMinor).toArray();
         long goodsMinor = Arrays.stream(amounts).reduce(0, Math::addExact);
@@ -126,9 +162,22 @@ final class StoreOrderBenefitPricing {
         long manualMinor = manual(manual.off(base - feeMinor, step), base, step, discounts);
         long receivable = base - manualMinor;
         return new Priced(goodsMinor, activityMinor, couponMinor, manualMinor, receivable,
-                LineShares.allocate(receivable, remaining, fees, step), discounts, used.unused().stream()
+                LineShares.allocate(receivable, remaining, fees, step),
+                IntStream.range(0, amounts.length).mapToLong(i -> amounts[i] - remaining[i]).toArray(), discounts,
+                used.unused().stream()
                         .map(no -> new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
                                 CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines, memberPrice);
+    }
+
+    /** 行业怎么选活动：没写时点了名按点名，没点名就是不用 —— 行业单不替店员自动带出 */
+    static Choice choice(String mode, List<String> activityNos, String couponNo) {
+        if (mode == null) mode = activityNos == null || activityNos.isEmpty() ? CounterQuoteService.ACTIVITY_NONE
+                : CounterQuoteService.ACTIVITY_EXPLICIT;
+        return switch (mode) {
+            case CounterQuoteService.ACTIVITY_AUTO, CounterQuoteService.ACTIVITY_EXPLICIT,
+                    CounterQuoteService.ACTIVITY_NONE -> new Choice(mode, activityNos, couponNo);
+            default -> throw BizException.of(ErrorCode.BAD_REQUEST);
+        };
     }
 
     /** 没写或不认识的按自动带出 */
@@ -182,7 +231,7 @@ final class StoreOrderBenefitPricing {
         row.setEngineSpecVersion(CounterQuoteService.ENGINE);
         row.setSchemaVersion(FACTS_VERSION);
         row.setResultSnapshot(snapshot);
-        row.setEconomicsHash(CheckoutDigests.hash(String.join("|", clientOrderNo, currency, snapshot)));
+        row.setEconomicsHash(Digests.sha256Hex(String.join("|", clientOrderNo, currency, snapshot)));
         row.setGoodsMinor(priced.goodsMinor());
         row.setActivityDiscountMinor(priced.activityMinor());
         row.setCouponDiscountMinor(priced.couponMinor());

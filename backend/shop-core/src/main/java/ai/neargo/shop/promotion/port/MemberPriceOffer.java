@@ -26,8 +26,10 @@ record MemberPriceOffer(GradeDiscount grade, long[] off) {
      * @return 散客、没有等级折扣、一行都减不了时为空
      */
     static MemberPriceOffer of(MemberQueryPort members, Cart cart, IntPredicate open, long step) {
-        if (cart.userNo() == null || cart.lines().stream().noneMatch(Line::listPriced)) return null;
-        var grade = members.gradeDiscount(cart.tenantNo(), cart.entityNo(), cart.userNo()).orElse(null);
+        if (cart.userNo() == null && cart.memberNo() == null || cart.lines().stream().noneMatch(Line::listPriced)) return null;
+        var grade = (cart.memberWithoutAccount()
+                ? members.memberGradeDiscount(cart.tenantNo(), cart.entityNo(), cart.memberNo())
+                : members.gradeDiscount(cart.tenantNo(), cart.entityNo(), cart.userNo())).orElse(null);
         if (grade == null) return null;
         long[] off = new long[cart.lines().size()];
         for (int i = 0; i < off.length; i++) {

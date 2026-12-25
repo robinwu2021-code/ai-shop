@@ -33,7 +33,6 @@ public final class BeautyReasons {
     /** 预留已经不在了（过期或已放掉）。 */
     public static final String HOLD_NOT_LIVE = "HOLD_NOT_LIVE";
     /** 预留还没到期，不能按过期释放。 */
-    public static final String HOLD_NOT_EXPIRED = "HOLD_NOT_EXPIRED";
     /** 早于预约的开始时间。 */
     public static final String ACTUAL_OUTSIDE_BOOKING = "ACTUAL_OUTSIDE_BOOKING";
     /** 这个时段的技师或房间已经占满。 */
@@ -42,6 +41,10 @@ public final class BeautyReasons {
     public static final String RESOURCE_UNAVAILABLE = "RESOURCE_UNAVAILABLE";
     /** 选的时间已经过去。 */
     public static final String PLAN_START_IN_PAST = "PLAN_START_IN_PAST";
+    /** 选的到店时间不在这个项目的售卖时段内。 */
+    public static final String OUTSIDE_SALE_HOURS = "OUTSIDE_SALE_HOURS";
+    /** 看好时间之后，项目的价格、时长或内容改过：重新选时间。 */
+    public static final String SERVICE_CHANGED = "SERVICE_CHANGED";
     /** 同一来源已经占着一段时间。 */
     public static final String CURRENT_HOLD_EXISTS = "CURRENT_HOLD_EXISTS";
     /** 延长会压到后面的预约。 */
@@ -103,11 +106,27 @@ public final class BeautyReasons {
     public static final String TASK_STARTED = "TASK_STARTED";
     /** 项目数超过一张单的上限。 */
     public static final String TOO_MANY_ITEMS = "TOO_MANY_ITEMS";
+    /** 门店要顾客确认加项：先请顾客确认，或选代确认的原因。 */
+    public static final String ITEM_CONFIRM_REQUIRED = "ITEM_CONFIRM_REQUIRED";
+    /** 门店没开加项确认，不用请顾客确认。 */
+    public static final String ITEM_CONFIRM_OFF = "ITEM_CONFIRM_OFF";
+    /** 这张单已经有一条加项在等顾客确认：先收回。 */
+    public static final String PROPOSAL_PENDING = "PROPOSAL_PENDING";
+    /** 这条加项已经过期、收回或拒绝。 */
+    public static final String PROPOSAL_CLOSED = "PROPOSAL_CLOSED";
+    /** 加项的价格或时间与顾客看到的不一样了：重新发起。 */
+    public static final String ITEM_TERMS_CHANGED = "ITEM_TERMS_CHANGED";
     /** 结账时临时加项目：要先加到服务单上。 */
     public static final String ADD_ITEM_FIRST = "ADD_ITEM_FIRST";
 
     // 结账与付款
     public static final String ALREADY_PAID = "ALREADY_PAID";
+    /** 门店没让顾客自己付，或这张单只能由柜台结。 */
+    public static final String CUSTOMER_PAY_OFF = "CUSTOMER_PAY_OFF";
+    /** 应付与顾客看到的不一样了，重看账单再付。 */
+    public static final String DUE_CHANGED = "DUE_CHANGED";
+    /** 合计 0 元，没有可以付的，到柜台处理。 */
+    public static final String ZERO_AMOUNT = "ZERO_AMOUNT";
     /** 顾客正在付款。 */
     public static final String PAYMENT_IN_PROGRESS = "PAYMENT_IN_PROGRESS";
     /** 预约已付款，要改要取消得找门店。 */
@@ -161,6 +180,8 @@ public final class BeautyReasons {
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
             DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, SELF_CANCEL_CLOSED,
+            OUTSIDE_SALE_HOURS, SERVICE_CHANGED, CUSTOMER_PAY_OFF, DUE_CHANGED, ZERO_AMOUNT,
+            PROPOSAL_CLOSED, ITEM_TERMS_CHANGED, TOO_MANY_ITEMS, CHECKOUT_UNCONFIRMED,
             ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
             ErrorCode.GOODS_SALE_LIMIT_SHORT.name());
 
@@ -185,6 +206,12 @@ public final class BeautyReasons {
 
     public static BizException of(ErrorCode code, String reason) {
         return new BizDetailedException(code, Map.of("reason", reason), reason);
+    }
+
+    /** 异常里带的明细码；没有为空。 */
+    public static String reasonOf(BizException failure) {
+        return failure instanceof BizDetailedException detailed
+                && detailed.details().get("reason") instanceof String reason ? reason : null;
     }
 
     /** 全部明细码：每个常量加上 {@link #RETAIL}，按字母排。 */

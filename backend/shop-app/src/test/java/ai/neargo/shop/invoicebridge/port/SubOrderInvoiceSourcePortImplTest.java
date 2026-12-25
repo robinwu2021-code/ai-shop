@@ -477,12 +477,117 @@ class SubOrderInvoiceSourcePortImplTest {
     }
 
     @Test
-    void unpaidOrPartlyRefundedOrdersAreNotInvoiced() {
+    void unpaidOrFullyRefundedOrdersAreNotInvoiced() {
+        sub.setRefundedMinor(sub.getPayAmount());
+        notReady();
         sub.setRefundedMinor(1_000L);
+        sub.setStatus(OrdSubOrder.REFUNDED);
         notReady();
         sub.setRefundedMinor(0L);
         sub.setStatus(OrdSubOrder.WAIT_PAY);
         notReady();
+    }
+
+    /** X57：退过一部分钱才开票，原明细照列，最后一行负数「退款」，开的是净收；有统编时税额按净收拆 */
+    @Test
+    void partlyRefundedOrderIsInvoicedForWhatIsLeft() {
+        sub.setRefundedMinor(20_000L);
+        var source = sale("TWD", 0, 0, goods("STANDARD", 30_000), refunded(goods("STANDARD", 20_000), 20_000));
+        assertEquals(List.of("品項1|30000|TAXABLE", "品項2|20000|TAXABLE", "退款|-20000|TAXABLE"), shown(source));
+        assertEquals("REFUND", source.lines().getLast().sourceLineRef());
+        assertEquals(30_000, source.totalMinor());
+        var amounts = new TwEguiRegime().amounts(source.lines(), new Buyer("50765634", "創勢科技", null, null, null));
+        assertEquals(List.of(30_000L, 28_600L, 1_400L),
+                List.of(amounts.totalMinor(), amounts.salesMinor(), amounts.taxMinor()));
+    }
+
+    /** 混合课税别：退在哪一行就从哪一行的课税别里减；只填金额退、对不上行的，按各课税别剩下的比例减 */
+    @Test
+    void refundComesOutOfTheTaxTypeOfTheRefundedLineAndTheRestByWhatIsLeft() {
+        sub.setRefundedMinor(5_000L);
+        assertEquals(List.of("品項1|10000|TAXABLE", "品項2|5000|EXEMPT", "品項3|3000|ZERO", "退款|-5000|EXEMPT"),
+                shown(sale("TWD", 0, 0, goods("STANDARD", 10_000), refunded(goods("EXEMPT", 5_000), 5_000),
+                        goods("ZERO_RATED", 3_000))));
+        sub.setRefundedMinor(1_000L);
+        assertEquals(List.of("品項1|9000|TAXABLE", "品項2|2500|EXEMPT", "退款|-800|TAXABLE", "退款|-200|EXEMPT"),
+                shown(sale("TWD", 0, 0, goods("STANDARD", 9_000), goods("EXEMPT", 2_500))));
+        // 两种都有：免税那行退 2,000，另外只填金额退 1,000，按剩下的 90 : 5 分到整元
+        sub.setRefundedMinor(3_000L);
+        assertEquals(List.of("品項1|9000|TAXABLE", "品項2|2500|EXEMPT", "退款|-900|TAXABLE", "退款|-2100|EXEMPT"),
+                shown(sale("TWD", 0, 0, goods("STANDARD", 9_000), refunded(goods("EXEMPT", 2_500), 2_000))));
+    }
+
+    /** 有优惠的单：退的是行实付，优惠照旧归原来那个课税别，每个课税别剩下的正好是没退的行实付 */
+    @Test
+    void refundOfADiscountedLineLeavesTheOtherLinesPaidAmount() {
+        sub.setRefundedMinor(8_000L);
+        var source = sale("TWD", 1_000, 0, refunded(paid(goods("STANDARD", 9_000), 8_000), 8_000),
+                paid(goods("EXEMPT", 2_500), 2_500));
+        assertEquals(List.of("品項1|9000|TAXABLE", "品項2|2500|EXEMPT", "折扣|-1000|TAXABLE", "退款|-8000|TAXABLE"),
+                shown(source));
+        assertEquals(2_500, source.totalMinor());
+    }
+
+    /** 先付单的行实付里含服务费：免税的菜退掉，它摊到的那份服务费从应税里减 */
+    @Test
+    void refundedServiceFeeComesOutOfTheFeesTaxType() {
+        withFee(3_000, 3_000);
+        when(items.selectList(any())).thenReturn(List.of(paid(item(11L, "牛肉麵", 20_000L), 21_000),
+                refunded(paid(item(12L, "滷味", 10_000L), 11_000), 11_000)));
+        sub.setRefundedMinor(11_000L);
+        var source = port.load(SCOPE, "SUB_ORDER", "SUB1");
+        assertEquals(List.of("牛肉麵|20000|TAXABLE", "滷味|10000|EXEMPT", "服務費|3000|TAXABLE", "折扣|-1000|TAXABLE",
+                "退款|-1000|TAXABLE", "退款|-10000|EXEMPT"), shown(source));
+        assertEquals(21_000, source.totalMinor());
+    }
+
+    /** 餐饮按菜退先记行、钱退成才记到单上：行上多于单上就是还在途，先不开；行上的零头收到整元再比 */
+    @Test
+    void refundStillInFlightIsNotInvoiced() {
+        sub.setRefundedMinor(0L);
+        var e = assertThrows(BizException.class, () -> sale("TWD", 0, 0, goods("STANDARD", 30_000),
+                refunded(goods("STANDARD", 20_000), 20_000)));
+        assertEquals(ErrorCode.INVOICE_SOURCE_NOT_READY, e.errorCode());
+        sub.setRefundedMinor(3_300L);
+        assertEquals(6_700, sale("TWD", 0, 0, refunded(goods("STANDARD", 10_000), 3_333)).totalMinor());
+    }
+
+    /** 随机的台币单：优惠、按行退、只填金额退混在一起，每行整元、合计等于净收、没有课税别变负 */
+    @Test
+    void anyMixOfRefundsIsInvoicedForExactlyWhatIsLeft() {
+        var random = new Random(20261225);
+        for (int n = 0; n < 5_000; n++) {
+            var rows = new ArrayList<OrdItem>();
+            long discount = 0, byItem = 0, pay = 0;
+            for (String taxClass : List.of("STANDARD", "EXEMPT", "ZERO_RATED", "STANDARD")) {
+                long amount = 100L * random.nextInt(300), share = 100L * random.nextLong(amount / 100 + 1);
+                long back = switch (random.nextInt(4)) {
+                    case 0 -> share;
+                    case 1 -> share / 3;
+                    default -> 0;
+                };
+                discount += amount - share;
+                byItem += back;
+                pay += share;
+                rows.add(refunded(paid(goods(taxClass, amount), share), back));
+            }
+            byItem = byItem / 100 * 100;
+            if (pay <= byItem) continue;
+            long total = byItem + (random.nextBoolean() ? 100L * random.nextLong((pay - byItem) / 100) : 0);
+            sub.setRefundedMinor(total);
+            var source = sale("TWD", discount, 0, rows.toArray(OrdItem[]::new));
+            String about = shown(source).toString();
+            assertEquals(pay - total, source.totalMinor(), about);
+            assertEquals(source.totalMinor(), source.lines().stream().mapToLong(Line::amountMinor).sum(), about);
+            assertTrue(source.lines().stream().allMatch(l -> l.amountMinor() % 100 == 0), about);
+            assertTrue(netByType(source).values().stream().allMatch(v -> v >= 0), about);
+            assertEquals(-total, sumOf(source, "退款"), about);
+        }
+    }
+
+    private static OrdItem refunded(OrdItem item, long minor) {
+        item.setRefundedMinor(minor);
+        return item;
     }
 
     private void notReady() {

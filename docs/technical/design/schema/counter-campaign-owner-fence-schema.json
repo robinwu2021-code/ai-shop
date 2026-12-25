@@ -3,7 +3,7 @@
   "owner": "shared-marketing",
   "platformVersion": 603,
   "migration": "backend/shop-app/src/main/resources/db/migration/V603__counter_campaign_owner_fence.sql",
-  "resource": "backend/shop-core/src/main/resources/schema/counter-campaign-owner-fence-descriptor.json",
+  "resource": "backend/scripts/h2-retired-schema/counter-campaign-owner-fence-descriptor.json",
   "table": {
     "name": "mkt_counter_campaign_fence",
     "engine": "InnoDB",

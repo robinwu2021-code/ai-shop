@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.promotion.entity.EntInstance;
@@ -17,7 +18,6 @@ import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
 import ai.neargo.shop.promotion.mapper.EntLedgerMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.EntUseIntentMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -69,6 +69,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
     private final MarketingCurrency currencies;
+    private final CouponBenefitTexts benefitTexts;
     private final TransactionTemplate memberTx;
     private final TransactionTemplate ownTx;
     /** 扣次用：锁住卡之后再读使用意图，要读得到别人刚提交的那一次 */
@@ -76,7 +77,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
 
     public CouponUseServiceImpl(EntInstanceMapper instances, EntUseIntentMapper intents, EntUsageMapper usages,
             EntLedgerMapper ledger, ActivityOrderFactsPort orders, PersonPort people, StoreOwnershipWritePort ownership,
-            ObjectMapper json, MarketingCurrency currencies,
+            ObjectMapper json, MarketingCurrency currencies, CouponBenefitTexts benefitTexts,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.instances = instances;
         this.intents = intents;
@@ -87,6 +88,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         this.ownership = ownership;
         this.json = json;
         this.currencies = currencies;
+        this.benefitTexts = benefitTexts;
         this.memberTx = new TransactionTemplate(memberTx);
         this.ownTx = new TransactionTemplate(memberTx);
         this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -154,9 +156,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             intent.setPeriodKey("NONE");
             intent.setUnits(1);
             intent.setCurrency(currency(i, rule(i)));
-            intent.setDiscountMinor(allocation.totalDiscount());
+            intent.setDiscountAmount(allocation.totalDiscount());
             intent.setReversedUnits(0);
-            intent.setReversedDiscountMinor(0L);
+            intent.setReversedDiscountAmount(0L);
             intent.setStatus(EntUseIntent.HELD);
             intent.setExpiresAt(now.plusMinutes(HOLD_MINUTES));
             changed(intents.insert(intent));
@@ -171,7 +173,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             @Override
             public void afterCompletion(int status) {
                 try {
-                    run(ownTx, () -> status == STATUS_COMMITTED ? settle(operation) : release(operation));
+                    // 外层回滚不等于订单没成：交易库可能已提交、只是回应丢了。先问订单
+                    boolean placed = status == STATUS_COMMITTED || orders.placed(TENANT, orderNo);
+                    run(ownTx, () -> placed ? settle(operation) : release(operation));
                 } catch (RuntimeException deferred) {
                     // 订单的结局已定，这里失败不能再影响它；占用留着，由恢复任务按订单事实收尾
                     log.warn("[券] 占用收尾延后 operation={}", operation, deferred);
@@ -196,7 +200,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         }
         EntUsage usage = usage(usageNo, i, now);
         usage.setOperationNo(operation);
-        usage.setAmountMinor(intent.getDiscountMinor());
+        usage.setAmount(intent.getDiscountAmount());
         usage.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(usage));
         move(i, -1, -1, EntLedger.USE, operation, i.getOrderNo(), now);
@@ -226,7 +230,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         if (intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
                 .eq(EntUseIntent::getStatus, EntUseIntent.COMMITTED).eq(EntUseIntent::getReversedUnits, 0)
                 .set(EntUseIntent::getReversedUnits, intent.getUnits())
-                .set(EntUseIntent::getReversedDiscountMinor, intent.getDiscountMinor())) == 0) {
+                .set(EntUseIntent::getReversedDiscountAmount, intent.getDiscountAmount())) == 0) {
             return;
         }
         EntUsage original = usages.selectOne(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, TENANT)
@@ -237,7 +241,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         back.setUsageType(EntUsage.REVERSAL);
         back.setOperationNo(intent.getOperationNo());
         back.setOriginUsageNo(intent.getUsageNo());
-        back.setAmountMinor(intent.getDiscountMinor());
+        back.setAmount(intent.getDiscountAmount());
         back.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(back));
         move(i, 1, 0, EntLedger.REVERSE, intent.getOperationNo(), orderLeft(i, intent), null);
@@ -310,7 +314,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         CouponRule r = rule(i);
         String reason = whyNot(i, r, now(), 1, storeNo);
         var owner = people.findByUser(i.getUserNo());
-        return new RedeemView(i.getInstanceNo(), r.templateNo(), r.title(), CouponWalletServiceImpl.benefitText(r),
+        return new RedeemView(i.getInstanceNo(), r.templateNo(), r.title(), benefitTexts.of(r),
                 owner.map(PersonPort.PersonView::phoneTail).orElse(null),
                 owner.map(PersonPort.PersonView::phoneMasked).orElse(null),
                 i.getEffectiveUntil().toInstant(ZoneOffset.UTC).toEpochMilli(), i.getTotalUnits(),
@@ -333,7 +337,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         String operation = BizKey.next(BizKey.PROMO_USE);
         if (c.requestKey() != null) {
             // 使用意图号由请求键算出：同一个键第二次来，查得到就是扣过了
-            operation = BizKey.PROMO_USE + ActivityCommandDeduplicator.hash(
+            operation = BizKey.PROMO_USE + Digests.sha256Hex(
                     json.writeValueAsString(List.of(i.getInstanceNo(), c.requestKey()))).substring(0, 29);
             if (intents.exists(Wrappers.<EntUseIntent>lambdaQuery()
                     .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getOperationNo, operation))) {
@@ -348,7 +352,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         usage.setOperationNo(operation);
         usage.setUnits(c.units());
         // 兑换的不是钱，金额记 0
-        usage.setAmountMinor(0L);
+        usage.setAmount(0L);
         usage.setStoreNo(c.storeNo());
         usage.setOperatorNo(c.operatorNo());
         changed(usages.insert(usage));
@@ -372,9 +376,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         intent.setPeriodKey("NONE");
         intent.setUnits(c.units());
         intent.setCurrency(usage.getCurrency());
-        intent.setDiscountMinor(0L);
+        intent.setDiscountAmount(0L);
         intent.setReversedUnits(0);
-        intent.setReversedDiscountMinor(0L);
+        intent.setReversedDiscountAmount(0L);
         intent.setCommandSnapshot(c.goodsNo() == null ? null : json.writeValueAsString(Map.of("goodsNo", c.goodsNo())));
         intent.setStatus(EntUseIntent.COMMITTED);
         intent.setCommittedAt(usage.getOccurredAt());

@@ -16,7 +16,7 @@ import ai.neargo.shop.report.dao.ReportWatermarkDao;
 import ai.neargo.shop.report.dto.DailyGoodsRow;
 import ai.neargo.shop.report.dto.DailyStoreRow;
 import ai.neargo.shop.report.dto.Watermark;
-import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.service.MoneySummaryService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
  *
  * <p><b>今天与历史来自两个地方</b>：
  * <ul>
- *   <li><b>今天</b>走现算（{@code MerchantOrderService.stats}）—— 今天的数还在变，
+ *   <li><b>今天</b>走现算，与门店首页读同一份汇总（{@link MoneySummaryService}）—— 今天的数还在变，
  *       落表就会比实际少，而日结要到明天凌晨才跑到它；</li>
  *   <li><b>T-1 及以前</b>读 {@code rpt_daily_store}。</li>
  * </ul>
@@ -42,16 +42,16 @@ public class DailyReportService {
     private final ReportDailyStoreDao dailyStoreDao;
     private final ReportDailyGoodsDao dailyGoodsDao;
     private final ReportWatermarkDao watermarkDao;
-    private final MerchantOrderService orders;
+    private final MoneySummaryService money;
 
     public DailyReportService(ReportDailyStoreDao dailyStoreDao,
                               ReportDailyGoodsDao dailyGoodsDao,
                               ReportWatermarkDao watermarkDao,
-                              MerchantOrderService orders) {
+                              MoneySummaryService money) {
         this.dailyStoreDao = dailyStoreDao;
         this.dailyGoodsDao = dailyGoodsDao;
         this.watermarkDao = watermarkDao;
-        this.orders = orders;
+        this.money = money;
     }
 
     /**
@@ -75,9 +75,10 @@ public class DailyReportService {
         List<DailyRow> rows = new ArrayList<>();
         for (LocalDate d = today; !d.isBefore(from); d = d.minusDays(1)) {
             if (d.equals(today)) {
-                var s = orders.stats(merchantNo, storeNos);
+                var s = money.summary(merchantNo, storeNos, today, today).business();
                 // 今天永远是「完整」的：它来自现算，不依赖日结
-                rows.add(new DailyRow(d.toString(), s.todayOrders(), s.todayGmvMinor(), 0, 0L, true));
+                rows.add(new DailyRow(d.toString(), (int) s.soldCount(), s.soldMinor(), (int) s.refundedCount(),
+                        s.refundedMinor(), s.discountMinor(), s.receivedMinor(), true));
                 continue;
             }
             DailyStoreRow r = rolled.get(d);
@@ -88,6 +89,9 @@ public class DailyReportService {
                     r == null ? 0L : r.gmvMinor(),
                     r == null ? 0 : r.refundOrders(),
                     r == null ? 0L : r.refundMinor(),
+                    // 那天没有行：日结算过就是没生意；加列之前算的行是「没统计过」
+                    r == null ? Long.valueOf(0) : r.discountAmount(),
+                    r == null ? Long.valueOf(0) : r.receivedAmount(),
                     complete));
         }
 
@@ -191,7 +195,13 @@ public class DailyReportService {
                         a.commissionMinor() + b.commissionMinor(),
                         a.serviceFeeMinor() + b.serviceFeeMinor(),
                         a.freightIncomeMinor() + b.freightIncomeMinor(),
-                        a.netMinor() + b.netMinor(), a.currency())));
+                        a.netMinor() + b.netMinor(), a.currency(),
+                        sum(a.discountAmount(), b.discountAmount()), sum(a.receivedAmount(), b.receivedAmount()))));
+    }
+
+    /** 有一家不知道，合起来就是不知道 */
+    private static Long sum(Long a, Long b) {
+        return a == null || b == null ? null : Long.valueOf(a + b);
     }
 
     /**
@@ -213,11 +223,15 @@ public class DailyReportService {
 
     /**
      * @param date     {@code yyyy-MM-dd}
+     * @param discountMinor 成交单的优惠合计（整单优惠、券、会员价等），{@code gmvMinor} 已经减掉它；
+     *                      {@code null} = 那天是加这个数之前统计的，不知道
+     * @param receivedMinor 实收 = 收 − 退 − 退回的异常收款，就是门店首页的营业额；{@code null} 同上
      * @param complete 这一天的数是不是齐的。{@code false} 表示日结还没算到它 ——
      *                 **与「那天没单」不是一回事**，端上要区分显示
      */
     public record DailyRow(String date, int orders, long gmvMinor,
-                           int refundOrders, long refundMinor, boolean complete) {
+                           int refundOrders, long refundMinor, Long discountMinor, Long receivedMinor,
+                           boolean complete) {
     }
 
     /** 给测试用：让水位可读，不必起整个作业。 */

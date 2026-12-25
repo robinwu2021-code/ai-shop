@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.times;
 import static org.assertj.core.api.Assertions.tuple;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -79,15 +80,20 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
                     .containsExactlyInAnyOrder("OLD","NEW","OTHER_STORE","UNACCEPTED");
             assertThat(DataScopeContext.executeWithoutScope(() -> mapper.activeTaskBatchNos("E","COLD")))
                     .containsExactly("NEW");
+            var events=mock(FoodMappers.KitchenEventMapper.class);
             var kitchen=new KitchenTaskServiceImpl(c.getBean(FoodMappers.OrderBatchMapper.class),
                     c.getBean(FoodMappers.OrderLineMapper.class),mock(FoodMappers.OrderComponentMapper.class),
                     mock(FoodMappers.ConfigRevisionMapper.class),c.getBean(FoodMappers.KitchenTicketMapper.class),mapper,
-                    mock(FoodMappers.KitchenEventMapper.class),mock(FoodMappers.CourseMapper.class),mock(FoodMappers.CheckMapper.class),
+                    events,mock(FoodMappers.CourseMapper.class),mock(FoodMappers.CheckMapper.class),
                     mock(FoodMappers.ReturnItemMapper.class),mock(RequestIdempotencyPort.class),c.getBean(ObjectMapper.class),c.getBean(PlatformTransactionManager.class),
                     mock(OutboxPublisher.class));
             assertThat(kitchen.queue("E","S",null,null)).extracting(t -> t.taskNo())
                     .containsExactly("REMAKE_ACTIVE","NEW_COLD","NEW_HOT");
+            // 三个任务的催菜只汇总一次；没有任务、按批次读的都不查
+            verify(events,times(1)).urged("E",List.of("REMAKE_ACTIVE","NEW_COLD","NEW_HOT"));
             assertThat(kitchen.queue("E","MISSING",null,null)).isEmpty();
+            assertThat(kitchen.queue("E","S",null,"OLD")).allSatisfy(t -> assertThat(t.urgeCount()).isZero());
+            verifyNoMoreInteractions(events);
             labels(sql,c.getBean("foodSqlSessionTemplate",SqlSessionTemplate.class),kitchen);
             assertThat(kitchen.queue("E","S","HOT",null)).extracting(t -> t.taskNo())
                     .containsExactly("REMAKE_ACTIVE","NEW_HOT");

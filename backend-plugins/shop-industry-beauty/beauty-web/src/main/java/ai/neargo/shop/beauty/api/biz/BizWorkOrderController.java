@@ -155,15 +155,19 @@ public class BizWorkOrderController {
                 SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey);
     }
 
-    /** 现在能接手的技师（权限同换技师）。 */
+    /**
+     * 现在能接手的技师（权限同换技师）。{@code includeUnavailable=true} 时接不了的也列在后面，多一格
+     * {@code unavailableReason}；不传时与原来相同，旧版 App 会把列出来的每一位都当成能接手。
+     */
     @GetMapping("/service-task/assignee-candidate/list")
     public List<AssigneeCandidateVO> listAssigneeCandidates(
             @RequestParam @NotBlank @Size(max = 32) String workOrderNo,
             @RequestParam @NotBlank @Size(max = 32) String taskNo,
+            @RequestParam(defaultValue = "false") boolean includeUnavailable,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return workflows.getObject().listAssigneeCandidates(BizContext.requireMerchantNo(),
-                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo, taskNo);
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), workOrderNo, taskNo, includeUnavailable);
     }
 
     /**

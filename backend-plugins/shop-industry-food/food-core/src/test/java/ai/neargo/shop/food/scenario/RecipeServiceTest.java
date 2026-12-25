@@ -22,7 +22,6 @@ import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.ReplaceRecipeDefinitionReq;
 import ai.neargo.shop.food.dto.SelectionRules;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -443,15 +442,12 @@ class RecipeServiceTest extends FoodWriteGuardFixture {
         run((c, f) -> {
             options(f);
             var template = c.getBean(SqlSessionTemplate.class);
-            for (var mapper : List.of(ModifierMapper.class)) {
-                if (!template.getConfiguration().hasMapper(mapper)) template.getConfiguration().addMapper(mapper);
-            }
             var sources = new OptionGroupServiceTest.Sources();
             var groups = new OptionGroupServiceImpl(c.getBean(OptionSpecPort.class), c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class),
                     c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class),
                     c.getBean(DishProfiles.class),
-                    template.getMapper(ModifierMapper.class), sources, sources);
+                    ProductTables.modifiers(template, c.getBean(ObjectMapper.class)), sources, sources);
             var service = c.getBean(RecipeService.class);
             var json = c.getBean(ObjectMapper.class);
             var id = service.createRecipe("E", "A", "actor", create("TEA", "DEFAULT"), "create")

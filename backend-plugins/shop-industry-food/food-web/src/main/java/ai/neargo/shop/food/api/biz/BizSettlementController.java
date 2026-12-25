@@ -1,6 +1,5 @@
 package ai.neargo.shop.food.api.biz;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -22,6 +21,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -63,12 +63,7 @@ public class BizSettlementController {
             return expectedDueMinor == null ? null : DiningCheckoutConfirm.due(expectedDueMinor);
         if (grantNo == null)
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.ORDER_REPRICE));
-        var user = SecurityUtils.requireUser();
-        var port = operators.get();
-        if (port == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
-        String staffNo = port.staffNo(context.merchantNo(), user.userNo(), user.subjectKind() == SubjectKind.MCH);
-        if (staffNo == null) throw BizException.of(ErrorCode.FORBIDDEN);
-        return new DiningCheckoutConfirm(expectedDueMinor, grantNo, staffNo);
+        return new DiningCheckoutConfirm(expectedDueMinor, grantNo, GrantRequesters.staffNo(context, operators));
     }
     @GetMapping("/biz/x/food/settlements/{settlementNo}")
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
@@ -148,5 +143,18 @@ public class BizSettlementController {
                 SecurityUtils.currentUserNo(), body.batchNo(), body.version(), key, DiningCheckoutBenefit.of(
                         body.memberNo(), body.activityMode(), body.activityNos(), body.couponNo(), body.manual()),
                 confirm(context, body.expectedDueMinor(), body.manual(), body.grantNo()));
+    }
+
+    public record CancelBody(@NotBlank @Size(max = 32) String settlementNo, @NotNull @PositiveOrZero Long version,
+            @NotBlank @Size(max = 64) String reason) { }
+
+    /** 取消还没收钱的后付结帐（整桌与外带），权限同结帐；收过钱、正在收款的拒绝。重送已取消的回同一张，不用防重键。 */
+    @PostMapping("/biz/x/food/settlement/cancel")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
+    public DiningSettlementVO cancel(@RequestBody @Valid CancelBody body, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.staffCancel(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                body.settlementNo(), body.version(), body.reason());
     }
 }

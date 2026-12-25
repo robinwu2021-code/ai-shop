@@ -14,13 +14,45 @@ import java.util.List;
  * exposed.
  */
 public interface PricingCheckoutPort {
-    public record Selection(List<String> couponNos, String storedValueAccountNo, Long pointsToUse) {
+    /**
+     * 这一单用哪些优惠（零售-先付单用活动券与整单折扣 §3）。活动可以跟券或整单折扣一起用；券与整单折扣二选一。
+     *
+     * @param couponNos  至多一张，要有会员或已登录的顾客
+     * @param activities 空 = 不用活动
+     * @param memberNo   店员报价时顾客的会员号；顾客自己报价不能带
+     * @param manual     店员给的整单折扣；顾客自己报价不能带
+     */
+    public record Selection(List<String> couponNos, String storedValueAccountNo, Long pointsToUse,
+            @JsonInclude(Include.NON_NULL) Activities activities, @JsonInclude(Include.NON_NULL) String memberNo,
+            @JsonInclude(Include.NON_NULL) Manual manual) {
         public Selection {
             couponNos = couponNos == null ? List.of() : List.copyOf(couponNos);
         }
 
+        public Selection(List<String> couponNos, String storedValueAccountNo, Long pointsToUse) {
+            this(couponNos, storedValueAccountNo, pointsToUse, null, null, null);
+        }
+
         public static Selection none() {
             return new Selection(List.of(), null, null);
+        }
+    }
+
+    /**
+     * @param mode 与 {@link IndustryStoreOrderPort.Benefit#activityMode} 同义：{@code AUTO} 自动带出 / {@code EXPLICIT}
+     *             只用点名的 / {@code NONE} 不用；空 = 点了名按点名，没点就不用
+     */
+    public record Activities(String mode, List<String> activityNos) {
+        public Activities {
+            activityNos = activityNos == null ? List.of() : List.copyOf(activityNos);
+        }
+    }
+
+    /** 与 {@link IndustryStoreOrderPort.Manual} 同义，形状不对同样拒绝 */
+    @JsonInclude(Include.NON_NULL)
+    public record Manual(String kind, Long amountMinor, Integer payableRateBp, String reason) {
+        public Manual {
+            new IndustryStoreOrderPort.Manual(kind, amountMinor, payableRateBp, reason);
         }
     }
 
@@ -89,6 +121,11 @@ public interface PricingCheckoutPort {
         }
     }
 
+    /**
+     * @param discounts 减了哪几项，取值与整桌结帐返回的相同；请求带了优惠才有，没减成是空表
+     * @param manual    店员给的整单折扣，原样带回：下单时凭它判断要不要授权，不能看 {@code discounts} ——
+     *                  标价带零头时抹掉的「取整」也记成 {@code MANUAL}
+     */
     public record QuoteVO(
             String quoteNo,
             String status,
@@ -98,9 +135,18 @@ public interface PricingCheckoutPort {
             String currency,
             List<LineVO> lines,
             TotalsVO totals,
-            String confirmationDigest) {
+            String confirmationDigest,
+            @JsonInclude(Include.NON_NULL) List<IndustryStoreOrderPort.Discount> discounts,
+            @JsonInclude(Include.NON_NULL) Manual manual) {
         public QuoteVO {
             lines = List.copyOf(lines);
+            discounts = discounts == null ? null : List.copyOf(discounts);
+        }
+
+        public QuoteVO(String quoteNo, String status, String expiresAt, long sourceVersion, String sourceHash,
+                String currency, List<LineVO> lines, TotalsVO totals, String confirmationDigest) {
+            this(quoteNo, status, expiresAt, sourceVersion, sourceHash, currency, lines, totals, confirmationDigest,
+                    null, null);
         }
     }
 

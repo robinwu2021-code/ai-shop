@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.mapper;
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.promotion.entity.PmtActivityReservation;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -34,7 +35,7 @@ public interface PmtActivityReservationMapper extends MemberMarketingTableMapper
                @Param("status") String status, @Param("fact") String fact);
 
     /** A reservation whose caller rolled back never became part of any fact; remove it so the source can retry. */
-    @org.apache.ibatis.annotations.Delete("DELETE FROM pmt_reservation WHERE reservation_type='ACTIVITY' AND tenant_no=#{tenant} "
+    @Delete("DELETE FROM pmt_reservation WHERE reservation_type='ACTIVITY' AND tenant_no=#{tenant} "
             + "AND reservation_no=#{no} AND status='RESERVED'")
     int discard(@Param("tenant") String tenant, @Param("no") String no);
 
@@ -47,6 +48,11 @@ public interface PmtActivityReservationMapper extends MemberMarketingTableMapper
             + "WHERE reservation_type='ORDER_ACT' AND tenant_no=#{tenant} AND source_key=#{source} AND deleted=0 AND status=#{from}")
     int moveOrder(@Param("tenant") String tenant, @Param("source") String source,
                   @Param("from") String from, @Param("to") String to);
+
+    /** 订单没成，这次占用从没成立过：真删，同一张单才能再占 */
+    @Delete("DELETE FROM pmt_reservation WHERE reservation_type='ORDER_ACT' AND tenant_no=#{tenant} "
+            + "AND source_key=#{source} AND deleted=0 AND status='RESERVED'")
+    int discardOrder(@Param("tenant") String tenant, @Param("source") String source);
 
     @Select("SELECT * FROM pmt_reservation WHERE reservation_type='ORDER_ACT' AND deleted=0 AND status='RESERVED' "
             + "AND deadline<=#{now} ORDER BY deadline,id LIMIT #{limit}")

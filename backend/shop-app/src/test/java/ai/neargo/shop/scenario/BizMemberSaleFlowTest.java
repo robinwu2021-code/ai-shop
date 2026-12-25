@@ -9,6 +9,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.PhoneRegions;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.TagVO;
 import ai.neargo.shop.member.entity.MbrMemberTag;
 import ai.neargo.shop.member.service.MemberIdleTagService;
@@ -267,7 +268,7 @@ class BizMemberSaleFlowTest {
 
     private void lastOrder(Buyer b, int daysAgo) {
         jdbc.update("UPDATE mbr_member SET last_order_at=? WHERE member_no=?",
-                System.currentTimeMillis() - TimeUnit.DAYS.toMillis(daysAgo), b.memberNo);
+                UtcTime.of(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(daysAgo)), b.memberNo);
     }
 
     private TagVO tag(String entityNo) {

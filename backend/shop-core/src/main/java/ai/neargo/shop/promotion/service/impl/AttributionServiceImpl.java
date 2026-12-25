@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.AttributionVO;
 import ai.neargo.shop.promotion.entity.MktAttribution;
 import ai.neargo.shop.promotion.entity.MktAttributionLog;
@@ -105,7 +106,7 @@ public class AttributionServiceImpl implements AttributionService {
         row.setInviterNo(MktAttribution.INVITER.equals(source) ? clue.inviterNo() : null);
         row.setChannel(MktAttribution.CHANNEL.equals(source) ? clue.channel() : null);
         // 窗口期取规则值（配置项只在规则表还没有行时兜底）
-        row.setExpireAt(now + Duration.ofDays(rule.windowDays()).toMillis());
+        row.setExpireAt(UtcTime.of(now + Duration.ofDays(rule.windowDays()).toMillis()));
 
         DataScopeContext.executeWithoutScope(() ->
                 existing == null ? attributionMapper.insert(row) : attributionMapper.updateById(row));
@@ -177,7 +178,7 @@ public class AttributionServiceImpl implements AttributionService {
         return DataScopeContext.executeWithoutScope(() ->
                 attributionMapper.selectList(Wrappers.<MktAttribution>lambdaQuery()
                         .eq(MktAttribution::getUserNo, userNo)
-                        .ge(MktAttribution::getExpireAt, now)
+                        .ge(MktAttribution::getExpireAt, UtcTime.of(now))
                         .orderByDesc(MktAttribution::getExpireAt, MktAttribution::getId)));
     }
 
@@ -190,7 +191,7 @@ public class AttributionServiceImpl implements AttributionService {
     }
 
     private static boolean active(MktAttribution row, long now) {
-        return row.getExpireAt() != null && row.getExpireAt() >= now;
+        return row.getExpireAt() != null && UtcTime.millis(row.getExpireAt()) >= now;
     }
 
     private void log(String userNo, Clue clue, String source, String decision,
@@ -208,7 +209,7 @@ public class AttributionServiceImpl implements AttributionService {
         entry.setPrevRef(prev == null ? null : firstNonBlank(prev.getEntityNo(),
                 prev.getInviterNo(), prev.getChannel()));
         entry.setReason(reason);
-        entry.setAt(System.currentTimeMillis());
+        entry.setAt(UtcTime.of(System.currentTimeMillis()));
         entry.setTenantNo("MAIN");
         entry.setCreatedAt(LocalDateTime.now());
         logMapper.insert(entry);
@@ -219,7 +220,7 @@ public class AttributionServiceImpl implements AttributionService {
         boolean storeCode = MktAttribution.STORE_CODE.equals(row.getSource());
         String traffic = storeCode ? AttributionPort.MERCHANT_OWNED : AttributionPort.PLATFORM;
         return new AttributionVO(storeCode ? row.getEntityNo() : null, row.getInviterNo(), row.getChannel(),
-                row.getSource(), traffic, row.getExpireAt() == null ? 0L : row.getExpireAt());
+                row.getSource(), traffic, row.getExpireAt() == null ? 0L : UtcTime.millis(row.getExpireAt()));
     }
 
     private static boolean notBlank(String s) {

@@ -10,7 +10,10 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskDeltaReq;
@@ -109,6 +112,14 @@ public class BizKitchenTaskController {
         return service.act(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),taskNo,
                 new TaskActionReq(req.version(),"FIRE",req.qty(),req.reason()),key);
     }
+    /** 选几道菜一次叫起：全部叫起或都不动，厨房每个出品站只出一张叫起单。 */
+    @PostMapping("/biz/x/food/task/batch/fire")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")
+    public BatchFireVO batchFire(@Valid @RequestBody BatchFireReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var c=requireCurrentStore(request);
+        return service.fire(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),req,key);
+    }
     @PostMapping("/biz/x/food/tasks/{taskNo}:urge")
     @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")
     public EventVO urge(@PathVariable @NotBlank @Size(max=32) String taskNo,
@@ -143,6 +154,14 @@ public class BizKitchenTaskController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var c=requireCurrentStore(request);
         return service.remake(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),taskNo,req,key);
+    }
+    /** 坏了一份、马上重做：报损和重做单一起记下。先报损再重做的两步，付清的桌会在中间转待清。 */
+    @PostMapping("/biz/x/food/task/loss-remake/create")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.STOCK+"') and @perm.canBiz('"+BizPerms.AFTERSALE+"')")
+    public TicketVO lossRemake(@Valid @RequestBody LossRemakeReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var c=requireCurrentStore(request);
+        return service.lossRemake(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),req,key);
     }
     @GetMapping("/biz/x/food/tasks/{taskNo}/events")
     @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")

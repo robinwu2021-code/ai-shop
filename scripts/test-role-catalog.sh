@@ -111,7 +111,7 @@ sql < "$dir/26-merge-role-copies.sql"
 assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 1
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 3
 echo 'PASS: atomic publish, rename and repeatable deployment'
-# 餐饮两个模板：发布触发器装好之后执行，直接投影成共享角色；重跑不重复，运营改过的不覆盖
+# 餐饮三个模板：发布触发器装好之后执行，直接投影成共享角色；重跑不重复，运营改过的不覆盖
 food=backend/shop-app/src/main/resources/db/n_base/V8__food_role_templates.sql
 # 发布时撞上同名的共享角色：全部退回，改掉重名后重跑成功
 sql -e "INSERT INTO mch_role(tenant_no,entity_no,role_code,name,builtin) VALUES('MAIN','@SYSTEM','SYS_CLASH','餐饮店长',1)"
@@ -121,18 +121,21 @@ sql -e "DELETE FROM mch_role WHERE role_code='SYS_CLASH'"
 sql < "$food"
 assert_sql "SELECT GROUP_CONCAT(name ORDER BY role_code) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%'" 餐饮收银员,餐饮店长,餐饮服务员
 assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_WAITER'" biz:order:view,biz:print:submit,biz:receive,biz:verify,mch:pay:collect
-assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_CASHIER'" 10
-assert_sql "SELECT COUNT(*) FROM mch_role_point m WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER'" 16
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_CASHIER'" 13
+assert_sql "SELECT COUNT(*) FROM mch_role_point m WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER'" 24
 assert_sql "SELECT COUNT(*) FROM mch_role_point p WHERE entity_no='@SYSTEM' AND role_code IN ('SYS_FNB_WAITER','SYS_FNB_CASHIER') AND NOT EXISTS (SELECT 1 FROM mch_role_point m WHERE m.entity_no='@SYSTEM' AND m.role_code='SYS_FNB_MANAGER' AND m.perm_code=p.perm_code)" 0
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER' AND perm_code='biz:finance'" 0
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%' AND perm_code='biz:print:submit'" 3
 assert_sql "SELECT GROUP_CONCAT(role_code ORDER BY role_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND perm_code='biz:print:reprint' AND role_code LIKE 'SYS_FNB_%'" SYS_FNB_CASHIER,SYS_FNB_MANAGER
+assert_sql "SELECT GROUP_CONCAT(role_code,':',perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND perm_code IN ('biz:print:resolve','biz:print:device') AND role_code LIKE 'SYS_FNB_%'" SYS_FNB_MANAGER:biz:print:device,SYS_FNB_MANAGER:biz:print:resolve
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_CASHIER' AND (perm_code LIKE 'biz:invoice:%' OR perm_code LIKE 'mch:pay:%')" biz:invoice:issue,biz:invoice:read,mch:pay:collect,mch:pay:order:view
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER' AND (perm_code LIKE 'biz:invoice:%' OR perm_code LIKE 'mch:pay:%')" biz:invoice:issue,biz:invoice:read,biz:invoice:void,mch:pay:collect,mch:pay:offline:manage,mch:pay:order:view,mch:pay:refund
 assert_sql "SELECT GROUP_CONCAT(role_code ORDER BY role_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND perm_code IN ('biz:goods','biz:stock') AND role_code LIKE 'SYS_FNB_%'" SYS_FNB_MANAGER,SYS_FNB_MANAGER
 assert_sql "SELECT COUNT(*) FROM mch_role_template t JOIN mch_role_template_rev r USING(tenant_no,template_code) WHERE t.template_code LIKE 'FNB_%' AND t.availability='OPEN' AND t.audience='ALL' AND t.draft_rev IS NULL AND r.applicability->>'$.industry'='FOOD'" 3
 sql -e "UPDATE mch_role_template SET availability='CLOSED',updated_by='ops' WHERE template_code='FNB_WAITER'"
 sql < "$food"
 assert_sql "SELECT availability FROM mch_role_template WHERE template_code='FNB_WAITER'" CLOSED
-assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 31
+assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 42
 echo 'PASS: food role templates'
 # 店长模板加对齐权限：投影到共享店长，重跑不再发版，有草稿时不动，不改主体副本
 align=backend/shop-app/src/main/resources/db/n_base/V10__manager_stock_align.sql
@@ -150,3 +153,28 @@ assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_cod
 assert_sql "SELECT version FROM mch_role WHERE entity_no='*' AND role_code='MANAGER'" 1
 assert_sql "SELECT COUNT(*) FROM sys_function_point WHERE point_code='biz:stock:align' AND backend_status='IMPLEMENTED'" 1
 echo 'PASS: manager stock alignment'
+# 美业店长模板（TDD-店长预约权限）：投影成共享角色，只给服务业；共用店长与其他角色不变；重跑不变，运营改过的不覆盖
+beauty=backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql
+others="SELECT r.entity_no,r.role_code,r.version,p.perm_code FROM mch_role r LEFT JOIN mch_role_point p USING(tenant_no,entity_no,role_code) WHERE r.role_code<>'SYS_BEAUTY_MANAGER' ORDER BY 1,2,4"
+others_before=$(sql -e "$others")
+sql -e "INSERT INTO mch_role(tenant_no,entity_no,role_code,name,builtin) VALUES('MAIN','@SYSTEM','SYS_CLASH','美业店长',1)"
+if sql < "$beauty" 2>/dev/null; then echo 'failed: clash accepted'; exit 1; fi
+assert_sql "SELECT COUNT(*) FROM mch_role_template WHERE template_code='BEAUTY_MANAGER'" 0
+sql -e "DELETE FROM mch_role WHERE role_code='SYS_CLASH'"
+for round in 1 2; do sql < "$beauty"; done
+assert_sql "SELECT CONCAT_WS('/',name,builtin,template_code,adopted_rev,version) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 美业店长/1/BEAUTY_MANAGER/1/0
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" biz:aftersale,biz:booking:manage,biz:booking:view,biz:customer,biz:goods,biz:order:reprice,biz:order:view,biz:print:read,biz:print:reprint,biz:print:submit,biz:stock,biz:stock:align,biz:store,mch:pay:collect,pay:cash:receive,pos:shift:others,pos:shift:own,trade:checkout:prepare
+assert_sql "SELECT COUNT(*) FROM mch_role_point p WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER' AND NOT EXISTS (SELECT 1 FROM mch_role_point b WHERE b.entity_no='@SYSTEM' AND b.role_code='SYS_BEAUTY_MANAGER' AND b.perm_code=p.perm_code)" 0
+assert_sql "SELECT CONCAT_WS('/',t.availability,t.audience,t.published_rev,t.draft_rev IS NULL,r.applicability->>'$.industry') FROM mch_role_template t JOIN mch_role_template_rev r USING(tenant_no,template_code) WHERE t.template_code='BEAUTY_MANAGER'" OPEN/ALL/1/1/SERVICE
+[[ "$others_before" == "$(sql -e "$others")" ]]
+sql -e "UPDATE mch_role_template SET availability='CLOSED',updated_by='ops' WHERE template_code='BEAUTY_MANAGER'"
+sql < "$beauty"
+assert_sql "SELECT availability FROM mch_role_template WHERE template_code='BEAUTY_MANAGER'" CLOSED
+# 关闭之后已分配的人权限还在；25 号后装，结果一样
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 18
+sql -e "DROP TRIGGER mch_system_role_publish; DELETE FROM mch_role_point WHERE role_code='SYS_BEAUTY_MANAGER'; DELETE FROM mch_role WHERE role_code='SYS_BEAUTY_MANAGER'; DELETE FROM mch_role_template_point WHERE template_code='BEAUTY_MANAGER'; DELETE FROM mch_role_template_rev WHERE template_code='BEAUTY_MANAGER'; DELETE FROM mch_role_template WHERE template_code='BEAUTY_MANAGER'"
+sql < "$beauty"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE role_code='SYS_BEAUTY_MANAGER'" 0
+sql < "$dir/25-shared-roles.sql"
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 18
+echo 'PASS: beauty manager template'

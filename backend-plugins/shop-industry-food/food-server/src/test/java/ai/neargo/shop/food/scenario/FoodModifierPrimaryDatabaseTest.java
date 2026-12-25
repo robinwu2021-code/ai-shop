@@ -55,7 +55,7 @@ class FoodModifierPrimaryDatabaseTest {
         server.start();
         try {
             new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-                    .withUserConfiguration(FoodApplication.class)
+                    .withUserConfiguration(FoodApplication.class, ProductPortStubs.class)
                     .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
@@ -119,8 +119,8 @@ class FoodModifierPrimaryDatabaseTest {
                                 first.configNo(), "operator", "foreign", new UpdateModifierReq("bad", "ADDON", null, List.of(), 0L))))
                                 .isInstanceOfSatisfying(ServiceCallException.class, e -> assertThat(e.statusCode()).isEqualTo(404));
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_modifier", Integer.class)).isEqualTo(2);
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_modifier_component", Integer.class)).isOne();
+                        assertThat(c.getBean(ProductPortStubs.Modifiers.class)
+                                .members("E", List.of(first.configNo(), combo.configNo()))).hasSize(1);
                         for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class))
                                     .as(table).isEqualTo(3);

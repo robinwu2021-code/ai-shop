@@ -23,7 +23,7 @@ public interface MemberGradeMapper extends MemberMarketingTableMapper<MbrLevelRu
             """;
 
     String GRADE = "CASE <foreach collection='steps' item='s'>WHEN "
-            + "<choose><when test='bySpend'>total_spent_minor</when><otherwise>order_count</otherwise></choose>"
+            + "<choose><when test='bySpend'>total_spent_amount</when><otherwise>order_count</otherwise></choose>"
             + " >= #{s.min} THEN #{s.code} </foreach> ELSE NULL END";
 
     @Select(ACTIVE_RULE)

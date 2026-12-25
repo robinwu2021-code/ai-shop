@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.MemberService;
@@ -43,10 +44,11 @@ class RetailMemberIdleRuleFlowTest {
         jdbc.update("INSERT INTO mbr_member(member_no,entity_no,scope_no,person_no,status,source,level,"
                 + "last_order_at,joined_at,created_at,updated_at) VALUES (?,?,?,?,'ACTIVE','ORDER','REGULAR',"
                 + "?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", member, entity, entity, "P-" + member,
-                now - TimeUnit.DAYS.toMillis(1), now);
+                UtcTime.of(now - TimeUnit.DAYS.toMillis(1)), UtcTime.of(now));
         jdbc.update("INSERT INTO mbr_store_profile(member_no,entity_no,store_no,level,last_order_at,"
                 + "tenant_no,store_profile_no,customer_no,first_seen_at,created_at,updated_at,created_by,updated_by)"
                 + " VALUES (?,?,?,'REGULAR',?,'MAIN',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'TEST','TEST')",
-                member, entity, store, now - TimeUnit.DAYS.toMillis(localDays), member, "P-" + member);
+                member, entity, store, UtcTime.of(now - TimeUnit.DAYS.toMillis(localDays)),
+                member, "P-" + member);
     }
 }

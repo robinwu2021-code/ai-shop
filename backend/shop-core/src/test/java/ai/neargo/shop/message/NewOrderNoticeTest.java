@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,7 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -91,6 +93,33 @@ class NewOrderNoticeTest {
     void unknownOrderAndMarketStillReminds() {
         paid(null, null);
         assertThat(sent()).containsExactly("新订单", "有新的订单，请及时处理");
+    }
+
+    @Test
+    void foodManagersAndCashiersOfThatStoreHearAboutNewOrders() {
+        when(staff.storeStaffUserNos("E", "S", Set.of("SYS_FNB_MANAGER", "SYS_FNB_CASHIER"))).thenReturn(List.of("FM", "FC", "U"));
+        paid("TW", new Placement("DINE_IN", false));
+        for (String who : List.of("U", "FM", "FC"))
+            verify(messages).pushTo(any(), eq(who), anyString(), anyString(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void afterSaleTellsTheFoodManagerButNotTheCashierAndReviewsStayAsTheyWere() {
+        var consumer = new NotificationConsumer(messages, null, push, staff, null, mock(SceneChannelRouting.class),
+                json, orders, group, prefs, null, null, null, null, null);
+        when(staff.staffUserNos(eq("E"), any())).thenReturn(List.of("U"));
+        when(staff.storeStaffUserNos("E", "S", Set.of("SYS_FNB_MANAGER"))).thenReturn(List.of("FM"));
+        for (String type : List.of("AFTER_SALE_APPLIED", "REVIEW_CREATED")) {
+            var event = new SysOutbox();
+            event.setEventNo(type);
+            event.setEventType(type);
+            event.setAggregateId("A");
+            event.setPayload("{\"entityNo\":\"E\",\"storeNo\":\"S\",\"rating\":5}");
+            consumer.consume(event);
+        }
+        verify(messages).pushTo(any(), eq("FM"), anyString(), eq("新的售后申请"), anyString(), anyString(), anyString(), any());
+        verify(staff, times(1)).storeStaffUserNos(any(), any(), any());
+        verify(messages, times(2)).pushTo(any(), eq("U"), anyString(), anyString(), anyString(), anyString(), anyString(), any());
     }
 
     @Test

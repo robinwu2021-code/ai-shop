@@ -5,8 +5,6 @@ import ai.neargo.shop.common.ErrorCode;
 
 import org.springframework.http.ResponseEntity;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.function.Supplier;
 
 /** Shared service-token and status semantics. Never copy private owner request/response bodies into error output. */
@@ -25,7 +23,7 @@ public final class InternalServiceResponses {
     }
 
     private static ResponseEntity<?> invoke(String expected, String given, boolean coded, Supplier<?> operation) {
-        if (!accepts(expected, given)) {
+        if (!InternalTokens.matches(expected, given)) {
             return ResponseEntity.status(401).build();
         }
         try {
@@ -42,7 +40,7 @@ public final class InternalServiceResponses {
     /** Bound failures retain safe association metadata without exposing owner bodies. */
     public static ResponseEntity<?> invokeBound(
             String expected, String given, Supplier<String> requestDigest, Supplier<?> operation) {
-        if (!accepts(expected, given)) {
+        if (!InternalTokens.matches(expected, given)) {
             return ResponseEntity.status(401).build();
         }
         String digest;
@@ -71,24 +69,17 @@ public final class InternalServiceResponses {
         }
     }
 
-    private static boolean accepts(String expected, String given) {
-        return expected != null
-                && !expected.isBlank()
-                && given != null
-                && MessageDigest.isEqual(
-                        expected.getBytes(StandardCharsets.UTF_8),
-                        given.getBytes(StandardCharsets.UTF_8));
-    }
-
     private static int status(ErrorCode code, boolean bound) {
         return switch (code) {
             case BAD_REQUEST, MEMBER_CODE_INVALID -> 400;
             case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
+            // 没跟着换包的一边照旧当「数据不存在」，不会比以前差
+            case NOT_FOUND, MEMBER_ACCOUNT_REQUIRED -> 404;
             case CONFLICT,
                     CHECKOUT_QUOTE_STALE,
                     CHECKOUT_CONFIRMATION_REQUIRED,
                     MANAGED_SERVICE_COMPLETION_BLOCKED,
+                    ORDER_PAY_AT_COUNTER,
                     CHECKOUT_OPERATION_REJECTED ->
                     409;
             case CHECKOUT_UNSUPPORTED_SELECTION, BEAUTY_SEARCH_INCOMPLETE -> 422;

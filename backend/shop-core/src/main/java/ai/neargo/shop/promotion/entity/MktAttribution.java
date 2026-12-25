@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 归因关系（当前）。<b>一个人在每个主体下一条</b>，覆盖式更新 —— 历史在 {@link MktAttributionLog} 里。
@@ -34,7 +35,7 @@ public class MktAttribution extends BaseEntity {
     private String source;
 
     /** 窗口期结束（默认 30 天）。过期后新的归因可以覆盖任何来源。 */
-    private Long expireAt;
+    private LocalDateTime expireAt;
 
     /** 优先级数值：越大越强。 */
     public static int weightOf(String source) {

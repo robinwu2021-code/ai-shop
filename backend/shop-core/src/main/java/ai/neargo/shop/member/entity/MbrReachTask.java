@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 触达批次头：发出去的每一次。「发出去的」列表与效果页读它。
@@ -19,7 +20,7 @@ public class MbrReachTask extends BaseEntity {
     private String taskNo;
     private String entityNo;
     private String deliveryStatus;
-    private Long scheduledAt;
+    private LocalDateTime scheduledAt;
     private String scheduleZone;
     private String requestKey;
     private String requestHash;
@@ -36,8 +37,8 @@ public class MbrReachTask extends BaseEntity {
     private Integer pushedCount;
     private Integer skippedCount;
     private String skipDetail;
-    private Long sentAt;
+    private LocalDateTime sentAt;
     /** 过了这个时刻即「已统计」：归因窗口关了，数字不会再变 */
-    private Long statsUntil;
+    private LocalDateTime statsUntil;
     private String operatorNo;
 }

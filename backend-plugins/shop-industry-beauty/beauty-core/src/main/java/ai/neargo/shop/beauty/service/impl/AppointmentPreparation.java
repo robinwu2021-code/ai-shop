@@ -283,13 +283,14 @@ public final class AppointmentPreparation {
             var frozen = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
             for (var item : frozen.items()) {
                 var observed = products.getObject().service(preview.getStoreNo(), item.skuNo());
-                AppointmentPersistence.require(observed.goodsRevision() != null && observed.skuRevision() != null
+                boolean same = observed.goodsRevision() != null && observed.skuRevision() != null
                         && observed.goodsRevision().equals(item.goodsRevision())
                         && observed.skuRevision().equals(item.skuRevision())
                         && observed.priceMinor() == item.priceMinor() && observed.durationMin() == item.durationMin()
                         && preview.getEntityNo().equals(observed.store().entityNo())
                         && preview.getStoreNo().equals(observed.store().storeNo())
-                        && item.skuNo().equals(observed.skuNo()) && item.goodsNo().equals(observed.goodsNo()));
+                        && item.skuNo().equals(observed.skuNo()) && item.goodsNo().equals(observed.goodsNo());
+                if (!same) { throw BeautyReasons.conflict(BeautyReasons.SERVICE_CHANGED); }
             }
         }
         if (!release && !preview.getExpiresAt().isAfter(AppointmentPersistence.now())) {
@@ -308,10 +309,7 @@ public final class AppointmentPreparation {
                 var root = target == null ? createRoot(preview) : db.lock(target);
                 AppointmentPersistence.require(root != null
                         && (root.getVersion() == expected || target == null && expected == 0));
-                boolean reception = "RECEPTION_CHANGE".equals(action);
-                AppointmentPersistence.require(reception ? BtyAppointment.ARRIVED.equals(root.getStatus())
-                        && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
-                        : BtyAppointment.HELD.equals(root.getStatus()) || BtyAppointment.CONFIRMED.equals(root.getStatus()));
+                requireChangeable(root, action);
                 if (target != null) {
                     AppointmentPersistence.require(Objects.equals(root.getHoldNo(), target.getHoldNo()));
                 }
@@ -338,6 +336,26 @@ public final class AppointmentPreparation {
             if (winner == null) { throw race; }
             return winner;
         }
+    }
+    /**
+     * 这张预约现在的状态能不能做这种变更。已到店的只有两种：开单时换安排，商家取消；都要还没开服务单。开单与变更都锁着
+     * 预约改，所以锁内看到没有服务单号，就是还没开。
+     */
+    void requireChangeable(BtyAppointment root, String action) {
+        if (!BtyAppointment.ARRIVED.equals(root.getStatus())) {
+            if ("RECEPTION_CHANGE".equals(action) || !BtyAppointment.HELD.equals(root.getStatus())
+                    && !BtyAppointment.CONFIRMED.equals(root.getStatus())) {
+                throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+            }
+            return;
+        }
+        boolean storeCancels = "CANCEL".equals(action) && MERCHANT.equals(access.actor().realm());
+        if (!storeCancels && !"RECEPTION_CHANGE".equals(action)) {
+            throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+        }
+        if (root.getWorkOrderNo() == null) return;
+        throw storeCancels ? BeautyReasons.conflict(BeautyReasons.WORK_ORDER_OPENED)
+                : BizException.of(ErrorCode.CONFLICT);
     }
     /**
      * 取消、爽约的原因与凭证记在预约上（与受理同一个锁住预约的事务、释放成功之后；只改这两列）。
@@ -482,7 +500,7 @@ public final class AppointmentPreparation {
                         && entity.equals(built.getEntityNo()) && store.equals(built.getStoreNo()));
                 return op;
             }
-            var root = createRoot(preview, payload.appointmentNo());
+            var root = createRoot(preview, payload.appointmentNo(), BtyAppointment.WALK_IN);
             workOrders.verifyCreateLocked(match);
             if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, preview.getEntityNo(), preview.getStoreNo());
             // 锁等待之后才看时间：计划已开始就整体回滚，交给重新排期（不把「已过开始时间」记成资源拒绝）
@@ -544,15 +562,16 @@ public final class AppointmentPreparation {
     }
 
     private BtyAppointment createRoot(BtyAppointmentArrangement p) {
-        return createRoot(p, BizKey.next("BTA"));
+        return createRoot(p, BizKey.next("BTA"),
+                "CONSUMER".equals(p.getActorRealm()) ? BtyAppointment.ONLINE : BtyAppointment.STAFF);
     }
-    private BtyAppointment createRoot(BtyAppointmentArrangement p, String number) {
+    private BtyAppointment createRoot(BtyAppointmentArrangement p, String number, String source) {
         if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, p.getEntityNo(), p.getStoreNo());
         var root = new BtyAppointment();
         root.setEntityNo(p.getEntityNo()); root.setStoreNo(p.getStoreNo());
         root.setAppointmentNo(number); root.setCustomerRef(p.getCustomerRef());
                 root.setGuestRef(p.getGuestRef());
-        root.setSource("CONSUMER".equals(p.getActorRealm()) ? "ONLINE" : "STAFF"); root.setStatus(BtyAppointment.HELD);
+        root.setSource(source); root.setStatus(BtyAppointment.HELD);
         root.setStartAt(p.getStartAt()); root.setEndAt(p.getEndAt()); root.setTimezone(p.getTimezone());
         root.setPolicyVersionNo(p.getPolicyVersionNo()); root.setVersion(1L); root.setCurrentRevision(0L);
         db.roots.insert(root);

@@ -14,6 +14,7 @@ class BeautyBookingRoutesTest {
                 {"biz.BizServiceOperationController", "/biz/x/beauty"},
                 {"biz.BizSchedulingReportController", "/biz/x/beauty/report"},
                 {"biz.BizTradeExceptionController", "/biz/x/beauty/trade-exception"},
+                {"biz.BizStaleAppointmentController", "/biz/x/beauty/stale-appointment"},
                 {"biz.BizScheduleBoardController", "/biz/x/beauty"},
                 {"biz.BizStaffController", "/biz/x/beauty/staff"},
                 {"biz.BizScheduleExceptionController", "/biz/x/beauty"}}) {

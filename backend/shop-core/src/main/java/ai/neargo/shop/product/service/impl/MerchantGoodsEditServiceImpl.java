@@ -81,7 +81,7 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
         if (!support.auditRequired()) {
             // 免审：提交即固化上架；固化失败、准入不过直接抛给就在屏幕前的商家
             String store = current != null && !current.isBlank() ? current : g.getStoreNo();
-            gate.requireListable(merchantNo, store, g.getCategoryNo());
+            gate.requireListable(merchantNo, store, g);
             baker.bakeForPublish(g);
             g.setAuditStatus(APPROVED);
             shelf.openForSale(g, store);

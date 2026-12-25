@@ -51,7 +51,7 @@ public class BizCatalogController {
             @Valid @ModelAttribute CatalogQuery query, HttpServletRequest request) {
         queryFields(request, Set.of("orderSource", "fulfillment", "channelBindingNo"));
         var context = requireStore(storeNo, request);
-        return service.read(context.merchantNo(), storeNo, query);
+        return service.markUnsellable(context.merchantNo(), service.read(context.merchantNo(), storeNo, query));
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {

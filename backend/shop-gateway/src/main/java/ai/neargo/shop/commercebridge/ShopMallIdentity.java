@@ -1,10 +1,9 @@
 package ai.neargo.shop.commercebridge;
 
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.common.codec.Digests;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 
 /** The raw identity remains in the authoritative session; commercial buyer keys are bounded. */
@@ -24,15 +23,8 @@ final class ShopMallIdentity {
             throw new IllegalArgumentException("buyer kind required");
         if (rawNo == null || rawNo.isBlank() || rawNo.length() > 64)
             throw new IllegalArgumentException("invalid buyer identity");
-        try {
-            byte[] digest =
-                    MessageDigest.getInstance("SHA-256")
-                            .digest(
-                                    ("commerce-mall-buyer:v1:" + kind + ":" + rawNo)
-                                            .getBytes(StandardCharsets.UTF_8));
-            return kind + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        byte[] digest = Digests.sha256(
+                ("commerce-mall-buyer:v1:" + kind + ":" + rawNo).getBytes(StandardCharsets.UTF_8));
+        return kind + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
     }
 }

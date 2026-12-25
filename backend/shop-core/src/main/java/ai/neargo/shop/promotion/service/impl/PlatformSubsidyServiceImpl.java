@@ -87,7 +87,7 @@ public class PlatformSubsidyServiceImpl implements PlatformSubsidyService {
                 .eq(EntUsage::getUsageType, EntUsage.USE)
                 .eq(EntUsage::getFunder, PmtCoupon.BY_PLATFORM)
                 .orderByAsc(EntUsage::getId))) {
-            long amount = Math.min(left, usage.getAmountMinor());
+            long amount = Math.min(left, usage.getAmount());
             if (amount > 0) {
                 out.add(insert(order, PmtPlatformSubsidy.SOURCE_ACTIVITY, usage.getActivityNo(), usage.getTitle(),
                         0, null, amount, paidAt));

@@ -81,6 +81,7 @@ export function PersonsTab({ c, canReveal, initialPersonNo }: {
             rows={person.data.memberships}
             rowKey={(m) => m.memberNo}
             empty={c.emptyMemberships}
+            error={person.error} onRetry={() => void person.refetch()}
           />
         </>
       )}

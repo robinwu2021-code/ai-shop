@@ -77,7 +77,7 @@ public class GroupRulePortImpl implements GroupRulePort {
             }
             return Optional.of(new GroupRule(a.getActivityNo(),
                     a.getTriggerQty() == null ? 2 : a.getTriggerQty(),
-                    a.getBenefitAmountMinor() == null ? 0L : a.getBenefitAmountMinor(),
+                    a.getBenefitAmount() == null ? 0L : a.getBenefitAmount(),
                     a.getGroupHours() == null || a.getGroupHours() <= 0
                             ? DEFAULT_GROUP_HOURS : a.getGroupHours()));
         }

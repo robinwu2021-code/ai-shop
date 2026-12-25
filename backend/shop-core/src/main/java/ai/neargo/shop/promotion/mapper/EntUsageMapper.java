@@ -22,7 +22,7 @@ public interface EntUsageMapper extends MemberMarketingTableMapper<EntUsage> {
 
     @Select("""
             <script>
-            SELECT t.template_no AS no, CAST(SUM(u.units) AS SIGNED) AS times, CAST(SUM(u.amount_minor) AS SIGNED) AS amount_minor
+            SELECT t.template_no AS no, CAST(SUM(u.units) AS SIGNED) AS times, CAST(SUM(u.amount) AS SIGNED) AS amount_minor
             FROM ent_usage u
             JOIN ent_instance i ON i.tenant_no=u.tenant_no AND i.instance_no=u.instance_no
             JOIN ent_template t ON t.tenant_no=i.tenant_no AND t.version_no=i.template_version_no
@@ -36,7 +36,7 @@ public interface EntUsageMapper extends MemberMarketingTableMapper<EntUsage> {
 
     @Select("""
             <script>
-            SELECT g.batch_no AS no, CAST(SUM(u.units) AS SIGNED) AS times, CAST(SUM(u.amount_minor) AS SIGNED) AS amount_minor
+            SELECT g.batch_no AS no, CAST(SUM(u.units) AS SIGNED) AS times, CAST(SUM(u.amount) AS SIGNED) AS amount_minor
             FROM ent_usage u
             JOIN ent_instance i ON i.tenant_no=u.tenant_no AND i.instance_no=u.instance_no
             JOIN ent_grant g ON g.tenant_no=i.tenant_no AND g.grant_no=i.grant_no
@@ -52,10 +52,10 @@ public interface EntUsageMapper extends MemberMarketingTableMapper<EntUsage> {
 
     @Select("""
             <script>
-            SELECT currency, CAST(SUM(amount_minor) AS SIGNED) AS amount_minor, COUNT(DISTINCT operation_no) AS orders
+            SELECT currency, CAST(SUM(amount) AS SIGNED) AS amount_minor, COUNT(DISTINCT operation_no) AS orders
             FROM ent_usage
             WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND promo_type='ACTIVITY' AND usage_type='USE'
-            AND status='COMMITTED' AND amount_minor &gt; 0 AND deleted=0
+            AND status='COMMITTED' AND amount &gt; 0 AND deleted=0
             AND occurred_at &gt;= #{from} AND occurred_at &lt; #{to}
             <if test='activity != null'> AND activity_no=#{activity}</if>
             <if test='stores != null'> AND store_no IN
@@ -76,8 +76,8 @@ public interface EntUsageMapper extends MemberMarketingTableMapper<EntUsage> {
      */
     @Select("""
             <script>
-            SELECT u.currency, CAST(SUM(u.amount_minor) AS SIGNED) AS amount_minor,
-            COUNT(CASE WHEN u.amount_minor &gt; 0 THEN 1 END) AS discounts,
+            SELECT u.currency, CAST(SUM(u.amount) AS SIGNED) AS amount_minor,
+            COUNT(CASE WHEN u.amount &gt; 0 THEN 1 END) AS discounts,
             CAST(SUM(u.units) AS SIGNED) AS units, COUNT(*) AS uses
             FROM ent_usage u
             JOIN ent_instance i ON i.tenant_no=u.tenant_no AND i.instance_no=u.instance_no

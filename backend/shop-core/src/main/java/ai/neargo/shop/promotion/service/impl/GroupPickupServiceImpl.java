@@ -11,6 +11,7 @@ import ai.neargo.shop.promotion.entity.MktGroupBuy;
 import ai.neargo.shop.promotion.service.GroupPickupService;
 import ai.neargo.shop.spi.fulfillment.GroupPickupPort;
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,7 +87,7 @@ public class GroupPickupServiceImpl implements GroupPickupService {
             throw BizException.of(ErrorCode.NOT_THIS_PICKUP_POINT);
         }
         // 验收清单：「该订单已核销」
-        if (!fulfillmentPort.complete(order.subOrderNo(), userNo, "邻里自提核销")) {
+        if (!fulfillmentPort.complete(order.subOrderNo(), userNo, OrderLogAction.NEIGHBOR_PICKUP_VERIFIED.note())) {
             throw BizException.of(ErrorCode.ALREADY_VERIFIED);
         }
         return new GroupPickupOrderVO(order.subOrderNo(), order.buyerNickname(),

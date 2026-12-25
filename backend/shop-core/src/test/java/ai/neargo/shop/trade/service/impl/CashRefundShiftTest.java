@@ -110,11 +110,8 @@ class CashRefundShiftTest {
 
         var calendar = new BusinessCalendar(TAIPEI, Clock.fixed(REFUNDED, ZoneOffset.UTC), ZoneId.of(jvm));
         var day = LocalDate.of(2026, 12, 4);
-        assertThat(session.getMapper(MoneySummaryMapper.class).storeRefunds(calendar.range(day, day))).singleElement()
-                .satisfies(r -> {
-                    assertThat(r.amountMinor()).isEqualTo(300);
-                    assertThat(r.day(calendar)).isEqualTo(day);
-                });
+        assertThat(session.getMapper(MoneySummaryMapper.class).storeMoney(calendar.range(day, day))).singleElement()
+                .extracting(MoneySummaryMapper.StoreMoney::refundedMinor).isEqualTo(300L);
     }
 
     /** 退款小票上的退款时间也从这一行读 */
@@ -144,7 +141,7 @@ class CashRefundShiftTest {
         var service = new OrderPageQueryServiceImpl(orders, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), details,
                 mock(StoreCalendars.class), mock(OrderLineDelivery.class),
-                mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
+                mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class), null);
 
         assertThat(service.opsDetail("SO1").payments()).extracting(OrderPageQueryService.OpsPayment::receivedAt)
                 .containsExactly(REFUNDED.toEpochMilli());

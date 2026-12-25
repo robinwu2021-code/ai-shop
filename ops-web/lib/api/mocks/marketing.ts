@@ -154,9 +154,6 @@ export const marketingMock: MarketingApi = {
     return wait(rec, 400);
   },
 
-  listCouponIssues: (q = {}) =>
-    wait(db.paginate(db.couponIssues, q.page, q.size, (r) => db.kwHit(q.keyword, r.issueNo, r.couponName, r.targetDesc, r.operator))),
-
   archiveCoupon: async (no) => wait(db.archiveRow(db.coupons, "couponNo", no), 400),
   unarchiveCoupon: async (no) => wait(db.unarchiveRow(db.coupons, "couponNo", no), 400),
 

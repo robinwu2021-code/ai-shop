@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -91,6 +92,10 @@ import ai.neargo.shop.food.service.support.FrozenQuoteLines;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
+import ai.neargo.shop.food.service.support.ManualDiscounts;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
@@ -1613,6 +1618,130 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 一张桌单一辆车：店员甲建的、没送，店员乙照样送得出去，这一批记在乙名下。 */
+    @Test
+    void cartOpenedByOneWaiterIsPlacedByAnotherUnderTheirOwnName() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET created_by='WAITER-A',updated_by='WAITER-A'");
+            assertThat(c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "SECOND-WAITER").status())
+                    .isEqualTo("ACCEPTED");
+            assertThat(c.fixture.sql().queryForObject("SELECT operator_no FROM fnb_order_batch", String.class))
+                    .isEqualTo("STAFF");
+        });
+    }
+
+    /** 把这桌的车换成别人建的：来源、会话、买家都跟着变，报价重新对上。 */
+    private static void opened(Context c, String source, String session, String buyer, CartAccess guest) {
+        c.fixture.sql().update("UPDATE fnb_check_cart SET order_source=?,session_no=?,buyer_no=?", source, session, buyer);
+        var p = c.facts.staff("E", "A", "C", 0).payload();
+        var cart = new CartVO("C", "A", "CHECK", session, buyer, "OPEN", source, "DINE_IN", null, 0L, p.cart().lines());
+        String subject = guest == null ? null : guest.sessionNo();
+        var payload = new DiningPriceFacts.Payload(p.entityNo(), subject, cart, p.menus(), p.identities(), p.offers(),
+                p.restrictions(), p.units(), p.composition(), p.currency(), p.amountMinor());
+        var evidence = new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload));
+        when(c.carts.getCart("E", "A", "C")).thenReturn(new CartResultVO(cart));
+        when(c.facts.staff("E", "A", "C", 0)).thenReturn(evidence);
+        if (guest != null) {
+            when(c.carts.customerGetCart("C", guest)).thenReturn(new CartResultVO(cart));
+            when(c.facts.customer("C", guest, 0)).thenReturn(evidence);
+        }
+        var q = c.pricing.revalidateCustomer(null, null, "Q", DIGEST);
+        var projected = DiningPricingSourcePolicy.project(evidence, null,
+                new PricingSourceRef("FOOD", "CART", "C", 0, null, null), subject);
+        var quote = new PricingCheckoutPort.QuoteVO(q.quoteNo(), q.status(), q.expiresAt(), q.sourceVersion(),
+                projected.prices().sourceSnapshotHash(), q.currency(), q.lines(), q.totals(), q.confirmationDigest());
+        when(c.pricing.revalidateCustomer(any(), any(), anyString(), anyString())).thenReturn(quote);
+        when(c.pricing.revalidateStaff(any(), anyString(), any(), anyString(), anyString())).thenReturn(quote);
+    }
+
+    /** 店员加菜送出时，顾客建的车（登录与否）一起送，这一批记店员、不挂顾客（X69）。 */
+    @Test
+    void staffPlacesTheCartAGuestOpenedUnderTheirOwnName() {
+        for (String member : Arrays.asList(null, "MEMBER-1")) {
+            tableParty("TABLE-PARTY");
+            run(true, true, true, c -> {
+                opened(c, "QR", "GUEST-1", member, null);
+                assertThat(c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "SHARED").status())
+                        .isEqualTo("ACCEPTED");
+                var batch = c.fixture.sql().queryForMap(
+                        "SELECT buyer_no,party_no,operator_no,actor_realm,source FROM fnb_order_batch");
+                assertThat(batch).containsEntry("operator_no", "STAFF").containsEntry("party_no", "TABLE-PARTY")
+                        .containsEntry("actor_realm", "MERCHANT").containsEntry("source", "QR");
+                assertThat(batch.get("buyer_no")).isNull();
+            });
+        }
+    }
+
+    /** 店员送了顾客建的车、零售没回音时，店员自己撤得了。 */
+    @Test
+    void staffWithdrawsTheSharedCartTheyPlaced() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            opened(c, "QR", "GUEST-1", null, null);
+            var number = withdrawable(c, () -> c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "SHARED"));
+            assertThat(c.service.staffCancel("E", "A", "STAFF", number, withdraw(c), "WITHDRAW").status())
+                    .isEqualTo("CANCELLED");
+        });
+    }
+
+    /** 顾客送了店员建的车，这一批是顾客的：店员的「撤回送单」不能拿来撤它，也不能把它卡在撤单中。 */
+    @Test
+    void staffCannotWithdrawWhatAGuestPlacedFromAStaffCart() {
+        var guest = new CartAccess("GUEST-2", "secret", null);
+        run(true, true, true, c -> {
+            opened(c, "WAITER", null, null, guest);
+            var number = withdrawable(c, () -> c.service.customerPlace("A", guest, postpayRequest(), "GUEST"));
+            assertThatThrownBy(() -> c.service.staffCancel("E", "A", "STAFF", number, withdraw(c), "WITHDRAW"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isNotEqualTo("CANCEL_PENDING");
+        });
+    }
+
+    private static CancelDiningOrderReq withdraw(Context c) {
+        return new CancelDiningOrderReq(
+                c.fixture.sql().queryForObject("SELECT version FROM fnb_order_batch", Long.class), "rehearse");
+    }
+
+    /** 零售收下了但没回音：批次停在结果不明，撤单时零售照问餐饮再放开。 */
+    private static String withdrawable(Context c, Runnable place) {
+        doThrow(new IllegalStateException("original-core-response-lost"))
+                .when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
+        doThrow(new IllegalStateException("original-core-response-lost"))
+                .when(c.core).placeForDiningRoom(any(), anyString());
+        assertThatThrownBy(place::run).isInstanceOf(IllegalStateException.class);
+        doAnswer(call -> {
+            c.service.authorizeCancellation(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+            return new IndustryOrderPort.Result("ORDER", "SUB", "Q", "RELEASED", null, null, 0, 3, List.of(),
+                    "POSTPAY", null, false);
+        }).when(c.core).cancelForStore(any(), anyString(), anyString());
+        return c.fixture.sql().queryForObject("SELECT batch_no FROM fnb_order_batch", String.class);
+    }
+
+    /** 顾客送出别人建的车：店员建的、登录会员建的、没登录的人建的，都记在送的人名下。 */
+    @Test
+    void guestPlacesTheTableCartWhoeverOpenedIt() {
+        for (var who : List.of(new CartAccess("GUEST-2", "secret", null), new CartAccess("GUEST-2", "secret", "MEMBER-2")))
+            for (var opener : List.of(new String[] {"WAITER", null, null}, new String[] {"QR", "GUEST-1", "MEMBER-1"},
+                    new String[] {"QR", "GUEST-1", null}))
+                run(true, true, true, c -> {
+                    opened(c, opener[0], opener[1], opener[2], who);
+                    var sent = new AtomicReference<IndustryOrderPort.Identity>();
+                    doAnswer(call -> {
+                        sent.set(((IndustryOrderPort.Command) call.getArgument(0)).identity());
+                        return c.receipt.get();
+                    }).when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
+                    assertThat(c.service.customerPlace("A", who, postpayRequest(), "SHARED").status())
+                            .isEqualTo("ACCEPTED");
+                    var batch = c.fixture.sql().queryForMap("SELECT buyer_no,party_no,actor_realm FROM fnb_order_batch");
+                    assertThat(batch).containsEntry("actor_realm", "CONSUMER");
+                    assertThat(batch.get("buyer_no")).isEqualTo(who.buyerNo());
+                    assertThat(batch.get("party_no")).isEqualTo(who.buyerNo() == null ? "GUEST-2" : null);
+                    assertThat(sent.get().actorNo()).isEqualTo(who.buyerNo() == null ? "GUEST-2" : "MEMBER-2");
+                });
+    }
+
     /** 整单备注跟着批次冻结，绑定后抄到菜品行；同一个键换了备注算冲突。 */
     @Test
     void orderNoteIsFrozenOnTheLineAndPartOfTheReplayedRequest() {
@@ -1731,13 +1860,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     }
 
     @Test
-    void postpayTakeawayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
+    void postpayTakeawayStillNeedsACustomerAndMakesNoParty() {
         tableParty("TABLE-PARTY");
         run(true, true, c -> refusedWalkIn(c, "POSTPAY"));
-        run(true, true, true, c -> {
-            c.fixture.sql().update("UPDATE fnb_check_cart SET session_no='SESSION'");
-            refusedWalkIn(c, "POSTPAY");
-        });
         verify(identities, never()).createStaffParty(any(), any(), any(), any(), any());
     }
 
@@ -2577,15 +2702,38 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             });
             long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
 
-            var cancelled = c.service.staffCancel("E", "A", "STAFF", placed.batchNo(),
+            var cancelled = c.service.staffCancel("E", "A", "OTHER-STAFF", placed.batchNo(),
                     new CancelDiningOrderReq(version, "guest left"), "SC-CANCEL");
 
             assertThat(cancelled.status()).isEqualTo("CANCELLED");
-            // 零售的顾客口径要求操作人就是顾客，店员撤单走门店口径
-            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")), eq("STAFF"),
-                    eq("ORDER"), eq("FOOD_STAFF_CANCEL"));
+            // 零售的顾客口径要求操作人就是顾客，店员撤单走门店口径；记撤单的人和填的原因，不是下单的人
+            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")),
+                    eq("OTHER-STAFF"), eq("ORDER"), eq("guest left"));
             verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
             verify(c.carts).reopenPlacement("E", "A", "C", "SYSTEM");
+        });
+    }
+
+    /** 顾客自己下的先付单由店员撤，记的也是店员；原因超过零售的 64 字就截短，不因此撤不掉 */
+    @Test
+    void staffCancelsACustomersUnpaidPrepayUnderTheirOwnName() {
+        run(c -> {
+            var db = c.fixture.sql();
+            var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-STAFF-CANCEL").batchNo();
+            var receipt = c.receipt().get();
+            when(c.core.cancelUnpaidForStore(any(), anyString(), anyString(), anyString())).thenReturn(
+                    new IndustryOrderPort.Result(receipt.orderNo(), receipt.subOrderNo(), receipt.quoteNo(),
+                            "CANCELLED", receipt.currency(), receipt.payAmountMinor(), receipt.sourceVersion(),
+                            receipt.inventoryLifecycleVersion(), receipt.allocations()));
+            long version = db.queryForObject("SELECT version FROM fnb_order_batch", Long.class);
+
+            assertThat(c.service.staffCancel("E", "A", "STAFF", batch,
+                    new CancelDiningOrderReq(version, "客".repeat(63) + "😀走了"), "CUSTOMER-SC").status())
+                    .isEqualTo("CANCELLED");
+
+            verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")), eq("STAFF"),
+                    eq("ORDER"), eq("客".repeat(63)));
+            verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
         });
     }
 
@@ -3316,5 +3464,205 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     String.class))
                             .isEqualTo("OPEN");
                 });
+    }
+
+    // ------------------------------------------------------------------ 先付单的人工折扣（零售-先付单用活动券与整单折扣 §3）
+
+    private static final PricingCheckoutPort.Manual OFF =
+            new PricingCheckoutPort.Manual("AMOUNT", 300L, null, "等太久");
+
+    /** 报价带人工折扣；后面那条「取整」也记成 MANUAL，不算店员给的 */
+    private static PricingCheckoutPort.QuoteVO discounted(PricingCheckoutPort.QuoteVO quote, long receivable) {
+        return new PricingCheckoutPort.QuoteVO(quote.quoteNo(), quote.status(), quote.expiresAt(),
+                quote.sourceVersion(), quote.sourceHash(), quote.currency(), quote.lines(),
+                new PricingCheckoutPort.TotalsVO(receivable, 0, receivable, 0, receivable, receivable),
+                quote.confirmationDigest(),
+                List.of(new IndustryStoreOrderPort.Discount("MANUAL", null, "等太久", 300),
+                        new IndustryStoreOrderPort.Discount("MANUAL", null, "取整", 10)), OFF);
+    }
+
+    /** 店员的报价带折扣；授权单 G1 只认同一次下单的重送 */
+    private static ManagerGrantPort discounts(Context c) {
+        var quote = discounted(c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST), 1010);
+        doReturn(quote).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+        var used = new AtomicReference<String>();
+        var grants = mock(ManagerGrantPort.class);
+        when(grants.consume(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            outside();
+            String by = call.getArgument(5);
+            if (!"G1".equals(call.getArgument(2)) || !used.compareAndSet(null, by) && !by.equals(used.get()))
+                throw BizException.of(ErrorCode.MANAGER_GRANT_INVALID);
+            return new ManagerGrantPort.Approval("G1", "BOSS");
+        });
+        ((DiningOrderServiceImpl) c.service).withManualDiscounts(new ManualDiscounts(() -> grants,
+                c.session.getMapper(OperationReceiptMapper.class), new ObjectMapper(), CLOCK));
+        return grants;
+    }
+
+    private static void refusedBeforeAnyBatch(Context c, ErrorCode expected, Runnable place) {
+        assertThatThrownBy(place::run).isInstanceOfSatisfying(BizException.class,
+                refused -> assertThat(refused.errorCode()).isEqualTo(expected));
+        var db = c.fixture.sql();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isZero();
+        assertThat(c.coreCalls).hasValue(0);
+    }
+
+    /** 直接调下单接口、内部接口、预点转单都走到这里：没说清谁授权的折扣一律不收 */
+    @Test
+    void aDiscountedPrepaidQuoteIsRefusedWithoutRepriceOrAGrant() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            refusedBeforeAnyBatch(c, ErrorCode.BIZ_ROLE_FORBIDDEN,
+                    () -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-1"));
+            refusedBeforeAnyBatch(c, ErrorCode.BIZ_ROLE_FORBIDDEN,
+                    () -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-1", null));
+            assertThat(ManualDiscounts.PERM_LABEL).isEqualTo("收银时改成交价");
+            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            refusedBeforeAnyBatch(c, ErrorCode.MANAGER_GRANT_INVALID, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffPrepay(null), "OFF-1", new DiningPlaceAuthority(false, "G2", "CLERK")));
+            refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffPrepay(null), "OFF-1", new DiningPlaceAuthority(false, "G1", null)));
+        });
+    }
+
+    @Test
+    void aGrantedDiscountIsLoggedOnceWithTheApproverAndTheSameKeyKeepsTheGrant() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            var granted = new DiningPlaceAuthority(false, "G1", "CLERK");
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-2", granted);
+
+            assertThat(placed.status()).isEqualTo("BOUND");
+            verify(c.core).placeForStore(argThat(command -> "BOSS".equals(command.manualApprovedBy())), anyString());
+            verify(grants).consume(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString());
+            var log = c.fixture.sql().queryForMap("SELECT * FROM fnb_operation_receipt");
+            assertThat(log).containsEntry("OBJECT_TYPE", "ORDER_BATCH").containsEntry("OBJECT_NO", placed.batchNo())
+                    .containsEntry("ACTION", ManualDiscounts.ACTION).containsEntry("REASON", "等太久")
+                    .containsEntry("OPERATOR_NO", "STAFF");
+            var result = new ObjectMapper().readTree(log.get("RESULT_JSON").toString());
+            assertThat(result.path("approverNo").asText()).isEqualTo("BOSS");
+            assertThat(result.path("grantNo").asText()).isEqualTo("G1");
+            assertThat(result.path("discountMinor").asLong()).as("不含取整").isEqualTo(300);
+            assertThat(result.path("dueMinor").asLong()).isEqualTo(1010);
+
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-2", granted).batchNo())
+                    .isEqualTo(placed.batchNo());
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-2").batchNo())
+                    .as("已经放行过的单，重送不用再授权").isEqualTo(placed.batchNo());
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class))
+                    .isOne();
+        });
+    }
+
+    /** 车锁住了才核销授权单：车被别人动过时先被挡下，店长不用再来授权一次；核销没过，车照样能改 */
+    @Test
+    void theGrantIsUsedOnlyAfterTheCartIsLocked() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            var seen = new ArrayList<String>();
+            doAnswer(call -> {
+                seen.add(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class));
+                throw BizException.of(ErrorCode.MANAGER_GRANT_INVALID);
+            }).when(grants).consume(any(), any(), any(), any(), any(), any());
+            refusedBeforeAnyBatch(c, ErrorCode.MANAGER_GRANT_INVALID, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffPrepay(null), "OFF-4", new DiningPlaceAuthority(false, "G1", "CLERK")));
+            assertThat(seen).containsExactly("SUBMITTING");
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                    .isEqualTo("OPEN");
+        });
+    }
+
+    @Test
+    void staffWhoMayRepriceDiscountWithoutAGrant() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-3",
+                    DiningPlaceAuthority.reprice("SELF")).status()).isEqualTo("BOUND");
+            verify(c.core).placeForStore(argThat(command -> "SELF".equals(command.manualApprovedBy())), anyString());
+            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            var result = new ObjectMapper().readTree(c.fixture.sql().queryForObject(
+                    "SELECT result_json FROM fnb_operation_receipt", String.class));
+            assertThat(result.has("approverNo")).isFalse();
+            assertThat(result.path("discountMinor").asLong()).isEqualTo(300);
+        });
+    }
+
+    /** 帐号查不到员工号：不打折照样能下，打折说不出授权人就拒 */
+    @Test
+    void aRepricerWithoutAStaffNumberCannotDiscount() {
+        run(false, true, c -> {
+            var plain = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            discounts(c);
+            refusedBeforeAnyBatch(c, ErrorCode.FORBIDDEN, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffPrepay(null), "OFF-8", DiningPlaceAuthority.reprice(null)));
+            doReturn(plain).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-8",
+                    DiningPlaceAuthority.reprice(null)).status()).isEqualTo("BOUND");
+            verify(c.core).placeForStore(argThat(command -> command.manualApprovedBy() == null), anyString());
+        });
+    }
+
+    /** 零售建单结果不明、由补偿找回来的单，也要有授权记录 */
+    @Test
+    void aDiscountRecoveredAfterATimeoutIsStillLogged() {
+        run(false, true, c -> {
+            discounts(c);
+            c.failBind.set(true);
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-4",
+                    new DiningPlaceAuthority(false, "G1", "CLERK"))).isInstanceOf(RuntimeException.class);
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class))
+                    .isZero();
+            c.failBind.set(false);
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-4").status())
+                    .isEqualTo("BOUND");
+            assertThat(c.fixture.sql().queryForObject("SELECT result_json FROM fnb_operation_receipt", String.class))
+                    .contains("BOSS");
+            verify(c.core, atLeastOnce()).placeForStore(
+                    argThat(command -> "BOSS".equals(command.manualApprovedBy())), anyString());
+            verify(c.core, never()).placeForStore(argThat(command -> command.manualApprovedBy() == null), anyString());
+        });
+    }
+
+    @Test
+    void aDiscountMustLeaveAtLeastOneYuan() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            var almostFree = discounted(c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST), 99);
+            doReturn(almostFree).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            refusedBeforeAnyBatch(c, ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> c.service.staffPlace("E", "A",
+                    "STAFF", staffPrepay(null), "OFF-5", new DiningPlaceAuthority(false, "G1", "CLERK")));
+            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+        });
+    }
+
+    /** 后付的折扣在整桌结帐时打，点菜单不收 */
+    @Test
+    void aPostpaidOrderNeverTakesADiscountedQuote() {
+        run(true, true, true, c -> {
+            discounts(c);
+            refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffRequest(), "OFF-6", DiningPlaceAuthority.reprice("SELF")));
+            // 活动、券也一样：不建点菜单时零售不会替我们拒，收下就会折两次
+            var quote = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            var activity = new PricingCheckoutPort.QuoteVO(quote.quoteNo(), quote.status(), quote.expiresAt(),
+                    quote.sourceVersion(), quote.sourceHash(), quote.currency(), quote.lines(), quote.totals(),
+                    quote.confirmationDigest(),
+                    List.of(new IndustryStoreOrderPort.Discount("ACTIVITY", "A1", "满减", 300)), null);
+            doReturn(activity).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffRequest(), "OFF-9", DiningPlaceAuthority.reprice("SELF")));
+        });
+    }
+
+    @Test
+    void aCustomerOrderNeverTakesADiscountedQuote() {
+        run(c -> {
+            discounts(c);
+            var quote = discounted(c.pricing.revalidateCustomer(null, null, "Q", DIGEST), 1010);
+            doReturn(quote).when(c.pricing).revalidateCustomer(any(), any(), anyString(), anyString());
+            refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST,
+                    () -> c.service.customerPlace("A", BUYER, request(), "OFF-7"));
+        });
     }
 }

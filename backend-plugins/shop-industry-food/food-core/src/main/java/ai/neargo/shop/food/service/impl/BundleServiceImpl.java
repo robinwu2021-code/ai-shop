@@ -6,9 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.food.dto.BundleChoiceInput;
 import ai.neargo.shop.food.dto.BundleConfigVO;
-import ai.neargo.shop.food.dto.BundleGroupInput;
 import ai.neargo.shop.food.dto.BundleMutationVO;
 import ai.neargo.shop.food.dto.CreateBundleReq;
 import ai.neargo.shop.food.dto.CreateBundleResultVO;
@@ -18,19 +16,13 @@ import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
-import ai.neargo.shop.food.entity.FnbBundle;
-import ai.neargo.shop.food.entity.FnbBundleChoice;
-import ai.neargo.shop.food.entity.FnbBundleGroup;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.policy.BundleDefinitionPolicy;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.ProductDraftViews;
 import ai.neargo.shop.food.service.BundleService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -42,12 +34,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** Original SKUs remain authoritative; only editable serving composition lives in the food primary schema. */
+/** Original SKUs remain authoritative; editable serving composition is kept by the product module. */
 public class BundleServiceImpl implements BundleService {
     private final CatalogCurrencyService currencies;
-    private final BundleMapper heads;
-    private final BundleGroupMapper groups;
-    private final BundleChoiceMapper choices;
+    private final BundlePort bundles;
     private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
@@ -55,24 +45,23 @@ public class BundleServiceImpl implements BundleService {
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public BundleServiceImpl(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
-            ConfigReceipts actions, RequestIdempotencyPort idem, ObjectMapper json,
+    public BundleServiceImpl(BundlePort bundles, ConfigReceipts actions, RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog) {
-        this(heads, groups, choices, actions, idem, json, manager, catalog, (entity, store) ->
+        this(bundles, actions, idem, json, manager, catalog, (entity, store) ->
                 CatalogCurrencySession.legacy(catalog, entity, store));
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public BundleServiceImpl(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
-            ConfigReceipts actions, RequestIdempotencyPort idem, ObjectMapper json,
+    public BundleServiceImpl(BundlePort bundles, ConfigReceipts actions, RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
-        this.heads = heads; this.groups = groups; this.choices = choices; this.actions = actions;
+        this.bundles = bundles; this.actions = actions;
         this.idem = ReleasingIdempotency.wrap(idem); this.json = json; this.catalog = catalog;
         write = new TransactionTemplate(manager);
-        // Missing SKU/choice predicates must be range-locked as well as existing heads.
-        write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        // 套餐头与商家自定义规格同表：串行化下查不到的编号会锁住空档，商家新建规格要等本事务结束。
+        // 改用读已提交，嵌套检查放在写入之后：两边同时进行时，后查的一方要么等到对方提交再看见，要么死锁退出一方。
+        write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -94,18 +83,11 @@ public class BundleServiceImpl implements BundleService {
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, CreateBundleResultVO.class, () -> {
                 currency.guardTransaction();
-                if (!choices.selectList(Wrappers.<FnbBundleChoice>lambdaQuery()
-                        .eq(FnbBundleChoice::getEntityNo, entity).eq(FnbBundleChoice::getSkuNo, req.skuNo())
-                        .last("FOR UPDATE")).isEmpty()
-                        || !groups.selectList(Wrappers.<FnbBundleGroup>lambdaQuery()
-                        .eq(FnbBundleGroup::getEntityNo, entity).eq(FnbBundleGroup::getBaseSkuNo, req.skuNo())
-                        .last("FOR UPDATE")).isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
-                var row = new FnbBundle();
-                row.setEntityNo(entity); row.setSkuNo(req.skuNo()); row.setConfigVersion(0L);
-                row.setVersion(0L); row.setStatus("DRAFT");
-                heads.insert(row);
-                record(entity, store, actor, key, "CREATE_BUNDLE", null, view(entity, row));
-                return new CreateBundleResultVO(row.getSkuNo(), row.getVersion(), row.getStatus());
+                bundles.insertHead(new BundlePort.Head(entity, req.skuNo(), 0L, "DRAFT", null, 0L));
+                if (bundles.usedAsMember(entity, req.skuNo())) throw BizException.of(ErrorCode.BAD_REQUEST);
+                var after = view(entity, head(entity, req.skuNo(), false));
+                record(entity, store, actor, key, "CREATE_BUNDLE", null, after);
+                return new CreateBundleResultVO(after.configNo(), after.version(), after.status());
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -132,62 +114,43 @@ public class BundleServiceImpl implements BundleService {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, BundleMutationVO.class, () -> {
                 currency.guardTransaction();
                 var row = head(entity, number, true);
-                if (!req.version().equals(row.getVersion()) || row.getVersion() == Long.MAX_VALUE
-                        || row.getConfigVersion() == null || row.getConfigVersion() == Long.MAX_VALUE
-                        || !("DRAFT".equals(row.getStatus()) || "ACTIVE".equals(row.getStatus()))) {
+                if (req.version() != row.version() || row.version() == Long.MAX_VALUE
+                        || row.configVersion() == Long.MAX_VALUE
+                        || !("DRAFT".equals(row.status()) || "ACTIVE".equals(row.status()))) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
                 var before = view(entity, row);
                 skus.remove(number);
                 if (req.choices().stream().anyMatch(c -> number.equals(c.skuNo()))
-                        || req.groups().stream().anyMatch(g -> number.equals(g.baseSkuNo()))
-                        || !skus.isEmpty() && !heads.selectList(Wrappers.<FnbBundle>lambdaQuery()
-                        .eq(FnbBundle::getEntityNo, entity).in(FnbBundle::getSkuNo, skus.stream().sorted().toList())
-                        .orderByAsc(FnbBundle::getSkuNo).last("FOR UPDATE")).isEmpty()) {
+                        || req.groups().stream().anyMatch(g -> number.equals(g.baseSkuNo()))) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
-                ownership(entity, number, req);
-                choices.replaceDraftRows(entity, number);
-                groups.replaceDraftRows(entity, number);
-                for (var g : req.groups()) {
-                    var child = new FnbBundleGroup(); child.setEntityNo(entity); child.setGroupNo(g.groupNo());
-                    child.setBundleSkuNo(number); child.setName(g.name()); child.setMinQty(g.minQty());
-                    child.setMaxQty(g.maxQty()); child.setBaseSkuNo(g.baseSkuNo()); child.setSortNo(g.sortNo());
-                    groups.insert(child);
+                keepsIdentity(before, req);
+                bundles.replaceDefinition(entity, number, new BundlePort.Definition(
+                        req.groups().stream().map(g -> new BundlePort.Group(g.groupNo(), g.name(), g.minQty(),
+                                g.maxQty(), g.baseSkuNo(), g.sortNo())).toList(),
+                        req.choices().stream().map(c -> new BundlePort.Choice(c.choiceNo(), c.groupNo(), c.skuNo(),
+                                c.unitsPerPick(), c.priceMode(), c.defaultQty(), c.minQty(), c.maxQty(),
+                                c.sortNo())).toList()));
+                if (!bundles.heads(entity, skus, true).isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
+                if (!bundles.updateHead(new BundlePort.Head(entity, number, row.configVersion() + 1, "DRAFT",
+                        row.publishedRevisionNo(), row.version()))) {
+                    throw BizException.of(ErrorCode.CONFLICT);
                 }
-                for (var c : req.choices()) {
-                    var child = new FnbBundleChoice(); child.setEntityNo(entity); child.setChoiceNo(c.choiceNo());
-                    child.setGroupNo(c.groupNo()); child.setSkuNo(c.skuNo()); child.setUnitsPerPick(c.unitsPerPick());
-                    child.setPriceMode(c.priceMode()); child.setMinQty(c.minQty()); child.setMaxQty(c.maxQty());
-                    child.setDefaultQty(c.defaultQty()); child.setSortNo(c.sortNo()); choices.insert(child);
-                }
-                row.setConfigVersion(row.getConfigVersion() + 1); row.setStatus("DRAFT");
-                if (heads.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
-                record(entity, store, actor, key, "REPLACE_BUNDLE_DEFINITION", before, view(entity, row));
-                return new BundleMutationVO(number, row.getVersion());
+                var after = view(entity, head(entity, number, false));
+                record(entity, store, actor, key, "REPLACE_BUNDLE_DEFINITION", before, after);
+                return new BundleMutationVO(number, after.version());
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
 
-    private void ownership(String entity, String number, ReplaceBundleDefinitionReq req) {
-        for (var g : req.groups()) {
-            // Global business-key lookup intentionally sees foreign owners only to deny collision.
-            var old = groups.selectOne(Wrappers.<FnbBundleGroup>lambdaQuery()
-                    .eq(FnbBundleGroup::getGroupNo, g.groupNo()).last("FOR UPDATE"));
-            if (old != null && (!entity.equals(old.getEntityNo()) || !number.equals(old.getBundleSkuNo()))) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-        }
-        var existingGroups = groups.selectList(Wrappers.<FnbBundleGroup>lambdaQuery()
-                .eq(FnbBundleGroup::getEntityNo, entity).eq(FnbBundleGroup::getBundleSkuNo, number)).stream()
-                .map(FnbBundleGroup::getGroupNo).toList();
-        for (var c : req.choices()) {
-            var old = choices.selectOne(Wrappers.<FnbBundleChoice>lambdaQuery()
-                    .eq(FnbBundleChoice::getChoiceNo, c.choiceNo()).last("FOR UPDATE"));
-            if (old != null && (!entity.equals(old.getEntityNo()) || !existingGroups.contains(old.getGroupNo())
-                    || !c.groupNo().equals(old.getGroupNo()) || !c.skuNo().equals(old.getSkuNo()))) {
+    /** 可选项编号认定了就不能换组或换 SKU；编号被别的套餐占用由唯一键挡住。 */
+    private static void keepsIdentity(BundleConfigVO before, ReplaceBundleDefinitionReq req) {
+        for (var choice : req.choices()) {
+            if (before.data().choices().stream().anyMatch(old -> old.choiceNo().equals(choice.choiceNo())
+                    && !(old.groupNo().equals(choice.groupNo()) && old.skuNo().equals(choice.skuNo())))) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
         }
@@ -206,38 +169,22 @@ public class BundleServiceImpl implements BundleService {
         int size = query == null || query.size() == null ? 20 : query.size();
         if (page < 1 || size < 1 || size > 100) throw BizException.of(ErrorCode.BAD_REQUEST);
         return read.execute(tx -> {
-            var result = heads.selectPage(new Page<FnbBundle>(page, size), Wrappers.<FnbBundle>lambdaQuery()
-                    .eq(FnbBundle::getEntityNo, entity).orderByAsc(FnbBundle::getSkuNo));
-            return PageData.of(result.getRecords().stream().map(row -> view(entity, row)).toList(),
-                    result.getTotal(), page, size);
+            var result = bundles.page(entity, page, size);
+            return PageData.of(result.rows().stream().map(row -> view(entity, row)).toList(),
+                    result.total(), page, size);
         });
     }
 
-    private FnbBundle head(String entity, String number, boolean lock) {
-        var query = Wrappers.<FnbBundle>lambdaQuery().eq(FnbBundle::getEntityNo, entity)
-                .eq(FnbBundle::getSkuNo, number);
-        if (lock) query.last("FOR UPDATE");
-        var row = heads.selectOne(query);
+    private BundlePort.Head head(String entity, String number, boolean lock) {
+        var row = bundles.head(entity, number, lock);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
     }
 
-    private BundleConfigVO view(String entity, FnbBundle row) {
-        var children = groups.selectList(Wrappers.<FnbBundleGroup>lambdaQuery()
-                .eq(FnbBundleGroup::getEntityNo, entity).eq(FnbBundleGroup::getBundleSkuNo, row.getSkuNo())
-                .orderByAsc(FnbBundleGroup::getSortNo, FnbBundleGroup::getGroupNo));
-        var numbers = children.stream().map(FnbBundleGroup::getGroupNo).toList();
-        var options = numbers.isEmpty() ? List.<FnbBundleChoice>of()
-                : choices.selectList(Wrappers.<FnbBundleChoice>lambdaQuery().eq(FnbBundleChoice::getEntityNo, entity)
-                .in(FnbBundleChoice::getGroupNo, numbers).orderByAsc(FnbBundleChoice::getGroupNo,
-                        FnbBundleChoice::getSortNo, FnbBundleChoice::getChoiceNo));
-        return new BundleConfigVO(row.getSkuNo(), row.getVersion(), row.getStatus(), new BundleConfigVO.Data(
-                row.getConfigVersion(), row.getPublishedRevisionNo(), children.stream()
-                .map(g -> new BundleGroupInput(g.getGroupNo(), g.getName(), g.getMinQty(),
-                        g.getMaxQty(), g.getBaseSkuNo(), g.getSortNo())).toList(),
-                options.stream().map(c -> new BundleChoiceInput(c.getChoiceNo(), c.getGroupNo(), c.getSkuNo(),
-                        c.getUnitsPerPick(), c.getPriceMode(), c.getDefaultQty(), c.getMinQty(),
-                        c.getMaxQty(), c.getSortNo())).toList()));
+    private BundleConfigVO view(String entity, BundlePort.Head row) {
+        var definition = bundles.definition(entity, row.skuNo());
+        return ProductDraftViews.bundle(row, ProductDraftViews.groups(definition),
+                ProductDraftViews.choices(definition));
     }
 
     private void sku(String entity, String store, String number, CatalogCurrencySession currency) {

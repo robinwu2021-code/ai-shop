@@ -1,5 +1,9 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
@@ -14,6 +18,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.shop.common.PayModes;
@@ -33,6 +38,7 @@ import ai.neargo.shop.spi.marketing.GroupJoinPort.GroupQuote;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -89,6 +95,7 @@ import ai.neargo.shop.trade.order.service.query.OrderCustomerAccess;
 import ai.neargo.shop.trade.order.service.query.StoreOrderMaterial;
 import ai.neargo.shop.trade.order.service.receipt.OrderReceiptCompleter;
 import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.EntitlementOrderUseService;
@@ -2212,6 +2219,8 @@ public class OrderServiceImpl implements OrderService {
             sub.setPayGroupNo(orderNo);
             sub.setUserNo(userNo);
             sub.setEntityNo(g.merchantNo);
+            // 与主单同一种币：投影也会从主单抄，这里写明才不靠数据库默认的台币
+            sub.setCurrency(order.getCurrency());
             /*
              * 社区冗余进子单（V137）：数据域的锚点只能是**本表上的一列**，
              * 而社区在主单上。不写这一句，接上数据域之后配了社区域的运营
@@ -2308,7 +2317,7 @@ public class OrderServiceImpl implements OrderService {
             appendStatusLog(
                     subOrderNo,
                     OrdSubOrder.WAIT_PAY,
-                    "已下单，待付款",
+                    OrderLogAction.ORDER_PLACED.note(),
                     OrdStatusLog.BY_USER,
                     userNo);
 
@@ -2549,14 +2558,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private static String pointsRequestHash(String userNo, CreateOrderCommand cmd) {
-        try {
-            byte[] body = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
-                    java.util.List.of(userNo, cmd));
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(body);
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
+                java.util.List.of(userNo, cmd)));
     }
 
     // ---------------------------------------------------------------- 支付
@@ -2581,6 +2584,12 @@ public class OrderServiceImpl implements OrderService {
                                     "人工登记收款",
                                     false,
                                     "请向门店收银员确认人工收款声明")));
+        }
+        // 一种都用不了、带原因：付款页把按钮置灰，顾客不会点进去才报错
+        if (paidAtCounterOnly(order)) {
+            return new OrderPayMethodVO(order.getCurrency(), true, List.of(new OrderPayMethodVO.Method("COUNTER", null,
+                    Messages.get("order.pay_method.counter"), false,
+                    Messages.get(ErrorCode.ORDER_PAY_AT_COUNTER.msgKey()))));
         }
         String mainNo = order.getPayGroupNo();
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
@@ -2638,6 +2647,21 @@ public class OrderServiceImpl implements OrderService {
         return new ai.neargo.shop.trade.dto.OrderPayMethodVO(currency, anyConfigured, methods);
     }
 
+    /**
+     * 店员代下、记在会员名下的先付单：行业的付款入口只认顾客自己下的单，这种只能到柜台付
+     * （零售-店员代客先付单用会员优惠 §5.1）。没有会员的代客单顾客本来就看不到，不在此列。
+     */
+    private boolean paidAtCounterOnly(OrdOrder order) {
+        if (industryOrderSources == null || !OrdOrder.WAIT_PAY.equals(order.getStatus())) return false;
+        return DataScopeContext.executeWithoutScope(
+                () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                        .eq(OrdIndustryOrderSource::getTenantNo, order.getTenantNo())
+                        .eq(OrdIndustryOrderSource::getOrderNo, order.getPayGroupNo())
+                        .eq(OrdIndustryOrderSource::getOrderMode, "PREPAY")
+                        .isNotNull(OrdIndustryOrderSource::getPartyNo)
+                        .ne(OrdIndustryOrderSource::getBuyerNo, ""))) > 0;
+    }
+
     private boolean industryOwned(OrdOrder order) {
         return industryOrderSources != null && DataScopeContext.executeWithoutScope(
                 () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
@@ -2685,6 +2709,7 @@ public class OrderServiceImpl implements OrderService {
         OrdOrder order = resolveOrder(orderNo);
         requireFunded(order);
         orderNo = order.getPayGroupNo();
+        if (paidAtCounterOnly(order)) throw BizException.of(ErrorCode.ORDER_PAY_AT_COUNTER);
         if (industryOwned(order)) {
             // Source-owned checkout pins the original route, payer and attempt; generic retail pay cannot bypass it.
             throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
@@ -2931,12 +2956,13 @@ public class OrderServiceImpl implements OrderService {
      * （同一张支付单号）。合并支付单已在本事务锁住且只在第一次转已付时走到这里；每张门店订单另有唯一键兜底。
      * 记不上只告警：这几行是给门店订单看收款与对帐的，订单付款状态以合并支付单为准，不能因此把付款回滚掉。
      */
-    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel) {
+    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel, String paymentMethod) {
         if (payGroupLedger == null || order.getPayAmount() == null || order.getPayAmount() <= 0) return;
         var subs = subOrders(order.getPayGroupNo());
         long[] shares = shares(order.getPayAmount(), subs.stream()
                 .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
         var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now());
+        String method = PaymentMethods.known(paymentMethod) ? paymentMethod : null;
         for (int i = 0; i < subs.size(); i++) {
             var sub = subs.get(i);
             if (shares[i] <= 0) continue;
@@ -2944,11 +2970,29 @@ public class OrderServiceImpl implements OrderService {
                 payGroupLedger.insertPayGroupShare(sub.getEntityNo(), sub.getStoreNo(),
                         ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
                         sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
-                        sub.getStoreOrderNo(), payOrderNo, channel, at);
+                        sub.getStoreOrderNo(), payOrderNo, channel, method, at);
+                markOverpaid(sub, payOrderNo);
             } catch (RuntimeException e) {
                 log.error("[order] 合并支付单 {} 付款分摊到 {} 记不上：{}", order.getPayGroupNo(), sub.getStoreOrderNo(),
                         e.toString());
             }
+        }
+    }
+
+    /**
+     * 店员已收过一部分、线上又付了全额：线上那笔标成多收，多出的由 {@code LateCollectionReturnJob} 原路退（零售-先收部分现金再线上
+     * 付全额 §6 丙）。只看行业先付单：零售线上单上记的现金只作参考，不算进应收。
+     */
+    private void markOverpaid(OrdSubOrder sub, String payOrderNo) {
+        if (!StoreOrderGate.industryPrepay(sub)) return;
+        long over = payGroupLedger.lockReceived(sub.getStoreOrderNo()).stream().mapToLong(Long::longValue).sum()
+                - sub.getPayAmount();
+        if (over <= 0) return;
+        if (payOrderNo == null
+                || payGroupLedger.markCollectionException(payOrderNo, AbnormalReason.AMOUNT_MISMATCH) == 0) {
+            log.error("[order] {} 多收 {}，但标不上异常（支付单 {}），需人工退", sub.getStoreOrderNo(), over, payOrderNo);
+        } else {
+            log.warn("[order] {} 店员已收过一部分，线上又付了全额：多收 {}，待自动原路退 {}", sub.getStoreOrderNo(), over, payOrderNo);
         }
     }
 
@@ -3023,13 +3067,17 @@ public class OrderServiceImpl implements OrderService {
         boolean offline = OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus());
         statusWriter.payment(order,
                 offline ? PaymentEvent.OFFLINE_CONFIRMED : PaymentEvent.PAY_SUCCEEDED,
-                offline ? Actor.MERCHANT : Actor.CHANNEL, null, "支付成功",
+                offline ? Actor.MERCHANT : Actor.CHANNEL, null,
+                OrderLogAction.PAYMENT_SUCCEEDED.note(),
                 new PaymentContext(offline, true, true, false));
         order.setPayChannel(confirmed.channel());
         order.setPayTradeNo(confirmed.tradeNo());
         order.setPaidAt(System.currentTimeMillis());
         orderMapper.updateById(order);
-        if (!offline) recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel());
+        if (!offline) {
+            recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel(),
+                    receipt == null ? null : receipt.paymentMethod());
+        }
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
         }
@@ -3061,7 +3109,8 @@ public class OrderServiceImpl implements OrderService {
             saleQuotes.paid(sub);
             deliveries.sync(sub);
             statusWriter.order(sub, OrderEvent.PAY_CONFIRMED, Actor.SYSTEM, null,
-                    managed ? "支付成功，待服务" : serviceLike ? "支付成功，凭码到店使用" : "支付成功，待备货",
+                    (managed ? OrderLogAction.PAID_AWAITING_SERVICE : serviceLike ? OrderLogAction.PAID_USE_WITH_CODE
+                            : OrderLogAction.PAID_AWAITING_PREPARATION).note(),
                     OrderContext.authorizedOnly().withServiceClass(serviceLike));
             // 核销码在支付成功后生成：未付款的订单不该有能核销的码。
             // 全局唯一由 uk_verify_code 兜底 —— 撞码时插入失败总比核销台扫出两单强
@@ -3086,7 +3135,7 @@ public class OrderServiceImpl implements OrderService {
                     final String subNo = sub.getStoreOrderNo();
                     AfterCommit.run("团已结束退款 subOrderNo=" + subNo,
                             () -> afterSaleService.systemRefund(subNo, "拼团已结束，自动退款",
-                                    "付款时团已结束，自动退款"));
+                                    OrderLogAction.SYSTEM_REFUND_GROUP_ENDED.note()));
                 }
             }
 
@@ -3418,7 +3467,8 @@ public class OrderServiceImpl implements OrderService {
                 return undone;
             }
         }
-        cancelPayment(order, reason, Actor.BUYER, order.getUserNo(), "订单已取消");
+        cancelPayment(order, reason, Actor.BUYER, order.getUserNo(),
+                OrderLogAction.ORDER_CANCELLED_BY_BUYER.note(reason));
         return DataScopeContext.executeWithoutScope(
                 () -> detailOf(order.getPayGroupNo(), order.getUserNo(), surfaceOf(null)));
     }
@@ -3432,7 +3482,8 @@ public class OrderServiceImpl implements OrderService {
          */
         OrdOrder order = paymentImpact.requireAuthorized(orderNo);
         DataScopeContext.executeWithoutScope(() -> {
-            cancelPayment(order, reason, Actor.PLATFORM, operatorNo, "平台代客取消：" + reason);
+            cancelPayment(order, reason, Actor.PLATFORM, operatorNo,
+                    OrderLogAction.ORDER_CANCELLED_BY_PLATFORM.note(reason));
             return null;
         });
     }
@@ -3445,7 +3496,8 @@ public class OrderServiceImpl implements OrderService {
             OrdOrder order = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
                     .eq(OrdOrder::getPayGroupNo, payGroupNo));
             if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            cancelPayment(order, reason, Actor.MERCHANT, operatorNo, "商家取消：" + reason);
+            cancelPayment(order, reason, Actor.MERCHANT, operatorNo,
+                    OrderLogAction.ORDER_CANCELLED_BY_MERCHANT.note(reason));
             return null;
         });
     }
@@ -3462,7 +3514,7 @@ public class OrderServiceImpl implements OrderService {
      *
      * <p>不返回详情：详情按买家身份取，平台调用会 NOT_FOUND 并把整个取消回滚掉。
      */
-    private void cancelPayment(OrdOrder requested, String reason, Actor actor, String operatorNo, String label) {
+    private void cancelPayment(OrdOrder requested, String reason, Actor actor, String operatorNo, StatusNote note) {
         PaymentImpactPolicy.PaymentSet current = lockForCancel(requested);
         paymentImpact.cancelRefusal(current, actor).ifPresent(code -> {
             throw BizException.of(code);
@@ -3470,7 +3522,7 @@ public class OrderServiceImpl implements OrderService {
         OrdOrder order = current.payment();
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
         boolean offlinePay = OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus());
-        statusWriter.payment(order, PaymentEvent.CANCEL, actor, operatorNo, label,
+        statusWriter.payment(order, PaymentEvent.CANCEL, actor, operatorNo, note,
                 new PaymentContext(offlinePay, true, true, false));
         order.setCancelReason(reason);
         orderMapper.updateById(order);
@@ -3478,10 +3530,12 @@ public class OrderServiceImpl implements OrderService {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
 
+        // 谁取消的照实记；平台代取消不是门店订单自己的一种发起方，跟着合并支付单取消，记系统
+        Actor canceller = actor == Actor.PLATFORM ? Actor.SYSTEM : actor;
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
-            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, canceller, operatorNo, note,
                     OrderContext.authorizedOnly());
-            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7）
+            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7），先付单占的活动与券也靠它放回
             if (fired.changed()) eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(),
                     sub.getPayGroupNo(), sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(),
                     OrderEvent.CANCEL.name(), reason));
@@ -3549,7 +3603,8 @@ public class OrderServiceImpl implements OrderService {
             }
         }
         for (OrdSubOrder s : subs) {
-            afterSaleService.systemRefund(s.getStoreOrderNo(), "截单前取消", "买家在截单前取消了订单");
+            afterSaleService.systemRefund(s.getStoreOrderNo(), "截单前取消",
+                    OrderLogAction.SYSTEM_REFUND_BEFORE_CUT_OFF.note());
         }
         return DataScopeContext.executeWithoutScope(
                 () -> detailOf(order.getPayGroupNo(), order.getUserNo(), surfaceOf(null)));
@@ -3567,7 +3622,7 @@ public class OrderServiceImpl implements OrderService {
         int closed = 0;
         for (OrdOrder order : expired) {
             try {
-                if (closeOne(order, "支付超时")) {
+                if (closeOne(order, CloseCause.TIMED_OUT)) {
                     closed++;
                 }
             } catch (BizException e) {
@@ -3587,12 +3642,7 @@ public class OrderServiceImpl implements OrderService {
      * <b>两处必须走同一段代码</b> —— 关单要连着释放库存、券、积分，
      * 各写一遍的话，漏掉的那一项会让库存或券一直占着，而没有任何报错。
      */
-    boolean closeOne(OrdOrder order, String reason) {
-        return closeOne(order, reason, null);
-    }
-
-    /** @param operatorNo 主动取消的操作人；空 = 到点或对账关单 */
-    private boolean closeOne(OrdOrder order, String reason, String operatorNo) {
+    boolean closeOne(OrdOrder order, CloseCause cause) {
         if (PaymentImpactPolicy.postpay(subOrders(order.getPayGroupNo()))) return false;
         if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             return false;
@@ -3608,7 +3658,7 @@ public class OrderServiceImpl implements OrderService {
          * 接着释放库存 / 券 / 积分（TDD-订单状态机 AC13）。现在经门 CAS，输了就整段跳过。
          */
         try {
-            statusWriter.payment(order, PaymentEvent.PAY_TIMEOUT, Actor.SYSTEM, null, reason,
+            statusWriter.payment(order, PaymentEvent.PAY_TIMEOUT, Actor.SYSTEM, null, cause.paymentNote(),
                     new PaymentContext(false, true, true, true));
         } catch (BizException e) {
             // CONFLICT = CAS 时被抢先；ORDER_STATE_ILLEGAL = 读到时已不是 WAIT_PAY。两者都是「已被别的流程改走」
@@ -3618,7 +3668,7 @@ public class OrderServiceImpl implements OrderService {
             }
             throw e;
         }
-        order.setCancelReason(reason);
+        order.setCancelReason(cause.reason());
         orderMapper.updateById(order);
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
@@ -3628,13 +3678,14 @@ public class OrderServiceImpl implements OrderService {
             if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
                 continue;
             }
-            if (operatorNo == null) statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, null, reason + "，订单关闭",
-                    OrderContext.authorizedOnly());
-            else statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, operatorNo, reason,
+            if (cause.operatorNo() == null) statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, null,
+                    cause.orderNote(), OrderContext.authorizedOnly());
+            else statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, cause.operatorNo(), cause.orderNote(),
                     OrderContext.authorizedOnly().withCollectionPending(false));
             // 餐饮点餐 M9 步骤 5：超时取消也发取消事件（同一事务进发件箱），行业靠它收尾；店员取消发的是 CANCEL
             eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
-                    sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), operatorNo == null ? "TIMEOUT" : "CANCEL", reason));
+                    sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(),
+                    cause.operatorNo() == null ? "TIMEOUT" : "CANCEL", cause.reason()));
         }
         // 幂等：release 只作用于 LOCKED 的锁定行，重复跑不会把库存加两遍
         stockPort.release(order.getPayGroupNo());
@@ -3654,7 +3705,7 @@ public class OrderServiceImpl implements OrderService {
             resumePointsAfterCommit(order.getPayGroupNo());
 
         }
-        closeOnlinePayOrder(order, reason);
+        closeOnlinePayOrder(order, cause.reason());
         return true;
     }
 
@@ -3687,23 +3738,29 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void closeUnpaid(String orderNo, String reason) {
-        closeUnpaidOrder(orderNo, reason, null);
+        closeUnpaidOrder(orderNo, CloseCause.of(reason));
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
+    public void closeNotFoundInChannel(String orderNo) {
+        closeUnpaidOrder(orderNo, CloseCause.NOT_FOUND_IN_CHANNEL);
     }
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public void cancelUnpaid(String orderNo, String reason, String operatorNo) {
-        closeUnpaidOrder(orderNo, reason, java.util.Objects.requireNonNull(operatorNo));
+        closeUnpaidOrder(orderNo, CloseCause.byStaff(reason, java.util.Objects.requireNonNull(operatorNo)));
     }
 
-    private void closeUnpaidOrder(String orderNo, String reason, String operatorNo) {
+    private void closeUnpaidOrder(String orderNo, CloseCause cause) {
         OrdOrder order = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
                 .eq(OrdOrder::getPayGroupNo, orderNo).last("limit 1"));
         if (order == null || !(OrdOrder.WAIT_PAY.equals(order.getStatus())
                 || OrdOrder.POINTS_PENDING.equals(order.getStatus()))) {
             return;
         }
-        closeOne(order, reason, operatorNo);
+        closeOne(order, cause);
     }
 
     @Override
@@ -4475,7 +4532,8 @@ public class OrderServiceImpl implements OrderService {
                                 // 三个积分字段被写死成 0，端上永远看不到抵扣
                                 nz(s.getPointsDeductMinor()),
                                 s.getPointsDeduct() == null ? 0 : s.getPointsDeduct(),
-                                order == null ? CURRENCY_CNY : order.getCurrency()),
+                                order == null ? CURRENCY_CNY : order.getCurrency())
+                                .withPayable(s.getPayAmount()),
                         s.getVerifyCode(),
                         s.getPickupNo(),
                         s.getPickupName(),
@@ -4591,7 +4649,7 @@ public class OrderServiceImpl implements OrderService {
                         // 不汇总的话支付页显示的是未抵扣的价格，用户以为多扣了钱
                         subs.stream().mapToLong(x -> nz(x.getPointsDeductMinor())).sum(),
                         subs.stream().mapToInt(x -> x.getPointsDeduct() == null ? 0 : x.getPointsDeduct()).sum(),
-                        order.getCurrency()),
+                        order.getCurrency()).withPayable(order.getPayAmount()),
                 null, null, null,
                 order.getPayDeadlineAt(), millis(order.getCreatedAt()), order.getPaidAt(),
                 // 支付视角跨商家，没有单一快递号 —— 它在每个子单上。收件人与预约时间同理
@@ -5110,6 +5168,9 @@ public class OrderServiceImpl implements OrderService {
     /**
      * 买家选的自提点这家店送不送（P1）：点 ∈ 门店引用的取货点 ∪ 门店自己的点。
      *
+     * <p>点没启用（待审、驳回、暂停、迁移中）先拒：店员只能核销启用中的点，收下的单到点取不了货。
+     * 必须在下面那条空集放行之前 —— 店里唯一的自建点被驳回时，许可点正是空集。
+     *
      * <p>空集 = 这家店没配过取货点，按兼容期放行 —— 与 {@link #requireFulfillmentSupported}
      * 同一约定。否则存量商家（只开了自提、从没进过取货点配置）在发布当天一单都下不了。
      */
@@ -5117,6 +5178,9 @@ public class OrderServiceImpl implements OrderService {
         if (cmd.fulfillment() == null || !Fulfillments.isPickup(cmd.fulfillment())
                 || cmd.pickupNo() == null || cmd.pickupNo().isBlank()) {
             return;
+        }
+        if (!pickupPort.find(cmd.pickupNo()).map(PickupQueryPort.PickupBrief::active).orElse(false)) {
+            throw BizException.of(ErrorCode.PICKUP_POINT_NOT_SERVED);
         }
         for (Group g : split.groups) {
             java.util.Set<String> allowed = merchantPort.allowedPickupNos(g.merchantNo);
@@ -5126,18 +5190,9 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    private void appendStatusLog(String subOrderNo, String status, String label,
+    private void appendStatusLog(String subOrderNo, String status, StatusNote note,
                                  String operatorType, String operatorNo) {
-        OrdStatusLog log = new OrdStatusLog();
-        log.setSubOrderNo(subOrderNo);
-        log.setStatus(status);
-        log.setLabel(label);
-        log.setOperatorType(operatorType);
-        log.setOperatorNo(operatorNo);
-        log.setAt(System.currentTimeMillis());
-        log.setTenantNo("MAIN");
-        log.setCreatedAt(java.time.LocalDateTime.now());
-        statusLogMapper.insert(log);
+        statusLogMapper.insert(StatusLogStore.row(subOrderNo, status, note, operatorType, operatorNo));
     }
 
     /**

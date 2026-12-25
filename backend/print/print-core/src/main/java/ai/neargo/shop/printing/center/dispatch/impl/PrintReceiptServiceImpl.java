@@ -299,7 +299,8 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                     .contains(transition.status())) job.setFinishedAt(now());
             jobs.updateById(job);
             alerts.jobChanged(scope, job, before);
-            attempt.setStatus(sendStatus(observed));
+            attempt.setStatus(
+                    transition.status() == PrintJobStatus.COMPLETED ? "PRINTED" : sendStatus(observed));
             attempt.setResultObservedAt(now());
             var prior =
                     json.tree(

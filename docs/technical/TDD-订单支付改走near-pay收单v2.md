@@ -242,6 +242,10 @@ RemoteOrdinaryRefundPortTest        tests=2 failures=0 errors=0
 - **owner 解析内联**：没有单独建 `AcquiringOwnerResolver`，也不做 5 分钟缓存，每次发起调一次 `source-links/status`。一笔付款只调一次，缓存收益小，还会带来商户变更后的过期问题。
 - **调用方头**：不改全局拦截器 `PayCallerHeaders`。接口方法上显式带 `X-Internal-Caller`，拦截器见到已有调用方头就不覆盖；这与 `PaymentInternalApi` 的做法一致。因此不新增配置 `shop.pay.acquiring.caller`，调用方码由业务类型定（MALL_ORDER 对应 MALL）。
 - **凭据必须配置**：与 `RemotePaymentPort` 一样，没有 `shop.pay.internal-caller-credentials.MALL` 就直接报错。.81 上目前只配了 `AI_SHOP_UME`，切 `mode=v2` 前要补 MALL 这一项。166 是开放模式，值不校验，但必须有。
+- **凭据只有一种取法**（2026-12-25）：收款（`AcquiringCallers`）原来不分大小写，退款（`RemotePaymentPort`）只认大写键，键写成小写就收得进、退不出，退款停在「退款中」。现在收款、退款、调用方头都走 `pay-api` 的 `InternalCallerCredentials`：写法完全一致的键优先，其次不分大小写与分隔符，空白等于没配。
+  - 只写在环境变量 `SHOP_PAY_INTERNAL_CALLER_CREDENTIALS_<码>` 里的，原来绑不进凭据表（Boot 还原不出名字里的横线），现在按 `MALL`、`FOOD`、`shop.pay.internal-caller` 三个码补取。环境变量与配置文件都有时，生效的仍是环境变量那把，和以前一样。
+  - 启动时缺 `MALL` 记一条 WARN；开了餐饮、又没开 `shop.order.online-pay.unified` 时，缺 `FOOD` 也记。只警告，不拦启动。没有新增配置键。
+  - 测试：`InternalCallerCredentialsTest`。
 - **`expireAt`**：按「当前时间 + `shop.pay.acquiring.order-ttl`（缺省 30 分钟）」，没有取订单付款截止时间（D5）。`PaymentOpen` 里没有截止时间，为它再查一次订单不值；near-pay 判断「同一请求」不看 `expireAt`。
 - **发起结果映射**：`dispatchStatus=ACCEPTED` 才算成功并给参数。REJECTED、UNKNOWN、CLAIMED 都返回不成功、不给参数，`message` 带状态。商城单会因此报「渠道不可用」；near-pay 业务拒绝时 `message` 带它的错误码。
 - **0 元单（FREE 渠道）未处理**：near-pay 建单要求金额大于 0，v2 模式下 0 元单会被拒。旧链路由 near-pay 直接结清。是否改为 ai-shop 本地结清，待定。

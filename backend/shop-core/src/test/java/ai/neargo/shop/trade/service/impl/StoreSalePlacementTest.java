@@ -17,6 +17,7 @@ import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
@@ -44,7 +45,6 @@ import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd;
@@ -202,7 +202,7 @@ class StoreSalePlacementTest {
             return List.of();
         });
         doAnswer(a -> note("放库存" + a.getArgument(0))).when(stock).release(anyString());
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
             var out = new HashMap<String, SkuSnapshot>();
             a.<List<String>>getArgument(0).forEach(no -> out.put(no, sku(no)));
@@ -224,7 +224,7 @@ class StoreSalePlacementTest {
                 .when(coupons).markUsed(any(), any(), any(), any());
         var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9200, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2500},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", Digests.sha256Hex(TOKEN), null, null, 1, 1,
                 0, 0L, "U1", 0);
         when(holds.find(any(), eq(HOLD))).thenReturn(row);
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> {

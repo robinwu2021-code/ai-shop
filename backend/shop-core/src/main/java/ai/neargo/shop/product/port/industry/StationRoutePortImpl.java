@@ -8,7 +8,9 @@ import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import ai.neargo.shop.store.entity.PrdFulfillmentRequirement;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +21,12 @@ public class StationRoutePortImpl implements StationRoutePort {
     private static final String STATION = "STATION";
 
     private final StationRouteSqlMapper routes;
+    private final CallerTransaction caller;
 
-    public StationRoutePortImpl(StationRouteSqlMapper routes) {
+    public StationRoutePortImpl(StationRouteSqlMapper routes,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager products) {
         this.routes = routes;
+        this.caller = new CallerTransaction(products);
     }
 
     @Override
@@ -74,8 +79,8 @@ public class StationRoutePortImpl implements StationRoutePort {
     }
 
     private List<PrdFulfillmentRequirement> rows(String entityNo, String storeNo, String skuNo, boolean lock) {
-        return DataScopeContext.executeWithoutScope(() -> lock ? routes.lockOfSku(entityNo, storeNo, skuNo)
-                : routes.ofSku(entityNo, storeNo, skuNo));
+        return caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> lock
+                ? routes.lockOfSku(entityNo, storeNo, skuNo) : routes.ofSku(entityNo, storeNo, skuNo)));
     }
 
     private static boolean same(PrdFulfillmentRequirement row, Route route) {

@@ -20,8 +20,8 @@
 | AC4 | 员工用手机 / Email 验证码登录，只列出已验证号码对应的身份 | `list()` 走 `idx_cred_value`，过滤 `verified_at` |
 | AC5 | 员工不能用手机＋密码登录 | 密码登录只查 `scope_key='*'` |
 | AC6 | A1 老板建员工：带密码则用之；不带用预设密码并要求首登改密；未配预设密码则拒绝 | `POST /biz/staff` 加 `password`；配置 `shop.staff.default-password` |
-| AC7 | A2 老板 / 有权店长重设本主体员工密码，吊销其会话；不能重设全局登录人；店长只能重设本店、非店长员工（不再限门店型） | `POST /biz/staff/password`；`/biz/staff/temp-password` 同范围，保留到 Pocket 换完 |
-| AC8 | A3 老板或有权店长改员工手机 / Email / 编号免验证码（店长范围同 AC7）；本轮不支持清除 | `POST /biz/staff/login`（已有）改写到凭证表，权限码改 `biz:staff:pwd-reset` |
+| AC7 | A2 只有老板能重设本主体员工密码，吊销其会话；不能重设全局登录人；店长 70006（2026-12-24 用户改定）。店长只能给本店、非店长员工重发临时密码 | `POST /biz/staff/password`；`/biz/staff/temp-password` |
+| AC8 | A3 只有老板能改员工手机 / Email / 编号，免验证码；店长 70006（2026-12-24 用户改定）；本轮不支持清除 | `POST /biz/staff/login`（已有）改写到凭证表，权限码 `biz:store:admin` |
 | AC9 | A4 / A5 员工本人改密码（先验旧密码）、改手机 / Email（两步验证码） | `POST /biz/staff/me/password`、`POST /biz/staff/me/contact` |
 | AC10 | A6 `GET /biz/auth/account` 对员工返回 `loginEmail`、`employeeCode` | `BizAccountController` |
 | AC11 | 商户端密码 6–32 位 | 已实现（dd5bd9bfc），新服务沿用 |
@@ -51,7 +51,7 @@
   - 脚本 `48-merchant-login-freeze.sql`（新包稳定一版后）：`mch_account.login_no NOT NULL`；删除冻结列。
   - 设计 DDL：`retail-ddl/merchant-login-tables.sql` → `01-n_platform.sql`（生成器），测试 schema 重新生成。
 - **端点**：新增 `POST /biz/staff/password`、`POST /biz/staff/me/password`、`POST /biz/staff/me/contact`；改 `POST /biz/staff`（加 `password`）、`GET /biz/auth/account`（加字段）；删除 `POST /mp/user/switch-to-merchant`、`/mp/merchant/apply` 三个端点（§6 偏差 18）；`/biz/auth/*` 路径不变。
-- **权限码**：无新增。`biz:staff:pwd-reset` 含义扩为「管理本店员工登录资料」：A2、临时密码、A3（`/biz/staff/login` 由 `biz:store:admin` 改认它）共用；店长范围放宽到本店所有非店长员工。说明文案四语改写（表结构方案 §12、§13，用户 2026-12-15 定）。
+- **权限码**：无新增。2026-12-24 用户改定：A2、A3 只有老板能用（`biz:store:admin`），`biz:staff:pwd-reset` 只管临时密码；以下是 12-15 的原定，对 A2、A3 作废。`biz:staff:pwd-reset` 含义扩为「管理本店员工登录资料」：A2、临时密码、A3（`/biz/staff/login` 由 `biz:store:admin` 改认它）共用；店长范围放宽到本店所有非店长员工。说明文案四语改写（表结构方案 §12、§13，用户 2026-12-15 定）。
 - **i18n**：新错误原因 `PERSONAL_ACCOUNT` 不再需要（员工都是本主体登录人）；新增 `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 文案（四语）。
 - **配置**：`shop.staff.default-password`（`application.yml` 默认 `666666`，`SHOP_STAFF_DEFAULT_PASSWORD` 可覆盖；密码传空字符串等同不传）。
 
@@ -125,11 +125,11 @@ public interface MerchantLoginService {
 | AC2 | `MerchantLoginMigrationMysqlTest#migratesRerunsAndRollsBack`（老板 Email / 手机 / 密码哈希原样进 `scope_key='*'`，名下各主体都挂到同一登录人） | ✅ 数据层；「迁移后用原密码真实登录」留到 166 冒烟 | |
 | AC3 | `StoreEmployeeLoginFlowTest` | ✅ 11/11 | |
 | AC4–AC5 | `MerchantStaffLoginRulesFlowTest#otpListsOnlyVerifiedStaffNumbers`、`#staffPhonePasswordIsRejected` | ✅ | |
-| AC6–AC10 | `StoreOnlyStaffFlowTest`（W5 五例：`addWithDefaultOrGivenPassword` A1、`managerResetsPassword` A2、`managerUpdatesLogin` A3、`staffChangesOwnPassword` A4/A6、`staffSetsOwnContact` A5；I12 / I13 改为放宽后的范围） | ✅ 10/10；连同 `StoreEmployeeLoginFlowTest` 11/11、`BizPasswordResetFlowTest` 4/4、`StoreAndStaffFlowTest` 15/15、`BizRoleSingleSourceFlowTest` 12/12、`BizAccountFlowTest` 11/11（MySQL） | 拿掉 `create` 的预设密码回退 → A1 用例红 |
+| AC6–AC10 | `StoreOnlyStaffFlowTest`（W5 五例：`addWithDefaultOrGivenPassword` A1、`onlyOwnerResetsPassword` A2、`onlyOwnerUpdatesLogin` A3、`staffChangesOwnPassword` A4/A6、`staffSetsOwnContact` A5；I12 / I13 改为放宽后的范围） | ✅ 10/10；连同 `StoreEmployeeLoginFlowTest` 11/11、`BizPasswordResetFlowTest` 4/4、`StoreAndStaffFlowTest` 15/15、`BizRoleSingleSourceFlowTest` 12/12、`BizAccountFlowTest` 11/11（MySQL） | 拿掉 `create` 的预设密码回退 → A1 用例红 |
 | AC11 | `BizPasswordResetFlowTest#merchantPasswordIsSixToThirtyTwo`（已有） | ✅ 4/4（dd5bd9bfc） | |
 | AC12 | `MerchantLoginMigrationMysqlTest`（真跑 46、47、47-merchant-login-rollback：登录人、E.164 换算、已验证规则、补号 1002 起跳过占用、身份键、重跑无变化且不踢新会话、回退后可再迁；五种脏数据各自中止且一行不写） | ✅ 2/2（MySQL，造数；现网 751 / 18 / 13 由脚本第 0 步打印核对） | 本次实跑先红后绿：同句两次读临时表 |
 | AC13 | `MpUserSwitchRemovedTest#memberTokenCannotBecomeMerchant`；`MpEndpointAuthTest` 删去该端点登记 | ✅ 1/1（MySQL） | 恢复切换端点 → 用例红 |
-| AC14 | `StoreOnlyStaffFlowTest#managerResetsPassword`（审计不含密码）；动作码 `STAFF_PWD_RESET` / `STAFF_LOGIN_CHANGE` / `STAFF_CONTACT_CHANGE` 由 `StaffAuditLogger` 常量写入 | ✅ | |
+| AC14 | `StoreOnlyStaffFlowTest#onlyOwnerResetsPassword`（审计不含密码）；动作码 `STAFF_PWD_RESET` / `STAFF_LOGIN_CHANGE` / `STAFF_CONTACT_CHANGE` 由 `StaffAuditLogger` 常量写入 | ✅ | |
 | AC15 | `MerchantStaffLoginRulesFlowTest#newOwnerSignsInWithHisGlobalLogin`（新老板验证码登录进原主体；原老板旧会话立刻降权） | ✅ | |
 | AC16 | `MerchantFlowReviewFixesTest#unifiedLoginCreatesMerchantLoginOnly`、`BizIdentityNativeMysqlTest` | ✅ | |
 

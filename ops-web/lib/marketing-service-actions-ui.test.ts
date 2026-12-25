@@ -173,6 +173,7 @@ it("券：发券、改预算、暂停各一个弹窗，内部券号不变", asyn
   await render(h(CouponsTab, { c: mk, canEdit: true, canIssue: true }));
   await click(host, mk.btnIssue);
   expect(find(top(), mk.btnConfirmIssue).disabled).toBe(true);
+  expect(top().querySelector("select")).toBeNull(); // 只能发给单个用户，没有发放对象可选
   await type(top().querySelector("#iss-user")!, " U1 ");
   await type(top().querySelector("#iss-count")!, "2");
   expect(api.issueCoupon).not.toHaveBeenCalled();

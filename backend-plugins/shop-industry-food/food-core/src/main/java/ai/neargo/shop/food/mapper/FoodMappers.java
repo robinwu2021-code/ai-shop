@@ -8,6 +8,7 @@ import ai.neargo.shop.food.entity.FnbCloseBalance;
 import ai.neargo.shop.food.entity.FnbCloseRun;
 import ai.neargo.shop.food.entity.FnbCloseException;
 import ai.neargo.shop.food.entity.FnbCloseAdjustment;
+import ai.neargo.shop.food.entity.FnbFeeSourceBinding;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
@@ -39,14 +40,9 @@ import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
-import ai.neargo.shop.food.entity.FnbBundle;
-import ai.neargo.shop.food.entity.FnbBundleChoice;
-import ai.neargo.shop.food.entity.FnbBundleGroup;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
 import ai.neargo.shop.food.entity.FnbGuestSession;
-import ai.neargo.shop.food.entity.FnbModifier;
-import ai.neargo.shop.food.entity.FnbModifierComponent;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
@@ -144,6 +140,23 @@ public final class FoodMappers {
         List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                 @Param("limit") int limit);
 
+        /** 有零售订单的堂食、配送批次，{@code until} 之前交接过、还没记「已报零售」的。库存由餐饮自己占的不算。 */
+        @Select("SELECT b.entity_no,b.store_no,b.batch_no FROM fnb_order_batch b WHERE b.status='ACCEPTED' "
+                + "AND b.deleted=0 AND b.accepted_at>=#{from} AND b.fulfillment IN ('DINE_IN','DELIVERY') "
+                + "AND b.stock_status IS NULL AND EXISTS (SELECT 1 FROM fnb_core_order_binding c "
+                + "WHERE c.entity_no=b.entity_no AND c.batch_no=b.batch_no AND c.status='BOUND' AND c.deleted=0) "
+                + "AND EXISTS (SELECT 1 FROM fnb_kitchen_ticket k "
+                + "JOIN fnb_kitchen_task t ON t.entity_no=k.entity_no AND t.ticket_no=k.ticket_no "
+                + "JOIN fnb_kitchen_event e ON e.entity_no=t.entity_no AND e.task_no=t.task_no "
+                + "WHERE k.entity_no=b.entity_no AND k.batch_no=b.batch_no AND k.kind='MAKE' "
+                + "AND e.event_type='CUSTODY_HANDOVER' AND e.custody_snapshot IS NOT NULL AND e.created_at<#{until} "
+                + "AND NOT EXISTS (SELECT 1 FROM fnb_operation_receipt r WHERE r.entity_no=b.entity_no "
+                + "AND r.store_no=b.store_no AND r.object_type='ORDER_BATCH' AND r.object_no=b.batch_no "
+                + "AND r.action='HANDOVER_REPORTED' AND r.deleted=0 AND LOCATE(r.request_no,e.custody_snapshot)>0)) "
+                + "ORDER BY b.id LIMIT #{limit}")
+        List<FnbOrderBatch> unreportedHandovers(@Param("from") LocalDateTime from,
+                @Param("until") LocalDateTime until, @Param("limit") int limit);
+
         /** 这段时间里受理、不是定时出品、没有出品单也没记过异常的批次（要人处理的候选）。 */
         @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.check_no,b.table_no,b.accepted_at,b.frozen_request "
                 + "FROM fnb_order_batch b WHERE b.status='ACCEPTED' AND b.deleted=0 AND b.scheduled_at IS NULL "
@@ -228,18 +241,6 @@ public final class FoodMappers {
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
 
-    public interface BundleMapper extends TradeTableMapper<FnbBundle> { }
-    public interface BundleGroupMapper extends TradeTableMapper<FnbBundleGroup> {
-        // Only the locked mutable definition is replaceable; never a frozen publication.
-        @Delete("DELETE FROM fnb_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
-    }
-    public interface BundleChoiceMapper extends TradeTableMapper<FnbBundleChoice> {
-        @Delete("DELETE FROM fnb_bundle_choice WHERE entity_no=#{entity} AND group_no IN "
-                + "(SELECT group_no FROM fnb_bundle_group WHERE entity_no=#{entity} AND bundle_sku_no=#{sku})")
-        int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
-    }
-
     /**
      * No generic update/delete API is exposed for publication facts.
      *
@@ -288,13 +289,6 @@ public final class FoodMappers {
         @Update("UPDATE ind_config_revision SET status='CANCELLED',version=version+1 WHERE tenant_no='MAIN' "
                 + "AND entity_no=#{entity} AND policy_version_no=#{number} AND deleted=0")
         int cancel(@Param("entity") String entity, @Param("number") String number);
-    }
-
-    public interface ModifierMapper extends TradeTableMapper<FnbModifier> { }
-    public interface ModifierComponentMapper extends TradeTableMapper<FnbModifierComponent> {
-        // Replace only the editable composition, never a published revision or transaction fact.
-        @Delete("DELETE FROM fnb_modifier_component WHERE entity_no=#{entity} AND combo_no=#{combo}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("combo") String combo);
     }
 
     public interface TableTokenMapper extends IndustryTableMapper<FnbTableToken> { }
@@ -517,11 +511,16 @@ public final class FoodMappers {
     public interface OrderLinePortionMapper extends IndustryTableMapper<FnbOrderLinePortion> { }
     /** 赠菜记录（V46）。 */
     public interface LineGiftMapper extends IndustryTableMapper<FnbLineGift> { }
+    /** 收哪些附加费（V50）。 */
+    public interface FeeSourceBindingMapper extends IndustryTableMapper<FnbFeeSourceBinding> { }
 
     /** 退菜操作记录：和退菜单写在同一个交易事务。 */
     public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }
 
     public interface ServiceCalendarMapper extends IndustryTableMapper<FnbServiceCalendar> {
+        /** 整行删掉：同一家店同一天只能有一行，逻辑删除的话之后就加不回来。谁删的看操作记录。 */
+        @Delete("DELETE FROM fnb_service_calendar WHERE id=#{id} AND version=#{version}")
+        int remove(@Param("id") Long id, @Param("version") Long version);
     }
 
     /** 门店当前策略：每店每行业一行（不保留历史，TDD §2.5）。 */
@@ -660,6 +659,16 @@ public final class FoodMappers {
                 + "<foreach collection='lines' item='l' open='(' separator=',' close=')'>#{l}</foreach>"
                 + "</script>")
         List<String> eventNosForLines(@Param("entity") String entity, @Param("lines") Collection<String> lines);
+
+        /** @param lastUrgedAt 最近一次催菜，按 UTC 存 */
+        record Urged(String taskNo, int times, LocalDateTime lastUrgedAt) {}
+
+        /** 这些任务各催过几次、最近一次；没催过的不在结果里。同一个防重键只有一条事件，重送不会多算。 */
+        @Select("<script>SELECT task_no,COUNT(*) AS times,MAX(created_at) AS last_urged_at FROM fnb_kitchen_event "
+                + "WHERE tenant_no='MAIN' AND entity_no=#{entity} AND deleted=0 AND event_type='URGE' AND task_no IN "
+                + "<foreach collection='tasks' item='t' open='(' separator=',' close=')'>#{t}</foreach> "
+                + "GROUP BY task_no</script>")
+        List<Urged> urged(@Param("entity") String entity, @Param("tasks") Collection<String> tasks);
     }
 
     /** 餐饮打印事实在行业库（TDD-餐饮点餐事件与旁路 P2a），与出品单同库。 */

@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -18,7 +19,6 @@ import ai.neargo.shop.promotion.mapper.PmtActivityReservationMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.EnrollmentMapper;
 import ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -91,7 +91,7 @@ public class ActivityOrderQuota {
         }
 
         public String sourceKey() {
-            return ActivityCommandDeduplicator.hash(counter == Counter.PUBLISHED
+            return Digests.sha256Hex(counter == Counter.PUBLISHED
                     ? String.join("|", tenantNo, activityNo, subOrderNo)
                     : String.join("|", counter.name(), tenantNo, activityNo, orderNo, entityNo, text(storeNo)));
         }
@@ -104,6 +104,13 @@ public class ActivityOrderQuota {
      * @param replayed 不是这一次占的
      */
     public record Taken(String usageNo, boolean held, boolean replayed) {}
+
+    /**
+     * 这一次要不要管收尾。
+     *
+     * @param version 台账在这一次手里的版本；空 = 早就收尾了，不用管。同一单重试接手时会加一，前一次就收不走了
+     */
+    private record Hold(Taken taken, Long version) {}
 
     private final ActivityMapper activities;
     private final EnrollmentMapper enrollments;
@@ -146,8 +153,9 @@ public class ActivityOrderQuota {
     /** 占名额并记账。同一单、同一活动重复提交不再占。 */
     public Taken reserve(Request r) {
         String key = r.sourceKey();
-        Taken taken = run(joined, () -> take(r, key));
-        if (shared || taken.replayed()) {
+        Hold hold = run(joined, () -> take(r, key));
+        Taken taken = hold.taken();
+        if (shared || hold.version() == null) {
             return taken;
         }
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -161,7 +169,10 @@ public class ActivityOrderQuota {
                     if (status == STATUS_COMMITTED) {
                         run(isolated, () -> confirm(r.tenantNo(), key));
                     } else if (status == STATUS_ROLLED_BACK) {
-                        run(isolated, () -> rollBack(r.tenantNo(), key));
+                        // 外层回滚不等于订单没成：交易库可能已提交、只是回应丢了；接手来的，前一次也可能已经成了。先问订单
+                        boolean placed = orders.placed(r.tenantNo(), r.orderNo());
+                        run(isolated, () -> placed ? confirm(r.tenantNo(), key)
+                                : rollBack(r.tenantNo(), key, hold.version()));
                     }
                 } catch (RuntimeException deferred) {
                     // 订单的结局已定，这里失败不能再影响它；台账留着，由恢复任务收尾
@@ -172,7 +183,7 @@ public class ActivityOrderQuota {
         return taken;
     }
 
-    private Taken take(Request r, String key) {
+    private Hold take(Request r, String key) {
         // 先锁计数那一行，同一活动的写入在这里排队。台账靠唯一键防重：先查再插会在空行上留间隙锁
         PmtActivityBudget budget = null;
         if (r.counter() == Counter.PUBLISHED) {
@@ -206,16 +217,16 @@ public class ActivityOrderQuota {
             log.warn("[活动] 名额或预算已满仍命中：活动 {} 订单 {} 多发 {} 份", r.activityNo(), r.orderNo(), r.units());
             changed(reservations.update(Wrappers.<PmtActivityReservation>lambdaUpdate()
                     .eq(PmtActivityReservation::getId, row.getId())
-                    .set(PmtActivityReservation::getQuotaNo, NOT_HELD).set(PmtActivityReservation::getBudgetMinor, 0L)));
+                    .set(PmtActivityReservation::getQuotaNo, NOT_HELD).set(PmtActivityReservation::getBudgetAmount, 0L)));
         }
         String usageNo = record(r, row.getReservationNo(), held);
         if (shared) {
             endWhenUsedUp(r.activityNo(), held ? quotaNo : NOT_HELD);
         }
-        return new Taken(usageNo, held, false);
+        return new Hold(new Taken(usageNo, held, false), row.getVersion());
     }
 
-    private Taken replayed(Request r, String key) {
+    private Hold replayed(Request r, String key) {
         PmtActivityReservation prior = reservations.lockOrder(r.tenantNo(), key);
         // 取消过的单不能再占；同一单换了金额也不是同一次
         if (r.mustHold() && (RELEASED.equals(prior.getStatus()) || !payloadHash(r, key).equals(prior.getPayloadHash()))) {
@@ -224,7 +235,14 @@ public class ActivityOrderQuota {
         EntUsage usage = usages.selectList(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, r.tenantNo())
                 .eq(EntUsage::getSourceOrderNo, r.orderNo()).eq(EntUsage::getOperationNo, prior.getReservationNo())
                 .eq(EntUsage::getUsageType, EntUsage.USE).orderByAsc(EntUsage::getId)).stream().findFirst().orElse(null);
-        return new Taken(usage == null ? null : usage.getUsageNo(), !NOT_HELD.equals(prior.getQuotaNo()), true);
+        var taken = new Taken(usage == null ? null : usage.getUsageNo(), !NOT_HELD.equals(prior.getQuotaNo()), true);
+        if (!RESERVED.equals(prior.getStatus())) {
+            return new Hold(taken, null);
+        }
+        // 前一次还没收尾：接过来。不接的话，它回滚后的收尾会把这一单正用着的名额退掉
+        changed(reservations.update(Wrappers.<PmtActivityReservation>lambdaUpdate()
+                .eq(PmtActivityReservation::getId, prior.getId()).setSql("version = version + 1")));
+        return new Hold(taken, prior.getVersion() + 1);
     }
 
     private PmtActivity lockActivity(String activityNo) {
@@ -245,10 +263,10 @@ public class ActivityOrderQuota {
     private boolean holdMerchant(Request r) {
         return activities.update(null, Wrappers.<PmtActivity>lambdaUpdate().eq(PmtActivity::getActivityNo, r.activityNo())
                 .and(w -> w.isNull(PmtActivity::getQuota).or().apply("quota_used + {0} <= quota", r.units()))
-                .and(w -> w.isNull(PmtActivity::getBudgetMinor).or().le(PmtActivity::getBudgetMinor, 0)
-                        .or().apply("budget_used_minor + {0} <= budget_minor", r.budgetMinor()))
+                .and(w -> w.isNull(PmtActivity::getBudgetAmount).or().le(PmtActivity::getBudgetAmount, 0)
+                        .or().apply("budget_used_amount + {0} <= budget_amount", r.budgetMinor()))
                 .setSql("quota_used = quota_used + {0}", r.units())
-                .setSql("budget_used_minor = budget_used_minor + {0}", r.budgetMinor())) == 1;
+                .setSql("budget_used_amount = budget_used_amount + {0}", r.budgetMinor())) == 1;
     }
 
     /** 限量看报名单（商家报了多少份就是多少份）；平台花掉的钱只累计 */
@@ -261,7 +279,7 @@ public class ActivityOrderQuota {
         }
         changed(activities.update(null, Wrappers.<PmtActivity>lambdaUpdate()
                 .eq(PmtActivity::getActivityNo, r.activityNo())
-                .setSql("budget_used_minor = budget_used_minor + {0}", r.budgetMinor())));
+                .setSql("budget_used_amount = budget_used_amount + {0}", r.budgetMinor())));
         return true;
     }
 
@@ -283,7 +301,7 @@ public class ActivityOrderQuota {
         row.setStoreNo(text(r.storeNo()));
         row.setCurrency(r.currency());
         row.setQuotaUnits(r.units());
-        row.setBudgetMinor(r.budgetMinor());
+        row.setBudgetAmount(r.budgetMinor());
         row.setStatus(shared ? COMMITTED : RESERVED);
         row.setPermitSnapshot("{}");
         row.setPayloadHash(payloadHash(r, key));
@@ -326,7 +344,7 @@ public class ActivityOrderQuota {
         u.setTitle(r.title() == null || r.title().length() <= TITLE_LENGTH ? r.title() : r.title().substring(0, TITLE_LENGTH));
         u.setRedeemMode(held ? r.redeemMode() : EntUsage.QUOTA_OVERRUN);
         u.setUnits(r.units());
-        u.setAmountMinor(amount);
+        u.setAmount(amount);
         u.setCurrency(r.currency());
         u.setFunder(funder);
         u.setSourceOrderNo(r.orderNo());
@@ -349,11 +367,16 @@ public class ActivityOrderQuota {
         return null;
     }
 
-    /** 订单没成：名额退回，使用记录删掉（没有成立的单，不留账） */
-    private Object rollBack(String tenant, String key) {
+    /**
+     * 订单没成：名额退回，台账与使用记录都删掉（没有成立的单，不留账），与并进订单事务时回滚的结果一样。
+     * 同一张单再下一次要能重新占；台账上 {@code RELEASED} 的只剩成过又取消的，那种不能再占。
+     *
+     * @param version 占用时的版本；已经被后一次接手的不动
+     */
+    private Object rollBack(String tenant, String key, long version) {
         var row = lock(find(tenant, key));
-        if (row != null && RESERVED.equals(row.getStatus())) {
-            changed(reservations.moveOrder(tenant, key, RESERVED, RELEASED));
+        if (row != null && RESERVED.equals(row.getStatus()) && row.getVersion() == version) {
+            changed(reservations.discardOrder(tenant, key));
             giveBack(row);
             usages.discard(tenant, row.getSourceNo(), row.getReservationNo());
         }
@@ -406,10 +429,15 @@ public class ActivityOrderQuota {
 
     /** 这一单还算数的活动使用记录 */
     public List<EntUsage> ofOrder(String orderNo) {
+        return recordsOf(orderNo).stream().filter(u -> EntUsage.COMMITTED.equals(u.getStatus())).toList();
+    }
+
+    /** 这一单用过的活动，退回了的也在：取消、退款之后仍要说得清当时减了什么 */
+    public List<EntUsage> recordsOf(String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> usages.selectList(Wrappers.<EntUsage>lambdaQuery()
                 .eq(EntUsage::getTenantNo, TENANT).eq(EntUsage::getSourceOrderNo, orderNo)
                 .eq(EntUsage::getPromoType, EntUsage.ACTIVITY).eq(EntUsage::getUsageType, EntUsage.USE)
-                .eq(EntUsage::getStatus, EntUsage.COMMITTED).orderByAsc(EntUsage::getId)));
+                .orderByAsc(EntUsage::getId)));
     }
 
     /** 退回一次占用：按台账退名额和预算，原使用记录标已回补、另记一笔退回。重复调用只退一次。 */
@@ -449,7 +477,7 @@ public class ActivityOrderQuota {
         }
         Counter counter = counterOf(row);
         if (counter == Counter.PUBLISHED) {
-            changed(accounting.reverseBudget(row.getTenantNo(), row.getActivityNo(), row.getBudgetMinor()));
+            changed(accounting.reverseBudget(row.getTenantNo(), row.getActivityNo(), row.getBudgetAmount()));
             changed(accounting.reverseParticipant(row.getTenantNo(), row.getActivityNo(), row.getUserNo()));
             return;
         }
@@ -461,7 +489,7 @@ public class ActivityOrderQuota {
         changed(activities.update(null, Wrappers.<PmtActivity>lambdaUpdate()
                 .eq(PmtActivity::getActivityNo, row.getActivityNo())
                 .setSql(counter == Counter.MERCHANT, "quota_used = GREATEST(quota_used - {0}, 0)", row.getQuotaUnits())
-                .setSql("budget_used_minor = GREATEST(budget_used_minor - {0}, 0)", row.getBudgetMinor())));
+                .setSql("budget_used_amount = GREATEST(budget_used_amount - {0}, 0)", row.getBudgetAmount())));
     }
 
     // ---- 恢复 ----
@@ -477,7 +505,7 @@ public class ActivityOrderQuota {
             try {
                 boolean placed = orders.placed(row.getTenantNo(), row.getSourceNo());
                 run(isolated, () -> placed ? confirm(row.getTenantNo(), row.getSourceKey())
-                        : rollBack(row.getTenantNo(), row.getSourceKey()));
+                        : rollBack(row.getTenantNo(), row.getSourceKey(), row.getVersion()));
                 settled = true;
                 count++;
             } catch (RuntimeException failed) {
@@ -501,7 +529,7 @@ public class ActivityOrderQuota {
     }
 
     private static String payloadHash(Request r, String key) {
-        return ActivityCommandDeduplicator.hash(key + "|" + r.amountMinor());
+        return Digests.sha256Hex(key + "|" + r.amountMinor());
     }
 
     private static String text(String value) {

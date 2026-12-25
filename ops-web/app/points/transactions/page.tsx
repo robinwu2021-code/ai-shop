@@ -3,6 +3,7 @@ import { pointsMetricLabel, pointsMetricUnit } from "@/lib/points-display";
 import { ManualPointsRefundWorkspace } from "../manual-refunds";
 import { EarningEvents } from "../earning-events";
 import { useCan } from "@/lib/use-can";
+import { isBackendPending } from "@/lib/backend-pending";
 import { OrderEarningDetails } from "../order-earning-details";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +20,22 @@ import styles from "./page.module.css";
 
 function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 function monthStart() { return `${today().slice(0, 7)}-01`; }
+/** 流水、统计、发放事件没有后端时只留「退款人工处理」；后端补上后在 backend-pending.ts 删掉那一行即恢复整页。 */
 export default function PointsTransactionsPage() {
+  return isBackendPending("/points/transactions#ledger") ? <RefundsOnly /> : <TransactionsWorkspace />;
+}
+
+function RefundsOnly() {
+  const can = useCan(); const { t } = usePointsText();
+  return <main className={`space-y-3 ${styles.page}`}>
+    <TabHeader tabs={[{ key: "refunds", label: t("退款人工处理", "Manual refunds") }]} value="refunds" onChange={() => {}} desc={t("积分发放与核销流水尚未开放，这里先处理积分关联的退款。", "Issuance and redemption records are not available yet. Handle points-related refunds here.")} />
+    {can("finance:settle:read")
+      ? <ManualPointsRefundWorkspace canEdit={can("finance:settle:execute")} />
+      : <Notice tone="warning">{t("没有积分运营查看权限。", "You do not have permission to view Points Operations.")}</Notice>}
+  </main>;
+}
+
+function TransactionsWorkspace() {
   const [refundsBusy, setRefundsBusy] = useState(false);
   const [refundsOpen, setRefundsOpen] = useState(false);
   const can = useCan(); const [eventsOpen,setEventsOpen]=useState(false);

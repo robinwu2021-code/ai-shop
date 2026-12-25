@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.service.ship;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.transition.Operator;
@@ -99,7 +100,7 @@ public class ShipHandler {
         });
         write.bindItems(rows);
         if (!OrdSubOrder.FULFILLING.equals(order.getStatus())) {
-            transitions.applyMerchantSub(order, OrdSubOrder.FULFILLING, operator, "商家发货：" + waybill);
+            transitions.applyMerchantSub(order, OrdSubOrder.FULFILLING, operator, OrderLogAction.SHIPPED.note(waybill));
         }
         write.saveExpress(order, carrier, waybill);
         return no;

@@ -14,15 +14,17 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 计价定义表 {@code ord_pricing_definition} 里行业模板与门店配置的唯一读写处。
+ * 计价定义表 {@code ord_pricing_definition} 里行业模板、门店配置与费用规则的唯一读写处。
  *
  * <p>一版一行：草稿也是一行，没有改动就没有草稿行；发布是旧版停用、草稿转生效。
+ * 费用规则没有草稿：存一次就是新的一版，停用也是一版，现在是什么状态看版本号最大的那一行。
  * 内容列是 JSON，库会重排键，所以读出来一律整理成固定写法；发布时的摘要与内容存在一起，读的人拿它核对。
  */
 @Component
 public class PricingDefinitions {
     private static final String TEMPLATE = "TEMPLATE";
     private static final String STORE_CONFIG = "STORE_CONFIG";
+    private static final String FEE_RULE = "FEE_RULE";
     private static final String DRAFT = "DRAFT";
     private static final String ACTIVE = "ACTIVE";
     private static final String DISABLED = "DISABLED";
@@ -34,14 +36,18 @@ public class PricingDefinitions {
         this.rows = rows;
     }
 
-    /** 一份定义归谁：模板归平台，主体与门店为空串；门店配置归一家店 */
-    public record Owner(String tenantNo, String entityNo, String storeNo, boolean template) {
+    /** 一份定义归谁：模板归平台，主体与门店为空串；门店配置、费用规则归一家店 */
+    public record Owner(String tenantNo, String entityNo, String storeNo, String kind) {
         public static Owner platform(String tenantNo) {
-            return new Owner(tenantNo, "", "", true);
+            return new Owner(tenantNo, "", "", TEMPLATE);
         }
 
         public static Owner store(String tenantNo, String entityNo, String storeNo) {
-            return new Owner(tenantNo, entityNo, storeNo, false);
+            return new Owner(tenantNo, entityNo, storeNo, STORE_CONFIG);
+        }
+
+        public static Owner feeRules(String tenantNo, String entityNo, String storeNo) {
+            return new Owner(tenantNo, entityNo, storeNo, FEE_RULE);
         }
     }
 
@@ -77,6 +83,9 @@ public class PricingDefinitions {
     public record Publication(String effective, String hash, Integer schemaVersion, String engineSpecVersion,
             String ruleCatalogVersion, String reason, Long rollbackFromVersionNo) { }
 
+    /** 费用规则要存的一版 */
+    public record FeeVersion(String definition, String currency, boolean active, String reason) { }
+
     // ---- 读 ----
 
     public Head head(Owner owner, String no, boolean lock) {
@@ -89,7 +98,13 @@ public class PricingDefinitions {
 
     /** 草稿行或生效行里可以编辑的那部分：模板是规则，门店配置是覆盖项 */
     public String editable(OrdPricingDefinition row) {
-        return part(row, TEMPLATE.equals(row.getDefinitionKind()) ? "definition" : "override");
+        return part(row, STORE_CONFIG.equals(row.getDefinitionKind()) ? "override" : "definition");
+    }
+
+    /** 一条费用规则最新的一版，停用的也算；没有返回空 */
+    public OrdPricingDefinition feeRule(Owner owner, String ruleNo, boolean lock) {
+        return rows.selectOne(kind(owner).eq(OrdPricingDefinition::getTemplateCode, ruleNo)
+                .orderByDesc(OrdPricingDefinition::getVersionNo).last("LIMIT 1" + (lock ? " FOR UPDATE" : "")));
     }
 
     /** 按版本编号取已发布的模板；草稿不算。没有返回空 */
@@ -209,6 +224,28 @@ public class PricingDefinitions {
         return row.getRevisionNo();
     }
 
+    /** 费用规则存新一版，旧的生效版先停掉。{@code old} 是同一事务里锁着读出来的最新一版；空 = 新建，规则号重复由唯一键拦 */
+    public OrdPricingDefinition saveFeeRule(Owner owner, OrdPricingDefinition old, String actor, String ruleNo,
+            FeeVersion version) {
+        var row = old == null ? first(owner, actor, "", "PF") : next(old, actor);
+        row.setTemplateCode(ruleNo);
+        row.setStatus(version.active() ? ACTIVE : DISABLED);
+        var content = JSON.createObjectNode();
+        content.set("definition", JSON.readTree(version.definition()));
+        row.setContent(content.toString());
+        row.setCurrency(version.currency());
+        row.setPreviousVersionNo(old == null ? null : old.getVersionNo());
+        row.setPublishedAt(LocalDateTime.now());
+        row.setPublishedBy(actor);
+        row.setPublishReason(version.reason());
+        if (old != null && ACTIVE.equals(old.getStatus())) {
+            old.setStatus(DISABLED);
+            write(old, false, actor);
+        }
+        write(row, true, actor);
+        return row;
+    }
+
     private void write(OrdPricingDefinition row, boolean insert, String actor) {
         row.setUpdatedAt(LocalDateTime.now());
         row.setUpdatedBy(actor);
@@ -252,8 +289,8 @@ public class PricingDefinitions {
         var row = new OrdPricingDefinition();
         row.setTemplateNo(BizKey.next(prefix));
         row.setVersionNo(1L);
-        row.setDefinitionKind(owner.template() ? TEMPLATE : STORE_CONFIG);
-        row.setScopeType(owner.template() ? "INDUSTRY" : "STORE");
+        row.setDefinitionKind(owner.kind());
+        row.setScopeType(TEMPLATE.equals(owner.kind()) ? "INDUSTRY" : "STORE");
         row.setIndustryCode(industryCode);
         row.setEntityNo(owner.entityNo());
         row.setStoreNo(owner.storeNo());
@@ -294,7 +331,7 @@ public class PricingDefinitions {
 
     private static LambdaQueryWrapper<OrdPricingDefinition> kind(Owner owner) {
         return Wrappers.<OrdPricingDefinition>lambdaQuery().eq(OrdPricingDefinition::getTenantNo, owner.tenantNo())
-                .eq(OrdPricingDefinition::getDefinitionKind, owner.template() ? TEMPLATE : STORE_CONFIG)
+                .eq(OrdPricingDefinition::getDefinitionKind, owner.kind())
                 .eq(OrdPricingDefinition::getEntityNo, owner.entityNo())
                 .eq(OrdPricingDefinition::getStoreNo, owner.storeNo()).eq(OrdPricingDefinition::getDeleted, 0);
     }

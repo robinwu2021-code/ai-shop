@@ -9,6 +9,7 @@ import ai.neargo.shop.storedvalue.dto.StoredValuePaymentVOs.PaymentVO;
 import ai.neargo.shop.storedvalue.service.StoredValuePaymentService.CreateCmd;
 import ai.neargo.shop.storedvalue.service.StoredValuePaymentService.RefundCmd;
 import ai.neargo.shop.storedvalue.service.StoredValuePaymentService;
+import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -32,18 +33,21 @@ public class BizStoredValuePaymentController {
 
     private final StoredValuePaymentService payments;
     private final StaffOperatorPort operators;
+    private final CounterOperator operator;
 
-    public BizStoredValuePaymentController(StoredValuePaymentService payments, StaffOperatorPort operators) {
+    public BizStoredValuePaymentController(StoredValuePaymentService payments, StaffOperatorPort operators,
+            CounterOperator operator) {
         this.payments = payments;
         this.operators = operators;
+        this.operator = operator;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.SV_CONSUME_CREATE + "')")
     @PostMapping("/biz/stored-value/payment/create")
     public PaymentVO create(@RequestBody @Valid CreateReq req) {
         return payments.create(new CreateCmd(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                SecurityUtils.currentUserNo(), req.requestId(), req.storeOrderNo(), req.customerRef(), req.memberNo(),
-                req.amountMinor()));
+                operator.currentNo(), SecurityUtils.currentUserNo(), req.requestId(), req.storeOrderNo(),
+                req.customerRef(), req.memberNo(), req.amountMinor()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.SV_CONSUME_CREATE + "')")

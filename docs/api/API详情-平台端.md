@@ -5783,21 +5783,7 @@ listShipments
 
 **出参**（`data`）
 
-类型：[`Quote`](#quote)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `quoteNo` | `string` | 是 | 报价单号 |
-| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
-| `demandTitle` | `string` | 是 | 需求标题快照 |
-| `merchantNo` | `string` | 是 | 报价商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `price` | `number` | 是 | 单价（分） |
-| `minQty` | `number` | 是 | 起订量 |
-| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
-| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
-| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
-| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
+类型：`object`
 
 
 #### GET `/ops/demands`
@@ -7506,26 +7492,6 @@ _无字段_
 | `goodsNos` | `string`\[\] | 是 | 楼层里的商品，**有序** —— 数组顺序就是首页里的展示顺序。 只有 `HOME_FLOOR` 有内容：BANNER 要「图 + 跳转目标」、CHANNEL 要频道页， 而 C 端两样都还没有，没有承接位就定不了那个模型。后端对这两种一律存空。 |
 
 
-#### GET `/ops/coupon-issues`
-
-listCouponIssues
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`CouponIssue`](#couponissue)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
 #### POST `/ops/coupon/archive`
 
 archiveCoupon
@@ -7619,7 +7585,7 @@ archiveCoupon
 | `couponNo` | `string` | 是 | 发放的券模板 |
 | `couponName` | `string` | 是 | 券名快照 |
 | `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `targetDesc` | `string` | 是 | 定向说明：用户昵称或发放原因 |
 | `count` | `number` | 是 | 本次发放张数 |
 | `amount` | `number` | 是 | 本次发放占用的预算（分） |
 | `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
@@ -8051,6 +8017,26 @@ _无字段_
 | `endAt` | `number,null` | 否 | 结束时间（毫秒）。长期、周期活动没有 |
 | `goodsCount` | `number` | 否 | 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 |
 | `categoryCount` | `number` | 否 | 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 |
+
+
+#### GET `/ops/promotion/coupon-issue/list`
+
+发券记录（平台发给个人的 + 商家批量发的），新的在前
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | [`OpsCouponIssue`](#opscouponissue)\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
 
 
 #### GET `/ops/promotion/coupons`
@@ -10554,6 +10540,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10588,6 +10575,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10639,6 +10627,7 @@ getOrder
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -10728,6 +10717,7 @@ _无字段_
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |
@@ -13062,6 +13052,60 @@ _无字段_
 | `version` | `number` | 是 | 营业设定的版本，保存时带回；商家或别人先改过就 10409 |
 
 
+### store-order
+
+#### GET `/ops/abnormal-payments`
+
+listAbnormalPayments
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### POST `/ops/store-order/detail`
+
+getStoreOrder
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/store-orders`
+
+listStoreOrders
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/terminal-payments`
+
+listTerminalPaymentExceptions
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
 ### system
 
 #### POST `/ops/api-resource/rule`
@@ -14714,7 +14758,7 @@ Trusted bank cash, independent of the sales quote.
 | `couponNo` | `string` | 是 | 发放的券模板 |
 | `couponName` | `string` | 是 | 券名快照 |
 | `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `targetDesc` | `string` | 是 | 定向说明：用户昵称或发放原因 |
 | `count` | `number` | 是 | 本次发放张数 |
 | `amount` | `number` | 是 | 本次发放占用的预算（分） |
 | `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
@@ -14868,20 +14912,23 @@ KPI 卡（金额为最小货币单位整数）。
 | `demandNo` | `string` | 是 | 需求单号 |
 | `title` | `string` | 是 | 需求标题。发起时**商品还不存在**，只有这句话 |
 | `initiatorNickname` | `string` | 是 | 发起人昵称。**是 C 端用户，不是商家** |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
+| `pickupNo` | `string` | 是 | 需求挂的自提点 / 小区 |
+| `pickupName` | `string` | 是 | 自提点 / 小区名 |
 | `plusOneCount` | `number` | 是 | +1 人数（想要的人有多少） |
 | `status` | [`DemandStatus`](#demandstatus) | 是 | 需求单状态 |
 | `quoteCount` | `number` | 是 | 已收到的报价数 |
-| `createdAt` | `string` | 是 | 发起时间 |
+| `createdAt` | `number` | 是 | 发起时间（毫秒时间戳） |
 
 ### DemandStatus
 
+求团需求状态。**与后端 `MktRequest` 的常量逐字一致**： `COLLECTING` 征集中 · `QUOTED` 已有报价 · `LOCKED` 已选定报价（锁价）· `CONFIRMED` 已确认成团 · `CLOSED` 已关闭。 前两种还收报价，可以指派。
+
 枚举取值：
 
-- `OPEN`
-- `QUOTING`
-- `CHOSEN`
+- `COLLECTING`
+- `QUOTED`
+- `LOCKED`
+- `CONFIRMED`
 - `CLOSED`
 
 ### DepositTxn
@@ -15901,14 +15948,9 @@ Delivery state of an inventory/order synchronization event.
 
 ### IssueTarget
 
-发放对象类型（P-7.1.2 发放留痕）。
+发放对象类型（P-7.1.2 发放留痕）。后端只支持发给单个用户；全体、新客、社区没有收件人来源，不提供
 
-枚举取值：
-
-- `ALL`
-- `NEW_USER`
-- `COMMUNITY`
-- `SINGLE_USER`
+类型：`string`
 
 ### JobLogRow
 
@@ -17437,6 +17479,45 @@ SKU 版本行；PUBLISHED 之后只读
 - `EXPIRED`
 - `REVOKED`
 
+### OpsCouponIssue
+
+运营看到的一次发券：平台发给单个人的、商家按人群批量发的都在
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `issueNo` | `string` | 是 | 发放批次号（内部键，不展示） |
+| `documentNo` | `string,null` | 是 | 展示用单号；历史记录可能没有 |
+| `couponNo` | `string` | 是 | 券模板号 |
+| `title` | `string` | 是 | 发放时那一版的券名 |
+| `entityNo` | `string` | 是 | 券所属商家 |
+| `entityName` | `string,null` | 是 | 商家名；查不到时为空 |
+| `issueMode` | `string` | 是 | `SINGLE_USER` 平台发给一个人 / `TARGETED` 商家按人群批量发 |
+| `targetDesc` | `string,null` | 是 | 发给一个人时填的说明；批量发放为空 |
+| `segmentNo` | `string,null` | 是 | 批量发放选的是一个人群时的人群号 |
+| `audiences` | `object`（见下）\[\] | 是 | 批量发放选的受众项，满足任一即可；发给一个人时为空数组 |
+| `planned` | `number` | 是 | 计划人数 |
+| `issued` | `number` | 是 | 发出张数 |
+| `skipped` | `number` | 是 | 跳过人数 |
+| `skipReasons` | `object`（见下）\[\] | 是 | 跳过原因分项：`UNREACHABLE` / `ALREADY_HAS` / `SOLD_OUT` |
+| `maxExposureAmount` | `number` | 是 | 这一批最多会花掉多少（最小货币单位） |
+| `currency` | `string,null` | 是 | 币种 |
+| `operatorNo` | `string` | 是 | 操作人 |
+| `issuedAt` | `number` | 是 | 发放时间（毫秒） |
+
+`audiences[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `type` | `string` | 是 | — |
+| `value` | `string,null` | 是 | — |
+
+`skipReasons[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `reason` | `string` | 是 | — |
+| `count` | `number` | 是 | — |
+
 ### OpsEnrollment
 
 一份报名（s30 审核表的一行）
@@ -17588,6 +17669,7 @@ SKU 版本行；PUBLISHED 之后只读
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
 | `payAmount` | `number` | 是 | 实付，最小货币单位（分） |
+| `currency` | `string,null` | 否 | 实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号 |
 | `createdAt` | `string` | 是 | 下单时间（ISO 8601 字符串） |
 | `paidAt` | `string,null` | 否 | 支付时间。未支付为 null |
 | `statusAt` | `string` | 否 | 进入**当前状态**的时刻。异常单的"卡了多久"从这里算，不是从 createdAt 算 |

@@ -52,7 +52,7 @@ class PricingCheckoutServiceTest {
     private final PriceQuoteService quotes = mock(PriceQuoteService.class);
     private final PricingQuoteAssembler assembler = new PricingQuoteAssembler();
     private final PricingCheckoutServiceImpl service = new PricingCheckoutServiceImpl(preparations, quotes,
-            assembler, Clock.fixed(NOW, ZoneOffset.UTC));
+            assembler, null, null, null, null, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Prepared prepared(String hash, PriceTaxMode mode) throws Exception {
         var main = new PricingUnit("L", "f".repeat(64), "G", "S", "V", "I", BigDecimal.ZERO,
@@ -87,7 +87,7 @@ class PricingCheckoutServiceTest {
     }
     @Test void ownerSelectionFailsExplicitlyBeforeAnyQuoteIsSaved() {
         assertThatThrownBy(() -> service.quoteStaff(scope, "ACTOR", source,
-                new Selection(List.of("COUPON"), null, null), "KEY"))
+                new Selection(List.of(), null, 10L), "KEY"))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
         verifyNoInteractions(preparations, quotes);
@@ -158,7 +158,7 @@ class PricingCheckoutServiceTest {
         assertThatThrownBy(() -> service.revalidateStaff(scope, "ACTOR", source, "PQ", "f".repeat(64)))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-        var later = new PricingCheckoutServiceImpl(preparations, quotes, assembler,
+        var later = new PricingCheckoutServiceImpl(preparations, quotes, assembler, null, null, null, null,
                 Clock.fixed(NOW.plusSeconds(121), ZoneOffset.UTC));
         assertThat(later.getStaff(scope, "ACTOR", source, "PQ").status()).isEqualTo("EXPIRED");
         assertThatThrownBy(() -> later.revalidateStaff(scope, "ACTOR", source, "PQ", quote.confirmationDigest()))

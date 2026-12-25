@@ -46,6 +46,13 @@ class BusinessPrintFactServiceTest {
         assertTrue(sql.contains(" OR "),sql);
         assertEquals("F1",service.resolveReference(new PrintSourceReference("REFUND","SUB1","F1","1","REFUND_RECEIPT"),scope).factNo());
     }
+    /** 储值充值开的是交易库事务；这里认主库事务的话，交易库单独成源时充值小票每次都失败 */
+    @Test void rechargeSlipJoinsTheTradeTransaction() throws Exception {
+        var tx = ai.neargo.shop.trade.order.printing.service.impl.BusinessPrintFactServiceImpl.class
+                .getMethod("recordRecharge", ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertEquals(ai.neargo.shop.common.config.ModuleDataSources.TRADE_TX_MANAGER, tx.transactionManager());
+    }
     @Test void rechargeDoesNotAcceptOrderAliases() {
         when(rows.selectOne(any())).thenReturn(null);
         assertThrows(PrintFailure.class,()->service.resolveReference(new PrintSourceReference("RECHARGE","O1","F1","1","RECHARGE_RECEIPT"),new PrintScope("MAIN","M1","S1")));

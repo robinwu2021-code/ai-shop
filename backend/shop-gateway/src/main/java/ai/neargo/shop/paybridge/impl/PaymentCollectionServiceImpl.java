@@ -1,10 +1,10 @@
 package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.paybridge.PaymentCollectionFact;
 import ai.neargo.shop.paybridge.PaymentCollectionProperties;
-import ai.neargo.shop.paybridge.PaymentCollectionSecurity;
 import ai.neargo.shop.paybridge.PaymentCollectionService;
 import ai.neargo.shop.paybridge.PaymentCollectionWork;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -51,7 +51,7 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
 
     @Override
     public Accepted receive(String environment, PaymentCollectionFact fact, String raw) {
-        String hash = PaymentCollectionSecurity.hash(raw);
+        String hash = Digests.sha256Hex(raw);
         return transaction.execute(
                 status -> {
                     String receipt = BizKey.next("PCR");

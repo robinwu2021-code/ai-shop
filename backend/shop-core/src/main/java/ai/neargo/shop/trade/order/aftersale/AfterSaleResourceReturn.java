@@ -6,6 +6,7 @@ import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
 import java.util.Objects;
@@ -83,6 +84,9 @@ public class AfterSaleResourceReturn {
         PlatformSwitchPort flags = switches.getIfAvailable();
         if (benefit != null && (flags == null || flags.bool("refund.return-coupon", true))) {
             benefit.releaseCoupon(payGroupNo);
+            // 行业先付单的券与活动名额占在门店订单号上
+            siblings.stream().filter(StoreOrderGate::industryPrepay).map(OrdSubOrder::getStoreOrderNo)
+                    .forEach(benefit::release);
         }
     }
 }

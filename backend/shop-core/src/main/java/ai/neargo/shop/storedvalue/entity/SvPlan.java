@@ -30,9 +30,9 @@ public class SvPlan extends BaseEntity {
     private String benefitMode;
     private Long benefitValue;
     /** 应收本金 */
-    private Long paidAmountMinor;
+    private Long paidAmount;
     /** 赠金 */
-    private Long bonusAmountMinor;
+    private Long bonusAmount;
     private String reviewStatus;
     private String publishedBy;
     private LocalDateTime publishedAt;

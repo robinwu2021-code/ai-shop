@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.StoreMarkets;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.AutoCouponModels.AutoCouponSaveCmd;
 import ai.neargo.shop.promotion.dto.AutoCouponModels.AutoCouponVO;
 import ai.neargo.shop.promotion.dto.AutoCouponTrigger;
@@ -134,7 +135,9 @@ public class AutoCouponServiceImpl implements AutoCouponService {
 
     private AutoCouponVO vo(PmtAutoCouponRule r) {
         return new AutoCouponVO(r.getRuleNo(), AutoCouponTrigger.valueOf(r.getTriggerType()), r.getCouponNo(),
-                r.getIdleDays(), r.getTotalLimit(), r.getEnabled() == 1, issued(r), r.getLastError());
+                r.getIdleDays(), r.getTotalLimit(), r.getEnabled() == 1, issued(r), r.getLastError(),
+                // 原因和处理时间是同一句写进去的，有原因时处理时间就是出错的时间
+                r.getLastError() == null ? null : UtcTime.millis(r.getScannedAt()));
     }
 
     private long issued(PmtAutoCouponRule rule) {
@@ -184,6 +187,7 @@ public class AutoCouponServiceImpl implements AutoCouponService {
         private int issued;
         private int seen;
         private boolean more;
+        /** 这一轮最后一次发不出去的原因。后面几批发得出去也留着，不然前面没领到的人看不出来 */
         private String error;
 
         private Scan(PmtAutoCouponRule rule, Instant now) {
@@ -236,7 +240,6 @@ public class AutoCouponServiceImpl implements AutoCouponService {
                             .in(EntGrant::getGrantNo, grantNos.values())).stream()
                     .map(EntGrant::getGrantNo).collect(Collectors.toSet());
             List<String> given = new ArrayList<>();
-            error = null;
             for (Map.Entry<String, String> p : periods.entrySet()) {
                 if (given.size() == left) {
                     break;
@@ -248,7 +251,7 @@ public class AutoCouponServiceImpl implements AutoCouponService {
                     coupons.reward(p.getKey(), rule.getCouponNo(), 1, rule.getRuleNo(), p.getValue());
                     given.add(p.getKey());
                 } catch (BizException refused) {
-                    error = refused.errorCode().name();     // 领满了、没库存了：跳过这个人
+                    error = refused.errorCode().name();     // 发完了、这个人领满了：跳过他
                     if (refused.errorCode() == ErrorCode.COUPON_NOT_ACTIVE) {
                         break;
                     }

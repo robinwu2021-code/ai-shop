@@ -8,6 +8,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
@@ -37,6 +38,8 @@ public interface BusinessCloseInternalApi {
     CloseVO sign(@RequestBody SignCommand command);
     @PostExchange("/internal/food/business-close/adjust")
     OperationVO adjust(@RequestBody AdjustCommand command);
+    @PostExchange("/internal/food/business-close/adjustments")
+    List<AdjustmentVO> adjustments(@RequestBody GetQuery command);
 
     @PostExchange("/internal/food/business-close/exceptions")
     List<ExceptionVO> exceptions(@RequestBody GetQuery command);
@@ -62,6 +65,7 @@ public interface BusinessCloseInternalApi {
             @NotBlank @Size(max=32) String actor, @NotNull @Valid DaysReq request) { }
     record PreviewCommand(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotNull @Valid PreviewReq request,
+            @NotNull List<String> carryOwners,
             @NotBlank @Size(max=128) String key) { }
     record GetQuery(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotBlank @Size(max=32) String closeNo) { }

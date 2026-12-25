@@ -42,7 +42,7 @@ public class EntUsage extends BaseEntity {
     private String title;
     private String redeemMode;
     private Integer units;
-    private Long amountMinor;
+    private Long amount;
     private String currency;
     private String funder;
     private String sourceOrderNo;

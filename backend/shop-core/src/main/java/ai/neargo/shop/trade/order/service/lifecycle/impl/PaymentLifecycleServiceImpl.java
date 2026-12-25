@@ -14,6 +14,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.entity.OrdPaymentResolution;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentLifecycleService;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,6 +30,8 @@ public class PaymentLifecycleServiceImpl implements PaymentLifecycleService {
     private final IndustryOrderSourceMapper industrySources;
     private final ObjectProvider<OrdinaryPaymentPort> paymentOwners;
     private final SubOrderMapper subOrders;
+    /** 晚到的线上付款记到这里等自动退；单测装配可为空 */
+    private ObjectProvider<StoreOrderSettlementService> settlements;
 
     public PaymentLifecycleServiceImpl(SettlePort settlement, PaymentResolutionService resolutions) {
         this(settlement, resolutions, null, null, null);
@@ -53,6 +56,11 @@ public class PaymentLifecycleServiceImpl implements PaymentLifecycleService {
         this.industrySources = industrySources;
         this.paymentOwners = paymentOwners;
         this.subOrders = subOrders;
+    }
+
+    @Autowired
+    public void setSettlements(ObjectProvider<StoreOrderSettlementService> settlements) {
+        this.settlements = settlements;
     }
 
     @Override
@@ -81,7 +89,8 @@ public class PaymentLifecycleServiceImpl implements PaymentLifecycleService {
         }
         return actual == null || actual.amountMinor() == null ? null : new SettlePort.PaymentReceipt(
                 actual.paymentNo(), actual.orderNo(), actual.userNo(), actual.payChannel(), actual.tradeNo(),
-                actual.amountMinor(), actual.currency(), actual.status(), actual.documentNo(), actual.outTradeNo());
+                actual.amountMinor(), actual.currency(), actual.status(), actual.documentNo(), actual.outTradeNo(),
+                actual.paymentMethod());
     }
 
     @Override
@@ -119,10 +128,27 @@ public class PaymentLifecycleServiceImpl implements PaymentLifecycleService {
         }
         if (OrdOrder.PAID.equals(order.getStatus()) && order.getPayTradeNo() != null
                 && !Objects.equals(order.getPayTradeNo(), receipt.tradeNo())) {
+            if (returnedAsLate(order, receipt)) {
+                return new ConfirmedPayment(receipt.payChannel(), receipt.tradeNo(), receipt);
+            }
             resolutions.record(order, receipt, OrdPaymentResolution.DUPLICATE_PAYMENT);
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return new ConfirmedPayment(receipt.payChannel(), receipt.tradeNo(), receipt);
+    }
+
+    /**
+     * 付清这张单的是店员当面收的钱：线上这笔是第二笔，记晚到、由 {@code LateCollectionReturnJob} 自动退，与 near-pay 推送过来的
+     * 同一个结果（同一支付单只记一次）。订单已付，调用方见到已付就不再动。
+     */
+    private boolean returnedAsLate(OrdOrder order, SettlePort.PaymentReceipt receipt) {
+        var ledger = settlements == null ? null : settlements.getIfAvailable();
+        if (ledger == null || receipt.outTradeNo() == null
+                || !order.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) return false;
+        // 业务类型留空：退款时按支付单查归属，切换统一口径前后建的单都认得
+        ledger.recordLateOnline(order.getPayGroupNo(), receipt.outTradeNo(), null, receipt.amountMinor(),
+                receipt.currency(), receipt.payChannel());
+        return true;
     }
 
     @Override

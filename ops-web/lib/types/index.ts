@@ -309,6 +309,46 @@ export interface OpsEnrollment {
   createdAt: number;
 }
 
+/** 运营看到的一次发券：平台发给单个人的、商家按人群批量发的都在 */
+export interface OpsCouponIssue {
+  /** 发放批次号（内部键，不展示） */
+  issueNo: string;
+  /** 展示用单号；历史记录可能没有 */
+  documentNo: string | null;
+  /** 券模板号 */
+  couponNo: string;
+  /** 发放时那一版的券名 */
+  title: string;
+  /** 券所属商家 */
+  entityNo: string;
+  /** 商家名；查不到时为空 */
+  entityName: string | null;
+  /** `SINGLE_USER` 平台发给一个人 / `TARGETED` 商家按人群批量发 */
+  issueMode: string;
+  /** 发给一个人时填的说明；批量发放为空 */
+  targetDesc: string | null;
+  /** 批量发放选的是一个人群时的人群号 */
+  segmentNo: string | null;
+  /** 批量发放选的受众项，满足任一即可；发给一个人时为空数组 */
+  audiences: { type: string; value: string | null }[];
+  /** 计划人数 */
+  planned: number;
+  /** 发出张数 */
+  issued: number;
+  /** 跳过人数 */
+  skipped: number;
+  /** 跳过原因分项：`UNREACHABLE` / `ALREADY_HAS` / `SOLD_OUT` */
+  skipReasons: { reason: string; count: number }[];
+  /** 这一批最多会花掉多少（最小货币单位） */
+  maxExposureAmount: number;
+  /** 币种 */
+  currency: string | null;
+  /** 操作人 */
+  operatorNo: string;
+  /** 发放时间（毫秒） */
+  issuedAt: number;
+}
+
 /** 运营看到的一场活动（新模型）。`audienceCount === 0` 表示对所有人生效 */
 export interface OpsPromoActivity {
   /** 活动号 */

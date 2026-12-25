@@ -328,32 +328,6 @@ public interface BeautyReceptionInternalApi {
     @PostExchange("/internal/beauty/reception/getBill")
     InternalReply<WorkOrderBillVO> getBill(@RequestBody InternalCall<WorkOrderRef> request);
 
-    /**
-     * Uses the existing ServiceSubmissionService owner; binding never grants business permission.
-     */
-    @PostExchange("/internal/beauty/reception/getSubmission")
-    InternalReply<ServiceSubmissionVO> getSubmission(
-            @RequestBody InternalCall<SubmissionRef> request);
-
-    /** Private request fields stay on the transient wire and are redacted from diagnostics. */
-    record SubmissionRef(@JsonProperty(required = true) String submissionNo) {
-        /** Reject malformed keys and references before any owner operation can run. */
-        public SubmissionRef {
-            bounded(submissionNo, 64);
-        }
-
-        /** Unknown identity or payment assertions must never be silently discarded. */
-        @JsonAnySetter
-        public void unknown(String field, Object value) {
-            throw invalid();
-        }
-
-        @Override
-        public String toString() {
-            return "SubmissionRef[REDACTED]";
-        }
-    }
-
     /** Uses the existing WorkOrderBillService owner; binding never grants business permission. */
     @PostExchange("/internal/beauty/reception/getTrace")
     InternalReply<BusinessTraceVO> getTrace(@RequestBody InternalCall<BusinessRef> request);

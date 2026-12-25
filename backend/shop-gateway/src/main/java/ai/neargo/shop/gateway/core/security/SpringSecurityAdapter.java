@@ -52,6 +52,9 @@ public class SpringSecurityAdapter implements GatewaySecurityAdapter<HttpSecurit
     private ObjectProvider<GatewaySigning> signing =
             new StaticListableBeanFactory().getBeanProvider(GatewaySigning.class);
 
+    @Autowired
+    private PathRateLimits rateLimits;
+
     public SpringSecurityAdapter(@Qualifier("corsSource") CorsConfigurationSource cors,
                                  ObjectProvider<ResourceIndexes> indexes,
                                  ObjectProvider<ObjectMapper> json,
@@ -107,6 +110,9 @@ public class SpringSecurityAdapter implements GatewaySecurityAdapter<HttpSecurit
                     reg.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
                     reg.anyRequest().authenticated();
                 });
+
+        // 在令牌认证之前：被限住的请求不该再去查会话
+        rateLimits.install(http);
 
         AbstractTokenAuthFilter authenticator = spec.authenticator();
         http.addFilterBefore(authenticator, UsernamePasswordAuthenticationFilter.class);

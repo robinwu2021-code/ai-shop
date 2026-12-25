@@ -79,7 +79,7 @@ class UnifiedOrderActivityTransactionTest {
         assertThatThrownBy(()->tx().executeWithoutResult(status->pricing.commit("U-TX",second,discount)))
                 .isInstanceOf(BizException.class);
         assertUsage(fixture,1,100,1);
-        assertThat(jdbc.queryForObject("SELECT quota_held+budget_held_minor FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?",Long.class,fixture.activity())).isZero();
+        assertThat(jdbc.queryForObject("SELECT quota_held+budget_held_amount FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?",Long.class,fixture.activity())).isZero();
         assertThat(jdbc.queryForObject("SELECT quota_held FROM pmt_quota WHERE quota_dimension='PER_USER' AND activity_no=? AND user_no='U-TX'",Integer.class,fixture.activity())).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE source_order_no=?",Integer.class,second)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE activity_no=?",Integer.class,fixture.activity())).isEqualTo(1);
@@ -123,7 +123,7 @@ class UnifiedOrderActivityTransactionTest {
                 + "user_no,entity_no,kind,status,created_at,updated_at) VALUES ('MAIN',?,'TV-TX',?,1,'U-TX',?,'ORDER_COUPON','ACTIVE',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",no,no,entity);
         jdbc.update("INSERT INTO ent_usage (tenant_no,usage_no,usage_type,promo_type,instance_no,operation_no,"
-                + "user_no,entity_no,store_no,units,amount_minor,currency,status,occurred_at,created_at,updated_at) "
+                + "user_no,entity_no,store_no,units,amount,currency,status,occurred_at,created_at,updated_at) "
                 + "VALUES ('MAIN',?,'USE','ENTITLEMENT',?,?,'U-TX',?,?,1,?,'TWD',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 no,no,no,entity,store,amount,status,LocalDateTime.now(ZoneOffset.UTC));
     }
@@ -166,7 +166,7 @@ class UnifiedOrderActivityTransactionTest {
     }
     private void assertUsage(Fixture f,long quota,long amount,int personal) {
         assertThat(jdbc.queryForObject("SELECT quota_used FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?",Long.class,f.activity())).isEqualTo(quota);
-        assertThat(jdbc.queryForObject("SELECT budget_used_minor FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?",Long.class,f.activity())).isEqualTo(amount);
+        assertThat(jdbc.queryForObject("SELECT budget_used_amount FROM pmt_quota WHERE quota_dimension='TOTAL' AND activity_no=?",Long.class,f.activity())).isEqualTo(amount);
         assertThat(jdbc.queryForObject("SELECT quota_used FROM pmt_quota WHERE quota_dimension='PER_USER' AND activity_no=? AND user_no='U-TX'",Integer.class,f.activity())).isEqualTo(personal);
     }
     private TransactionTemplate tx() { return new TransactionTemplate(manager); }

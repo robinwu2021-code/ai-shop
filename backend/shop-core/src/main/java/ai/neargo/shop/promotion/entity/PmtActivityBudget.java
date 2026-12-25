@@ -24,9 +24,9 @@ public class PmtActivityBudget extends BaseEntity {
     private Long quotaLimit;
     private Long quotaHeld;
     private Long quotaUsed;
-    private Long budgetLimitMinor;
-    private Long budgetHeldMinor;
-    private Long budgetUsedMinor;
+    private Long budgetLimitAmount;
+    private Long budgetHeldAmount;
+    private Long budgetUsedAmount;
     private Integer perUserLimit;
 
     public static PmtActivityBudget forActivity(String activityNo) {
@@ -50,8 +50,8 @@ public class PmtActivityBudget extends BaseEntity {
         row.setUserNo("");
         row.setQuotaHeld(0L);
         row.setQuotaUsed(0L);
-        row.setBudgetHeldMinor(0L);
-        row.setBudgetUsedMinor(0L);
+        row.setBudgetHeldAmount(0L);
+        row.setBudgetUsedAmount(0L);
         return row;
     }
 

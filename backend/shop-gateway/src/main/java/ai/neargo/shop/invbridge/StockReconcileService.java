@@ -2,6 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.DocumentSource;
@@ -17,11 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import javax.sql.DataSource;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.List;
 import org.springframework.jdbc.core.RowMapper;
@@ -95,7 +92,7 @@ public class StockReconcileService {
         requireText(reason, "reason");
         requireText(operationNo, "operationNo");
         if (operationNo.length() > 96 || reason.length() > 32) throw new IllegalArgumentException("invalid operationNo/reason");
-        String hash = hash(String.join("\n", entityNo, storeNo, skuNo, reason));
+        String hash = Digests.sha256Hex(String.join("\n", entityNo, storeNo, skuNo, reason));
         boolean inserted = claim(operationNo, entityNo, storeNo, skuNo, reason, hash);
         Stored stored = stored(operationNo);
         if (!Objects.equals(hash, stored.requestHash())) throw new IllegalArgumentException("operationNo 已用于其他库存请求");
@@ -127,8 +124,8 @@ public class StockReconcileService {
         if (!facts.writebackAllowed(entityNo)) {
             return null;
         }
-        String operationNo = "AUTO-" + hash(String.join("\n", entityNo, storeNo, skuNo, sourceRef)).substring(0, 60);
-        String requestHash = hash(String.join("\n", entityNo, storeNo, skuNo, reason, sourceRef,
+        String operationNo = "AUTO-" + Digests.sha256Hex(String.join("\n", entityNo, storeNo, skuNo, sourceRef)).substring(0, 60);
+        String requestHash = Digests.sha256Hex(String.join("\n", entityNo, storeNo, skuNo, reason, sourceRef,
                 Boolean.toString(requireEnabled)));
         boolean inserted = claim(operationNo, entityNo, storeNo, skuNo, reason, requestHash);
         Stored stored = stored(operationNo);
@@ -237,10 +234,6 @@ public class StockReconcileService {
         catch (RuntimeException e) { throw new IllegalStateException("cannot read stock operation result", e); }
     }
 
-    private static String hash(String input) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
-    }
     private static void requireText(String value, String field) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " is required");
     }

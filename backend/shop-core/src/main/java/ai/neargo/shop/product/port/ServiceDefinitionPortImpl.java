@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.store.entity.PrdFulfillmentRequirement;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -13,14 +14,10 @@ import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.product.mapper.ServiceDefinitionSqlMapper;
 import ai.neargo.shop.spi.product.ServiceDefinitionPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -220,7 +217,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
         content.put("requirements", command.requirements() == null ? null : command.requirements().stream()
                 .map(r -> new Requirement(null, r.roleCode(), r.resourceType(), r.skillGoodsNo(), r.qty(),
                         r.sequenceNo(), r.offsetMin(), r.durationMin(), r.selectionRule())).toList());
-        row.setSnapshotHash(sha256(json.writeValueAsString(content)));
+        row.setSnapshotHash(Digests.sha256Hex(json.writeValueAsString(content)));
         row.setStatus(ACTIVE);
         stamp(row, command, now);
         return row;
@@ -298,15 +295,6 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
         row.setDurationMin(old.getDurationMin());
         row.setSelectionRule(old.getSelectionRule());
         return row;
-    }
-
-    private static String sha256(String text) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     /** 某服务定义版本的全部要求，按 SKU、顺序排 */

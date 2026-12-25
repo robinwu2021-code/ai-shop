@@ -63,7 +63,7 @@ abstract class StoredValueOrderScenario {
         when(people.findByUser(user)).thenReturn(Optional.of(view));
         when(people.matchPhones(any(), any())).thenReturn(List.of(view));
         String plan = plans.create(new StoredValuePlanService.CreateCmd(entity, store, "U1", "充一百送十块", 10000,
-                1000)).planNo();
+                1000, null)).planNo();
         String no = recharges.create(new StoredValueRechargeService.CreateCmd(entity, store, "U1", id(), plan, null,
                 member)).rechargeNo();
         recharges.receive(new StoredValueRechargeService.ReceiveCmd(entity, store, "U1", no, "CASH", 10000, null,
@@ -75,8 +75,8 @@ abstract class StoredValueOrderScenario {
     }
 
     StoredValuePaymentService.CreateCmd command(String storeOrderNo, long amount, String requestId) {
-        return new StoredValuePaymentService.CreateCmd(entity, store, "U1", requestId, storeOrderNo, null, member,
-                amount);
+        return new StoredValuePaymentService.CreateCmd(entity, store, "U1", "U1", requestId, storeOrderNo, null,
+                member, amount);
     }
 
     void cash(String storeOrderNo, long amount) {

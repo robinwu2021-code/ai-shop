@@ -4,11 +4,13 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO.SkipReason;
+import ai.neargo.shop.promotion.dto.TimesCardIssueReason;
 import ai.neargo.shop.promotion.entity.EntGrant;
 import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.entity.EntIssueBatch;
@@ -28,7 +30,6 @@ import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityReservationMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.MemberQueryPort.Audience;
@@ -203,8 +204,11 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                                 throw BizException.of(ErrorCode.COUPON_NOT_ACTIVE);
                             }
                             PmtActivityBudget mine = usersOf(couponNo, List.of(userNo)).get(userNo);
-                            if (used(mine) + count > quota.getPerUserLimit() || left(quota) < count) {
+                            if (left(quota) < count) {
                                 throw BizException.of(ErrorCode.COUPON_SOLD_OUT);
+                            }
+                            if (used(mine) + count > quota.getPerUserLimit()) {
+                                throw BizException.of(ErrorCode.COUPON_USER_LIMIT);
                             }
                             spend(quota, count, exposure(t));
                             EntGrant grant = grant(grantNo, sourceType, sourceNo, batchNo, t,
@@ -270,7 +274,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         hold.setStoreNo(line.storeNo());
         hold.setCurrency(t.getCurrency());
         hold.setQuotaUnits(line.owed());
-        hold.setBudgetMinor(0L);
+        hold.setBudgetAmount(0L);
         hold.setStatus(PmtActivityReservation.RESERVED);
         hold.setPermitSnapshot("{}");
         hold.setDeadline(now().plusMinutes(HOLD_MINUTES));
@@ -307,10 +311,10 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     public void syncSold(SoldCards sold) {
         DataScopeContext.executeWithoutScope(() -> {
             PmtActivityReservation hold = reservations.findCard(TENANT, saleKey(sold.orderNo(), sold.lineNo()));
-            EntTemplate t = hold != null ? templates.version(TENANT, hold.getTemplateVersionNo())
-                    : templates.cardSoldBy(TENANT, sold.entityNo(), sold.skuNo(), sold.orderedAt());
-            if (t == null) {
-                return null;    // 没绑次卡的规格：只卖货，不发卡
+            EntTemplate t = soldVersion(sold, hold);
+            if (t == null || sold.userNo() == null) {
+                keepUnissued(sold, t, t == null ? TimesCardIssueReason.NO_CARD : TimesCardIssueReason.NO_BUYER);
+                return null;
             }
             return documentNumbers.transaction(Map.of(DocumentType.MARKETING_USER_COUPON, Math.max(1, sold.owed())),
                     () -> {
@@ -323,11 +327,87 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         });
     }
 
+    @Override
+    public void markIssueFailed(SoldCards sold) {
+        DataScopeContext.executeWithoutScope(() -> {
+            keepUnissued(sold, soldVersion(sold, reservations.findCard(TENANT, saleKey(sold.orderNo(), sold.lineNo()))),
+                    TimesCardIssueReason.ISSUE_FAILED);
+            return null;
+        });
+    }
+
+    /** 占过名额的按占的那一版，没占过的按下单那一刻的；没绑次卡为空 */
+    private EntTemplate soldVersion(SoldCards sold, PmtActivityReservation hold) {
+        return hold != null ? templates.version(TENANT, hold.getTemplateVersionNo())
+                : templates.cardSoldBy(TENANT, sold.entityNo(), sold.skuNo(), sold.orderedAt());
+    }
+
+    private EntGrant soldGrant(SoldCards sold) {
+        return grants.selectOne(Wrappers.<EntGrant>lambdaQuery().eq(EntGrant::getTenantNo, TENANT)
+                .eq(EntGrant::getGrantNo, soldGrantNo(sold.orderNo(), sold.lineNo())));
+    }
+
+    /**
+     * 该发而发不出去的留一条发放记录，发放号与真正发放的同一个；不用再发了就终止它。
+     * 主体用独占锁：没绑次卡的没有总量行可锁，同一单同时来两次也只留一条。
+     */
+    private void keepUnissued(SoldCards sold, EntTemplate t, TimesCardIssueReason reason) {
+        if (sold.owed() <= 0 && soldGrant(sold) == null) {
+            return;
+        }
+        documentNumbers.transaction(Map.of(), () -> {
+            ownership.lockEntityExclusiveAndCheck(TENANT, sold.entityNo());
+            return memberTx.execute(tx -> {
+                EntGrant before = soldGrant(sold);
+                if (before != null && EntGrant.COMMITTED.equals(before.getStatus())) {
+                    return null;
+                }
+                if (sold.owed() <= 0) {
+                    abort(before);
+                    return null;
+                }
+                EntGrant row = new EntGrant();
+                row.setTenantNo(TENANT);
+                row.setGrantNo(soldGrantNo(sold.orderNo(), sold.lineNo()));
+                row.setGrantType(EntGrant.PAID_CARD);
+                row.setSourceType(EntGrant.ORDER);
+                row.setSourceNo(sold.orderNo());
+                row.setSourceSnapshot(json.writeValueAsString(new SoldLine(sold.lineNo(), sold.skuNo())));
+                row.setTemplateVersionNo(t == null ? null : t.getVersionNo());
+                row.setUserNo(sold.userNo());
+                row.setEntityNo(sold.entityNo());
+                row.setStoreNo(sold.storeNo());
+                row.setQuantity(sold.owed());
+                row.setStatus(EntGrant.EXCEPTION);
+                row.setReasonCode(reason.name());
+                save(row, before);
+                log.warn("[次卡] 付清了没发出去 order={} line={} 原因 {}", sold.orderNo(), sold.lineNo(), reason);
+                return null;
+            });
+        });
+    }
+
+    private void abort(EntGrant before) {
+        if (before != null && EntGrant.EXCEPTION.equals(before.getStatus())) {
+            EntGrant change = new EntGrant();
+            change.setId(before.getId());
+            change.setStatus(EntGrant.ABORTED);
+            changed(grants.updateById(change));
+        }
+    }
+
+    /** @param before 之前没发出去留下的那条，接着用它；没有就新建 */
+    private void save(EntGrant row, EntGrant before) {
+        changed(before == null ? grants.insert(row)
+                : grants.update(row, Wrappers.<EntGrant>lambdaUpdate().eq(EntGrant::getId, before.getId())
+                        .set(row.getReasonCode() == null, EntGrant::getReasonCode, null)));
+    }
+
     private void syncLocked(SoldCards sold, EntTemplate t, PmtActivityReservation hold) {
         PmtActivityBudget quota = lock(t.getTemplateNo());
         String grantNo = soldGrantNo(sold.orderNo(), sold.lineNo());
-        if (!grants.exists(Wrappers.<EntGrant>lambdaQuery().eq(EntGrant::getTenantNo, TENANT)
-                .eq(EntGrant::getGrantNo, grantNo))) {
+        EntGrant before = soldGrant(sold);
+        if (before == null || !EntGrant.COMMITTED.equals(before.getStatus())) {
             settleHold(quota, hold, sold.owed() > 0 ? grantNo : null);
             if (sold.owed() > 0) {
                 // 钱已经收了，这里不再判上限：上限在下单占名额时判
@@ -336,8 +416,11 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                 grant.setGrantType(EntGrant.PAID_CARD);
                 grant.setStoreNo(sold.storeNo());
                 grant.setQuantity(sold.owed());
-                give(grant, t, snapshot(t), usersOf(t.getTemplateNo(), List.of(sold.userNo())).get(sold.userNo()),
+                save(grant, before);
+                units(grant, t, snapshot(t), usersOf(t.getTemplateNo(), List.of(sold.userNo())).get(sold.userNo()),
                         sold.paidAt());
+            } else {
+                abort(before);
             }
             return;
         }
@@ -360,7 +443,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     }
 
     private static String saleKey(String orderNo, String lineNo) {
-        return ActivityCommandDeduplicator.hash(orderNo + "|" + lineNo);
+        return Digests.sha256Hex(orderNo + "|" + lineNo);
     }
 
     private void revoke(EntInstance i, String orderNo) {
@@ -391,7 +474,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             String operatorNo, String requestKey, boolean reachableOnly) {
         boolean byItems = audiences != null && !audiences.isEmpty();
         // 受众条件的摘要：同一个键换了发放对象要认得出来
-        String audienceRef = ActivityCommandDeduplicator.hash(json.writeValueAsString(
+        String audienceRef = Digests.sha256Hex(json.writeValueAsString(
                 Arrays.asList(byItems ? audiences : segmentNo, reachableOnly)));
         String batchNo = requestKey == null ? BizKey.next(BizKey.PROMO_ISSUE)
                 : BizKey.PROMO_ISSUE + digest(entityNo, couponNo, requestKey).substring(2);
@@ -476,7 +559,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         batch.setPendingCount(0);
         batch.setSkipReasons(json.writeValueAsString(skips));
         batch.setCurrency(t.getCurrency());
-        batch.setMaxExposureMinor(Math.multiplyExact(issued, exposure(t)));
+        batch.setMaxExposureAmount(Math.multiplyExact(issued, exposure(t)));
         batch.setStatus(EntIssueBatch.COMPLETED);
         batch.setIssuedAt(now);
         changed(documentNumbers.bind(DocumentType.MARKETING_COUPON_ISSUE, SYSTEM, "ent_issue_batch", batch,
@@ -535,7 +618,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
 
     private CouponIssueVO view(EntIssueBatch b, String couponNo, EntUsageMapper.Used used) {
         return new CouponIssueVO(b.getBatchNo(), couponNo, b.getSegmentNo(), b.getPlannedCount(), b.getIssuedCount(),
-                b.getSkippedCount(), List.of(json.readValue(b.getSkipReasons(), SkipReason[].class)), b.getMaxExposureMinor(), b.getOperatorNo(),
+                b.getSkippedCount(), List.of(json.readValue(b.getSkipReasons(), SkipReason[].class)), b.getMaxExposureAmount(), b.getOperatorNo(),
                 b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli(),
                 b.getAudienceSnapshot() == null ? List.of()
                         : List.of(json.readValue(b.getAudienceSnapshot(), AudienceItem[].class)), used.times(), used.amountMinor(), b.getDocumentNo());
@@ -562,8 +645,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             return;
         }
         long amount = Math.multiplyExact(count, each);
-        if (quota.getBudgetLimitMinor() != null
-                && quota.getBudgetUsedMinor() + quota.getBudgetHeldMinor() + amount > quota.getBudgetLimitMinor()) {
+        if (quota.getBudgetLimitAmount() != null
+                && quota.getBudgetUsedAmount() + quota.getBudgetHeldAmount() + amount > quota.getBudgetLimitAmount()) {
             throw BizException.of(ErrorCode.COUPON_BUDGET_EXCEEDED);
         }
         changed(quotas.addUsed(quota.getId(), count, amount));
@@ -592,6 +675,10 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     /** 写一次发放：发放记录、每张券与它的流水、这个人的计数。返回第一张的券号 */
     private String give(EntGrant grant, EntTemplate t, String rule, PmtActivityBudget count, LocalDateTime now) {
         changed(grants.insert(grant));
+        return units(grant, t, rule, count, now);
+    }
+
+    private String units(EntGrant grant, EntTemplate t, String rule, PmtActivityBudget count, LocalDateTime now) {
         String first = null;
         for (int unit = 1; unit <= grant.getQuantity(); unit++) {
             String no = instance(grant, t, rule, unit, now);
@@ -683,7 +770,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     }
 
     private static long exposure(EntTemplate t) {
-        return CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapMinor(), t.getTotalUnits());
+        return CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapAmount(), t.getTotalUnits());
     }
 
     private static long used(PmtActivityBudget count) {
@@ -709,7 +796,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
 
     /** 32 位：线上单号列就这么宽。先按 JSON 拼，字段之间不会串 */
     private String digest(String... parts) {
-        return ActivityCommandDeduplicator.hash(json.writeValueAsString(parts)).substring(0, 32);
+        return Digests.sha256Hex(json.writeValueAsString(parts)).substring(0, 32);
     }
 
     private static void changed(int rows) {

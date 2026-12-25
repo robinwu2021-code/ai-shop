@@ -9,8 +9,10 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +21,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.imageio.ImageIO;
+import javax.sql.DataSource;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
@@ -57,6 +60,10 @@ class MediaUploadFlowTest {
     private SysMediaAssetMapper assetMapper;
     @Autowired
     private MediaStore mediaStore;
+    /** 平台服务库：图片记账表在这里，不在主库（TDD-图片记账换到服务库） */
+    @Autowired
+    @Qualifier("serviceDataSource")
+    private DataSource serviceDb;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -95,6 +102,18 @@ class MediaUploadFlowTest {
 
         // 公开图必须真的打得开，否则商品页就是一张裂图
         mvc().perform(get(url)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("★ 记账行落在服务库的 file_media_asset，主库的旧表 sys_media_asset 不再写")
+    void ledgerRowIsWrittenToTheServiceDatabase() throws Exception {
+        String url = upload(merchant(), null, png(64, 64));
+        String key = url.substring(url.indexOf("/uploads/") + "/uploads/".length());
+
+        assertThat(new JdbcTemplate(serviceDb).queryForList(
+                "SELECT status FROM file_media_asset WHERE asset_key=?", String.class, key)).containsExactly("ACTIVE");
+        assertThat(context.getBean(JdbcTemplate.class).queryForObject(
+                "SELECT COUNT(*) FROM sys_media_asset WHERE asset_key=?", Integer.class, key)).isZero();
     }
 
     @Test

@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1268 个接口**：后端已实现 927（73%）· 前端在调 1124
+**合计 1272 个接口**：后端已实现 931（73%）· 前端在调 1127
 
 ---
 
@@ -1244,7 +1244,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **621** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **479**
+共 **625** 个接口 ｜ 后端已实现 **456**（73%）｜ 前端在调 **482**
 
 ### aftersale（5）
 
@@ -1540,8 +1540,8 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| POST | `/ops/demand/quotes` | 人肉指派商家报价（P-8.2.2，初期靠运营撮合） | — | `Quote` | — | ✅ | ✅ |
-| GET | `/ops/demands` | listDemands | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/demand/quotes` | 人肉指派商家报价（P-8.2.2，初期靠运营撮合） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/demands` | listDemands | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/group/audit` | 团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价 | — | `GroupCampaign` | — | ✅ | ✅ |
 | POST | `/ops/group/status` | setGroupStatus | — | `GroupCampaign` | — | ✅ | ✅ |
 | GET | `/ops/groups` | listGroupCampaigns | — | `object` | — | ✅ | ✅ |
@@ -1647,7 +1647,7 @@
 | POST | `/ops/job/trigger` | 立即执行一次 | — | `JobRow` | — | ⬜ | ⬜ |
 | GET | `/ops/jobs` | 任务清单：定义与当前状态**已在后端合成一行** | — | `数组` | — | ✅ | ⬜ |
 
-### marketing（19）
+### marketing（18）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1657,7 +1657,6 @@
 | POST | `/ops/content-slot/unarchive` | unarchiveSlot | — | `ContentSlot` | — | ✅ | ✅ |
 | GET | `/ops/content-slots` | listContentSlots | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/content-slots` | 建 / 改内容位 | — | `ContentSlot` | — | ✅ | ✅ |
-| GET | `/ops/coupon-issues` | listCouponIssues | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/coupon/archive` | archiveCoupon | — | `Coupon` | — | ✅ | ✅ |
 | POST | `/ops/coupon/budget` | 调预算（P-7.1.3） | — | `Coupon` | — | ✅ | ✅ |
 | POST | `/ops/coupon/issue` | 主动发券（P-7.1.2） | — | `CouponIssue` | — | ✅ | ✅ |
@@ -1671,7 +1670,7 @@
 | POST | `/ops/marketing/member-cards/{cardNo}/status` | 状态推进（草稿→启用⇄暂停→停售），非法迁移抛错 | — | `MemberCard` | — | ⬜ | ✅ |
 | POST | `/ops/marketing/member-cards/{cardNo}/unarchive` | unarchiveMemberCard | — | `MemberCard` | — | ⬜ | ✅ |
 
-### member（13）
+### member（14）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1683,6 +1682,7 @@
 | POST | `/ops/person/reveal-phone` | 查看完整手机号（申诉处置） | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/promotion/activities` | 全平台活动（新模型）：归属、受众、限量 */ | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/promotion/activity/stop` | 强制停止一个活动 | — | `OpsPromoActivity` | — | ✅ | ✅ |
+| GET | `/ops/promotion/coupon-issue/list` | 发券记录（平台发给个人的 + 商家批量发的），新的在前 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/promotion/coupons` | 全平台券（新模型）：归属、敞口、异常标记 */ | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/promotion/enrollment/review` | 通过 / 驳回 | — | `OpsEnrollment` | — | ✅ | ✅ |
 | GET | `/ops/promotion/platform-activities` | 平台活动（s29）：全部，含草稿，带审核计数与预算占用 */ | — | `数组` | — | ✅ | ✅ |
@@ -1953,6 +1953,15 @@
 | POST | `/ops/stores/templates/{templateNo}/enabled` | 启用/停用模板 | — | `StoreTemplate` | — | ⬜ | ✅ |
 | POST | `/ops/x/food/store-capability/get` | 读一家店的餐饮点餐能力 | — | `FoodStoreCapability` | — | ⬜ | ✅ |
 | POST | `/ops/x/food/store-capability/update` | 保存餐饮点餐能力，返回保存后的值 | — | `FoodStoreCapability` | — | ⬜ | ✅ |
+
+### store-order（4）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/ops/abnormal-payments` | listAbnormalPayments | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/store-order/detail` | getStoreOrder | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/store-orders` | listStoreOrders | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/terminal-payments` | listTerminalPaymentExceptions | — | `数组` | — | ✅ | ✅ |
 
 ### system（43）
 

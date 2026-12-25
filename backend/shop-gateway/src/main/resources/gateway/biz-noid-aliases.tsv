@@ -790,7 +790,6 @@ GET	/biz/x/food/store/bundle	/biz/x/food/stores/{storeNo}/bundles/{configNo}
 POST	/biz/x/food/store/bundle/publish	/biz/x/food/stores/{storeNo}/bundles/{configNo}:publish
 GET	/biz/x/food/store/bundles	/biz/x/food/stores/{storeNo}/bundles
 POST	/biz/x/food/store/bundles	/biz/x/food/stores/{storeNo}/bundles
-POST	/biz/x/food/store/calendar/update	/biz/x/food/stores/{storeNo}/calendar/{localDate}	PUT
 GET	/biz/x/food/store/catalog	/biz/x/food/stores/{storeNo}/catalog
 GET	/biz/x/food/store/checks	/biz/x/food/stores/{storeNo}/checks
 GET	/biz/x/food/store/dish	/biz/x/food/stores/{storeNo}/dishes/{goodsNo}
@@ -850,7 +849,6 @@ POST	/biz/x/food/bundle/definition/update	/biz/x/food/bundles/{skuNo}/definition
 POST	/biz/x/food/bundle/get	/biz/x/food/stores/{storeNo}/bundles/{configNo}	GET
 POST	/biz/x/food/bundle/list	/biz/x/food/stores/{storeNo}/bundles	GET
 POST	/biz/x/food/bundle/publish	/biz/x/food/stores/{storeNo}/bundles/{configNo}:publish
-POST	/biz/x/food/calendar/update	/biz/x/food/stores/{storeNo}/calendar/{localDate}	PUT
 POST	/biz/x/food/catalog/get	/biz/x/food/stores/{storeNo}/catalog	GET
 POST	/biz/x/food/check/business-share-plan/create	/biz/x/food/checks/{checkNo}/business-share-plans
 POST	/biz/x/food/check/business-share-plan/get	/biz/x/food/checks/{checkNo}/business-share-plans/{planNo}	GET

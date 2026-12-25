@@ -1134,11 +1134,11 @@ class InvoiceServiceMysqlTest {
     void refundFullInPeriodVoidsTheInvoiceOnceByRefundNo() {
         sources.paid("SO-RV", 1_000);
         var r = issue("SO-RV");
-        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RV", "RV1").isEmpty(), "开了票、还没处理：待处理");
-        var done = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000, true);
+        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000).isEmpty(), "开了票、还没处理：待处理");
+        var done = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000, 1_000, true);
         assertEquals(new RefundAdjustment(RefundAdjustment.VOIDED, r.invoiceNo(), null), done);
-        assertEquals(done, port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000, true), "重复事件");
-        assertEquals(done, port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RV", "RV1").orElseThrow());
+        assertEquals(done, port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000, 1_000, true), "重复事件");
+        assertEquals(done, port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000).orElseThrow());
         assertEquals("VOIDED|刷卡退款 RV1", svc.queryForObject(
                 "SELECT CONCAT(status,'|',void_reason) FROM ivc_invoice WHERE invoice_no=?", String.class, r.invoiceNo()));
         assertEquals(1, svc.queryForObject(
@@ -1152,7 +1152,7 @@ class InvoiceServiceMysqlTest {
         sources.paid("SO-RP", 1_000);
         var r = issue("SO-RP");
         svc.update("UPDATE ivc_invoice SET period_code='11410' WHERE invoice_no=?", r.invoiceNo());
-        var done = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RP", "RP1", 1_000, true);
+        var done = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RP", "RP1", 1_000, 1_000, true);
         assertEquals(RefundAdjustment.ALLOWANCE, done.action());
         assertEquals("ISSUED", row(r.invoiceNo()).getStatus());
         assertEquals("1000|刷卡退款 RP1|" + done.allowanceNo(), svc.queryForObject(
@@ -1163,25 +1163,57 @@ class InvoiceServiceMysqlTest {
     void partialRefundsAreAllowancesNotDoubledOnRepeatAndTheLastFullOneCannotVoidAnymore() {
         sources.paid("SO-RA", 105_000);
         var r = issue("SO-RA");
-        var first = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA1", 30_000, false);
+        var first = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA1", 30_000, 30_000, false);
         assertEquals(RefundAdjustment.ALLOWANCE, first.action());
-        assertEquals(first, port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA1", 30_000, false), "重复事件");
+        assertEquals(first, port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA1", 30_000, 30_000, false), "重复事件");
         assertEquals(1, count("ivc_allowance"));
-        var second = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA2", 20_000, false);
+        var second = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA2", 20_000, 50_000, false);
         assertNotEquals(first.allowanceNo(), second.allowanceNo());
         // 退完但已有折让：作废不了，剩余也开折让
-        var last = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA3", 55_000, true);
+        var last = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA3", 55_000, 105_000, true);
         assertEquals(RefundAdjustment.ALLOWANCE, last.action());
         assertEquals(105_000L, row(r.invoiceNo()).getAllowedMinor());
         assertCode(ErrorCode.INVOICE_ALLOWANCE_EXCEEDED,
-                () -> port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA4", 1_000, false));
-        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RA", "RA4").isEmpty(), "超额的那笔仍待人工");
+                () -> port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA4", 1_000, 106_000, false));
+        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RA", "RA4", 106_000).isEmpty(), "超额的那笔仍待人工");
+    }
+
+    /** X57：先退 200 再按净收 300 开票，那笔退款晚到的、重投的事件都不再折让；之后再退的照常折让，退完也只折剩下的 */
+    @Test
+    void refundsAlreadyTakenOffTheInvoiceAreNotTakenOffAgain() {
+        sources.paid("SO-RB", 50_000);
+        sources.refundBeforeIssue("SO-RB", 20_000);
+        var r = issue("SO-RB");
+        assertEquals(30_000, r.totalMinor());
+        assertEquals(RefundAdjustment.none(), port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RB", "RB1", 20_000)
+                .orElseThrow());
+        assertEquals(RefundAdjustment.none(),
+                port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RB", "RB1", 20_000, 20_000, false));
+        assertEquals(0, count("ivc_allowance"));
+
+        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RB", "RB2", 30_000).isEmpty(), "开票之后退的：待处理");
+        assertEquals(RefundAdjustment.ALLOWANCE,
+                port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RB", "RB2", 10_000, 30_000, false).action());
+        assertEquals(RefundAdjustment.none(),
+                port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RB", "RB1", 20_000, 20_000, false), "事件乱序");
+        assertEquals(RefundAdjustment.ALLOWANCE,
+                port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RB", "RB3", 20_000, 50_000, true).action());
+        assertEquals(30_000L, row(r.invoiceNo()).getAllowedMinor());
+
+        // 开票后一次退完剩下的：还没折让过，作废
+        sources.paid("SO-RC", 50_000);
+        sources.refundBeforeIssue("SO-RC", 20_000);
+        issue("SO-RC");
+        assertEquals(RefundAdjustment.VOIDED,
+                port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RC", "RC2", 30_000, 50_000, true).action());
     }
 
     @Test
     void refundOfAnUninvoicedSourceHasNothingToAdjust() {
-        assertEquals(RefundAdjustment.none(), port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RN", "RN1").orElseThrow());
-        assertEquals(RefundAdjustment.none(), port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RN", "RN1", 1_000, true));
+        assertEquals(RefundAdjustment.none(), port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RN", "RN1", 1_000)
+                .orElseThrow());
+        assertEquals(RefundAdjustment.none(),
+                port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RN", "RN1", 1_000, 1_000, true));
     }
 
     @Test
@@ -2803,6 +2835,15 @@ class InvoiceServiceMysqlTest {
         void paid(String no, long total, String buyer) {
             byNo.put(no, new InvoiceSource("FOOD", "TWD", Instant.now(), total,
                     List.of(line("牛肉麵", total - 100), line("小菜", 100)), buyer));
+        }
+
+        /** 这张单开票前已经退掉一部分 */
+        void refundBeforeIssue(String no, long refunded) {
+            var paid = byNo.get(no);
+            var lines = new ArrayList<>(paid.lines());
+            lines.add(new Line(Line.REFUND, "退款", BigDecimal.ONE, null, -refunded, -refunded, Line.TAXABLE));
+            byNo.put(no, new InvoiceSource(paid.industryCode(), paid.currency(), paid.paidAt(),
+                    paid.totalMinor() - refunded, lines, paid.buyerUserNo()));
         }
 
         public List<BuyerSource> sourcesOfBuyerOrder(String tenantNo, String buyer, String orderNo) {

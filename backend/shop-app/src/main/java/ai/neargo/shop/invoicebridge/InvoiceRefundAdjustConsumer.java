@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import java.util.Set;
@@ -63,6 +64,13 @@ public class InvoiceRefundAdjustConsumer implements OutboxConsumer {
         return enabled && invoices != null && "SUB_ORDER_REFUNDED".equals(eventType);
     }
 
+    /** 事件框架调的是这个方法，内部调 {@link #consume} 不经代理：不在这里也标，发票提交后补发的打印事件会因夹在外层主库事务里而发不出去 */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public DeliveryResult deliver(SysOutbox event) {
+        return OutboxConsumer.super.deliver(event);
+    }
+
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void consume(SysOutbox event) {
@@ -73,7 +81,7 @@ public class InvoiceRefundAdjustConsumer implements OutboxConsumer {
         var scope = new InvoicePort.Scope(TENANT, refunded.entityNo(), refunded.storeNo(), "SYSTEM");
         try {
             var done = invoices.adjustForRefund(scope, SOURCE_TYPE, refunded.subOrderNo(), refunded.refundNo(),
-                    refunded.refundMinor(), refunded.full());
+                    refunded.refundMinor(), refunded.refundedMinorTotal(), refunded.full());
             log.info("[invoice-refund-adjust] {} 退款 {} 发票处理 {} {}", refunded.subOrderNo(), refunded.refundNo(),
                     done.action(), done.allowanceNo() != null ? done.allowanceNo() : done.invoiceNo());
         } catch (BizException e) {

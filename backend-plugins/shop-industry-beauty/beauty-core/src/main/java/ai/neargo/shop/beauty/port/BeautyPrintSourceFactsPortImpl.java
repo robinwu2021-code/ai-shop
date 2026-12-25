@@ -73,7 +73,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     private static final String USER_REF = "USER:";
     private static final String REVISION = "1";
     private static final int FACT_NO_LENGTH = 32;
-    private static final String NO_NOTES = "無特別註記，施作前請再向顧客確認過敏與禁忌";
+    /** 单据上不印顾客的过敏提醒，不管有没有纪录都印同一句（TDD-美业过敏提醒 §2.6）。 */
+    private static final String ALLERGY_REMINDER = "施作前請看手機上的過敏提醒，並再向顧客確認";
     private static final String GUEST = "散客";
     private static final String UNNAMED_PERSON = "技師";
     private static final String UNNAMED_SERVICE = "服務";
@@ -307,7 +308,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         String notes = snapshots.stream().flatMap(snapshot -> snapshot.taskSnapshot().notes().stream())
                 .map(BeautyPrintSourceFactsPortImpl::printable).filter(note -> !note.isEmpty()).distinct().sorted()
                 .collect(Collectors.joining("；"));
-        return notes.isEmpty() ? NO_NOTES : notes;
+        return notes.isEmpty() ? ALLERGY_REMINDER : notes + "；" + ALLERGY_REMINDER;
     }
 
     private static List<String> assigned(TaskExecutionSnapshot snapshot) {

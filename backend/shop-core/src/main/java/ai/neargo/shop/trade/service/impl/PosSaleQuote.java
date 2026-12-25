@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -12,7 +13,6 @@ import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Allocation;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Quote;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.QuoteLine;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Kind;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Status;
 import ai.neargo.shop.trade.service.StoreOrderService;
@@ -69,7 +69,7 @@ final class PosSaleQuote {
             var item = lines.get(i);
             requireLinked(facts.linkLine(tenant, subNo, item.getId(), sourceLineNo));
             facts.insertQuoteLine(new QuoteLine(tenant, quoteNo, quoteLineNo, sourceLineNo,
-                    CheckoutDigests.hash(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
+                    Digests.sha256Hex(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
                     item.getTaxClass(), item.getQty(), item.getPrice(), item.getAmount(), activityTotals[i],
                     coupons[i], manual[i], item.getPaidShareMinor()));
             quoteLineNos[i] = quoteLineNo;
@@ -115,13 +115,13 @@ final class PosSaleQuote {
                 .findFirst().map(a -> QuotedDiscounts.name(a.name())).orElse(null);
     }
 
-    private record ManualItem(String reason, long[] lineMinor) {}
+    record ManualItem(String reason, long[] lineMinor) {}
 
     /**
      * 每一项人工优惠减在每行多少：按各行还剩的人工份额逐项摊，最后一项取余下的，行合计与总额都不变。
      * 逐项加起来不是这个数的（旧建单没有逐项可用）合成一条，不带原因。
      */
-    private static List<ManualItem> manualItems(long[] manual, List<AdjustmentCmd> adjustments, long step) {
+    static List<ManualItem> manualItems(long[] manual, List<AdjustmentCmd> adjustments, long step) {
         var asked = adjustments.stream().filter(a -> StoreOrderService.ADJUSTMENT_DISCOUNT.equals(a.kind())).toList();
         if (asked.isEmpty() || asked.stream().mapToLong(AdjustmentCmd::amountMinor).sum() != -Arrays.stream(manual).sum())
             return List.of(new ManualItem(null, manual));

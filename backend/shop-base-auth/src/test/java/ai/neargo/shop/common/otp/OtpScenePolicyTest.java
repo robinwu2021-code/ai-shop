@@ -1,6 +1,7 @@
 package ai.neargo.shop.common.otp;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.otp.policy.*;
 import ai.neargo.shop.common.otp.service.OtpSendService.Channel;
 import java.time.Duration;
@@ -18,9 +19,9 @@ class OtpScenePolicyTest {
         assertThat(policies.mode(rule, OtpEntries.LEGACY_AUTH)).isEqualTo(OtpScenePolicy.CaptchaMode.RATE_ONLY);
         assertThat(OtpKeys.storageKey(OtpScenes.LOGIN, Channel.SMS, "13800000000", null)).isEqualTo("13800000000");
         assertThat(OtpKeys.storageKey(OtpScenes.LOGIN, Channel.EMAIL, "a@example.test", null))
-                .isEqualTo("email:" + OtpKeys.hash("a@example.test"));
+                .isEqualTo("email:" + Digests.sha256Hex("a@example.test"));
         assertThat(OtpKeys.captchaScope("proof", "OTP_SEND", "13800000000", OtpScenes.LOGIN, null))
-                .isEqualTo(OtpKeys.hash("proof:OTP_SEND:13800000000"));
+                .isEqualTo(Digests.sha256Hex("proof:OTP_SEND:13800000000"));
     }
     @Test void newScenesRequireExplicitEnablementAndCallerAndBusinessKey() {
         var settings = new OtpSettings();

@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.IsoTime;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.MktAttributionLog;
 import ai.neargo.shop.promotion.mapper.AttributionMappers.AttributionLogMapper;
 import ai.neargo.shop.promotion.service.AttributionRuleService;
@@ -112,7 +113,7 @@ public class OpsGrowthController {
         };
         return new TraceVO(String.valueOf(l.getId()), l.getUserNo(), l.getSource(), ref,
                 l.getDecision(), l.getPrevSource(), l.getPrevRef(), l.getReason(),
-                IsoTime.toIso(l.getAt()));
+                IsoTime.toIso(UtcTime.millis(l.getAt())));
     }
 
     /**

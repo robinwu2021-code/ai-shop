@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 会员来源明细：**每一次**都留一行。
@@ -54,5 +55,5 @@ public class MbrMemberSource extends BaseEntity {
 
     private String activityNo;
     private Integer isFirst;
-    private Long occurredAt;
+    private LocalDateTime occurredAt;
 }

@@ -223,7 +223,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
                 .eq(PmtActivityBudget::getTargetType,"ACTIVITY").eq(PmtActivityBudget::getQuotaDimension,"TOTAL"));
         if (b==null) return Reason.UNKNOWN;
         if (b.getQuotaLimit()!=null && b.getQuotaLimit()-b.getQuotaHeld()-b.getQuotaUsed()<1) return Reason.QUOTA_USED_UP;
-        if (b.getBudgetLimitMinor()!=null && b.getBudgetLimitMinor()-b.getBudgetHeldMinor()-b.getBudgetUsedMinor()<off) return Reason.BUDGET_SHORT;
+        if (b.getBudgetLimitAmount()!=null && b.getBudgetLimitAmount()-b.getBudgetHeldAmount()-b.getBudgetUsedAmount()<off) return Reason.BUDGET_SHORT;
         var p=people.selectOne(Wrappers.<PmtActivityParticipant>lambdaQuery()
                 .eq(PmtActivityParticipant::getTenantNo,head.getTenantNo()).eq(PmtActivityParticipant::getTargetNo,head.getActivityNo())
                 .eq(PmtActivityParticipant::getTargetType,"ACTIVITY").eq(PmtActivityParticipant::getQuotaDimension,"PER_USER")

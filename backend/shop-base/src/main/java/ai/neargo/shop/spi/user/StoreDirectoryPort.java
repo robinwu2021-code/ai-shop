@@ -97,10 +97,19 @@ public interface StoreDirectoryPort {
      * @param rating    门店评分 0–5（库里存 ×10）；{@code ratingCount = 0} 表示暂无评价，不是 0 分
      * @param latE6     可空：还没在地图上选过点的门店
      * @param logo      取主体的品牌标；门店没有自己的标
+     * @param publicPhone 店主填的对外电话，可以给顾客看；没填为空
      */
     record StoreCard(String storeNo, String storeName, String entityNo, String logo,
                      String status, boolean isDefault, String openHours, String address,
-                     Integer latE6, Integer lngE6, double rating, int ratingCount) {
+                     Integer latE6, Integer lngE6, double rating, int ratingCount, String publicPhone) {
+
+        /** 不关心电话的调用方照旧。 */
+        public StoreCard(String storeNo, String storeName, String entityNo, String logo, String status,
+                         boolean isDefault, String openHours, String address, Integer latE6, Integer lngE6,
+                         double rating, int ratingCount) {
+            this(storeNo, storeName, entityNo, logo, status, isDefault, openHours, address, latE6, lngE6,
+                    rating, ratingCount, null);
+        }
 
         public boolean active() {
             return STORE_ACTIVE.equals(status);

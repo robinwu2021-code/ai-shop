@@ -44,6 +44,7 @@ public class MerchantSpecValueServiceImpl implements MerchantSpecValueService {
     public SpecValueVO add(String merchantNo, String dimNo, String label, BigDecimal numericValue) {
         PrdSpecDim dim = DataScopeContext.executeWithoutScope(() -> dims.selectOne(Wrappers.<PrdSpecDim>lambdaQuery()
                 .eq(PrdSpecDim::getDimNo, dimNo)
+                .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES)
                 .eq(PrdSpecDim::getStatus, ACTIVE).last("limit 1")));
         // 只能往平台维度或自己的维度下加：别家自建的与他无关
         if (dim == null || MERCHANT.equals(dim.getScope()) && !merchantNo.equals(dim.getEntityNo())) {

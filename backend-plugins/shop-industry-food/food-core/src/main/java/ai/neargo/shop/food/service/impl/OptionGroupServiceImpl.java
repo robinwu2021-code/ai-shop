@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.food.policy.ConfigStatusPolicy;
 import ai.neargo.shop.food.dto.SetConfigStatusReq;
@@ -15,8 +16,6 @@ import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
 import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
-import ai.neargo.shop.food.entity.FnbModifier;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.policy.OptionSelectionPolicy;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort;
@@ -33,7 +32,6 @@ import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OptionGroupService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -49,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 public class OptionGroupServiceImpl implements OptionGroupService {
     private final CatalogCurrencyService currencies;
     private final DishProfiles dishes;
-    private final ModifierMapper modifiers;
+    private final ModifierPort modifiers;
     private final GoodsCatalogQueryPort catalog;
     private final SpecValueCatalogQueryPort specs;
     private final OptionSpecPort options;
@@ -61,7 +59,7 @@ public class OptionGroupServiceImpl implements OptionGroupService {
 
     public OptionGroupServiceImpl(OptionSpecPort options, ConfigReceipts actions,
             RequestIdempotencyPort idempotency, ObjectMapper json,
-            PlatformTransactionManager manager, DishProfiles dishes, ModifierMapper modifiers,
+            PlatformTransactionManager manager, DishProfiles dishes, ModifierPort modifiers,
             GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs) {
         this(options, actions, idempotency, json, manager, dishes, modifiers,
                 catalog, specs, (entity, store) -> CatalogCurrencySession.legacy(catalog, entity, store));
@@ -70,7 +68,7 @@ public class OptionGroupServiceImpl implements OptionGroupService {
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
     public OptionGroupServiceImpl(OptionSpecPort options, ConfigReceipts actions,
             RequestIdempotencyPort idempotency, ObjectMapper json,
-            PlatformTransactionManager manager, DishProfiles dishes, ModifierMapper modifiers,
+            PlatformTransactionManager manager, DishProfiles dishes, ModifierPort modifiers,
             GoodsCatalogQueryPort catalog, SpecValueCatalogQueryPort specs,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
@@ -172,12 +170,10 @@ public class OptionGroupServiceImpl implements OptionGroupService {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             if ("MODIFIER".equals(item.sourceKind())) {
-                var modifier = modifiers.selectOne(Wrappers.<FnbModifier>lambdaQuery()
-                        .eq(FnbModifier::getEntityNo, entity).eq(FnbModifier::getModifierNo, item.modifierNo()));
-                if (modifier == null || !entity.equals(modifier.getEntityNo())
-                        || !item.modifierNo().equals(modifier.getModifierNo())
-                        || !("DRAFT".equals(modifier.getStatus()) || "ACTIVE".equals(modifier.getStatus()))
-                        || !("ADDON".equals(modifier.getKind()) || "COMBO".equals(modifier.getKind()))) {
+                var modifier = modifiers.modifier(entity, item.modifierNo(), false);
+                if (modifier == null
+                        || !("DRAFT".equals(modifier.status()) || "ACTIVE".equals(modifier.status()))
+                        || !("ADDON".equals(modifier.kind()) || "COMBO".equals(modifier.kind()))) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
             }

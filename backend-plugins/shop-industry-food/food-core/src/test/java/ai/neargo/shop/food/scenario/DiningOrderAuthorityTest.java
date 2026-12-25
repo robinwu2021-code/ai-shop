@@ -2,6 +2,8 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +37,7 @@ import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Mode;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Credentials;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 
 import org.junit.jupiter.api.Test;
@@ -495,6 +498,48 @@ class DiningOrderAuthorityTest {
                 .thenReturn(new DiningPriceFacts(1, pickup, PricingSnapshotHash.of(pickup)));
         assertThat(service.party(placedFor("WALK-IN", Mode.POSTPAY)).partyNo()).isEqualTo("WALK-IN");
         assertThatThrownBy(() -> service.party(placedFor("OTHER", Mode.POSTPAY))).isInstanceOf(BizException.class);
+    }
+
+    /** 后付桌一张桌单一辆车（X69）：只看送的人在不在这张桌单上，不看车是谁建的、建车的人还在不在。 */
+    @Test
+    void sharedCheckCartIsPlacedByAnyGuestOfTheCheckOrStaffWhoeverOpenedIt() {
+        var picked = source(
+                List.of(unit("SKU", "a", "MAIN", "1")), new MeasurementPolicy("EA", "COUNT", 0, null), null).payload();
+        var opened = new CartVO("C", "S", "CHECK", "GUEST-1", "MEMBER-1", "OPEN", "QR", "DINE_IN", null, 3L,
+                picked.cart().lines());
+        cart(picked, opened);
+        when(parties.party("E", "S", "GUEST-1")).thenThrow(BizException.of(ErrorCode.FORBIDDEN));
+        when(parties.party("E", "S", "GUEST-2")).thenReturn(tableParty("GUEST-2", "CHECK"));
+        when(parties.party("E", "S", "TABLE")).thenReturn(tableParty("TABLE", "CHECK"));
+        when(parties.party("E", "S", "OTHER")).thenReturn(tableParty("OTHER", "ELSEWHERE"));
+
+        assertThat(service.party(guest("GUEST-2", "GUEST-2")).partyNo()).isEqualTo("GUEST-2");
+        assertThat(service.party(placedFor("TABLE")).partyNo()).isEqualTo("TABLE");
+
+        // 别桌的、已经离开的、拿别人会话的都不行
+        assertThatThrownBy(() -> service.party(guest("OTHER", "OTHER"))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.party(guest("GUEST-1", "GUEST-1"))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.party(guest("GUEST-2", "TABLE"))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.party(placedFor("OTHER"))).isInstanceOf(BizException.class);
+
+        // 没挂桌单的车照旧只认建车的会话
+        cart(picked, new CartVO("C", "S", null, "GUEST-1", null, "OPEN", "H5", "PICKUP", null, 3L,
+                picked.cart().lines()));
+        when(parties.party("E", "S", "GUEST-2")).thenReturn(tableParty("GUEST-2", null));
+        assertThatThrownBy(() -> service.party(guest("GUEST-2", "GUEST-2"))).isInstanceOf(BizException.class);
+    }
+
+    private void cart(DiningPriceFacts.Payload picked, CartVO cart) {
+        var payload = new DiningPriceFacts.Payload("E", null, cart, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        var result = new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload));
+        when(facts.staff("E", "S", "C", 3)).thenReturn(result);
+        when(facts.customer(eq("C"), any(), eq(3L))).thenReturn(result);
+    }
+
+    private Command guest(String party, String session) {
+        return new Command(new Identity("MAIN", "E", "S", null, party, party), source,
+                new Credentials(session, "secret", null), "Q", "a".repeat(64), Mode.POSTPAY, "H5");
     }
 
     private Command placedFor(String party) {

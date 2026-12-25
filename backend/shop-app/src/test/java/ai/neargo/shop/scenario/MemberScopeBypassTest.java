@@ -64,7 +64,7 @@ class MemberScopeBypassTest {
         MbrMember m = memberService.find(entityNo, personNo).orElse(null);
         assertThat(m).as("入会必须真的发生 —— 静默不发生时订单与日志都正常，没有任何线索").isNotNull();
         assertThat(m.getOrderCount()).isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(6_600);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(6_600);
     }
 
     @Test

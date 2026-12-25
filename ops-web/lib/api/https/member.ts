@@ -13,6 +13,7 @@ export const memberHttp: MemberApi = {
   getLevelPolicy: () => client.get("/ops/members/level-policy"),
   saveLevelPolicy: (v) => client.post("/ops/members/level-policy", v),
   listOpsPromoCoupons: (entityNo) => client.get("/ops/promotion/coupons", { entityNo }),
+  listOpsCouponIssues: (q) => client.get("/ops/promotion/coupon-issue/list", q),
   listOpsPromoActivities: (entityNo) => client.get("/ops/promotion/activities", { entityNo }),
   stopOpsActivity: (activityNo, reason) =>
     client.post("/ops/promotion/activity/stop", { activityNo, reason }),

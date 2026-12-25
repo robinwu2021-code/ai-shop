@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrMemberSource;
@@ -156,7 +157,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
                 cursor = m.getId();
                 scanned++;
                 int n = d90.getOrDefault(m.getMemberNo(), 0);
-                String level = policy.levelOf(n, m.getLastOrderAt(), now);
+                String level = policy.levelOf(n, UtcTime.millis(m.getLastOrderAt()), now);
                 if (n == nz(m.getD90OrderCount()) && level.equals(m.getLevel())) {
                     continue;   // 没变就不写：重算要幂等，updated_at 与 version 都不该动
                 }
@@ -199,7 +200,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
             for (MbrMemberStore s : page) {
                 cursor = s.getId();
                 int n = d90ByStore.getOrDefault(s.getMemberNo() + "|" + s.getStoreNo(), 0);
-                String level = policy.levelOf(n, s.getLastOrderAt(), now);
+                String level = policy.levelOf(n, UtcTime.millis(s.getLastOrderAt()), now);
                 if (n == nz(s.getD90OrderCount()) && level.equals(s.getLevel())) {
                     continue;
                 }
@@ -225,7 +226,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
                         + "' THEN 1 ELSE -1 END) AS n")
                 .eq("entity_no", entityNo)
                 .in("source_type", MbrMember.SOURCE_ORDER, MbrMemberSource.ORDER_VOID)
-                .ge("occurred_at", since)
+                .ge("occurred_at", UtcTime.of(since))
                 .groupBy(groupBy);
         if (byStore) {
             q.isNotNull("store_no");

@@ -36,6 +36,7 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCollaborationService;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
@@ -43,6 +44,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import ai.neargo.shop.spi.food.CheckChanged;
 import java.util.TreeSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,6 +92,14 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
         this.carts = carts::getIfAvailable;
     }
 
+    private UnfinishedDishes unfinished;
+
+    /** 厨房还有没有没做完的菜；没装配时一律不能放台。 */
+    @Autowired(required = false)
+    public void setUnfinished(UnfinishedDishes unfinished) {
+        this.unfinished = unfinished;
+    }
+
     private Supplier<TableOccupancyOperations> tableOps;
 
     /** 结束占台、改桌台状态、通知空桌都归桌台模块，经它的写入口做。 */
@@ -116,6 +126,18 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     private void changed(String entity, String store, String check, String action, String operation) {
         if (checkEvents != null) checkEvents.publish(entity, store, check, action, operation, null);
     }
+
+    /** 菜搬去的那张多带一份「从哪桌到哪桌、搬了什么」，打印据此出移菜单。 */
+    private void moved(String entity, String store, CheckVersion source, CheckVersion target, String action,
+            String operation, List<CheckChanged.Dish> dishes) {
+        changed(entity, store, source.checkNo(), action, operation);
+        var tables = tableOps == null ? null : tableOps.get();
+        if (checkEvents != null) checkEvents.publish(entity, store, target.checkNo(), action, operation, null,
+                tables == null ? null : new CheckChanged.Moved(
+                        TableOccupancyOperations.tableNos(tables.active(entity, source.checkNo())),
+                        TableOccupancyOperations.tableNos(tables.active(entity, target.checkNo())), dishes));
+    }
+
     private LinePortions portions;
 
     /** 装上后，分过份的菜移桌时份跟着走，应收预览按份算、不含赠送 */
@@ -361,6 +383,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                 FoodCommandFingerprint.hash(check, Long.toString(expected), reason),
                                 OperationVO.class,
                                 () -> {
+                                    // 先锁帐单行，下面的读才都在锁之后：送单提交「准备中」的批次后也要锁这一行问一次，
+                                    // 所以批次要么在这里数得到，要么问的时候已经放台、被作废。
                                     guard.assertPartyMutable(e, store, check);
                                     if (version(e, store, check) != expected) conflict();
                                     var lines =
@@ -368,10 +392,11 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                     e, store, check);
                                     if (mapper.checkCollaborationCountOrderBatch(e, store, check)
                                             > 0) conflict();
+                                    if (unfinished == null) conflict();
+                                    if (unfinished.any(e, store, check))
+                                        throw BizException.of(ErrorCode.FOOD_DISHES_UNFINISHED);
                                     for (var row : lines) {
                                         String line = (String) row.get("food_line_no");
-                                        if (industry.checkCollaborationCountKitchenTask(e, line) > 0)
-                                            conflict();
                                         if (mapper.checkCollaborationCountReturnItem(e, line) > 0)
                                             conflict();
                                     }
@@ -514,7 +539,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             req.reason(),
                                             key,
                                             json.writeValueAsString(result));
-                                    for (var c : ordered) changed(entity, store, c.checkNo(), "MOVE_BATCH", op);
+                                    moved(entity, store, req.source(), req.target(), "MOVE_BATCH", op, batches.stream()
+                                            .map(no -> new CheckChanged.Dish(no, null, null)).toList());
                                     return result;
                                 }));
     }
@@ -553,6 +579,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             conflict();
                                     }
                                     String op = BizKey.next("FCOP");
+                                    var dishes = new ArrayList<CheckChanged.Dish>();
                                     // Whole original lines (including their complete component
                                     // tree) preserve original quantities and allocations.
                                     for (String line :
@@ -562,6 +589,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                         e, store, line);
                                         if (rows.size() != 1) conflict();
                                         var original = rows.getFirst();
+                                        dishes.add(new CheckChanged.Dish(original.text("batch_no"), line, null));
                                         var owners =
                                                 mapper.checkCollaborationSelectCheckLineMembership(
                                                         e, line);
@@ -632,8 +660,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             req.reason(),
                                             key,
                                             json.writeValueAsString(result));
-                                    changed(e, store, req.source().checkNo(), "MOVE_LINES", op);
-                                    changed(e, store, req.target().checkNo(), "MOVE_LINES", op);
+                                    moved(e, store, req.source(), req.target(), "MOVE_LINES", op, dishes);
                                     return result;
                                 }));
     }

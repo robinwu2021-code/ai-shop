@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.storedvalue.entity.SvPlan;
 import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.AccountMapper;
@@ -40,6 +41,7 @@ import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,8 +115,8 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
         plan.setTemplateNo("PLAN1");
         plan.setTitle("充一百送十块");
         plan.setCurrency("TWD");
-        plan.setPaidAmountMinor(10000L);
-        plan.setBonusAmountMinor(1000L);
+        plan.setPaidAmount(10000L);
+        plan.setBonusAmount(1000L);
         var plans = mock(StoredValuePlanService.class);
         Mockito.when(plans.requireActive(any(), any(), any())).thenReturn(plan);
         return new StoredValueRechargeServiceImpl(mapper(RechargeMapper.class), mapper(LotMapper.class), plans,
@@ -171,10 +173,15 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
     private static SqlSessionTemplate session(DataSource ds, Class<?>... mappers) throws Exception {
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
-        for (Class<?> m : mappers) configuration.addMapper(m);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setConfiguration(configuration);
-        return new SqlSessionTemplate(factory.getObject());
+        // 与正式的会话工厂一致（ModuleDataSourceRegistrar）：时间、操作人、版本由它填
+        factory.setGlobalConfig(new GlobalConfig().setMetaObjectHandler(new AuditMetaObjectHandler())
+                .setDbConfig(new GlobalConfig.DbConfig()));
+        var sessions = new SqlSessionTemplate(factory.getObject());
+        // Mapper 要在全局配置生效之后再加，先加的话认不到上面的填充器
+        for (Class<?> m : mappers) configuration.addMapper(m);
+        return sessions;
     }
 }

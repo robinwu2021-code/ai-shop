@@ -48,13 +48,13 @@ public class EntTemplate extends BaseEntity {
     private String currency;
     private String benefitMode;
     private Long benefitValue;
-    private Long benefitCapMinor;
+    private Long benefitCapAmount;
     private String benefitRef;
-    private Long minAmountMinor;
+    private Long minAmount;
     private Integer minQty;
     /** 储值卡：应实收本金、赠送金额 */
-    private Long paidAmountMinor;
-    private Long bonusAmountMinor;
+    private Long paidAmount;
+    private Long bonusAmount;
     private String usageModel;
     private Integer totalUnits;
     private String validityMode;

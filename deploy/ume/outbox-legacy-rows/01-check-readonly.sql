@@ -5,6 +5,11 @@ SET SESSION TRANSACTION READ ONLY;
 SELECT DATABASE() AS current_db, table_schema, table_rows AS rows_estimate
   FROM information_schema.tables WHERE table_name = 'sys_outbox' ORDER BY table_schema;
 
+-- 0b. 留痕表的请求号有多长：02 号脚本写 32 位，request_id_length 要不小于 32（迁移 V471 是 64，设计 DDL 是 32）；没有输出 = 没有留痕表，不能归档
+SELECT character_maximum_length AS request_id_length
+  FROM information_schema.columns
+ WHERE table_schema = DATABASE() AND table_name = 'sys_outbox_operation' AND column_name = 'request_id';
+
 -- 1. 会不会挡住启动：统一模式下 blocking_rows 不为 0，服务就起不来；unified_rows 不为 0 说明早已切到统一模式
 SELECT SUM(source_system IS NULL AND status IN ('PENDING', 'FAILED')) AS blocking_rows,
        SUM(source_system IS NULL AND status NOT IN ('PENDING', 'FAILED')) AS legacy_finished_rows,

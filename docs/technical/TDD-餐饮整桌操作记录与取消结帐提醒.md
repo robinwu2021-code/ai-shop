@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| 状态 | §2 操作记录、§3 提醒都已写；取消与收款的操作人等零售只读接口（交接清单 X19） |
+| 状态 | §2 操作记录、§3 提醒都已写；取消与收款的操作人已接上零售只读接口（交接清单 X19，任务 2.9，2026-12-24） |
 | 分支 | `claude/food-prepay-table-0adaf1` |
 | 库表 | 不改，不新建 |
 
@@ -96,7 +96,7 @@
 **移菜**：记录跟着菜现在所在的桌。移动记录写操作日志时改用归属表同一个操作号，才看得出移到哪张单；
 改之前移的菜，移动那行没有原因与原桌，下单、出品照样跟得到。
 
-**时间不够准的两处**：取消结帐用结帐单的更新时间，补做收尾会再改一次，只是大约；X19 做好后换成零售的时间。
+**取消与付清的时间**用零售记的。零售查不到时才用行业库的：取消用结帐单的更新时间，补做收尾会再改一次，只是大约；
 付清用预点单关闭、批次受理或外带收清的时间，都没有时才用结帐单更新时间。
 
 服务端按上表逐张读，换算时间后合并分页。一桌的记录量小，在内存里合并。只读，不加表。
@@ -109,7 +109,17 @@
 > 按 `entityNo`、`storeNo` 与一批门店订单号，返回每张单的付清、取消记录：事件、操作人种类与编号、时间、原因、收款方式与金额。
 > 数据取自 `ord_status_log` 与收款记录，不改交易库结构。
 
-已列入交接清单 X19。零售没做好之前，这两行照样显示动作，`actorNo`、`actorName` 为空，不拿发起结帐的人顶替。
+零售已写成 [`IndustryStoreOrderPort#closings`](零售-门店订单收款与取消记录只读接口.md)，餐饮已接上（`TableRecords#closings`），一次查询只问一次：
+
+| 行 | 门店订单号从哪来 | 人、时间、原因 |
+|---|---|---|
+| `CHECKOUT_CANCEL`、后付的 `PAID` | 结帐单的 `core_cashier_ref` | 零售的 |
+| 先付单的 `PAID` | 批次绑定的 `store_order_no` | 零售的 |
+| `CANCEL_PLACEMENT`（先付单没付就撤掉，原来没有这一行） | 同上 | 零售的；零售查不到就不出这一行 |
+
+- 分几笔收、由几位店员收的，`PAID` 只写收最后一笔的人；每一笔谁收的看订单详情。
+- 顾客自己付、系统到时关单的只有 `actorKind`。原因只在店员操作时给：系统和顾客取消时零售写的是代码。
+- 零售查不到这张单、版本旧或一时连不上：行照出，人留空，不拿发起结帐的人顶替。
 
 ## 3. 取消结帐的提醒（已写）
 
@@ -137,7 +147,11 @@
 - 真 MySQL 单库整链 `FoodMenuPricePostpayNativeIT#aWaitersCheckoutIsHandedToTheCashierAndTheRecordRunsFromOpenToPaid`：
   服务员发起结帐、自己取消被拒（`70006`），收银员取消后桌台回到用餐中，加菜再结；开台、两次下单、两次发起、取消、收款都有记录，
   发起结帐的人有姓名。
-- 没验：三库分开、餐饮独立部署整链、Pocket 页面。
+  取消、收款写的是收银员与他填的原因，不是发起结帐的服务员。
+- 收款与取消的人：`TableRecordsTest#whoCollectedAndWhoCancelledComeFromRetail`、`#prepaidOrdersSayWhoCollectedOrWithdrewThem`；
+  独立部署的转发 `CoreIndustryStoreOrderPortImplTest#closingsAreAskedOfTheCore`；
+  整链 `FoodPrepayFlowNativeIT#staffCancelsAnUnpaidPrepayOrderAndTheRetailOrderCloses`（下单与撤单是两个人）。
+- 没验：餐饮独立部署整链、Pocket 页面。
 
 提醒：
 

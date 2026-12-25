@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.support.UncookedReturns;
@@ -46,6 +47,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -64,6 +66,7 @@ import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
@@ -72,6 +75,7 @@ import ai.neargo.shop.spi.food.CheckChanged;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -113,7 +117,10 @@ import java.util.stream.Stream;
 @Service
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
-public class CheckServiceImpl implements CheckService {
+public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
+    /** 先付客人入座时开的空帐单，点单付款后不用了 */
+    private static final String PREPAY_SEATED = "PREPAY_SEATED";
+    private static final long SEAT_HANDOVER_MINUTES = 10;
     private CheckBusinessGuardService businessGuard;
 
     @Autowired(required = false)
@@ -153,6 +160,14 @@ public class CheckServiceImpl implements CheckService {
         this.postpay = provider::getIfAvailable;
     }
 
+    /** 厨房还有没有没做完的菜；没装配时，点过菜的帐单一律不能取消开台。 */
+    private UnfinishedDishes unfinished;
+
+    @Autowired(required = false)
+    public void setUnfinished(UnfinishedDishes unfinished) {
+        this.unfinished = unfinished;
+    }
+
     /** 帐单关掉后关它名下的购物车，经购物车服务去写。 */
     private Supplier<CheckCartService> carts = () -> null;
 
@@ -189,6 +204,14 @@ public class CheckServiceImpl implements CheckService {
     @Autowired(required = false)
     public void setPortions(ai.neargo.shop.food.service.support.LinePortions portions) {
         this.portions = portions;
+    }
+
+    private KitchenEventMapper kitchenEvents;
+
+    /** 装上后，菜品行的制作任务带上催过几次 */
+    @Autowired(required = false)
+    public void setKitchenEvents(KitchenEventMapper kitchenEvents) {
+        this.kitchenEvents = kitchenEvents;
     }
 
     @Autowired(required = false)
@@ -490,13 +513,64 @@ public class CheckServiceImpl implements CheckService {
                             Wrappers.<FnbCheck>lambdaQuery()
                                     .eq(FnbCheck::getEntityNo, entity)
                                     .eq(FnbCheck::getCheckNo, number));
-                    if (check == null) return false;
+                    if (check == null || handingOver(check)) return null;
+                    // 并桌做到一半断了：客人是换过去的，不是先走
+                    if (CheckSettlementState.MERGED.equals(check.getStatus())) return "MOVED";
                     var paid = paidTables.get();
-                    if (paid != null) return paid.releasable(check);
-                    // 结帐中的客人还在桌上，不算放台（只有已关、作废、合并，或服务状态不再开着才算）。
-                    return !(CheckSettlementState.live(check.getStatus())
-                                    && "OPEN".equals(check.getServiceState()));
+                    // 结帐中的客人还在桌上，不算放台（只有已关、作废，或服务状态不再开着才算）。
+                    boolean left = paid != null ? paid.releasable(check)
+                            : !(CheckSettlementState.live(check.getStatus()) && "OPEN".equals(check.getServiceState()));
+                    return left ? "CLEARED" : null;
                 });
+    }
+
+    /**
+     * 作废、而服务状态还开着的只有 {@link #closeEmpty} 会留下：桌马上由先付单接着占，这时不能当成客人走了。
+     * 过了时限还没接上的照常收。
+     */
+    private static boolean handingOver(FnbCheck check) {
+        return "VOIDED".equals(check.getStatus()) && "OPEN".equals(check.getServiceState())
+                && check.getClosedAt() != null
+                && check.getClosedAt().isAfter(now().minusMinutes(SEAT_HANDOVER_MINUTES));
+    }
+
+    @Override
+    public boolean closeEmpty(String entity, String store, String number) {
+        var current = find(entity, store, number, false);
+        if (!"PREPAY".equals(current.getPayMode())) return false;
+        if (handingOver(current)) return true;
+        if (!emptyPrepay(current)) return false;
+        String operationNo = CommandBusinessKey.derive("FOPR", PREPAY_SEATED, entity, store, "SYSTEM", number);
+        return orderStep(
+                PREPAY_SEATED,
+                entity,
+                store,
+                "SYSTEM",
+                PREPAY_SEATED + ":" + number,
+                FoodCommandFingerprint.hash(number),
+                Boolean.class,
+                number,
+                operationNo,
+                check -> {
+                    if (!emptyPrepay(check)) throw BizException.of(ErrorCode.CONFLICT);
+                    var before = view(check);
+                    check.setStatus("VOIDED");
+                    check.setClosedAt(now());
+                    update(check, "SYSTEM");
+                    changed(check, "SYSTEM", PREPAY_SEATED, null, before, number, operationNo);
+                    return true;
+                },
+                CheckServiceImpl::handingOver);
+    }
+
+    /** 开着、没点过菜也没有结帐、放题的先付帐单 */
+    private boolean emptyPrepay(FnbCheck check) {
+        return "OPEN".equals(check.getStatus())
+                && "OPEN".equals(check.getServiceState())
+                && checks.cartFacts(check.getEntityNo(), check.getCheckNo()) == 0
+                && tradeFacts(check) == 0
+                && industry.buffetEntitlements(check.getEntityNo(), formNos(check), false) == 0
+                && tableOps.externalOrPending(check.getEntityNo(), check.getCheckNo()) == 0;
     }
 
     /** 开台补偿的扫描：开台超过 {@code olderThan} 仍没有预点单的占台，交桌台结束（预点单为准）。 */
@@ -637,6 +711,13 @@ public class CheckServiceImpl implements CheckService {
                 .toList();
     }
 
+    /** 换桌、加桌会另写一段占用，客人却是开台时就坐下的。 */
+    private static Instant seatedSince(FnbCheck check, FnbTableOccupancy row) {
+        var opened = check.getOpenedAt();
+        return (opened == null || row.getStartedAt().isBefore(opened) ? row.getStartedAt() : opened)
+                .toInstant(ZoneOffset.UTC);
+    }
+
     /** 放台时还占着的桌。放台后中断、由补做扫描收尾的记成 CLEARED，看结束时间。 */
     private static boolean seatedAtRelease(FnbTableOccupancy row, Instant released) {
         if (row.getEndedAt() == null || "RELEASED".equals(row.getEndReason())) return true;
@@ -662,7 +743,7 @@ public class CheckServiceImpl implements CheckService {
                                                 row.getTableNo(),
                                                 row.getCheckNo(),
                                                 row.getSeats(),
-                                                row.getStartedAt().toInstant(ZoneOffset.UTC)))
+                                                seatedSince(check, row)))
                         .toList());
     }
 
@@ -676,7 +757,12 @@ public class CheckServiceImpl implements CheckService {
         var lineNos = rows.stream().map(CheckMapper.LineRow::foodLineNo).toList();
         // 制作任务在行业库：另读一次，按行归组（已按任务号排）。
         var tasks = new LinkedHashMap<String, List<ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO>>();
-        for (var task : industry.kitchenTasks(entity, lineNos))
+        var kitchen = industry.kitchenTasks(entity, lineNos);
+        var urges = kitchenEvents == null || kitchen.isEmpty() ? Map.<String, KitchenEventMapper.Urged>of()
+                : kitchenEvents.urged(entity, kitchen.stream().map(task -> task.text("task_no")).toList()).stream()
+                        .collect(Collectors.toMap(KitchenEventMapper.Urged::taskNo, u -> u));
+        for (var task : kitchen) {
+            var urge = urges.get(task.text("task_no"));
             tasks.computeIfAbsent(task.text("food_line_no"), k -> new java.util.ArrayList<>())
                     .add(
                             new ai.neargo.shop.food.dto.CheckLinesVO.KitchenTaskVO(
@@ -684,7 +770,10 @@ public class CheckServiceImpl implements CheckService {
                                     task.text("station_no"),
                                     task.text("task_role"),
                                     task.text("status"),
-                                    task.number("version")));
+                                    task.number("version"),
+                                    urge == null ? 0 : urge.times(),
+                                    urge == null ? null : urge.lastUrgedAt().toInstant(ZoneOffset.UTC)));
+        }
         var cancelled = UncookedReturns.fully(returnItems, entity, rows.stream()
                 .filter(row -> !tasks.containsKey(row.foodLineNo()))
                 .collect(Collectors.toMap(CheckMapper.LineRow::foodLineNo, CheckMapper.LineRow::qty)));
@@ -1024,11 +1113,12 @@ public class CheckServiceImpl implements CheckService {
             var current = find(entity, store, number, false);
             cancellable(current, req.version());
             owed = tradeFacts(current) == 0 ? null : owed(current, actor);
-            if (owed != null && owed.owedMinor() > 0 && !writeOff)
+            if (owed != null && (owed.owedMinor() > 0 || owed.feesUnknown()) && !writeOff)
                 throw BizException.of(ErrorCode.CONFLICT);
         }
         String facts = owed == null ? null : owed.facts();
-        var unpaid = new Unpaid(owed == null ? 0 : owed.owedMinor(), owed == null ? null : owed.currency());
+        var unpaid = new Unpaid(owed == null ? 0 : owed.owedMinor(), owed == null ? null : owed.currency(),
+                owed != null && owed.feesUnknown() ? true : null);
         var result =
                 orderStep(
                         "CANCEL",
@@ -1058,12 +1148,13 @@ public class CheckServiceImpl implements CheckService {
                                     seatViews(check),
                                     json.writeValueAsString(unpaid));
                             return new CheckCancelVO(
-                                    number, check.getVersion(), operationNo, unpaid.unpaidMinor(), unpaid.currency());
+                                    number, check.getVersion(), operationNo, unpaid.unpaidMinor(), unpaid.currency(),
+                                    unpaid.feesUnknown());
                         },
                         check -> {
                             var original = unpaid(action(entity, number, operationNo));
                             return new CheckCancelVO(number, check.getVersion(), operationNo,
-                                    original.unpaidMinor(), original.currency());
+                                    original.unpaidMinor(), original.currency(), original.feesUnknown());
                         });
         tableOps.release(entity, store, number, actor);
         closeCarts(entity, store, number, actor);
@@ -1077,8 +1168,9 @@ public class CheckServiceImpl implements CheckService {
                 || !"RELEASED".equals(row.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
     }
 
-    /** 作废时没收的钱，存在操作记录的 result_json。 */
-    private record Unpaid(long unpaidMinor, String currency) {}
+    /** 作废时没收的钱，存在操作记录的 result_json；{@code feesUnknown} 为真时只有菜钱。 */
+    private record Unpaid(long unpaidMinor, String currency,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean feesUnknown) {}
 
     private Unpaid unpaid(FnbOperationReceipt row) {
         return json.readValue(row.getResultJson(), Unpaid.class);
@@ -1329,7 +1421,8 @@ public class CheckServiceImpl implements CheckService {
                                             RowTimes.instant(a.getCreatedAt()),
                                             a.getReason(),
                                             unpaid == null ? null : unpaid.unpaidMinor(),
-                                            unpaid == null ? null : unpaid.currency());
+                                            unpaid == null ? null : unpaid.currency(),
+                                            unpaid == null ? null : unpaid.feesUnknown());
                                 })
                         .toList(),
                 result.getTotal(),
@@ -1449,7 +1542,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     /**
-     * 能不能取消开台（事务外）：没点过菜，或者后付的菜全退光、撤光，一分钱都不欠。
+     * 能不能取消开台（事务外）：没点过菜，或者后付的一分钱都不欠、厨房也没有没做完的菜（{@link UnfinishedDishes}）。
      * 返回当时的交易状态摘要，没点过菜为空；锁住帐单后用 {@link #stillClosable} 再比一次。
      */
     private String closable(FnbCheck row, String actor) {
@@ -1457,14 +1550,22 @@ public class CheckServiceImpl implements CheckService {
         if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
         if (tradeFacts(row) == 0) return null;
         var owed = owed(row, actor);
-        if (owed.owedMinor() != 0) throw BizException.of(ErrorCode.CONFLICT);
+        if (owed.owedMinor() != 0 || owed.feesUnknown()) throw BizException.of(ErrorCode.CONFLICT);
+        dishesFinished(row);
         return owed.facts();
+    }
+
+    /** 不欠钱不等于没有菜：全部赠送的桌，厨房可能还在做。 */
+    private void dishesFinished(FnbCheck row) {
+        if (unfinished == null) throw BizException.of(ErrorCode.CONFLICT);
+        if (unfinished.any(row)) throw BizException.of(ErrorCode.FOOD_DISHES_UNFINISHED);
     }
 
     private void stillClosable(FnbCheck row, String facts) {
         partyChangeable(row);
         if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
         unchanged(row, facts);
+        if (facts != null) dishesFinished(row);
     }
 
     /** 交易状态与事务外算欠款时一样（{@code facts} 空 = 那时没有交易）。 */

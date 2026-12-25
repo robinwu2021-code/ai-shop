@@ -440,7 +440,7 @@ describe("对账血缘", () => {
   it.each([
     ["pmt_migration_decision", "plan_no", "ent_migration_plan", "plan_no", tenant],
     ["ent_migration_import", "plan_no", "ent_migration_plan", "plan_no", tenant],
-    ["ent_legacy_coupon_operation", "source_order_no", "ord_order", "order_no", tenant],
+    ["ent_legacy_coupon_operation", "source_order_no", "ord_pay_group", "pay_group_no", tenant],
     ["ent_sale_reservation", "grant_no", "ent_grant", "grant_no", tenant],
     ["pmt_pay_coupon_projection", "grant_no", "ent_grant", "grant_no", tenant],
     ["ord_checkout_payment_request", "actor_account_no", "mch_account", "mch_account_no", tenant],
@@ -599,7 +599,7 @@ describe("对账血缘", () => {
 
   it("条件说明保留真实链路及限定语义", () => {
     expect(NAME_COLLISIONS.source_order_no).toContain("SERVICE_USE");
-    expect(NAME_COLLISIONS.source_order_no).toContain("ord_sub_order.sub_order_no");
+    expect(NAME_COLLISIONS.source_order_no).toContain("ord_store_order.store_order_no");
     expect(NAME_COLLISIONS.grant_no).toContain("MIGRATION_BASELINE");
     expect(NAME_COLLISIONS.grant_no).toContain("ent_migration_asset.baseline_no");
     expect(NAME_COLLISIONS.execution_no).toContain("PRF-");

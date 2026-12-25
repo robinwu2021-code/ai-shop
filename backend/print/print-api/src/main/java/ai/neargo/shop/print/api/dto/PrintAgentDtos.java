@@ -38,7 +38,12 @@ public final class PrintAgentDtos {
         }
     }
 
-    public record IssueEnrollmentReq(Long expectedRevision, String clientPublicKey) {}
+    /** @param name 换一台机器接手时带上新机器的名字；不带时电脑代理沿用原名，手机代理的名字清空（原名是上一台的） */
+    public record IssueEnrollmentReq(Long expectedRevision, String clientPublicKey, String name) {
+        public IssueEnrollmentReq(Long expectedRevision, String clientPublicKey) {
+            this(expectedRevision, clientPublicKey, null);
+        }
+    }
 
     public record RevokeAgentReq(Long expectedRevision, String reason) {}
 

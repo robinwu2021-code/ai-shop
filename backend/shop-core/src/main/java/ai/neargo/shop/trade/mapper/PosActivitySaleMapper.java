@@ -47,11 +47,20 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
      * @param owner      谁出钱；门店订单都是商家
      * @param name       活动名、券名、等级名；人工优惠为空
      * @param reason     人工优惠的原因；其余为空
+     * @param approvedBy 人工优惠是谁授权的（员工号）；其余为空
      */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                       String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                       String version, String originalVersion, long basis, long discount, String currency,
-                      String userNo, String owner, String name, String reason) {
+                      String userNo, String owner, String name, String reason, String approvedBy) {
+        public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
+                          String subNo, String kind, String status, int step, String applyNo, String benefitRef,
+                          String version, String originalVersion, long basis, long discount, String currency,
+                          String userNo, String owner, String name, String reason) {
+            this(tenant, allocationNo, quoteNo, quoteLineNo, orderNo, subNo, kind, status, step, applyNo, benefitRef,
+                    version, originalVersion, basis, discount, currency, userNo, owner, name, reason, null);
+        }
+
         public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                           String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                           String version, String originalVersion, long basis, long discount, String currency,
@@ -104,7 +113,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         """)
     int linkOnlineQuote(String tenant, String subNo, String payGroupNo, String quoteNo);
 
-    /** 线上单付清或取消：按报价号找，没有报价的单（旧算法建的）碰不到任何行 */
+    /** 线上单、行业先付单付清或取消：按报价号找，没有报价的单（旧算法建的）碰不到任何行 */
     @Update("""
         UPDATE ord_price_quote_allocation SET status=#{status},decided_at=CURRENT_TIMESTAMP(3),version=version+1
         WHERE tenant_no=#{tenant} AND quote_no=(SELECT s.quote_no FROM ord_store_order s
@@ -150,7 +159,9 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           pay_group_no,store_order_no,currency,status,user_no,benefit_name,reason)
         VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},#{owner},
           #{applyNo},#{version},#{basis},#{discount},
-          CASE WHEN #{originalVersion} IS NULL THEN NULL WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
+          CASE WHEN #{approvedBy} IS NOT NULL THEN JSON_OBJECT('approvedBy',#{approvedBy})
+            WHEN #{originalVersion} IS NULL THEN NULL
+            WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
             THEN JSON_OBJECT('ruleVersion',#{originalVersion}) ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
           NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo},#{name},#{reason})
         """)
@@ -167,10 +178,13 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     List<MemberPriceShare> memberPrices(String tenant, String subNo);
 
     /** 只认订单自己指向的那张：两套报价的旧单里，另一张也记着这个订单号 */
-    String POS_QUOTE_JOIN = """
+    String ORDER_QUOTE_JOIN = """
         q.tenant_no=s.tenant_no AND q.quote_no=s.quote_no AND q.entity_no=s.entity_no AND q.store_no=s.store_no
         AND q.retained_ref=COALESCE(s.pay_group_no,s.store_order_no) AND q.deleted=0
-        AND q.engine_spec_version IN """ + SALE_ENGINES + "\n";
+        """;
+
+    /** 行业先付单的报价不在内：它没有柜台那份会员事实 */
+    String POS_QUOTE_JOIN = ORDER_QUOTE_JOIN + "AND q.engine_spec_version IN " + SALE_ENGINES + "\n";
 
     /** @param kind 见 {@link PriceQuoteAllocationCodes.Kind} */
     record RecordedDiscount(String kind, String name, String reason, String owner, long amountMinor) {}
@@ -179,7 +193,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Select("""
         SELECT a.allocation_kind kind,a.benefit_name name,a.reason,a.owner,SUM(a.amount_minor) amount_minor
         FROM ord_store_order s JOIN ord_price_quote q ON
-        """ + POS_QUOTE_JOIN + """
+        """ + ORDER_QUOTE_JOIN + """
         JOIN ord_price_quote_allocation a ON a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.deleted=0
         WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0
         GROUP BY a.step_order,a.allocation_kind,a.benefit_ref,a.owner,a.benefit_name,a.reason
@@ -195,6 +209,16 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         AND s.admission_kind='STORE_SALE' AND s.deleted=0
         """)
     Facts canonicalFacts(String tenant, String subNo, String orderNo);
+
+    /** 订单上没有买家、但结账时选了会员的，回会员号；散客、有顾客账号的为空 */
+    @Select("""
+        SELECT JSON_VALUE(q.facts_snapshot,'$.memberNo')
+        FROM ord_store_order s JOIN ord_price_quote q ON
+        """ + POS_QUOTE_JOIN + """
+        WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.user_no IS NULL
+        AND s.admission_kind='STORE_SALE' AND s.deleted=0
+        """)
+    String memberWithoutAccount(String tenant, String subNo);
 
     @Update("""
         UPDATE ord_price_quote SET facts_snapshot=JSON_SET(facts_snapshot,'$.memberAtPayment',CASE WHEN #{active} THEN 1 ELSE 0 END),
@@ -214,7 +238,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     int decideAllocations(String tenant, String subNo, String orderNo, String status);
 
     record Coverage(String currency, Long firstPaid) {}
-    record Line(String subNo,String currency,long paidAt,Boolean memberAtPayment,int qty,long paid,long discount,
+    record Line(String subNo,long itemId,String currency,long paidAt,Boolean memberAtPayment,int qty,long paid,long discount,
                 long refundQty,long refundMinor,boolean cashReturned,boolean missingReturn) {}
 
     /** 订单改造 K3：零售单只读门店订单（付款时间、币别、应付第 2 波起在门店订单上；单店不再有合并支付单） */
@@ -252,8 +276,30 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
             + " AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status=" + CONFIRMED
             + " AND r.deleted=0 ";
 
+    /** 店员在订单上退的：不建售后单，记在退款义务上；替售后退的由售后单自己减 */
+    String COUNTER_REFUND = "o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX
+            + "%' AND o.after_sale_no IS NULL AND o.deleted=0 ";
+
+    /**
+     * @param linesJson  退了哪几行（{@code ServiceLineRefunds.Lines}）；只退金额的为空
+     * @param paidMinor  已经退成的钱
+     */
+    record CounterRefund(String subNo, String linesJson, long paidMinor) {}
+
+    /** 期间内付清的门店单，到 {@code end} 为止在订单上退掉的，一次退款一行 */
     @Select("""
-        SELECT s.store_order_no sub_no,s.currency,s.paid_at,
+        SELECT s.store_order_no sub_no,MAX(o.result_json) lines_json,
+          SUM(CASE WHEN o.state='SUCCEEDED' THEN o.amount_minor ELSE 0 END) paid_minor
+        FROM ord_store_order s JOIN ord_refund_obligation o ON o.tenant_no=s.tenant_no
+          AND o.store_order_no=s.store_order_no AND
+        """ + COUNTER_REFUND + SCOPED_FILTER + """
+        AND s.paid_at >= #{start} AND o.finished_at < #{end}
+        GROUP BY s.store_order_no,o.execution_no
+        """)
+    List<CounterRefund> counterRefunds(String tenant, String entity, String store, long start, long end);
+
+    @Select("""
+        SELECT s.store_order_no sub_no,i.id item_id,s.currency,s.paid_at,
           CASE
         """ + MEMBERSHIP + """
           WHEN '1' THEN TRUE WHEN '0' THEN FALSE END member_at_payment,
@@ -286,7 +332,11 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         """ + CASH_RETURN + """
             AND r.received_at IS NOT NULL) AND NOT EXISTS(
               SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=s.tenant_no AND a.store_order_no=s.store_order_no
-              AND a.deleted=0 AND a.status='REFUNDED'))) missing_return
+              AND a.deleted=0 AND a.status='REFUNDED') AND NOT EXISTS(
+              SELECT 1 FROM ord_refund_obligation o WHERE o.tenant_no=s.tenant_no AND o.store_order_no=s.store_order_no
+              AND o.state='SUCCEEDED' AND
+        """ + COUNTER_REFUND + """
+          ))) missing_return
         """ + SCOPED_SALE + """
         JOIN ord_item i ON i.tenant_no=s.tenant_no AND i.store_order_no=s.store_order_no AND i.deleted=0
         """ + SCOPED_FILTER + """

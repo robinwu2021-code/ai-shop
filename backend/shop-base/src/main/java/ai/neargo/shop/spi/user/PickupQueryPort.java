@@ -10,6 +10,9 @@ import java.util.Optional;
  */
 public interface PickupQueryPort {
 
+    /** {@link PickupBrief#status()}：启用中，能接单、能核销 */
+    String ACTIVE = "ACTIVE";
+
     Optional<PickupBrief> find(String pickupNo);
 
     /**
@@ -60,5 +63,9 @@ public interface PickupQueryPort {
                        /** ACTIVE / SUSPENDED / MIGRATING / PENDING / REJECTED（V188）。
                         *  门店引用取货点时要看它：PENDING 的自建点只有本店能引用 */
                        String status) {
+
+        public boolean active() {
+            return ACTIVE.equals(status);
+        }
     }
 }

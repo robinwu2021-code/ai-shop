@@ -100,7 +100,7 @@ class RetailItemBenefitFlowTest {
         String act = activity(false, 700L, 2_000L);
         String order = order(List.of(sku), List.of(3));
         assertThat(used(act, "quota_used")).isEqualTo(1);
-        assertThat(used(act, "budget_used_minor")).isEqualTo(900);
+        assertThat(used(act, "budget_used_amount")).isEqualTo(900);
         assertThat(jdbc.queryForObject("select activity_no from ord_item where pay_group_no=?", String.class, order))
                 .isEqualTo(act);
         assertThat(jdbc.queryForObject("select activity_benefit_type from ord_item where pay_group_no=?",
@@ -109,21 +109,21 @@ class RetailItemBenefitFlowTest {
                 Long.class, order)).isEqualTo(900);
         assertThat(jdbc.queryForObject("select price from ord_item where pay_group_no=?", Long.class, order))
                 .isEqualTo(700);
-        assertThat(jdbc.queryForObject("select amount_minor from ent_usage where source_order_no=? and activity_no=?",
+        assertThat(jdbc.queryForObject("select amount from ent_usage where source_order_no=? and activity_no=?",
                 Long.class, order, act)).isZero();
-        assertThat(jdbc.queryForObject("select budget_minor from pmt_reservation where source_no=? and activity_no=?",
+        assertThat(jdbc.queryForObject("select budget_amount from pmt_reservation where source_no=? and activity_no=?",
                 Long.class, order, act)).isEqualTo(900);
         campaigns.commitItemBenefits("U-R01", order,
                 List.of(new CampaignPort.ItemBenefitUse(goods, "M0001", false, act, 900)));
-        assertThat(used(act, "budget_used_minor")).isEqualTo(900);
-        jdbc.update("update pmt_activity set benefit_amount_minor=100 where activity_no=?", act);
+        assertThat(used(act, "budget_used_amount")).isEqualTo(900);
+        jdbc.update("update pmt_activity set benefit_amount=100 where activity_no=?", act);
         orders.cancelByPlatform(order, "R01 cancellation", "OP");
         pricing.release(order);
         assertThat(used(act, "quota_used")).isZero();
-        assertThat(used(act, "budget_used_minor")).isZero();
+        assertThat(used(act, "budget_used_amount")).isZero();
         campaigns.commitItemBenefits("U-R01", order,
                 List.of(new CampaignPort.ItemBenefitUse(goods, "M0001", false, act, 900)));
-        assertThat(used(act, "budget_used_minor")).as("cancelled receipt cannot occupy budget again").isZero();
+        assertThat(used(act, "budget_used_amount")).as("cancelled receipt cannot occupy budget again").isZero();
         assertThat(jdbc.queryForObject("select activity_benefit_minor from ord_item where pay_group_no=?",
                 Long.class, order)).isEqualTo(900);
     }
@@ -134,7 +134,7 @@ class RetailItemBenefitFlowTest {
         addSku(sku + "B"); // Historical activity created before the product gained another SKU.
         String order = order(List.of(sku), List.of(2));
         assertThat(used(act, "quota_used")).isZero();
-        assertThat(used(act, "budget_used_minor")).isZero();
+        assertThat(used(act, "budget_used_amount")).isZero();
         assertThat(jdbc.queryForObject("select activity_no from ord_item where pay_group_no=?", String.class, order))
                 .isNull();
         assertThat(jdbc.queryForObject("select price from ord_item where pay_group_no=?", Long.class, order))
@@ -147,7 +147,7 @@ class RetailItemBenefitFlowTest {
         String act = activity(true, 0L, 5_000L);
         String order = order(List.of(sku, sku + "B"), List.of(2, 4));
         assertThat(used(act, "quota_used")).isEqualTo(1);
-        assertThat(used(act, "budget_used_minor")).isEqualTo(3_000);
+        assertThat(used(act, "budget_used_amount")).isEqualTo(3_000);
         assertThat(jdbc.queryForObject("select sum(qty) from ord_item where pay_group_no=? and is_gift=1",
                 Long.class, order)).isEqualTo(3);
         assertThat(jdbc.queryForObject("select sum(activity_benefit_minor) from ord_item "
@@ -165,7 +165,7 @@ class RetailItemBenefitFlowTest {
         assertThat(jdbc.queryForObject("select count(*) from ord_item where pay_group_no=? and is_gift=1",
                 Integer.class, order)).isZero();
         assertThat(used(act, "quota_used")).isZero();
-        assertThat(used(act, "budget_used_minor")).isZero();
+        assertThat(used(act, "budget_used_amount")).isZero();
     }
 
     @Test
@@ -178,7 +178,7 @@ class RetailItemBenefitFlowTest {
                 List.of(new CampaignPort.ItemBenefitUse(goods, "M0001", false,
                         offer.priceActivityNo(), offer.priceDiscountMinor() * 2)));
         assertThat(used(act, "quota_used")).isEqualTo(1);
-        assertThat(used(act, "budget_used_minor")).isEqualTo(600);
+        assertThat(used(act, "budget_used_amount")).isEqualTo(600);
     }
 
     @Test
@@ -188,9 +188,9 @@ class RetailItemBenefitFlowTest {
         assertThat(pricing.commitItemUsage("U-R01", "O-R01-B-" + sequence, act, "M0001", 1, 900)).isFalse();
         pricing.release("O-R01-B-" + sequence);
         assertThat(used(act, "quota_used")).isEqualTo(1);
-        assertThat(used(act, "budget_used_minor")).isEqualTo(400);
+        assertThat(used(act, "budget_used_amount")).isEqualTo(400);
         pricing.release("O-R01-A-" + sequence);
-        assertThat(used(act, "budget_used_minor")).isZero();
+        assertThat(used(act, "budget_used_amount")).isZero();
     }
 
     @Test

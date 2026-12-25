@@ -16,6 +16,9 @@ import java.util.Map;
 
 /** 基础能力整链，先付后吃；另有两种要真收了钱才会遇到的退款问题。收款走店员当面收 */
 class FoodPrepayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport {
+    /** 台币 1 元 */
+    private static final long ONE_DOLLAR = 100;
+
     @Override String payPolicy() { return "PREPAY"; }
 
     @Override Order order() throws Exception {
@@ -35,22 +38,27 @@ class FoodPrepayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport {
         return Map.of("buyerNo", buyer().userNo(), "tableNo", host.table(staff).path("tableNo").asString());
     }
 
+    @Override void move(Order order, String to) throws Exception {
+        assertThat(host.post("/biz/x/food/table/transfer", Map.of("fromTableNo", order.table(), "fromVersion",
+                tableVersion(order.table()), "toTableNo", to, "toVersion", tableVersion(to), "reason", "native transfer"),
+                staff, host.key()).path("operation").path("status").asString()).isEqualTo("SUCCEEDED");
+    }
+
+    private long tableVersion(String table) {
+        return sql.queryForObject("SELECT version FROM " + ind("fnb_table") + " WHERE table_no=?", Long.class, table);
+    }
+
     private Order paid(Order at) throws Exception {
         var order = at.again(staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(), "tableNo", at.table())));
         collect(order.storeOrder(), order.amount());
         return order;
     }
 
-    /** A5.1：钱先在订单中心退光，厨房再说缺货：退不出对应的钱，要人处理；再试仍退不出，写明原因才能结束 */
+    /** A5.1：钱先在订单中心退到只剩一元，厨房再说缺货：不够退这道菜，要人处理；再试仍退不出，写明原因才能结束 */
     @Test
-    void shortageWithNothingLeftToRefundWaitsForAPerson() throws Exception {
+    void shortageWithTooLittleLeftToRefundWaitsForAPerson() throws Exception {
         var order = order();
-        inKitchen(order);
-        host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", order.storeOrder(), "amountMinor",
-                order.amount(), "reason", "native direct", "requestKey", host.key()), staff, host.key());
-        step(makeTask(order, 0), "void");
-        var row = eventually("缺货没退成钱", () -> exceptions(order, "OPEN").stream()
-                .filter(e -> "SHORTAGE_UNREFUNDED".equals(e.path("kind").asString())).findFirst().orElse(null));
+        var row = shortageUnrefunded(order);
         String number = row.path("exceptionNo").asString();
         assertThat(row.path("items")).hasSize(1);
         assertThat(eventually("异常提醒", () -> noticeText(number))).contains(order.label());
@@ -69,6 +77,33 @@ class FoodPrepayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport {
             assertThat(e.path("exceptionNo").asString()).isEqualTo(number);
             assertThat(e.path("reason").asString()).isEqualTo("native settled in cash");
         });
+    }
+
+    /** 上一条的单后来在订单中心把剩下的一元也退了：钱都退完了，缺货那条自动了结，不用人处理 */
+    @Test
+    void shortageClosesItselfOnceTheWholeOrderIsRefunded() throws Exception {
+        var order = order();
+        String number = shortageUnrefunded(order).path("exceptionNo").asString();
+        refundDirectly(order, ONE_DOLLAR);
+        var closed = eventually("缺货自动了结", () -> exceptions(order, "HANDLED").stream()
+                .filter(e -> number.equals(e.path("exceptionNo").asString())).findFirst().orElse(null));
+        assertThat(closed.path("resolution").asString()).as(closed.toString()).isEqualTo("AUTO");
+        assertThat(exceptions(order, "OPEN")).extracting(e -> e.path("kind").asString())
+                .doesNotContain("SHORTAGE_UNREFUNDED");
+    }
+
+    /** 订单中心先退到只剩一元，第一道菜再缺货停做，等到「缺货没退钱」那条出来 */
+    private JsonNode shortageUnrefunded(Order order) throws Exception {
+        inKitchen(order);
+        refundDirectly(order, order.amount() - ONE_DOLLAR);
+        step(makeTask(order, 0), "void");
+        return eventually("缺货没退成钱", () -> exceptions(order, "OPEN").stream()
+                .filter(e -> "SHORTAGE_UNREFUNDED".equals(e.path("kind").asString())).findFirst().orElse(null));
+    }
+
+    private void refundDirectly(Order order, long amount) throws Exception {
+        host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", order.storeOrder(), "amountMinor", amount,
+                "reason", "native direct", "requestKey", host.key()), staff, host.key());
     }
 
     /** A5.1：渠道没退成，店员再退一次：只退这一次的钱，不多退 */

@@ -5,8 +5,10 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.order.contract.CancellationImpact;
 
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PlatformOrderService;
 import ai.neargo.shop.trade.service.ProxyLimitService;
@@ -183,17 +185,11 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
          * 与代客取消落在同一处（OrdStatusLog，operatorType=PLATFORM）。
          */
         for (var sub : subOrdersOf(vo)) {
-            OrdStatusLog log = new OrdStatusLog();
-            log.setSubOrderNo(sub);
-            log.setStatus(OrdSubOrder.WAIT_PAY);
             // 建了号也写进去：顾客问「我什么时候有的账号」时，答案在他自己的订单上
-            log.setLabel("代客下单：" + reason + (provisioned ? "（并为该手机号新建了账号）" : ""));
-            log.setOperatorType(OrdStatusLog.BY_PLATFORM);
-            log.setOperatorNo(operatorNo);
-            log.setAt(System.currentTimeMillis());
-            log.setTenantNo("MAIN");
-            log.setCreatedAt(java.time.LocalDateTime.now());
-            statusLogMapper.insert(log);
+            var action = provisioned ? OrderLogAction.ORDER_PLACED_BY_PLATFORM_NEW_BUYER
+                    : OrderLogAction.ORDER_PLACED_BY_PLATFORM;
+            statusLogMapper.insert(StatusLogStore.row(sub, OrdSubOrder.WAIT_PAY, action.note(reason),
+                    OrdStatusLog.BY_PLATFORM, operatorNo));
         }
         return vo;
     }
@@ -250,7 +246,8 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
                         s.getFulfillment(), s.getEntityNo(), s.getEntityName(),
                         List.of(),
                         OrderVO.Amount.of(nz(s.getGoodsAmount()), nz(s.getFreightAmount()),
-                                nz(s.getDiscountAmount()), nz(s.getPayAmount()), "CNY"),
+                                nz(s.getDiscountAmount()), nz(s.getPayAmount()),
+                                s.getCurrency() == null ? "CNY" : s.getCurrency()).withPayable(s.getPayAmount()),
                         s.getVerifyCode(), s.getPickupNo(), s.getPickupName(),
                         // 平台侧也要看得到快递单号：客服处理「货到哪了」全靠它
                         // 收件人先不下发：平台端列表是「查单」不是「送货」，

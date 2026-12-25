@@ -34,7 +34,7 @@ public class PmtActivityReservation extends BaseEntity {
     private String storeNo;
     private String currency;
     private Integer quotaUnits;
-    private Long budgetMinor;
+    private Long budgetAmount;
     private String status;
     private String permitSnapshot;
     private String payloadHash;

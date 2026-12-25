@@ -68,14 +68,29 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
                 || order.paidAt() == 0 && !order.closed()) {
             return;
         }
-        if (order.userNo() == null) {
-            // 建单时会拦，这里只会是以前的单或离线补录的单
-            log.warn("[次卡] 这一单没有买家，发不了卡 order={}", storeOrderNo);
-            return;
-        }
+        RuntimeException first = null;
         for (CardLine line : order.cards()) {
-            issuing.syncSold(sold(order, line, order.closed() ? 0 : line.qty() - line.refundedQty()));
+            SoldCards sold = sold(order, line, owed(order, line));
+            try {
+                issuing.syncSold(sold);
+            } catch (RuntimeException failed) {
+                // 先记下来让商家看得见，别的行照发，最后再抛出去由事件重投
+                first = first == null ? failed : first;
+                try {
+                    issuing.markIssueFailed(sold);
+                } catch (RuntimeException unrecorded) {
+                    failed.addSuppressed(unrecorded);
+                }
+            }
         }
+        if (first != null) {
+            throw first;
+        }
+    }
+
+    /** 这一行现在该有几张卡 */
+    static int owed(OrderFact order, CardLine line) {
+        return order.closed() ? 0 : line.qty() - line.refundedQty();
     }
 
     private static SoldCards sold(OrderFact order, CardLine line, int owed) {
@@ -147,6 +162,18 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
             }
             if (!buyerKnown) {
                 throw BizException.of(ErrorCode.TIMES_CARD_BUYER_REQUIRED);
+            }
+        }
+    }
+
+    @Override
+    public void requireDefined(String entityNo, Collection<String> skuNos) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        for (String skuNo : skuNos) {
+            EntTemplate card = skuNo == null ? null : DataScopeContext.executeWithoutScope(() ->
+                    templates.cardSoldBy(TENANT, entityNo, skuNo, now));
+            if (card == null || EntTemplate.DISABLED.equals(card.getStatus())) {
+                throw BizException.of(ErrorCode.TIMES_CARD_NOT_DEFINED);
             }
         }
     }

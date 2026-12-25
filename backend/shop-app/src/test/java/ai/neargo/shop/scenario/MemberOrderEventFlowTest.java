@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.OutboxDispatcher;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.SysOutbox;
@@ -113,10 +114,10 @@ class MemberOrderEventFlowTest {
         long now = System.currentTimeMillis();
         deliver(paid(b, "SO-L1" + seq, "RETAIL", 1_000, now));
         deliver(paid(b, "SO-L2" + seq, "RETAIL", 1_000, now - DAY));
-        assertThat(member(b).getLastOrderAt()).isEqualTo(now);
-        assertThat(member(b).getFirstOrderAt()).isEqualTo(now - DAY);
-        assertThat(store(b).getLastOrderAt()).isEqualTo(now);
-        assertThat(store(b).getFirstOrderAt()).isEqualTo(now - DAY);
+        assertThat(UtcTime.millis(member(b).getLastOrderAt())).isEqualTo(now);
+        assertThat(UtcTime.millis(member(b).getFirstOrderAt())).isEqualTo(now - DAY);
+        assertThat(UtcTime.millis(store(b).getLastOrderAt())).isEqualTo(now);
+        assertThat(UtcTime.millis(store(b).getFirstOrderAt())).isEqualTo(now - DAY);
     }
 
     @Test
@@ -149,7 +150,7 @@ class MemberOrderEventFlowTest {
             drain();
             MbrMember m = members.find(entity, person).orElseThrow();
             assertThat(m.getOrderCount()).isEqualTo(1);
-            assertThat(m.getTotalSpentMinor()).isEqualTo(((Number) order.get("pay_amount")).longValue());
+            assertThat(m.getTotalSpentAmount()).isEqualTo(((Number) order.get("pay_amount")).longValue());
 
             String afterSale = call(post("/mp/order/" + order.get("store_order_no") + "/after-sale")
                     .content("{\"type\":\"REFUND_ONLY\",\"reason\":\"QUALITY\"}"), token).path("afterSaleNo").asString();
@@ -163,7 +164,7 @@ class MemberOrderEventFlowTest {
                     order.get("store_order_no"))).as("前置：已退完").isEqualTo("REFUNDED");
             m = members.find(entity, person).orElseThrow();
             assertThat(m.getOrderCount()).isZero();
-            assertThat(m.getTotalSpentMinor()).isZero();
+            assertThat(m.getTotalSpentAmount()).isZero();
         } finally {
             db.update("UPDATE prd_store_sku SET sellable_qty=? WHERE store_no='' AND sku_no=?", stock, SKU);
         }
@@ -201,9 +202,9 @@ class MemberOrderEventFlowTest {
 
     private void assertSpend(Buyer b, int orders, long spent) {
         assertThat(member(b).getOrderCount()).isEqualTo(orders);
-        assertThat(member(b).getTotalSpentMinor()).isEqualTo(spent);
+        assertThat(member(b).getTotalSpentAmount()).isEqualTo(spent);
         assertThat(store(b).getOrderCount()).isEqualTo(orders);
-        assertThat(store(b).getTotalSpentMinor()).isEqualTo(spent);
+        assertThat(store(b).getTotalSpentAmount()).isEqualTo(spent);
     }
 
     private void deliver(DomainEvent event) {

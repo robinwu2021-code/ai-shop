@@ -122,7 +122,7 @@ class BizDashboardAndReviewFlowTest {
          * 的修复，它立刻红。
          */
         assertThat(subOrderNo).as("C 端取得独立的 OS 子单号，并直接用该号发表评价")
-                .matches("^OS\\d{14}$");
+                .matches("^OS\\d{12}$");
 
         mvc().perform(post("/mp/review").header("Authorization", "Bearer " + buyer)
                         .contentType(MediaType.APPLICATION_JSON)

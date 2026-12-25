@@ -34,6 +34,10 @@ final class FoodComplexDishNativeScenario {
     private final String token;
     private final JdbcTemplate inv;
     private final FoodInventoryService inventory = FoodInventoryService.get();
+    /** 餐牌开给哪些下单入口；顾客自己点的用例另加 */
+    List<Map<String, String>> menuContexts = List.of(
+            Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+            Map.of("orderSource", "POS", "fulfillment", "PICKUP"));
 
     record Product(String goods, String sku) {}
 
@@ -256,9 +260,7 @@ final class FoodComplexDishNativeScenario {
                                 "version",
                                 definition.path("menu").path("version").asLong(),
                                 "contexts",
-                                List.of(
-                                        Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
-                                        Map.of("orderSource", "POS", "fulfillment", "PICKUP"))));
+                                menuContexts));
         var schedules =
                 put(
                         "/biz/x/food/menus/" + menu + "/definition",
@@ -347,6 +349,22 @@ final class FoodComplexDishNativeScenario {
     /** 可点的一行、各工位该收到的菜与份数、它们共用的原料 */
     record Dish(Map<String, Object> line, Map<String, BigDecimal> tasks, String ingredient) {}
 
+    /** 配方按选项加料：配方在行业库、选项在商品库，存和发布都要锁到选项。这张配方不挂菜单，不影响后面的扣料 */
+    private void recipeChangedByOption(String sku, String option) throws Exception {
+        String recipe = f.recipe(token, sku);
+        var before = f.ok("GET", "/biz/x/food/recipes/" + recipe, null, token).path("recipe");
+        var base = before.path("lines").get(0);
+        var line = Map.of("lineNo", base.path("lineNo").asString(), "itemRef", base.path("itemRef").asString(),
+                "qty", 1, "unit", "COUNT", "lossRate", 0);
+        var saved = put("/biz/x/food/recipes/" + recipe + "/definition", Map.of("version",
+                before.path("version").asLong(), "yieldQty", 1, "yieldUnit", "EA", "lines", List.of(line),
+                "adjustments", List.of(Map.of("optionItemNo", option, "targetLineNo", base.path("lineNo").asString(),
+                        "action", "SET", "qty", "2", "unit", "COUNT")))).path("recipe");
+        assertThat(saved.path("adjustments")).hasSize(1);
+        post("/biz/x/food/recipes/" + recipe + ":publish",
+                Map.of("version", saved.path("version").asLong(), "effectiveAt", effective()));
+    }
+
     void bundleAndCombo() throws Exception {
         f.policy(token);
         var dish = bundleWithCombo();
@@ -372,6 +390,7 @@ final class FoodComplexDishNativeScenario {
                         "/biz/x/food/stores/" + STORE + "/option-groups",
                         Map.of("name", "combo " + prefix(), "minQty", 1, "maxQty", 1));
         String groupNo = group.path("configNo").asString();
+        String option = "OPT" + prefix();
         var groupDef =
                 put(
                         "/biz/x/food/option-groups/" + groupNo + "/items",
@@ -382,7 +401,7 @@ final class FoodComplexDishNativeScenario {
                                 List.of(
                                         Map.of(
                                                 "optionItemNo",
-                                                "OPT" + prefix(),
+                                                option,
                                                 "sourceKind",
                                                 "MODIFIER",
                                                 "modifierNo",
@@ -474,6 +493,7 @@ final class FoodComplexDishNativeScenario {
         var recipes = new ArrayList<Map<String, String>>();
         for (var p : List.of(sideA, sideB, extra))
             recipes.add(Map.of("skuNo", p.sku(), "recipeNo", f.recipe(token, p.sku())));
+        recipeChangedByOption(root.sku(), option);
         routes(List.of(root.sku(), sideA.sku(), sideB.sku(), extra.sku()));
         var line = menu(root, List.of(groupNo), recipes);
         line.put(

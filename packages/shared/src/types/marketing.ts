@@ -427,6 +427,14 @@ export interface ActivityConflict {
   activityName: string;
   /** 优惠方式 */
   benefitType: string;
+  /** 开始时刻（毫秒），空 = 没有开始限制 */
+  startAt?: number | null;
+  /** 结束时刻（毫秒），空 = 长期 */
+  endAt?: number | null;
+  /** 在哪几家门店，空数组 = 全部门店 */
+  storeNos: string[];
+  /** 触发方式 */
+  triggerType: string;
 }
 /**
  * 商家自己的券（P4，新模型 `pmt_coupon`）。
@@ -658,6 +666,10 @@ export interface CouponRedeemView {
   redeemable: boolean;
   /** 不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE` */
   reason?: string | null;
+  /** `PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券 */
+  kind?: string;
+  /** 次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个 */
+  goodsNos?: string[];
 }
 /**
  * 核销结果。

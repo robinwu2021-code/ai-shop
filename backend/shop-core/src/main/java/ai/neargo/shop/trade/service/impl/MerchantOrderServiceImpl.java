@@ -1,6 +1,9 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.order.TransactedOrders;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.time.DayRange;
@@ -17,6 +20,8 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -173,6 +178,16 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     /** Express commands need package facts before the legacy JSON view is reconstructed. */
     private StoreMarkets storeMarkets;
 
+    /** 运营端查单：单上没写币种时，按门店所在市场取 */
+    private MerchantQueryPort merchants;
+    private MarketPort markets;
+
+    @Autowired
+    public void setMarketFacts(MerchantQueryPort merchants, MarketPort markets) {
+        this.merchants = merchants;
+        this.markets = markets;
+    }
+
     @Autowired
     public void setStoreMarkets(StoreMarkets markets) {
         this.storeMarkets = markets;
@@ -311,27 +326,29 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
+            var named = named(sub, storeSaleDetail.payments(sub), storeSaleDetail.operations(sub));
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
-                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
+                    named.payments(), named.operations(),
+                    storeSaleDetail.invoice(sub), lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
                     sub.getPayState(), receiptsOf(sub));
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
         List<MerchantOrderFullVO.Receipt> receipts = null;
-        if (StoreOrderGate.servicePrepay(sub) && main != null && main.getPayTradeNo() != null
-                && main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) {
-            // 当面收的到店服务单可以分几笔收，明细在收款流水里；合并支付单上只有一个汇总渠道
+        if (StoreOrderGate.industryPrepay(sub) && main != null && collectedAtCounter(main)) {
+            // 当面收的行业先付单可以分几笔收，明细在收款流水里；合并支付单上只有一个汇总渠道，收齐之前什么都没有
             payments.addAll(storeSaleDetail.payments(sub));
             receipts = receiptsOf(sub);
         } else if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(),
+                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(), null,
                     OfflineReceiptCodes.shownMethod(
-                            offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null));
+                            offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null,
+                    main.getOfflineConfirmedBy(), null));
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null));
+                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null, null,
+                    storeSaleDetail == null ? null : storeSaleDetail.onlineMethod(sub), null, null, null, null));
         } else if (main == null && sub.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", null, nz(sub.getPayAmount()),
                     sub.getPaidAt(), null, sub.getStoreOrderNo(), null));
@@ -342,7 +359,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         .eq(OrdStatusLog::getSubOrderNo, sub.getStoreOrderNo())
                         .orderByAsc(OrdStatusLog::getAt).orderByAsc(OrdStatusLog::getId))).stream()
                 .map(l -> new MerchantOrderFullVO.Operation(l.getAt() == null ? 0L : l.getAt(), l.getEvent(),
-                        l.getFromStatus(), l.getStatus(), l.getLabel(), l.getOperatorType(), l.getOperatorNo()))
+                        l.getFromStatus(), l.getStatus(), l.getLabel(), l.getOperatorType(), l.getOperatorNo(),
+                        l.getActionCode(), StatusLogStore.params(l.getActionParams()), null))
                 .toList();
 
         MerchantOrderFullVO.Invoice invoice = null;
@@ -355,9 +373,22 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         r.getTitle(), r.getInvoiceNo(), r.getIssuedAt(), nz(r.getAmountMinor()));
             }
         }
+        var named = named(sub, payments, operations);
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
-                sub.getPayState(), receipts);
+                named.payments(), named.operations(), invoice, lineDelivery.progressOf(sub),
+                paymentExceptions.ofStore(sub), payGroup, sub.getPayState(), receipts);
+    }
+
+    /** 当面收齐的，或还没付清的（可能已当面收了一部分）；顾客线上付清的不算 */
+    private static boolean collectedAtCounter(OrdOrder main) {
+        return main.getPayTradeNo() == null ? main.getPaidAt() == null && main.getOfflineConfirmedAt() == null
+                : main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
+    }
+
+    private StoreOrderReceipts.Named named(OrdSubOrder sub, List<MerchantOrderFullVO.Payment> payments,
+                                           List<MerchantOrderFullVO.Operation> operations) {
+        return storeReceipts == null ? new StoreOrderReceipts.Named(payments, operations)
+                : storeReceipts.named(sub.getEntityNo(), payments, operations);
     }
 
     private List<MerchantOrderFullVO.Receipt> receiptsOf(OrdSubOrder sub) {
@@ -487,13 +518,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
         String old = sub.getExpressNo();
         if (!shipped) {
-            handOver(sub, no, "商家发货：" + no, operatorNo);
+            handOver(sub, no, OrderLogAction.SHIPPED.note(no), operatorNo);
         }
         sub.setExpressNo(no);
         sub.setExpressCompany(expressCompany);
         save(sub);
         if (shipped) {
-            log(sub, OrdSubOrder.FULFILLING, "商家改快递单号：" + old + " → " + no, operatorNo);
+            log(sub, OrdSubOrder.FULFILLING, OrderLogAction.WAYBILL_CHANGED.note(old, no), operatorNo);
         }
         notifyShipping(sub);
         publishShipped(sub, no, expressCompany);
@@ -501,8 +532,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     }
 
     /** 货离店：订单转履约中；自送的同时出配送交接单（{@code deliveryNo} 为空时单上印订单号）。 */
-    private void handOver(OrdSubOrder sub, String deliveryNo, String label, String operatorNo) {
-        statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo, label,
+    private void handOver(OrdSubOrder sub, String deliveryNo, StatusNote note, String operatorNo) {
+        statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo, note,
                 OrderContext.authorizedOnly());
         if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment())) {
             orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), deliveryNo);
@@ -523,7 +554,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (OrdSubOrder.FULFILLING.equals(sub.getStatus())) {
             return;
         }
-        handOver(sub, null, "商家开始配送", operatorNo);
+        handOver(sub, null, OrderLogAction.DELIVERY_STARTED.note(), operatorNo);
         notifyShipping(sub);
         publishShipped(sub, null, null);
     }
@@ -555,7 +586,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
         // 经门（原地动作）：只在待发货时能点；**有进行中售后时不许点**（退货退款逻辑 §12-4）——
         // 买家已经在申请退款了，此刻再点备货只会让那张申请多一层「已备货」的说法
-        statusWriter.order(sub, OrderEvent.PREPARE, Actor.MERCHANT, merchantNo, "商家开始备货",
+        statusWriter.order(sub, OrderEvent.PREPARE, Actor.MERCHANT, merchantNo, OrderLogAction.PREPARATION_STARTED.note(),
                 OrderContext.authorizedOnly().withOpenAfterSale(hasOpenAfterSale(sub.getStoreOrderNo())));
         if (orderPrintFacts != null) orderPrintFacts.recordPicking(sub.getPayGroupNo(), sub.getStoreOrderNo());
         return toVO(sub);
@@ -614,7 +645,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return null;
         });
         OrdSubOrder after = require(merchantNo, storeNo, subOrderNo);
-        log(after, after.getStatus(), "商家确认已收到线下货款", merchantNo);
+        log(after, after.getStatus(), OrderLogAction.OFFLINE_PAYMENT_CONFIRMED.note(), merchantNo);
         return toVO(after);
     }
 
@@ -698,7 +729,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          * 留痕写「商家标记送达」而不是「已完成」——
          * 买家自己确认收货也会把单推到 COMPLETED，纠纷时要能分清是谁点的。
          */
-        statusWriter.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT, merchantNo, "商家标记送达",
+        statusWriter.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT, merchantNo,
+                OrderLogAction.DELIVERED_BY_MERCHANT.note(),
                 OrderContext.authorizedOnly());
         publishCompleted(sub);
         /*
@@ -809,16 +841,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         return n != null && n > 0;
     }
 
-    private void log(OrdSubOrder sub, String status, String label, String operatorNo) {
-        OrdStatusLog row = new OrdStatusLog();
-        row.setSubOrderNo(sub.getStoreOrderNo());
-        row.setStatus(status);
-        row.setLabel(label);
-        row.setOperatorType("MERCHANT");
-        row.setOperatorNo(operatorNo);
-        row.setAt(System.currentTimeMillis());
-        row.setTenantNo("MAIN");
-        row.setCreatedAt(java.time.LocalDateTime.now());
+    private void log(OrdSubOrder sub, String status, StatusNote note, String operatorNo) {
+        OrdStatusLog row = StatusLogStore.row(sub.getStoreOrderNo(), status, note, OrdStatusLog.BY_MERCHANT, operatorNo);
         DataScopeContext.executeWithoutScope(() -> statusLogMapper.insert(row));
     }
 
@@ -1013,7 +1037,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         nz(s.getDiscountAmount()), nz(s.getPayAmount()),
                         // 币种取主单（P2）：此前写死 CNY，台湾门店的单在商家端显示成人民币
                         s.getCurrency() != null ? s.getCurrency()
-                                : main == null || main.getCurrency() == null ? "CNY" : main.getCurrency()),
+                                : main == null || main.getCurrency() == null ? "CNY" : main.getCurrency())
+                        .withPayable(s.getPayAmount()),
                 s.getVerifyCode(), s.getPickupNo(), s.getPickupName(),
                 null,
                 s.getCreatedAt() == null ? 0L
@@ -1383,21 +1408,22 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 全商户一次扫完，所以按平台的业务时区切日，不按各家门店的
         DayRange days = BusinessCalendar.current().range(from, to);
 
-        // ── ① 成交侧：口径与 stats() 共用 TRANSACTED
+        // ── ① 成交侧：与首页的 MoneySummaryMapper.sold 同一条件，按结帐时间归日
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
-                        .ge(OrdSubOrder::getCreatedAt, days.startLocal())
-                        .lt(OrdSubOrder::getCreatedAt, days.endLocal())));
+                        .ge(OrdSubOrder::getCheckoutAt, days.startLocal())
+                        .lt(OrdSubOrder::getCheckoutAt, days.endLocal())));
 
         java.util.Map<String, Acc> acc = new java.util.LinkedHashMap<>();
         for (OrdSubOrder o : sold) {
-            if (o.getCreatedAt() == null || o.getStoreNo() == null) {
+            if (o.getCheckoutAt() == null || o.getStoreNo() == null) {
                 continue;
             }
-            Acc a = acc.computeIfAbsent(key(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), o.getEntityNo(), o.getStoreNo()),
-                    k -> new Acc(BusinessCalendar.current().dateOfLocal(o.getCreatedAt()), o.getEntityNo(), o.getStoreNo()));
+            Acc a = acc.computeIfAbsent(key(BusinessCalendar.current().dateOfLocal(o.getCheckoutAt()), o.getEntityNo(), o.getStoreNo()),
+                    k -> new Acc(BusinessCalendar.current().dateOfLocal(o.getCheckoutAt()), o.getEntityNo(), o.getStoreNo()));
             a.orders++;
             a.gmvMinor += nz(o.getPayAmount());
+            a.discountMinor += nz(o.getDiscountAmount());
             a.commissionMinor += nz(o.getCommissionMinor());
             a.serviceFeeMinor += nz(o.getServiceFeeMinor());
             a.freightIncomeMinor += nz(o.getFreightAmount());
@@ -1448,15 +1474,18 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                                 .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.endMillis())
                                 // 由统一退款单退的，下面从收款记录里算
                                 .apply(moneySummaries != null, "NOT " + AfterSaleRefundMapper.REFUND_IN_PAYMENTS)));
-        // 门店单的退款（现金、刷卡、原路退）、统一退款单替售后退的，都在收款记录里；售后单只剩线上单的旧执行
+        // 收进来的钱、门店单的退款、统一退款单替售后退的，都在收款记录里；售后单只剩线上单的旧执行
         if (moneySummaries != null) {
-            for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(days))) {
-                java.time.LocalDate day = r.day(BusinessCalendar.current());
-                Acc a = acc.computeIfAbsent(key(day, r.entityNo(), r.storeNo()),
-                        k -> new Acc(day, r.entityNo(), r.storeNo()));
-                a.refundOrders++;
-                a.refundMinor += r.amountMinor();
-            }
+            days.first().datesUntil(days.last().plusDays(1)).forEach(day -> {
+                DayRange one = BusinessCalendar.current().range(day, day);
+                for (var m : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeMoney(one))) {
+                    Acc a = acc.computeIfAbsent(key(day, m.entityNo(), m.storeNo()),
+                            k -> new Acc(day, m.entityNo(), m.storeNo()));
+                    a.refundOrders += (int) m.refundedCount();
+                    a.refundMinor += m.refundedMinor();
+                    a.receivedMinor += m.collectedMinor() - m.refundedMinor() - m.returnedMinor();
+                }
+            });
         }
         if (refunds.isEmpty()) {
             return;
@@ -1485,6 +1514,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                     k -> new Acc(day, sub.getEntityNo(), sub.getStoreNo()));
             a.refundOrders++;
             a.refundMinor += nz(r.getRefundMinor());
+            a.receivedMinor -= nz(r.getRefundMinor());
         }
     }
 
@@ -1507,11 +1537,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         TransactedOrders.where(Wrappers.lambdaQuery())
                                 .in(OrdSubOrder::getUserNo, users)))
                 .forEach(o -> {
-                    if (o.getCreatedAt() == null || o.getUserNo() == null) {
+                    if (o.getCheckoutAt() == null || o.getUserNo() == null) {
                         return;
                     }
                     String k = o.getEntityNo() + "|" + o.getUserNo();
-                    java.time.LocalDate d = BusinessCalendar.current().dateOfLocal(o.getCreatedAt());
+                    java.time.LocalDate d = BusinessCalendar.current().dateOfLocal(o.getCheckoutAt());
                     firstDay.merge(k, d, (x, y) -> x.isBefore(y) ? x : y);
                 });
         for (Acc a : acc.values()) {
@@ -1537,13 +1567,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
-                        .ge(OrdSubOrder::getCreatedAt, fromTs)
-                        .lt(OrdSubOrder::getCreatedAt, toTs)));
+                        .ge(OrdSubOrder::getCheckoutAt, fromTs)
+                        .lt(OrdSubOrder::getCheckoutAt, toTs)));
         if (sold.isEmpty()) {
             return List.of();
         }
         java.util.Map<String, OrdSubOrder> subs = sold.stream()
-                .filter(o -> o.getStoreOrderNo() != null && o.getStoreNo() != null && o.getCreatedAt() != null)
+                .filter(o -> o.getStoreOrderNo() != null && o.getStoreNo() != null && o.getCheckoutAt() != null)
                 .collect(java.util.stream.Collectors.toMap(
                         OrdSubOrder::getStoreOrderNo, x -> x, (x, y) -> x));
         if (subs.isEmpty()) {
@@ -1560,7 +1590,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             if (sub == null || it.getGoodsNo() == null) {
                 continue;
             }
-            java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(sub.getCreatedAt());
+            java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(sub.getCheckoutAt());
             String k = day + "|" + sub.getEntityNo() + "|" + sub.getStoreNo() + "|" + it.getGoodsNo();
             GoodsAcc a = acc.computeIfAbsent(k, x -> new GoodsAcc(day, sub.getEntityNo(),
                     sub.getStoreNo(), it.getGoodsNo()));
@@ -1625,6 +1655,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         long serviceFeeMinor;
         long freightIncomeMinor;
         long netMinor;
+        long discountMinor;
+        long receivedMinor;
 
         Acc(java.time.LocalDate statDate, String entityNo, String storeNo) {
             this.statDate = statDate;
@@ -1636,7 +1668,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return new DailyAgg(statDate, entityNo, storeNo, orders, gmvMinor,
                     refundOrders, refundMinor, buyers.size(), newBuyers,
                     ownedOrders, ownedGmvMinor, attributedOrders,
-                    commissionMinor, serviceFeeMinor, freightIncomeMinor, netMinor);
+                    commissionMinor, serviceFeeMinor, freightIncomeMinor, netMinor,
+                    discountMinor, receivedMinor);
         }
     }
 
@@ -1957,6 +1990,27 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         i.getQty() == null ? 0 : i.getQty(),
                         i.getPrice() == null ? 0L : i.getPrice())).toList(),
                 s.getPayAmount() == null ? 0L : s.getPayAmount(),
-                created, null, statusAt);
+                created, null, statusAt, opsCurrencyOf(s, main == null ? null : main.getCurrency()));
+    }
+
+    /** 单上的币种，再取整笔付款的，再按门店所在市场；都没有给空，不当成人民币 */
+    private String opsCurrencyOf(OrdSubOrder s, String paymentCurrency) {
+        if (hasText(s.getCurrency())) {
+            return s.getCurrency();
+        }
+        if (hasText(paymentCurrency)) {
+            return paymentCurrency;
+        }
+        // 不用 StoreMarkets：它查不到时回落部署默认市场，这里要的是事实
+        String market = merchants == null ? null : merchants.storeProfileOf(s.getStoreNo())
+                .map(MerchantQueryPort.StoreProfile::market).orElse(null);
+        // 只有台湾主数据的部署，问哪个市场都给台湾那条，所以核对市场码
+        return !hasText(market) || markets == null ? null : markets.find(market)
+                .filter(m -> market.trim().equalsIgnoreCase(m.market()))
+                .map(MarketPort.MarketBrief::currency).orElse(null);
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

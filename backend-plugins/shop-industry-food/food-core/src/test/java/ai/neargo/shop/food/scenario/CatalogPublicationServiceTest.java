@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,8 +52,6 @@ import ai.neargo.shop.food.dto.RepublishConfigReq;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.policy.StationPublicationSource;
 import ai.neargo.shop.food.policy.MenuPublicationSource;
 import ai.neargo.shop.food.service.impl.ConfigRevisionServiceImpl;
@@ -87,7 +86,7 @@ class CatalogPublicationServiceTest {
                     List.of(new GoodsCatalogQueryPort.SkuFact("SKU", "中", 0))));
             when(station.currentVersion(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(1L);
             var service = new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class),
-                    c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
+                    c.getBean(ModifierPort.class),
                     c.getBean(OptionSpecPort.class),
                     c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class),
                     c.getBean("foodOutboxPublisher", OutboxPublisher.class), c.getBean(ObjectMapper.class),
@@ -364,8 +363,8 @@ class CatalogPublicationServiceTest {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse(); return true;
                 }
             };
-            var service=new ConfigRevisionServiceImpl(revisions,c.getBean(ModifierMapper.class),
-                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionSpecPort.class),
+            var service=new ConfigRevisionServiceImpl(revisions,c.getBean(ModifierPort.class),
+                    c.getBean(OptionSpecPort.class),
                     c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean("foodOutboxPublisher",OutboxPublisher.class),json,
                     c.getBean(PlatformTransactionManager.class),goods,(e,ids) -> List.of(),

@@ -102,11 +102,7 @@ final class BeautyReceptionResponses {
             }
             case ServiceSubmissionVO value -> {
                 submission(value);
-                if ("SUBMIT_SERVICES".equals(call.binding().action())) {
-                    same(target, value.workOrderNo());
-                } else {
-                    same(target, value.submissionNo());
-                }
+                same(target, value.workOrderNo());
             }
             case WorkOrderBillVO value -> {
                 same(target, value.workOrderNo());

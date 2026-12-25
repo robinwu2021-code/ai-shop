@@ -38,6 +38,10 @@ public interface IndustryOrderPort {
         }
     }
 
+    /**
+     * @param manualApprovedBy 报价里店员给的整单折扣（{@code QuoteVO.manual}）是谁授权的，员工号：有改价权限的是店员自己，
+     *     没有的是批授权单的店长。行业核过权限才填；报价带折扣而这里为空，零售不建单。不算进请求指纹：重放、撤回认的是同一笔单，不看它
+     */
     record Command(
             Identity identity,
             PricingSourceRef source,
@@ -45,7 +49,23 @@ public interface IndustryOrderPort {
             String quoteNo,
             String confirmationDigest,
             Mode mode,
-            String payScene) {}
+            String payScene,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String manualApprovedBy) {
+        public Command(
+                Identity identity,
+                PricingSourceRef source,
+                Credentials credentials,
+                String quoteNo,
+                String confirmationDigest,
+                Mode mode,
+                String payScene) {
+            this(identity, source, credentials, quoteNo, confirmationDigest, mode, payScene, null);
+        }
+
+        public Command withManualApprovedBy(String staffNo) {
+            return new Command(identity, source, credentials, quoteNo, confirmationDigest, mode, payScene, staffNo);
+        }
+    }
 
     /**
      * qty counts billing units; saleQuantity is the exact physical quantity and never inferred from

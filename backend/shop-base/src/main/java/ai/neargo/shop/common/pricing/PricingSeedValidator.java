@@ -1,5 +1,6 @@
 package ai.neargo.shop.common.pricing;
 
+import ai.neargo.shop.common.codec.Digests;
 import java.time.LocalDate;
 import java.time.DateTimeException;
 import java.util.ArrayList;
@@ -118,7 +119,7 @@ public final class PricingSeedValidator {
         for (String name : List.of("schemaVersion", "seedVersion", "engineSpecVersion", "systemRules",
                 "regionalTaxProfiles", "sourceReferences")) provenance.set(name, seed.get(name));
         if (schema == 3) provenance.set("platformTaxDefaultExample", seed.get("platformTaxDefaultExample"));
-        return new SeedPlan(version, PricingJson.hash(PricingJson.canonical(seed)), 20, templates, taxDraftCount,
+        return new SeedPlan(version, Digests.sha256Hex(PricingJson.canonical(seed)), 20, templates, taxDraftCount,
                 PricingJson.canonical(provenance));
     }
 

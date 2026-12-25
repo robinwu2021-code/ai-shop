@@ -355,8 +355,8 @@ class StoreOnlyStaffFlowTest {
     }
 
     @Test
-    @DisplayName("W5-A2 重设密码：店长可重设本店店员（踢会话、审计 STAFF_PWD_RESET、不含密码）；另一位店长、老板 70006")
-    void managerResetsPassword() throws Exception {
+    @DisplayName("W5-A2 重设密码只有老板能用：重设后店员旧会话登出、审计不含密码；店长 70006 且不生效；老板也不能重设自己")
+    void onlyOwnerResetsPassword() throws Exception {
         Shop s = shop("1870045012");
         JsonNode manager = addStoreOnly(s, "店長", s.store(), "MANAGER");
         JsonNode otherManager = addStoreOnly(s, "店長乙", s.store(), "MANAGER");
@@ -365,7 +365,13 @@ class StoreOnlyStaffFlowTest {
         String mgr = sessionOf(s, manager, "Mgr-own-pass-2", "10.15.7.1");
         String clerkSession = sessionOf(s, clerk, "Clerk-own-pass-2", "10.15.7.2");
 
-        JsonNode ok = resetPassword(mgr, s.store(), clerkNo, "Reset-pass-22");
+        for (String target : new String[] {clerkNo, otherManager.get("mchAccountNo").asString(), s.ownerNo()}) {
+            JsonNode refused = resetPassword(mgr, s.store(), target, "Reset-pass-23");
+            assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(70006);
+        }
+        assertThat(callStatus(get("/biz/context"), clerkSession, s.store())).as("被拒后店员没被登出").isZero();
+
+        JsonNode ok = resetPassword(s.owner(), s.store(), clerkNo, "Reset-pass-22");
         assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
         assertThat(ok.get("data").get("pwdChangeRequired").asBoolean()).isFalse();
         assertThat(callStatus(get("/biz/context"), clerkSession, s.store())).as("旧会话被登出").isNotEqualTo(0);
@@ -378,30 +384,29 @@ class StoreOnlyStaffFlowTest {
         assertThat(toDefault.path("code").asInt()).as(toDefault.toString()).isZero();
         assertThat(toDefault.get("data").get("pwdChangeRequired").asBoolean()).isTrue();
 
-        for (String target : new String[] {otherManager.get("mchAccountNo").asString(), s.ownerNo()}) {
-            JsonNode refused = resetPassword(mgr, s.store(), target, "Reset-pass-23");
-            assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(70006);
-        }
         assertThat(resetPassword(s.owner(), s.store(), s.ownerNo(), "Reset-pass-23").path("code").asInt())
                 .as("老板也不能重设自己（全局登录人）").isEqualTo(70006);
     }
 
     @Test
-    @DisplayName("W5-A3 店长可改本店店员的员工编号（权限码 biz:staff:pwd-reset）；改另一位店长 70006")
-    void managerUpdatesLogin() throws Exception {
+    @DisplayName("W5-A3 改员工编号只有老板能用：店长 70006，改本店店员也不行")
+    void onlyOwnerUpdatesLogin() throws Exception {
         Shop s = shop("1870045013");
         JsonNode manager = addStoreOnly(s, "店長", s.store(), "MANAGER");
-        JsonNode otherManager = addStoreOnly(s, "店長乙", s.store(), "MANAGER");
         JsonNode clerk = addStoreOnly(s, "收銀", s.store(), "CLERK");
         String mgr = sessionOf(s, manager, "Mgr-own-pass-3", "10.15.8.1");
-        JsonNode ok = send(post("/biz/staff/login").header("Authorization", "Bearer " + mgr).header("X-Store-No", s.store())
-                        .header("Idempotency-Key", "LG-" + System.nanoTime()),
-                "{\"mchAccountNo\":\"" + clerk.get("mchAccountNo").asString() + "\",\"employeeCode\":\"2088\"}", "10.15.8.2");
-        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
-        JsonNode refused = send(post("/biz/staff/login").header("Authorization", "Bearer " + mgr).header("X-Store-No", s.store())
-                        .header("Idempotency-Key", "LG-" + System.nanoTime()),
-                "{\"mchAccountNo\":\"" + otherManager.get("mchAccountNo").asString() + "\",\"employeeCode\":\"2089\"}", "10.15.8.2");
+        String clerkNo = clerk.get("mchAccountNo").asString();
+        JsonNode refused = updateCode(mgr, s.store(), clerkNo, "2088");
         assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(70006);
+        JsonNode ok = updateCode(s.owner(), s.store(), clerkNo, "2088");
+        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
+        assertThat(ok.get("data").get("employeeCode").asString()).isEqualTo("2088");
+    }
+
+    private JsonNode updateCode(String token, String store, String accountNo, String code) throws Exception {
+        return send(post("/biz/staff/login").header("Authorization", "Bearer " + token).header("X-Store-No", store)
+                        .header("Idempotency-Key", "LG-" + System.nanoTime()),
+                json.writeValueAsString(Map.of("mchAccountNo", accountNo, "employeeCode", code)), "10.15.8.2");
     }
 
     @Test

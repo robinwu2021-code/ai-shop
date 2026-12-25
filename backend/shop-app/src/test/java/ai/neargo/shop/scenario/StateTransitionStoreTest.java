@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
@@ -77,7 +78,8 @@ class StateTransitionStoreTest {
         newAfterSale("AS-GATE-1");
         var gate = new StateTransitionGate(store(), new StatusLogStore(logMapper), SignalPublisher.NONE);
         gate.apply(AfterSaleMachine.MACHINE, AfterSaleStatus.class, new Command<>(Aggregate.AFTER_SALE, "AS-GATE-1",
-                "SUB-T", AfterSaleEvent.REJECT, Actor.MERCHANT, "M-1", "已拆封",
+                "SUB-T", AfterSaleEvent.REJECT, Actor.MERCHANT, "M-1",
+                OrderLogAction.AFTER_SALE_REJECTED.note("已拆封"),
                 AfterSaleContext.builder().build()));
         assertThat(store().load(Aggregate.AFTER_SALE, "AS-GATE-1")).isEqualTo("REJECTED");
         Map<String, Object> log = jdbc.queryForMap("select sub_order_no, aggregate_type, aggregate_no, event, "

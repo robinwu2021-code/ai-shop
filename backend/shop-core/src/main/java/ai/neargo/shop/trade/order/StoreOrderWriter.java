@@ -21,6 +21,12 @@ public final class StoreOrderWriter {
      * @param projection 投影刷新入口；没装配时传 null
      */
     public static void insert(BaseMapper<OrdSubOrder> mapper, StoreOrderProjection projection, OrdSubOrder sub) {
+        insert(mapper, projection, sub, false);
+    }
+
+    /** @param staffPlaced 店员替顾客下的单，见 {@link StoreOrderChannel#of(String, String, boolean)} */
+    public static void insert(BaseMapper<OrdSubOrder> mapper, StoreOrderProjection projection, OrdSubOrder sub,
+                              boolean staffPlaced) {
         // 三列不写时库里各有默认或按零售处理；在这里写明，列表与统计不用再猜空值
         if (sub.getOrderKind() == null) sub.setOrderKind(Kind.NORMAL);
         if (sub.getAdmissionKind() == null) sub.setAdmissionKind(Admission.LEGACY_FUNDED);
@@ -28,7 +34,7 @@ public final class StoreOrderWriter {
         require(Kind.ALL.contains(sub.getOrderKind()), "order_kind", sub.getOrderKind());
         require(Admission.ALL.contains(sub.getAdmissionKind()), "admission_kind", sub.getAdmissionKind());
         require(Caller.ALL.contains(sub.getCaller()), "caller", sub.getCaller());
-        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
+        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment(), staffPlaced));
         mapper.insert(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
     }

@@ -514,8 +514,6 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   { decl: "ops-web:CouponStatus", dom: "marketing", shape: "STATUS", verdict: "OK",
     note: "平台券（FULL_CUT/DISCOUNT）已实现，ACTIVE/PAUSED/ENDED 与后端 PmtCoupon 状态一致。"
       + "ACTIVE 与 shared:CampaignStatus 的 RUNNING 同义，是两个不同领域对象各自的说法，不合并" },
-  { decl: "ops-web:IssueTarget", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
-    note: "券的发放对象（全员/新客/指定人群），后端无人群圈选能力" },
   { decl: "ops-web:OpsActivityType", dom: "marketing", shape: "CLASS", verdict: "OK",
     note: "运营端「活动」页给商家活动的分类。后端 pmt_activity 没有这一列：它由触发条件 × 优惠方式推出来"
       + "（opsActivityTypeOf），只用于显示与筛选，不回传后端。"
@@ -528,7 +526,7 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   { decl: "ops-web:SlotKind", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
     note: "会员权益位类型，后端无会员体系" },
   { decl: "ops-web:BenefitKind", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
-    note: "会员权益类型，同上" },
+    note: "会员权益类型。页面已收起，等后端：唯一入口 /marketing?tab=member 登记在 ops-web/lib/backend-pending.ts，菜单、页签、搜索与直达网址都进不去；后端补上后删那一行恢复" },
   { decl: "ops-web:MemberCardStatus", dom: "marketing", shape: "STATUS", verdict: "PLANNED",
     note: "会员卡状态，后端无会员体系。ACTIVE 同上要与 RUNNING 二选一" },
   { decl: "ops-web:MerchantTier", dom: "merchant", shape: "CLASS", verdict: "OK",

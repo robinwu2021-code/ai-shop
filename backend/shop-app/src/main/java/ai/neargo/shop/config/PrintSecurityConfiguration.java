@@ -16,6 +16,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
+
 @Configuration(proxyBeanMethods = false)
 @Profile("api")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -27,14 +29,15 @@ public class PrintSecurityConfiguration {
             HttpSecurity http,
             PrintAgentAuthenticationService a,
             ObjectMapper json,
-            @Value("${shop.print.agent.require-https:true}") boolean https)
+            @Value("${shop.print.agent.require-https:true}") boolean https,
+            @Value("${shop.print.agent.trusted-proxies:}") List<String> trustedProxies)
             throws Exception {
         return http.securityMatcher("/device/print/**", "/callbacks/print/**")
                 .csrf(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(r -> r.anyRequest().permitAll())
                 .addFilterBefore(
-                        new PrintAgentAuthenticationFilter(a, json, https),
+                        new PrintAgentAuthenticationFilter(a, json, https, trustedProxies),
                         UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
@@ -59,7 +62,7 @@ public class PrintSecurityConfiguration {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(r -> r.anyRequest().permitAll())
                 .addFilterBefore(
-                        new PrintAgentAuthenticationFilter(a, json, https),
+                        new PrintAgentAuthenticationFilter(a, json, https, List.of()),
                         UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

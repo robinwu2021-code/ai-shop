@@ -32,4 +32,12 @@ class PhoneCipherTest {
         assertThat(new PhoneCipher("k2").decrypt(enc)).isNull();
         assertThat(PhoneCipher.last4("13800138000")).isEqualTo("8000");
     }
+
+    @Test
+    @DisplayName("改用公共 AES-GCM 之前存下的密文仍能解开；残缺的返回 null")
+    void opensCiphertextStoredBeforeAesGcmWasShared() {
+        PhoneCipher c = new PhoneCipher("0123456789abcdef0123456789abcdef");
+        assertThat(c.decrypt("Wpw4JE1uz9ubPdga45h+W6WRogmggyKu53+jgPUYm6vhFzaLFmDB")).isEqualTo("13800138000");
+        assertThat(c.decrypt("AAAA")).isNull();
+    }
 }

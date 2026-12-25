@@ -2,11 +2,11 @@
 # 核对 .81 的现场配置。只读，不改任何东西。在 .81 上执行：site-check.sh <现标签>
 # 只输出键名、来源和认得的开关值；其他值一律只说「有值」，口令、地址、令牌不会显示。
 # 哪个算数：run.sh 命令行 > docker 的 -e > env 文件（后面的压前面的）> properties 文件。
-# 有一行 ✗ 就以 2 退出，不往下做。
+# 有一行 ✗ 就以 2 退出，不往下做。△ 是提醒，不影响换包。
 set -euo pipefail
 OLD=${1:-}; [ -n "$OLD" ] || { sed -n 2,5p "$0"; exit 1; }
 B=${FOOD_B:-/data0/app/ai-shop-v2-beauty}; INV=${FOOD_INV:-/data0/app/inventory-shop}; INVREF=9b42c5a
-bad=0; ok() { echo "✓ $1"; }; no() { echo "✗ $1"; bad=$((bad + 1)); }
+bad=0; tip() { echo "△ $1"; }; ok() { echo "✓ $1"; }; no() { echo "✗ $1"; bad=$((bad + 1)); }
 stop() { echo "✗ $1，没法核对"; exit 2; }
 norm() { tr -d '._-' <<< "$1" | tr '[:lower:]' '[:upper:]'; }
 RUN=$(sudo cat "$B/run.sh") || stop "读不到 $B/run.sh"
@@ -34,12 +34,22 @@ get() { # get 键：取算数的那个
 show() { # 只有认得的开关值才原样显示
   if [ -z "$SET" ]; then echo '没设'
   elif [ -z "$VAL" ]; then echo "空（$SRC）"
-  elif grep -qxE 'true|false|unified|legacy|PLATFORM|INVENTORY|DUAL|sys_grant|sys_document_number|design|service61|risk_banned_word|embedded' <<< "$VAL"; then echo "$VAL（$SRC）"
+  elif grep -qxE 'true|false|v2|unified|legacy|PLATFORM|INVENTORY|DUAL|sys_grant|sys_document_number|design|service|service61|risk_banned_word|embedded' <<< "$VAL"; then echo "$VAL（$SRC）"
   else echo "有值，不显示（$SRC）"; fi
 }
 must() { get "$1"; if [ "$VAL" = "$2" ]; then ok "$1 = $(show)"; else no "$1 = $(show)，要是 $2"; fi; }
 mustnot() { get "$1"; if [ "$VAL" = "$2" ]; then no "$1 = $(show)，$3"; else ok "$1 = $(show)"; fi; }
 filled() { get "$1"; if [ -n "$VAL" ]; then ok "$1 = $(show)"; else no "$1 = $(show)，要有值"; fi; }
+# cred 名字 对不上时用谁报（no 或 tip） 补一句。收单凭证：键要一字不差（退款按大写取），并且写在 properties 文件里（环境变量绑不进去）。只说有没有，不显示内容
+cred() {
+  local key="shop.pay.internal-caller-credentials.$1" say=$2 more=${3:-} hit other
+  hit=$(awk -F'\t' -v k="$key=" '$1 ~ /\.properties$/ && index($2, k) == 1 { l = $1 "\t" substr($0, length($1) + 2 + length(k)) } END { print l }' <<< "$ALL")
+  if [ -n "${hit#*	}" ]; then ok "$key = 有值（${hit%%	*}）"; return; fi
+  other=$(awk -F'\t' -v w="$(norm "$key")" '{ k = $2; sub(/=.*/, "", k); s = k; gsub(/[._-]/, "", s); if (toupper(s) == w) printf "%s%s（%s）", (n++ ? "、" : ""), k, $1 }' <<< "$ALL")
+  if [ -n "$hit" ]; then "$say" "$key = 空（${hit%%	*}）$more"
+  elif [ -n "$other" ]; then "$say" "$key 没有；只有 $other，写法或位置不对，不算$more"
+  else "$say" "$key 没有$more"; fi
+}
 look() { get "$1"; echo "· $1 = $(show)"; }
 
 echo '— 版本'
@@ -67,8 +77,18 @@ must SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED true
 filled SHOP_MODULES_RISK_DATASOURCE
 must SHOP_RISK_BANNED_WORD_TABLE risk_banned_word
 must SHOP_PAY_ENTITY_PROFILES_ENABLED true
+must SHOP_PAY_ACQUIRING_MODE v2
 must COMMERCE_ENABLED true
 must COMMERCE_STORE_CREATION_ENABLED true
+
+echo '— 收单调用方凭证（不显示内容）'
+cred MALL no
+cred FOOD tip '。首店不用，不挡换包；开放顾客线上付款前要配好'
+
+echo '— 图片记账（新包启动时要读 n_service.file_media_asset）'
+filled SHOP_SERVICE_DB_URL; filled SHOP_SERVICE_DB_USER; filled SHOP_SERVICE_DB_PASS
+get SHOP_MODULES_MEDIA_DATASOURCE
+if [ -z "$SET" ] || [ "$VAL" = service ]; then ok "SHOP_MODULES_MEDIA_DATASOURCE = $(show)，用的是 service"; else no "SHOP_MODULES_MEDIA_DATASOURCE = $(show)，要不设，或是 service"; fi
 
 echo '— 餐饮与任务（现在都该没开）'
 mustnot SHOP_FOOD_ENABLED true '餐饮已经开着'

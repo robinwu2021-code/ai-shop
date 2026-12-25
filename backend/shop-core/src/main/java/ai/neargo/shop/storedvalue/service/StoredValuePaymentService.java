@@ -40,7 +40,11 @@ public interface StoredValuePaymentService {
                      String reason, String grantNo) {
     }
 
-    record CreateCmd(String entityNo, String storeNo, String operatorNo, String requestId, String storeOrderNo,
-                     String customerRef, String memberNo, long amountMinor) {
+    /**
+     * @param operatorNo 收款的员工号
+     * @param scannedBy  扫会员码的登录号；{@code customerRef} 只认解析它的那个登录人，店主的登录号与员工号不同
+     */
+    record CreateCmd(String entityNo, String storeNo, String operatorNo, String scannedBy, String requestId,
+                     String storeOrderNo, String customerRef, String memberNo, long amountMinor) {
     }
 }

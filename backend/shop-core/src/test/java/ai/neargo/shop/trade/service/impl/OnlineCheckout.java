@@ -147,9 +147,11 @@ final class OnlineCheckout {
     boolean giftsOutOfStock;
 
     final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
+    final PickupQueryPort pickups = mock(PickupQueryPort.class);
     final ActivityOrderQuota quota = mock(ActivityOrderQuota.class);
     final CouponPort couponPort = mock(CouponPort.class);
     final CashSteps steps = mock(CashSteps.class);
+    final PricingMarketPolicy market = mock(PricingMarketPolicy.class);
     final MemberQueryPort grades = mock(MemberQueryPort.class);
     final PosActivitySaleMapper saleFacts = mock(PosActivitySaleMapper.class);
     final ActivityPricingServiceImpl marketing;
@@ -193,7 +195,7 @@ final class OnlineCheckout {
 
     PmtActivity flash(String sku, long price) {
         var a = activity("FLASH", PmtActivity.TRIGGER_GOODS, PmtActivity.BENEFIT_PRICE, "G-" + sku);
-        a.setBenefitAmountMinor(price);
+        a.setBenefitAmount(price);
         return a;
     }
 
@@ -207,8 +209,8 @@ final class OnlineCheckout {
     /** 满额减 */
     PmtActivity cut(String no, long threshold, long off) {
         var a = activity(no, PmtActivity.TRIGGER_AMOUNT, PmtActivity.BENEFIT_CUT);
-        a.setTriggerAmountMinor(threshold);
-        a.setBenefitAmountMinor(off);
+        a.setTriggerAmount(threshold);
+        a.setBenefitAmount(off);
         return a;
     }
 
@@ -462,7 +464,7 @@ final class OnlineCheckout {
                 mock(AfterSaleService.class), mock(AfterSaleRuleService.class), paymentMapper, subMapper, itemMapper, payModes,
                 mock(CartItemMapper.class), goods, mock(StockPort.class), merchants, mock(MerchantAdminPort.class),
                 mock(AttributionPort.class), couponPort, campaigns(), payChannels(), mock(SettlePort.class),
-                mock(OrderStatusLogMapper.class), mock(AfterSaleMapper.class), mock(PickupQueryPort.class),
+                mock(OrderStatusLogMapper.class), mock(AfterSaleMapper.class), pickups,
                 mock(CommunityQueryPort.class), users, mock(CommunityQueryPort.class), replay, mock(OutboxEventBus.class),
                 mock(AdmissionPort.class), closing, mock(ShipmentTraceQueryPort.class), mock(OrderNoGenerator.class),
                 mock(RefundCouponScopeService.class));
@@ -484,7 +486,6 @@ final class OnlineCheckout {
         ReflectionTestUtils.setField(service, "orderBenefits",
                 new OrderBenefitPortImpl(marketing, couponPort, steps, grades));
         ReflectionTestUtils.setField(service, "saleQuotes", new OnlineSaleQuote(saleFacts, steps));
-        var market = mock(PricingMarketPolicy.class);
         when(market.require(any())).thenReturn(new MarketPort.MarketBrief("M", "市场", currency, 2, "Asia/Taipei", 1, true));
         ReflectionTestUtils.setField(service, "marketPolicy", market);
         when(saleFacts.linkLine(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any())).thenReturn(1);

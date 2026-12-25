@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
+  <title>中途加项由顾客确认</title>
+  <desc>门店打开加项确认后，店员发起待确认加项，顾客同意、拒绝、超时或店员代确认；只有确认时才重新核价核时段、取消未付单、排人、再收钱。</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+  <rect width="1000" height="500" fill="#ffffff"/>
+  <text x="24" y="30" font-size="16" font-weight="600" fill="#0f172a">中途加项由顾客确认</text>
+  <text x="24" y="50" fill="#64748b">蓝框 = 本篇新增；白框 = 已有（任务 1.30），沿用；黄框 = 判断；红框 = 没加上</text>
+  <polyline points="124,136 124,198" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="132" y="172" font-size="12" fill="#475569">没开</text>
+  <polyline points="224,108 272,108" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="234" y="100" font-size="12" fill="#475569">开了</text>
+  <polyline points="474,108 522,108" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="724,108 772,108" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="374,136 374,198" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="382" y="172" font-size="12" fill="#475569">顾客不方便用手机</text>
+  <polyline points="624,136 624,198" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="632" y="172" font-size="12" fill="#475569">同意</text>
+  <polyline points="474,228 522,228" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="724,228 772,228" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="624,256 624,308" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="624,366 624,408" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="724,438 772,438" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="24,228 10,228 10,438 522,438" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="190" y="430" font-size="12" fill="#475569">先取消未付单，再排</text>
+  <rect x="24" y="80" width="200" height="56" rx="6" fill="#fef9c3" stroke="#a16207"/>
+  <text x="124.0" y="104" text-anchor="middle" fill="#713f12">门店开了「加项确认」吗</text>
+  <text x="124.0" y="122" text-anchor="middle" fill="#713f12" font-size="12">默认关</text>
+  <rect x="24" y="200" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="124.0" y="224" text-anchor="middle" fill="#334155">没开：店员直接加</text>
+  <text x="124.0" y="242" text-anchor="middle" fill="#334155" font-size="12">与现在完全一样</text>
+  <rect x="274" y="80" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="374.0" y="104" text-anchor="middle" fill="#0c4a6e">店员发起，等顾客确认</text>
+  <text x="374.0" y="122" text-anchor="middle" fill="#0c4a6e" font-size="12">只试排，不占时段</text>
+  <rect x="524" y="80" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="624.0" y="104" text-anchor="middle" fill="#0c4a6e">顾客看到</text>
+  <text x="624.0" y="122" text-anchor="middle" fill="#0c4a6e" font-size="12">项目、价格、增加的时间</text>
+  <rect x="774" y="80" width="202" height="56" rx="6" fill="#fee2e2" stroke="#b91c1c"/>
+  <text x="875.0" y="104" text-anchor="middle" fill="#7f1d1d">不同意，或 10 分钟没回</text>
+  <text x="875.0" y="122" text-anchor="middle" fill="#7f1d1d" font-size="12">原来的单不变</text>
+  <rect x="274" y="200" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="374.0" y="224" text-anchor="middle" fill="#0c4a6e">店员代确认</text>
+  <text x="374.0" y="242" text-anchor="middle" fill="#0c4a6e" font-size="12">要选原因，记操作纪录</text>
+  <rect x="524" y="200" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="624.0" y="224" text-anchor="middle" fill="#0c4a6e">确认：重新核价、核时段</text>
+  <text x="624.0" y="242" text-anchor="middle" fill="#0c4a6e" font-size="12">锁住这次加项，只成一次</text>
+  <rect x="774" y="200" width="202" height="56" rx="6" fill="#fee2e2" stroke="#b91c1c"/>
+  <text x="875.0" y="224" text-anchor="middle" fill="#7f1d1d">变贵、变长或排不下</text>
+  <text x="875.0" y="242" text-anchor="middle" fill="#7f1d1d" font-size="12">不加，请店员重新发起</text>
+  <rect x="524" y="310" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="624.0" y="334" text-anchor="middle" fill="#334155">取消还没付的那张单</text>
+  <text x="624.0" y="352" text-anchor="middle" fill="#334155" font-size="12">正在付：先等付款结果</text>
+  <rect x="524" y="410" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="624.0" y="434" text-anchor="middle" fill="#334155">占时段、排好人、加项目</text>
+  <text x="624.0" y="452" text-anchor="middle" fill="#334155" font-size="12">同一个事务</text>
+  <rect x="774" y="410" width="202" height="56" rx="6" fill="#dcfce7" stroke="#15803d"/>
+  <text x="875.0" y="434" text-anchor="middle" fill="#14532d">再收钱：只收没付的</text>
+  <text x="875.0" y="452" text-anchor="middle" fill="#14532d" font-size="12">付清后这一项才能开工</text>
+</svg>

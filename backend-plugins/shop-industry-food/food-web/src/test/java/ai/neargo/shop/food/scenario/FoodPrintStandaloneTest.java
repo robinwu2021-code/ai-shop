@@ -6,10 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.config.FoodPrintWebAutoConfiguration;
@@ -17,6 +21,7 @@ import ai.neargo.shop.food.event.FoodPrintConsumer;
 import ai.neargo.shop.food.foodclient.RemoteFoodPrintService;
 import ai.neargo.shop.food.port.RemoteFoodPrintSourceFactsPort;
 import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
 import ai.neargo.shop.food.spi.FoodPrintFactsInternalApi;
@@ -69,7 +74,8 @@ class FoodPrintStandaloneTest {
     @Test
     void consumerRetriesUntilTheTicketExistsAndOnlyPrintsSettledCheckouts() {
         var prints = mock(FoodPrintService.class);
-        var consumer = new FoodPrintConsumer(prints, JSON);
+        var kitchen = mock(KitchenTaskService.class);
+        var consumer = new FoodPrintConsumer(prints, () -> kitchen, JSON);
         var accepted = envelope("DINING_ORDER_ACCEPTED", new DiningOrderAccepted("B1", "E", "A", "C1", null, null,
                 null, "DINE_IN", Instant.parse("2026-12-21T04:30:00Z")));
         when(prints.freezeKitchen("E", "A", "B1")).thenReturn(false);
@@ -77,6 +83,22 @@ class FoodPrintStandaloneTest {
         when(prints.freezeKitchen("E", "A", "B1"))
                 .thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR, ServiceName.FOOD, 503, "down"));
         assertThatThrownBy(() -> consumer.handle(accepted)).isInstanceOf(RetryableOutboxException.class);
+
+        // 出品那边还没建好：先把出品单建完，这一次就冻结，不等重投
+        reset(prints, kitchen);
+        when(prints.freezeKitchen("E", "A", "B1")).thenReturn(false, true);
+        consumer.handle(accepted);
+        verify(kitchen).accepted("E", "A", "B1", "EV1");
+        // 出品单已经在了，不再碰出品
+        when(prints.freezeKitchen("E", "A", "B1")).thenReturn(true);
+        consumer.handle(accepted);
+        verifyNoMoreInteractions(kitchen);
+        // 出品那边正忙（锁冲突），下次再来
+        reset(prints, kitchen);
+        when(kitchen.accepted("E", "A", "B1", "EV1")).thenThrow(BizException.of(ErrorCode.CONFLICT));
+        assertThatThrownBy(() -> consumer.handle(accepted)).isInstanceOf(RetryableOutboxException.class);
+        assertThatThrownBy(() -> new FoodPrintConsumer(prints, () -> null, JSON).handle(accepted))
+                .isInstanceOf(RetryableOutboxException.class);
 
         consumer.handle(envelope(DiningSettlementChanged.TYPE,
                 new DiningSettlementChanged("E", "A", "C1", "FS1", "SO1", "STARTED")));
@@ -90,16 +112,27 @@ class FoodPrintStandaloneTest {
     @Test
     void consumerFreezesVoidUrgeAndTransfer() {
         var prints = mock(FoodPrintService.class);
-        var consumer = new FoodPrintConsumer(prints, JSON);
+        var kitchen = mock(KitchenTaskService.class);
+        var consumer = new FoodPrintConsumer(prints, () -> kitchen, JSON);
         assertThat(consumer.supports("DINING_SERVICE_EVENT")).isTrue();
         assertThat(consumer.supports("FOOD_CHECK_CHANGED")).isTrue();
         var at = Instant.parse("2026-12-21T05:00:00Z");
-        for (String action : List.of("VOID", "URGE", "HOLD", "FIRE", "START"))
+        for (String action : List.of("VOID", "URGE", "HOLD", "FIRE", "REMAKE", "LOSS", "START"))
             consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KE-" + action, "E", "A", "B1",
                     "K1", "TK1", "FL1", null, "ST1", "MAKE", 1, action, BigDecimal.ONE, "R", "U1", at)));
         verify(prints).freezeTaskEvent("E", "A", "KE-VOID", "TK1", "VOID", BigDecimal.ONE, "R");
-        for (String action : List.of("URGE", "HOLD", "FIRE"))
+        for (String action : List.of("URGE", "HOLD", "FIRE", "REMAKE", "LOSS"))
             verify(prints).freezeTaskEvent("E", "A", "KE-" + action, "TK1", action, BigDecimal.ONE, "R");
+        // 叫起带着菜单的走叫起单；同一次叫起里其余几条是空的，不再出票
+        var fired = List.of(new DiningServiceEvent.Fired("TK1", BigDecimal.ONE),
+                new DiningServiceEvent.Fired("TK2", BigDecimal.TWO));
+        consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KF1", "E", "A", "B1", "K1", "TK1",
+                "FL1", null, "ST1", "MAKE", 1, "FIRE", BigDecimal.ONE, null, "U1", at, fired)));
+        consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KF2", "E", "A", "B1", "K1", "TK2",
+                "FL2", null, "ST1", "MAKE", 1, "FIRE", BigDecimal.TWO, null, "U1", at, List.of())));
+        verify(prints).freezeFire("E", "A", "KF1", fired);
+        verify(prints, never()).freezeFire(any(), any(), eq("KF2"), any());
+        verify(prints, never()).freezeTaskEvent(any(), any(), eq("KF2"), any(), any(), any(), any());
         verify(prints, never()).freezeTaskEvent(eq("E"), eq("A"), eq("KE-START"), any(), any(), any(), any());
         var before = new CheckVO("C1", "A", null, "OPEN", "POSTPAY", 2, List.of("T1"), 3);
         var after = new CheckVO("C1", "A", null, "OPEN", "POSTPAY", 2, List.of("T2"), 4);
@@ -109,6 +142,18 @@ class FoodPrintStandaloneTest {
                 after, after, null, List.of(), List.of())));
         verify(prints).freezeTransfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
         verify(prints, never()).freezeTransfer(eq("E"), eq("A"), eq("C1"), eq("OP2"), any(), any());
+        consumer.handle(envelope("FOOD_CHECK_CHANGED", new CheckChanged("E", "A", "C1", "COMBINE_TABLES", 6, "OP3",
+                before, after, null, List.of(), List.of())));
+        verify(prints).freezeCombine("E", "A", "C1", "OP3", List.of("T1"), List.of("T2"));
+        // 一次搬菜两张帐单各发一条，只有搬去的那张带菜，只出一次票
+        var moved = new CheckChanged.Moved(List.of("T1"), List.of("T2"),
+                List.of(new CheckChanged.Dish("B1", "FL1", BigDecimal.ONE), new CheckChanged.Dish("B2", null, null)));
+        consumer.handle(envelope("FOOD_CHECK_CHANGED", new CheckChanged("E", "A", "C1", "CHECK_MERGE", 6, "OP4",
+                null, after, null, List.of(), List.of())));
+        consumer.handle(envelope("FOOD_CHECK_CHANGED", new CheckChanged("E", "A", "C2", "CHECK_MERGE", 7, "OP4",
+                null, after, null, List.of(), List.of(), moved)));
+        verify(prints).freezeMoved("E", "A", "CHECK_MERGE", "OP4", moved);
+        verify(prints, times(1)).freezeMoved(any(), any(), any(), any(), any());
         assertThat(consumer.supports(FoodPrepayTableMoved.TYPE)).isTrue();
         consumer.handle(envelope(FoodPrepayTableMoved.TYPE,
                 new FoodPrepayTableMoved("E", "A", "MV1", List.of("B1", "B2"), "T1", "T2")));
@@ -172,7 +217,8 @@ class FoodPrintStandaloneTest {
                         assertThat(port.sourceTypes())
                                 .containsExactlyInAnyOrder("KITCHEN_RELEASE", "KITCHEN_ADDITION", "FOOD_SETTLEMENT",
                                         "FOOD_BILL", "KITCHEN_VOID", "KITCHEN_URGE", "KITCHEN_HOLD", "KITCHEN_FIRE",
-                                        "FOOD_TABLE_TRANSFER");
+                                        "FOOD_TABLE_TRANSFER", "FOOD_TABLE_COMBINE", "FOOD_CHECK_MERGE",
+                                        "FOOD_DISH_MOVE", "FOOD_BATCH_MOVE", "KITCHEN_REMAKE", "KITCHEN_LOSS");
                         assertThat(port.snapshot(REF)).isEqualTo(fact);
                         assertThat(JSON.readValue(bodies.get("/snapshot"), PrintFactRef.class)).isEqualTo(REF);
                         assertThat(port.scan(cursor, 50)).isEqualTo(new PrintFactPage(List.of(REF), next, false));

@@ -36,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 /**
  * 外带叫号只投通用收件箱，不走旧的领取接口：没换版的端不会突然开始叫号。没有收件箱就不叫。
@@ -44,9 +43,6 @@ import java.util.regex.Pattern;
 public class FoodPickupCallServiceImpl implements FoodPickupCallService {
     /** 开始做、等叫、叫起、打包确认都不会让一单变得可取，也不会让它不用取 */
     private static final Set<String> IRRELEVANT = Set.of("START", "HOLD", "FIRE", "PACK_CONFIRMED");
-    /** 忽略空格与横线后连着 5 位数字，当电话处理 */
-    private static final Pattern PHONE = Pattern.compile("(?:\\d[\\s\\-－()（）+]*){5,}", Pattern.UNICODE_CHARACTER_CLASS);
-    private static final int NAME_LIMIT = 32;
 
     /** 要读的几张表：批次、它对应的门店订单、叫号的规则 */
     public record Sources(OrderBatchMapper batches, CoreOrderBindingMapper bindings, NoticeRuleMapper rules) { }
@@ -160,10 +156,7 @@ public class FoodPickupCallServiceImpl implements FoodPickupCallService {
 
     /** 下单时留的称呼；像电话的不念 */
     private static String name(FnbOrderBatch batch) {
-        String name = OrderedSummary.read(batch.getFrozenRequest()).partyName();
-        if (name == null || PHONE.matcher(name).find()) return null;
-        name = name.strip();
-        return name.length() > NAME_LIMIT ? name.substring(0, NAME_LIMIT) : name;
+        return OrderedSummary.read(batch.getFrozenRequest()).callName();
     }
 
     /** 门店订单号末四位，和店员手机、小票上看到的单号对得上；还没有门店订单的用批次号 */

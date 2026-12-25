@@ -19,12 +19,17 @@ public class EntGrant extends BaseEntity {
     /** 卖出去的卡：来源是订单 */
     public static final String ORDER = "ORDER";
     public static final String COMMITTED = "COMMITTED";
+    /** 该发而没发出去，原因在 {@code reasonCode}；补发成了转 COMMITTED */
+    public static final String EXCEPTION = "EXCEPTION";
+    /** 没发出去，之后退款或取消了，不用再发 */
+    public static final String ABORTED = "ABORTED";
 
     private String grantNo;
     private String grantType;
     private String batchNo;
     private String sourceType;
     private String sourceNo;
+    private String sourceSnapshot;
     private String templateVersionNo;
     private String activityNo;
     private String userNo;
@@ -35,4 +40,5 @@ public class EntGrant extends BaseEntity {
     private String operatorNo;
     private String status;
     private LocalDateTime committedAt;
+    private String reasonCode;
 }

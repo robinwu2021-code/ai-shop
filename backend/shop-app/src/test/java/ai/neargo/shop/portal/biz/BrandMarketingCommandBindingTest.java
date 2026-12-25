@@ -216,7 +216,8 @@ class BrandMarketingCommandBindingTest {
         private Fixture() {
             when(access.actor()).thenReturn(ACTOR);
             validation.afterPropertiesSet();
-            mvc = MockMvcBuilders.standaloneSetup(new BizBrandMarketingController(access, service))
+            mvc = MockMvcBuilders.standaloneSetup(new BizBrandMarketingController(access, service),
+                            new BizBrandCouponController(access, service), new BizBrandCostController(access, service))
                     .setValidator(validation).setControllerAdvice(new GlobalExceptionHandler()).build();
         }
 

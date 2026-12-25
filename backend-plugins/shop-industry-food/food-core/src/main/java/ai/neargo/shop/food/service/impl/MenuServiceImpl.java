@@ -87,6 +87,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     private final TransactionTemplate read;
     private RecipeMapper recipes;
     private ConfigRevisionMapper revisions;
+    private boolean channelsOpen = true;
 
     public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ConfigReceipts actions,
             RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
@@ -113,6 +114,12 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    }
+
+    /** 渠道餐牌绑定的表没建时，菜单照常能设，只是不能绑外卖渠道。 */
+    public MenuServiceImpl withChannelTables(boolean present) {
+        channelsOpen = present;
+        return this;
     }
 
     @Override
@@ -267,6 +274,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var previous = read.execute(tx -> head(entity, store, number, false).contextInputs());
         // Bindings remain explicitly unverified drafts until their real authority is connected.
         for (var input : definition) if (input.channelBindingNo() != null) {
+            if (!channelsOpen) throw BizException.of(ErrorCode.FOOD_FEATURE_NOT_OPEN);
             var binding = channels.selectOne(Wrappers.<FnbMenuChannelBinding>lambdaQuery()
                     .eq(FnbMenuChannelBinding::getEntityNo, entity).eq(FnbMenuChannelBinding::getStoreNo, store)
                     .eq(FnbMenuChannelBinding::getMenuNo, number)

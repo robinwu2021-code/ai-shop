@@ -1,5 +1,9 @@
 package ai.neargo.shop.spi.platform;
 
+import ai.neargo.shop.common.PageData;
+import java.time.Instant;
+import java.util.List;
+
 /**
  * 任意域 → platform：记一条运营操作审计。
  *
@@ -64,5 +68,31 @@ public interface AuditLogPort {
 
     /** 一条审计：操作码、说明、变更后快照（JSON）、发生时间（毫秒） */
     record Entry(long id, String action, String detail, String afterJson, long at) {
+    }
+
+    /**
+     * 一家店的操作记录，从新到旧分页（TDD-店内操作记录查询）。审计表没有门店列，按快照里的 {@code entityNo}、
+     * {@code storeNo} 认：写入方把这两项放在 {@code afterJson} 顶层的才查得到。
+     *
+     * <p>谁能看、能看哪些动作由调用方定，这里不判权限；主体与门店必须取自登录身份。
+     */
+    default PageData<StoreEntry> storePage(StoreQuery query) {
+        throw new UnsupportedOperationException("audit storePage");
+    }
+
+    /**
+     * @param actions 要看的动作码，不能为空：没点名的动作一律不返回，运营端对这家店做的事不会混进来
+     * @param refNo   单号；为空不筛
+     * @param refKeys 除了审计对象，单号还对快照顶层的哪几个字段
+     * @param from    含；与 {@code to} 都必填，审计表只有时间上有索引
+     * @param to      不含
+     */
+    record StoreQuery(String entityNo, String storeNo, List<String> actions, String refNo, List<String> refKeys,
+                      Instant from, Instant to, long page, long size) {
+    }
+
+    /** 一条门店操作记录；{@code operatorNo} 是登录号，只供查姓名，不要给到端上。 */
+    record StoreEntry(String action, String target, String detail, boolean critical, String operatorNo,
+                      String operatorName, String afterJson, Instant at) {
     }
 }

@@ -1630,14 +1630,18 @@ export interface GoodsRank {
 export interface DailyReportRow {
   /** `yyyy-MM-dd` */
   date: string;
-  /** 当天成交单量（口径与工作台一致：已成交的子单） */
+  /** 当天成交单量，按结帐时间归日，含线上单 */
   orders: number;
-  /** 当天成交额（分） */
+  /** 当天成交额（分）。已经减掉优惠，没减退款 */
   gmvMinor: number;
   /** 当天**发生**的退款笔数。按退款日归属，不回冲原单那天 */
   refundOrders: number;
   /** 当天发生的退款额（分）。与 `gmvMinor` 是两列，不是把成交额减掉 */
   refundMinor: number;
+  /** 当天成交单的优惠合计（分）。空 = 那天是加这个数之前统计的，不知道 */
+  discountMinor: number | null;
+  /** 当天实收（分）= 收 − 退 − 退回的异常收款，不含储值充值；就是门店首页的营业额。空同上 */
+  receivedMinor: number | null;
   /** 这一天的数齐不齐 */
   complete: boolean;
 }

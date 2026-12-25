@@ -67,6 +67,14 @@ public class InternalFoodTableViewController {
                 service.tableOfBatch(c.entityNo(), c.batchNo())));
     }
 
+    @PostMapping(FoodTableViewInternalApi.ROOT + "/fulfillment-of-batch")
+    public ResponseEntity<?> fulfillmentOfBatch(
+            @RequestBody FoodTableViewInternalApi.Batch c,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> new FoodTableViewInternalApi.FulfillmentOfBatch(
+                service.fulfillmentOfBatch(c.entityNo(), c.batchNo())));
+    }
+
     @PostMapping(FoodTableViewInternalApi.ROOT + "/prepay-dining-tables")
     public ResponseEntity<?> prepayDiningTables(
             @RequestBody FoodTableViewInternalApi.Store c,

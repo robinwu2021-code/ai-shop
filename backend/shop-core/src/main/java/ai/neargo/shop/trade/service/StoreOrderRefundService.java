@@ -1,7 +1,9 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 门店订单统一退款（订单改造 C8，调用链 §4.4）：按原付款方式分流，混合付款按付款顺序倒序逐笔退，直到退满金额。
@@ -9,6 +11,9 @@ import java.util.List;
  * 同一请求键重放回同一结果，不会多退。
  */
 public interface StoreOrderRefundService {
+
+    /** 退款分笔的种类：终端刷卡（{@link Leg#kind}），与付款方式、商品种类同字不同义 */
+    String LEG_CARD = "CARD";
 
     /** @param externalRefund 能不能退店里自己收的转账、外接刷卡机、其他；没给就是不能 */
     record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund,
@@ -25,7 +30,7 @@ public interface StoreOrderRefundService {
         public boolean allows(String kind) {
             return switch (kind) {
                 case "CASH" -> cashRefund;
-                case "CARD", "COLLECT" -> channelRefund;
+                case LEG_CARD, "COLLECT" -> channelRefund;
                 case "STORED_VALUE" -> storedValueRefund;
                 case "EXTERNAL" -> externalRefund;
                 default -> false;
@@ -83,6 +88,11 @@ public interface StoreOrderRefundService {
 
     record RefundResult(String refundNo, String storeOrderNo, long amountMinor, String currency, List<Leg> legs,
                         boolean replayed) { }
+
+    /** 一次退款里某笔收款的退款键：发给执行方的幂等键，刷卡的就是终端退款申请的 {@code idem_key}。算法不能改，在途的靠它认 */
+    static String legKey(String refundNo, String sourceNo) {
+        return "SRK" + IdempotencyScope.requestHash(refundNo, sourceNo).substring(0, 29).toUpperCase(Locale.ROOT);
+    }
 
     RefundResult refund(Scope scope, RefundCmd cmd);
 

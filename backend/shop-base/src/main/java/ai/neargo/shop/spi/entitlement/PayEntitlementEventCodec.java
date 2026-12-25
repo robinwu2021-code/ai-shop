@@ -1,11 +1,7 @@
 package ai.neargo.shop.spi.entitlement;
 
+import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.entitlement.EntitlementEventInternal.Envelope;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import tools.jackson.databind.ObjectMapper;
 
 /** One immutable header/hash and event-field whitelist for both local and remote handoff. */
@@ -84,18 +80,8 @@ public final class PayEntitlementEventCodec {
     }
 
     public static String hash(PayEntitlementEvent event, String payload) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (String value : new String[] {event.eventType(), Integer.toString(event.schemaVersion()),
-                    event.aggregateType(), event.aggregateId(), payload}) {
-                byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required by the Java runtime", e);
-        }
+        return IdempotencyScope.requestHash(event.eventType(), Integer.toString(event.schemaVersion()),
+                event.aggregateType(), event.aggregateId(), payload);
     }
 
     private static boolean id(String value) {

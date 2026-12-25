@@ -4,12 +4,14 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.platform.entity.SysAuditLog;
 import ai.neargo.shop.platform.entity.SysAuditRecord;
 import ai.neargo.shop.platform.mapper.PlatformMappers.AuditLogMapper;
 import ai.neargo.shop.platform.mapper.PlatformMappers.AuditRecordMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,6 +124,57 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
                 .map(r -> new Entry(r.getId(), r.getOpAction(), r.getDetail(), r.getAfterJson(),
                         r.getAt() == null ? 0L : r.getAt()))
                 .toList();
+    }
+
+    @Override
+    public PageData<StoreEntry> storePage(StoreQuery q) {
+        if (design) {
+            var w = Wrappers.<SysAuditRecord>lambdaQuery()
+                    .eq(SysAuditRecord::getTenantNo, TENANT)
+                    .ge(SysAuditRecord::getOccurredAt, LocalDateTime.ofInstant(q.from(), ZoneOffset.UTC))
+                    .lt(SysAuditRecord::getOccurredAt, LocalDateTime.ofInstant(q.to(), ZoneOffset.UTC))
+                    .eq(SysAuditRecord::getSourceSystem, SOURCE)
+                    .in(SysAuditRecord::getAction, q.actions())
+                    .apply(snapshot("after_masked", "entityNo") + " = {0}", q.entityNo())
+                    .apply(snapshot("after_masked", "storeNo") + " = {0}", q.storeNo())
+                    .and(q.refNo() != null, x -> {
+                        x.eq(SysAuditRecord::getResourceNo, q.refNo());
+                        q.refKeys().forEach(key -> x.or().apply(snapshot("after_masked", key) + " = {0}", q.refNo()));
+                    })
+                    .orderByDesc(SysAuditRecord::getOccurredAt).orderByDesc(SysAuditRecord::getId);
+            Page<SysAuditRecord> page = DataScopeContext.executeWithoutScope(
+                    () -> records.selectPage(Page.of(q.page(), q.size()), w));
+            return PageData.of(page.getRecords().stream().map(AuditLogPortImpl::toLegacy)
+                    .map(AuditLogPortImpl::storeEntry).toList(), page.getTotal(), page.getCurrent(), page.getSize());
+        }
+        // 旧表的快照是文本列，可能不是 JSON：先判再取，否则 JSON_EXTRACT 整句报错
+        String json = "IF(JSON_VALID(after_json), after_json, NULL)";
+        var w = Wrappers.<SysAuditLog>lambdaQuery()
+                .ge(SysAuditLog::getAt, q.from().toEpochMilli())
+                .lt(SysAuditLog::getAt, q.to().toEpochMilli())
+                .in(SysAuditLog::getOpAction, q.actions())
+                .apply(snapshot(json, "entityNo") + " = {0}", q.entityNo())
+                .apply(snapshot(json, "storeNo") + " = {0}", q.storeNo())
+                .and(q.refNo() != null, x -> {
+                    x.eq(SysAuditLog::getTarget, q.refNo());
+                    q.refKeys().forEach(key -> x.or().apply(snapshot(json, key) + " = {0}", q.refNo()));
+                })
+                .orderByDesc(SysAuditLog::getAt).orderByDesc(SysAuditLog::getId);
+        Page<SysAuditLog> page = DataScopeContext.executeWithoutScope(
+                () -> auditLogs.selectPage(Page.of(q.page(), q.size()), w));
+        return PageData.of(page.getRecords().stream().map(AuditLogPortImpl::storeEntry).toList(), page.getTotal(),
+                page.getCurrent(), page.getSize());
+    }
+
+    /** 取快照顶层的一个字段；{@code key} 是代码里的常量，不收外面传进来的。 */
+    private static String snapshot(String column, String key) {
+        return "JSON_UNQUOTE(JSON_EXTRACT(" + column + ", '$." + key + "'))";
+    }
+
+    private static StoreEntry storeEntry(SysAuditLog row) {
+        return new StoreEntry(row.getOpAction(), row.getTarget(), row.getDetail(),
+                Boolean.TRUE.equals(row.getCritical()), row.getStaffNo(), row.getStaffName(), row.getAfterJson(),
+                Instant.ofEpochMilli(row.getAt()));
     }
 
     @Override

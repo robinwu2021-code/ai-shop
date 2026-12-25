@@ -26,6 +26,7 @@ import ai.neargo.shop.food.api.biz.BizOrderExceptionController;
 import ai.neargo.shop.food.api.biz.BizCheckController;
 import ai.neargo.shop.food.api.biz.BizCheckSeatController;
 import ai.neargo.shop.food.api.biz.BizConfigRevisionController;
+import ai.neargo.shop.food.api.biz.BizCloseAdjustmentController;
 import ai.neargo.shop.food.api.biz.BizCourseController;
 import ai.neargo.shop.food.api.biz.BizDiningBatchQueryController;
 import ai.neargo.shop.food.api.biz.BizDiningHandoverController;
@@ -117,6 +118,7 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
+import ai.neargo.shop.spi.merchant.StoreStaffPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -370,8 +372,25 @@ public class FoodWebAutoConfiguration {
             BusinessCloseService service,
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope,
-            FoodStaffNames names) {
-        return new BizBusinessCloseController(service, stores, scope, names);
+            FoodStaffNames names,
+            ObjectProvider<StoreStaffPort> staff) {
+        return new BizBusinessCloseController(service, stores, scope, names, staff::getIfAvailable);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({BusinessCloseService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizCloseAdjustmentController.class)
+    BizCloseAdjustmentController bizCloseAdjustmentController(
+            BusinessCloseService service,
+            StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope,
+            FoodStaffNames names,
+            ObjectProvider<StoreStaffPort> staff,
+            ObjectProvider<StaffOperatorPort> operators) {
+        return new BizCloseAdjustmentController(
+                service, stores, scope, names, staff::getIfAvailable, operators::getIfAvailable);
     }
 
     @Bean
@@ -462,8 +481,8 @@ public class FoodWebAutoConfiguration {
     BizOrderBatchController orderBatchController(
             DiningOrderService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizOrderBatchController(service, stores, scope);
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators) {
+        return new BizOrderBatchController(service, stores, scope, operators::getIfAvailable);
     }
 
     @Bean

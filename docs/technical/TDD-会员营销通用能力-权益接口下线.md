@@ -94,7 +94,7 @@
 | 表 | 库 | 说明 |
 |---|---|---|
 | `pmt_benefit_intent` | 主库 | 代码里已没有读写 |
-| `pmt_command_dedup` | 主库、会员营销库各一份 | 同上 |
+| `pmt_command_dedup` | 主库、会员营销库各一份 | 同上。会员营销库那份的退役脚本是 `backend/scripts/retire-member-command-dedup.sql`（2026-12-24 写，没执行）；主库那份在旧正式主库，只当只读来源，不删 |
 | `pmt_effect_projection` | 主库 | 同上 |
 
 ## §5 对账三 · 实现 → 需求（测试，均未运行）

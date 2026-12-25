@@ -59,7 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     private static final Logger log = LoggerFactory.getLogger(StoreOrderRefundServiceImpl.class);
-    static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT",
+    static final String CASH = "CASH", CARD = LEG_CARD, COLLECT = "COLLECT",
             STORED_VALUE = PaymentMethods.STORED_VALUE;
     /** 店里自己收的转账、外接刷卡机、其他：店员当面退，与现金同一段，不进班次，权限单独一个 */
     static final String EXTERNAL = "EXTERNAL";
@@ -494,8 +494,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         String kind = (String) col(leg, "kind"), source = (String) col(leg, "source_no");
         String payOrderNo = (String) col(leg, "pay_order_no");
         long amount = num(leg, "amount_minor");
-        String legKey = "SRK" + hash((String) col(leg, "execution_no"), source).substring(0, 29)
-                .toUpperCase(java.util.Locale.ROOT);
+        String legKey = StoreOrderRefundService.legKey((String) col(leg, "execution_no"), source);
         try {
             switch (kind) {
                 case CASH, EXTERNAL -> {
@@ -578,7 +577,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 if (OrderPaymentCodes.Source.ONLINE.equals(col(leg, "pay_source"))) {
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                             OrderPaymentCodes.Source.ONLINE,
-                            null, payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
+                            (String) col(leg, "method"), payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
                             (String) col(leg, "source_no"), amount, RefundKind.REFUND, at, operator));
                 } else {
                     settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, operator);

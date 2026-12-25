@@ -10,15 +10,26 @@ import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
+import ai.neargo.shop.spi.report.ReportContracts.Partition;
+import ai.neargo.shop.spi.report.ReportContracts.Scope;
+import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
 import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.trade.PricingFeeFacts;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.FakeNearPayCatalog;
+import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
+import ai.neargo.shop.trade.service.PricingFeeRuleService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -77,6 +88,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     static FoodChannelVerticalMenuFixture.Menu menu;
 
     @LocalServerPort int port;
+    @Autowired PricingFeeRuleService fees;
     @Autowired ObjectMapper json;
     @Autowired TokenStore tokens;
     @MockitoSpyBean FakeNearPay nearPay;
@@ -274,11 +286,17 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 报价，回送单要的内容 */
     Map<String, Object> quoted(String cartNo, Map<String, Object> place) throws Exception {
+        return quoted(cartNo, place, Map.of());
+    }
+
+    /** 同上，报价带上选的优惠 */
+    Map<String, Object> quoted(String cartNo, Map<String, Object> place, Map<String, Object> pick) throws Exception {
         long version = sql.queryForObject("SELECT version FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
                 Long.class, cartNo);
         clearOfQuoteCutoff();
-        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
-                Map.of("cartNo", cartNo, "version", version), staff, host.key());
+        var asked = new HashMap<String, Object>(Map.of("cartNo", cartNo, "version", version));
+        asked.putAll(pick);
+        var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes", asked, staff, host.key());
         var body = new HashMap<String, Object>(Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
                 "quoteNo", quote.path("quoteNo").asString(),
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
@@ -316,18 +334,24 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 同上，用已经扫开的会话；店员放进帐单的会话要带 {@code checkNo} */
     CustomerOrder customerPlace(JsonNode session, Buyer buyer) throws Exception {
+        assertThat(guestMenus(session.path("sessionNo").asString(), session.path("accessToken").asString(), buyer))
+                .as("登录了的顾客也看得到菜单").containsExactly(menu.number());
+        return customerPlace(session, buyer, List.of(line("A"), line("B")));
+    }
+
+    /** 同上，点这几行 */
+    CustomerOrder customerPlace(JsonNode session, Buyer buyer, List<Map<String, Object>> lines) throws Exception {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
-        assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
         var opened = new HashMap<String, Object>(Map.of("storeNo", STORE, "sessionNo", sessionNo,
                 "fulfillment", "DINE_IN"));
         if (session.hasNonNull("checkNo")) opened.put("checkNo", session.path("checkNo").asString());
         var cart = mp("/mp/x/food/cart/create", opened, buyer, access).path("cart");
         String cartNo = cart.path("cartNo").asString();
         long version = cart.path("version").asLong();
-        for (String ref : List.of("A", "B"))
+        for (var line : lines)
             version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sessionNo", sessionNo,
-                    "sourceLineRef", ref, "version", version, "line", line(ref)), buyer, access)
+                    "sourceLineRef", line.get("sourceLineRef"), "version", version, "line", line), buyer, access)
                     .path("version").asLong();
         clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes?sessionNo=" + sessionNo,
@@ -341,14 +365,18 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 登录顾客自己下外带先付单，不扫桌码 */
     CustomerOrder customerPickup() throws Exception {
-        var buyer = buyer();
+        return customerPickup(buyer(), List.of(line("A"), line("B")));
+    }
+
+    CustomerOrder customerPickup(Buyer buyer, List<Map<String, Object>> lines) throws Exception {
         var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "fulfillment", "PICKUP"), buyer, null)
                 .path("cart");
         String cartNo = cart.path("cartNo").asString();
         long version = cart.path("version").asLong();
-        for (String ref : List.of("A", "B"))
-            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
-                    "version", version, "line", line(ref)), buyer, null).path("version").asLong();
+        for (var line : lines)
+            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef",
+                    line.get("sourceLineRef"), "version", version, "line", line), buyer, null)
+                    .path("version").asLong();
         clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes", Map.of("cartNo", cartNo, "version", version),
                 buyer, null);
@@ -512,6 +540,30 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "reason", "native pickup"), staff, host.key());
     }
 
+    /** 外带退掉几道之后：剩下的做好、打包、交到柜台 */
+    void packAndHandOver(String batch, List<String> dishes) throws Exception {
+        for (String role : List.of("MAKE", "PACK"))
+            for (String dish : dishes)
+                for (String task : sql.queryForList("SELECT task_no FROM " + ind("fnb_kitchen_task")
+                        + " WHERE food_line_no=? AND task_role=?", String.class, dish, role)) {
+                    act(task, "start");
+                    act(task, "ready");
+                }
+        var lines = dishes.stream().map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList();
+        host.post("/biz/x/food/batch/confirm-packing", Map.of("batchNo", batch, "lines", lines, "reason", "native pack"),
+                staff, host.key());
+        host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "PICKUP", "lines", lines,
+                "reason", "native pickup"), staff, host.key());
+    }
+
+    /** 顾客报取餐码，店员核对；返回整个应答 */
+    JsonNode takeAway(String batch, String storeOrder) throws Exception {
+        String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
+        return host.request("POST", "/biz/x/food/batch/verify-pickup", Map.of("batchNo", batch, "expectedVersion",
+                sql.queryForObject("SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder),
+                "verifyCode", code), staff, host.key());
+    }
+
     /** 退菜要厨房处理时厨房怎么选：KEEP 照做，CANCEL 停做 */
     String kitchenDecision() { return "KEEP"; }
 
@@ -525,7 +577,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(dishes.valueStream().map(dish -> dish.path("foodLineNo").asString()).toList())
                 .as("店员从批次详情取得菜品行号").isEqualTo(foodLines(batch)).contains(line);
         assertThat(dishes.valueStream().map(dish -> dish.path("kitchenStatus").asString()).toList())
-                .as("开了工的那道（还要传菜）与没做的看得出来").startsWith("MAKING").doesNotContain("NOT_SENT", "");
+                .as("开了工的那道与没做的看得出来；内用不打包，做好就是 READY")
+                .doesNotContain("NOT_SENT", "").first().isIn("MAKING", "READY");
         return returnLine(batch, line, kitchenDecision());
     }
 
@@ -655,16 +708,45 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 传菜打包后交给客人，当场回报零售 */
     void serve(String batch, String... dishes) throws Exception {
+        var handed = handover(batch, dishes);
+        assertThat(handed.path("code").asInt()).as(handed.toString()).isZero();
+        assertThat(handed.path("data").path("deliveryPending").asBoolean()).as(handed.toString()).isFalse();
+    }
+
+    /** 同 {@link #serve}，回原样的应答：零售没报成时页面会看到错误，交接已经记下 */
+    JsonNode handover(String batch, String... dishes) throws Exception {
         for (String dish : dishes)
             for (String task : sql.queryForList("SELECT task_no FROM " + ind("fnb_kitchen_task")
                     + " WHERE food_line_no=? AND task_role='PACK'", String.class, dish)) {
                 act(task, "start");
                 act(task, "ready");
             }
-        var handed = host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "DINE_IN", "lines",
+        return host.request("POST", "/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "DINE_IN", "lines",
                 Arrays.stream(dishes).map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList(),
                 "reason", "native serve"), staff, host.key());
-        assertThat(handed.path("deliveryPending").asBoolean()).as(handed.toString()).isFalse();
+    }
+
+    /** 把这批的交接时间拨早五分钟：刚交接的不补 */
+    void ageHandovers(String batch) {
+        String earlier = Instant.now().minusSeconds(300).toString();
+        assertThat(sql.update("UPDATE " + ind("fnb_kitchen_event") + " e JOIN " + ind("fnb_kitchen_task")
+                + " t ON t.task_no=e.task_no JOIN " + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no"
+                + " SET e.created_at=e.created_at-INTERVAL 5 MINUTE,"
+                + " e.custody_snapshot=JSON_SET(e.custody_snapshot,'$.recordedAt',?)"
+                + " WHERE k.batch_no=? AND e.event_type='CUSTODY_HANDOVER' AND e.custody_snapshot IS NOT NULL",
+                earlier, batch)).isPositive();
+    }
+
+    /** 已经记下「报到零售了」的交接次数 */
+    int reportedHandovers(String batch) {
+        return sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_operation_receipt") + " WHERE object_no=?"
+                + " AND action='HANDOVER_REPORTED'", Integer.class, batch);
+    }
+
+    /** 进销存里所有物料的账面数合计 */
+    BigDecimal ledgerOnHand() {
+        return FoodInventoryService.get().sql().queryForObject("SELECT SUM(on_hand) FROM inv_stock_balance",
+                BigDecimal.class);
     }
 
     /** 厨房把这批剩下的活做完、上桌：放台前不能还有没做完的（退菜时选了继续做的也算） */
@@ -830,6 +912,24 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return signed.path("data").path("report");
     }
 
+    /** 零售给经营报表的成交额 */
+    long retailTraded(String batch) {
+        return retailReported("ORDER_TRANSACTED_AMOUNT", List.of(batch));
+    }
+
+    /** 零售给经营报表的一项金额；报表没开时这个来源没有装配，这里单独建一个 */
+    long retailReported(String metric, List<String> batches) {
+        var roots = batches.stream().map(batch -> sql.queryForObject("SELECT payment_root_no FROM "
+                + ind("fnb_core_order_binding") + " WHERE batch_no=?", String.class, batch)).toList();
+        var start = Instant.parse("2026-01-01T00:00:00Z");
+        var facts = context.getAutowireCapableBeanFactory().createBean(IndustryReportFactsPortAdapter.class)
+                .readSnapshot(new SourceQuery(new Partition(new Scope("MAIN", "M0001", STORE),
+                        LocalDate.of(2026, 1, 1), 1), new DayEvidence("D1", "P1", 0, "UTC", 0, start,
+                        start.plusSeconds(86400)), "ACTOR", roots, 100)).facts();
+        return facts.stream().filter(f -> metric.equals(f.metricCode()))
+                .mapToLong(f -> f.value().amountMinor()).sum();
+    }
+
     record Seated(String check, String sessionNo, String access, Buyer buyer) { }
 
     /** 开台、顾客扫码、店员放行 */
@@ -848,6 +948,40 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     JsonNode bill(Seated table) throws Exception {
         return mp("/mp/x/food/table/bill/get", Map.of("sessionNo", table.sessionNo()), table.buyer(), table.access());
+    }
+
+    void serveAll(String batch) throws Exception {
+        if (dishesInKitchen(batch) == 0) toKitchen(batch);
+        for (String dish : foodLines(batch)) cook(dish, batch);
+        serve(batch, foodLines(batch).toArray(String[]::new));
+    }
+
+    void assertClosed(String check) throws Exception {
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
+                .isEqualTo("CLOSED");
+    }
+
+    /** 老板在零售设一条附加费规则、再在餐饮绑上；{@code check} 空 = 全店 */
+    void chargeFee(String check, Kind kind, Method method, String unit, long amountMinor, Integer rateBp)
+            throws Exception {
+        var rule = feeRule(kind, method, unit, amountMinor, rateBp);
+        host.post("/biz/x/food/business-operations/foodFeeSource/bind", feeBinding(check, rule, kind, unit), staff,
+                host.key());
+    }
+
+    PricingFeeFacts.Rule feeRule(Kind kind, Method method, String unit, long amountMinor, Integer rateBp) {
+        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
+        return fees.save(new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
+                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(kind, method, unit, "TWD",
+                        amountMinor, rateBp, TaxClass.STANDARD), "ACTIVE", "native fee"), host.key());
+    }
+
+    static Map<String, Object> feeBinding(String check, PricingFeeFacts.Rule rule, Kind kind, String unit) {
+        var request = new HashMap<String, Object>(Map.of("expectedVersion", -1, "ruleNo", rule.ruleNo(),
+                "revisionNo", rule.revisionNo(),
+                "kind", kind.name(), "unit", unit, "reason", "native fee", "enabled", true));
+        if (check != null) request.put("checkNo", check);
+        return Map.of("request", request);
     }
 
     long dishPrice() {

@@ -15,6 +15,7 @@ import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
 import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
@@ -193,22 +194,83 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         }
     }
 
+    @Override
+    public ServiceCalendarDaysVO calendar(String entityNo, String storeNo) {
+        var policy = getPolicy(entityNo, storeNo, null);
+        var today = ServiceCalendarPolicy.businessDate(clock.instant(), policy);
+        var rows = DataScopeContext.executeWithoutScope(() -> calendars.selectList(
+                Wrappers.<FnbServiceCalendar>lambdaQuery()
+                        .eq(FnbServiceCalendar::getEntityNo, entityNo).eq(FnbServiceCalendar::getStoreNo, storeNo)
+                        .ge(FnbServiceCalendar::getLocalDate, today).orderByAsc(FnbServiceCalendar::getLocalDate)));
+        return new ServiceCalendarDaysVO(today, rows.stream().map(row -> new ServiceCalendarDaysVO.Day(
+                row.getLocalDate(), row.getMode(), intervals(row), row.getVersion())).toList());
+    }
+
+    private List<String> intervals(FnbServiceCalendar row) {
+        var values = new ArrayList<String>();
+        json.readTree(row.getIntervals()).forEach(item -> values.add(item.asString()));
+        return values;
+    }
+
+    @Override
+    public OperationVO removeCalendar(String entityNo, String storeNo, LocalDate date, String actorNo, Long version,
+            String key) {
+        if (blank(entityNo) || entityNo.length() > 32 || blank(storeNo) || storeNo.length() > 32
+                || blank(actorNo) || actorNo.length() > 32) throw BizException.of(ErrorCode.FORBIDDEN);
+        if (blank(key) || key.length() > 128 || date == null || version == null || version < 1) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Calendar removal cannot join an existing transaction");
+        }
+        String scope = FoodCommandFingerprint.scope("REMOVE_CALENDAR", entityNo, storeNo);
+        String hash = FoodCommandFingerprint.hash("calendar-remove:v1", date.toString(), version.toString());
+        try {
+            return transaction.execute(status -> idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
+                    () -> removeDay(entityNo, storeNo, date, actorNo, version,
+                            FoodCommandFingerprint.hash(scope, key))));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    private OperationVO removeDay(String entityNo, String storeNo, LocalDate date, String actorNo, long version,
+            String requestNo) {
+        if (policies.lockCurrent(entityNo, storeNo) == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var row = lockDay(entityNo, storeNo, date);
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (row.getVersion() != version || calendars.remove(row.getId(), version) != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return recorded(row, "REMOVE_CALENDAR", "REGULAR", version + 1, 0, actorNo, requestNo, fingerprint(row),
+                null);
+    }
+
+    private FnbServiceCalendar lockDay(String entityNo, String storeNo, LocalDate date) {
+        return calendars.selectList(Wrappers.<FnbServiceCalendar>lambdaQuery()
+                .eq(FnbServiceCalendar::getEntityNo, entityNo).eq(FnbServiceCalendar::getStoreNo, storeNo)
+                .eq(FnbServiceCalendar::getLocalDate, date).last("LIMIT 1 FOR UPDATE"))
+                .stream().findFirst().orElse(null);
+    }
+
+    private static String fingerprint(FnbServiceCalendar row) {
+        return FoodCommandFingerprint.hash(row.getMode(), row.getIntervals(), row.getPolicyNo(),
+                row.getVersion().toString());
+    }
+
     private OperationVO saveDay(String entityNo, String storeNo, LocalDate date, String actorNo,
             SaveCalendarReq req, List<String> intervals, String requestNo) {
         var policy = policies.lockCurrent(entityNo, storeNo);
         if (policy == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        var rows = calendars.selectList(Wrappers.<FnbServiceCalendar>lambdaQuery()
-                .eq(FnbServiceCalendar::getEntityNo, entityNo).eq(FnbServiceCalendar::getStoreNo, storeNo)
-                .eq(FnbServiceCalendar::getLocalDate, date).last("LIMIT 1 FOR UPDATE"));
-        var row = rows.isEmpty() ? new FnbServiceCalendar() : rows.getFirst();
-        long oldVersion = rows.isEmpty() ? 0 : row.getVersion();
+        var saved = lockDay(entityNo, storeNo, date);
+        var row = saved == null ? new FnbServiceCalendar() : saved;
+        long oldVersion = saved == null ? 0 : row.getVersion();
         if (req.version() != oldVersion || oldVersion == Long.MAX_VALUE) throw BizException.of(ErrorCode.CONFLICT);
-        String before = rows.isEmpty() ? null : FoodCommandFingerprint.hash(row.getMode(), row.getIntervals(),
-                row.getPolicyNo(), row.getVersion().toString());
+        String before = saved == null ? null : fingerprint(row);
         row.setMode(req.mode());
         row.setIntervals(json.writeValueAsString(intervals));
         row.setPolicyNo(policy.getPolicyNo());
-        if (rows.isEmpty()) {
+        if (saved == null) {
             row.setEntityNo(entityNo);
             row.setStoreNo(storeNo);
             row.setLocalDate(date);
@@ -218,24 +280,30 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         } else if (calendars.updateById(row) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        return recorded(row, "SAVE_CALENDAR", row.getMode(), row.getVersion(), row.getVersion(), actorNo, requestNo,
+                before, fingerprint(row));
+    }
+
+    /** 留痕并发事件；{@code eventVersion} 只往上走，{@code version} 是下次改那天要带的版本。 */
+    private OperationVO recorded(FnbServiceCalendar row, String action, String mode, long eventVersion, long version,
+            String actorNo, String requestNo, String before, String after) {
         var audit = new FnbOperationReceipt();
-        audit.setEntityNo(entityNo);
-        audit.setStoreNo(storeNo);
+        audit.setEntityNo(row.getEntityNo());
+        audit.setStoreNo(row.getStoreNo());
         audit.setOperationNo(BizKey.next(ACTION_PREFIX));
         audit.setObjectType("SERVICE_CALENDAR");
         audit.setObjectNo(row.getCalendarNo());
-        audit.setAction("SAVE_CALENDAR");
+        audit.setAction(action);
         audit.setOperatorNo(actorNo);
         audit.setRequestNo(requestNo);
         audit.setRequestHash(before);
-        audit.setResultHash(FoodCommandFingerprint.hash(row.getMode(), row.getIntervals(), row.getPolicyNo(),
-                row.getVersion().toString()));
+        audit.setResultHash(after);
         actions.insert(audit);
-        publisher.publish(new ServiceCalendarSaved(entityNo, storeNo, row.getCalendarNo(), date, row.getMode(),
-                        row.getVersion(), audit.getOperationNo()),
-                new PublishOptions("FOOD_CALENDAR:"
-                        + FoodCommandFingerprint.hash(entityNo, storeNo, date.toString()), 1));
-        return new OperationVO(audit.getOperationNo(), "SUCCEEDED", row.getVersion(), row.getCalendarNo());
+        publisher.publish(new ServiceCalendarSaved(row.getEntityNo(), row.getStoreNo(), row.getCalendarNo(),
+                        row.getLocalDate(), mode, eventVersion, audit.getOperationNo()),
+                new PublishOptions("FOOD_CALENDAR:" + FoodCommandFingerprint.hash(row.getEntityNo(), row.getStoreNo(),
+                        row.getLocalDate().toString()), 1));
+        return new OperationVO(audit.getOperationNo(), "SUCCEEDED", version, row.getCalendarNo());
     }
 
     private OperationVO publish(String entityNo, String storeNo, String actorNo, CreatePolicyReq req,

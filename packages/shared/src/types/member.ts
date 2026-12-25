@@ -52,6 +52,12 @@ export interface Member {
   joinedAt: number;
   /** 他身上的商家标签名（名单卡片第二行）。只在名单接口里有 */
   tagNames?: string[];
+  /** 权益等级（金卡、银卡，商家自己定的），与 `level` 是两回事；没定级不给 */
+  gradeCode?: string;
+  /** 等级名字，取当前生效的规则 */
+  gradeName?: string;
+  /** 会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给 */
+  payableRateBp?: number;
 }
 /**
  * 会员四层人数 + 两个提醒数。
@@ -119,6 +125,8 @@ export interface MemberDetail {
   gradeCode?: string | null;
   /** 评定该会员等级所用的规则版本号。 */
   levelRuleVersionNo?: string | null;
+  /** 生日，格式 `MM-DD`（不存年份）；没登记为空 */
+  birthday?: string | null;
   /** 会员本身 */
   member: Member;
   /** 他在各门店的往来。单店主体没有这一段 */
@@ -234,6 +242,8 @@ export interface MemberTag {
   status: string;
   /** 打了多少人。服务端 COUNT 出来的，不是冗余列 */
   count: number;
+  /** 自动打标签：满多少天没来就打上；空 = 不自动 */
+  autoIdleDays?: number | null;
 }
 /**
  * 群发试算结果（P7）。
@@ -289,18 +299,27 @@ export interface MyMembership {
 }
 /** 一个权益等级的门槛。按单数定级有 `minOrders`，按消费定级有 `minSpentMinor`（分）。 */
 export interface MemberGradeTier {
+  /** 等级编码，同一家商家内不重复；会员的 `gradeCode` 指的就是它 */
   code: string;
+  /** 等级名字，如「金卡」 */
   name?: string | null;
+  /** 达到这一级要的单数；按消费定级时没有 */
   minOrders?: number | null;
+  /** 达到这一级要的累计消费（分）；按单数定级时没有 */
   minSpentMinor?: number | null;
+  /** 这一级的会员价：付标价的几成（万分比），95 折 = 9500；空或 10000 = 不打折 */
+  payableRateBp?: number | null;
 }
 
 /** 当前生效的会员等级规则（`GET /biz/member-grade/get`）。 */
 export interface MemberGradeRule {
+  /** 规则版本号。每次改规则出一个新版本 */
   versionNo: string;
+  /** 按什么定级：`ORDER_COUNT` 单数 / `SPEND` 累计消费 */
   basis: 'ORDER_COUNT' | 'SPEND';
   /** 从低到高 */
   tiers: MemberGradeTier[];
+  /** 从什么时候开始生效（毫秒） */
   effectiveAt: number;
 }
 
@@ -521,4 +540,6 @@ export interface CustomerReference {
   maskedName: string;
   /** 凭证失效时间，ISO 8601 UTC。 */
   expiresAt: string;
+  /** 他在这家店的会员号，柜台报价直接用；不是这家店的会员（含线索、已拉黑）时为空，当散客收银 */
+  memberNo?: string | null;
 }

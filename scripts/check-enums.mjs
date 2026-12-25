@@ -30,6 +30,7 @@ const CLIENT_ONLY = new Map([
   ["Lang", "语言标识走 Accept-Language 头，不是业务枚举"],
   ["Skin", "皮肤是端上的外观设置，与后端无关"],
   ["ThemeMode", "同上"],
+  ["OpsActivityType", "运营端由触发方式 × 优惠方式换算出来的显示类型（ops-web/lib/ops-activity-type.ts），后端不下发这个词"],
   ["MaterialKind", "分享物料的形态由端上决定用哪种渲染，后端只给文案与链接"],
 ]);
 

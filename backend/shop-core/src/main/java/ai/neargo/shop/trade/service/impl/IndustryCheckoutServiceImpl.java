@@ -60,6 +60,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -127,6 +128,13 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         outside(); if (command == null) throw bad();
         var bound = bound(command.identity(), command.orderNo());
         confirmation(bound, command);
+        if (payable(bound.order()) && takenAtCounter(bound)) {
+            // 打开过付款页的先查一次：可能刚好付成
+            var seen = bound.binding().getPaymentOutTradeNo() == null ? null
+                    : queryPayment(command.identity(), command.orderNo());
+            if (seen != null && !OrdOrder.WAIT_PAY.equals(seen.orderStatus())) return seen;
+            throw BizException.of(ErrorCode.ORDER_PAY_AT_COUNTER);
+        }
         if (bound.binding().getPaymentState() != null) {
             if (!Objects.equals(bound.binding().getPaymentChannel(), command.payChannel())
                     && !(PayChannels.FREE.equals(bound.binding().getPaymentChannel()) && bound.order().getPayAmount() == 0)) {
@@ -139,7 +147,9 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             }
         } else {
             var request = paymentRequest(bound, command.payChannel());
-            transaction(() -> {
+            var sub = bound.sub();
+            readCommitted(() -> {
+                if (onlineCheckout != null) onlineCheckout.requireNotTaken(sub);
                 var locked = binding(command.identity(), command.orderNo(), true);
                 if (locked.getPaymentState() == null) {
                     locked.setPaymentChannel(request.payChannel()); locked.setPaymentRequestJson(json.writeValueAsString(request));
@@ -232,8 +242,17 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (!"SUCCESS".equals(attempt.status()) || attempt.tradeNo() == null || attempt.tradeNo().isBlank()) return unknown(bound);
         // Callback-equivalent projection begins outside our metadata transactions and retains original owner checks.
         orders.markPaid(orderNo, attempt.payChannel(), attempt.tradeNo());
+        // 店员已当面收齐：线上这笔不算数、会自动退回，不能当成这张单的付款
+        if (paidAtCounter(bound(identity, orderNo).order())) {
+            state(identity, orderNo, "CLOSED");
+            return view(bound(identity, orderNo), false);
+        }
         state(identity, orderNo, "SUCCESS");
         return view(bound(identity, orderNo), true);
+    }
+    private static boolean paidAtCounter(OrdOrder order) {
+        return order.getPayTradeNo() != null
+                && order.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
     }
     @Override public View finalizeCheckout(Identity identity, String orderNo) {
         // Food acceptance is conditional on this exact successful receipt and the inventory owner's actual allocation.
@@ -241,9 +260,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
     @Override public boolean counterPaidReady(Identity identity, String orderNo) {
         outside(); var bound = bound(identity, orderNo);
-        String tradeNo = bound.order().getPayTradeNo();
         if (!OrdOrder.PAID.equals(bound.order().getStatus()) || !OrdSubOrder.PAID.contains(bound.sub().getStatus())
-                || tradeNo == null || !tradeNo.startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) return false;
+                || !paidAtCounter(bound.order())) return false;
         // 库存不归库存服务管时，收款与扣减同事务，收清即已扣
         if (!"INVENTORY".equals(stockAuthority) || allocated(bound)) return true;
         // 收款后的库存确认是异步的；这里补确认同一份预占（幂等），免得厨房等到下一轮扫描
@@ -267,7 +285,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
     private SettlePort.PaymentOpen paymentRequest(Bound bound, String requested) {
         var identity = bound.identity(); var order = bound.order();
-        if (!"INVENTORY".equals(stockAuthority)) throw unsupported();
+        // 库存不归库存服务管时，只收建单时没扣库存的单（首店-库存归谁管 §3 C1）
+        if (!"INVENTORY".equals(stockAuthority) && !holds.nothing(bound.binding())) throw unsupported();
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus()) || order.getPayDeadlineAt() == null
                 || order.getPayDeadlineAt() <= System.currentTimeMillis()
                 || resolutions.view(order.getPayGroupNo(), identity.buyerNo()) != null) throw conflict();
@@ -328,6 +347,9 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
 
     @Autowired(required = false) private ObjectProvider<PaymentPort> paymentPorts;
     @Autowired(required = false) private ai.neargo.shop.trade.payment.OnlinePaymentService onlinePayments;
+
+    /** 店员收过或正在收的单不让线上付；单测装配可为空 */
+    @Autowired(required = false) private OnlineCheckoutGate onlineCheckout;
 
     @Autowired(required = false) private DictionaryPort dictionary;
 
@@ -405,11 +427,14 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         var enabled = market == null ? null : channels.enabledChannels(market);
         var payable = market == null ? null : channels.payableChannels(market);
         if (enabled == null || payable == null) return List.of();
+        boolean counter = takenAtCounter(bound);
         for (var channel : enabled) {
-            boolean available = payable.contains(channel) && Objects.equals(bound.order().getCurrency(), channels.currencyOf(channel))
+            boolean available = !counter && payable.contains(channel)
+                    && Objects.equals(bound.order().getCurrency(), channels.currencyOf(channel))
                     && merchants.paymentRouteOf(bound.identity().entityNo(), bound.identity().storeNo(), channel).isPresent()
                     && (bound.binding().getPaymentChannel() == null || channel.equals(bound.binding().getPaymentChannel()));
-            result.add(new ChannelVO(channel, available, available ? null : "CHANNEL_OR_ORIGINAL_ATTEMPT_UNAVAILABLE",
+            result.add(new ChannelVO(channel, available, available ? null
+                    : counter ? ErrorCode.ORDER_PAY_AT_COUNTER.name() : "CHANNEL_OR_ORIGINAL_ATTEMPT_UNAVAILABLE",
                     available && dictionary != null ? dictionary.nameOf(DictType.PAY_CHANNEL, channel) : null));
         }
         return result;
@@ -483,6 +508,15 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     private void touch(OrdIndustryOrderSource source) {
         source.setUpdatedAt(LocalDateTime.now());
         if (bindings.updateById(source) != 1) throw conflict();
+    }
+    private boolean takenAtCounter(Bound bound) {
+        return onlineCheckout != null && onlineCheckout.takenAtCounter(bound.sub());
+    }
+    /** 要在锁内看见别人刚提交的收款，不能用可重复读 */
+    private void readCommitted(Supplier<?> action) {
+        var template = new TransactionTemplate(transactionManager);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        template.execute(tx -> DataScopeContext.executeWithoutScope(action::get));
     }
     private <T> T transaction(Supplier<T> action) { return new TransactionTemplate(transactionManager).execute(tx -> DataScopeContext.executeWithoutScope(action)); }
     private OrdinaryPaymentPort payment() { var values = paymentProviders.orderedStream().limit(2).toList(); if (values.size() != 1) throw unsupported(); return values.getFirst(); }

@@ -100,6 +100,11 @@ public interface MemberQueryPort {
      */
     java.util.Optional<GradeDiscount> gradeDiscount(String tenantNo, String entityNo, String userNo);
 
+    /** 同 {@link #gradeDiscount}，按会员号认人：柜台加的会员可能没有顾客账号，等级照样有 */
+    default java.util.Optional<GradeDiscount> memberGradeDiscount(String tenantNo, String entityNo, String memberNo) {
+        return java.util.Optional.empty();
+    }
+
     /**
      * @param payableRateBp 付标价的几成（万分比）：95 折 = 9500，一定小于 10000
      * @param versionNo     等级规则的版本

@@ -44,6 +44,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import javax.sql.DataSource;
@@ -284,7 +285,7 @@ class SkuListPricesTest {
             var quotes = new GoodsQueryPortImpl(skus, goods, new ObjectMapper(), prices, items, campaigns, stock);
             quotes.setSkuSql(mock(SkuSqlMapper.class));
             return new Ports(prices, quotes,
-                    new DishOfferQueryPortImpl(skus, goods, quotes, prices, stock, "PLATFORM"),
+                    new DishOfferQueryPortImpl(skus, goods, quotes, prices, stock, Set::copyOf, "PLATFORM"),
                     new ServiceProductFactsPortImpl(new ServiceGoods(skus, goods), definitions(), quotes),
                     new CatalogPriceSourcePortImpl(skus, goods, storeSkus, prices, items, stores(), merchants(), markets(),
                             taxes(), manager, clock), campaigns);
