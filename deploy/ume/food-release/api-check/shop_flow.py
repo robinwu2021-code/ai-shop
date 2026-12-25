@@ -218,3 +218,53 @@ def tour(s, record):
     food('menu/definition/update', menuNo=s.mn, version=v, section='CONTEXT', contexts=[{'orderSource': 'POS', 'fulfillment': 'DINE_IN'}, {'orderSource': 'POS', 'fulfillment': 'PICKUP'}])
     m = food('menu/get', storeNo=s.st, configNo=s.mn); v = version_of(m, s.mn)
     food('menu/publish', storeNo=s.st, configNo=s.mn, version=v, effectiveAt=iso(now()))
+
+
+def daily(s, record):
+    """店里每天会做、但参数猜不出来的：停用再启用菜单、改菜发布、员工、号段、报价建单、收款更正、盘点。照 App 送的内容打"""
+    hx = lambda: uuid.uuid4().hex
+    def go(m, path, body=None, **k):
+        RID.v = None; st, j = raw(m, path, body, s.t, s.st, **k); record(m, path.split('?')[0], st, j, body)
+        return j.get('data')
+    menu = lambda: version_of(s.p('/biz/x/food/menu/get', {'storeNo': s.st, 'configNo': s.mn}), s.mn)
+    go('POST', '/biz/x/food/menus/disable', {'menuNo': s.mn, 'version': menu(), 'reason': 'rehearse'})
+    go('POST', '/biz/x/food/menu/status/update', {'configNo': s.mn, 'version': menu(), 'status': 'DRAFT', 'reason': 'rehearse'})
+    go('POST', '/biz/x/food/menu/publish', {'storeNo': s.st, 'configNo': s.mn, 'version': menu(), 'effectiveAt': iso(now() - datetime.timedelta(seconds=1))})
+    go('POST', '/biz/goods/save', {'goodsNo': s.G, 'categoryNo': 'CAT140', 'title': '改名滷肉饭', 'skus': [{'skuNo': s.K, 'optionValues': [], 'price': s.price, 'stock': 0}],
+                                   'fulfillments': ['STORE_PICKUP', 'DINE_IN']})
+    go('POST', '/biz/goods/publish', {'goodsNo': s.G})
+    go('GET', '/biz/order/summary?orderChannel=ONLINE,PLATFORM')
+    go('POST', '/biz/number/segment/allocate', {'prefix': 'SH', 'size': 20})
+    role = (go('GET', '/biz/role-templates') or {})
+    role = next((t for t in (role if isinstance(role, list) else next((v for v in role.values() if isinstance(v, list)), []))), {})   # 新店没有现成角色，照 App 采用样板
+    who = go('POST', '/biz/staff', {'accountKind': 'STORE_ONLY', 'displayName': '演练店员', 'storeNo': s.st,
+                                    'adoption': {'templateCode': role.get('templateCode'), 'rev': role.get('rev'), 'requestNo': hx()}}) or {}
+    no = who.get('mchAccountNo') or (who.get('staff') or {}).get('mchAccountNo')
+    go('POST', '/biz/staff/contact', {'mchAccountNo': no, 'loginPhone': '+8869' + str(int(time.time() * 1000))[-8:]})
+    go('POST', '/biz/staff/status', {'mchAccountNo': no, 'active': False})
+    go('POST', '/biz/staff/status', {'mchAccountNo': no, 'active': True})
+    # 柜台建单、盘点要一件记库存的商品
+    d = s.p('/biz/goods/save', {'categoryNo': 'CAT140', 'title': '演练瓶装水', 'skus': [{'optionValues': [], 'price': s.price, 'stock': 8}], 'fulfillments': ['STORE_PICKUP']})
+    s.p(f"/biz/goods/{d['goodsNo']}/submit"); call('POST', f"/ops/goods/{d['goodsNo']}/audit", {'approved': True}, s.o); s.p(f"/biz/goods/{d['goodsNo']}/toggle", {'onSale': True})
+    sku = d['skus'][0]['skuNo']; s.u('/biz/goods/skus/pricing-policy', {'goodsNo': d['goodsNo'], 'skuNo': sku, 'promotionEligible': True, 'taxClass': 'STANDARD', 'expectedVersion': 0})
+    lines = [{'kind': 'SKU', 'skuNo': sku, 'quantity': 1, 'unitPriceMinor': s.price}]
+    q = go('POST', '/biz/store-order/quote/create', {'clientOrderNo': 'POS-' + hx()[:28], 'currency': 'TWD', 'lines': lines}) or {}
+    go('POST', '/biz/store-order/quote/confirm', {**{k: q.get(k) for k in ('quoteNo', 'confirmationDigest', 'clientOrderNo')}, 'lines': lines})
+    o = go('POST', '/biz/store-orders', {'clientOrderNo': 'POS-' + hx()[:28], 'channel': 'POS', 'currency': 'TWD', 'orderKind': 'NORMAL', 'lines': lines, 'adjustments': []}) or {}
+    cash = {'amountMinor': s.price, 'currency': 'TWD', 'method': 'CASH', 'note': '演练'}
+    r = go('POST', '/biz/payment/offline-records', cash) or {}
+    go('POST', '/biz/payment/offline-record/void', {'recordNo': r.get('recordNo'), 'reason': 'rehearse', 'expectedVersion': r.get('version')})
+    r = go('POST', '/biz/payment/offline-records', {**cash, 'orderNo': o.get('storeOrderNo')}) or {}
+    go('POST', '/biz/payment/offline-record/refund', {'recordNo': r.get('recordNo'), 'amountMinor': s.price, 'reason': 'rehearse', 'expectedVersion': r.get('version')})
+    day = now().date(); near = datetime.timedelta(1)
+    go('GET', f'/biz/payment/offline-records?from={day - near}&to={day + near}&size=1')
+    go('POST', '/biz/store-orders/offline-import', {'clientOrderNo': 'OFF-' + hx()[:20], 'localNo': 'A0001', 'deviceId': 'rehearse-1', 'staffId': 'U1', 'staffName': '演练', 'orderedAt': iso(now()),
+        'trade': 'RETAIL', 'currency': 'TWD', 'totalMinor': s.price, 'source': 'OFFLINE',
+        'lines': [{'skuNo': s.K, 'name': '演练', 'qty': 1, 'unitPriceMinor': s.price, 'discountMinor': 0, 'gift': False, 'taxType': 'TAXABLE'}]}, h={'Idempotency-Key': hx()})
+    item = go('GET', '/biz/inventory/item-by-sku?skuNo=' + sku) or {}
+    count = go('POST', '/biz/inventory/counts', {'itemIds': [item.get('itemId')]}) or {}
+    go('PUT', f"/biz/inventory/count/lines?countNo={count.get('no')}", [{'itemId': item.get('itemId'), 'countedQty': 6, 'reasonCode': 'CHECK'}])
+    go('POST', '/biz/inventory/count/post', {'countNo': count.get('no')})
+    go('POST', '/biz/inventory/adjust', {'itemId': item.get('itemId'), 'countedQty': 5, 'reasonCode': 'MANUAL'})
+    stock = go('POST', '/biz/inventory/inbounds', {'sourceType': 'PURCHASE', 'lines': [{'itemId': item.get('itemId'), 'qty': 3, 'uom': item.get('baseUom') or 'EA', 'unitCostMinor': 100}]}) or {}
+    go('POST', '/biz/inventory/inbound/post', {'inboundNo': stock.get('no')})

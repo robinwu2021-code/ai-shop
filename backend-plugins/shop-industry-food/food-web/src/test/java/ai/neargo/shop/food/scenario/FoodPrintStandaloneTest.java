@@ -7,10 +7,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.config.FoodPrintWebAutoConfiguration;
@@ -18,6 +21,7 @@ import ai.neargo.shop.food.event.FoodPrintConsumer;
 import ai.neargo.shop.food.foodclient.RemoteFoodPrintService;
 import ai.neargo.shop.food.port.RemoteFoodPrintSourceFactsPort;
 import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
 import ai.neargo.shop.food.spi.FoodPrintFactsInternalApi;
@@ -70,7 +74,8 @@ class FoodPrintStandaloneTest {
     @Test
     void consumerRetriesUntilTheTicketExistsAndOnlyPrintsSettledCheckouts() {
         var prints = mock(FoodPrintService.class);
-        var consumer = new FoodPrintConsumer(prints, JSON);
+        var kitchen = mock(KitchenTaskService.class);
+        var consumer = new FoodPrintConsumer(prints, () -> kitchen, JSON);
         var accepted = envelope("DINING_ORDER_ACCEPTED", new DiningOrderAccepted("B1", "E", "A", "C1", null, null,
                 null, "DINE_IN", Instant.parse("2026-12-21T04:30:00Z")));
         when(prints.freezeKitchen("E", "A", "B1")).thenReturn(false);
@@ -78,6 +83,22 @@ class FoodPrintStandaloneTest {
         when(prints.freezeKitchen("E", "A", "B1"))
                 .thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR, ServiceName.FOOD, 503, "down"));
         assertThatThrownBy(() -> consumer.handle(accepted)).isInstanceOf(RetryableOutboxException.class);
+
+        // 出品那边还没建好：先把出品单建完，这一次就冻结，不等重投
+        reset(prints, kitchen);
+        when(prints.freezeKitchen("E", "A", "B1")).thenReturn(false, true);
+        consumer.handle(accepted);
+        verify(kitchen).accepted("E", "A", "B1", "EV1");
+        // 出品单已经在了，不再碰出品
+        when(prints.freezeKitchen("E", "A", "B1")).thenReturn(true);
+        consumer.handle(accepted);
+        verifyNoMoreInteractions(kitchen);
+        // 出品那边正忙（锁冲突），下次再来
+        reset(prints, kitchen);
+        when(kitchen.accepted("E", "A", "B1", "EV1")).thenThrow(BizException.of(ErrorCode.CONFLICT));
+        assertThatThrownBy(() -> consumer.handle(accepted)).isInstanceOf(RetryableOutboxException.class);
+        assertThatThrownBy(() -> new FoodPrintConsumer(prints, () -> null, JSON).handle(accepted))
+                .isInstanceOf(RetryableOutboxException.class);
 
         consumer.handle(envelope(DiningSettlementChanged.TYPE,
                 new DiningSettlementChanged("E", "A", "C1", "FS1", "SO1", "STARTED")));
@@ -91,7 +112,8 @@ class FoodPrintStandaloneTest {
     @Test
     void consumerFreezesVoidUrgeAndTransfer() {
         var prints = mock(FoodPrintService.class);
-        var consumer = new FoodPrintConsumer(prints, JSON);
+        var kitchen = mock(KitchenTaskService.class);
+        var consumer = new FoodPrintConsumer(prints, () -> kitchen, JSON);
         assertThat(consumer.supports("DINING_SERVICE_EVENT")).isTrue();
         assertThat(consumer.supports("FOOD_CHECK_CHANGED")).isTrue();
         var at = Instant.parse("2026-12-21T05:00:00Z");

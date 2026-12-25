@@ -17,6 +17,8 @@ ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))
 SKIP = ('/x/beauty', '/terminal/')          # 美业不在首店；/terminal 是刷卡机本机的服务，不经商城
 OFF = {'/biz/x/food/bundle/': '套餐', '/biz/x/food/batch/pickup-call/': '外带叫号', '/biz/store-orders/split-plans/': '分开付',
        '/biz/x/food/session/': '店员授权入桌'}
+# 包里没有、已确认不挡首店的
+KNOWN = {'/biz/stored-value/recharge/list': '储值，首店没开会员', '/biz/store/settings/public-phone': '对外电话，App 读不到就不显示'}
 # 按名字和取值范围猜不出来的，按地址指定
 GIVEN = {
     '/biz/auth/captcha/verify': {}, '/biz/auth/login': {'grantType': 'PASSWORD', 'agreed': True},
@@ -232,7 +234,7 @@ def sweep(shop, day, rows):
     """一家店把每个接口打两次；会把登录、班次弄没的留到最后逐个打"""
     toured = []
     def record(m, p, st, j, body): toured.append((m, p, shop.policy, True, st, j.get('code'), str(j.get('msg') or j.get('raw') or '')[:120], flow.RID.v, body))
-    flow.step('走一圈桌台', lambda: flow.tour(shop, record))
+    flow.step('走一圈桌台', lambda: flow.tour(shop, record)); flow.step('店里每天做的', lambda: flow.daily(shop, record))
     val = Values(shop, day)
     order = sorted((r for r in rows if r[4] and r[1] != '/biz/upload/image'), key=lambda r: (r[2] != 'GET' and not re.search(r'/(list|get|board|preview)$', r[1]), r[1]))
     def one(r):
@@ -275,7 +277,7 @@ def main():
     shape = shapes(a.jar, a.java); rows = list(resolve(app_calls(a.app), shape))
     print(f'App 会调 {len(rows)} 个（不含美业与刷卡机本机），包里 {len(shape["endpoints"])} 个')
     gone = [r for r in rows if not r[4]]
-    print(f'\n一、App 会调、包里没有：{len(gone)}'); [print('  ', r[0], r[1]) for r in gone]
+    print(f'\n一、App 会调、包里没有：{len(gone)}'); [print('  ', r[0], r[1], f'（已知：{KNOWN[r[1]]}）' if r[1] in KNOWN else '') for r in gone]
     lost, unknown = static_tables(rows)
     print(f'\n二、清单登记的触达表里库中没有的：{len(lost)} 张（{unknown} 个接口清单没登记触达表）')
     for t, ps in sorted(lost.items()): print('  ', t, '←', ' '.join(ps[:4]), f'等 {len(ps)} 个' if len(ps) > 4 else '')
