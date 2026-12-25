@@ -45,18 +45,22 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param paymentMethod 实际付款工具；线下收的（柜台单与线上单当面收）是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，线上单走旧入口确认的为空；顾客线上付的是 near-pay 给的方式（LINE_PAY、CARD_WEB 等），没给或 2026-12-25 之前付的为空。CARD 本身不能区分实体刷卡和线上信用卡
      * @param payEntry 原始受理入口，旧单可空
      * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
+     * @param operatorNo 收款人，同 {@link Receipt#operatorNo}：线下的与 {@code confirmedBy} 同值，收款终端、收款码等是发起收款的人；顾客线上自己付的没有收款人，为空
+     * @param operatorName 收款人在这家店填的姓名；没填过、查不到或不是员工的为空
      */
     public record Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
                           String payDocumentNo, String confirmedBy, String confirmedByName, String paymentMethod,
-                          String payEntry, String refundRoute) {
+                          String payEntry, String refundRoute, String operatorNo, String operatorName) {
         public Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
                        String payDocumentNo, String confirmedBy) {
-            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null, null, null, null);
+            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null, null, null, null,
+                    confirmedBy, null);
         }
 
-        public Payment named(String name) {
-            return new Payment(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, name,
-                    paymentMethod, payEntry, refundRoute);
+        public Payment named(Map<String, String> names) {
+            return new Payment(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy,
+                    confirmedBy == null ? null : names.get(confirmedBy), paymentMethod, payEntry, refundRoute,
+                    operatorNo, operatorNo == null ? null : names.get(operatorNo));
         }
     }
 
@@ -85,9 +89,15 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param label  中文原文，不随语言变
      * @param action 固定代号 {@code OrderLogAction}，端上按它翻译；加代号之前的旧行为空，那时显示 {@code label}
      * @param params 代号的可变参数，一律是原值字符串；没有就是空对象
+     * @param operatorName 店里的人做的才有：在这家店填的姓名；没填过、查不到，或顾客、平台、系统做的为空
      */
     public record Operation(long at, String event, String fromStatus, String status, String label,
-                            String operatorType, String operatorNo, String action, Map<String, String> params) {
+                            String operatorType, String operatorNo, String action, Map<String, String> params,
+                            String operatorName) {
+
+        public Operation named(String name) {
+            return new Operation(at, event, fromStatus, status, label, operatorType, operatorNo, action, params, name);
+        }
     }
 
     public record Invoice(String requestNo, String status, String titleType, String title, String invoiceNo,

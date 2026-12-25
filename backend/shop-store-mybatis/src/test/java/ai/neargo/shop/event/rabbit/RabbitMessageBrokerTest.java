@@ -36,6 +36,19 @@ class RabbitMessageBrokerTest {
     }
 
     @Test
+    @DisplayName("旧模式：发件箱行的入库时刻带进消息，编码往返后还是同一时刻")
+    void legacyMessageKeepsItsTime() {
+        var row = new ai.neargo.shop.event.SysOutbox();
+        row.setEventNo("EV-1");
+        row.setAggregateId("O-1");
+        row.setEventType("ORDER_PAID");
+        row.setPayload("{}");
+        row.setCreatedAt(java.time.LocalDateTime.of(2026, 12, 25, 10, 0));
+        var back = EventMessages.fromMessage(EventMessages.toMessage(BrokerMessage.of(row), json), json);
+        assertThat(back.toEnvelope().recordedInstant()).isEqualTo(row.recordedInstant());
+    }
+
+    @Test
     @DisplayName("统一模式的定向消息：路由键 @处理者，排序键用流键，信封字段往返不丢")
     void targetedMessageRoundTrip() {
         var envelope = new ai.neargo.shop.event.outbox.OutboxEnvelope("EV-9", "PLATFORM", "EV-9", "DINING", "C-1",

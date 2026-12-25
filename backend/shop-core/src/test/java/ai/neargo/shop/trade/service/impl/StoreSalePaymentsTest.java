@@ -38,7 +38,7 @@ class StoreSalePaymentsTest {
         var journal = mock(OfflinePaymentMapper.class);
         when(journal.storeSalePayments("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(
                 offline("CASH"), offline("TRANSFER"), offline("CARD"), offline("OTHER"), offline(null),
-                new SalePayment("PO1", "ECPAY", 100, null, AT, AT, null, "CARD", "T1", null, "TERMINAL")));
+                new SalePayment("PO1", "ECPAY", 100, null, AT, AT, null, "CARD", "T1", null, "TERMINAL", "SF-1")));
 
         var payments = new StoreSaleDetail(journal, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class))
                 .payments(sub);
@@ -46,6 +46,8 @@ class StoreSalePaymentsTest {
         assertThat(payments).extracting(Payment::kind, Payment::paymentMethod).containsExactly(
                 tuple("OFFLINE", "CASH"), tuple("OFFLINE", "BANK_TRANSFER"), tuple("OFFLINE", "EXTERNAL_POS"),
                 tuple("OFFLINE", "OTHER"), tuple("OFFLINE", null), tuple("ONLINE", "CARD"));
+        // 刷卡机收款带发起的店员，但他不是「确认人」
+        assertThat(payments.getLast()).returns("SF-1", Payment::operatorNo).returns(null, Payment::confirmedBy);
     }
 
     /** 流水的实收时间存 UTC，建单、建行与终端尝试表的时间是服务端本地时间：换算后同一刻的都得是同一刻 */
@@ -65,9 +67,9 @@ class StoreSalePaymentsTest {
         when(journal.storeSaleExceptions("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(
                 new SaleException(100, local(3), "RETURNED", "OVERPAID", local(4))));
         when(journal.storeSalePayments("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(
-                new SalePayment("PO1", "ECPAY", 100, local(3), utc(5), local(5), null, "CARD", "T1", null, "TERMINAL"),
-                new SalePayment("PO2", "ECPAY", 100, null, utc(2), local(9), null, "CARD", "T2", null, "ORIGINAL"),
-                new SalePayment("PO3", "ECPAY", 100, null, null, local(1), null, "CARD", "T3", null, "ORIGINAL")));
+                new SalePayment("PO1", "ECPAY", 100, local(3), utc(5), local(5), null, "CARD", "T1", null, "TERMINAL", null),
+                new SalePayment("PO2", "ECPAY", 100, null, utc(2), local(9), null, "CARD", "T2", null, "ORIGINAL", null),
+                new SalePayment("PO3", "ECPAY", 100, null, null, local(1), null, "CARD", "T3", null, "ORIGINAL", null)));
         var detail = new StoreSaleDetail(journal, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class));
 
         assertThat(detail.operations(sub)).extracting(Operation::event, Operation::at).containsExactly(
@@ -97,6 +99,6 @@ class StoreSalePaymentsTest {
     }
 
     private static SalePayment offline(String method) {
-        return new SalePayment(null, null, 100, null, AT, AT, "U1", method, null, null, "CASH");
+        return new SalePayment(null, null, 100, null, AT, AT, "U1", method, null, null, "CASH", "U1");
     }
 }
