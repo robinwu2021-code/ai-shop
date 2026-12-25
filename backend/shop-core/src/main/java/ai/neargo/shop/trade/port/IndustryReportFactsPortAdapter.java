@@ -94,6 +94,7 @@ public class IndustryReportFactsPortAdapter implements IndustryReportFactsServic
         List<MetricFact> facts=new ArrayList<>(); List<Object> evidence=new ArrayList<>();
         long transacted=0; long completed=0;
         var paidBills=collections.paidBills(dine.values());
+        var tableFees=collections.tableFees(dine.values(),paidBills);
         for (String ref:q.sourceRefs().stream().sorted().toList()) {
             var binding=bindings.selectOne(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
                     .eq(OrdIndustryOrderSource::getTenantNo,s.tenantNo()).eq(OrdIndustryOrderSource::getEntityNo,s.entityNo())
@@ -131,6 +132,10 @@ public class IndustryReportFactsPortAdapter implements IndustryReportFactsServic
                     binding.getStatus(),order.getStatus(),sub.getStatus(),Objects.toString(order.getPaidAt(),""),
                     order.getCurrency(),order.getPayAmount(),actual,change));
             // 收款进展要进校验值，否则付清前后一样，重算会被当成没变
+            if (batch!=null) for (var fee:tableFees.getOrDefault(batch.batchNo(),List.of())) {
+                facts.add(money("ORDER_TABLE_FEE_AMOUNT",fee.feeMinor(),fee.currency()));
+                evidence.add(List.of(ref,"TABLE_FEE",fee.billNo(),fee.feeMinor()));
+            }
             if (batch!=null) evidence.add(List.of(ref,amount,concluded,batch.shares().stream().map(x->List.of(x.checkNo(),
                     x.status().name(),Objects.toString(x.storeOrderNo(),""),x.amountMinor())).toList()));
         }

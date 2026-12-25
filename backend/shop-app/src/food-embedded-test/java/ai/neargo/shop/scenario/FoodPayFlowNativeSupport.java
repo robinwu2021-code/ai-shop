@@ -912,16 +912,21 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return signed.path("data").path("report");
     }
 
-    /** 零售给经营报表的成交额；报表没开时这个来源没有装配，这里单独建一个 */
+    /** 零售给经营报表的成交额 */
     long retailTraded(String batch) {
-        String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
-                + " WHERE batch_no=?", String.class, batch);
+        return retailReported("ORDER_TRANSACTED_AMOUNT", List.of(batch));
+    }
+
+    /** 零售给经营报表的一项金额；报表没开时这个来源没有装配，这里单独建一个 */
+    long retailReported(String metric, List<String> batches) {
+        var roots = batches.stream().map(batch -> sql.queryForObject("SELECT payment_root_no FROM "
+                + ind("fnb_core_order_binding") + " WHERE batch_no=?", String.class, batch)).toList();
         var start = Instant.parse("2026-01-01T00:00:00Z");
         var facts = context.getAutowireCapableBeanFactory().createBean(IndustryReportFactsPortAdapter.class)
                 .readSnapshot(new SourceQuery(new Partition(new Scope("MAIN", "M0001", STORE),
                         LocalDate.of(2026, 1, 1), 1), new DayEvidence("D1", "P1", 0, "UTC", 0, start,
-                        start.plusSeconds(86400)), "ACTOR", List.of(root), 100)).facts();
-        return facts.stream().filter(f -> "ORDER_TRANSACTED_AMOUNT".equals(f.metricCode()))
+                        start.plusSeconds(86400)), "ACTOR", roots, 100)).facts();
+        return facts.stream().filter(f -> metric.equals(f.metricCode()))
                 .mapToLong(f -> f.value().amountMinor()).sum();
     }
 
