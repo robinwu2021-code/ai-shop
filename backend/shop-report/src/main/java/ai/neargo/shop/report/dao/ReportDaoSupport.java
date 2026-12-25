@@ -4,8 +4,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.report.ReportContracts.Partition;
 import ai.neargo.shop.spi.report.ReportContracts.Scope;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,8 +22,7 @@ abstract class ReportDaoSupport {
         return scoped(sql,partition.scope()).param("day",partition.businessDate()).param("version",partition.metricVersion());
     }
     static Instant instant(ResultSet rs, String column) throws SQLException {
-        LocalDateTime value = rs.getObject(column,LocalDateTime.class);
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
+        return UtcTime.instant(rs.getObject(column,LocalDateTime.class));
     }
     static void one(int count) { if (count != 1) throw new IllegalStateException("REPORT_CONCURRENT_CHANGE"); }
 }
