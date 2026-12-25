@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.cost.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.cost.PromotionCostShares;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels;
@@ -136,9 +137,9 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 + "snapshot_hash,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id", actor.tenantNo(), actor.managementNo(),
                 actor.brandNo(), actor.entityNo(), type, resource, version, no, currencies.of(actor.entityNo()),
                 rule.headquartersBasisPoints(), rule.storeBasisPoints(), serialized,
-                ActivityCommandDeduplicator.hash(json.writeValueAsString(List.of(type, resource, version, rule, fixed))), now());
+                Digests.sha256Hex(json.writeValueAsString(List.of(type, resource, version, rule, fixed))), now());
         var stored=snapshots(actor.tenantNo(),type,version).getFirst();
-        String expected=ActivityCommandDeduplicator.hash(json.writeValueAsString(List.of(type,resource,version,rule,fixed)));
+        String expected=Digests.sha256Hex(json.writeValueAsString(List.of(type,resource,version,rule,fixed)));
         if(!expected.equals(text(stored,"snapshot_hash")))conflict();
     }
 
@@ -203,7 +204,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         // 不拿快照的币种和订单比：旧活动标 CNY、卖的是 TWD 订单。出账时按订单币种分开
         if(orderFacts(tenant,order).size()!=1)conflict();
         String content = json.writeValueAsString(Arrays.asList(type,no,version,order,sub,entity,store,amount,basis));
-        String hash = ActivityCommandDeduplicator.hash(content);
+        String hash = Digests.sha256Hex(content);
         db.update("INSERT INTO pmt_brand_cost_source(tenant_no,source_type,source_no,resource_version,order_no,"
                 + "sub_order_no,consumer_entity_no,store_no,total_amount,basis_json,payload_hash,created_at) "
                 + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id", tenant,type,no,version,order,sub,
@@ -323,7 +324,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
             if(orders.isEmpty())continue;
             var original=PromotionCostShares.allocate(value(source,"total_amount"),(int)value(source,"headquarters_bp"),
                     (int)value(source,"store_bp"));
-            recordFact(source,"PAID"+ActivityCommandDeduplicator.hash(text(source,"order_no")).substring(0,60),"PAID",original,
+            recordFact(source,"PAID"+Digests.sha256Hex(text(source,"order_no")).substring(0,60),"PAID",original,
                     Instant.ofEpochMilli(value(orders.getFirst(),"paid_at")));
             var basis=List.of(json.readValue(text(source,"basis_json"),Line[].class));
             var state=text(source,"refund_state_json")==null ? new RefundState(Map.of(),List.of(),0)

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
@@ -26,15 +27,11 @@ import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -144,7 +141,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     @Override
     public RefundView create(Scope scope, String storeOrderNo, CreateCmd cmd) {
         StoreTerminalRefundPort port = port();
-        String sha = sha256(cmd.payOrderNo() + "|" + cmd.amountMinor() + "|" + cmd.kind() + "|"
+        String sha = Digests.sha256Hex(cmd.payOrderNo() + "|" + cmd.amountMinor() + "|" + cmd.kind() + "|"
                 + (cmd.reason() == null ? "" : cmd.reason()) + "|" + (cmd.grantNo() == null ? "" : cmd.grantNo()));
         OrdTerminalRefund same = byIdem(scope.storeNo(), cmd.idemKey());
         if (same != null) return replay(port, same, sha, storeOrderNo);
@@ -168,7 +165,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     @Override
     public RefundView returnException(Scope scope, String storeOrderNo, String paymentAttemptNo, ReturnCmd cmd) {
         StoreTerminalRefundPort port = port();
-        String sha = sha256(RETURN + "|" + paymentAttemptNo + "|" + (cmd.reason() == null ? "" : cmd.reason()) + "|"
+        String sha = Digests.sha256Hex(RETURN + "|" + paymentAttemptNo + "|" + (cmd.reason() == null ? "" : cmd.reason()) + "|"
                 + (cmd.grantNo() == null ? "" : cmd.grantNo()));
         OrdTerminalRefund same = byIdem(scope.storeNo(), cmd.idemKey());
         if (same != null) return replay(port, same, sha, storeOrderNo);
@@ -648,14 +645,6 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(),
                 r.getExpireAt() == null ? null : r.getExpireAt().atZone(clock.getZone()).toInstant(), r.getFailCode(),
                 r.getOperatorNo(), r.getApproverNo(), replayed);
-    }
-
-    private static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static <T> T unscoped(Supplier<T> action) {

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -52,7 +53,7 @@ public class PosHoldServiceImpl implements PosHoldService {
     public Ticket park(Counter c, String key, String currency, List<Item> items) {
         var ids = items.stream().map(Item::skuNo).distinct().toList();
         if (ids.size() != items.size()) throw BizException.of(ErrorCode.BAD_REQUEST);
-        String no = "H" + CheckoutDigests.hash(c.actor() + ":" + key).substring(0, 32);
+        String no = "H" + Digests.sha256Hex(c.actor() + ":" + key).substring(0, 32);
         String hash = CheckoutDigests.hash(json, List.of(currency, items));
         var prior = holds.find(c, no);
         if (prior != null) {
@@ -116,7 +117,7 @@ public class PosHoldServiceImpl implements PosHoldService {
 
     @Override
     public Ticket claim(Counter c, String no, String token) {
-        String hash = CheckoutDigests.hash(token);
+        String hash = Digests.sha256Hex(token);
         Row r = lock(c, no);
         if (PosHoldStatus.OPEN.equals(r.status())) {
             holds.claim(c, no, hash);
@@ -153,7 +154,7 @@ public class PosHoldServiceImpl implements PosHoldService {
 
     @Override
     public void release(Counter c, String no, String token) {
-        if (holds.release(c, no, CheckoutDigests.hash(token)) == 1) return;
+        if (holds.release(c, no, Digests.sha256Hex(token)) == 1) return;
         Row r = holds.lock(c, no);
         throw r == null ? BizException.of(ErrorCode.CONFLICT) : refused(r);
     }
@@ -162,7 +163,7 @@ public class PosHoldServiceImpl implements PosHoldService {
     public Claimed claimed(Counter c, String no, String token, String currency) {
         Row r = holds.find(c, no);
         if (r == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        String hash = CheckoutDigests.hash(token);
+        String hash = Digests.sha256Hex(token);
         checkLease(r, c, hash, active(r));
         if (!r.currency().equals(currency)) throw BizException.of(ErrorCode.CONFLICT);
         return new Claimed(new Claim(no, hash), lines(r));
@@ -201,7 +202,7 @@ public class PosHoldServiceImpl implements PosHoldService {
     public Receipt pay(Counter c, String no, String token, long amount, String currency) {
         Row prior = holds.find(c, no);
         if (prior == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        String hash = CheckoutDigests.hash(token);
+        String hash = Digests.sha256Hex(token);
         validatePayment(c, prior, hash, amount, currency);
         if (PosHoldStatus.PAID.equals(prior.status())) return new Receipt(prior.storeOrderNo(), prior.recordNo(), amount);
         var lines = lines(prior).stream().map(l -> new StoreOrderService.LineCmd("SKU", l.skuNo(),

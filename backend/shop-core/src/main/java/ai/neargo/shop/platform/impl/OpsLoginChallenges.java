@@ -1,13 +1,12 @@
 package ai.neargo.shop.platform.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,7 +53,7 @@ public class OpsLoginChallenges {
         random.nextBytes(raw);
         String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         String code = String.format("%06d", random.nextInt(1_000_000));
-        pending.put(sha256(challenge), new Entry(staffNo, sha256(code), now.plus(TTL)));
+        pending.put(Digests.sha256Hex(challenge), new Entry(staffNo, Digests.sha256Hex(code), now.plus(TTL)));
         return new Issued(challenge, code);
     }
 
@@ -63,7 +62,7 @@ public class OpsLoginChallenges {
         if (challenge == null || challenge.isBlank() || code == null || code.isBlank()) {
             return Optional.empty();
         }
-        String key = sha256(challenge);
+        String key = Digests.sha256Hex(challenge);
         Entry e = pending.get(key);
         if (e == null) {
             return Optional.empty();
@@ -74,7 +73,7 @@ public class OpsLoginChallenges {
                 return Optional.empty();
             }
             if (!MessageDigest.isEqual(e.codeHash.getBytes(StandardCharsets.UTF_8),
-                    sha256(code.trim()).getBytes(StandardCharsets.UTF_8))) {
+                    Digests.sha256Hex(code.trim()).getBytes(StandardCharsets.UTF_8))) {
                 e.attempts++;
                 if (e.attempts >= MAX_ATTEMPTS) {
                     pending.remove(key);
@@ -83,14 +82,6 @@ public class OpsLoginChallenges {
             }
             pending.remove(key);
             return Optional.of(e.staffNo);
-        }
-    }
-
-    private static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
         }
     }
 }

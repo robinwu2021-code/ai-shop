@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.AbsentTables;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
@@ -35,13 +36,9 @@ import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.service.EntitlementOrderUseService;
 import ai.neargo.shop.trade.service.EntitlementSourceDecisionService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -100,7 +97,7 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
         var previous = byOrder(ctx.tenantNo(), order.getPayGroupNo(), true);
         if (previous != null) {
             if (!c.operationNo().equals(previous.getOperationNo())
-                    || !digest(json.writeValueAsString(c)).equals(previous.getPayloadHash())) conflict();
+                    || !Digests.sha256Hex(json.writeValueAsString(c)).equals(previous.getPayloadHash())) conflict();
             return view(previous);
         }
         if (sub.getPointsDeductMinor() != null && sub.getPointsDeductMinor() > 0) unavailable();
@@ -122,7 +119,7 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
         var row = new OrdEntOrderUse(); audit(row, ctx);
         row.setOperationNo(c.operationNo()); row.setOrderNo(order.getPayGroupNo()); row.setEntityNo(c.entityNo());
         row.setUserNo(c.userNo()); row.setSourceKey(c.sourceRef().useIntentKey());
-        row.setPayloadHash(digest(json.writeValueAsString(c))); row.setCommandSnapshot(json.writeValueAsString(c));
+        row.setPayloadHash(Digests.sha256Hex(json.writeValueAsString(c))); row.setCommandSnapshot(json.writeValueAsString(c));
         row.setContextSnapshot(json.writeValueAsString(ctx)); row.setOrderSnapshotHash(hash); row.setStatus("PENDING");
         changed(unscoped(() -> uses.insert(row)));
         events.publish(new UsePrepared(ctx.tenantNo(), c.entityNo(), c.operationNo()));
@@ -290,11 +287,6 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
     private static void audit(BaseEntity row, EntitlementContext ctx) {
         row.setTenantNo(ctx.tenantNo()); row.setVersion(0L); row.setDeleted(0); row.setCreatedAt(now());
         row.setUpdatedAt(row.getCreatedAt()); row.setCreatedBy(ctx.actorNo()); row.setUpdatedBy(ctx.actorNo());
-    }
-    private static String digest(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256 required", e); }
     }
     private static <T> T unscoped(Supplier<T> task) { return DataScopeContext.executeWithoutScope(task); }
     private static void changed(int count) { if (count != 1) conflict(); }

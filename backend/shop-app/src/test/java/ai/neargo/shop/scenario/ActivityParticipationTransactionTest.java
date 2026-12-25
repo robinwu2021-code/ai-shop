@@ -2,6 +2,7 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -10,7 +11,6 @@ import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.ActivityParticipationService;
 import ai.neargo.shop.promotion.service.impl.ActivityVersionServiceImpl.PublishedSnapshot;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
@@ -84,7 +84,7 @@ class ActivityParticipationTransactionTest {
         version.setStartsAt(LocalDateTime.ofInstant(now.minusSeconds(60), ZoneOffset.UTC));
         version.setEndsAt(LocalDateTime.ofInstant(now.plusSeconds(3600), ZoneOffset.UTC)); version.setMarketZone("UTC");
         String snapshot = json.writeValueAsString(new PublishedSnapshot(definition, null));
-        version.setRuleSnapshot(snapshot); version.setRuleHash(ActivityCommandDeduplicator.hash(snapshot));
+        version.setRuleSnapshot(snapshot); version.setRuleHash(Digests.sha256Hex(snapshot));
         version.setPublishedBy("SYSTEM"); version.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
         versions.insert(version);
         var capacity = PmtActivityBudget.forActivity(no); audit(capacity);

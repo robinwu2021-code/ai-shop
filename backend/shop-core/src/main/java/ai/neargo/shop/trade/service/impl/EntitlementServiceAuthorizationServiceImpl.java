@@ -1,11 +1,11 @@
 package ai.neargo.shop.trade.service.impl;
 
-import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.hash;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.snapshot;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.trade.dto.AuthorizationCommand;
@@ -60,7 +60,7 @@ public class EntitlementServiceAuthorizationServiceImpl implements EntitlementSe
         Instant expiry = expiresAt.isBefore(order.deadline()) ? expiresAt : order.deadline();
         if (expiry.isAfter(now.plusSeconds(600))) expiry = now.plusSeconds(600);
         if (!now.isBefore(expiry)) conflict();
-        String payload = hash(json.writeValueAsString(List.of(tenant, no, source, previewRef, selection,
+        String payload = Digests.sha256Hex(json.writeValueAsString(List.of(tenant, no, source, previewRef, selection,
                 order.fact().orderSnapshotHash(), amount, currency)));
         var previous = authorizations.selectOne(Wrappers.<OrdEntAuthorization>lambdaQuery()
                 .eq(OrdEntAuthorization::getTenantNo, tenant).eq(OrdEntAuthorization::getQuoteRef, previewRef));

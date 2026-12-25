@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.policy;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.EffectivePricingConfig;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingConfigCompiler;
@@ -7,9 +8,6 @@ import ai.neargo.shop.common.pricing.PricingRuleCatalog;
 import ai.neargo.shop.common.pricing.SystemConstraints;
 import ai.neargo.shop.trade.policy.PricingDefinitions.StoreRevision;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.TreeMap;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
@@ -28,7 +26,7 @@ public final class PricingRuntimeConfigPolicy {
         bounded(template.definition());
         bounded(row.override());
         bounded(row.effective());
-        require(sha256(template.definition()).equals(template.definitionHash()));
+        require(Digests.sha256Hex(template.definition()).equals(template.definitionHash()));
         var definition = new PricingConfigCompiler().compileDefinition(
                 template.definition(), SystemConstraints.standard());
         require(definition.valid() && definition.config().canonicalJson().equals(template.definition())
@@ -47,13 +45,7 @@ public final class PricingRuntimeConfigPolicy {
         return config;
     }
     public static String catalogHash(EffectivePricingConfig config) {
-        return sha256(canonical(JSON.valueToTree(config.rules())));
-    }
-    public static String sha256(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        return Digests.sha256Hex(canonical(JSON.valueToTree(config.rules())));
     }
     static String canonical(JsonNode node) {
         if (node.isObject()) {
