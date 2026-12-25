@@ -56,6 +56,7 @@ import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
@@ -612,7 +613,8 @@ class BeautyBm04IngressTest {
                                 new MpReceptionController(
                                         beans.getBeanProvider(ReceptionService.class)),
                                 new MpWorkOrderController(
-                                        beans.getBeanProvider(WorkOrderService.class)),
+                                        beans.getBeanProvider(WorkOrderService.class),
+                                        beans.getBeanProvider(CustomerCheckoutService.class)),
                                 new BizAppointmentController(
                                         beans.getBeanProvider(AppointmentService.class),
                                         directoryProvider),

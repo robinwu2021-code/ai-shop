@@ -76,6 +76,24 @@ const REASONS: Record<string, Copy> = {
     "en": "This checkout could not create an order. Please check out again",
     "ar": "تعذّر إنشاء طلب لهذا الدفع، يرجى إعادة المحاولة من جديد",
   },
+  CUSTOMER_PAY_OFF: {
+    "zh-CN": "请到柜台付款",
+    "zh-TW": "請到櫃檯付款",
+    "en": "Please pay at the counter",
+    "ar": "يرجى الدفع عند الكاونتر",
+  },
+  DUE_CHANGED: {
+    "zh-CN": "应付金额有变动，请重新确认账单",
+    "zh-TW": "應付金額有變動，請重新確認帳單",
+    "en": "The amount due has changed. Please review the bill again",
+    "ar": "تغيّر المبلغ المستحق، يرجى مراجعة الفاتورة مرة أخرى",
+  },
+  ZERO_AMOUNT: {
+    "zh-CN": "这张单合计 0 元，不用线上付款，请到柜台处理",
+    "zh-TW": "這張單合計 0 元，不用線上付款，請到櫃檯處理",
+    "en": "The total is zero, so there is nothing to pay online. Please see the counter",
+    "ar": "الإجمالي صفر ولا يلزم الدفع عبر الإنترنت، يرجى مراجعة الكاونتر",
+  },
   PAYMENT_IN_PROGRESS: {
     "zh-CN": "付款正在处理，请稍后再试",
     "zh-TW": "付款正在處理，請稍後再試",

@@ -32,7 +32,7 @@ class StoreSettingsMysqlTest {
         schema="store_settings_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+schema);
         var ds=new DriverManagerDataSource(url.replace("/?","/"+schema+"?"),user,pw);jdbc=new JdbcTemplate(ds);
         tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
-        jdbc.execute("CREATE TABLE mch_store (id BIGINT PRIMARY KEY AUTO_INCREMENT,tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64),name VARCHAR(64),address VARCHAR(255),address_detail VARCHAR(64),open_hours VARCHAR(512),contact_name VARCHAR(64),contact_phone VARCHAR(32),deleted INT DEFAULT 0)");
+        jdbc.execute("CREATE TABLE mch_store (id BIGINT PRIMARY KEY AUTO_INCREMENT,tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64),name VARCHAR(64),address VARCHAR(255),address_detail VARCHAR(64),open_hours VARCHAR(512),contact_name VARCHAR(64),contact_phone VARCHAR(32),public_phone VARCHAR(32),deleted INT DEFAULT 0)");
         jdbc.update("INSERT INTO mch_store(tenant_no,entity_no,store_no,name,address,address_detail,open_hours) VALUES('MAIN','E1','S1','Original','Taipei','1F','09:00-18:00')");
         var configuration=new MybatisConfiguration();configuration.addMapper(MchStoreMapper.class);
         var factory=new MybatisSqlSessionFactoryBean();factory.setDataSource(ds);factory.setConfiguration(configuration);

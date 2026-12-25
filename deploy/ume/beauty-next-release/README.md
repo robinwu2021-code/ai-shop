@@ -268,6 +268,22 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 
 两列不用删，旧包在执行后的结构上本机起过。不要用备份整库还原，会丢掉换包后的业务。
 
+## 再下一包另外要做的（2026-12-25 补，首店包不含）
+
+用含 2026-12-25 之后 `v2` 的提交打包时，多出下面几件。每一件执行前都要用户单独批准；没有在 .61、.81 上跑过。
+
+| 顺序 | 做什么 | 不做会怎样 |
+|---|---|---|
+| 换包前 | 行业库 `n_industry` 跑美业 V13（[执行单](../beauty-customer-allergy-industry/README.md)） | 新包启动核对缺表，起不来 |
+| 换包前 | 平台库 `n_base` 跑 [`V11__mch_store_public_phone.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V11__mch_store_public_phone.sql)：`mch_store` 加一列可空的 `public_phone`。先备份 `mch_store`；不能重跑，先看列在不在 | 所有读门店资料的地方都报错，不只是美业 |
+| 换包前 | 查哪些门店在用预约线上付，记下来（只读） | 下一步不知道该开谁 |
+| 换包后马上 | 给这些门店的营业规则加能力 `CUSTOMER_PAY`，要带上原有的其他能力 | 开关默认关，**预约线上付会停**，到店由柜台收 |
+| 最后 | 发新 Pocket | 先发的话，过敏提醒显示「讀取失敗」，对外电话存不了 |
+
+**回退到旧包之前，先把 `CUSTOMER_PAY` 从所有门店关掉**：旧包不认得它，读营业规则会报错。V13、V11 加的表和列留着，旧包照常运行。
+
+**现在的 Pocket 会把它关掉**（12-25 读代码确认，`RemoteBeauty.kt` 的 `policyBody`）：保存任何一项线上预约设定时，能力只送 `CHECKOUT_BENEFIT`，其余的都没了。已经装在店里的旧版 Pocket 也一样。所以开 `CUSTOMER_PAY` 之前要先改好 Pocket 并换掉店里的旧版，或改后端让没认得的能力保留；没改之前，每次有人保存预约设定都要重新开一次。
+
 ## 新旧搭配
 
 发布顺序：**库脚本 → 后端 → 新 Pocket**。

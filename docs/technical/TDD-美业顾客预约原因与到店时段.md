@@ -20,7 +20,7 @@
 | AC7 | 我的预约能按时间正序（G11） | `MyAppointmentQuery.sort=START_ASC` |
 | AC8 | 新原因码三端都有词条 | `ops-web`、`checkout-h5`、Pocket |
 
-不做：门店电话（G6，见 §3）、付完跳回（G10）、点餐网站页面。
+不做：门店电话（G6，另见 [TDD-门店对外电话](TDD-门店对外电话.md)）、付完跳回（G10）、点餐网站页面。
 
 ## §1 现状
 
@@ -74,7 +74,7 @@
 
 - 门店只有 `mch_store.contact_phone`，代码注明是「门店日常联系人」，和联系人姓名成对填写。现在只给有权限的商家看，没有任何顾客接口给过。开店时它又当「门店电话」收，里面可能是店主或员工的私人手机。
 - `ship_sender_phone` 是寄件人电话，空的时候用店主登录手机，更不能给。
-- 建议：给门店加一个单独的「对外电话」，由店主自己填，不从旧号码带过去。要加一列（`n_base` 的 `mch_store`），还要一个填写的地方，等用户定。
+- 建议：给门店加一个单独的「对外电话」，由店主自己填，不从旧号码带过去。要加一列（`n_base` 的 `mch_store`），还要一个填写的地方。用户 2026-12-25 同意，已做，见 [TDD-门店对外电话](TDD-门店对外电话.md)。
 
 **临时停售没有拦预约**：店里把一个服务设成「临时停售」，顾客和店员照样能约。这是原来就有的，不是这次造成的。建议预约也看停售，按到店时间判：停到今天 18:00 的，明天仍可约；没写到期时间的，都不能约。限量是按「今天卖几件」算的，套到以后的预约上要另外定规则，建议先不管。
 
@@ -83,7 +83,7 @@
 | AC | 测试 |
 |---|---|
 | AC1 | `AppointmentMatchingSearchTest#saleHoursFollowTheVisitNotTheMomentOfBooking` |
-| AC2 | 看代码：六条路径都经过 `allocatePlan`，只有这一处判。没有逐条路径各写一例 |
+| AC2 | `AppointmentMatchingSearchTest#everyWayToArrangeAVisitFollowsSaleHours`：改约、现场开单、加项、重排各验时段内与时段外；新约见 AC1 |
 | AC3 | `AppointmentMatchingSearchTest#emptyAvailabilityTellsNotOfferedFromFullyBooked` |
 | AC4 | `CustomerBookingIT#changedServiceIsNamedWhenBooking` |
 | AC5 | `CustomerBookingIT#cancellingWhatCanNoLongerBeCancelledSaysWhy`、`#lateCancellationAndArrival` |

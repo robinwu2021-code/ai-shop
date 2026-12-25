@@ -568,6 +568,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
     @Test
     void placementFailureKeepsAppointment() {
         business().run(context -> {
+            customersMayPay();
             loseResponse = true;
             var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
             assertThat(booked.status()).isEqualTo("CONFIRMED");
@@ -617,6 +618,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
     @Test
     void paymentLinkReplaysSameKey() {
         business().run(context -> {
+            customersMayPay();
             // 到店付的预约也能去付款：没建单先建
             var booked = book(context, 1, null, "BOOK");
             assertThat(creates).isEmpty();
@@ -650,6 +652,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
     @Test
     void paidMarksAppointmentSubmissionPaid() {
         business().run(context -> {
+            customersMayPay();
             var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
             paid(context, "SO1", 1000);
             assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
