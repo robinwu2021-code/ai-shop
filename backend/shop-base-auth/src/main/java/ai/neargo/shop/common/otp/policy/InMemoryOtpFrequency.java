@@ -1,6 +1,6 @@
 package ai.neargo.shop.common.otp.policy;
 
-import ai.neargo.shop.common.otp.OtpKeys;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.otp.OtpScenePolicy;
 import java.time.Clock;
 import java.util.HashMap;
@@ -19,7 +19,7 @@ public final class InMemoryOtpFrequency {
     public synchronized boolean requiresCaptcha(String account, OtpScenePolicy policy) {
         long now = clock.millis();
         platform.expire(now);
-        String key = OtpKeys.hash(account);
+        String key = Digests.sha256Hex(account);
         Windows own = accounts.get(key);
         if (own != null) own.expire(now);
         if (own == null && accounts.size() >= maximumKeys) {
@@ -32,7 +32,7 @@ public final class InMemoryOtpFrequency {
     public synchronized void record(String account) {
         long now = clock.millis();
         platform.add(now);
-        String key = OtpKeys.hash(account);
+        String key = Digests.sha256Hex(account);
         Windows own = accounts.get(key);
         if (own == null && accounts.size() < maximumKeys) {
             own = new Windows(); accounts.put(key, own);
