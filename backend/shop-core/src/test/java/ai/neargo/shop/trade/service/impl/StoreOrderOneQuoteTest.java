@@ -20,6 +20,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
@@ -595,6 +596,7 @@ class StoreOrderOneQuoteTest {
         var offline = mock(OfflinePaymentMapper.class);
         var settlement = new StoreOrderSettlementServiceImpl(mock(OrderMapper.class), db.orders, offline,
                 mock(EventPublisher.class), none(), none(), db.tx);
+        settlement.setSequenceNumbers(new CountingNumbers());
         settlement.setStatusWriter(statusWriter);
         settlement.setDeliveries(mock(OrderLineDelivery.class));
         ReflectionTestUtils.setField(settlement, "posMembers", members);

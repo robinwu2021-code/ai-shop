@@ -5,12 +5,13 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.BusinessCalendar;
@@ -127,6 +128,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     private final TransactionTemplate writes;
 
     /** 只依赖线下收款（{@code ord_payment}）、子单归属查询与市场主数据；不碰支付域任何端口。 */
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
+    }
+
     public OfflineRecordServiceImpl(
             OfflinePaymentMapper offlinePayments,
             SubOrderMapper subOrders,
@@ -362,7 +370,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         ownershipWrites.lockAndCheck("MAIN", scope.entityNo(), scope.storeNo());
         OfflineReceipt row = new OfflineReceipt();
         row.setTenantNo("MAIN");
-        row.setRecordNo(BizKey.next(BizKey.OFFLINE_RECORD));
+        row.setRecordNo(numbers.next(BizNumber.OFFLINE_RECORD));
         row.setEntityNo(scope.entityNo());
         row.setStoreNo(scope.storeNo());
         row.setAmountMinor(cmd.amountMinor());
@@ -393,7 +401,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         if (offlinePayments.update(current) != 1) throw BizException.of(ErrorCode.CONFLICT);
         current.setVersion(current.getVersion() + 1);
         if (OfflineReceiptEvent.REFUND.equals(event.getAction())
-                && offlinePayments.insertReversal(current, BizKey.next(BizKey.OFFLINE_RECORD),
+                && offlinePayments.insertReversal(current, numbers.next(BizNumber.OFFLINE_RECORD),
                         event.getOccurredAt(), event.getActorNo()) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

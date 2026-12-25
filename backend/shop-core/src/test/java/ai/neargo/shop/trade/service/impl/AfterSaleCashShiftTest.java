@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
@@ -262,6 +263,7 @@ class AfterSaleCashShiftTest {
         when(afterSales.owns(any(), anyString())).thenReturn(true);
         var service = new StoreOrderSettlementServiceImpl(mock(TradeMappers.OrderMapper.class), orders, payments,
                 mock(EventPublisher.class), none(PaidCollectionPort.class), none(InvoicePort.class), manager);
+        service.setSequenceNumbers(new CountingNumbers());
         service.setStatusWriter(writer);
         service.setAfterSales(afterSales);
         ReflectionTestUtils.setField(service, "refundPlans", mock(StoreOrderRefundMapper.class));

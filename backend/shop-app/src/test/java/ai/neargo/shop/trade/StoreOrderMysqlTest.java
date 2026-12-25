@@ -40,6 +40,7 @@ import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.ZoneId;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.numbering.store.CosIdSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
@@ -6023,6 +6024,11 @@ class StoreOrderMysqlTest {
         OutboxEventBus outboxEventBus(SysOutboxMapper rows) {
             return new OutboxEventBus(rows, tools.jackson.databind.json.JsonMapper.builder().build(),
                     new StaticListableBeanFactory().getBeanProvider(OutboxPump.class));
+        }
+
+        @Bean
+        SequenceNumbers sequenceNumbers(PlatformTransactionManager tx) {
+            return sequences(tx);
         }
 
         @Bean
