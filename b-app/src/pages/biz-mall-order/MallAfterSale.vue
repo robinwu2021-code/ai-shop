@@ -23,6 +23,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { prompt } from "@ai-shop/ui/prompt";
+import { uniCommandSlot, uniPendingCommand } from "@shared/ports/pending-command";
 import { api } from "@/api";
 import type { MallOrderDetail, MallRefundRequest, MallRefundSelection } from "@/api/mall";
 import { mallMoney, mallErrorText } from "@/shared/mall";
@@ -31,8 +32,14 @@ const props = defineProps<{ storeNo: string; orderNo: string; detail: MallOrderD
 const emit = defineEmits<{ updated: [] }>();
 const { t, te } = useI18n();
 const storageKey = `mall-after-sale:${props.storeNo}:${props.orderNo}`;
-const pending = ref<MallRefundRequest | undefined>(uni.getStorageSync(storageKey) || undefined);
-const attempted = ref(Boolean(uni.getStorageSync(storageKey + ":sent")));
+const pending = ref<MallRefundRequest | null>(null);
+// 这一处存的是对象原文，不是 JSON 文本
+const raw = { encode: (v: unknown) => v, decode: (v: unknown) => v as never };
+const command = uniPendingCommand(pending, () => storageKey,
+  { save: "memory-first", ...raw, rejected: (e) => e instanceof Error && e.message === "QUOTE_EXPIRED" });
+const sent = uniCommandSlot<boolean>(() => storageKey + ":sent", raw);
+command.restore();
+const attempted = ref(Boolean(sent.read()));
 const busy = ref(false);
 const error = ref("");
 const history = computed(() => (props.detail.refunds ?? []).filter(r => r.reviewStatus !== "PREVIEW"));
@@ -59,15 +66,13 @@ async function prepare(sourcePeriodNos: string[], hardware?: MallRefundSelection
     if (!reason) return;
     const selection = { refundNo: `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`, sourcePeriodNos, hardware };
     const preview = await api.mMallRefundPreview(props.storeNo, props.orderNo, selection);
-    pending.value = { ...selection, reason, cashAmount: preview.cashLimit };
-    uni.setStorageSync(storageKey, pending.value);
+    command.begin(() => ({ ...selection, reason, cashAmount: preview.cashLimit }));
   } catch (e) { report(e); } finally { busy.value = false; }
 }
 function clear() {
-  uni.removeStorageSync(storageKey);
-  uni.removeStorageSync(storageKey + ":sent");
+  command.clear();
+  sent.remove(null);
   attempted.value = false;
-  pending.value = undefined;
 }
 async function submit() {
   if (!pending.value || busy.value) return;
@@ -75,13 +80,13 @@ async function submit() {
   error.value = "";
   try {
     attempted.value = true;
-    uni.setStorageSync(storageKey + ":sent", true);
+    sent.write(true);
     await api.mMallRefund(props.storeNo, props.orderNo, pending.value);
     clear();
     uni.showToast({ title: String(t("bizMall.afterSale.sent")), icon: "none" });
     emit("updated");
   } catch (e) {
-    if (e instanceof Error && e.message === "QUOTE_EXPIRED") clear();
+    if (command.settle(e)) clear();
     report(e);
   } finally { busy.value = false; }
 }

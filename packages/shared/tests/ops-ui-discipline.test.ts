@@ -342,6 +342,22 @@ describe("公共核心包：换算与校验不再各写一份", () => {
       },
     },
     {
+      name: "手写待确认命令（同一文件里既生成键又落盘）",
+      re: /^(?=[\s\S]*(?:idempotencyKey\(|randomUUID\(|Math\.random\(\)))(?=[\s\S]*(?:setStorageSync|(?:local|session)Storage\.setItem))/,
+      use: "@shared/ports/pending-command 的 uniPendingCommand，或 @ai-shop/core/pending-command 自己接存储",
+      ok: {
+        "c-app/src/shared/checkout-key.ts": "按结算内容认同一次下单、带有效期，规则与待确认命令不同，全仓只此一份",
+        "c-app/src/pages/store/index.vue": "存的是访客编号，不是命令",
+        "b-app/src/pages/management/index.vue": "存的是所选管理空间；新建空间的键只在内存",
+      },
+    },
+    {
+      name: "手写明确被拒的错误码表",
+      re: /\[\s*10400\s*,\s*10403/,
+      use: "@ai-shop/core/pending-command 的 REJECTED_CODES / REJECTED_OR_BLOCKED_CODES / rejectedWith",
+      ok: {},
+    },
+    {
       name: "自写门店状态或轨迹步骤",
       re: /(?:function|const) (?:storeStateOf|storeStateLabel|storeCanToggle|traceStepIndex|traceStepKey|traceHasSteps)\b/,
       use: "@ai-shop/core/store-state、@ai-shop/core/trace-step",

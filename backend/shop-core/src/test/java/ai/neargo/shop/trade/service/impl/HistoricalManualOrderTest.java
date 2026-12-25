@@ -16,6 +16,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
@@ -161,6 +162,7 @@ class HistoricalManualOrderTest {
     private StoreOrderSettlementServiceImpl settlement() {
         var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, payments, events,
                 none(PaidCollectionPort.class), none(InvoicePort.class), tx);
+        settlement.setSequenceNumbers(new CountingNumbers());
         settlement.setStatusWriter(writer);
         settlement.setDeliveries(mock(OrderLineDelivery.class));
         ReflectionTestUtils.setField(settlement, "posMembers", mock(PosSaleMemberPort.class));

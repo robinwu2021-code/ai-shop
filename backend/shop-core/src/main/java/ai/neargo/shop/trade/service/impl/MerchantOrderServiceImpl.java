@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.order.TransactedOrders;
@@ -10,7 +12,6 @@ import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ExpressCompanies;
 import ai.neargo.shop.common.StoreMarkets;
@@ -208,6 +209,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Autowired
     public void setPaymentResolutions(PaymentResolutionService resolutions) {
         this.paymentResolutions = resolutions;
+    }
+
+    private SequenceNumbers numbers;
+
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
     }
 
     public MerchantOrderServiceImpl(StoreOrderMapper subOrderMapper, OrderItemMapper itemMapper,
@@ -655,7 +663,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (nz(order.getPayAmount()) <= 0) return;
         OrdSubOrder first = siblings.stream().min(Comparator.comparing(OrdSubOrder::getId)).orElseThrow();
         offlineReceipts.insertGroupOffline(first.getEntityNo(), first.getStoreNo(),
-                BizKey.next(BizKey.OFFLINE_RECORD), order.getPayAmount(),
+                numbers.next(BizNumber.OFFLINE_RECORD), order.getPayAmount(),
                 first.getCurrency() != null ? first.getCurrency() : order.getCurrency(),
                 OfflineReceiptCodes.storedMethod(method), order.getPayGroupNo(), first.getStoreOrderNo(), operator,
                 OrderPaymentTimes.utc(at));

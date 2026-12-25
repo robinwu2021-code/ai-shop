@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
+import {REJECTED_CODES} from "@ai-shop/core/pending-command";
 import {lookupOfflineRelease} from "@/lib/offline-release-recovery";
 import {CashRefundAttempt} from "@/lib/cash-refund-attempt";
 import {isApiError} from "@/lib/api/error";
@@ -38,7 +39,7 @@ export function CashRefundsSection({kind,scope,orderNo,canRelease,allowUnfulfill
  const status=(s:string)=>c[s as keyof typeof c]??s;
  useEffect(()=>{onLock?.(!!intent||busy);return()=>onLock?.(false);},[intent,busy,onLock]);
  async function refresh(){await q.refetch();if(current.current)await onChanged();}
- async function run(work:()=>Promise<unknown>){if(busy)return;b(true);e("");try{await work();}catch(err){if(current.current){definiteRefusal.current=isApiError(err)&&[10400,10403,10404,10409].includes(err.code);e(c.error);}}finally{if(current.current)b(false);}}
+ async function run(work:()=>Promise<unknown>){if(busy)return;b(true);e("");try{await work();}catch(err){if(current.current){definiteRefusal.current=isApiError(err)&&REJECTED_CODES.includes(err.code);e(c.error);}}finally{if(current.current)b(false);}}
  async function upload(file:File,purpose:"REFUND_PROOF"|"RECONCILIATION"){
   await run(async()=>{const r=entity?await api.reserveEntityPlanEvidence(scope,orderNo,purpose):await api.reserveOfflineEvidence(scope,orderNo,purpose);if(!current.current)return;
    if(entity)await api.uploadEntityPlanEvidence(scope,orderNo,r.assetKey,file);else await api.uploadOfflineEvidence(scope,orderNo,r.assetKey,file);
