@@ -172,8 +172,9 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.WorkOrderMapper orders,
             ServiceSubmissionService submissions,
             WorkOrderBillService bills,
-            WorkOrderVisitors visitors) {
-        return new WorkOrderServiceImpl(query, db, access, orders, submissions, bills, visitors);
+            WorkOrderVisitors visitors,
+            StoreCapabilities capabilities) {
+        return new WorkOrderServiceImpl(query, db, access, orders, submissions, bills, visitors, capabilities);
     }
 
     /** 哪位顾客能看这张服务单；看、看账单、付款共用。 */
