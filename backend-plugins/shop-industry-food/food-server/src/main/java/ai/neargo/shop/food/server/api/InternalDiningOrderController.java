@@ -57,7 +57,7 @@ public class InternalDiningOrderController {
         int status = switch (failure.errorCode()) {
             case BAD_REQUEST -> 400;
             case FORBIDDEN, BIZ_ROLE_FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
+            case NOT_FOUND, MEMBER_ACCOUNT_REQUIRED -> 404;
             case CONFLICT, FOOD_TABLE_RESERVED, MANAGER_GRANT_INVALID, STORE_ORDER_TOTAL_INVALID -> 409;
             case PRICING_OWNER_UNSUPPORTED -> 503;
             default -> 500;

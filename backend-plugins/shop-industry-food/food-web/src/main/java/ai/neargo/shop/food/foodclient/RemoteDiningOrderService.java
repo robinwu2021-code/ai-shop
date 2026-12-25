@@ -83,15 +83,15 @@ public class RemoteDiningOrderService implements DiningOrderService {
             return result;
         } catch (ServiceCallException failure) { throw remoteFailure(failure); }
     }
-    /** 打折下单时的拒绝：只剩状态码的话，店员看不出是缺权限、授权单失效还是折太多 */
-    private static final Set<ErrorCode> DISCOUNT_REFUSALS =
-            Set.of(ErrorCode.MANAGER_GRANT_INVALID, ErrorCode.STORE_ORDER_TOTAL_INVALID);
+    /** 下单时说得清的拒绝：只剩状态码的话，店员看不出是授权单失效、折太多，还是会员没有顾客账号 */
+    private static final Set<ErrorCode> NAMED_REFUSALS = Set.of(ErrorCode.MANAGER_GRANT_INVALID,
+            ErrorCode.STORE_ORDER_TOTAL_INVALID, ErrorCode.MEMBER_ACCOUNT_REQUIRED);
 
     private static RuntimeException remoteFailure(ServiceCallException failure) {
         String reason = failure.remoteErrorCode();
         if (ErrorCode.BIZ_ROLE_FORBIDDEN.name().equals(reason))
             return BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.ORDER_REPRICE));
-        for (var refusal : DISCOUNT_REFUSALS) if (refusal.name().equals(reason)) return BizException.of(refusal);
+        for (var refusal : NAMED_REFUSALS) if (refusal.name().equals(reason)) return BizException.of(refusal);
         ErrorCode code = switch (failure.statusCode()) {
             case 400 -> ErrorCode.BAD_REQUEST;
             case 403 -> ErrorCode.FORBIDDEN;
