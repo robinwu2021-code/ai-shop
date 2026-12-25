@@ -1276,26 +1276,8 @@ class ArchitectureTest {
     @Test
     @DisplayName("事务后动作只走 AfterCommit，不得自行 registerSynchronization（存量只减不增）")
     void transactionCallbacksGoThroughAfterCommit() throws IOException {
-        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
-        Pattern direct = Pattern.compile("\\bregisterSynchronization\\s*\\(");
-        Map<String, Integer> counts = new HashMap<>();
-        Map<String, List<String>> hits = new HashMap<>();
-        for (String root : List.of("backend", "backend-plugins")) {
-            try (var paths = Files.walk(repo.resolve(root))) {
-                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
-                        .filter(x -> x.toString().contains("/src/main/"))
-                        .filter(x -> !x.endsWith("ai/neargo/shop/event/AfterCommit.java")).toList()) {
-                    String text = Files.readString(f, StandardCharsets.UTF_8);
-                    String key = repo.relativize(f).toString();
-                    direct.matcher(text).results().forEach(m -> {
-                        counts.merge(key, 1, Integer::sum);
-                        hits.computeIfAbsent(key, k -> new ArrayList<>())
-                                .add("第 " + (text.substring(0, m.start()).lines().count()) + " 行");
-                    });
-                }
-            }
-        }
-        ArchBaseline.assertCountsOnlyShrink(counts, hits, DIRECT_TX_SYNC_BASELINE,
+        ArchBaseline.assertMatchesOnlyShrink(Pattern.compile("\\bregisterSynchronization\\s*\\("),
+                "ai/neargo/shop/event/AfterCommit.java", DIRECT_TX_SYNC_BASELINE,
                 "提交后做一件事用 AfterCommit.run，提交或回滚都要收尾用 AfterCommit.onOutcome");
     }
 
