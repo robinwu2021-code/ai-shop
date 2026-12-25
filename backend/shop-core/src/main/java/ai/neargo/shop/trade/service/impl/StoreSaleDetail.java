@@ -92,7 +92,7 @@ public class StoreSaleDetail {
                                                            String operatorNo) {
         var note = action.note();
         return new MerchantOrderFullVO.Operation(at, event, null, status, note.label(), null, operatorNo,
-                action.name(), note.params());
+                action.name(), note.params(), null);
     }
 
     /** 付款明细：每笔已入账的收款一行；线上的给渠道与实际付款方式，线下的渠道记 OFFLINE、方式用对外的词。异常收款不算（见 {@link #operations}） */
@@ -104,7 +104,8 @@ public class StoreSaleDetail {
                             offline ? ai.neargo.shop.common.PayChannels.OFFLINE : p.payChannel(), p.amountMinor(),
                             paidAt(p.attemptPaidAt(), p.receivedAt(), p.createdAt()), p.channelTradeNo(),
                             sub.getStoreOrderNo(), offline ? p.actor() : null, null,
-                            offline ? OfflineReceiptCodes.shownMethod(p.paymentMethod()) : p.paymentMethod(), p.payEntry(), p.refundRoute());
+                            offline ? OfflineReceiptCodes.shownMethod(p.paymentMethod()) : p.paymentMethod(), p.payEntry(), p.refundRoute(),
+                            p.operatorNo(), null);
                 }).sorted(Comparator.comparing(MerchantOrderFullVO.Payment::at)).toList();
     }
 
