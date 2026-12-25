@@ -1618,6 +1618,19 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 一张桌单一辆车：店员甲建的、没送，店员乙照样送得出去，这一批记在乙名下。 */
+    @Test
+    void cartOpenedByOneWaiterIsPlacedByAnotherUnderTheirOwnName() {
+        tableParty("TABLE-PARTY");
+        run(true, true, true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET created_by='WAITER-A',updated_by='WAITER-A'");
+            assertThat(c.service.staffPlace("E", "A", "STAFF", walkIn("POSTPAY"), "SECOND-WAITER").status())
+                    .isEqualTo("ACCEPTED");
+            assertThat(c.fixture.sql().queryForObject("SELECT operator_no FROM fnb_order_batch", String.class))
+                    .isEqualTo("STAFF");
+        });
+    }
+
     /** 整单备注跟着批次冻结，绑定后抄到菜品行；同一个键换了备注算冲突。 */
     @Test
     void orderNoteIsFrozenOnTheLineAndPartOfTheReplayedRequest() {
