@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CustomerCoupon;
@@ -58,7 +59,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
 
     @Override
     public List<CustomerCoupon> center(String userNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.now();
         return DataScopeContext.executeWithoutScope(() -> {
             List<EntTemplate> rows = templates.selectList(Wrappers.<EntTemplate>lambdaQuery()
                     .eq(EntTemplate::getTenantNo, TENANT)
@@ -101,7 +102,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
 
     @Override
     public List<HeldCoupon> held(String userNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.now();
         return rows(userNo, null).stream().map(i -> held(i, now)).filter(Objects::nonNull).toList();
     }
 
@@ -111,7 +112,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         if (rows.isEmpty()) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return held(rows.getFirst(), now());
+        return held(rows.getFirst(), UtcTime.now());
     }
 
     private HeldCoupon held(EntInstance i, LocalDateTime now) {
@@ -129,7 +130,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
 
     @Override
     public List<MyCouponVO> all(String userNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.now();
         Map<String, String> names = new HashMap<>();
         return rows(userNo, null).stream().map(i -> {
             CouponRule r = json.readValue(i.getRuleSnapshot(), CouponRule.class);
@@ -158,10 +159,6 @@ public class CouponWalletServiceImpl implements CouponWalletService {
 
     private static long nz(Long v) {
         return v == null ? 0L : v;
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 
     private static long millis(LocalDateTime t) {

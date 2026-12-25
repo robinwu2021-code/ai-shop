@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtInvite;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
@@ -70,7 +71,7 @@ public class FissionRewardServiceImpl implements FissionRewardService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void onOrderFullyRefunded(String inviteeNo, String orderNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.now();
         DataScopeContext.executeWithoutScope(() -> {
             for (PmtInvite row : lockOpen(inviteeNo)) {
                 // 满期限后才退的不影响：奖励已经挣到了，只是任务可能还没跑到
@@ -106,7 +107,7 @@ public class FissionRewardServiceImpl implements FissionRewardService {
     @Override
     public Result grantDue(int limit) {
         return DataScopeContext.executeWithoutScope(() -> {
-            LocalDateTime now = now();
+            LocalDateTime now = UtcTime.now();
             // 没失败过的重试时间为空，排在最前，不会被一直发不出的挡住
             List<PmtInvite> due = invites.selectList(Wrappers.<PmtInvite>lambdaQuery()
                     .eq(PmtInvite::getRewardOn, PmtInvite.REWARD_ON_FIRST_PAID)
@@ -166,9 +167,5 @@ public class FissionRewardServiceImpl implements FissionRewardService {
 
     private static int nz(Integer v) {
         return v == null ? 0 : v;
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 }

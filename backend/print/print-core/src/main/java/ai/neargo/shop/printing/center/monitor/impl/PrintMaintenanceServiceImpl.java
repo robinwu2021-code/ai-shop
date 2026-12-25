@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.monitor.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -100,7 +101,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                         new QueryWrapper<PrnAttempt>()
                                 .eq("attempt_kind", "SEND")
                                 .in("status", List.of("SUBMITTING", "ACCEPTED", "UNKNOWN"))
-                                .le("next_query_at", now())
+                                .le("next_query_at", UtcTime.now())
                                 .orderByAsc("next_query_at", "id")
                                 .last("LIMIT " + budget.maxItems()))) {
             if (System.nanoTime() >= end) break;
@@ -128,7 +129,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                     at.getProviderJobId(),
                                     at.getCredentialRef(),
                                     json.freeze(at.getConnectionSnapshot())));
-                else if (at.getCreatedAt().isBefore(now().minusSeconds(120))) {
+                else if (at.getCreatedAt().isBefore(UtcTime.now().minusSeconds(120))) {
                     receipts.ingest(
                             new VerifiedPrintReceipt(
                                     scope,
@@ -138,7 +139,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                     ObservedPrintStatus.UNKNOWN,
                                     PrintEvidenceLevel.NONE,
                                     null,
-                                    instant(at.getCreatedAt().plusSeconds(120)),
+                                    UtcTime.instant(at.getCreatedAt().plusSeconds(120)),
                                     json.freeze(
                                             Map.of(
                                                     "queueTerminated",
@@ -149,7 +150,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                             null,
                             PrintSupport.<PrnAttempt>ownedUpdate(scope)
                                     .eq("attempt_no", at.getAttemptNo())
-                                    .set("next_query_at", now().plusSeconds(60)));
+                                    .set("next_query_at", UtcTime.now().plusSeconds(60)));
                 }
                 done++;
             } catch (Exception ex) {
@@ -160,7 +161,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                 agents.selectList(
                         new QueryWrapper<PrnAgent>()
                                 .eq("status", "ACTIVE")
-                                .lt("last_seen_at", now().minusSeconds(45))
+                                .lt("last_seen_at", UtcTime.now().minusSeconds(45))
                                 .exists(
                                         "SELECT 1 FROM prn_printer p WHERE"
                                                 + " p.tenant_no=prn_agent.tenant_no AND"
@@ -175,9 +176,9 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                             g.getTenantNo(), g.getEntityNo(), g.getStoreNo()))
                             .eq("agent_no", g.getAgentNo())
                             .set("health_status", "OFFLINE")
-                            .set("health_observed_at", now())
+                            .set("health_observed_at", UtcTime.now())
                             .set("health_reason", "AGENT_HEARTBEAT_TIMEOUT")
-                            .set("updated_at", now()));
+                            .set("updated_at", UtcTime.now()));
         }
         // 云打印机探测：命令由状态推出（P3），health_reason=PROBE_REQUESTED 的逐台查一次
         for (var p :
@@ -211,7 +212,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                         "health_observed_at",
                                         LocalDateTime.ofInstant(result.observedAt(), ZoneOffset.UTC))
                                 .set("health_reason", result.reason())
-                                .set("updated_at", now()));
+                                .set("updated_at", UtcTime.now()));
             } catch (Exception e) {
                 failed++;
             }

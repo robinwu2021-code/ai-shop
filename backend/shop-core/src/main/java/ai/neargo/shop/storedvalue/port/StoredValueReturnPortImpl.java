@@ -1,6 +1,7 @@
 package ai.neargo.shop.storedvalue.port;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.storedvalue.entity.SvAccount;
 import ai.neargo.shop.storedvalue.entity.SvEntry;
@@ -11,7 +12,6 @@ import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.UsageMapper;
 import ai.neargo.shop.storedvalue.service.StoredValueLedger;
 import ai.neargo.shop.storedvalue.service.StoredValueLedger.Change;
 import ai.neargo.shop.storedvalue.service.StoredValueLedger.Posting;
-import ai.neargo.shop.storedvalue.service.StoredValueTimes;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -56,7 +56,8 @@ public class StoredValueReturnPortImpl implements StoredValueReturnPort {
                             held.get(e.getLotNo()), -e.getPrincipalDeltaAmount(), -e.getBonusDeltaAmount())).toList());
             usages.update(Wrappers.<SvUsage>lambdaUpdate().eq(SvUsage::getTenantNo, TENANT)
                     .eq(SvUsage::getOperationNo, paymentNo).eq(SvUsage::getAssetKind, SvUsage.STORED_VALUE)
-                    .set(SvUsage::getStatus, SvUsage.REVERTED).set(SvUsage::getRevertedAt, StoredValueTimes.now())
+                    .set(SvUsage::getStatus, SvUsage.REVERTED)
+                    .set(SvUsage::getRevertedAt, UtcTime.nowTruncatedToMillis())
                     .set(SvUsage::getUpdatedAt, LocalDateTime.now()));
         });
     }

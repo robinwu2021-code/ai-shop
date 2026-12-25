@@ -12,6 +12,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Owner;
 
@@ -103,8 +104,8 @@ public final class TaxSourceNoticeServiceImpl
                                         Wrappers.<CimTaxSourceNotice>query()
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("status", "PENDING")
-                                                .le("next_check_at", CatalogPersistence.now())
-                                                .le("effective_at", CatalogPersistence.now())
+                                                .le("next_check_at", UtcTime.now())
+                                                .le("effective_at", UtcTime.now())
                                                 .orderByAsc("id")
                                                 .last("LIMIT " + limit)));
         int processed = 0;
@@ -153,7 +154,7 @@ public final class TaxSourceNoticeServiceImpl
                                                         scopes.size() > 100
                                                                 ? "PENDING"
                                                                 : "COMPLETE")
-                                                .set("next_check_at", CatalogPersistence.now())
+                                                .set("next_check_at", UtcTime.now())
                                                 .setSql("version=version+1")));
                 processed++;
             } catch (RuntimeException unavailable) {
@@ -166,7 +167,7 @@ public final class TaxSourceNoticeServiceImpl
                                                 .eq("version", notice.getVersion())
                                                 .set(
                                                         "next_check_at",
-                                                        CatalogPersistence.now().plusMinutes(1))
+                                                        UtcTime.now().plusMinutes(1))
                                                 .set(
                                                         "attempts",
                                                         Math.min(

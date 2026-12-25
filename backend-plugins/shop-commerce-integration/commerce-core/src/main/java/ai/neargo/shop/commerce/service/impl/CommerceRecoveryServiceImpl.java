@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -22,6 +21,7 @@ import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.commerce.policy.SourceWithdrawalPolicy;
 import ai.neargo.shop.commerce.service.CommerceRecoveryService;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway.Outcome;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway.Publication;
@@ -102,7 +102,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                         Wrappers.<CimSyncPolicy>query()
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("enabled", true)
-                                                .le("next_check_at", now())
+                                                .le("next_check_at", UtcTime.now())
                                                 .orderByAsc("next_check_at", "id")
                                                 .last("LIMIT " + limit)));
         for (var p : policies)
@@ -125,7 +125,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                                                 "RUNNING",
                                                                 "SUBMITTED",
                                                                 "UNKNOWN"))
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 // Blocked queued intents must not consume the query
                                                 // budget of their original operation.
                                                 .and(
@@ -228,7 +228,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                     .in(
                                             "status",
                                             List.of("QUEUED", "RUNNING", "SUBMITTED", "UNKNOWN"))
-                                    .set("next_recovery_at", now().plusMinutes(1)));
+                                    .set("next_recovery_at", UtcTime.now().plusMinutes(1)));
                     return null;
                 });
     }
@@ -245,7 +245,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                         candidate.getScopeNo(),
                         true);
         var r = db.run(candidate.getEntityNo(), candidate.getStoreNo(), candidate.getRunNo(), true);
-        if (r.getNextRecoveryAt() == null || r.getNextRecoveryAt().isAfter(now())) return null;
+        if (r.getNextRecoveryAt() == null || r.getNextRecoveryAt().isAfter(UtcTime.now())) return null;
         CimOperation op;
         long attempt, fence;
         String task = null;
@@ -278,8 +278,8 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
             op.setTargetScopeKind("CONNECTION");
             op.setTargetScopeKey(
                     ChannelIdentity.hash(c.connection().getChannelStoreKey() + ":STORE"));
-            op.setLeaseUntil(now().plusSeconds(60));
-            op.setNextRecoveryAt(now().plusSeconds(60));
+            op.setLeaseUntil(UtcTime.now().plusSeconds(60));
+            op.setNextRecoveryAt(UtcTime.now().plusSeconds(60));
             db.operations.insert(op);
             r.setOperationNo(op.getOperationNo());
             r.setGeneration(generation);
@@ -299,7 +299,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                             .eq("id", r.getId())
                             .set("generation", generation)
                             .set("operation_no", op.getOperationNo())
-                            .set("started_at", now()));
+                            .set("started_at", UtcTime.now()));
         } else {
             if (!Set.of("RUNNING", "SUBMITTED", "UNKNOWN").contains(r.getStatus())
                     || !Objects.equals(r.getOperationNo(), c.scope().getActiveOperationNo()))
@@ -311,7 +311,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                     .eq("operation_no", r.getOperationNo())
                                     .last("FOR UPDATE"));
             require(op != null);
-            if (op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+            if (op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
             grant = db.ready(c);
             require(op.getRequestRef().equals("AUTH:" + grant.getAuthorizationNo()));
             var gateway = db.gateway(c);
@@ -322,7 +322,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                 .eq("id", r.getId())
                                 .set("status", "UNKNOWN")
                                 .set("failure_code", "QUERY_UNSUPPORTED")
-                                .set("next_recovery_at", now().plusMinutes(5)));
+                                .set("next_recovery_at", UtcTime.now().plusMinutes(5)));
                 return null;
             }
             var old =
@@ -340,7 +340,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                 .eq("tenant_no", "MAIN")
                                 .eq("id", old.getId())
                                 .isNull("finished_at")
-                                .set("finished_at", now())
+                                .set("finished_at", UtcTime.now())
                                 .set("outcome", "UNKNOWN")
                                 .set("error_code", "LEASE_EXPIRED"));
             attempt = Math.addExact(op.getCurrentAttemptNo(), 1);
@@ -357,7 +357,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
         a.setAttemptKind(query ? "QUERY" : "PUBLISH");
         a.setProviderRequestRef(op.getOperationNo());
         a.setProviderTaskRef(task);
-        a.setStartedAt(now());
+        a.setStartedAt(UtcTime.now());
         a.setOutcome("RUNNING");
         db.attempts.insert(a);
         db.operations.update(
@@ -367,15 +367,15 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                         .set("current_attempt_no", attempt)
                         .set("fence", fence)
                         .set("status", "RUNNING")
-                        .set("lease_until", now().plusSeconds(60))
-                        .set("next_recovery_at", now().plusSeconds(60)));
+                        .set("lease_until", UtcTime.now().plusSeconds(60))
+                        .set("next_recovery_at", UtcTime.now().plusSeconds(60)));
         db.runs.update(
                 Wrappers.<CimSyncRun>update()
                         .eq("tenant_no", "MAIN")
                         .eq("id", r.getId())
                         .set("status", "RUNNING")
                         .set("version", r.getVersion() + 1)
-                        .set("next_recovery_at", now().plusSeconds(60)));
+                        .set("next_recovery_at", UtcTime.now().plusSeconds(60)));
         var publication =
                 new Publication(
                         op.getOperationNo(),
@@ -494,7 +494,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                         .eq("tenant_no", "MAIN")
                         .eq("id", a.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", outcome)
                         .set("provider_task_ref", task)
                         .set("response_ref", result == null ? null : result.evidenceRef())
@@ -506,7 +506,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                         .eq("fence", d.fence())
                         .set("status", status)
                         .set("lease_until", null)
-                        .set("next_recovery_at", terminal ? null : now().plusSeconds(30))
+                        .set("next_recovery_at", terminal ? null : UtcTime.now().plusSeconds(30))
                         .set(
                                 "original_evidence_ref",
                                 result == null ? null : result.evidenceRef()));
@@ -516,8 +516,8 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                         .eq("id", r.getId())
                         .set("status", status)
                         .set("version", r.getVersion() + 1)
-                        .set("next_recovery_at", terminal ? null : now().plusSeconds(30))
-                        .set("finished_at", terminal ? now() : null)
+                        .set("next_recovery_at", terminal ? null : UtcTime.now().plusSeconds(30))
+                        .set("finished_at", terminal ? UtcTime.now() : null)
                         .set("failure_code", result == null ? "UNCONFIRMED_RESPONSE" : null));
         if (result != null)
             for (var item : result.items()) {
@@ -591,7 +591,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                     .eq("status", "QUEUED")
                                     .set("status", "FAILED")
                                     .set("failure_code", code)
-                                    .set("finished_at", now())
+                                    .set("finished_at", UtcTime.now())
                                     .set("next_recovery_at", null)
                                     .setSql("version=version+1"));
                     return null;
@@ -721,7 +721,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                                     .set("pending_event_ref", event)
                                                     .set(
                                                             "next_check_at",
-                                                            now().plusSeconds(
+                                                            UtcTime.now().plusSeconds(
                                                                             policy
                                                                                     .getDebounceSeconds()))
                                                     .setSql("version=version+1"))
@@ -784,7 +784,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                     .set("pending_event_ref", event)
                                     .set(
                                             "next_check_at",
-                                            now().plusSeconds(current.getDebounceSeconds()))
+                                            UtcTime.now().plusSeconds(current.getDebounceSeconds()))
                                     .set("version", current.getVersion() + 1));
                     return db.view(db.policy(scope.getScopeNo()));
                 },
@@ -878,7 +878,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                         .set(
                                                 "next_check_at",
                                                 p.getScheduledCheck()
-                                                        ? now().plusMinutes(5)
+                                                        ? UtcTime.now().plusMinutes(5)
                                                         : nextWindowRefresh(
                                                                 preview.snapshotNo(), p))
                                         .set("version", p.getVersion() + 1));
@@ -1026,7 +1026,7 @@ public final class CommerceRecoveryServiceImpl implements CommerceRecoveryServic
                                     .eq("tenant_no", "MAIN")
                                     .eq("id", p.getId())
                                     .eq("version", p.getVersion())
-                                    .set("next_check_at", now().plusMinutes(1)));
+                                    .set("next_check_at", UtcTime.now().plusMinutes(1)));
                     return null;
                 });
     }

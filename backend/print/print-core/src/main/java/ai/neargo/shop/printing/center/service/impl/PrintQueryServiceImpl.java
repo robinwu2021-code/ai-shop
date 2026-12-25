@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.file.export.FileExport;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
 
@@ -157,9 +158,10 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         var records = proofJobs.getRecords().stream().map(j -> {
             var e = byJob.get(j.getJobNo());
             var archive = e == null ? null : new InvoiceProofArchive(e.getExportNo(),
-                    e.getExpiresAt().isAfter(now()) ? e.getStatus() : "EXPIRED",
+                    e.getExpiresAt().isAfter(UtcTime.now()) ? e.getStatus() : "EXPIRED",
                     e.getContentHash(), json.read(j.getLayoutSnapshot(), PrintLayout.class).pageWidthMm().intValueExact(),
-                    instant(e.getReadyAt()), instant(e.getExpiresAt()), instant(e.getObjectDeletedAt()));
+                    UtcTime.instant(e.getReadyAt()), UtcTime.instant(e.getExpiresAt()),
+                            UtcTime.instant(e.getObjectDeletedAt()));
             return new InvoiceProofJob(view(j, actor, byRequest.get(j.getRequestNo())), j.getCurrentAttemptNo(),
                     j.getReprintReason(), archive);
         }).toList();
@@ -172,11 +174,11 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         access(scope, actor, Set.of("SOURCE_INVOICE_READ", "biz:print:export"));
         var archive = exports.selectOne(PrintSupport.<FileExport>scoped(scope).eq("module", "PRINT")
                 .eq("export_no", exportNo)
-                .eq("status", "READY").gt("expires_at", now()).isNull("object_deleted_at"));
+                .eq("status", "READY").gt("expires_at", UtcTime.now()).isNull("object_deleted_at"));
         require(archive != null, "print.exportNotReady");
         if (ExportSourceType.INVOICE_PROOF.name().equals(archive.getSourceType())) {
             requireInvoiceDocument(invoiceNo, archive, ExportSourceType.INVOICE_PROOF, actor);
-            return instant(archive.getExpiresAt());
+            return UtcTime.instant(archive.getExpiresAt());
         }
         require("JOB".equals(archive.getSourceType())
                         && PrintExportFacade.INVOICE_PROOF_ARCHIVE_ACTOR.equals(archive.getCreatedBy()),
@@ -186,7 +188,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         require(job != null && requests.selectCount(PrintSupport.<PrnRequest>scoped(scope)
                 .eq("request_no", job.getRequestNo()).eq("biz_type", "INVOICE").eq("biz_no", invoiceNo)) == 1,
                 "print.sourceUnavailable");
-        return instant(archive.getExpiresAt());
+        return UtcTime.instant(archive.getExpiresAt());
     }
 
     public Instant invoiceDeliveryDocumentExpiry(String invoiceNo, String exportNo, ExportSourceType type,
@@ -195,10 +197,10 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         access(scope, actor, Set.of("SOURCE_INVOICE_READ", "biz:print:export"));
         var archive = exports.selectOne(PrintSupport.<FileExport>scoped(scope).eq("module", "PRINT")
                 .eq("export_no", exportNo).eq("source_type", type.name()).eq("source_no", invoiceNo)
-                .eq("status", "READY").gt("expires_at", now()).isNull("object_deleted_at"));
+                .eq("status", "READY").gt("expires_at", UtcTime.now()).isNull("object_deleted_at"));
         require(archive != null, "print.exportNotReady");
         requireInvoiceDocument(invoiceNo, archive, type, actor);
-        return instant(archive.getExpiresAt());
+        return UtcTime.instant(archive.getExpiresAt());
     }
 
     private void requireInvoiceDocument(String invoiceNo, FileExport archive, ExportSourceType type,
@@ -229,7 +231,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                 j.getCurrentAttemptNo(),
                 j.getResultEvidence(),
                 j.getLastErrorCode(),
-                instant(j.getConfirmedAt()));
+                UtcTime.instant(j.getConfirmedAt()));
     }
 
     public PageData<PrintAttemptVO> listAttempts(String no, ListAttemptsQuery q, PrintActor a) {
@@ -252,8 +254,8 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                                                 v.getJobNo(),
                                                 v.getStatus(),
                                                 v.getProviderJobId(),
-                                                instant(v.getSubmittedAt()),
-                                                instant(v.getFinishedAt())))
+                                                UtcTime.instant(v.getSubmittedAt()),
+                                                UtcTime.instant(v.getFinishedAt())))
                         .toList(),
                 p.getTotal(),
                 p.getCurrent(),
@@ -284,7 +286,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                                                         .name(),
                                                 v.getEvidenceLevel(),
                                                 v.getStatus(),
-                                                instant(v.getReceivedAt())))
+                                                UtcTime.instant(v.getReceivedAt())))
                         .toList(),
                 p.getTotal(),
                 p.getCurrent(),

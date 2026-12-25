@@ -11,6 +11,7 @@ import ai.neargo.shop.commerce.service.ChannelStatisticsService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.CommerceGateway;
 
 import org.springframework.transaction.PlatformTransactionManager;
@@ -87,8 +88,8 @@ public final class ChannelStatisticsServiceImpl implements ChannelStatisticsServ
                 new Window(
                         entity,
                         store,
-                        utc(from),
-                        utc(to),
+                        UtcTime.of(from),
+                        UtcTime.of(to),
                         request.providerNo(),
                         request.productCode(),
                         request.type(),
@@ -189,7 +190,7 @@ public final class ChannelStatisticsServiceImpl implements ChannelStatisticsServ
                 || !"VERIFIED".equals(row.profileStatus())
                 || !"GRANTED".equals(row.authorizationStatus())
                 || row.authorizationExpiresAt() != null
-                        && !instant(row.authorizationExpiresAt()).isAfter(now)) status = "BLOCKED";
+                        && !UtcTime.instant(row.authorizationExpiresAt()).isAfter(now)) status = "BLOCKED";
         else if (capabilities.isEmpty()) status = "ADAPTER_UNAVAILABLE";
         else if (!missing.isEmpty()) status = "SOURCE_UNAVAILABLE";
         else if (row.unknownOperations() > 0
@@ -208,16 +209,16 @@ public final class ChannelStatisticsServiceImpl implements ChannelStatisticsServ
                 row.accountStatus(),
                 row.profileStatus(),
                 row.authorizationStatus(),
-                instant(row.authorizationExpiresAt()),
+                UtcTime.instant(row.authorizationExpiresAt()),
                 row.catalogConsistency(),
                 row.pendingOperations(),
                 row.unknownOperations(),
                 row.pendingCallbacks(),
                 row.callbackConflicts(),
                 row.pendingImports(),
-                instant(row.oldestOperationAt()),
-                instant(row.oldestCallbackAt()),
-                instant(row.oldestImportAt()),
+                UtcTime.instant(row.oldestOperationAt()),
+                UtcTime.instant(row.oldestCallbackAt()),
+                UtcTime.instant(row.oldestImportAt()),
                 Set.copyOf(capabilities),
                 Set.copyOf(missing),
                 status);
@@ -226,13 +227,5 @@ public final class ChannelStatisticsServiceImpl implements ChannelStatisticsServ
     private boolean overdue(LocalDateTime value, Instant now) {
         return value != null
                 && value.toInstant(ZoneOffset.UTC).isBefore(now.minusSeconds(warningSeconds));
-    }
-
-    private static LocalDateTime utc(Instant instant) {
-        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
-    }
-
-    private static Instant instant(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 }

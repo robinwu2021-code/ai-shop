@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.export;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.file.export.FileExport;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
 
@@ -41,7 +42,7 @@ public class PrintExportRecoveryJob {
                         new QueryWrapper<FileExport>()
                                 .eq("module", "PRINT")
                                 .eq("status", "GENERATING")
-                                .lt("next_retry_at", now())
+                                .lt("next_retry_at", UtcTime.now())
                                 .orderByAsc("id")
                                 .last("LIMIT " + budget.maxItems() + " FOR UPDATE SKIP LOCKED"));
         int recovered = 0;
@@ -53,10 +54,10 @@ public class PrintExportRecoveryJob {
                                     .eq("id", e.getId())
                                     .eq("status", "GENERATING")
                                     .eq("retry_count", e.getRetryCount())
-                                    .lt("next_retry_at", now())
+                                    .lt("next_retry_at", UtcTime.now())
                                     .set("status", "PENDING")
-                                    .set("next_retry_at", now())
-                                    .set("updated_at", now())
+                                    .set("next_retry_at", UtcTime.now())
+                                    .set("updated_at", UtcTime.now())
                                     .setSql("retry_count = retry_count + 1"));
         }
         return new PrintWorkReport(due.size(), recovered, due.size() - recovered, due.size() == budget.maxItems());

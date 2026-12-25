@@ -2,6 +2,7 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.service.MemberCodeResolveService;
 import ai.neargo.shop.auth.SecurityUtils;
 
@@ -27,8 +28,6 @@ import ai.neargo.shop.spi.user.UserScopeFactsPort.ActiveUser;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Objects;
@@ -243,7 +242,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
         var row = DataScopeContext.executeWithoutScope(() -> tickets.selectOne(
                 Wrappers.<MbrIdentityTicket>lambdaQuery().eq(MbrIdentityTicket::getTenantNo, tenant)
                         .eq(MbrIdentityTicket::getPurpose, purpose).eq(MbrIdentityTicket::getTicketHash, hash(raw))));
-        if (row == null || !LocalDateTime.now(ZoneOffset.UTC).isBefore(row.getExpiresAt())) {
+        if (row == null || !UtcTime.now().isBefore(row.getExpiresAt())) {
             throw BizException.of(failure);
         }
         return row;
@@ -272,7 +271,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
 
     private static MbrIdentityTicket ticket(String tenant, String user, String purpose, String raw,
             int ttl, String actor) {
-        var now = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC);
+        var now = UtcTime.now();
         var row = new MbrIdentityTicket();
         row.setTenantNo(tenant);
         row.setUserNo(user);

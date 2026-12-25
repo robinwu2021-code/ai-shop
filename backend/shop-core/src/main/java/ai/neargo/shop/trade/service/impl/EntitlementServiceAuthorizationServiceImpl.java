@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.trade.dto.AuthorizationCommand;
 import ai.neargo.shop.trade.dto.AuthorizationView;
@@ -19,7 +20,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -75,7 +75,7 @@ public class EntitlementServiceAuthorizationServiceImpl implements EntitlementSe
         auth.setSelectionDigest(selection); auth.setOrderSnapshotHash(row.getSourceHash());
         auth.setAmountMinor(amount); auth.setCurrency(currency); auth.setStatus("PENDING");
         auth.setExpiresAt(LocalDateTime.ofInstant(expiry, ZoneOffset.UTC)); auth.setVersion(0L); auth.setDeleted(0);
-        auth.setCreatedAt(utcNow()); auth.setUpdatedAt(auth.getCreatedAt());
+        auth.setCreatedAt(UtcTime.nowTruncatedToMillis()); auth.setUpdatedAt(auth.getCreatedAt());
         auth.setCreatedBy(row.getUserNo()); auth.setUpdatedBy(row.getUserNo());
         if (authorizations.insert(auth) != 1) conflict();
     }
@@ -110,12 +110,13 @@ public class EntitlementServiceAuthorizationServiceImpl implements EntitlementSe
                 || !Objects.equals(auth.getAmountMinor(), 0L) || !order.fact().currency().equals(auth.getCurrency())
                 || !order.fact().source().equals(json.readValue(auth.getSourceSnapshot(), SourceRef.class))
                 || !row.getSourceHash().equals(auth.getOrderSnapshotHash())
-                || !utcNow().isBefore(auth.getExpiresAt())) conflict();
+                || !UtcTime.nowTruncatedToMillis().isBefore(auth.getExpiresAt())) conflict();
         auth.setAuthorizationNo(BizKey.next(BizKey.ENTITLEMENT_AUTHORIZATION));
-        auth.setRequestKey(c.requestKey()); auth.setStatus("AUTHORIZED"); auth.setAuthorizedAt(utcNow());
+        auth.setRequestKey(c.requestKey()); auth.setStatus("AUTHORIZED");
+        auth.setAuthorizedAt(UtcTime.nowTruncatedToMillis());
         auth.setUpdatedAt(auth.getAuthorizedAt()); auth.setUpdatedBy(user);
         if (authorizations.updateById(auth) != 1) conflict();
-        row.setStatus("AUTHORIZED"); row.setUpdatedAt(utcNow()); row.setUpdatedBy(user);
+        row.setStatus("AUTHORIZED"); row.setUpdatedAt(UtcTime.nowTruncatedToMillis()); row.setUpdatedBy(user);
         if (orders.updateById(row) != 1) conflict();
         return view(auth);
     }
@@ -126,7 +127,6 @@ public class EntitlementServiceAuthorizationServiceImpl implements EntitlementSe
     private void enabled() {
         if (!features.isEnabled()) throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
     }
-    private static LocalDateTime utcNow() { return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS); }
     private static void badRequest() { throw BizException.of(ErrorCode.BAD_REQUEST); }
     private static void conflict() { throw BizException.of(ErrorCode.CONFLICT); }
     private static void notFound() { throw BizException.of(ErrorCode.NOT_FOUND); }

@@ -9,6 +9,7 @@ import ai.neargo.shop.commerce.entity.CimProductProfile;
 import ai.neargo.shop.commerce.entity.CimProvider;
 import ai.neargo.shop.commerce.mapper.CommerceMappers.ProviderMapper;
 import ai.neargo.shop.commerce.policy.ChannelOrderSourceEvidencePolicy;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelOrderIngestPort;
 import ai.neargo.shop.spi.commerce.ChannelOrderSourceEvidencePort;
 
@@ -88,7 +89,7 @@ public final class ChannelOrderSourceEvidencePortImpl implements ChannelOrderSou
                                     && "GRANTED".equals(grant.getStatus())
                                     && (grant.getExpiresAt() == null
                                             || grant.getExpiresAt()
-                                                    .isAfter(CatalogPersistence.now())));
+                                                    .isAfter(UtcTime.now())));
                     var document = read.snapshot().document();
                     require(
                             original.command()

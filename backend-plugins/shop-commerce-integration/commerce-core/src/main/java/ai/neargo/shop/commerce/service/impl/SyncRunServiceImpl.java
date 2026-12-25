@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -16,6 +15,7 @@ import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.commerce.service.SyncRunService;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -89,7 +89,7 @@ public final class SyncRunServiceImpl implements SyncRunService {
                     r.setSnapshotNo(snap.getSnapshotNo());
                     r.setRequestHash(snap.getContentHash());
                     r.setStatus("QUEUED");
-                    r.setNextRecoveryAt(now());
+                    r.setNextRecoveryAt(UtcTime.now());
                     r.setVersion(0L);
                     r.setCreatedBy(actor);
                     r.setUpdatedBy(actor);
@@ -215,7 +215,7 @@ public final class SyncRunServiceImpl implements SyncRunService {
                                                     .eq("status", "QUEUED")
                                                     .set("version", req.version() + 1)
                                                     .set("status", "CANCELLED")
-                                                    .set("finished_at", now())
+                                                    .set("finished_at", UtcTime.now())
                                                     .set("next_recovery_at", null)
                                                     .set("updated_by", actor))
                                     == 1);

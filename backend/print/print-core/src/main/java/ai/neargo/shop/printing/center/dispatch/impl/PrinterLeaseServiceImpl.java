@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.dispatch.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -68,17 +69,17 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                                     .eq("printer_no", printerNo)
                                     .isNull("cancel_requested_at")
                                     .in("delivery_stage", List.of("PENDING", "RETRY_WAIT"))
-                                    .and(q -> q.isNull("next_retry_at").or().le("next_retry_at", now()))
+                                    .and(q -> q.isNull("next_retry_at").or().le("next_retry_at", UtcTime.now()))
                                     .orderByDesc("priority")
                                     .orderByAsc("printer_sequence")
                                     .last("LIMIT 1 FOR UPDATE"));
             if (job == null) return null;
-            if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(now())) {
+            if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(UtcTime.now())) {
                 String before = job.getDeliveryStage();
                 PrintSupport.stage(job, "STALE");
-                job.setFinishedAt(now());
+                job.setFinishedAt(UtcTime.now());
 
-                job.setUpdatedAt(now());
+                job.setUpdatedAt(UtcTime.now());
                 jobs.updateById(job);
                 alerts.jobChanged(scope, job, before);
                 continue;
@@ -98,7 +99,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                                     : "STALE");
                     job.setLastErrorCode("print.sourceExecutionHeld");
 
-                    job.setUpdatedAt(now());
+                    job.setUpdatedAt(UtcTime.now());
                     jobs.updateById(job);
                     continue;
                 }
@@ -143,24 +144,24 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
         attempt.setConnectionSnapshot(json.write(connection));
         // 发送行先记 SUBMITTING、submitted_at 为空；真正交给服务商前再补提交时刻（投递前守卫）
         attempt.setStatus("SUBMITTING");
-        attempt.setNextQueryAt(now().plusSeconds(30));
+        attempt.setNextQueryAt(UtcTime.now().plusSeconds(30));
         attempt.setStoreNo(scope.storeNo());
         attempt.setSequenceNo(attempt.getAttemptIndex());
-        attempt.setStartedAt(now());
+        attempt.setStartedAt(UtcTime.now());
         attempt.setBridgeActorNo(worker);
         attempts.insert(attempt);
         p.setActiveJobNo(job.getJobNo());
         p.setActiveAttemptNo(attempt.getAttemptNo());
         p.setLeaseOwner(worker);
-        p.setLeaseUntil(now().plusSeconds(60));
+        p.setLeaseUntil(UtcTime.now().plusSeconds(60));
         p.setBlockedReason("IN_FLIGHT");
-        p.setLastDispatchAt(now());
+        p.setLastDispatchAt(UtcTime.now());
         PrinterRuntimeRows.saveRuntime(printers, p);
         job.setExecutionReleasedAt(null);
         PrintSupport.stage(job, "DISPATCHING");
         job.setCurrentAttemptNo(attempt.getAttemptNo());
 
-        job.setUpdatedAt(now());
+        job.setUpdatedAt(UtcTime.now());
         jobs.updateById(job);
         var dispatch =
                 new PrintDispatch(
@@ -175,7 +176,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                         json.freeze(connection),
                         json.read(job.getLayoutSnapshot(), PrintLayout.class));
         return new PreparedPrintAttempt(
-                dispatch, p.getConnectionType(), instant(p.getLeaseUntil()));
+                dispatch, p.getConnectionType(), UtcTime.instant(p.getLeaseUntil()));
     }
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
@@ -190,7 +191,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                         .eq("entity_no", scope.entityNo())
                         .eq("printer_no", printerNo)
                         .eq("current_attempt_no", attemptNo)
-                        .set("execution_released_at", now()));
+                        .set("execution_released_at", UtcTime.now()));
         PrinterRuntimeRows.clearLease(p);
         PrinterRuntimeRows.saveRuntime(printers, p);
     }

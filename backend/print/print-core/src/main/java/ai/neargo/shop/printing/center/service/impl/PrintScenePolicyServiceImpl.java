@@ -3,6 +3,7 @@ package ai.neargo.shop.printing.center.service.impl;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
@@ -164,7 +165,7 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                         p.setPolicyNo(no("SP"));
                         p.setScene(scene);
                         p.setVersion(0L);
-                        p.setCreatedAt(now());
+                        p.setCreatedAt(UtcTime.now());
                         p.setCreatedBy(a.actorNo());
                     } else expect(p.getVersion(), r.expectedRevision());
                     p.setEnabled(policy.enabled() ? 1 : 0);
@@ -180,7 +181,7 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                     p.setOutputOptions(json.write(policy.outputOptions()));
                     p.setPolicySnapshotHash(json.freeze(policy).sha256());
                     // 不另存版本（设计）：打印请求上冻结当时的策略内容与行版本号
-                    p.setUpdatedAt(now());
+                    p.setUpdatedAt(UtcTime.now());
                     if (p.getId() == null) policies.insert(p);
                     else {
                         updated(policies.updateById(p));
@@ -189,7 +190,7 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                                 null,
                                 new UpdateWrapper<PrnScenePolicy>()
                                         .eq("id", p.getId())
-                                        .set("updated_at", now()));
+                                        .set("updated_at", UtcTime.now()));
                     }
                     return succeeded(
                             "SAVE_SCENE_POLICY",

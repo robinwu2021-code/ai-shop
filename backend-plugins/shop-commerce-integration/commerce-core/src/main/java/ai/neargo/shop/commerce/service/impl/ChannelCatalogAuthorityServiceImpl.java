@@ -18,6 +18,7 @@ import ai.neargo.shop.commerce.service.ChannelCatalogAuthorityService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelConnectionIdentityPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -215,7 +216,7 @@ public final class ChannelCatalogAuthorityServiceImpl implements ChannelCatalogA
                                 grant.getRevisionNo(),
                                 "CATALOG",
                                 grant.getCapabilityHash(),
-                                CatalogPersistence.instant(grant.getExpiresAt())),
+                                UtcTime.instant(grant.getExpiresAt())),
                         null,
                         null,
                         null,

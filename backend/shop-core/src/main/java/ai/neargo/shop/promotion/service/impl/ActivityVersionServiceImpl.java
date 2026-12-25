@@ -43,7 +43,6 @@ import ai.neargo.shop.spi.product.ProductScopeFactsPort;
 import ai.neargo.shop.spi.promotion.ActivityCapability;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -143,7 +142,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             row.setScheduleType(d.schedule().type()); row.setStartAt(UtcTime.of(d.schedule().startAt().toEpochMilli()));
             row.setEndAt(UtcTime.of(d.schedule().endAt() == null ? null : d.schedule().endAt().toEpochMilli()));
             row.setDraftSnapshot(json.writeValueAsString(d));
-            row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
+            row.setUpdatedAt(UtcTime.now()); row.setUpdatedBy(actor.actorNo());
             if (command.activityNo() == null) changed(documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", row, row.getActivityNo(), heads::insert, PmtActivity::setDocumentNo));
             else persist(row);
             return view(row);
@@ -181,12 +180,12 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             int versionIndex = versions.lastIndex(actor.tenantNo(), activityNo) + 1;
             version.setActivityNo(activityNo); version.setVersionIndex(versionIndex); version.setSchemaVersion(1);
             version.setCurrency(definition.currency()); version.setScheduleType(definition.schedule().type());
-            version.setStartsAt(utc(definition.schedule().startAt()));
-            version.setEndsAt(definition.schedule().endAt() == null ? null : utc(definition.schedule().endAt()));
+            version.setStartsAt(UtcTime.of(definition.schedule().startAt()));
+            version.setEndsAt(UtcTime.of(definition.schedule().endAt()));
             version.setMarketZone(definition.schedule().zone());
             String snapshot = json.writeValueAsString(new PublishedSnapshot(definition, audience));
             version.setRuleSnapshot(snapshot); version.setRuleHash(Digests.sha256Hex(snapshot));
-            version.setPublishedBy(actor.actorNo()); version.setPublishedAt(now());
+            version.setPublishedBy(actor.actorNo()); version.setPublishedAt(UtcTime.now());
             changed(versions.insert(version));
             writeScopeAndTiers(actor, version, definition, audience);
             var budget = PmtActivityBudget.forActivity(activityNo); audit(budget, actor);
@@ -198,7 +197,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             if (budgets.lock(actor.tenantNo(), activityNo) != null) throw BizException.of(ErrorCode.CONFLICT);
             changed(budgets.insert(budget));
             row.setCurrentVersionNo(version.getVersionNo()); row.setStatus("RUNNING");
-            row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
+            row.setUpdatedAt(UtcTime.now()); row.setUpdatedBy(actor.actorNo());
             persist(row);
             return new VersionView(activityNo, version.getVersionNo(), versionIndex, version.getRuleHash(),
                     version.getPublishedAt().toInstant(ZoneOffset.UTC), definition);
@@ -239,7 +238,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             if (!publishDraft && !candidate.getVersion().equals(row.getVersion())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            row.setStatus(status); row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
+            row.setStatus(status); row.setUpdatedAt(UtcTime.now()); row.setUpdatedBy(actor.actorNo());
             if ("ENDED".equals(status)) row.setEndedReason("MANUAL");
             persist(row);
             return view(row);
@@ -437,11 +436,9 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         if (revision == null || !revision.equals(row.getVersion())) throw BizException.of(ErrorCode.CONFLICT);
     }
     private static void changed(int rows) { if (rows != 1) throw BizException.of(ErrorCode.CONFLICT); }
-    private static LocalDateTime utc(Instant instant) { return LocalDateTime.ofInstant(instant, ZoneOffset.UTC); }
-    private static LocalDateTime now() { return utc(Instant.now()); }
     private static void audit(BaseEntity row, ActivityActor actor) {
         row.setTenantNo(actor.tenantNo()); row.setVersion(0L); row.setDeleted(0);
-        row.setCreatedAt(now()); row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now()); row.setUpdatedAt(UtcTime.now());
         row.setCreatedBy(actor.actorNo()); row.setUpdatedBy(actor.actorNo());
     }
     /** 储值卡模板是哪个活动版本的哪一档 */

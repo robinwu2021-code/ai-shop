@@ -1,8 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.instant;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -18,6 +16,7 @@ import ai.neargo.shop.commerce.policy.CatalogSourceTransportPolicy;
 import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.Identity;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.ObjectType;
@@ -444,7 +443,7 @@ public final class MappingPersistence {
             row.setSourceContentHash(sourceProof.contentHash());
             row.setValidationReceiptRef(sourceProof.ownerReceiptNo());
             row.setExternalEvidenceRef(externalProof.evidenceRef());
-            row.setEffectiveAt(now());
+            row.setEffectiveAt(UtcTime.now());
             var until =
                     sourceProof.validUntil().isBefore(externalProof.validUntil())
                             ? sourceProof.validUntil()
@@ -501,7 +500,7 @@ public final class MappingPersistence {
         row.setSourceContentHash(proof.contentHash());
         row.setValidationReceiptRef(proof.ownerReceiptNo());
         row.setExternalEvidenceRef(evidence.itemReceiptRef());
-        row.setEffectiveAt(now());
+        row.setEffectiveAt(UtcTime.now());
         row.setValidationExpiresAt(LocalDateTime.ofInstant(proof.validUntil(), ZoneOffset.UTC));
         require(revisions.updateById(row) == 1);
         return row;
@@ -518,7 +517,7 @@ public final class MappingPersistence {
                 r.getMappingOrigin(),
                 r.getValidationStatus(),
                 r.getContentHash(),
-                r.getEffectiveAt() == null ? null : instant(r.getEffectiveAt()),
+                UtcTime.instant(r.getEffectiveAt()),
                 context(r));
     }
 

@@ -36,6 +36,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelCatalogGateway;
 import ai.neargo.shop.spi.commerce.ChannelCatalogSourcePort;
 import ai.neargo.shop.spi.commerce.ChannelCatalogSourcePort.Document;
@@ -51,8 +52,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -200,21 +199,13 @@ public final class CatalogPersistence {
 
     static <T extends BaseEntity> T audit(T row, String actor) {
         row.setTenantNo("MAIN");
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now());
+        row.setUpdatedAt(UtcTime.now());
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
         row.setVersion(0L);
         row.setDeleted(0);
         return row;
-    }
-
-    static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
-    }
-
-    static Instant instant(LocalDateTime time) {
-        return time.toInstant(ZoneOffset.UTC);
     }
 
     static void require(boolean ok) {
@@ -460,7 +451,7 @@ public final class CatalogPersistence {
                 a != null
                         && "GRANTED".equals(a.getStatus())
                         && a.getExpiresAt() != null
-                        && a.getExpiresAt().isAfter(now())
+                        && a.getExpiresAt().isAfter(UtcTime.now())
                         && a.getCredentialRef() != null);
         require(json.readTree(a.getGrantedScopes()).isArray());
         boolean granted = false;
@@ -608,7 +599,7 @@ public final class CatalogPersistence {
 
     void validSnapshot(Context c, CimCatalogSnapshot s) {
         require(
-                s.getExpiresAt().isAfter(now())
+                s.getExpiresAt().isAfter(UtcTime.now())
                         && s.getScopeVersion().equals(c.scope().getVersion())
                         && s.getConnectionRevisionNo()
                                 .equals(c.connection().getActiveRevisionNo()));

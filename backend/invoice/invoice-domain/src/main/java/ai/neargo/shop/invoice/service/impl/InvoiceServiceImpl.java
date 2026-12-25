@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invoice.legacy.InvoiceHistory;
 import ai.neargo.shop.invoice.dto.InvoiceDtos;
@@ -305,7 +306,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     public void rememberBuyer(Scope scope, String sourceType, String sourceNo, Buyer buyer) {
         var profile = activeProfile(scope);
         regimes.require(profile.getRegimeCode()).validateBuyer(buyer, profile);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var key = new QueryWrapper<IvcBuyerPreference>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("source_type", sourceType).eq("source_no", sourceNo);
         var row = preferences.selectOne(key);
@@ -446,7 +447,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         var inv = require(scope, invoiceNo);
         InvoiceActions.require(Action.VOID, facts(inv, null));
         var regime = regimes.require(inv.getRegimeCode());
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         int updated = invoices.update(null, new UpdateWrapper<IvcInvoice>().eq("id", inv.getId())
                 .eq("status", "ISSUED").eq("allowed_minor", 0)
                 .set("status", "VOIDED").set("active_source_key", null).set("void_reason", reason)
@@ -468,7 +469,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         // 服务商要求原票已上传；开立时冻结的供应商须能查注销进度
         InvoiceActions.require(Action.REVOKE, facts(inv, issueTransmission(inv)));
         var regime = regimes.require(inv.getRegimeCode());
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         int updated = invoices.update(null, new UpdateWrapper<IvcInvoice>().eq("id", inv.getId())
                 .eq("status", "ISSUED").eq("allowed_minor", 0)
                 .set("status", "REVOKING").set("revoke_reason", reason).set("revoke_requested_at", now)
@@ -541,7 +542,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         a.setReason(reason);
         a.setStatus("ACTIVE");
         a.setCreatedBy(scope.actorNo());
-        a.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        a.setCreatedAt(UtcTime.now());
         a.setPrintSnapshot(printPayload(InvoicePrintSourceFactsPortImpl.ALLOWANCE_SCENE,
                 InvoicePrintSourceFactsPortImpl.ALLOWANCE_TYPE, a.getAllowanceNo(),
                 a.getCreatedAt().toInstant(ZoneOffset.UTC), inv, regime.allowanceProof(inv, a), List.of()));
@@ -568,7 +569,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
         var regime = regimes.require(inv.getRegimeCode());
         if (!regime.allowanceVoidable(a, Instant.now())) throw BizException.of(ErrorCode.INVOICE_VOID_PERIOD_CLOSED);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         if (allowances.update(null, new UpdateWrapper<IvcAllowance>().eq("id", a.getId()).eq("status", "ACTIVE")
                 .set("status", "VOIDED").set("void_reason", reason).set("voided_at", now)
                 .set("voided_by", scope.actorNo())) != 1)
@@ -605,7 +606,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         t.setPayload(payload);
         t.setStatus("PENDING");
         t.setAttempts(0);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         t.setNextAttemptAt(now);
         // 法定期限从事件发生（即入队这一刻）起算；预警在窗口过半时
         var window = regimes.require(inv.getRegimeCode()).reportWindow(type, inv);

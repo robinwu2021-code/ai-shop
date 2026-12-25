@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.merchant.entity.MchPersonnel;
 import ai.neargo.shop.merchant.entity.MchPersonnelStore;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.OperatorAccessMapper;
@@ -123,8 +124,8 @@ public class PersonnelOperatorFactsPortImpl implements PersonnelOperatorFactsPor
                             row.personnelRevision(),
                             row.assignmentRevision(),
                             row.linkRevision(),
-                            utc(row.validFrom()),
-                            utc(row.validTo()));
+                            UtcTime.instant(row.validFrom()),
+                            UtcTime.instant(row.validTo()));
             return new Observation(LinkState.LINKED, observedAt, fact);
         } catch (IllegalArgumentException | NullPointerException inconsistent) {
             // Owner inconsistency is dependency failure, never a caller BAD_REQUEST or authorized
@@ -168,10 +169,6 @@ public class PersonnelOperatorFactsPortImpl implements PersonnelOperatorFactsPor
         if (!expected.equals(DelegatedIdentityContext.current())) {
             throw denied();
         }
-    }
-
-    private static Instant utc(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 
     private static BizException denied() {
