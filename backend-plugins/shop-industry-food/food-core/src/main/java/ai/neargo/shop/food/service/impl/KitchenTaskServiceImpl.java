@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.policy.OrderLineDisplay;
+import ai.neargo.shop.food.service.support.CommitBoundary;
 import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -8,7 +9,6 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
@@ -148,7 +148,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
     private void dishEnded(String entity, String batchNo) {
         var tables = paidTables.get();
         if (tables != null)
-            AfterCommit.runOutsideTransaction("food-paid-table " + batchNo, write.getTransactionManager(),
+            CommitBoundary.after("food-paid-table " + batchNo, write.getTransactionManager(),
                     () -> tables.dishEnded(entity, batchNo));
     }
 
@@ -1674,7 +1674,8 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
 
     private <T> T tx(Supplier<T> body) {
         try {
-            return DataScopeContext.executeWithoutScope(() -> write.execute(status -> body.get()));
+            return DataScopeContext.executeWithoutScope(
+                    () -> CommitBoundary.run(() -> write.execute(status -> body.get())));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw conflict();
         }
@@ -1890,7 +1891,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                         fired),
                 new PublishOptions("FOOD_KITCHEN_TASK:" + task, 1));
         if (production != null && "MAKE".equals(row.getTaskRole()) && "START".equals(action)) {
-            AfterCommit.runOutsideTransaction("food-production " + event.getEventNo(), write.getTransactionManager(),
+            CommitBoundary.after("food-production " + event.getEventNo(), write.getTransactionManager(),
                     () -> production.getObject().consume(entity, batch.getStoreNo(), actor, event.getEventNo()));
         }
     }

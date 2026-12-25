@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.impl;
 
 import java.util.Objects;
 import java.util.Map;
+import ai.neargo.shop.food.service.support.CommitBoundary;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations.CheckMove;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.entity.FnbCheck;
@@ -662,8 +663,8 @@ public class TableServiceImpl implements TableService {
             throw new IllegalStateException("Table command cannot join an existing transaction");
         }
         try {
-            return tableTransaction.execute(status -> idempotency.execute(key,
-                    FoodCommandFingerprint.scope(operation, entity, store), actor, hash, resultType, command));
+            return CommitBoundary.run(() -> tableTransaction.execute(status -> idempotency.execute(key,
+                    FoodCommandFingerprint.scope(operation, entity, store), actor, hash, resultType, command)));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
