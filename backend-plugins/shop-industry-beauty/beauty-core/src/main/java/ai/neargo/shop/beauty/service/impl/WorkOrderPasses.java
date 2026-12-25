@@ -51,7 +51,9 @@ public final class WorkOrderPasses implements WorkOrderPassService {
     @Override
     public WorkOrderPassVO issue(String entity, String store, String actor, String workOrder) {
         access.merchant(entity, store, actor, true);
-        if (!capabilities.enabled(entity, store, Policy.CUSTOMER_PAY)) {
+        // 自己付、确认加项都要扫码进来，开了一个就能出
+        if (!capabilities.enabled(entity, store, Policy.CUSTOMER_PAY)
+                && !capabilities.enabled(entity, store, Policy.ITEM_CONFIRM)) {
             throw BeautyReasons.conflict(BeautyReasons.CUSTOMER_PAY_OFF);
         }
         String code = GuestCredentialCrypto.token();

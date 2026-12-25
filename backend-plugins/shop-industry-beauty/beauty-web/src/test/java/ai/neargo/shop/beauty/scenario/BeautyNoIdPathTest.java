@@ -80,9 +80,12 @@ import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.api.biz.BizItemProposalController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderPassController;
+import ai.neargo.shop.beauty.dto.CreateItemProposalReq;
 import ai.neargo.shop.beauty.dto.WorkOrderPassVO;
 import ai.neargo.shop.beauty.service.CustomerAllergyService;
+import ai.neargo.shop.beauty.service.ItemProposalService;
 import ai.neargo.shop.beauty.service.WorkOrderPassService;
 import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
@@ -144,6 +147,7 @@ class BeautyNoIdPathTest {
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
     private final CustomerAllergyService allergies = mock(CustomerAllergyService.class);
     private final WorkOrderPassService passes = mock(WorkOrderPassService.class);
+    private final ItemProposalService proposals = mock(ItemProposalService.class);
     private final StoreAuditService audits = mock(StoreAuditService.class);
     private final StaleAppointmentService staleAppointments = mock(StaleAppointmentService.class);
     private final ReceptionService receptions = mock(ReceptionService.class);
@@ -174,6 +178,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("audits", audits);
         beans.registerSingleton("allergies", allergies);
         beans.registerSingleton("passes", passes);
+        beans.registerSingleton("proposals", proposals);
         beans.registerSingleton("staleAppointments", staleAppointments);
         beans.registerSingleton("staffDirectory", staffDirectory);
         beans.registerSingleton("receptions", receptions);
@@ -199,6 +204,7 @@ class BeautyNoIdPathTest {
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new BizStaleAppointmentController(beans.getBeanProvider(StaleAppointmentService.class), stores),
                         new BizCustomerAllergyController(beans.getBeanProvider(CustomerAllergyService.class), stores),
+                        new BizItemProposalController(beans.getBeanProvider(ItemProposalService.class), stores),
                         new BizWorkOrderPassController(beans.getBeanProvider(WorkOrderPassService.class), stores),
                         new BizStoreAuditController(beans.getBeanProvider(StoreAuditService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
@@ -314,6 +320,32 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/appointment/get").param("appointmentNo", "A1").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoInteractions(appointments);
+    }
+
+    /** 请顾客确认加项、收回、看发起过的；代确认的原因只有三种，「其他」要写说明（TDD-美业顾客自助付款与加项确认 §2.6）。 */
+    @Test void item_proposals_and_confirming_on_behalf() throws Exception {
+        perform(json("/biz/x/beauty/item-proposal/create",
+                "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"skuNo\":\"SKU\",\"personnelNo\":\"P1\"}"))
+                .andExpect(status().isOk());
+        verify(proposals).create("E", "S", "U", new CreateItemProposalReq("W1", 2L, "SKU", "P1", null, null), "K1");
+        perform(json("/biz/x/beauty/item-proposal/withdraw", "{\"proposalNo\":\"P1\"}")).andExpect(status().isOk());
+        verify(proposals).withdraw("E", "S", "U", "P1");
+        perform(get("/biz/x/beauty/item-proposal/list").param("workOrderNo", "W1")).andExpect(status().isOk());
+        verify(proposals).list("E", "S", "U", "W1");
+        for (String body : List.of("{\"workOrderNo\":\"W1\",\"skuNo\":\"SKU\"}",
+                "{\"workOrderNo\":\"W1\",\"expectedRevision\":2}", "{\"expectedRevision\":2,\"skuNo\":\"SKU\"}"))
+            perform(json("/biz/x/beauty/item-proposal/create", body)).andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(proposals);
+
+        String add = "{\"workOrderNo\":\"W1\",\"expectedRevision\":2,\"skuNo\":\"SKU\",\"confirmReason\":";
+        for (String broken : List.of("\"BECAUSE\"}", "\"OTHER\"}", "\"OTHER\",\"confirmNote\":\" \"}"))
+            perform(json("/biz/x/beauty/work-order-item/create", add + broken))
+                    .andExpect(jsonPath("$.code").value(10400));
+        verifyNoInteractions(items);
+        perform(json("/biz/x/beauty/work-order-item/create",
+                add + "\"OTHER\",\"confirmNote\":\"電話\",\"proposalNo\":\"P1\"}")).andExpect(status().isOk());
+        verify(items).addItem("E", "S", "U", "W1",
+                new AddWorkOrderItemReq(2, "SKU", null, null, null, "OTHER", "電話", "P1"), "K1");
     }
 
     /** 加项、撤单撤项（TDD-美业加项撤单与排班维护）。 */

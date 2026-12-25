@@ -26,13 +26,36 @@ public final class WorkOrderVisitors {
         this.passes = passes;
     }
 
+    /** {@code consents}：能不能替这张单拿主意（同意加项）。帮别人付的人只能看和付。 */
+    record Visit(BtyWorkOrder order, boolean consents) { }
+
     /** 必须在事务外调用。 */
     BtyWorkOrder require(String user, String number) {
+        return visit(user, number).order();
+    }
+
+    /** 只能看和付的，与看不到一样。必须在事务外调用。 */
+    BtyWorkOrder requireConsent(String user, String number) {
+        var visit = visit(user, number);
+        return found(visit.consents() ? visit.order() : null);
+    }
+
+    /** 必须在事务外调用。 */
+    Visit visit(String user, String number) {
         access.consumer(user);
         var owned = db.read(() -> orders.selectOwned(user, number));
-        if (owned != null) return owned;
+        if (owned != null) return new Visit(owned, true);
         var admitted = passes.admitted(user, number);
-        return admitted != null ? admitted : claimed(user, number);
+        return admitted != null ? new Visit(admitted, speaksFor(user, admitted))
+                : new Visit(claimed(user, number), true);
+    }
+
+    /** 扫码进来的：没认领的散客单，扫码的就当作顾客；会员的、别人认领了的，只是帮忙付。 */
+    private boolean speaksFor(String user, BtyWorkOrder order) {
+        String entity = order.getEntityNo(), store = order.getStoreNo();
+        var context = db.read(() -> orders.selectContext(entity, store, order.getWorkOrderNo()));
+        return context != null && "GUEST".equals(context.getIdentityKind())
+                && guests.claimedBy(entity, store, context.getIdentityRef()).map(user::equals).orElse(true);
     }
 
     /** 认领凭证在事务外查，查完重读一次，防止中途换了人。 */
