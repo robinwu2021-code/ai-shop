@@ -15,7 +15,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -67,7 +66,7 @@ public class StoreVisitServiceImpl implements StoreVisitService {
             row.setDeviceId(v.deviceId());
             row.setIp(v.ip());
             row.setUaHash(v.uaHash());
-            row.setVisitedAt(LocalDateTime.now(ZoneOffset.UTC));
+            row.setVisitedAt(UtcTime.now());
             row.setTenantNo("MAIN");
             row.setCreatedAt(LocalDateTime.now());
             // 扫码的人不属于任何数据域（他还没登录），写入必须解域

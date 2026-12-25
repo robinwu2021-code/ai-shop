@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.policy.SaleRestrictions;
 import ai.neargo.shop.product.service.SaleRestrictionService;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -41,7 +42,7 @@ public class SaleRestrictionServiceImpl implements SaleRestrictionService {
 
     @Override
     public List<RestrictionVO> list(String entityNo, String storeNo) {
-        var now = SaleRestrictions.utc(Instant.now());
+        var now = UtcTime.nowTruncatedToMillis();
         List<PrdSalesQuota> rows = scoped(() -> rules.selectList(Wrappers.<PrdSalesQuota>lambdaQuery()
                 .eq(PrdSalesQuota::getEntityNo, entityNo).eq(PrdSalesQuota::getStoreNo, storeNo)
                 .eq(PrdSalesQuota::getStatus, SaleRestrictions.ACTIVE)
@@ -138,8 +139,8 @@ public class SaleRestrictionServiceImpl implements SaleRestrictionService {
         var row = new PrdSalesQuota();
         row.setMode(mode);
         row.setBusinessDate(day);
-        row.setStartsAt(SaleRestrictions.utc(from));
-        row.setExpiresAt(SaleRestrictions.utc(until));
+        row.setStartsAt(UtcTime.ofTruncatedToMillis(from));
+        row.setExpiresAt(UtcTime.ofTruncatedToMillis(until));
         row.setQuotaQty(BigDecimal.valueOf(quantity));
         row.setReason(reason == null ? "" : reason);
         return row;
@@ -149,7 +150,7 @@ public class SaleRestrictionServiceImpl implements SaleRestrictionService {
         boolean limited = SaleRestrictions.QUOTA.equals(r.getMode());
         return new RestrictionVO(r.getMode(), r.getSkuNo(), sku == null ? null : sku.goodsNo(),
                 sku == null ? null : sku.title(), sku == null ? null : sku.spec(), r.getBusinessDate(),
-                SaleRestrictions.instant(r.getStartsAt()), SaleRestrictions.instant(r.getExpiresAt()),
+                UtcTime.instant(r.getStartsAt()), UtcTime.instant(r.getExpiresAt()),
                 limited ? r.getQuotaQty().intValue() : null, limited ? r.getConsumedQty().intValue() : null,
                 limited ? SaleRestrictions.left(r) : null, r.getReason());
     }

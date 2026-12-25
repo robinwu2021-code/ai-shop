@@ -4,11 +4,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import org.springframework.beans.factory.annotation.Qualifier;
-import java.util.Map;
 import ai.neargo.shop.store.entity.PrdSellableRule;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.service.StockSyncService;
@@ -22,7 +20,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Durable preview/confirm workflow for initial inventory alignment.
@@ -35,7 +34,8 @@ import java.util.UUID;
 public class StockAlignmentService {
     private static final int PREVIEW_MINUTES = 15;
     private final JdbcTemplate jdbc;
-    private final DocumentNumberCoordinator numbers;
+    private final TransactionTemplate transactions;
+    private final SequenceNumbers numbers;
     private final StockSyncAppService syncApp;
     private final StockSyncService stockSync;
     private final StockFacts facts;
@@ -45,8 +45,10 @@ public class StockAlignmentService {
     public StockAlignmentService(DataSource dataSource, StockSyncAppService syncApp, StockSyncService stockSync,
                                  StockFacts facts,
                                  StockReconcileService reconcile, tools.jackson.databind.ObjectMapper json,
-                                 @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+                                 @Qualifier("transactionManager") PlatformTransactionManager transactions,
+                                 SequenceNumbers numbers) {
         this.jdbc = new JdbcTemplate(dataSource);
+        this.transactions = new TransactionTemplate(transactions);
         this.numbers = numbers;
         this.syncApp = syncApp;
         this.stockSync = stockSync;
@@ -92,7 +94,7 @@ public class StockAlignmentService {
                 .sorted(Comparator.comparing(StockSyncAppService.AlignRow::skuNo)).toList();
         String snapshot = snapshot(entityNo, storeNo, rows);
         String context = context(entityNo, storeNo);
-        String batchNo = "AL" + UUID.randomUUID().toString().replace("-", "");
+        String batchNo = numbers.next(BizNumber.STOCK_ALIGNMENT);
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expires = now.plusMinutes(PREVIEW_MINUTES);
         List<Object[]> preparedLines = new ArrayList<>();
@@ -108,11 +110,10 @@ public class StockAlignmentService {
                     row.mallStock(), row.mallLocked(), mall.version(), after, row.note(), lineStatus, opNo,
                     "SYNC-" + Digests.sha256Hex(batchNo + "\n" + row.skuNo()).substring(0, 60), now, now});
         }
-        return numbers.transaction(Map.of(DocumentType.INVENTORY_ALIGNMENT,1),()-> {
+        return transactions.execute(tx -> {
             jdbc.update("INSERT INTO prd_stock_alignment_batch(batch_no,entity_no,store_no,mode,snapshot_version,context_version,expires_at,status,operator,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'PREVIEW',?,?,?)",
                 batchNo, entityNo, storeNo, mode, snapshot, context, expires, operator, now, now);
             for(Object[] values:preparedLines)jdbc.update("INSERT INTO prd_stock_alignment_line(batch_no,line_no,goods_no,sku_no,item_id,title,spec,before_qty,reserved_qty,safety_qty,inventory_version,mall_stock,mall_locked,mall_version,after_qty,note,status,line_operation_no,sync_operation_no,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",values);
-            numbers.bind(DocumentType.INVENTORY_ALIGNMENT,new DocumentSource("MAIN","CORE","INVENTORY_ALIGNMENT",batchNo));
             return view(batch(batchNo,entityNo,storeNo));
         });
     }
@@ -240,8 +241,7 @@ public class StockAlignmentService {
                 batch.expires().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), batch.status(),
                 (int) stored.stream().filter(l -> "COMPLETED".equals(l.status())).count(),
                 (int) stored.stream().filter(l -> "BLOCKED".equals(l.status())).count(),
-                (int) stored.stream().filter(l -> "WAITING".equals(l.status()) || "FAILED".equals(l.status())).count(), rows,numbers.find(DocumentType.INVENTORY_ALIGNMENT,
-                    new DocumentSource("MAIN","CORE","INVENTORY_ALIGNMENT",batch.batchNo())).orElse(null));
+                (int) stored.stream().filter(l -> "WAITING".equals(l.status()) || "FAILED".equals(l.status())).count(), rows, batch.batchNo());
     }
 
     private void updateBatch(String batchNo, String status, String operationNo) {

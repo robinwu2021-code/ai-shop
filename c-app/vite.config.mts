@@ -58,6 +58,7 @@ export default defineConfig(({ mode }) => {
     preserveSymlinks: true,
     alias: {
       "@shared": fileURLToPath(new URL("../packages/shared/src", import.meta.url)),
+      "@ai-shop/core": fileURLToPath(new URL("../packages/core/src", import.meta.url)),
     },
   },
   // 组件库是**源码**，绝不能进依赖预打包：预打包会把它 import 的 `@shared/*` 一并内联，

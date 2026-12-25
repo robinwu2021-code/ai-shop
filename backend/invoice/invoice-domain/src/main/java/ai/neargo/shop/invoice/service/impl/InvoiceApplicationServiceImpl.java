@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.ApplicationView;
 import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.BuyerView;
 import ai.neargo.shop.invoice.dto.InvoiceApplicationDtos.ChangeApplicationStateReq;
@@ -29,8 +30,6 @@ import ai.neargo.shop.spi.platform.AuditLogPort;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -94,7 +93,7 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
     }
 
     private ApplicationView doSubmit(Scope scope, SubmitApplicationReq request, Command command) {
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis();
         var reserved = new IvcInvoiceApplication();
         reserved.setTenantNo(scope.tenantNo());
         reserved.setEntityNo(scope.entityNo());
@@ -162,7 +161,7 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
         requireRevision(app, request.expectedRevision());
         if (ISSUED.equals(app.getStatus())) throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
         var from = app.getStatus();
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis();
         app.setCurrentRevision(Math.incrementExact(app.getCurrentRevision()));
         app.setStatus(SUBMITTED);
         app.setRejectReason(null);
@@ -198,7 +197,7 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
         requireRevision(app, request.expectedRevision());
         if (target.equals(app.getStatus())) return view(app);
         requireSubmitted(app);
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis();
         app.setStatus(target);
         app.setRejectReason(REJECTED.equals(target) ? request.reason() : null);
         app.setOperatorNo(scope.actorNo());
@@ -225,7 +224,7 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
                 version.getCarrierId(), version.getDonateCode());
         var result = invoices.issueFromApplication(scope, app.getSourceType(), app.getSourceNo(), buyer,
                 applicationNo, version.getRevisionNo(), version.getSourceFingerprint());
-        var now = now();
+        var now = UtcTime.nowTruncatedToMillis();
         app.setStatus(ISSUED);
         app.setIssuedInvoiceNo(result.invoiceNo());
         app.setIssuedAt(now);
@@ -357,10 +356,6 @@ public class InvoiceApplicationServiceImpl implements InvoiceApplicationService 
 
     private static void requireSubmitted(IvcInvoiceApplication app) {
         if (!SUBMITTED.equals(app.getStatus())) throw BizException.of(ErrorCode.INVOICE_STATE_INVALID);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
     private static Buyer buyer(BuyerReq request) {

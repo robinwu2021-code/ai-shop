@@ -43,8 +43,8 @@ components:
       type: "string"
       enum:
         - "CNY"
-        - "USD"
         - "AED"
+        - "USD"
     MarketId:
       type: "string"
       enum:

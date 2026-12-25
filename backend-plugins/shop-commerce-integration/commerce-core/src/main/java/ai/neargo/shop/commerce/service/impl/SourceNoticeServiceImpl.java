@@ -13,6 +13,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Kind;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Owner;
@@ -99,9 +100,9 @@ public final class SourceNoticeServiceImpl implements SourceNoticeService, Chann
                         effective = effective.plusMillis(1);
                     row.setEffectiveAt(LocalDateTime.ofInstant(effective, ZoneOffset.UTC));
                     row.setNextCheckAt(
-                            row.getEffectiveAt().isAfter(CatalogPersistence.now())
+                            row.getEffectiveAt().isAfter(UtcTime.now())
                                     ? row.getEffectiveAt()
-                                    : CatalogPersistence.now());
+                                    : UtcTime.now());
                     row.setScopeCursor(0L);
                     row.setStatus("PENDING");
                     row.setAttempts(0);
@@ -122,8 +123,8 @@ public final class SourceNoticeServiceImpl implements SourceNoticeService, Chann
                                         Wrappers.<CimSourceNotice>query()
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("status", "PENDING")
-                                                .le("next_check_at", CatalogPersistence.now())
-                                                .le("effective_at", CatalogPersistence.now())
+                                                .le("next_check_at", UtcTime.now())
+                                                .le("effective_at", UtcTime.now())
                                                 .orderByAsc("next_check_at", "id")
                                                 .last("LIMIT " + limit)));
         int processed = 0;
@@ -255,7 +256,7 @@ public final class SourceNoticeServiceImpl implements SourceNoticeService, Chann
                                                         scopes.size() > 100
                                                                 ? "PENDING"
                                                                 : "COMPLETE")
-                                                .set("next_check_at", CatalogPersistence.now())
+                                                .set("next_check_at", UtcTime.now())
                                                 .set("version", row.getVersion() + 1)));
                 processed++;
             } catch (RuntimeException failure) {
@@ -269,7 +270,7 @@ public final class SourceNoticeServiceImpl implements SourceNoticeService, Chann
                                                 .eq("status", "PENDING")
                                                 .set(
                                                         "next_check_at",
-                                                        CatalogPersistence.now().plusMinutes(1))
+                                                        UtcTime.now().plusMinutes(1))
                                                 .set(
                                                         "attempts",
                                                         Math.min(

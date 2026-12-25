@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
@@ -22,8 +23,6 @@ import ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -284,7 +283,7 @@ public class ActivityOrderQuota {
     }
 
     private PmtActivityReservation ledger(Request r, String key, String quotaNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         var row = new PmtActivityReservation();
         row.setTenantNo(r.tenantNo());
         row.setReservationNo(BizKey.next(BizKey.PROMO_RESERVATION));
@@ -350,7 +349,7 @@ public class ActivityOrderQuota {
         u.setSourceOrderNo(r.orderNo());
         u.setSubOrderNo(r.subOrderNo());
         u.setStatus(EntUsage.COMMITTED);
-        u.setOccurredAt(now());
+        u.setOccurredAt(UtcTime.nowTruncatedToMillis());
         changed(usages.insert(u));
         return u.getUsageNo();
     }
@@ -451,7 +450,7 @@ public class ActivityOrderQuota {
             }
             changed(reservations.moveOrder(tenant, row.getSourceKey(), row.getStatus(), RELEASED));
             giveBack(row);
-            LocalDateTime now = now();
+            LocalDateTime now = UtcTime.nowTruncatedToMillis();
             for (EntUsage u : usages.selectList(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, tenant)
                     .eq(EntUsage::getSourceOrderNo, row.getSourceNo()).eq(EntUsage::getOperationNo, reservationNo)
                     .eq(EntUsage::getUsageType, EntUsage.USE).orderByAsc(EntUsage::getId))) {
@@ -500,7 +499,7 @@ public class ActivityOrderQuota {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         int count = 0;
-        for (var row : DataScopeContext.executeWithoutScope(() -> reservations.pendingOrder(now(), limit))) {
+        for (var row : DataScopeContext.executeWithoutScope(() -> reservations.pendingOrder(UtcTime.nowTruncatedToMillis(), limit))) {
             boolean settled = false;
             try {
                 boolean placed = orders.placed(row.getTenantNo(), row.getSourceNo());
@@ -513,7 +512,7 @@ public class ActivityOrderQuota {
             } finally {
                 if (!settled) {
                     DataScopeContext.executeWithoutScope(() -> reservations.deferOrder(row.getTenantNo(), row.getSourceKey(),
-                            now().plusMinutes(5)));
+                            UtcTime.nowTruncatedToMillis().plusMinutes(5)));
                 }
             }
         }
@@ -536,9 +535,6 @@ public class ActivityOrderQuota {
         return value == null ? "" : value;
     }
 
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private static <T> T run(TransactionTemplate template, Supplier<T> work) {
         return DataScopeContext.executeWithoutScope(() -> template.execute(status -> work.get()));

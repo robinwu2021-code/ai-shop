@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.CatalogContracts.CatalogPreviewVO;
@@ -13,6 +12,7 @@ import ai.neargo.shop.commerce.service.CatalogPublicationService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelCatalogSourcePort.CaptureCommand;
 import ai.neargo.shop.spi.commerce.ChannelCatalogSourcePort.Document;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Owner;
@@ -103,7 +103,7 @@ public final class CatalogPublicationServiceImpl implements CatalogPublicationSe
                     s.setContentHash(hash);
                     s.setItemCount(CatalogDocumentPolicy.itemCount(document));
                     s.setCurrency(document.currency());
-                    s.setCapturedAt(now());
+                    s.setCapturedAt(UtcTime.now());
                     s.setExpiresAt(LocalDateTime.ofInstant(expiry, ZoneOffset.UTC));
                     s.setScopeVersion(c.scope().getVersion());
                     s.setConnectionRevisionNo(c.connection().getActiveRevisionNo());

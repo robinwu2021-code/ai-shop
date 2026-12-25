@@ -27,6 +27,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelAuthorizationGateway;
 import ai.neargo.shop.spi.commerce.ChannelAuthorizationGateway.AuthorizationContext;
 import ai.neargo.shop.spi.commerce.ChannelAuthorizationGateway.AuthorizationQuery;
@@ -153,7 +154,7 @@ public class ChannelAuthorizationServiceImpl
                                             json.writeValueAsString(req));
                             op.setCallbackStateHash(ChannelIdentity.hash(state));
                             op.setReturnTargetCode(req.returnTargetCode());
-                            op.setExpiresAt(now().plusMinutes(15));
+                            op.setExpiresAt(UtcTime.now().plusMinutes(15));
                             operations.insert(op);
                             attempt(op, "SEND");
                             setAccount(
@@ -319,7 +320,7 @@ public class ChannelAuthorizationServiceImpl
                                 return new CallbackWork(account, op, false);
                             }
                             if (op.getExpiresAt() == null
-                                    || !op.getExpiresAt().isAfter(now())
+                                    || !op.getExpiresAt().isAfter(UtcTime.now())
                                     || !Set.of("SENDING", "SUBMITTED", "UNKNOWN")
                                             .contains(op.getStatus())) conflict();
                             requireCurrent(account, op);
@@ -327,14 +328,14 @@ public class ChannelAuthorizationServiceImpl
                                     op,
                                     "EXCHANGING",
                                     Wrappers.<CimOperation>update()
-                                            .set("callback_consumed_at", now())
+                                            .set("callback_consumed_at", UtcTime.now())
                                             .set("callback_request_hash", callbackHash)
                                             .set("authorization_url", null)
                                             .set("current_attempt_no", op.getCurrentAttemptNo() + 1)
                                             .set("fence", op.getFence() + 1)
-                                            .set("lease_until", now().plusSeconds(90))
-                                            .set("next_recovery_at", now().plusSeconds(90)));
-                            op.setCallbackConsumedAt(now());
+                                            .set("lease_until", UtcTime.now().plusSeconds(90))
+                                            .set("next_recovery_at", UtcTime.now().plusSeconds(90)));
+                            op.setCallbackConsumedAt(UtcTime.now());
                             op.setCallbackRequestHash(callbackHash);
                             op.setCurrentAttemptNo(op.getCurrentAttemptNo() + 1);
                             op.setFence(op.getFence() + 1);
@@ -378,7 +379,7 @@ public class ChannelAuthorizationServiceImpl
                                         .set(
                                                 "next_recovery_at",
                                                 unknown
-                                                        ? now().plusSeconds(30)
+                                                        ? UtcTime.now().plusSeconds(30)
                                                         : current.getExpiresAt())
                                         .set(
                                                 "business_revision",
@@ -453,7 +454,7 @@ public class ChannelAuthorizationServiceImpl
                                     .set("lease_until", null)
                                     .set(
                                             "next_recovery_at",
-                                            "UNKNOWN".equals(status) ? now().plusSeconds(30) : null)
+                                            "UNKNOWN".equals(status) ? UtcTime.now().plusSeconds(30) : null)
                                     .set("original_evidence_ref", evidence)
                                     .set("authorization_url", null)
                                     .set(
@@ -490,7 +491,7 @@ public class ChannelAuthorizationServiceImpl
                             unknown ? "UNKNOWN" : "SUCCEEDED",
                             Wrappers.<CimOperation>update()
                                     .set("lease_until", null)
-                                    .set("next_recovery_at", unknown ? now().plusSeconds(30) : null)
+                                    .set("next_recovery_at", unknown ? UtcTime.now().plusSeconds(30) : null)
                                     .set("original_evidence_ref", evidence)
                                     .set(
                                             "business_revision",
@@ -550,7 +551,7 @@ public class ChannelAuthorizationServiceImpl
                                                                                 account
                                                                                         .getActiveAuthorizationNo())
                                                                 && row.getExpiresAt()
-                                                                        .isAfter(now()));
+                                                                        .isAfter(UtcTime.now()));
                                             })
                                     .toList();
                     return PageData.of(records, count, page, size);
@@ -587,14 +588,14 @@ public class ChannelAuthorizationServiceImpl
                                                         "SUBMITTED")
                                                 .and(
                                                         q ->
-                                                                q.le("next_recovery_at", now())
+                                                                q.le("next_recovery_at", UtcTime.now())
                                                                         .or()
                                                                         .isNull("next_recovery_at")
                                                                         .and(
                                                                                 old ->
                                                                                         old.le(
                                                                                                         "lease_until",
-                                                                                                        now())
+                                                                                                        UtcTime.now())
                                                                                                 .or()
                                                                                                 .eq(
                                                                                                         "status",
@@ -602,7 +603,7 @@ public class ChannelAuthorizationServiceImpl
                                                                                                 .or()
                                                                                                 .le(
                                                                                                         "expires_at",
-                                                                                                        now())))
+                                                                                                        UtcTime.now())))
                                                 .orderByAsc("id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -673,7 +674,7 @@ public class ChannelAuthorizationServiceImpl
                         if (result.grant() != null
                                 || result.start() == null
                                 || op.getExpiresAt() == null
-                                || !op.getExpiresAt().isAfter(now())) conflict();
+                                || !op.getExpiresAt().isAfter(UtcTime.now())) conflict();
                         AuthorizationUrlPolicy.validateStateHash(
                                 result.start().authorizationUrl(),
                                 op.getCallbackStateHash(),
@@ -708,8 +709,8 @@ public class ChannelAuthorizationServiceImpl
         var account = account(candidate.getEntityNo(), candidate.getAccountNo(), true);
         var op = operation(candidate.getEntityNo(), candidate.getOperationNo(), true);
         if (!Set.of("SENDING", "EXCHANGING", "UNKNOWN", "SUBMITTED").contains(op.getStatus())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())
-                || op.getNextRecoveryAt() != null && op.getNextRecoveryAt().isAfter(now()))
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())
+                || op.getNextRecoveryAt() != null && op.getNextRecoveryAt().isAfter(UtcTime.now()))
             return null;
         requireCurrent(account, op);
         attempts.update(
@@ -720,7 +721,7 @@ public class ChannelAuthorizationServiceImpl
                         .eq("attempt_no", op.getCurrentAttemptNo())
                         .eq("outcome", "STARTED")
                         .set("outcome", "UNKNOWN")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("error_code", "LOCAL_LEASE_EXPIRED"));
         long attempt = Math.addExact(op.getCurrentAttemptNo(), 1),
                 fence = Math.addExact(op.getFence(), 1);
@@ -734,8 +735,8 @@ public class ChannelAuthorizationServiceImpl
                 Wrappers.<CimOperation>update()
                         .set("current_attempt_no", attempt)
                         .set("fence", fence)
-                        .set("lease_until", now().plusSeconds(90))
-                        .set("next_recovery_at", now().plusSeconds(90)));
+                        .set("lease_until", UtcTime.now().plusSeconds(90))
+                        .set("next_recovery_at", UtcTime.now().plusSeconds(90)));
         op.setCurrentAttemptNo(attempt);
         op.setFence(fence);
         attempt(op, "QUERY");
@@ -818,7 +819,7 @@ public class ChannelAuthorizationServiceImpl
         op.setStatus("SENDING");
         op.setFence(1L);
         op.setCurrentAttemptNo(1L);
-        op.setLeaseUntil(now().plusSeconds(90));
+        op.setLeaseUntil(UtcTime.now().plusSeconds(90));
         op.setNextRecoveryAt(op.getLeaseUntil());
         return op;
     }
@@ -832,7 +833,7 @@ public class ChannelAuthorizationServiceImpl
         row.setAttemptNo(op.getCurrentAttemptNo());
         row.setFence(op.getFence());
         row.setAttemptKind(kind);
-        row.setStartedAt(now());
+        row.setStartedAt(UtcTime.now());
         row.setOutcome("STARTED");
         attempts.insert(row);
     }
@@ -848,12 +849,12 @@ public class ChannelAuthorizationServiceImpl
                                 .eq("fence", op.getFence())
                                 .eq("outcome", "STARTED")
                                 .set("outcome", outcome)
-                                .set("finished_at", now())
+                                .set("finished_at", UtcTime.now())
                                 .set("response_ref", evidence)
                                 .set(
                                         "error_code",
                                         "UNKNOWN".equals(outcome) ? "PROVIDER_UNCONFIRMED" : null)
-                                .set("updated_at", now())
+                                .set("updated_at", UtcTime.now())
                                 .set("updated_by", op.getCreatedBy()));
         if (changed != 1) conflict();
     }
@@ -867,7 +868,7 @@ public class ChannelAuthorizationServiceImpl
                                 .eq("version", op.getVersion())
                                 .set("status", status)
                                 .set("version", op.getVersion() + 1)
-                                .set("updated_at", now())
+                                .set("updated_at", UtcTime.now())
                                 .set("updated_by", op.getCreatedBy()));
         if (changed != 1) conflict();
         op.setStatus(status);
@@ -891,7 +892,7 @@ public class ChannelAuthorizationServiceImpl
                                 .set("active_operation_no", activeOperation)
                                 .set("active_authorization_no", authorization)
                                 .set("version", account.getVersion() + 1)
-                                .set("updated_at", now())
+                                .set("updated_at", UtcTime.now())
                                 .set("updated_by", actor));
         if (changed != 1) conflict();
     }
@@ -985,7 +986,7 @@ public class ChannelAuthorizationServiceImpl
         row.setTenantNo("MAIN");
         row.setCreatedBy(actor);
         row.setUpdatedBy(actor);
-        row.setCreatedAt(now());
+        row.setCreatedAt(UtcTime.now());
         row.setUpdatedAt(row.getCreatedAt());
         row.setVersion(0L);
         row.setDeleted(0);
@@ -995,10 +996,6 @@ public class ChannelAuthorizationServiceImpl
         CommerceValidation.text(entity, 32);
         CommerceValidation.text(account, 32);
         CommerceValidation.text(actor, 32);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 
     private static void outsideTransaction() {

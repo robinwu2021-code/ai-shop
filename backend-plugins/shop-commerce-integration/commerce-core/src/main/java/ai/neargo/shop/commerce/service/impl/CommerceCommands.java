@@ -8,6 +8,7 @@ import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -18,8 +19,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -222,8 +221,7 @@ public final class CommerceCommands {
                                                                 .set("updated_by", actor)
                                                                 .set(
                                                                         "updated_at",
-                                                                        LocalDateTime.now(
-                                                                                ZoneOffset.UTC)));
+                                                                        UtcTime.now()));
                                         if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
                                         return result;
                                     }));

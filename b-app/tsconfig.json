@@ -10,6 +10,9 @@
       "@shared/*": [
         "../packages/shared/src/*"
       ],
+      "@ai-shop/core/*": [
+        "../packages/core/src/*"
+      ],
       "@ai-shop/ui/*": [
         "../packages/ui/src/*"
       ]
@@ -27,6 +30,7 @@
     "src/**/*.d.ts",
     "src/**/*.vue",
     "uno.config.ts",
+    "../packages/core/src/**/*.ts",
     "../packages/shared/src/**/*.ts",
     "../packages/ui/src/**/*.ts",
     "../packages/ui/src/**/*.vue"

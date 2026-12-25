@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.entity.CimAuthorizationRevision;
@@ -16,6 +15,7 @@ import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway;
 import ai.neargo.shop.spi.commerce.ChannelOrderIngestPort;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
@@ -85,7 +85,7 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                                                         "PREPARED",
                                                         CimOrderLink.WAITING_CONFIRMATION,
                                                         CimOrderLink.WAITING_CANCELLATION)
-                                                .le("next_attempt_at", now())
+                                                .le("next_attempt_at", UtcTime.now())
                                                 .orderByAsc("next_attempt_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -124,8 +124,8 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                                 CimOrderLink.WAITING_CANCELLATION)
                         .contains(row.getImportStatus())
                 || row.getNextAttemptAt() == null
-                || row.getNextAttemptAt().isAfter(now())
-                || row.getLeaseUntil() != null && row.getLeaseUntil().isAfter(now())) return null;
+                || row.getNextAttemptAt().isAfter(UtcTime.now())
+                || row.getLeaseUntil() != null && row.getLeaseUntil().isAfter(UtcTime.now())) return null;
         var snapshot =
                 data.db.json.readValue(
                         data.revision(row).getNormalizedSnapshot(),
@@ -152,8 +152,8 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                                         .set("fence", fence)
                                         .set("attempt_no", row.getAttemptNo() + 1)
                                         .set("version", row.getVersion() + 1)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_attempt_at", now().plusMinutes(2)))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_attempt_at", UtcTime.now().plusMinutes(2)))
                         == 1);
         return new Claim(row, fence, snapshot, query, "AUTO".equals(route.getAcceptMode()));
     }
@@ -174,7 +174,7 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                 grant != null
                         && "GRANTED".equals(grant.getStatus())
                         && grant.getCredentialRef() != null
-                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now())));
+                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now())));
         var granted = data.db.json.readTree(grant.getGrantedScopes());
         require(granted.isArray());
         boolean orderGranted = false;
@@ -450,7 +450,7 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                                                                     || current
                                                                                     .getDecisionOperationNo()
                                                                             != null
-                                                            ? now().plusSeconds(30)
+                                                            ? UtcTime.now().plusSeconds(30)
                                                             : null)
                                             .set("version", current.getVersion() + 1))
                             == 1;
@@ -503,7 +503,7 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                         && Objects.equals(
                                 row.getActiveRevisionNo(), claim.row().getActiveRevisionNo())
                         && row.getLeaseUntil() != null
-                        && row.getLeaseUntil().isAfter(now())
+                        && row.getLeaseUntil().isAfter(UtcTime.now())
                 ? row
                 : null;
     }
@@ -528,7 +528,7 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                                     .eq("fence", claim.fence())
                                     .set("import_status", nextStatus)
                                     .set("lease_until", null)
-                                    .set("next_attempt_at", terminal ? null : now().plusMinutes(1))
+                                    .set("next_attempt_at", terminal ? null : UtcTime.now().plusMinutes(1))
                                     .set("version", row.getVersion() + 1));
                     return null;
                 });

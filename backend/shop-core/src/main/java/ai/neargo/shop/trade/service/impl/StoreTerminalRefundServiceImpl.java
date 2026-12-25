@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
@@ -197,7 +198,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
             Function<Boolean, OrdTerminalPayment> source, String kindRequested, long amount,
             String reason, String grantNo, String idemKey, String sha) {
         String attemptNo = sequences == null ? BizKey.next(BizKey.TERMINAL_REFUND_ATTEMPT)
-                : sequences.next(BizKey.TERMINAL_REFUND_ATTEMPT,
+                : sequences.next(BizNumber.TERMINAL_REFUND,
                         no -> unscoped(() -> refunds.selectCount(new QueryWrapper<OrdTerminalRefund>()
                                 .eq("tenant_no", TENANT).eq("refund_attempt_no", no))) > 0);
         ManagerGrantPort grantPort = null;

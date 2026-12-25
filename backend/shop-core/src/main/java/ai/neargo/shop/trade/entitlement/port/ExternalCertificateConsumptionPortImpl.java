@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.entitlement.port;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -165,7 +166,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                     BigDecimal consumed = BigDecimal.ZERO;
                     for (var row : active)
                         if (!"RESERVED".equals(row.getStatus())
-                                || row.getExpiresAt().isAfter(now()))
+                                || row.getExpiresAt().isAfter(UtcTime.now()))
                             consumed = consumed.add(row.getQuantity());
                     // This first owner supports one complete actual original item, never an
                     // inferred coupon-to-physical conversion.
@@ -303,7 +304,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                             || "PENDING".equals(row.getStatus())) return view(row);
                     check(
                             "RESERVED".equals(row.getStatus())
-                                    && row.getExpiresAt().isAfter(now())
+                                    && row.getExpiresAt().isAfter(UtcTime.now())
                                     && row.getSourceHash().equals(PricingSnapshotHash.of(current)));
                     uses.update(
                             Wrappers.<OrdExternalCertificateUse>update()
@@ -482,8 +483,8 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                     if (existing != null) {
                         check(existing.getSourceHash().equals(PricingSnapshotHash.of(proof)));
                         if ("RESERVED".equals(existing.getStatus())
-                                && !existing.getExpiresAt().isAfter(now())) {
-                            var expires = now().plusSeconds(30);
+                                && !existing.getExpiresAt().isAfter(UtcTime.now())) {
+                            var expires = UtcTime.now().plusSeconds(30);
                             uses.update(
                                     Wrappers.<OrdExternalCertificateUse>update()
                                             .eq("tenant_no", scope.tenantNo())
@@ -523,7 +524,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                     row.setQuantity(original.getQuantity());
                     row.setUnit(original.getUnit());
                     row.setStatus("RESERVED");
-                    row.setExpiresAt(now().plusSeconds(30));
+                    row.setExpiresAt(UtcTime.now().plusSeconds(30));
                     uses.insert(row);
                     return view(row);
                 });
@@ -579,16 +580,12 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
         row.setTenantNo(scope.tenantNo());
         row.setEntityNo(scope.entityNo());
         row.setStoreNo(scope.storeNo());
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now());
+        row.setUpdatedAt(UtcTime.now());
         row.setCreatedBy("SYSTEM");
         row.setUpdatedBy("SYSTEM");
         row.setDeleted(0);
         row.setVersion(0L);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 
     private static void scope(Scope scope) {

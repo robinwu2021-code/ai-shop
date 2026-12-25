@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@ai-shop/core/*": [
+        "../packages/core/src/*"
       ]
     }
   },

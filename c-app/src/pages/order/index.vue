@@ -17,7 +17,7 @@ import type { GroupBuy, InvoiceRequest, Order, OrderStatus } from "@shared/types
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import { orderNoOf } from "@/shared/order-no";
 import { openWxWaybillTracking } from "@/ports/wx-logistics";
-import { expressOrderStatusKey } from "@shared/strategies/trace-step";
+import { expressOrderStatusKey } from "@ai-shop/core/trace-step";
 import { refundProgressKey, canWithdrawAfterSale } from "@shared/strategies/order-phase1";
 import { expressCompanyName as carrierNameOf } from "@shared/utils/express-companies";
 

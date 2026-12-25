@@ -32,6 +32,23 @@ class OperationLogAdvisorTest {
             complete(operations, appender, TransactionSynchronization.STATUS_COMMITTED, "OK");
             appender.list.clear();
             complete(operations, appender, TransactionSynchronization.STATUS_ROLLED_BACK, "ROLLED_BACK");
+            appender.list.clear();
+            complete(operations, appender, TransactionSynchronization.STATUS_UNKNOWN, "UNKNOWN");
+
+            appender.list.clear();
+            operations.apply("credential-fixture", false);
+            assertThat(appender.list).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
+                    .contains("outcome=OK"));
+
+            // 只有同步、没有真事务（例如只读挂起的范围）：不等它结束，立刻记
+            appender.list.clear();
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                operations.apply("credential-fixture", false);
+                assertThat(appender.list).hasSize(1);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
 
             appender.list.clear();
             assertThatThrownBy(() -> operations.apply("credential-fixture", true)).isInstanceOf(BizException.class);

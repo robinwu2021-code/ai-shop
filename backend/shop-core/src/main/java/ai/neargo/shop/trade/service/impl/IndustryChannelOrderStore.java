@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -9,6 +10,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
@@ -48,7 +50,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -143,7 +144,7 @@ public final class IndustryChannelOrderStore {
     }
 
     LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        return UtcTime.now(clock);
     }
 
     void audit(BaseEntity row, Scope scope) {
@@ -331,8 +332,8 @@ public final class IndustryChannelOrderStore {
                         activeGuard(ref);
                         var prior = find(ref, true);
                         if (prior != null) return prior;
-                        String orderNo = numbers.next("OD");
-                        String subNo = numbers.next("OS");
+                        String orderNo = numbers.next(BizNumber.ORDER);
+                        String subNo = numbers.next(BizNumber.SUB_ORDER);
                         var row = new OrdChannelImport();
                         audit(row, ref.scope());
                         row.setAdmissionNo(BizKey.next("OCI"));

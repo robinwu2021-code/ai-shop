@@ -5,7 +5,7 @@ import type { StoreApi } from "../contracts/store";
 import { fail, notFound } from "@/lib/biz-error";
 import { useLocaleStore } from "@/lib/stores/locale";
 import { wait } from "./_wait";
-import { storeStateOf } from "@/lib/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 import { ApiError } from "../error";
 import type { StoreGovern, StoreState } from "@/lib/types";
 

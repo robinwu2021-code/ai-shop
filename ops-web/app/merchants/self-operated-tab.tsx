@@ -1,4 +1,5 @@
 "use client";
+import { isPhone } from "@ai-shop/core/validate";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -26,7 +27,7 @@ export function SelfOperatedTab({c,canCreate,onCreated,onBusyChange,embedded=fal
  const communities=useQuery({queryKey:["communities","for-self-operated"],queryFn:()=>api.listCommunities({page:1,size:200}),enabled:canCreate});
  const create=useMutation({mutationFn:()=>api.createSelfOperated({phone:phoneOwner?phone.trim():undefined,ownerEmail:phoneOwner?undefined:ownerEmail.trim(),name:name.trim(),serviceScope:scope,industry:industry||undefined,communityNos:scope==="COMMUNITY"?communityNos:[],description:description.trim()||undefined}),onMutate:()=>onBusyChange?.(true),onSettled:()=>onBusyChange?.(false),onSuccess:r=>{setDone(r);if(done?.merchantNo!==r.merchantNo)setAddedStores([]);notify.success(r.created?c.soToastCreated:c.soToastIdempotent);if(r.reachableCommunities===0)notify.error(c.soResultReachZero);onCreated?.();}});
  const addStore=useMutation({mutationFn:()=>api.addSelfOperatedStore({merchantNo:done!.merchantNo,name:storeName.trim(),address:storeAddress.trim()||undefined}),onSuccess:st=>{setAddedStores(prev=>[...prev,st]);setStoreName("");setStoreAddress("");notify.success(c.soStoreAdded);}});
- const ready=!!context.data?.marketEnabled && !context.isError && !!name.trim() && (phoneOwner?/^1[3-9]\d{9}$/.test(phone.trim()):/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim())) && (scope!=="COMMUNITY" || communityNos.length>0);
+ const ready=!!context.data?.marketEnabled && !context.isError && !!name.trim() && (phoneOwner?isPhone(phone):/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim())) && (scope!=="COMMUNITY" || communityNos.length>0);
  if(!canCreate)return <Notice tone="danger">{c.soNoPerm}</Notice>;
  return <div className="space-y-4">
   <form className={embedded?"space-y-5":"space-y-5 rounded-card border bg-card p-5"} onSubmit={e=>{e.preventDefault();if(ready&&!create.isPending)create.mutate();}}>

@@ -1,6 +1,7 @@
 "use client";
 
 // 准入页的两个填写弹窗：记一笔保证金、设一个收款号的额度。
+import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -92,7 +93,7 @@ export function PayQuotaDialog({ c, merchantNo, quota, onClose }: { c: Copy; mer
       storeNo: quota.storeNo || undefined,
       // 界面按元收，接口按分 —— 两边单位不一致是这类字段最常见的一种错，
       // 且错了不报：填 5000 想要 50 元，实际设成 5000 元
-      quotaLimitMinor: Math.round(Number(limit) * 100),
+      quotaLimitMinor: majorToMinor(limit),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pay-quotas", merchantNo] });

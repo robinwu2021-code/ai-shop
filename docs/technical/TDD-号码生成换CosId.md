@@ -1,6 +1,6 @@
 # TDD：号码生成换 CosId，并清理旧发号代码与表
 
-> 状态：**第 1 步已实现并合入 v2，未部署**（2026-12-25）；**第 2 步已实现并合入 v2，未部署**（2026-12-25，见 §13 与 [ADR-074](ADR/ADR-074-订单号由CosId发且不再登记.md)）；第 3–5 步待确认。正式库没有动，**部署 v2 之前必须先跑 30 号脚本**。第 1 步见 §12。
+> 状态：**第 1 步已实现并合入 v2，未部署**（2026-12-25）；**第 2 步已实现并合入 v2，未部署**（2026-12-25，见 §13 与 [ADR-074](ADR/ADR-074-订单号由CosId发且不再登记.md)）；**第 3 步已实现并合入 v2，未部署**（2026-12-25，见 §14 与[需求清单](./design/号码生成-需求清单与业务规则.md)）；第 4、5 步待确认。正式库没有动，**部署 v2 之前必须先跑 30 号脚本**。第 1 步见 §12。
 > 前置：[号码生成：场景、需求与方案对比](./design/号码生成-场景需求与方案对比.md)
 
 ## 0. 结论
@@ -11,6 +11,7 @@
 4. **真正能省代码的是去掉「单据号登记表」。** 一条记录只留一个号，登记表和围绕它的预留、绑定、回填就都不需要了。主代码可删 16 个类、853 行（其中 2 个类现在就没人用），另改 25 个调用文件。
 5. 号码格式不变：前缀 + yyMMdd + 6 位，长度固定。**保留回绕，不按月重置**，理由见 2.7。旧号照常可查。
 6. **Spring Boot 直接升到 4.2.1**，另立任务，见 §10。
+7. **更正（第 3 步）**：登记类暂时还删不掉 shop-base、shop-store-mybatis 里的部分，因为 NearPay 编译时要用，见 §14.3。上面 853 行是全部删完的数字。
 
 ## 1. 需求与验收
 
@@ -25,7 +26,7 @@
 | AC7 | 业务事务内取号不依赖业务事务的提交或回滚 |
 | AC8 | 主代码不再引用单据号登记表 |
 
-不在范围：BizKey 随机号、排队号、核销码、发票字轨、门店代码规则、员工编号、库存 `InvKeys`。
+不在范围：BizKey 随机号、排队号、核销码、发票字轨、门店代码规则、员工编号、库存 `InvKeys`。门店代码的规则不变，但第 3 步起也由统一工具发。
 
 ## 2. 设计
 
@@ -168,7 +169,7 @@ public final class CosIdSequences implements SequenceNumbers, AutoCloseable {
 | `backend/pom.xml`、`shop-store-mybatis/pom.xml` | 加 `cosid-core`、`cosid-store-jdbc` 5.1.3（版本只写在父 pom） |
 | `numbering/store/CosIdSequences.java` | 新增 |
 | 新迁移 + `n_base` 执行脚本 | 建 `sys_number_range`，搬入计数 |
-| `numbering/SequenceNumbers.java` | 加 `nextValue` |
+| `numbering/SequenceNumbers.java` | 加 `nextValue`（第 3 步改为按 `BizNumber` 取号，`nextValue` 已去掉） |
 | `numbering/DocumentNumberFormatter.java` | 只留 `formatSeq6`、`display`、`SEQ6_MAX` |
 | `numbering/core/CoreDocumentNumberConfiguration.java` | 只装配 `CosIdSequences`；去掉 `shop.numbering.register-table`、`segment-size` |
 | `numbering/prefix-registry.tsv` | AS、IRQ、PT、PC、IAL、BRC 改 SEQ6；ISY、PUC 及无人发号的前缀改 RESERVED；订正 IVD、IVT、IVR 的说明；**与 NearPay、Pocket 同步** |
@@ -193,6 +194,8 @@ public final class CosIdSequences implements SequenceNumbers, AutoCloseable {
 ## 4. 清理清单
 
 ### 4.1 代码：随替换删除
+
+> 前两行要等 NearPay 换完（第 5 步）才能删，见 §14.3。
 
 | 模块 | 类 | 行数 |
 |---|---|---|
@@ -238,7 +241,7 @@ ADR-035 标为已取代，新写一篇 ADR；更新 ADR-033、`TDD-单据号登�
 | 0 | 试跑，**已通过（2026-12-25）**，见 §11 | — | 不影响主代码 |
 | 1 | **代码已完成，未部署**，见 §12。建表并搬计数（正式库单独批准），上线 `CosIdSequences` 换掉 `PrefixSequences`；删 2 个死代码类 | 是 | 换回旧包，靠 10 万间隔防重号 |
 | 2 | 主单、子单直接取号，删订单侧的预留与登记 | 是 | 换回旧包；这期间新单没有登记行，旧包里 `documentNo` 会显示为空 |
-| 3 | 售后、开票、营销、连锁、库存切换，删登记相关类 | 是 | 同上 |
+| 3 | **代码已完成，未部署**，见 §14。售后、开票、营销、连锁、库存、门店代码切换，删 shop-core 里的登记类 | 是 | 同上 |
 | 4 | 清理表和计数行 | 单独批准 | 用备份恢复 |
 | 5 | NearPay 切换 | NearPay 仓库自己做 | 自己回滚 |
 
@@ -267,7 +270,7 @@ FROM n_base.sys_document_number GROUP BY document_type;
 
 ## 6. NearPay 与 Pocket
 
-- **NearPay 固定用 `shop-base` 0.1.1，ai-shop 删类不会马上影响它；但它一升级就会编译失败。** 它有 7 个主代码文件用到要删的类。要么它先切换再升级，要么 `shop-base` 发不兼容的新版本号。
+- **ai-shop 现在就删登记类，NearPay 会编译失败。** 它的 `shop-base` 固定在 0.1.1，但 `shop-store-mybatis` 用的是 0.1.0-SNAPSHOT，会跟着变；7 个主代码文件用到这些类。所以先保留，等它切换后再删（2026-12-25 更正，原文写成「不会马上影响」）。
 - NearPay 自己的 `SegmentAllocator`、`SegmentSequence`、`DocumentNumbers` 可用同样方法换，在它自己的库里建 `sys_number_range`。
 - 待 NearPay 核实：`PayDocumentNumberConfiguration` 使用的公共仓储按 `seq_name / next_value` 读写，与 `n_pay_acquiring` 的列名对不上，可能已经不在用。
 - Pocket 不用改。
@@ -421,3 +424,76 @@ FROM n_base.sys_document_number GROUP BY document_type;
 | S5 | `IndustryUntrackedOrderTest.aFailedPlacementRollsTheTradeTransactionBack`、`IndustryChannelStockLifecycleTest.anImportIsNotLeftBehindWhenItsQuoteCannotBeWritten` |
 | S6 | `OrderCancelNumberReservationsTest` |
 | 回归 | shop-core 建单相关 688 个、`StoreOrderMysqlTest` 与 `IndustryServiceOrderMysqlTest` 200 个、餐饮守门 7 个；合入 v2（Spring Boot 4.2.1）后重跑全过 |
+
+## 14. 第 3 步：统一工具与其余各种号（2026-12-25 用户要求）
+
+用户要求：先开发发号工具，再基于工具整理需求清单和各自的业务规则，然后替换，包含门店代码和各种订单号。
+每种号的规则见[需求清单与业务规则](./design/号码生成-需求清单与业务规则.md)，这里只写怎么做。
+
+### 14.1 工具
+
+- 新增 `BizNumber`：能发的号都列在这一个枚举里，每种号的格式、时区、步长都由它回答。取号从 `next("AS")` 改为 `next(BizNumber.AFTER_SALE)`，写错前缀编译不过。
+- `CosIdSequences` 启动时逐个检查，漏在 `prefix-registry.tsv` 登记为 `SEQ6` 就启动失败。
+- 门店代码也是其中一种（`STORE_CODE`），只是格式、时区、步长不同；原来 `StoreLoginCodeAllocator` 自带的计数和格式代码去掉，撞码重试留在原处。
+
+### 14.2 替换
+
+| 组 | 改成 |
+|---|---|
+| 售后、开票、活动（含平台、裂变）、券模板（含次卡、品牌券）、连锁变更、库存对齐 | 业务键直接 `next(...)`；`documentNo` 恒等于业务键 |
+| 主单、子单、终端收款与退款、店长授权 | 只把字符串前缀换成枚举 |
+| 券发放批次、用户券 | 不再登记，`documentNo` 等于原来的批次号、券号 |
+| 库存同步 | 不再发号，`documentNo` 为空，页面不显示这一行 |
+| 顾客取消订单 | 不再预先计算要几个售后单号，`OrderCancelNumberReservations` 删除 |
+
+`CoreMarketingDocumentNumbers`、7 个实体上不落库的 `documentNo`、`BizKey` 里被取代的 7 个常量一并删除。配置 `shop.numbering.register-table`、`shop.numbering.segment-size` 新包不再读取。
+
+**注册表改动**（三端共用，合入后要知会 NearPay、Pocket）：AS、IRQ、PT、PC、IAL、BRC 改为 `SEQ6`；ISY、PUC、ASD 改为 `RESERVED`。
+
+### 14.3 为什么登记类没有全删
+
+NearPay 的 `pay-domain` 用 `shop-store-mybatis` 快照里的 `JdbcDocumentNumberRepository`、`SegmentDocumentNumberGenerator`、`DocumentNumberCoordinator` 等类，删掉它就编译不过。所以这些类留下，`DocumentType` 只剩 NearPay 用的值，并由 `ArchitectureTest.legacyDocumentNumbersAreNotUsed` 禁止 ai-shop 自己再用。NearPay 切换后（第 5 步）整批删除。
+
+### 14.4 事务
+
+原来的 `transaction(...)` 除了预留号码还负责开**主库**事务，去掉后逐处处理：
+
+| 位置 | 处理 |
+|---|---|
+| 券模板、次卡模板、发券 | 外层主库事务保留（门店归属锁需要） |
+| 活动、平台活动、裂变的保存 | 改为会员营销库的事务。**顺带修正**：原来开的是主库事务，会员营销库单独部署时，活动、规则、范围几张表的写入不在同一个事务里 |
+| 活动新版本 | 去掉外层，`ActivityCommandDeduplicator` 自己有事务 |
+| 开票申请 | 方法上标事务 |
+| 库存对齐 | 主库事务，批次与明细同进同退 |
+| 库存同步登记 | 只有一条插入，不需要事务 |
+
+### 14.5 验收
+
+| # | 内容 | 测试 |
+|---|---|---|
+| T1 | 每种号的格式、回绕，门店代码 1000–9999 循环 | `DocumentNumberFormatterTest`、`NumberPrefixRegistryTest` |
+| T2 | 门店代码按台湾月份、接着旧值发、不预取；多实例并发不重复 | `CosIdSequencesTest`、`SequenceSegmentLockMysqlTest`（MySQL） |
+| T3 | 已有代码不重发，撞码取下一个，用尽不挡建店 | `StoreLoginCodeAllocatorTest` |
+| T4 | 活动改版沿用原号 | `LegacyCampaignNumberingTest`、`ActivityVersionManagementTest` |
+| T5 | 库存对齐的单据号就是批次号，中途失败不留批次 | `StockAlignmentNumberTest` |
+| T6 | ai-shop 自己不再引用登记类 | `ArchitectureTest.legacyDocumentNumbersAreNotUsed` |
+
+### 14.6 实现记录（2026-12-25）
+
+均在本机；流程测试用 MySQL。
+
+| 范围 | 结果 |
+|---|---|
+| shop-core 售后、营销、建单、开票 | 845 个全过 |
+| 发号工具、数据层、商户 | 92 个，全过或按环境跳过；跳过的发号用例已另用 MySQL 跑过 |
+| `StoreOrderMysqlTest`、`IndustryServiceOrderMysqlTest` 等 | 206 个全过 |
+| 餐饮守门 | 7 个全过 |
+| 售后、退款、活动、券、连锁流程 | 426 个，16 个失败；同样 16 个在改动前的代码上失败得一样 |
+| 架构守卫 | `CommonTableAccessTest`、`DesignTableNameTest`、`OrphanModuleTest`、`TableHasProducerTest`（2）、`MapperSmokeTest` 失败，内容都与发号无关，未改基线 |
+
+### 14.7 上线要点
+
+- 与前两步同一次换包即可，**仍须先跑 30 号脚本**。
+- 30 号脚本不搬 AS、PT 这类旧号的按天计数，新号从 1 开始。新号 14 位、旧号 16 位以上，不会重复。
+- §13.4 的只读核对要看**所有**单据类型：`different_no` 不为 0 的旧售后单、活动、券，换包后显示的会从登记过的号变成业务键。**尚未执行，要用户批准。**
+- 部署配置 `SHOP_NUMBERING_REGISTER_TABLE` 与 `site-check.sh` 的检查先不动：新包不读，回退到旧包时还要用。第 4 步清表时一起去掉。

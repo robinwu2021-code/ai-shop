@@ -3,6 +3,7 @@ package ai.neargo.shop.printing.center.service.impl;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
@@ -124,13 +125,13 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                 .eq("printer_no", at.getPrinterNo())
                                 .eq("lease_owner", i.agentNo())
                                 .eq("active_attempt_no", at.getAttemptNo()));
-        return rt != null && rt.getLeaseUntil() != null && rt.getLeaseUntil().isAfter(now())
+        return rt != null && rt.getLeaseUntil() != null && rt.getLeaseUntil().isAfter(UtcTime.now())
                 ? rt
                 : null;
     }
 
     private ClaimedAttempt view(PrnAttempt at, PrnJob j, PrnPrinter rt) {
-        var until = rt == null ? Instant.EPOCH : instant(rt.getLeaseUntil());
+        var until = rt == null ? Instant.EPOCH : UtcTime.instant(rt.getLeaseUntil());
         return new ClaimedAttempt(
                 at.getAttemptNo(),
                 at.getJobNo(),
@@ -157,7 +158,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                             locked != null
                                     && "PAIRING".equals(locked.getStatus())
                                     && locked.getEnrollmentExpiresAt() != null
-                                    && locked.getEnrollmentExpiresAt().isAfter(now())
+                                    && locked.getEnrollmentExpiresAt().isAfter(UtcTime.now())
                                     && secrets.matches(r.enrollmentCode(), locked.getEnrollmentHash())
                                     && r.platform() != null
                                     && r.platform().equals(locked.getPlatform()),
@@ -170,8 +171,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                     locked.setStatus("ACTIVE");
                     locked.setEnrollmentHash(null);
                     locked.setSoftwareVersion(r.softwareVersion());
-                    locked.setLastSeenAt(now());
-                    locked.setUpdatedAt(now());
+                    locked.setLastSeenAt(UtcTime.now());
+                    locked.setUpdatedAt(UtcTime.now());
                     updated(agents.updateById(locked));
                     return new DeviceEnrollVO(r.agentNo(), sealed, version);
                 });
@@ -181,8 +182,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
         var a = current(i, null);
         a.setSessionEpoch(a.getSessionEpoch() + 1);
         a.setSoftwareVersion(r.softwareVersion());
-        a.setLastSeenAt(now());
-        a.setUpdatedAt(now());
+        a.setLastSeenAt(UtcTime.now());
+        a.setUpdatedAt(UtcTime.now());
         updated(agents.updateById(a));
         return new DeviceOpenSessionVO(a.getSessionEpoch(), 15, Instant.now());
     }
@@ -220,11 +221,11 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                                 "health_observed_at",
                                                 LocalDateTime.ofInstant(
                                                         observation.observedAt(), ZoneOffset.UTC))
-                                        .set("updated_at", now()));
+                                        .set("updated_at", UtcTime.now()));
                     }
                     g.setCapabilities(json.write(Map.of("registeredDevices", registered)));
-                    g.setLastSeenAt(now());
-                    g.setUpdatedAt(now());
+                    g.setLastSeenAt(UtcTime.now());
+                    g.setUpdatedAt(UtcTime.now());
                     updated(agents.updateById(g));
 
                     var mine =
@@ -248,14 +249,14 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                     if (printerNos.isEmpty())
                         return new DeviceHeartbeatVO(true, Instant.now(), false, grants, probes, cancels);
                     // 续租并入心跳：本代理持有、租约未过期的投递顺延（条件更新，第②道）
-                    var until = now().plusSeconds(LEASE_SECONDS);
+                    var until = UtcTime.now().plusSeconds(LEASE_SECONDS);
                     for (var rt :
                             printers.selectList(
                                     PrintSupport.<PrnPrinter>owned(scope(i))
                                             .in("printer_no", printerNos)
                                             .eq("lease_owner", i.agentNo())
                                             .isNotNull("active_attempt_no")
-                                            .gt("lease_until", now()))) {
+                                            .gt("lease_until", UtcTime.now()))) {
                         int renewed =
                                 printers.update(
                                         null,
@@ -264,8 +265,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                                 .eq("lease_owner", i.agentNo())
                                                 .eq("active_attempt_no", rt.getActiveAttemptNo())
                                                 .set("lease_until", until)
-                                                .set("updated_at", now()));
-                        if (renewed == 1) grants.add(new LeaseGrant(rt.getActiveAttemptNo(), instant(until)));
+                                                .set("updated_at", UtcTime.now()));
+                        if (renewed == 1) grants.add(new LeaseGrant(rt.getActiveAttemptNo(), UtcTime.instant(until)));
                     }
                     for (var j :
                             jobs.selectList(
@@ -304,7 +305,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                     .eq("printer_no", no)
                                     .eq("lease_owner", i.agentNo())
                                     .isNotNull("active_attempt_no")
-                                    .gt("lease_until", now()));
+                                    .gt("lease_until", UtcTime.now()));
             if (rt != null) {
                 var at = attempt(rt.getActiveAttemptNo(), i);
                 out.add(view(at, job(at, i), rt));
@@ -318,12 +319,12 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                             status -> {
                                 var at = attempt(prepared.dispatch().attemptNo(), i);
                                 at.setStatus("ACCEPTED");
-                                at.setAcceptedAt(now());
-                                at.setUpdatedAt(now());
+                                at.setAcceptedAt(UtcTime.now());
+                                at.setUpdatedAt(UtcTime.now());
                                 updated(attempts.updateById(at));
                                 var j = job(at, i);
                                 PrintSupport.stage(j, "ACCEPTED");
-                                j.setUpdatedAt(now());
+                                j.setUpdatedAt(UtcTime.now());
                                 updated(jobs.updateById(j));
                                 return view(at, j, held(at, i));
                             }));

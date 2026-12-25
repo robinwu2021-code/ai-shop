@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.PlatformWritePrerequisites;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.product.policy.StoreCatalogStages;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -157,7 +158,7 @@ public class StoreSalesCatalogServiceImpl implements StoreSalesCatalogService {
         version.setCatalogVersionNo(BizKey.next("PCV"));
         version.setStage(StoreCatalogStages.PUBLISHED);
         version.setVersionNo(Math.toIntExact(Math.addExact(current, 1L)));
-        version.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
+        version.setPublishedAt(UtcTime.now());
         version.setEffectiveAt(request.validFrom().toLocalDateTime());
         version.setFrozenContent(payload);
         version.setSnapshotHash(hash);

@@ -18,6 +18,7 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
       "@shared": fileURLToPath(new URL("../packages/shared/src", import.meta.url)),
+      "@ai-shop/core": fileURLToPath(new URL("../packages/core/src", import.meta.url)),
       /*
        * 组件库。**没有这条时 `<sh-*>` 在测试里根本不渲染** ——
        * 它们靠 uni 的 easycom（pages.json 里 `^sh-(.*)` → `@ai-shop/ui/components/sh-$1.vue`）

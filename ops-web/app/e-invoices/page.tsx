@@ -3,6 +3,7 @@
 // 运营端 · 电子发票（TDD-发票模块 §18）。三个页签：营业人一览（配置、余量、积压）、上传任务、发票查询。
 // 一级菜单「电子发票」的二级菜单按 ?tab= 进到各页签；号段在单独一页 /e-invoices/ranges（台湾发票 P1 §6.1）。
 // 处置按钮只在有 finance:invoice:verify 时出现；核验、领号、查单按后端给的供应商能力集合显示（TDD-发票-供应商能力定义完善 D1），不认厂商码。
+import { minorToMajor } from "@ai-shop/core/money";
 import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -34,7 +35,7 @@ type Tab = "sellers" | "transmissions" | "invoices";
 const TABS: readonly Tab[] = ["sellers", "transmissions", "invoices"];
 
 /** 发票金额以分存（minor），票面是整元 */
-const money = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString()}`;
+const money = (minor: number, currency: string) => `${currency} ${minorToMajor(minor).toLocaleString()}`;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function EInvoicesPage() {

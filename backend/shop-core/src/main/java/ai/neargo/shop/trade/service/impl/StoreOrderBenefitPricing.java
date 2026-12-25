@@ -7,6 +7,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ManualOff;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.ActivityMode;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
@@ -22,9 +23,6 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -239,7 +237,7 @@ final class StoreOrderBenefitPricing {
         row.setReceivableMinor(priced.receivableMinor());
         row.setRemainingDueMinor(priced.receivableMinor());
         row.setStatus(PriceQuoteStatus.ACTIVE);
-        row.setExpiresAt(now().plusSeconds(ttlSeconds));
+        row.setExpiresAt(UtcTime.nowTruncatedToMillis().plusSeconds(ttlSeconds));
         return row;
     }
 
@@ -261,9 +259,5 @@ final class StoreOrderBenefitPricing {
         return new Quoted(quoteNo, discounts.stream()
                 .filter(d -> CounterQuoteService.DISCOUNT_COUPON.equals(d.kind()))
                 .map(DiscountView::refNo).findFirst().orElse(null), itemLines, memberPrice);
-    }
-
-    static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }

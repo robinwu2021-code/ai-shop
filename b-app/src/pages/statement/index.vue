@@ -63,7 +63,7 @@
         -->
         <text class="txt-caption txt-quiet sh-num line__break">{{ t("statement.lineBreak", {
           gross: money(l.grossMinor),
-          rate: pct(l.commissionRate),
+          rate: percentOfBp(l.commissionRate),
           commission: money(l.commissionMinor),
           fee: money(l.serviceFeeMinor),
         }) }}<text v-if="l.freightIncomeMinor > 0 || l.freightCostMinor > 0">{{
@@ -91,7 +91,8 @@ import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
-import { money } from "@shared/utils/money";
+import { percentOfBp } from "@ai-shop/core/money";
+import { money, toMajor } from "@shared/utils/money";
 import { pick } from "@ai-shop/ui/prompt";
 import { saveCsv } from "@/utils/csv-file";
 import type { Statement, StatementLine } from "@/api/contract";
@@ -108,11 +109,6 @@ const data = ref<Statement | null>(null);
 const period = ref("");
 
 const lines = computed<StatementLine[]>(() => data.value?.lines ?? []);
-
-/** 万分比 → 百分比文本。5 00 是 5.00% */
-function pct(bp: number) {
-  return `${(bp / 100).toFixed(2)}%`;
-}
 
 /**
  * 最近 12 个月 + 「全部」。
@@ -155,10 +151,10 @@ function exportCsv() {
   ].join(",");
   const rows = lines.value.map((l) => [
     l.documentNo ?? "", l.orderNo,
-    (l.grossMinor / 100).toFixed(2), pct(l.commissionRate),
-    (l.commissionMinor / 100).toFixed(2), (l.serviceFeeMinor / 100).toFixed(2),
-    (l.freightIncomeMinor / 100).toFixed(2), (l.freightCostMinor / 100).toFixed(2),
-    (l.netMinor / 100).toFixed(2),
+    toMajor(l.grossMinor), percentOfBp(l.commissionRate),
+    toMajor(l.commissionMinor), toMajor(l.serviceFeeMinor),
+    toMajor(l.freightIncomeMinor), toMajor(l.freightCostMinor),
+    toMajor(l.netMinor),
     t(`statement.st_${l.status}`),
     // 空凭证号留空格子，不写「无」—— 导进 Excel 后「无」会变成一个要人去筛的值
     l.voucherNo ?? "",

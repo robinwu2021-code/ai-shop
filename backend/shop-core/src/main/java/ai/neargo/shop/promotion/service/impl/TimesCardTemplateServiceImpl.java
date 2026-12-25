@@ -6,8 +6,9 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardSaveCmd;
 import ai.neargo.shop.promotion.dto.TimesCardModels.TimesCardVO;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -24,10 +25,7 @@ import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -53,26 +51,30 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
     private final PmtActivityScopeMapper scopes;
     private final EntUsageMapper usages;
     private final GoodsQueryPort goods;
-    private final CoreMarketingDocumentNumbers documentNumbers;
+    private final SequenceNumbers numbers;
     private final StoreOwnershipWritePort ownership;
     private final MarketingCurrency currencies;
     private final ObjectMapper json;
+    /** 主体归属锁在主库：外层开主库事务锁到写完，里面再开会员营销库事务 */
+    private final TransactionTemplate ownerTx;
     private final TransactionTemplate memberTx;
 
     public TimesCardTemplateServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
             PmtActivityScopeMapper scopes, EntUsageMapper usages, GoodsQueryPort goods,
-            CoreMarketingDocumentNumbers documentNumbers, StoreOwnershipWritePort ownership,
+            SequenceNumbers numbers, StoreOwnershipWritePort ownership,
             MarketingCurrency currencies, ObjectMapper json,
+            @Qualifier("transactionManager") PlatformTransactionManager ownerTx,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
         this.scopes = scopes;
         this.usages = usages;
         this.goods = goods;
-        this.documentNumbers = documentNumbers;
+        this.numbers = numbers;
         this.ownership = ownership;
         this.currencies = currencies;
         this.json = json;
+        this.ownerTx = new TransactionTemplate(ownerTx);
         this.memberTx = new TransactionTemplate(memberTx);
     }
 
@@ -94,20 +96,19 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
                 || !TimesCardSalePort.GOODS_TYPE.equals(sku.categoryType())) {
             throw BizException.of(ErrorCode.TIMES_CARD_SKU_INVALID);
         }
-        String cardNo = BizKey.next(BizKey.PROMO_COUPON);
-        DataScopeContext.executeWithoutScope(() -> documentNumbers.transaction(
-                Map.of(DocumentType.MARKETING_COUPON_TEMPLATE, 1), () -> {
+        String cardNo = numbers.next(BizNumber.COUPON_TEMPLATE);
+        DataScopeContext.executeWithoutScope(() -> ownerTx.execute(owner -> {
                     ownership.lockEntityAndCheck(TENANT, entityNo);
                     return memberTx.execute(tx -> {
-                        EntTemplate taken = templates.cardSoldBy(TENANT, entityNo, cmd.skuNo(), now());
+                        EntTemplate taken = templates.cardSoldBy(TENANT, entityNo, cmd.skuNo(),
+                                UtcTime.nowTruncatedToMillis());
                         if (taken != null && !EntTemplate.DISABLED.equals(taken.getStatus())) {
                             throw BizException.of(ErrorCode.TIMES_CARD_SKU_TAKEN);
                         }
                         EntTemplate row = version(cardNo, entityNo, cmd, operatorNo);
                         row.setStatus(EntTemplate.ACTIVE);
                         row.setIssuePaused(0);
-                        changed(documentNumbers.bind(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template",
-                                row, cardNo, templates::insert, EntTemplate::setDocumentNo));
+                        changed(templates.insert(row));
                         PmtActivityBudget quota = PmtActivityBudget.forTemplate(cardNo);
                         quota.setTenantNo(TENANT);
                         quota.setCurrency(row.getCurrency());
@@ -157,7 +158,7 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
                 EntTemplate change = CouponTemplateServiceImpl.change(editable(entityNo, cardNo));
                 if (PmtCoupon.ENDED.equals(status)) {
                     change.setStatus(EntTemplate.DISABLED);
-                    change.setEffectiveTo(now());
+                    change.setEffectiveTo(UtcTime.nowTruncatedToMillis());
                 } else {
                     change.setIssuePaused(PmtCoupon.PAUSED.equals(status) ? 1 : 0);
                 }
@@ -177,7 +178,7 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
     }
 
     private EntTemplate version(String cardNo, String entityNo, TimesCardSaveCmd c, String operatorNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.nowTruncatedToMillis();
         EntTemplate t = new EntTemplate();
         t.setTenantNo(TENANT);
         t.setTemplateNo(cardNo);
@@ -197,8 +198,8 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
         if (PmtCoupon.RELATIVE.equals(c.validityMode())) {
             t.setValidDays(c.validDays());
         } else {
-            t.setValidFrom(utc(c.startAt()));
-            t.setValidUntil(utc(c.endAt()));
+            t.setValidFrom(UtcTime.of(c.startAt()));
+            t.setValidUntil(UtcTime.of(c.endAt()));
         }
         t.setStartBasis("PAID");
         t.setPeriodBasis("ROLLING_DAYS");
@@ -259,8 +260,6 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
             return List.of();
         }
         List<String> cardNos = rows.stream().map(EntTemplate::getTemplateNo).toList();
-        documentNumbers.load(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", rows,
-                EntTemplate::getTemplateNo, EntTemplate::setDocumentNo);
         Map<String, PmtActivityBudget> quota = quotas.selectList(Wrappers.<PmtActivityBudget>lambdaQuery()
                         .eq(PmtActivityBudget::getTenantNo, TENANT)
                         .eq(PmtActivityBudget::getTargetType, PmtActivityBudget.TEMPLATE)
@@ -286,28 +285,16 @@ public class TimesCardTemplateServiceImpl implements TimesCardTemplateService {
                            SkuSnapshot sku) {
         return new TimesCardVO(t.getTemplateNo(), t.getTitle(), t.getSaleSkuNo(), sku == null ? null : sku.goodsNo(),
                 sku == null ? null : sku.price(), t.getCurrency(), t.getTotalUnits(), t.getValidityMode(),
-                t.getValidDays(), millis(t.getValidFrom()), millis(t.getValidUntil()),
+                t.getValidDays(), UtcTime.millis(t.getValidFrom()), UtcTime.millis(t.getValidUntil()),
                 CouponRule.refs(scope, PmtCoupon.SCOPE_STORE), CouponRule.refs(scope, PmtCoupon.SCOPE_GOODS),
                 quota.getQuotaLimit() == null ? null : quota.getQuotaLimit().intValue(), quota.getPerUserLimit(),
                 json.readValue(t.getPolicySnapshot(), Policy.class).remark(), t.couponStatus(), quota.getQuotaUsed(),
-                quota.getQuotaHeld(), used.times(), t.getDocumentNo());
+                quota.getQuotaHeld(), used.times(), t.getTemplateNo());
     }
 
     private static void changed(int rows) {
         if (rows != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
-
-    private static LocalDateTime utc(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
-    }
-
-    private static Long millis(LocalDateTime time) {
-        return time == null ? null : time.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 }

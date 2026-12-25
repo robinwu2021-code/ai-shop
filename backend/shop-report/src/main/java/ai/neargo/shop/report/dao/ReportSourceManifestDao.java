@@ -2,6 +2,7 @@ package ai.neargo.shop.report.dao;
 
 import java.util.List;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.report.support.ReportEvidenceCodec;
 import ai.neargo.shop.spi.report.ReportContracts.BuildLease;
 import ai.neargo.shop.spi.report.ReportContracts.Coverage;
@@ -22,7 +23,7 @@ public class ReportSourceManifestDao extends ReportDaoSupport {
                   :reason,:evidence,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                 """,lease.partition().scope()).param("build",lease.buildNo()).param("attempt",lease.attemptNo())
                 .param("owner",source.source().owner().name()).param("family",source.source().family()).param("ref",source.snapshotRef())
-                .param("version",source.sourceVersion()).param("asof",utc(source.asOfAt())).param("count",source.rowCount())
+                .param("version",source.sourceVersion()).param("asof",UtcTime.of(source.asOfAt())).param("count",source.rowCount())
                 .param("checksum",source.checksum()).param("coverage",source.coverage().name()).param("reason",source.unknownReason())
                 .param("evidence",ReportEvidenceCodec.json(source.sourceRefs())).update();
     }

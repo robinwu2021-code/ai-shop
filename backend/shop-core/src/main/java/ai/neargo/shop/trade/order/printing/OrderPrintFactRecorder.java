@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.printing;
 
 import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.trade.entity.*;
@@ -184,7 +185,7 @@ public class OrderPrintFactRecorder {
         f.setPrintability(diagnostics.isEmpty() ? "READY" : "BLOCKED");
         f.setBlockCode(diagnostics.isEmpty() ? null : diagnostics.getFirst());
         f.setDiagnostics(json.writeValueAsString(diagnostics.stream().distinct().toList()));
-        f.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        f.setCreatedAt(UtcTime.now());
         f.setUpdatedAt(f.getCreatedAt());
         return f;
     }
@@ -358,7 +359,7 @@ public class OrderPrintFactRecorder {
         f.setPrintability(diagnostics.isEmpty() ? "READY" : "BLOCKED");
         f.setBlockCode(diagnostics.isEmpty() ? null : diagnostics.getFirst());
         f.setDiagnostics(json.writeValueAsString(diagnostics));
-        f.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        f.setCreatedAt(UtcTime.now());
         f.setUpdatedAt(f.getCreatedAt());
         return f;
     }

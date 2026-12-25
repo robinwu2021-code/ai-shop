@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
@@ -2048,10 +2049,10 @@ public class OrderServiceImpl implements OrderService {
         var gifts = pricing.benefits().gifts().quantities();
         var discounts = pricing.benefits().discounts();
         long now = System.currentTimeMillis();
-        String orderNo = numbers.next("OD");
+        String orderNo = numbers.next(BizNumber.ORDER);
         Map<String, String> subOrderNoOf = new LinkedHashMap<>();
         for (Group g : split.groups) {
-            subOrderNoOf.put(g.key(), numbers.next("OS"));
+            subOrderNoOf.put(g.key(), numbers.next(BizNumber.SUB_ORDER));
         }
 
         // ⑥ 落库：主单 + 子单 + 行，同一事务

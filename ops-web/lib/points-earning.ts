@@ -5,6 +5,7 @@ export type EarningChangeAction = Exclude<EarningRuleAction, "IMPORT">;
 /** Reward calculation mode; historical fixed rewards remain readable. */
 export type EarningRewardMode = "RATIO" | "FIXED";
 
+import { parseMajorText } from "@ai-shop/core/money";
 import type { PointsTypeConfig } from "@/lib/types";
 export interface EarningCategory {
   /** Product category identifier; null when no category was assigned. */
@@ -108,17 +109,15 @@ export interface EarningCalculation {
 /** Decimal text is checked before conversion; no implicit rounding of operator input. */
 export function percentToBasisPoints(input: string): number {
   if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(input.trim())) throw new Error("比例需为 0～100%，最多两位小数");
-  const [whole, fraction = ""] = input.trim().split(".");
-  const value = Number(whole) * 100 + Number(fraction.padEnd(2,"0"));
+  const value = Number(parseMajorText(input, 2));
   if (value > 10000) throw new Error("比例需为 0～100%");
   return value;
 }
 export function fiatToMinor(input: string, scale: number): number {
   if (!new RegExp(scale === 0 ? "^\\d+$" : `^\\d+(?:\\.\\d{1,${scale}})?$`).test(input.trim())) throw new Error("金额格式或小数位不正确");
-  const [whole,fraction=""]=input.trim().split(".");
-  const amount=BigInt(whole)*10n**BigInt(scale)+BigInt(fraction.padEnd(scale,"0"));
-  if(amount>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("金额过大");
-  return Number(amount);
+  const amount = Number(parseMajorText(input, scale) ?? NaN);
+  if (!Number.isSafeInteger(amount)) throw new Error("金额过大");
+  return amount;
 }
 export interface OrderEarningInspection {
   /** Parent order identifier for the reward inspection. */

@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.ChannelOrderContracts;
@@ -14,6 +13,7 @@ import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.commerce.policy.ChannelOrderPolicy;
 import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 
@@ -89,7 +89,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                                     && "ACTIVE".equals(c.connection().getStatus())
                                     && "GRANTED".equals(grant.getStatus())
                                     && (grant.getExpiresAt() == null
-                                            || grant.getExpiresAt().isAfter(now())));
+                                            || grant.getExpiresAt().isAfter(UtcTime.now())));
                     var scopes = data.db.json.readTree(grant.getGrantedScopes());
                     require(scopes.isArray());
                     boolean allowed = false;
@@ -107,7 +107,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                     op.setRequestHash(
                             ChannelIdentity.hash(data.db.json.writeValueAsString(intent)));
                     op.setStatus("QUEUED");
-                    op.setNextRecoveryAt(now());
+                    op.setNextRecoveryAt(UtcTime.now());
                     data.db.operations.insert(op);
                     return ChannelOperationServiceImpl.view(op, null);
                 },
@@ -145,7 +145,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                             row.getVersion().equals(request.version())
                                     && RECOVERABLE.contains(row.getImportStatus())
                                     && (row.getLeaseUntil() == null
-                                            || !row.getLeaseUntil().isAfter(now())));
+                                            || !row.getLeaseUntil().isAfter(UtcTime.now())));
                     var op = operation(c, number, actor, "CHANNEL_IMPORT_RECOVERY");
                     op.setBusinessRevision(row.getActiveRevisionNo());
                     op.setRequestHash(
@@ -169,7 +169,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                                                                                             .getImportStatus())
                                                                     ? CimOrderLink.WAITING_OWNER
                                                                     : row.getImportStatus())
-                                                    .set("next_attempt_at", now())
+                                                    .set("next_attempt_at", UtcTime.now())
                                                     .set("version", row.getVersion() + 1))
                                     == 1);
                     data.db.operations.insert(op);
@@ -242,7 +242,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("operation_type", "CHANNEL_ORDER_REFRESH")
                                                 .in("status", "QUEUED", "RUNNING", "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -337,8 +337,8 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
         var op = lock(candidate.getEntityNo(), candidate.getOperationNo());
         if (!Set.of("QUEUED", "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) {
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) {
             return null;
         }
         var gateway = data.gateways.get(op.getProfileNo());
@@ -347,7 +347,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                     Wrappers.<CimOperation>update()
                             .eq("tenant_no", "MAIN")
                             .eq("id", op.getId())
-                            .set("next_recovery_at", now().plusMinutes(1))
+                            .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                             .setSql("version=version+1"));
             return null;
         }
@@ -371,7 +371,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
         a.setFence(fence);
         a.setAttemptKind("QUERY");
         a.setProviderRequestRef(op.getOperationNo());
-        a.setStartedAt(now());
+        a.setStartedAt(UtcTime.now());
         a.setOutcome("RUNNING");
         data.db.attempts.insert(a);
         require(
@@ -383,8 +383,8 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                                         .set("fence", fence)
                                         .set("current_attempt_no", attempt)
                                         .set("status", "RUNNING")
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(op, intent, attempt, fence, gateway);
@@ -447,7 +447,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                         .eq("tenant_no", "MAIN")
                         .eq("id", a.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", result)
                         .set(
                                 "response_ref",
@@ -462,7 +462,7 @@ public final class ChannelOrderMaintenanceService implements ChannelRecoveryPort
                         .set(
                                 "original_evidence_ref",
                                 snapshot == null ? null : snapshot.originalReceiptRef())
-                        .set("next_recovery_at", snapshot == null ? now().plusSeconds(30) : null)
+                        .set("next_recovery_at", snapshot == null ? UtcTime.now().plusSeconds(30) : null)
                         .setSql("version=version+1"));
         return snapshot != null;
     }

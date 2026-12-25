@@ -278,7 +278,7 @@ async function allowance() {
     maxlength: 12,
   }))?.trim();
   if (!raw) return;
-  const amountMinor = invoiceMinor(raw, i.currency);
+  const amountMinor = invoiceMinor(raw);
   if (!Number.isFinite(amountMinor) || amountMinor <= 0 || amountMinor > left) {
     error.value = String(t("salesInvoice.invalidAmount"));
     return;

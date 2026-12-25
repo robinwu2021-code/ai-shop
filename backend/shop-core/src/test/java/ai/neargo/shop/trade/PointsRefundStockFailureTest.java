@@ -28,7 +28,6 @@ import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionService;
 import ai.neargo.shop.trade.service.impl.AfterSaleServiceImpl;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -58,8 +57,6 @@ class PointsRefundStockFailureTest {
         stock = part(StockPort.class);
         when(part(PlatformTransactionManager.class).getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
         // 单据号只是回填展示用，原样交回读到的那一行
-        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
-                ? call.getArgument(3) : null));
         service.setPointsRefundIntegration(null, null, source, null);
         service.setPointsClosure(mock(OrderPointsClosureFlowService.class));
 

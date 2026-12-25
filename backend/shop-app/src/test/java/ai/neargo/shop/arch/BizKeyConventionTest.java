@@ -173,23 +173,6 @@ class BizKeyConventionTest {
         }
     }
 
-    @Test void humanNumbersCannotUseRandomEntityOrDigestGenerators() throws IOException {
-        Pattern setter=Pattern.compile("\\.setDocumentNo\\(");
-        Pattern forbidden=Pattern.compile("BizKey\\.next|randomUUID|currentTimeMillis|nanoTime|digest\\(");
-        var violations=new ArrayList<String>();
-        for(Path main:mainSourceRoots())try(var files=Files.walk(main)) {
-            for(Path file:files.filter(p->p.toString().endsWith(".java")).toList()) {
-                String source=stripComments(Files.readString(file));var matcher=setter.matcher(source);
-                while(matcher.find())if(forbidden.matcher(statementAt(source,matcher.start())).find())
-                    violations.add(BACKEND.relativize(file).toString());
-            }
-        }
-        assertThat(violations).as("documentNo must come from the registered generator").isEmpty();
-        assertThat(forbidden.matcher("row.setDocumentNo(BizKey.next(BizKey.ORDER))").find()).isTrue();
-        assertThat(approvedInternalIdentity(Path.of("x/pay/entitlement/service/EntitlementGrantWriter.java"),
-            "row.setDocumentNo(UUID.randomUUID())")).isFalse();
-    }
-
     /** backend 下每个模块的 main 源码根。少一个模块也无妨 —— 走得到的就扫 */
     private static List<Path> mainSourceRoots() throws IOException {
         try (var paths=Files.walk(BACKEND,5)) {

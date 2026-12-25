@@ -1,7 +1,5 @@
 package ai.neargo.shop.trade.port;
 
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.PeriodOrderPort;
@@ -23,13 +21,6 @@ import java.util.stream.Collectors;
 /** {@link PeriodOrderPort} 的实现。见接口注释。 */
 @Component
 public class PeriodOrderPortImpl implements PeriodOrderPort {
-    private CoreMarketingDocumentNumbers documentNumbers;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
-        this.documentNumbers = documentNumbers;
-    }
-
-
     private static final Logger log = LoggerFactory.getLogger(PeriodOrderPortImpl.class);
 
     private final StoreOrderMapper subOrderMapper;
@@ -88,7 +79,6 @@ public class PeriodOrderPortImpl implements PeriodOrderPort {
                         .eq(OrdSubOrder::getPeriodNo, periodNo)
                         .notIn(OrdSubOrder::getStatus,
                                 List.of(OrdSubOrder.WAIT_PAY, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED))));
-        return documentNumbers.withReservation(java.util.Map.of(DocumentType.AFTER_SALE, subs.size()), () -> {
         int started = 0;
         for (OrdSubOrder s : subs) {
             /*
@@ -106,6 +96,5 @@ public class PeriodOrderPortImpl implements PeriodOrderPort {
             }
         }
         return started;
-        });
     }
 }

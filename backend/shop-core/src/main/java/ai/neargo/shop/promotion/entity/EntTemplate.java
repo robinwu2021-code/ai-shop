@@ -1,7 +1,6 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
 import lombok.Getter;
@@ -27,9 +26,6 @@ public class EntTemplate extends BaseEntity {
     public static final String PAID_ORDER = "PAID_ORDER";
     /** 储值卡：储值活动的一个充值档位 */
     public static final String STORED_VALUE = "STORED_VALUE";
-
-    @TableField(exist = false)
-    private String documentNo;
 
     private String templateNo;
     private String versionNo;

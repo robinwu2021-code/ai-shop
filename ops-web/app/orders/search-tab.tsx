@@ -2,13 +2,13 @@
 
 // 订单检索（矩阵 P-4.1）：子订单列表 + 只读详情 + 导出。订单在这里不改 ——
 // 改状态在「异常订单」，代客取消在「代客下单」。
+import { toMajorText } from "@ai-shop/core/money";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { usePaging } from "@/lib/use-paging";
 import { fill } from "@/lib/use-copy";
-import { MINOR_UNIT } from "@/lib/constants";
 import { fmtTime, orderMoney } from "@/lib/utils";
 import { exportCsv } from "@/lib/export-csv";
 import type { Order } from "@/lib/types";
@@ -99,7 +99,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
               { header: c.colCommunity, value: (o: Order) => o.communityName },
               { header: c.colStatus, value: (o: Order) => statusMap[o.status].label },
               // 导出给财务对账用：给金额本身，不给带货币符号的展示串
-              { header: c.exportPaidYuan, value: (o: Order) => (o.payAmount / MINOR_UNIT).toFixed(2) },
+              { header: c.exportPaidYuan, value: (o: Order) => toMajorText(o.payAmount) },
               { header: c.colCreatedAt, value: (o: Order) => o.createdAt },
             ],
             list.data?.records ?? [],

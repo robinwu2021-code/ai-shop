@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.StoreItemReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.StoreItemVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.StoreSettingsReq;
@@ -23,8 +24,6 @@ import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoicePort.StoreSettings;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,7 +77,7 @@ public class InvoiceStoreSetupServiceImpl implements InvoiceStoreSetupService {
         settings.update(null, new UpdateWrapper<IvcStoreSetting>().eq("id", row.getId())
                 .set("default_tax_type", request.defaultTaxType()).set("invoice_timing", request.invoiceTiming())
                 .set("no_buyer_action", request.noBuyerAction()).set("donate_code", code)
-                .set("updated_by", scope.actorNo()).set("updated_at", now()));
+                .set("updated_by", scope.actorNo()).set("updated_at", UtcTime.now()));
         return new StoreSettingsVO(request.defaultTaxType(), request.invoiceTiming(), request.noBuyerAction(), code);
     }
 
@@ -165,7 +164,7 @@ public class InvoiceStoreSetupServiceImpl implements InvoiceStoreSetupService {
         fresh.setStoreNo(scope.storeNo());
         fresh.setInvoiceTiming(StoreSettings.MANUAL);
         fresh.setUpdatedBy(scope.actorNo());
-        fresh.setCreatedAt(now());
+        fresh.setCreatedAt(UtcTime.now());
         fresh.setUpdatedAt(fresh.getCreatedAt());
         try {
             settings.insert(fresh);
@@ -181,7 +180,7 @@ public class InvoiceStoreSetupServiceImpl implements InvoiceStoreSetupService {
         row.setSort(request.sort() == null ? 0 : request.sort());
         row.setEnabled(request.enabled() == null || request.enabled());
         row.setUpdatedBy(scope.actorNo());
-        row.setUpdatedAt(now());
+        row.setUpdatedAt(UtcTime.now());
     }
 
     private static QueryWrapper<IvcStoreSetting> settingOf(Scope scope) {
@@ -197,9 +196,5 @@ public class InvoiceStoreSetupServiceImpl implements InvoiceStoreSetupService {
     private static StoreItemVO view(IvcStoreItem row) {
         return new StoreItemVO(row.getStoreItemNo(), row.getName(), row.getTaxType(),
                 row.getSort() == null ? 0 : row.getSort(), Boolean.TRUE.equals(row.getEnabled()));
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 }

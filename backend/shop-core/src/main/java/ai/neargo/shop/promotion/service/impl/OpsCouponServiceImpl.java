@@ -3,13 +3,12 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.service.OpsCouponService;
 import ai.neargo.shop.promotion.dto.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVO;
 import ai.neargo.shop.promotion.dto.OpsCouponVO;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs;
 import ai.neargo.shop.promotion.entity.EntIssueBatch;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -27,7 +26,6 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -55,12 +53,11 @@ public class OpsCouponServiceImpl implements OpsCouponService {
     private final EntUsageMapper usages;
     private final UserQueryPort users;
     private final MerchantQueryPort merchants;
-    private final CoreMarketingDocumentNumbers documentNumbers;
     private final ObjectMapper json;
 
     public OpsCouponServiceImpl(CouponTemplateService coupons, CouponGrantService grants, EntTemplateMapper templates,
             PmtActivityBudgetMapper quotas, EntIssueBatchMapper batches, EntUsageMapper usages, UserQueryPort users,
-            MerchantQueryPort merchants, CoreMarketingDocumentNumbers documentNumbers, ObjectMapper json) {
+            MerchantQueryPort merchants, ObjectMapper json) {
         this.coupons = coupons;
         this.grants = grants;
         this.templates = templates;
@@ -69,7 +66,6 @@ public class OpsCouponServiceImpl implements OpsCouponService {
         this.usages = usages;
         this.users = users;
         this.merchants = merchants;
-        this.documentNumbers = documentNumbers;
         this.json = json;
     }
 
@@ -181,8 +177,6 @@ public class OpsCouponServiceImpl implements OpsCouponService {
             return List.of();
         }
         return DataScopeContext.executeWithoutScope(() -> {
-            documentNumbers.load(DocumentType.MARKETING_COUPON_ISSUE, "PMT", "ent_issue_batch", rows,
-                    EntIssueBatch::getBatchNo, EntIssueBatch::setDocumentNo);
             // 券名取发放那一版的：之后改名，这条记录仍读得懂
             Map<String, EntTemplate> version = templates.selectList(Wrappers.<EntTemplate>lambdaQuery()
                             .eq(EntTemplate::getTenantNo, TENANT).in(EntTemplate::getVersionNo,
@@ -193,7 +187,7 @@ public class OpsCouponServiceImpl implements OpsCouponService {
                 DirectTarget target = json.readValue(b.getAudienceSnapshot(), DirectTarget.class);
                 return new CouponIssueVO(b.getBatchNo(), t.getTemplateNo(), t.getTitle(), target.target(),
                         target.targetDesc(), b.getIssuedCount(), amount(t, b.getMaxExposureAmount()), b.getOperatorNo(),
-                        b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli(), b.getDocumentNo());
+                        b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli(), b.getBatchNo());
             }).toList();
         });
     }
@@ -225,8 +219,6 @@ public class OpsCouponServiceImpl implements OpsCouponService {
         }
         List<String> nos = rows.stream().map(EntTemplate::getTemplateNo).toList();
         return DataScopeContext.executeWithoutScope(() -> {
-            documentNumbers.load(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", rows,
-                    EntTemplate::getTemplateNo, EntTemplate::setDocumentNo);
             Map<String, PmtActivityBudget> quota = quotas.selectList(Wrappers.<PmtActivityBudget>lambdaQuery()
                             .eq(PmtActivityBudget::getTenantNo, TENANT)
                             .eq(PmtActivityBudget::getTargetType, PmtActivityBudget.TEMPLATE)
@@ -243,11 +235,11 @@ public class OpsCouponServiceImpl implements OpsCouponService {
         boolean platform = PmtActivity.PLATFORM_ENTITY.equals(t.getEntityNo());
         return new OpsCouponVO(t.getTemplateNo(), t.getTitle(), percent(t) ? DISCOUNT : FULL_CUT,
                 t.couponStatus(), t.getBenefitValue(), nz(t.getMinAmount()), t.getFunder(),
-                platform ? null : t.getEntityNo(), millis(t.getValidFrom()), millis(t.getValidUntil()),
+                platform ? null : t.getEntityNo(), UtcTime.millis(t.getValidFrom()), UtcTime.millis(t.getValidUntil()),
                 nz(q.getBudgetLimitAmount()), amount(t, q.getBudgetUsedAmount()), Math.toIntExact(q.getQuotaUsed()), redeemed,
                 t.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                t.getArchivedAt() == null ? null : millis(t.getArchivedAt()), Math.toIntExact(q.getQuotaLimit()),
-                q.getPerUserLimit(), nz(t.getBenefitCapAmount()), t.getDocumentNo());
+                UtcTime.millis(t.getArchivedAt()), Math.toIntExact(q.getQuotaLimit()),
+                q.getPerUserLimit(), nz(t.getBenefitCapAmount()), t.getTemplateNo());
     }
 
     /** 折扣券减多少要看订单，按封顶算出来的不是「已发放金额」，报 0 */
@@ -261,9 +253,5 @@ public class OpsCouponServiceImpl implements OpsCouponService {
 
     private static long nz(Long v) {
         return v == null ? 0L : v;
-    }
-
-    private static long millis(LocalDateTime t) {
-        return t.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 }

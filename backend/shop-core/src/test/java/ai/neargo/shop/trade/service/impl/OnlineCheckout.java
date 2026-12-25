@@ -19,8 +19,7 @@ import ai.neargo.shop.common.PayModes;
 import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
@@ -520,10 +519,8 @@ final class OnlineCheckout {
     private static SequenceNumbers numbers() {
         var numbers = mock(SequenceNumbers.class);
         var sequence = new AtomicLong();
-        when(numbers.next("OD")).thenAnswer(a -> DocumentNumberFormatter.format(DocumentType.TRADE_ORDER,
-                LocalDate.now(), sequence.incrementAndGet()));
-        when(numbers.next("OS")).thenAnswer(a -> DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,
-                LocalDate.now(), sequence.incrementAndGet()));
+        when(numbers.next(BizNumber.ORDER)).thenAnswer(a -> BizNumber.ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
+        when(numbers.next(BizNumber.SUB_ORDER)).thenAnswer(a -> BizNumber.SUB_ORDER.format(LocalDate.now(), sequence.incrementAndGet()));
         return numbers;
     }
 

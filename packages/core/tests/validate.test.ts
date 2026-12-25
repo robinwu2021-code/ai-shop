@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   digitsOnly, isEmail, isMoney, isNonNegativeInt, isOtp, isPhone, isPositiveInt, notBlank,
-} from "../src/utils/validate";
+} from "../src/validate";
 
 describe("手机号", () => {
   it("★★★ 只查长度会放行 00000000000 —— 那正是收编前 7 处各写一份的判据", () => {

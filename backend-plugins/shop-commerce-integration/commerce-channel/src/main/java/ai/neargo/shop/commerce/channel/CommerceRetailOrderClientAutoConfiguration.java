@@ -5,6 +5,7 @@ import ai.neargo.shop.spi.trade.RetailChannelOrderSourceInternalApi;
 import ai.neargo.shop.svc.ConfigServiceLocator;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.svc.SystemScopeSigningInterceptor;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,7 +36,8 @@ public class CommerceRetailOrderClientAutoConfiguration {
                 ServiceName.PLATFORM,
                 RetailChannelOrderIngestInternalApi.class,
                 Duration.ofSeconds(5),
-                new RetailOrderScopeInterceptor(key, Clock.systemUTC()));
+                new SystemScopeSigningInterceptor(
+                        key, Clock.systemUTC(), ScopeSignedRoutes.RETAIL));
     }
 
     @Bean
@@ -46,7 +48,8 @@ public class CommerceRetailOrderClientAutoConfiguration {
                 ServiceName.PLATFORM,
                 RetailChannelOrderSourceInternalApi.class,
                 Duration.ofSeconds(5),
-                new RetailOrderScopeInterceptor(key, Clock.systemUTC()));
+                new SystemScopeSigningInterceptor(
+                        key, Clock.systemUTC(), ScopeSignedRoutes.RETAIL));
     }
 
     @Bean

@@ -28,7 +28,7 @@ import { money } from "@shared/utils/money";
 import type { CrossStoreOverview, MerchantPlan, PaymentApplyment, Store } from "@shared/types";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import { slugSuggest } from "@/utils/slug";
-import { storeCanToggle, storeStateLabel, storeStateOf } from "@shared/utils/store-state";
+import { storeCanToggle, storeStateLabel, storeStateOf } from "@ai-shop/core/store-state";
 
 /**
  * 门店额度用尽（后端 `ErrorCode.STORE_QUOTA_EXCEEDED`）。

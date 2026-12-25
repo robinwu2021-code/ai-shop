@@ -5,6 +5,7 @@
 // - 令牌：当前运营会话令牌原样带上；OpsKit 回 ai-shop 内省换身份，按钮与可见范围以 OpsKit 返回为准，页面不自己判。
 // - 错误：{error, message, args, traceId, errors[{path, error}]} → OpsKitError；文案按 error 键查 error-keys.json。
 // - 放在 app/approvals 而不是 lib/api/https：后者受 shop openapi 对账闸门约束，而这些端点属于 OpsKit。
+import { createServiceRequest, type ServiceClientOptions } from "@/lib/api/service-request";
 import type {
   ApprovalQuery, ApprovalRow, ApprovalView, HistoryEntry, InstanceQuery, InstanceRow, Me, Page, SaveResult, SubjectHistory,
   Template, TemplateSummary, TemplateVersion, TodoCount, TodoRow,
@@ -35,12 +36,12 @@ export function resolveOpsKitBase(configured = process.env.NEXT_PUBLIC_OPSKIT_AP
   return value.replace(/\/+$/, "");
 }
 
-export interface OpsKitClientOptions {
-  baseUrl?: string;
-  fetcher?: typeof fetch;
-  getToken?: () => string | null | undefined;
-  locale?: () => string;
-  timeoutMs?: number;
+async function errorOf(res: Response): Promise<OpsKitError> {
+  const err = await res.json().catch(() => null) as { error?: string; message?: string; args?: Record<string, unknown>; traceId?: string; errors?: { path: string; error: string }[] } | null;
+  return new OpsKitError(err?.message || `HTTP ${res.status}`, {
+    status: res.status, key: err?.error ?? (res.status === 401 ? "opskit.auth.unauthenticated" : undefined),
+    args: err?.args, traceId: err?.traceId ?? res.headers.get("traceId") ?? undefined, fieldErrors: err?.errors,
+  });
 }
 
 export interface OpsKitApi {
@@ -66,46 +67,20 @@ export interface OpsKitApi {
   me(): Promise<Me>;
 }
 
-export function createOpsKitApi(opts: OpsKitClientOptions = {}): OpsKitApi {
+export function createOpsKitApi(opts: ServiceClientOptions = {}): OpsKitApi {
   const base = `${resolveOpsKitBase(opts.baseUrl)}/workspaces/${WORKSPACE}`;
-  const fetcher = opts.fetcher ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
-  const timeoutMs = opts.timeoutMs ?? 15000;
-
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const token = opts.getToken?.();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetcher(`${base}${path}`, {
-        method,
-        credentials: "same-origin",
-        cache: "no-store",
-        signal: controller.signal,
-        headers: {
-          Accept: "application/json",
-          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(opts.locale ? { "Accept-Language": opts.locale() } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => null) as { error?: string; message?: string; args?: Record<string, unknown>; traceId?: string; errors?: { path: string; error: string }[] } | null;
-        throw new OpsKitError(err?.message || `HTTP ${res.status}`, {
-          status: res.status, key: err?.error ?? (res.status === 401 ? "opskit.auth.unauthenticated" : undefined),
-          args: err?.args, traceId: err?.traceId ?? res.headers.get("traceId") ?? undefined, fieldErrors: err?.errors,
-        });
-      }
-      if (res.status === 204) return undefined as T;
-      const text = await res.text();
-      return (text ? JSON.parse(text) : undefined) as T;
-    } catch (e) {
-      if (controller.signal.aborted) throw new OpsKitError("timeout", { status: 0, key: "opskit.client.timeout" });
-      throw e;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  const send = createServiceRequest(opts, {
+    fromResponse: errorOf,
+    timeout: () => new OpsKitError("timeout", { status: 0, key: "opskit.client.timeout" }),
+  });
+  const call = <T>(method: string, path: string, body?: unknown): Promise<T> =>
+    send(
+      { method, url: `${base}${path}`, body },
+      async (res) => {
+        const text = await res.text();
+        return (text ? JSON.parse(text) : undefined) as T;
+      },
+    );
   const enc = encodeURIComponent;
   return {
     todosCount: () => call("POST", "/todos/count", {}),

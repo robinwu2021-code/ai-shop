@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.simulation.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -199,7 +200,7 @@ public class DefaultPrintSimulationFacade implements PrintSimulationFacade {
                     row.setStatus("PENDING");
                     row.setExpectedResults("{}");
                     row.setActualResults("{}");
-                    row.setNextCheckAt(now());
+                    row.setNextCheckAt(UtcTime.now());
                     row.setCreatedBy(a.actorNo());
                     simulations.insert(row);
                     AfterCommit.runOutsideTransaction("print-artifact "+no,transactionManager,

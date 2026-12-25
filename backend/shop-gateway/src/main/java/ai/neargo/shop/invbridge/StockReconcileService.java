@@ -4,11 +4,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.DocumentSource;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import java.util.Map;
-import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -41,7 +36,6 @@ public class StockReconcileService {
     }
 
     private final JdbcTemplate jdbc;
-    private final DocumentNumberCoordinator numbers;
     private final SyncAction action;
     private final StockSyncService stockSync;
     private final InvManagedService invManaged;
@@ -57,10 +51,8 @@ public class StockReconcileService {
     @Autowired
     public StockReconcileService(DataSource dataSource, StockSyncService stockSync, InvManagedService invManaged,
                                  StockFacts facts, MerchantQueryPort merchants,
-                                 tools.jackson.databind.ObjectMapper json,
-                                 @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+                                 tools.jackson.databind.ObjectMapper json) {
         this.jdbc = new JdbcTemplate(dataSource);
-        this.numbers = numbers;
         this.stockSync = stockSync;
         this.invManaged = invManaged;
         this.facts = facts;
@@ -70,10 +62,8 @@ public class StockReconcileService {
     }
 
     StockReconcileService(JdbcTemplate jdbc, InventoryWritebackService writeback,
-                          tools.jackson.databind.ObjectMapper json,
-                                 @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
+                          tools.jackson.databind.ObjectMapper json) {
         this.jdbc = jdbc;
-        this.numbers = numbers;
         this.action = (entity, store, sku, sourceRef) -> writeback.syncOne(entity, store, sku, sourceRef);
         this.stockSync = null;
         this.invManaged = null;
@@ -97,7 +87,7 @@ public class StockReconcileService {
         Stored stored = stored(operationNo);
         if (!Objects.equals(hash, stored.requestHash())) throw new IllegalArgumentException("operationNo 已用于其他库存请求");
         if (!inserted && "COMPLETED".equals(stored.status())) {
-            return new OperationResult(operationNo, stored.status(), readResult(stored.resultJson()),documentNo(operationNo));
+            return new OperationResult(operationNo, stored.status(), readResult(stored.resultJson()));
         }
         if (!inserted) jdbc.update("UPDATE prd_stock_sync_operation SET status='PROCESSING', updated_at=? WHERE operation_no=?",
                 LocalDateTime.now(), operationNo);
@@ -109,7 +99,7 @@ public class StockReconcileService {
             String resultJson = result == null ? null : writeResult(result);
             jdbc.update("UPDATE prd_stock_sync_operation SET status=?, result_json=?, updated_at=? WHERE operation_no=?",
                     status, resultJson, LocalDateTime.now(), operationNo);
-            return new OperationResult(operationNo, status, result,documentNo(operationNo));
+            return new OperationResult(operationNo, status, result);
         } catch (RuntimeException failure) {
             String status = "FAILED";
             jdbc.update("UPDATE prd_stock_sync_operation SET status=?, updated_at=? WHERE operation_no=?",
@@ -182,7 +172,7 @@ public class StockReconcileService {
                 operationNo, entityNo, storeNo);
         if (rows.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
         var row=rows.get(0);
-        return new OperationResult(row.operationNo(),row.status(),row.result(),documentNo(operationNo));
+        return new OperationResult(row.operationNo(),row.status(),row.result());
     }
 
     /** Merchant-safe, newest-first operation history; raw outbox payloads are never exposed. */
@@ -200,23 +190,17 @@ public class StockReconcileService {
                 readResult(rs.getString("result_json")), rs.getTimestamp("updated_at").toLocalDateTime());
         var rows = skuNo == null || skuNo.isBlank() ? jdbc.query(sql, mapper, entityNo, storeNo, safeSize, safePage * safeSize)
                 : jdbc.query(sql, mapper, entityNo, storeNo, skuNo, safeSize, safePage * safeSize);
-        var documents=numbers.findAll(DocumentType.INVENTORY_SYNC,rows.stream().map(r->source(r.operationNo())).toList());
-        return rows.stream().map(r->new OperationRecord(r.operationNo(),r.skuNo(),r.reason(),r.status(),r.result(),r.updatedAt(),documents.get(source(r.operationNo())))).toList();
+        return rows;
     }
 
     private boolean claim(String operationNo, String entityNo, String storeNo, String skuNo,
                           String reason, String hash) {
-        return numbers.transaction(Map.of(DocumentType.INVENTORY_SYNC,1),()-> {
-            try {
-                jdbc.update("INSERT INTO prd_stock_sync_operation (operation_no,entity_no,store_no,sku_no,reason,request_hash,status,updated_at) VALUES (?,?,?,?,?,?,'PROCESSING',?)",
-                        operationNo, entityNo, storeNo, skuNo, reason, hash, LocalDateTime.now());
-                numbers.bind(DocumentType.INVENTORY_SYNC,source(operationNo));
-                return true;
-            } catch (DuplicateKeyException exists) { return false; }
-        });
+        try {
+            jdbc.update("INSERT INTO prd_stock_sync_operation (operation_no,entity_no,store_no,sku_no,reason,request_hash,status,updated_at) VALUES (?,?,?,?,?,?,'PROCESSING',?)",
+                    operationNo, entityNo, storeNo, skuNo, reason, hash, LocalDateTime.now());
+            return true;
+        } catch (DuplicateKeyException exists) { return false; }
     }
-    private static DocumentSource source(String operationNo) {return new DocumentSource("MAIN","CORE","INVENTORY_SYNC",operationNo);}
-    private String documentNo(String operationNo) {return numbers.find(DocumentType.INVENTORY_SYNC,source(operationNo)).orElse(null);}
 
     private Stored stored(String operationNo) {
         return jdbc.queryForObject("SELECT request_hash,status,result_json FROM prd_stock_sync_operation WHERE operation_no=?",

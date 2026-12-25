@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.store.entity.PrdFulfillmentRequirement;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdServiceDefinition;
@@ -78,7 +79,7 @@ public class ServiceDefinitionPortImpl implements ServiceDefinitionPort {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             int next = current + 1;
-            var now = LocalDateTime.now(ZoneOffset.UTC);
+            var now = UtcTime.now();
             // 不带到新版本的行：这次写的那一行；按 SKU 发布而写了默认行时，还有这个 SKU 自己的旧覆盖行
             // （只剩它一个 SKU 时），否则它仍取旧覆盖行，这次发布对它不生效、商品时长却镜像成新的默认值
             java.util.Set<String> replaced = command.skuOverride() == null && !override

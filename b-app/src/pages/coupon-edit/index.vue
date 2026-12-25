@@ -22,7 +22,7 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { money, toMinor } from "@shared/utils/money";
+import { money, toMajor, toMinor } from "@shared/utils/money";
 import { couponKind, couponQuantity, couponRule, couponThreshold, couponValidity } from "@/shared/coupon-text";
 import type { MerchantCoupon, MerchantCouponDraft } from "@shared/types";
 
@@ -91,9 +91,9 @@ async function loadExisting(no: string) {
     title: c.title,
     kind,
     value: kind === "PERCENT" ? String(c.benefitValue / 1000)
-      : kind === "GOODS" ? "" : String((c.benefitValue / 100).toFixed(2)),
-    cap: c.benefitCapMinor ? String((c.benefitCapMinor / 100).toFixed(2)) : "",
-    minAmount: c.minAmountMinor ? String((c.minAmountMinor / 100).toFixed(2)) : "",
+      : kind === "GOODS" ? "" : toMajor(c.benefitValue),
+    cap: c.benefitCapMinor ? toMajor(c.benefitCapMinor) : "",
+    minAmount: c.minAmountMinor ? toMajor(c.minAmountMinor) : "",
     times: String(c.timesTotal > 1 ? c.timesTotal : 1),
     gift: c.benefitRef ?? "",
     validityMode: c.validityMode === "ABSOLUTE" ? "ABSOLUTE" : "RELATIVE",

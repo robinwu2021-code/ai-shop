@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.MerchantScopeRow;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
@@ -16,8 +17,6 @@ import ai.neargo.shop.promotion.entity.PmtActivityVersion;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -99,7 +98,7 @@ public class MerchantActivityScopes {
             version.setRuleSnapshot(snapshot);
             version.setRuleHash(Digests.sha256Hex(snapshot));
             version.setPublishedBy(actor);
-            version.setPublishedAt(now());
+            version.setPublishedAt(UtcTime.now());
             changed(versions.insert(version));
             for (PmtActivityScope row : rows) {
                 audit(row, tenant, actor);
@@ -251,14 +250,10 @@ public class MerchantActivityScopes {
         row.setTenantNo(tenant);
         row.setVersion(0L);
         row.setDeleted(0);
-        row.setCreatedAt(now());
-        row.setUpdatedAt(now());
+        row.setCreatedAt(UtcTime.now());
+        row.setUpdatedAt(UtcTime.now());
         row.setCreatedBy(by);
         row.setUpdatedBy(by);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 
     private static void changed(int rows) {

@@ -1,7 +1,6 @@
 package ai.neargo.shop.config.obs;
 
 import ai.neargo.shop.common.ApiAccessLogFilter;
-import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -39,11 +38,7 @@ public class ObsConfig {
             @Value("${shop.obs.exclude:/actuator/**,/ops/stream}") List<String> exclude,
             @Value("${shop.services.internal-token:}") String internalToken,
             @Value("${shop.job.internal-token:}") String jobToken) {
-        var reg = new FilterRegistrationBean<>(new ApiAccessLogFilter(accessLog, slowMs, exclude, internalToken, jobToken));
-        reg.setOrder(Ordered.HIGHEST_PRECEDENCE);
-        reg.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC);
-        reg.addUrlPatterns("/*");
-        return reg;
+        return ApiAccessLogFilter.registration(accessLog, slowMs, exclude, internalToken, jobToken);
     }
 
     /**

@@ -3,6 +3,7 @@
 // 结算分账：结算单列表，只读。它是「按商家拆单 + 分账」链路的收口 ——
 // 把商家的报备状态、自提点的服务费率、订单的流量来源、售后的回退标记这四个
 // **已存在的字段**接起来。不接上，前面几个域的那些字段就是死的。
+import { percentOfBp } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -19,7 +20,7 @@ import { Toolbar } from "@/components/ui/toolbar";
 import type { FinanceCopy } from "./copy";
 
 /** 费率以万分比存，展示成百分比 —— 财务说的是「5%」不是「500 个万分点」。 */
-const pct = (bp: number) => `${(bp / 100).toFixed(2)}%`;
+const pct = percentOfBp;
 
 export function SettlementTab({ c }: { c: FinanceCopy }) {
   const [keyword, setKeyword] = useState("");

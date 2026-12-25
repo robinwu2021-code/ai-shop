@@ -2,7 +2,10 @@ package ai.neargo.shop.numbering;
 
 import java.util.HashSet;
 
-/** Human-facing document namespace. Internal BizKey, tokens and channel numbers are separate. */
+/**
+ * 旧格式单据号的类型。<b>只剩 NearPay 在用</b>（它编译时依赖本包与 numbering.store 的登记类），ai-shop 自己发号走
+ * {@link BizNumber}；NearPay 换完后连同登记类一起删（TDD-号码生成换CosId §6）。
+ */
 public enum DocumentType {
     SV_RECHARGE("PR", DocumentOwner.PAY), SV_VOUCHER("SV", DocumentOwner.PAY),
     ENTITLEMENT_USAGE("EU", DocumentOwner.PAY), ENTITLEMENT_GRANT("EGD", DocumentOwner.PAY),
@@ -11,20 +14,15 @@ public enum DocumentType {
     ENTITLEMENT_MIGRATION_IMPORT("MGI", DocumentOwner.PAY), ENTITLEMENT_MIGRATION_STAGE("MGS", DocumentOwner.PAY),
     ENTITLEMENT_RECON_RUN("ERC", DocumentOwner.PAY), ENTITLEMENT_RECON_DIFF("ERD", DocumentOwner.PAY),
     ENTITLEMENT_EXCEPTION("EEX", DocumentOwner.PAY), ENTITLEMENT_EXCEPTION_ACTION("EAC", DocumentOwner.PAY),
-    INVENTORY_SYNC("ISY", DocumentOwner.CORE), INVENTORY_ALIGNMENT("IAL", DocumentOwner.CORE),
-    MARKETING_ACTIVITY("PT", DocumentOwner.CORE), MARKETING_COUPON_TEMPLATE("PC", DocumentOwner.CORE),
-    MARKETING_COUPON_ISSUE("PI", DocumentOwner.CORE), MARKETING_USER_COUPON("PUC", DocumentOwner.CORE),
-    TRADE_ORDER("OD", DocumentOwner.CORE), TRADE_SUBORDER("OS", DocumentOwner.CORE),
-    PAYMENT_ATTEMPT("PY", DocumentOwner.PAY), AFTER_SALE("AS", DocumentOwner.CORE),
-    TRADE_INVOICE_REQUEST("IRQ", DocumentOwner.CORE), WITHDRAWAL("WD", DocumentOwner.PAY),
+    PAYMENT_ATTEMPT("PY", DocumentOwner.PAY),
+    WITHDRAWAL("WD", DocumentOwner.PAY),
     SETTLEMENT_BATCH("STB", DocumentOwner.PAY), SETTLEMENT_BILL("STS", DocumentOwner.PAY),
     SETTLEMENT_INVOICE_REQUEST("SIR", DocumentOwner.PAY),
     SV_SETTLEMENT_BILL("VSB", DocumentOwner.PAY), SV_SETTLEMENT_PAYMENT("VSP", DocumentOwner.PAY),
     SV_SETTLEMENT_EVENT("VSE", DocumentOwner.PAY),
     // 支付服务 v4（TDD-支付服务-I0地基 AC9）：支付单、退款单、记账凭证。I3 起开始取号
     PAY_ORDER("PAO", DocumentOwner.PAY), PAY_REFUND("PRF", DocumentOwner.PAY),
-    LEDGER_VOUCHER("LGV", DocumentOwner.PAY),
-    BRAND_CHANGE("BRC", DocumentOwner.CORE);
+    LEDGER_VOUCHER("LGV", DocumentOwner.PAY);
 
     private final String prefix;
     private final DocumentOwner owner;

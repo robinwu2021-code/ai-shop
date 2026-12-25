@@ -2,6 +2,7 @@
 
 // 一家主体的销售报价：列表 → 新增 / 编辑，在同一个抽屉里切换（抽屉不叠抽屉）。
 // 停止销售是单独的动作，走确认框；保存总是把报价设为在售（与原行为一致）。
+import { minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -24,7 +25,7 @@ type Form = typeof EMPTY;
 
 const formOf = (o: EntityPlanOffer): Form => ({
   offerNo: o.offerNo, skuVersionNo: o.catalog?.skuVersionNo ?? "", planCode: o.planCode, name: o.name,
-  days: String(o.days), price: String(o.price.minor / 100), currency: o.price.currency,
+  days: String(o.days), price: String(minorToMajor(o.price.minor)), currency: o.price.currency,
 });
 
 /** 表单 → 保存命令；金额不成立或必填缺失时返回 null */
@@ -71,7 +72,7 @@ export function PlanOffersDrawer({ entityNo, entityName, onClose }: { entityNo: 
   const columns: Column<EntityPlanOffer>[] = [
     { header: c.offerNo, cell: (o) => <code>{o.offerNo}</code> },
     { header: c.name, cell: (o) => o.name },
-    { header: c.price, numeric: true, cell: (o) => `${o.price.currency} ${o.price.minor / 100}` },
+    { header: c.price, numeric: true, cell: (o) => `${o.price.currency} ${minorToMajor(o.price.minor)}` },
     { header: c.quota, cell: (o) => `${o.storeQuota}/${o.staffQuota}` },
     { header: c.status, cell: (o) => <Badge tone={o.enabled ? "success" : "muted"}>{o.enabled ? c.enabled : c.disabled}</Badge> },
     {

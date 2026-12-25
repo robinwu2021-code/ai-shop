@@ -146,8 +146,7 @@ class ConsumerOrderFlowTest {
         String second = createOrder(token, "idem-same-key");
 
         assertThat(second).isEqualTo(first);
-        assertThat(ai.neargo.shop.numbering.DocumentNumberFormatter.isValid(
-            ai.neargo.shop.numbering.DocumentType.TRADE_ORDER,first)).isTrue();
+        assertThat(first).matches("OD\\d{12}");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_document_number WHERE document_type IN ('TRADE_ORDER','TRADE_SUBORDER')",Integer.class))
                 .as("订单号不再登记").isZero();
     }

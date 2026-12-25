@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -24,6 +23,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelStatementGateway;
 import ai.neargo.shop.spi.commerce.ChannelStatementGateway.Breakdown;
@@ -171,7 +171,7 @@ public final class ChannelReconciliationServiceImpl
         op.setStatus("QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setTargetScopeKind("ACCOUNT");
         op.setTargetScopeKey(ChannelIdentity.hash(account));
         db.operations.insert(op);
@@ -212,7 +212,7 @@ public final class ChannelReconciliationServiceImpl
                 grant != null
                         && "GRANTED".equals(grant.getStatus())
                         && grant.getCredentialRef() != null
-                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now()))
+                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now()))
                         && (original == null
                                 || original.scope()
                                         .credentialRef()
@@ -241,7 +241,7 @@ public final class ChannelReconciliationServiceImpl
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("operation_type", "STATEMENT_IMPORT")
                                                 .in("status", "QUEUED", "RUNNING", "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int complete = 0;
@@ -273,8 +273,8 @@ public final class ChannelReconciliationServiceImpl
         var statement = statement(candidate.getEntityNo(), candidate.getBusinessRef(), true);
         if (!Set.of("QUEUED", "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
         var lookup = db.json.readValue(statement.getLookupJson(), Lookup.class);
         ChannelStatementPolicy.lookup(lookup);
         require(
@@ -294,7 +294,7 @@ public final class ChannelReconciliationServiceImpl
         journal.setFence(fence);
         journal.setAttemptKind("QUERY");
         journal.setProviderRequestRef(op.getOperationNo());
-        journal.setStartedAt(now());
+        journal.setStartedAt(UtcTime.now());
         journal.setOutcome("RUNNING");
         db.attempts.insert(journal);
         require(
@@ -306,8 +306,8 @@ public final class ChannelReconciliationServiceImpl
                                         .set("status", "RUNNING")
                                         .set("current_attempt_no", attempt)
                                         .set("fence", fence)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(op, statement, lookup, attempt, fence, query, gateway);
@@ -355,7 +355,7 @@ public final class ChannelReconciliationServiceImpl
                         .eq("tenant_no", "MAIN")
                         .eq("id", attempt.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", status)
                         .set("response_ref", receipt));
         db.operations.update(
@@ -366,7 +366,7 @@ public final class ChannelReconciliationServiceImpl
                         .set("status", status)
                         .set("lease_until", null)
                         .set("original_evidence_ref", receipt)
-                        .set("next_recovery_at", found || rejected ? null : now().plusSeconds(30))
+                        .set("next_recovery_at", found || rejected ? null : UtcTime.now().plusSeconds(30))
                         .setSql("version=version+1"));
         return found || rejected;
     }
@@ -468,7 +468,7 @@ public final class ChannelReconciliationServiceImpl
                                     .eq("operation_no", candidate.getOperationNo())
                                     .eq("version", candidate.getVersion())
                                     .eq("status", "QUEUED")
-                                    .set("next_recovery_at", now().plusMinutes(1))
+                                    .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                                     .setSql("version=version+1"));
                     return null;
                 });

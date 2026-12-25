@@ -3,6 +3,7 @@ package ai.neargo.shop.report.dao;
 import java.time.Instant;
 import java.util.Optional;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.report.dto.ReportRows.PublicationRow;
 import ai.neargo.shop.spi.report.ReportContracts.BuildLease;
 import ai.neargo.shop.spi.report.ReportContracts.Partition;
@@ -26,7 +27,7 @@ public class ReportDayPublicationDao extends ReportDaoSupport {
     public void claim(Partition p, long oldFence, String owner, Instant until) {
         one(partitioned("UPDATE rpt_day_publication SET current_fence=current_fence+1,lease_owner=:owner,lease_until=:until,"
                 + "updated_at=UTC_TIMESTAMP(6) WHERE " + PARTITION + " AND current_fence=:fence",p)
-                .param("owner",owner).param("until",utc(until)).param("fence",oldFence).update());
+                .param("owner",owner).param("until",UtcTime.of(until)).param("fence",oldFence).update());
     }
     public void publish(BuildLease lease, String coverage) {
         one(partitioned("""

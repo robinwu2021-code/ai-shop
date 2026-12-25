@@ -1,5 +1,6 @@
 "use client";
 
+import { isOtp } from "@ai-shop/core/validate";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { platformLandingHref } from "@/lib/platform-nav";
@@ -177,7 +178,7 @@ function LoginForm() {
               <OtpInput value={code} onChange={setCode} label={t("login.emailCode")} />
             </>}
             {err && <div role="alert" className="rounded-field bg-destructive-tint px-3.5 py-2 txt-body text-destructive">{err}</div>}
-            <Button size="lg" className="w-full" type="submit" disabled={busy || (!!challenge && !/^\d{6}$/.test(code))}>
+            <Button size="lg" className="w-full" type="submit" disabled={busy || (!!challenge && !isOtp(code))}>
               {busy ? t("common.loading") : t(challenge ? "login.verifyCode" : "login.submit")}
             </Button>
             {challenge && <Button type="button" variant="ghost" className="-mt-2 w-full" disabled={busy}

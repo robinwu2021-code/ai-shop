@@ -13,6 +13,7 @@ import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptSta
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
 
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -202,7 +203,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         var row = new OrdTerminalPayment();
         row.setTenantNo(TENANT);
         row.setAttemptNo(sequences == null ? BizKey.next(BizKey.TERMINAL_PAYMENT_ATTEMPT)
-                : sequences.next(BizKey.TERMINAL_PAYMENT_ATTEMPT,
+                : sequences.next(BizNumber.TERMINAL_PAYMENT,
                         no -> unscoped(() -> attempts.selectCount(new QueryWrapper<OrdTerminalPayment>()
                                 .eq("tenant_no", TENANT).eq("attempt_no", no))) > 0));
         row.setEntityNo(order.getEntityNo());

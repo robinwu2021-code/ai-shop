@@ -40027,27 +40027,6 @@
       },
       {
         "host": "BizKey",
-        "name": "ORDER",
-        "value": "SO",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "SUB_ORDER",
-        "value": "SUB",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "AFTER_SALE",
-        "value": "AS",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "CART_ITEM",
         "value": "CRT",
         "zh": "购物车行（ord_cart_item.cart_item_no）",
@@ -40230,13 +40209,6 @@
       },
       {
         "host": "BizKey",
-        "name": "PROMO_COUPON",
-        "value": "PC",
-        "zh": "券模板",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "PROMO_COUPON_VERSION",
         "value": "PCV",
         "zh": "",
@@ -40296,13 +40268,6 @@
         "name": "PROMO_RESERVATION",
         "value": "ERS",
         "zh": "活动名额的一次占用（pmt_reservation）",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "PROMO_ACTIVITY",
-        "value": "PT",
-        "zh": "活动（新模型 pmt_activity）。",
         "module": "shop-base"
       },
       {
@@ -40573,13 +40538,6 @@
       },
       {
         "host": "BizKey",
-        "name": "INVOICE_REQUEST",
-        "value": "INV",
-        "zh": "开票申请（平台开给消费者）。",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "FEE_RULE",
         "value": "FR",
         "zh": "费率规则版本",
@@ -40828,13 +40786,6 @@
         "name": "ATTRIBUTION_TRACE",
         "value": "AT",
         "zh": "归因链路（P-9.1.3）。",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "FISSION",
-        "value": "FS",
-        "zh": "裂变活动（P-9.2.1）",
         "module": "shop-base"
       },
       {
@@ -49646,6 +49597,15 @@
         "module": "shop-core"
       },
       {
+        "name": "Base",
+        "values": [
+          "SHARED",
+          "BASIC"
+        ],
+        "zh": "",
+        "module": "shop-base-auth"
+      },
+      {
         "name": "Basis",
         "values": [
           "ORDER_COUNT",
@@ -49669,6 +49629,30 @@
           "CASH_ROUNDING"
         ],
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "name": "BizNumber",
+        "values": [
+          "ORDER",
+          "SUB_ORDER",
+          "AFTER_SALE",
+          "INVOICE_REQUEST",
+          "ACTIVITY",
+          "COUPON_TEMPLATE",
+          "STOCK_ALIGNMENT",
+          "CHAIN_CHANGE",
+          "TERMINAL_PAYMENT",
+          "TERMINAL_REFUND",
+          "MANAGER_GRANT",
+          "OFFLINE_SALE",
+          "SHIFT_HANDOVER",
+          "DAY_END",
+          "CASH_MOVE",
+          "EXCHANGE",
+          "STORE_CODE"
+        ],
+        "zh": "本系统经 SequenceNumbers 发的每一种业务号。",
         "module": "shop-base"
       },
       {
@@ -50069,17 +50053,7 @@
           "ENTITLEMENT_RECON_DIFF",
           "ENTITLEMENT_EXCEPTION",
           "ENTITLEMENT_EXCEPTION_ACTION",
-          "INVENTORY_SYNC",
-          "INVENTORY_ALIGNMENT",
-          "MARKETING_ACTIVITY",
-          "MARKETING_COUPON_TEMPLATE",
-          "MARKETING_COUPON_ISSUE",
-          "MARKETING_USER_COUPON",
-          "TRADE_ORDER",
-          "TRADE_SUBORDER",
           "PAYMENT_ATTEMPT",
-          "AFTER_SALE",
-          "TRADE_INVOICE_REQUEST",
           "WITHDRAWAL",
           "SETTLEMENT_BATCH",
           "SETTLEMENT_BILL",
@@ -50089,10 +50063,9 @@
           "SV_SETTLEMENT_EVENT",
           "PAY_ORDER",
           "PAY_REFUND",
-          "LEDGER_VOUCHER",
-          "BRAND_CHANGE"
+          "LEDGER_VOUCHER"
         ],
-        "zh": "Human-facing document namespace。",
+        "zh": "旧格式单据号的类型。",
         "module": "shop-base"
       },
       {
@@ -51555,6 +51528,16 @@
         ],
         "zh": "",
         "module": "logistics"
+      },
+      {
+        "name": "Outcome",
+        "values": [
+          "COMMITTED",
+          "ROLLED_BACK",
+          "UNKNOWN"
+        ],
+        "zh": "事务怎么结束的。",
+        "module": "shop-base"
       },
       {
         "name": "Outcome",
@@ -56612,16 +56595,7 @@
       },
       {
         "name": "StoreBusinessState",
-        "client": "ops-web",
-        "values": [
-          "OPEN",
-          "PAUSED"
-        ],
-        "zh": "营业 / 停业"
-      },
-      {
-        "name": "StoreBusinessState",
-        "client": "shared",
+        "client": "core",
         "values": [
           "OPEN",
           "PAUSED"
@@ -56643,18 +56617,7 @@
       },
       {
         "name": "StoreLifecycle",
-        "client": "ops-web",
-        "values": [
-          "PENDING_OPEN",
-          "ACTIVE",
-          "DISABLED",
-          "CLOSED"
-        ],
-        "zh": "门店状态三维（TDD-门店状态三维拆分。"
-      },
-      {
-        "name": "StoreLifecycle",
-        "client": "shared",
+        "client": "core",
         "values": [
           "PENDING_OPEN",
           "ACTIVE",
@@ -56708,16 +56671,7 @@
       },
       {
         "name": "StorePauseReason",
-        "client": "ops-web",
-        "values": [
-          "OPS",
-          "ENTITY_FROZEN"
-        ],
-        "zh": "停业原因：运营 / 主体冻结"
-      },
-      {
-        "name": "StorePauseReason",
-        "client": "shared",
+        "client": "core",
         "values": [
           "OPS",
           "ENTITY_FROZEN"
@@ -56746,21 +56700,7 @@
       },
       {
         "name": "StoreStateLabel",
-        "client": "ops-web",
-        "values": [
-          "CLOSED",
-          "OFFLINE",
-          "DISABLED",
-          "PENDING_OPEN",
-          "PAUSED",
-          "PLAN_SUSPENDED",
-          "OPEN"
-        ],
-        "zh": "门店展示标签，按优先级取第一个命中的"
-      },
-      {
-        "name": "StoreStateLabel",
-        "client": "shared",
+        "client": "core",
         "values": [
           "CLOSED",
           "OFFLINE",
@@ -63780,14 +63720,6 @@
       "type": "String",
       "value": "\"_USER\"",
       "zh": "entityNo 与 storeNo 的哨兵值：这份资产属于一个 C 端用户， 不属于任何经营主体，也不属于任何门店。",
-      "module": "shop-store-mybatis"
-    },
-    {
-      "host": "CosIdSequences",
-      "name": "ISSUED",
-      "type": "List<String>",
-      "value": "List.of(\"OD\", \"OS\", \"TPA\", \"TRA\", \"MGA\", \"L\", \"SH\", \"DE\", \"CM\", \"EX\")",
-      "zh": "本系统经本工具发号的前缀。",
       "module": "shop-store-mybatis"
     },
     {

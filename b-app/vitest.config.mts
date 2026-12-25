@@ -33,6 +33,7 @@ export default defineConfig({
       "@ai-shop/ui": fileURLToPath(new URL("../packages/ui/src", import.meta.url)),
       "@": fileURLToPath(new URL("./src", import.meta.url)),
       "@shared": fileURLToPath(new URL("../packages/shared/src", import.meta.url)),
+      "@ai-shop/core": fileURLToPath(new URL("../packages/core/src", import.meta.url)),
     },
   },
   test: {

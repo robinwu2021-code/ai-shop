@@ -3,12 +3,13 @@
 // 从 `api/mock.ts`（5240 行 / 228 个接口）按域拆出来；实现一个字没改。
 // 合并在 `mocks/index.ts`，那里的类型标注保证**一个接口都不能少**。
 
+import { isPhone } from "@ai-shop/core/validate";
 import { allCommunitySeeds, db, delay, findGoodsSeed, persist, pick, toCommunity, toGoods } from "@shared/mock/db";
 import { ApiError } from "@shared/net/http-client";
 import type { ScopeParseResult, Store } from "@shared/types";
 import { STORAGE } from "@shared/utils/constants";
 import { money } from "@shared/utils/money";
-import { storeStateOf } from "@shared/utils/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 import {
   MOCK_TIERS,
   SENSITIVE_WORDS,
@@ -551,7 +552,7 @@ export const storeMock: Pick<MerchantApi,
   },
 
   async mAddStaff(loginPhone, displayName) {
-    if (!/^\d{11}$/.test(loginPhone)) throw new Error("请填 11 位手机号");
+    if (!isPhone(loginPhone)) throw new Error("请填 11 位手机号");
     const existing = db.staff.find((x) => x.loginPhone === loginPhone);
     if (existing) {
       // 离职再回来是常事：重新启用而不是报「已存在」

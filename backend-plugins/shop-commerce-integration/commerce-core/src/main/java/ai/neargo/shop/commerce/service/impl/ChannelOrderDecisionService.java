@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 
 import ai.neargo.shop.commerce.dto.ChannelOrderContracts;
@@ -15,6 +14,7 @@ import ai.neargo.shop.commerce.policy.ChannelIdentity;
 import ai.neargo.shop.commerce.policy.ChannelPreparationPolicy;
 import ai.neargo.shop.commerce.policy.CommerceValidation;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway.Action;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway.Decision;
@@ -195,7 +195,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
         op.setStatus("QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setTargetScopeKind("CONNECTION");
         op.setTargetScopeKey(ChannelIdentity.hash(row.getChannelStoreKey() + ":" + number));
         data.db.operations.insert(op);
@@ -213,7 +213,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                         .set("import_status", status)
                                         .set("lease_until", null)
                                         .set("fence", row.getFence() + 1)
-                                        .set("next_attempt_at", now())
+                                        .set("next_attempt_at", UtcTime.now())
                                         .set("version", version + 1))
                         == 1);
         return ChannelOperationServiceImpl.view(op, null);
@@ -234,7 +234,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                                         "CHANNEL_ORDER_ACCEPT",
                                                         "CHANNEL_ORDER_REJECT")
                                                 .in("status", "QUEUED", "RUNNING", "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int count = 0;
@@ -278,7 +278,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                                 .eq("tenant_no", "MAIN")
                                                 .eq("import_status", "PREPARED")
                                                 .isNull("decision_operation_no")
-                                                .le("next_attempt_at", now())
+                                                .le("next_attempt_at", UtcTime.now())
                                                 .orderByAsc("next_attempt_at", "id")
                                                 .last("LIMIT " + limit)));
         for (var row : due) {
@@ -324,7 +324,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                                 .eq("version", row.getVersion())
                                                 .eq("import_status", "PREPARED")
                                                 .isNull("decision_operation_no")
-                                                .set("next_attempt_at", now().plusMinutes(1))
+                                                .set("next_attempt_at", UtcTime.now().plusMinutes(1))
                                                 .set("version", row.getVersion() + 1));
                                 return null;
                             });
@@ -352,8 +352,8 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                                 q ->
                                                         q.isNull("lease_until")
                                                                 .or()
-                                                                .le("lease_until", now()))
-                                        .set("next_recovery_at", now().plusMinutes(1))
+                                                                .le("lease_until", UtcTime.now()))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                                         .setSql("version=version+1"));
                         return null;
                     });
@@ -427,8 +427,8 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
         require(op != null);
         if (!Set.of("QUEUED", "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
         boolean query = !"QUEUED".equals(op.getStatus());
         var action = op.getOperationType().endsWith("ACCEPT") ? Action.ACCEPT : Action.REJECT;
         if (!query
@@ -458,14 +458,14 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                 && action == Action.ACCEPT
                 && (originalReference == null
                         || !ChannelPreparationPolicy.ready(
-                                prepared, originalReference, now().toInstant(ZoneOffset.UTC)))) {
+                                prepared, originalReference, UtcTime.now().toInstant(ZoneOffset.UTC)))) {
             // Re-enter original preparation. This never retries a supplier action already sent.
             data.orders.update(
                     Wrappers.<CimOrderLink>update()
                             .eq("tenant_no", "MAIN")
                             .eq("id", order.getId())
                             .set("import_status", CimOrderLink.WAITING_OWNER)
-                            .set("next_attempt_at", now())
+                            .set("next_attempt_at", UtcTime.now())
                             .set("version", order.getVersion() + 1));
             later(op);
             return null;
@@ -524,7 +524,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                     "ACTIVE".equals(c.connection().getStatus())
                             && "ACTIVE".equals(c.account().getStatus())
                             && "GRANTED".equals(grant.getStatus())
-                            && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now()))
+                            && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now()))
                             && order.getConnectionRevisionNo()
                                     .equals(c.connection().getActiveRevisionNo()));
             var scopes = data.db.json.readTree(grant.getGrantedScopes());
@@ -569,7 +569,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
         a.setFence(fence);
         a.setAttemptKind(query ? "QUERY" : "SEND");
         a.setProviderRequestRef(op.getOperationNo());
-        a.setStartedAt(now());
+        a.setStartedAt(UtcTime.now());
         a.setOutcome("RUNNING");
         data.db.attempts.insert(a);
         require(
@@ -583,8 +583,8 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                         .set("fence", fence)
                                         .set("request_hash", requestHash)
                                         .set("request_ref", "AUTH:" + authorization)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(order, op, decision, attempt, fence, gateway, query);
@@ -606,7 +606,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
         if (op == null
                 || !"QUEUED".equals(op.getStatus())
                 || op.getCurrentAttemptNo() != 0
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return false;
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return false;
         require(
                 data.db.attempts.selectCount(
                                 Wrappers.<CimOperationAttempt>query()
@@ -635,7 +635,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                                                         action,
                                                                         op.getReasonCode(),
                                                                         op.getReason()))))
-                                        .set("next_recovery_at", now())
+                                        .set("next_recovery_at", UtcTime.now())
                                         .setSql("version=version+1"))
                         == 1);
         return true;
@@ -646,7 +646,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                 Wrappers.<CimOperation>update()
                         .eq("tenant_no", "MAIN")
                         .eq("id", op.getId())
-                        .set("next_recovery_at", now().plusMinutes(1))
+                        .set("next_recovery_at", UtcTime.now().plusMinutes(1))
                         .setSql("version=version+1"));
     }
 
@@ -714,7 +714,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                         .eq("tenant_no", "MAIN")
                         .eq("id", a.getId())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", status)
                         .set("response_ref", valid ? raw.originalReceiptRef() : null)
                         .set("error_code", valid ? null : "UNCONFIRMED_RESPONSE"));
@@ -728,7 +728,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                         .set("original_evidence_ref", valid ? raw.originalReceiptRef() : null)
                         .set(
                                 "next_recovery_at",
-                                confirmed || rejected ? null : now().plusSeconds(30))
+                                confirmed || rejected ? null : UtcTime.now().plusSeconds(30))
                         .setSql("version=version+1"));
         if (confirmed) {
             boolean accept = claim.decision().action() == Action.ACCEPT;
@@ -749,7 +749,7 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                     "acceptance_status",
                                     accept ? CimOrderLink.PLATFORM_CONFIRMED : CimOrderLink.PLATFORM_REJECTED)
                             .set("import_status", businessStatus)
-                            .set("next_attempt_at", conflict ? null : now())
+                            .set("next_attempt_at", conflict ? null : UtcTime.now())
                             .set("lease_until", null)
                             .set("fence", order.getFence() + 1)
                             .set("version", order.getVersion() + 1);

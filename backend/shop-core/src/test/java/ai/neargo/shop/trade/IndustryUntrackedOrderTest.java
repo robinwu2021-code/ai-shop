@@ -23,8 +23,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
@@ -332,8 +331,8 @@ class IndustryUntrackedOrderTest {
         final AtomicReference<OrdIndustryOrderSource> binding = new AtomicReference<>();
         final List<Dish> dishes;
         final Command command;
-        final String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, DAY, 1);
-        final String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, DAY, 1);
+        final String orderNo = BizNumber.ORDER.format(DAY, 1);
+        final String subNo = BizNumber.SUB_ORDER.format(DAY, 1);
         final InventoryReservationPort.Scope stock = new InventoryReservationPort.Scope("MAIN", "E", orderNo);
         final IndustryOrderServiceImpl service;
         private static final LocalDate DAY = LocalDate.of(2026, 12, 23);
@@ -482,8 +481,8 @@ class IndustryUntrackedOrderTest {
 
         private SequenceNumbers numbers() {
             var numbers = mock(SequenceNumbers.class);
-            when(numbers.next("OD")).thenReturn(orderNo);
-            when(numbers.next("OS")).thenReturn(subNo);
+            when(numbers.next(BizNumber.ORDER)).thenReturn(orderNo);
+            when(numbers.next(BizNumber.SUB_ORDER)).thenReturn(subNo);
             return numbers;
         }
 

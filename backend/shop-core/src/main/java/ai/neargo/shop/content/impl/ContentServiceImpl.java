@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.content.ContentService;
 import ai.neargo.shop.content.entity.CntMaterial;
 import ai.neargo.shop.content.entity.CntPost;
@@ -22,8 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -444,33 +443,30 @@ public class ContentServiceImpl implements ContentService {
         return json.writeValueAsString(v);
     }
 
-    private static String iso(LocalDateTime t) {
-        return t == null ? null : t.toInstant(ZoneOffset.UTC).toString();
-    }
 
     private PostVO toVO(CntPost p) {
         return new PostVO(p.getPostNo(), p.getAuthorType(), p.getAuthorName(), p.getTitle(),
                 p.getContent(), p.getCommunityNo(), p.getCommunityName(), p.getSkuNo(),
                 readList(p.getRiskHits()), p.getStatus(), p.getAuditRemark(),
-                p.getLikeCount() == null ? 0 : p.getLikeCount(), iso(p.getCreatedAt()));
+                p.getLikeCount() == null ? 0 : p.getLikeCount(), UtcTime.iso(p.getCreatedAt()));
     }
 
     private QuestionVO toVO(CntQuestion q) {
         return new QuestionVO(q.getQuestionNo(), q.getSkuNo(), q.getSkuTitle(), q.getContent(),
                 q.getAskedBy(), q.getAnswer(), q.getAnsweredBy(), q.getAnsweredAt(),
-                q.getStatus(), q.getHideReason(), iso(q.getCreatedAt()), q.getGoodsNo());
+                q.getStatus(), q.getHideReason(), UtcTime.iso(q.getCreatedAt()), q.getGoodsNo());
     }
 
     private RankingVO toVO(CntRanking r) {
         return new RankingVO(r.getRankNo(), r.getName(), r.getKind(),
                 r.getSize() == null ? 0 : r.getSize(), readList(r.getManualSkus()),
-                Boolean.TRUE.equals(r.getEnabled()), iso(r.getUpdatedAt()), r.getUpdatedBy());
+                Boolean.TRUE.equals(r.getEnabled()), UtcTime.iso(r.getUpdatedAt()), r.getUpdatedBy());
     }
 
     private MaterialVO toVO(CntMaterial m) {
         return new MaterialVO(m.getMaterialNo(), m.getTitle(), m.getKind(), m.getContent(),
                 m.getScope(), readList(m.getScopeRefs()), readList(m.getLangs()),
                 Boolean.TRUE.equals(m.getPublished()),
-                m.getDownloads() == null ? 0 : m.getDownloads(), iso(m.getCreatedAt()));
+                m.getDownloads() == null ? 0 : m.getDownloads(), UtcTime.iso(m.getCreatedAt()));
     }
 }

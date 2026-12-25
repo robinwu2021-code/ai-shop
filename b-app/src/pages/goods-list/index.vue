@@ -9,7 +9,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { takeGoodsCategory } from "@/shared/handoff";
 import { SHOW_CATEGORY_GATE } from "@/shared/flags";
-import { money } from "@shared/utils/money";
+import { money, toMinor } from "@shared/utils/money";
 import { saveBase64Image } from "@/utils/image";
 import type { Category, Goods, GoodsStatus, Poster, StoreCategory } from "@shared/types";
 import { confirm, pick, prompt } from "@ai-shop/ui/prompt";
@@ -546,7 +546,7 @@ async function editStorePrice(g: Goods) {
   if (value === null) return;
 
   const raw = value.trim();
-  const price = raw ? Math.round(Number(raw) * 100) : null;
+  const price = raw ? toMinor(raw) : null;
   if (price !== null && (!Number.isFinite(price) || price < 0)) {
     uni.showToast({ title: t("goods.priceInvalid"), icon: "none" });
     return;

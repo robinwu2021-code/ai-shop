@@ -14,7 +14,7 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import type { Address } from "@shared/types";
 import { canChooseLocation, canChooseWxAddress, chooseLocation, chooseWxAddress } from "@shared/ports/location";
-import { isPhone, notBlank } from "@shared/utils/validate";
+import { isPhone, notBlank } from "@ai-shop/core/validate";
 import { canSearchPlaces } from "@shared/ports/geo-search";
 import { ROUTES } from "@shared/utils/constants";
 import { isCompleteRegion, joinRegion, splitRegion } from "@shared/utils/region";

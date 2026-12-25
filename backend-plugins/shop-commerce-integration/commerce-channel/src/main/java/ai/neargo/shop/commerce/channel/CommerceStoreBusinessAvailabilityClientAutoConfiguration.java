@@ -5,6 +5,7 @@ import ai.neargo.shop.spi.commerce.StoreBusinessAvailabilityInternalApi;
 import ai.neargo.shop.svc.ConfigServiceLocator;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.svc.SystemScopeSigningInterceptor;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -39,7 +40,8 @@ public class CommerceStoreBusinessAvailabilityClientAutoConfiguration {
                 ServiceName.FOOD,
                 StoreBusinessAvailabilityInternalApi.class,
                 Duration.ofSeconds(5),
-                new CatalogWorkerScopeInterceptor(key, Clock.systemUTC()));
+                new SystemScopeSigningInterceptor(
+                        key, Clock.systemUTC(), ScopeSignedRoutes.FOOD));
     }
 
     @Bean
@@ -65,7 +67,8 @@ public class CommerceStoreBusinessAvailabilityClientAutoConfiguration {
                 ServiceName.PLATFORM,
                 StoreBusinessAvailabilityInternalApi.class,
                 Duration.ofSeconds(5),
-                new RetailOrderScopeInterceptor(key, Clock.systemUTC()));
+                new SystemScopeSigningInterceptor(
+                        key, Clock.systemUTC(), ScopeSignedRoutes.RETAIL));
     }
 
     @Bean

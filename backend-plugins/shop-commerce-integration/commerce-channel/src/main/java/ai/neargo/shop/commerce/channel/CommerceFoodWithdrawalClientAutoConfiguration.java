@@ -4,6 +4,7 @@ import ai.neargo.shop.spi.commerce.ChannelSourceWithdrawalInternalApi;
 import ai.neargo.shop.svc.ConfigServiceLocator;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.shop.svc.SystemScopeSigningInterceptor;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +37,8 @@ public class CommerceFoodWithdrawalClientAutoConfiguration {
                 ServiceName.FOOD,
                 ChannelSourceWithdrawalInternalApi.class,
                 Duration.ofSeconds(5),
-                new CatalogWorkerScopeInterceptor(key, Clock.systemUTC()));
+                new SystemScopeSigningInterceptor(
+                        key, Clock.systemUTC(), ScopeSignedRoutes.FOOD));
     }
 
     @Bean

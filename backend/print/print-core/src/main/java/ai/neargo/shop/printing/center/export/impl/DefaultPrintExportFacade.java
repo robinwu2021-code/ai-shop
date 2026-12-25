@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.export.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.file.export.FileExport;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
 
@@ -124,7 +125,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                                 .eq("source_revision", source.expectedRevision())
                                 .eq(invoiceProof, "renderer_version", rendererVersion)
                                 .in("status", "PENDING", "GENERATING", "READY")
-                                .gt("expires_at", now()).isNull("object_deleted_at")
+                                .gt("expires_at", UtcTime.now()).isNull("object_deleted_at")
                                 .orderByDesc("id").last("LIMIT 1"));
                         if (existing != null) {
                             authorize(existing, a);
@@ -237,17 +238,17 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                                     + a.storeNo()
                                     + "/print/"
                                     + java.time.format.DateTimeFormatter.ofPattern("yyyyMM")
-                                            .format(now())
+                                            .format(UtcTime.now())
                                     + "/"
                                     + no
                                     + ".pdf");
                     row.setContentType("application/pdf");
                     row.setRetryCount(0);
-                    row.setNextRetryAt(now());
-                    row.setExpiresAt(now().plusDays(7));
-                    row.setCreatedAt(now());
+                    row.setNextRetryAt(UtcTime.now());
+                    row.setExpiresAt(UtcTime.now().plusDays(7));
+                    row.setCreatedAt(UtcTime.now());
                     row.setCreatedBy(a.actorNo());
-                    row.setUpdatedAt(now());
+                    row.setUpdatedAt(UtcTime.now());
                     exports.insert(row);
                     AfterCommit.runOutsideTransaction("print-artifact "+no,transactionManager,
                             ()->artifactWorker.getObject().generateNext(new PrintWorkerBudget(1,Duration.ofSeconds(5),"print-direct")));
@@ -307,10 +308,10 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                 e.getExportNo(),
                 e.getSourceType(),
                 e.getSourceNo(),
-                e.getExpiresAt().isAfter(now()) ? e.getStatus() : "EXPIRED",
+                e.getExpiresAt().isAfter(UtcTime.now()) ? e.getStatus() : "EXPIRED",
                 e.getFileSize() == null ? 0 : e.getFileSize(),
                 e.getPageCount() == null ? 0 : e.getPageCount(),
-                instant(e.getExpiresAt()));
+                UtcTime.instant(e.getExpiresAt()));
     }
 
     public PageData<ExportView> page(ExportQuery q, PrintActor a) {
@@ -370,7 +371,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
         require(e != null, "print.notFound");
         authorize(e, a);
         require(
-                "READY".equals(e.getStatus()) && e.getExpiresAt().isAfter(now()),
+                "READY".equals(e.getStatus()) && e.getExpiresAt().isAfter(UtcTime.now()),
                 "print.exportNotReady");
         return e;
     }

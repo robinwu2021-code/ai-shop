@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -12,7 +13,6 @@ import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -66,7 +66,7 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        LocalDateTime since = LocalDateTime.now(ZoneOffset.UTC).minusHours(lookbackHours);
+        LocalDateTime since = UtcTime.now().minusHours(lookbackHours);
         var waiting = DataScopeContext.executeWithoutScope(() -> orders.selectList(Wrappers.<OrdOrder>lambdaQuery()
                 .eq(OrdOrder::getStatus, OrdOrder.WAIT_PAY)
                 .ge(OrdOrder::getCreatedAt, since)

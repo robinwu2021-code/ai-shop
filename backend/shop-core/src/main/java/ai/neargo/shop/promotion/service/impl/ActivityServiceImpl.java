@@ -3,11 +3,10 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.time.UtcTime;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.AudienceItem;
@@ -23,6 +22,7 @@ import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.ZoneId;
@@ -31,12 +31,12 @@ import java.util.List;
 
 @Service
 public class ActivityServiceImpl implements ActivityService {
-    private CoreMarketingDocumentNumbers documentNumbers;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
-        this.documentNumbers = documentNumbers;
-    }
+    private SequenceNumbers numbers;
 
+    @Autowired
+    public void setSequenceNumbers(SequenceNumbers numbers) {
+        this.numbers = numbers;
+    }
 
     private static final org.slf4j.Logger log =
             org.slf4j.LoggerFactory.getLogger(ActivityServiceImpl.class);
@@ -67,12 +67,12 @@ public class ActivityServiceImpl implements ActivityService {
     @Override
     public List<ActivityVO> list(String entityNo, boolean includeEnded) {
         return DataScopeContext.executeWithoutScope(() ->
-                        documentNumbers.load(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
+                        activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
                                 .eq(PmtActivity::getEntityNo, entityNo)
                                 .isNull(PmtActivity::getDraftSnapshot)
                                 .ne(!includeEnded, PmtActivity::getStatus, PmtActivity.ENDED)
                                 .isNull(PmtActivity::getArchivedAt)
-                                .orderByDesc(PmtActivity::getId)), PmtActivity::getActivityNo, PmtActivity::setDocumentNo))
+                                .orderByDesc(PmtActivity::getId)))
                 .stream().map(this::vo).toList();
     }
 
@@ -82,17 +82,14 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     @Override
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ActivityVO save(String entityNo, ActivityDraft d, String operatorNo) {
-        return documentNumbers.transaction(java.util.Map.of(DocumentType.MARKETING_ACTIVITY, 1), () -> saveNumbered(entityNo, d, operatorNo));
-    }
-
-    private ActivityVO saveNumbered(String entityNo, ActivityDraft d, String operatorNo) {
         PmtActivity a = d.activityNo() == null || d.activityNo().isBlank()
                 ? null : require(entityNo, d.activityNo());
         boolean create = a == null;
         if (create) {
             a = new PmtActivity();
-            a.setActivityNo(BizKey.next(BizKey.PROMO_ACTIVITY));
+            a.setActivityNo(numbers.next(BizNumber.ACTIVITY));
             a.setEntityNo(entityNo);
             a.setQuotaUsed(0);
             a.setBudgetUsedAmount(0L);
@@ -126,7 +123,7 @@ public class ActivityServiceImpl implements ActivityService {
                 ruleRows(a.getActivityNo(), PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType()), d.rules()),
                 operatorNo));
         if (create) {
-            documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", a, a.getActivityNo(), activityMapper::insert, PmtActivity::setDocumentNo);
+            activityMapper.insert(a);
         } else {
             updateOrFail(a);
         }
@@ -254,8 +251,8 @@ public class ActivityServiceImpl implements ActivityService {
             if (c.activityNo().equals(a.getActivityNo())) {
                 continue;   // 改自己
             }
-            PmtActivity other = documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                    .eq(PmtActivity::getActivityNo, c.activityNo()).last("limit 1")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo);
+            PmtActivity other = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                    .eq(PmtActivity::getActivityNo, c.activityNo()).last("limit 1"));
             if (other != null && PmtActivity.TRIGGER_GROUP.equals(other.getTriggerType())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
@@ -669,8 +666,8 @@ public class ActivityServiceImpl implements ActivityService {
         List<ConflictVO> out = new ArrayList<>();
         for (PmtActivityGoods g : hits) {
             PmtActivity a = DataScopeContext.executeWithoutScope(() ->
-                documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
-                    .eq(PmtActivity::getActivityNo, g.getActivityNo()).last("limit 1")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
+                activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                    .eq(PmtActivity::getActivityNo, g.getActivityNo()).last("limit 1")));
             // 只报还在跑的：已结束的活动不构成冲突，报出来只会让人以为要处理
             if (a == null || !PmtActivity.RUNNING.equals(a.getStatus())) {
                 continue;
@@ -704,7 +701,7 @@ public class ActivityServiceImpl implements ActivityService {
                 a.isActiveAt(System.currentTimeMillis(), marketZone()) && a.hasQuotaLeft(),
                 a.getCutoffTime(), a.getPickupOffset(), a.getPickupFrom(),
                 a.getMinQty(), a.getPeriodQuota(), a.getDecideHours(), a.getGroupHours(),
-                PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType()) ? rulesOf(a.getActivityNo()) : List.of()).withDocumentNo(a.getDocumentNo());
+                PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType()) ? rulesOf(a.getActivityNo()) : List.of()).withDocumentNo(a.getActivityNo());
     }
 
     /** 单次优惠。改单价那种算不出来（要看原价），保守记 0 —— 敞口以限量为准 */
@@ -715,9 +712,9 @@ public class ActivityServiceImpl implements ActivityService {
 
     private PmtActivity require(String entityNo, String activityNo) {
         PmtActivity a = DataScopeContext.executeWithoutScope(() ->
-                documentNumbers.loadOne(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
+                activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
                 .eq(PmtActivity::getEntityNo, entityNo)
-                .eq(PmtActivity::getActivityNo, activityNo).last("limit 1")), PmtActivity::getActivityNo, PmtActivity::setDocumentNo));
+                .eq(PmtActivity::getActivityNo, activityNo).last("limit 1")));
         if (a == null || a.getDraftSnapshot() != null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

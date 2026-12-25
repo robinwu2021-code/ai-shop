@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * 实体业务键生成：{@code 前缀 + yyMMdd + 10 位 Crockford 随机串}。
- * 人工业务单号使用 numbering.DocumentNumberGenerator；安全凭证及内部幂等标识另按所属协议生成。
+ * 人工业务单号使用 numbering.SequenceNumbers（登记在 BizNumber）；安全凭证及内部幂等标识另按所属协议生成。
  *
  * <p>为什么不用 UUID：业务键会被人念（客服问「您的订单号是」）、会被打印在取货码小票上、
  * 会按时间排序做运营查询。UUID 三样都不占。
@@ -36,9 +36,6 @@ public final class BizKey {
 
     /** 前缀是语义的一部分：看到 {@code SUB} 就知道这是子订单，不用去查表。 */
     public static final String ACTIVITY_VERSION = "AV";
-    public static final String ORDER = "SO";
-    public static final String SUB_ORDER = "SUB";
-    public static final String AFTER_SALE = "AS";
     /** 购物车行（ord_cart_item.cart_item_no） */
     public static final String CART_ITEM = "CRT";
     /** App 外收款记录（{@code ord_payment} 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
@@ -94,8 +91,6 @@ public final class BizKey {
     public static final String MEMBER_TAG = "MT";
     /** 人群：一组筛选条件。发券、活动受众、触达共用它，避免同一群人算出三个数 */
     public static final String MEMBER_SEGMENT = "SG";
-    /** 券模板 */
-    public static final String PROMO_COUPON = "PC";
     public static final String PROMO_COUPON_VERSION = "PCV";
     /** 用户券（新模型）。发到某个人手上的那一张 */
     public static final String PROMO_USER_COUPON = "PU";
@@ -113,8 +108,6 @@ public final class BizKey {
     public static final String PROMO_USAGE = "EUG";
     /** 活动名额的一次占用（{@code pmt_reservation}） */
     public static final String PROMO_RESERVATION = "ERS";
-    /** 活动（新模型 pmt_activity）。与老 mkt_campaign 的号分开 */
-    public static final String PROMO_ACTIVITY = "PT";
     /** 集单的一期（cmt_period） */
     public static final String PROMO_PERIOD = "PD";
     /** 平台活动报名单（pmt_enrollment） */
@@ -169,8 +162,6 @@ public final class BizKey {
     public static final String SETTLE_BILL = "STL";
     /** 账期批次。一个主体一个通道一个账期一批 */
     public static final String SETTLE_BATCH = "STB";
-    /** 开票申请（平台开给消费者）。与 STL 的采购发票是两回事：那是进项，这是销项 */
-    public static final String INVOICE_REQUEST = "INV";
     /** 费率规则版本 */
     public static final String FEE_RULE = "FR";
     /** 交付要求（prd_fulfillment_requirement）：服务定义发布时按行生成 */
@@ -258,8 +249,6 @@ public final class BizKey {
     public static final String BLACKLIST = "BL";
     /** 归因链路（P-9.1.3）。运营端按它检索一次归因判定 */
     public static final String ATTRIBUTION_TRACE = "AT";
-    /** 裂变活动（P-9.2.1） */
-    public static final String FISSION = "FS";
     /** 门店访问埋点。扫码落地即记，**匿名也记** —— 获客漏斗的第一层靠它 */
     public static final String STORE_VISIT = "VS";
     /** 店铺码印刷量登记。线下事实，运营录入 */

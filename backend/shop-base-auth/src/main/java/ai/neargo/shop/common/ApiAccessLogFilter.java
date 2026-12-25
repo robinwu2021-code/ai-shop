@@ -8,6 +8,7 @@ import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.InternalTokens;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,6 +21,8 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.core.Ordered;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -48,6 +51,21 @@ public class ApiAccessLogFilter extends OncePerRequestFilter {
         this.exclude = exclude == null ? List.of() : exclude;
         this.internalToken = internalToken;
         this.jobToken = jobToken;
+    }
+
+    /**
+     * 各进程同一种挂法：全局注册而不是挂进安全链，排在最前，量整个请求；异步完成也记一次。
+     *
+     * @param jobToken 不承载调度任务的进程传空串
+     */
+    public static FilterRegistrationBean<ApiAccessLogFilter> registration(boolean accessLog, long slowMs,
+            List<String> exclude, String internalToken, String jobToken) {
+        var registration = new FilterRegistrationBean<>(
+                new ApiAccessLogFilter(accessLog, slowMs, exclude, internalToken, jobToken));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC);
+        registration.addUrlPatterns("/*");
+        return registration;
     }
 
     @Override

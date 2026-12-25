@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -87,7 +88,8 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
         var prepared = preparations.confirmCustomer(validated(() -> PricingFundingSourcePolicy.source(quote)),
                 credentials, expectedPreparationHash);
         if (!expectedPreparationHash.equals(prepared.preparationHash())
-                || !now().toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt())) throw conflict();
+                || !UtcTime.nowTruncatedToMillis(clock).toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt()))
+            throw conflict();
         var basis = validated(() -> PricingFundingSourcePolicy.verify(context, quote, prepared));
         return withoutScope(() -> transactions.execute(tx -> {
             // Serialize duplicate stage requests on the actual retained quote, not an absent journal row.
@@ -98,9 +100,10 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
                 if (!existing.getPreparationHash().equals(expectedPreparationHash)) throw conflict();
                 return view(existing);
             }
-            var at = now();
+            var at = UtcTime.nowTruncatedToMillis(clock);
             if (!PriceQuoteStatus.ACTIVE.equals(locked.getStatus()) || !at.isBefore(locked.getExpiresAt())
-                    || !at.toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt())) throw conflict();
+                    || !at.toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt()))
+            throw conflict();
             var row = new OrdPricingFundingSource();
             row.setFundingSourceNo(BizKey.next(BizKey.PRICING_FUNDING_SOURCE));
             row.setTenantNo(context.tenantNo()); row.setEntityNo(context.entityNo());
@@ -129,12 +132,14 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
         if (row.getBasisSnapshot() == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         var frozen = validated(() -> PricingFundingBasisPolicy.read(row));
         var quote = withoutScope(() -> quote(context, row.getQuoteNo(), false));
-        if (!PriceQuoteStatus.CONSUMED.equals(quote.getStatus()) || !now().isBefore(quote.getExpiresAt())
+        if (!PriceQuoteStatus.CONSUMED.equals(quote.getStatus())
+                || !UtcTime.nowTruncatedToMillis(clock).isBefore(quote.getExpiresAt())
                 || !row.getFundingSourceNo().equals(quote.getRetainedRef())) throw conflict();
         var prepared = preparations.confirmCustomer(validated(() -> PricingFundingSourcePolicy.source(quote)),
                 credentials, row.getPreparationHash());
         if (!row.getPreparationHash().equals(prepared.preparationHash())
-                || !now().toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt())) throw conflict();
+                || !UtcTime.nowTruncatedToMillis(clock).toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt()))
+            throw conflict();
         var current = validated(() -> PricingFundingSourcePolicy.verify(context, quote, prepared));
         if (!assembler.canonical(frozen).equals(assembler.canonical(current))) throw conflict();
         var after = withoutScope(() -> head(context, sourceNo, false));
@@ -153,7 +158,8 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
     }
 
     private void usable(OrdPricingFundingSource row) {
-        if (!"PENDING".equals(row.getStatus()) || !now().isBefore(row.getExpiresAt())) throw conflict();
+        if (!"PENDING".equals(row.getStatus())
+                || !UtcTime.nowTruncatedToMillis(clock).isBefore(row.getExpiresAt())) throw conflict();
     }
     private void credentials(Context context, Credentials credentials) {
         if (credentials == null || credentials.sessionNo() != null
@@ -180,7 +186,7 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
                 return view(row);
             }
             if (!"PENDING".equals(row.getStatus())) throw conflict();
-            var at = now();
+            var at = UtcTime.nowTruncatedToMillis(clock);
             decisions.record(context.tenantNo(), ref(row), "USE", DecisionType.USE_CANCEL, null, null,
                     row.getUserNo(), row.getEntityNo(), row.getStoreNo(), row.getCurrency(), row.getAmountMinor(),
                     row.getSnapshotHash(), at.toInstant(ZoneOffset.UTC));
@@ -263,9 +269,6 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
             if (!"MAIN".equals(context.tenantNo()) || context.subjectNo() == null) throw new IllegalArgumentException();
             return true;
         });
-    }
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
     private static SourceDecision unknown(SourceRef source) {
         return new SourceDecision(source, State.UNKNOWN, null, null, null, null, null, null, null);

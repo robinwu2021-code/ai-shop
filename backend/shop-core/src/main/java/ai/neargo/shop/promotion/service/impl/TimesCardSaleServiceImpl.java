@@ -3,6 +3,8 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.promotion.entity.EntGrant;
 import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -19,9 +21,7 @@ import ai.neargo.shop.spi.trade.TimesCardOrderPort;
 import ai.neargo.shop.spi.trade.TimesCardOrderPort.CardLine;
 import ai.neargo.shop.spi.trade.TimesCardOrderPort.OrderFact;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +29,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /** 见 {@link TimesCardSaleService}（TDD-次卡定义售卖扣次退次 §2.2、§2.3）。 */
@@ -95,7 +93,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     private static SoldCards sold(OrderFact order, CardLine line, int owed) {
         return new SoldCards(order.storeOrderNo(), line.lineNo(), line.skuNo(), order.userNo(), order.entityNo(),
-                order.storeNo(), utc(order.orderedAt()), utc(order.paidAt()), owed);
+                order.storeNo(), UtcTime.of(order.orderedAt()), UtcTime.of(order.paidAt()), owed);
     }
 
     @Override
@@ -105,28 +103,22 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
             return;     // 绑了次卡却没有买家的单，前面已经拒绝
         }
         issuing.holdSold(order.cards().stream().map(line -> sold(order, line, line.qty())).toList());
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status != STATUS_ROLLED_BACK) {
-                    return;
-                }
-                try {
-                    order.cards().forEach(line -> issuing.releaseSold(storeOrderNo, line.lineNo()));
-                } catch (RuntimeException deferred) {
-                    // 订单的结局已定，这里失败不能再影响它；占着的名额由恢复任务收尾
-                    log.warn("[次卡] 名额释放延后 order={}", storeOrderNo, deferred);
-                }
+        AfterCommit.onOutcome("次卡名额 " + storeOrderNo, outcome -> {
+            if (outcome != AfterCommit.Outcome.ROLLED_BACK) {
+                return;
+            }
+            try {
+                order.cards().forEach(line -> issuing.releaseSold(storeOrderNo, line.lineNo()));
+            } catch (RuntimeException deferred) {
+                // 订单的结局已定，这里失败不能再影响它；占着的名额由恢复任务收尾
+                log.warn("[次卡] 名额释放延后 order={}", storeOrderNo, deferred);
             }
         });
     }
 
     @Override
     public int recoverPending(int limit) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         List<PmtActivityReservation> stuck = DataScopeContext.executeWithoutScope(() ->
                 reservations.pendingCards(TENANT, now, limit));
         for (PmtActivityReservation hold : stuck) {
@@ -149,7 +141,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     @Override
     public void requireSellable(String entityNo, Collection<String> skuNos, boolean buyerKnown) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         for (String skuNo : skuNos) {
             EntTemplate card = DataScopeContext.executeWithoutScope(() ->
                     templates.cardSoldBy(TENANT, entityNo, skuNo, now));
@@ -168,7 +160,7 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
 
     @Override
     public void requireDefined(String entityNo, Collection<String> skuNos) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now();
         for (String skuNo : skuNos) {
             EntTemplate card = skuNo == null ? null : DataScopeContext.executeWithoutScope(() ->
                     templates.cardSoldBy(TENANT, entityNo, skuNo, now));
@@ -204,9 +196,5 @@ public class TimesCardSaleServiceImpl implements TimesCardSaleService {
             }
             return null;
         });
-    }
-
-    private static LocalDateTime utc(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
     }
 }

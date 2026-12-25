@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.BizException;
@@ -27,8 +28,6 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
@@ -614,11 +613,11 @@ class IndustryOrderServiceTest {
         when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
         when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
         var date = LocalDate.of(2026, 10, 23);
-        String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
-        String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-        when(numbers.next("OD"))
+        String orderNo = BizNumber.ORDER.format(date, 1);
+        String subNo = BizNumber.SUB_ORDER.format(date, 1);
+        when(numbers.next(BizNumber.ORDER))
                 .thenReturn(orderNo);
-        when(numbers.next("OS"))
+        when(numbers.next(BizNumber.SUB_ORDER))
                 .thenReturn(subNo);
         when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(3)).get());
@@ -911,11 +910,11 @@ class IndustryOrderServiceTest {
         when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
         when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
         var date = LocalDate.of(2026, 10, 23);
-        String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 21);
-        String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 21);
-        when(numbers.next("OD"))
+        String orderNo = BizNumber.ORDER.format(date, 21);
+        String subNo = BizNumber.SUB_ORDER.format(date, 21);
+        when(numbers.next(BizNumber.ORDER))
                 .thenReturn(orderNo);
-        when(numbers.next("OS"))
+        when(numbers.next(BizNumber.SUB_ORDER))
                 .thenReturn(subNo);
         when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
                 .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
@@ -1586,11 +1585,11 @@ class IndustryOrderServiceTest {
                                         PricingSourceFactsPort.Kind.MAIN, unit)));
         when(sources.cancellationForStore(command, "ORIGINAL", fulfillment)).thenReturn(snapshot);
         var date = LocalDate.of(2026, 10, 24);
-        String order = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
-        String child = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-        when(numbers.next("OD"))
+        String order = BizNumber.ORDER.format(date, 1);
+        String child = BizNumber.SUB_ORDER.format(date, 1);
+        when(numbers.next(BizNumber.ORDER))
                 .thenReturn(order);
-        when(numbers.next("OS"))
+        when(numbers.next(BizNumber.SUB_ORDER))
                 .thenReturn(child);
         when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
                 .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
@@ -1959,11 +1958,11 @@ class IndustryOrderServiceTest {
 
         private void documents() {
             var date = LocalDate.of(2026, 12, 22);
-            String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
-            String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-            lenient().when(numbers.next("OD"))
+            String orderNo = BizNumber.ORDER.format(date, 1);
+            String subNo = BizNumber.SUB_ORDER.format(date, 1);
+            lenient().when(numbers.next(BizNumber.ORDER))
                     .thenReturn(orderNo);
-            lenient().when(numbers.next("OS"))
+            lenient().when(numbers.next(BizNumber.SUB_ORDER))
                     .thenReturn(subNo);
             lenient().when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
                     .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());

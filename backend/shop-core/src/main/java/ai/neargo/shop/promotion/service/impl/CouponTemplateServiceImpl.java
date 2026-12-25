@@ -6,8 +6,9 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
-import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.numbering.BizNumber;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -22,9 +23,7 @@ import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,24 +54,28 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     private final PmtActivityBudgetMapper quotas;
     private final PmtActivityScopeMapper scopes;
     private final EntUsageMapper usages;
-    private final CoreMarketingDocumentNumbers documentNumbers;
+    private final SequenceNumbers numbers;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
     private final MarketingCurrency currencies;
+    /** 主体归属锁在主库：外层开主库事务锁到写完，里面再开会员营销库事务 */
+    private final TransactionTemplate ownerTx;
     private final TransactionTemplate memberTx;
 
     public CouponTemplateServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
-            PmtActivityScopeMapper scopes, EntUsageMapper usages, CoreMarketingDocumentNumbers documentNumbers,
+            PmtActivityScopeMapper scopes, EntUsageMapper usages, SequenceNumbers numbers,
             StoreOwnershipWritePort ownership, ObjectMapper json, MarketingCurrency currencies,
+            @Qualifier("transactionManager") PlatformTransactionManager ownerTx,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
         this.scopes = scopes;
         this.usages = usages;
-        this.documentNumbers = documentNumbers;
+        this.numbers = numbers;
         this.ownership = ownership;
         this.json = json;
         this.currencies = currencies;
+        this.ownerTx = new TransactionTemplate(ownerTx);
         this.memberTx = new TransactionTemplate(memberTx);
     }
 
@@ -89,11 +92,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     @Override
     public CouponVO save(String entityNo, CouponSaveCmd cmd, String operatorNo) {
         CouponSaveCmd rules = CouponSaveRules.normalize(cmd);
-        return DataScopeContext.executeWithoutScope(() -> documentNumbers.transaction(
-                Map.of(DocumentType.MARKETING_COUPON_TEMPLATE, 1), () -> {
+        return DataScopeContext.executeWithoutScope(() -> ownerTx.execute(owner -> {
                     lockOwner(entityNo);
                     return memberTx.execute(tx -> view(rules.couponNo() == null || rules.couponNo().isBlank()
-                            ? create(BizKey.next(BizKey.PROMO_COUPON), entityNo, rules, operatorNo, false)
+                            ? create(numbers.next(BizNumber.COUPON_TEMPLATE), entityNo, rules, operatorNo, false)
                             : revise(entityNo, rules, operatorNo)));
                 }));
     }
@@ -117,7 +119,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 EntTemplate change = change(current);
                 if (PmtCoupon.ENDED.equals(status)) {
                     change.setStatus(EntTemplate.DISABLED);
-                    change.setEffectiveTo(now());
+                    change.setEffectiveTo(UtcTime.now());
                 } else {
                     change.setIssuePaused(PmtCoupon.PAUSED.equals(status) ? 1 : 0);
                 }
@@ -179,7 +181,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 lockedQuota(couponNo);
                 changed(templates.update(Wrappers.<EntTemplate>lambdaUpdate()
                         .eq(EntTemplate::getId, require(entityNo, couponNo).getId())
-                        .set(EntTemplate::getArchivedAt, archived ? now() : null)));
+                        .set(EntTemplate::getArchivedAt, archived ? UtcTime.now() : null)));
                 return null;
             });
         });
@@ -188,8 +190,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     @Override
     public void syncCampaign(String entityNo, CouponSaveCmd cmd, boolean running) {
         CouponSaveCmd rules = CouponSaveRules.normalize(cmd);
-        DataScopeContext.executeWithoutScope(() -> documentNumbers.transaction(
-                Map.of(DocumentType.MARKETING_COUPON_TEMPLATE, 1), () -> {
+        DataScopeContext.executeWithoutScope(() -> ownerTx.execute(owner -> {
                     lockOwner(entityNo);
                     return memberTx.execute(tx -> {
                         EntTemplate current = templates.current(TENANT, rules.couponNo());
@@ -219,8 +220,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         EntTemplate row = version(couponNo, entityNo, c, operatorNo);
         row.setStatus(EntTemplate.ACTIVE);
         row.setIssuePaused(paused ? 1 : 0);
-        changed(documentNumbers.bind(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", row,
-                row.getTemplateNo(), templates::insert, EntTemplate::setDocumentNo));
+        changed(templates.insert(row));
         PmtActivityBudget quota = PmtActivityBudget.forTemplate(row.getTemplateNo());
         quota.setTenantNo(TENANT);
         quota.setCurrency(row.getCurrency());
@@ -261,7 +261,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private EntTemplate version(String templateNo, String entityNo, CouponSaveCmd c, String operatorNo) {
-        LocalDateTime now = now();
+        LocalDateTime now = UtcTime.now();
         EntTemplate t = new EntTemplate();
         t.setTenantNo(TENANT);
         t.setTemplateNo(templateNo);
@@ -285,8 +285,8 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         if (PmtCoupon.RELATIVE.equals(c.validityMode())) {
             t.setValidDays(c.validDays());
         } else {
-            t.setValidFrom(utc(c.startAt()));
-            t.setValidUntil(utc(c.endAt()));
+            t.setValidFrom(UtcTime.of(c.startAt()));
+            t.setValidUntil(UtcTime.of(c.endAt()));
         }
         t.setStartBasis("GRANTED");
         t.setPeriodBasis("ROLLING_DAYS");
@@ -359,8 +359,6 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         if (rows.isEmpty()) {
             return List.of();
         }
-        documentNumbers.load(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", rows,
-                EntTemplate::getTemplateNo, EntTemplate::setDocumentNo);
         Map<String, PmtActivityBudget> quota = quotas.selectList(Wrappers.<PmtActivityBudget>lambdaQuery()
                         .eq(PmtActivityBudget::getTenantNo, TENANT)
                         .eq(PmtActivityBudget::getTargetType, PmtActivityBudget.TEMPLATE)
@@ -391,9 +389,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         return new CouponVO(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
                 t.getBenefitCapAmount(), t.getBenefitRef(), t.getMinAmount(), t.getMinQty(), scopeType, refs,
                 json.readValue(t.getPolicySnapshot(), Policy.class).scopeDesc(), t.getValidityMode(),
-                millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), issueMode(t), t.getRedeemMode(),
+                UtcTime.millis(t.getValidFrom()), UtcTime.millis(t.getValidUntil()), t.getValidDays(), issueMode(t),
+                t.getRedeemMode(),
                 t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitAmount(), exposure,
-                t.couponStatus(), used.times(), used.amountMinor(), t.getDocumentNo());
+                t.couponStatus(), used.times(), used.amountMinor(), t.getTemplateNo());
     }
 
     private String issueMode(EntTemplate t) {
@@ -426,17 +425,5 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
 
     private static void changed(int rows) {
         if (rows != 1) throw BizException.of(ErrorCode.CONFLICT);
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime utc(Long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
-    }
-
-    private static Long millis(LocalDateTime time) {
-        return time == null ? null : time.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 }

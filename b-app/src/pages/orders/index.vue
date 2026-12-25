@@ -12,7 +12,7 @@ import { useI18n } from "vue-i18n";
 import { money } from "@shared/utils/money";
 import { FULFILLMENT } from "@shared/utils/constants";
 import { datetime } from "@shared/utils/datetime";
-import { expressOrderStatusKey } from "@shared/strategies/trace-step";
+import { expressOrderStatusKey } from "@ai-shop/core/trace-step";
 import type { AfterSale, Order } from "@shared/types";
 import {
   DELIVERY_SHAPE,

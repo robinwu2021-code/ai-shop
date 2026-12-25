@@ -1,6 +1,7 @@
 package ai.neargo.shop.merchantbridge.impl;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizIdentityResolver;
@@ -155,7 +156,7 @@ public class ManagerGrantService {
 
     private String newGrantNo() {
         if (sequences == null) return BizKey.next(BizKey.MANAGER_APPROVAL);
-        return sequences.next(BizKey.MANAGER_APPROVAL, no -> {
+        return sequences.next(BizNumber.MANAGER_GRANT, no -> {
             Integer n = db.queryForObject("SELECT COUNT(*) FROM mch_manager_grant WHERE grant_no=?", Integer.class, no);
             return n != null && n > 0;
         });

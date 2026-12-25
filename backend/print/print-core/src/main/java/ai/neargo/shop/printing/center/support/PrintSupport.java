@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.support;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -44,8 +45,8 @@ public final class PrintSupport {
         r.setTenantNo(s.tenantNo());
         r.setEntityNo(s.entityNo());
         r.setVersion(0L);
-        r.setCreatedAt(now());
-        r.setUpdatedAt(now());
+        r.setCreatedAt(UtcTime.now());
+        r.setUpdatedAt(UtcTime.now());
         return r;
     }
 
@@ -53,8 +54,8 @@ public final class PrintSupport {
         r.setTenantNo(s.tenantNo());
         r.setEntityNo(s.entityNo());
         r.setVersion(0L);
-        r.setCreatedAt(now());
-        r.setUpdatedAt(now());
+        r.setCreatedAt(UtcTime.now());
+        r.setUpdatedAt(UtcTime.now());
         return r;
     }
 
@@ -66,7 +67,8 @@ public final class PrintSupport {
     }
     private static void base(ai.neargo.shop.common.BaseEntity r, PrintScope s) {
         r.setTenantNo(s.tenantNo()); r.setVersion(0L); r.setDeleted(0);
-        r.setCreatedAt(now()); r.setUpdatedAt(now()); r.setCreatedBy("PRINT_OWNER"); r.setUpdatedBy("PRINT_OWNER");
+        r.setCreatedAt(UtcTime.now()); r.setUpdatedAt(UtcTime.now()); r.setCreatedBy("PRINT_OWNER");
+        r.setUpdatedBy("PRINT_OWNER");
     }
     public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnJob row, Long expected) {
         require(row != null, "print.notFound");
@@ -79,14 +81,6 @@ public final class PrintSupport {
     public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnBatch row, Long expected) {
         require(row != null, "print.notFound");
         expect(row.getVersion(), expected);
-    }
-
-    public static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
-    }
-
-    public static Instant instant(LocalDateTime t) {
-        return t == null ? null : t.toInstant(ZoneOffset.UTC);
     }
 
     public static void require(boolean valid, String key) {
@@ -104,8 +98,8 @@ public final class PrintSupport {
         r.setTenantNo(s.tenantNo());
         r.setEntityNo(s.entityNo());
         r.setVersion(0L);
-        r.setCreatedAt(now());
-        r.setUpdatedAt(now());
+        r.setCreatedAt(UtcTime.now());
+        r.setUpdatedAt(UtcTime.now());
         return r;
     }
 
@@ -122,8 +116,8 @@ public final class PrintSupport {
         r.setEntityNo(s.entityNo());
         r.setStoreNo(s.storeNo());
         r.setVersion(0L);
-        r.setCreatedAt(now());
-        r.setUpdatedAt(now());
+        r.setCreatedAt(UtcTime.now());
+        r.setUpdatedAt(UtcTime.now());
         return r;
     }
 

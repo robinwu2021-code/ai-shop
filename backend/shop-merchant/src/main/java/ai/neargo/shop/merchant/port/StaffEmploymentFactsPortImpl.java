@@ -1,12 +1,10 @@
 package ai.neargo.shop.merchant.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelStoreMapper;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -44,19 +42,13 @@ public class StaffEmploymentFactsPortImpl implements StaffEmploymentFactsPort {
     public List<Employment> employments(EmploymentQuery query) {
         Objects.requireNonNull(query, "query");
         var rows = DataScopeContext.executeWithoutScope(() -> assignments.selectEmployments(query.tenantNo(),
-                query.entityNo(), query.personnelNos(), query.storeNos(), local(query.from()), local(query.until())));
+                query.entityNo(), query.personnelNos(), query.storeNos(), UtcTime.of(query.from()),
+                        UtcTime.of(query.until())));
         if (rows.size() > 5000) {
             throw new IllegalStateException("too many employment rows");
         }
         return rows.stream().map(row -> new Employment(row.personnelNo(), row.personnelStatus(), row.assignmentNo(),
-                row.storeNo(), row.status(), row.publicVisible(), utc(row.validFrom()), utc(row.validTo()))).toList();
-    }
-
-    private static LocalDateTime local(Instant value) {
-        return value == null ? null : LocalDateTime.ofInstant(value, ZoneOffset.UTC);
-    }
-
-    private static Instant utc(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
+                row.storeNo(), row.status(), row.publicVisible(), UtcTime.instant(row.validFrom()),
+                        UtcTime.instant(row.validTo()))).toList();
     }
 }

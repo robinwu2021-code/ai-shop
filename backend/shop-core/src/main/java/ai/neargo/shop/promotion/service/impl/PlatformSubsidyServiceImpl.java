@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.MybatisPages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.Dispatched;
 import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.Filter;
 import ai.neargo.shop.promotion.dto.PlatformSubsidyModels.MerchantScope;
@@ -110,7 +111,7 @@ public class PlatformSubsidyServiceImpl implements PlatformSubsidyService {
         long delta = reversible(order, accrual.getSubsidyAmount()) - reversed;
         if (delta > 0) {
             insert(order, accrual.getSourceType(), accrual.getSourceNo(), accrual.getTitle(), reversals.size() + 1,
-                    refundNo, -delta, LocalDateTime.now(ZoneOffset.UTC));
+                    refundNo, -delta, UtcTime.now());
         }
     }
 
@@ -213,7 +214,7 @@ public class PlatformSubsidyServiceImpl implements PlatformSubsidyService {
     private void markSent(PmtPlatformSubsidy row) {
         subsidies.update(null, Wrappers.<PmtPlatformSubsidy>lambdaUpdate()
                 .set(PmtPlatformSubsidy::getStatus, PmtPlatformSubsidy.SENT)
-                .set(PmtPlatformSubsidy::getSentAt, LocalDateTime.now(ZoneOffset.UTC))
+                .set(PmtPlatformSubsidy::getSentAt, UtcTime.now())
                 .eq(PmtPlatformSubsidy::getEntryNo, row.getEntryNo())
                 .eq(PmtPlatformSubsidy::getStatus, PmtPlatformSubsidy.PENDING));
     }

@@ -25,6 +25,5 @@ abstract class ReportDaoSupport {
         LocalDateTime value = rs.getObject(column,LocalDateTime.class);
         return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
-    static LocalDateTime utc(Instant value) { return value == null ? null : LocalDateTime.ofInstant(value,ZoneOffset.UTC); }
     static void one(int count) { if (count != 1) throw new IllegalStateException("REPORT_CONCURRENT_CHANGE"); }
 }

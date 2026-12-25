@@ -6,6 +6,7 @@
  * 信息行写「玩法 · 活动时间 · 平台补贴 50%」：商家决定报不报，看的就是这三样。
  * 状态格在「可报名」里写截止日，在「已报名」里写审核结果。
  */
+import { bpToPercent } from "@ai-shop/core/money";
 import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
@@ -63,7 +64,7 @@ function ruleOf(a: PlatformActivity): string {
 }
 
 function metaOf(a: PlatformActivity): string {
-  const share = tt("platformActs.share", { p: a.platformShareBp / 100 });
+  const share = tt("platformActs.share", { p: bpToPercent(a.platformShareBp) });
   return `${ruleOf(a)} · ${md(a.startAt)} ${tt("platformActs.to")} ${md(a.endAt)} · ${share}`;
 }
 

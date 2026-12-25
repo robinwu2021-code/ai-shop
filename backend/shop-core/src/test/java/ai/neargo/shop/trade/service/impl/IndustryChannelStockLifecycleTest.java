@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.numbering.SequenceNumbers;
@@ -364,8 +365,8 @@ class IndustryChannelStockLifecycleTest {
     /** 导入行与报价同一个交易库事务：报价写不进去，导入行也不留 */
     @Test
     void anImportIsNotLeftBehindWhenItsQuoteCannotBeWritten() {
-        when(numbers.next("OD")).thenReturn("OD-1");
-        when(numbers.next("OS")).thenReturn("OS-1");
+        when(numbers.next(BizNumber.ORDER)).thenReturn("OD-1");
+        when(numbers.next(BizNumber.SUB_ORDER)).thenReturn("OS-1");
         var d = originalData;
         var data = new Data(d.scope(), d.sourceSystem(), "SOURCE-2", 1, "IMPORT-2", d.channel(), "EXTERNAL-2",
                 d.externalDocumentHash(), d.externalReadReceiptRef(), d.externalFinancialHash(), d.currency(),

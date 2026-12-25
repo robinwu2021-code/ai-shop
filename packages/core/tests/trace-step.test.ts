@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TRACE_STEPS, expressOrderStatusKey, traceHasSteps, traceStepIndex, traceStepKey }
-  from "../src/strategies/trace-step";
-import type { Order, ShipmentTrace } from "../src/types";
+  from "../src/trace-step";
 
 /**
  * 「走到第几步」现在**只此一份**：步骤条（sh-trace）与订单页的摘要行都读它。
@@ -9,8 +8,7 @@ import type { Order, ShipmentTrace } from "../src/types";
  * <p>抽出来之前这段在组件里，而摘要行是 2026-10-09 新加的 —— 照原样复制一份的话，
  * 两处迟早分叉：步骤条停在「运输中」、同一行摘要写「派送中」，界面自相矛盾且不报错。
  */
-const t = (status: string, texts: string[] = []): Pick<ShipmentTrace, "status" | "nodes"> =>
-  ({ status, nodes: texts.map((text, i) => ({ at: 1000 - i, text })) } as never);
+const t = (status: string, texts: string[] = []) => ({ status, nodes: texts.map((text) => ({ text })) });
 
 describe("运单走到第几步", () => {
   it("★★★ 签收与派送中直接由状态定 —— 后端给了这一档就不必再猜节点文字", () => {
@@ -46,16 +44,16 @@ describe("运单走到第几步", () => {
   });
 
   it("★★ 没有节点也不许抛 —— 刚登记的运单就是空数组，摘要行照样要能渲染", () => {
-    expect(() => traceStepIndex({ status: "IN_TRANSIT", nodes: [] } as never)).not.toThrow();
-    expect(traceStepIndex({ status: "IN_TRANSIT" } as never)).toBe(1);
+    expect(() => traceStepIndex({ status: "IN_TRANSIT", nodes: [] })).not.toThrow();
+    expect(traceStepIndex({ status: "IN_TRANSIT" })).toBe(1);
   });
 });
 
 describe("快递订单主状态位", () => {
-  const order = (status: Order["status"], progress?: string): Order => ({
+  const order = (status: string, progress?: string) => ({
     status, fulfillment: "EXPRESS",
     logisticsSync: progress ? { status: progress, pending: false } : null,
-  } as Order);
+  });
 
   it("履约中显示实时物流阶段，签收但未完成显示待核实", () => {
     expect(expressOrderStatusKey(order("FULFILLING", "IN_TRANSIT"))).toBe("trace.step.transit");

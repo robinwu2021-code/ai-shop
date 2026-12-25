@@ -21,6 +21,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelInboundGateway;
 import ai.neargo.shop.spi.commerce.ChannelInboundHandler;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
@@ -181,7 +182,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                         existing.setStatus("NEW");
                         existing.setAttemptNo(0L);
                         existing.setFence(0L);
-                        existing.setNextAttemptAt(CatalogPersistence.now());
+                        existing.setNextAttemptAt(UtcTime.now());
                         existing.setExternalOrderRef(verified.externalOrderRef());
                         existing.setExternalRevision(verified.externalRevision());
                         existing.setAuthorizationNo(verified.authorizationNo());
@@ -244,7 +245,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                                         "RETRY",
                                                         CimOrderLink.WAITING_OWNER,
                                                         "PROCESSING")
-                                                .le("next_attempt_at", CatalogPersistence.now())
+                                                .le("next_attempt_at", UtcTime.now())
                                                 .orderByAsc("next_attempt_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -315,13 +316,13 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                                                 .or()
                                                                 .le(
                                                                         "lease_until",
-                                                                        CatalogPersistence.now()))
+                                                                        UtcTime.now()))
                                         .set("status", "RETRY")
                                         .set("lease_until", null)
                                         .set("fence", candidate.getFence() + 1)
                                         .set(
                                                 "next_attempt_at",
-                                                CatalogPersistence.now().plusMinutes(1))
+                                                UtcTime.now().plusMinutes(1))
                                         .set("version", candidate.getVersion() + 1));
                         return null;
                     });
@@ -344,7 +345,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                         candidate.getStoreNo(),
                         candidate.getEventNo(),
                         true);
-        var now = CatalogPersistence.now();
+        var now = UtcTime.now();
         if (!Set.of("NEW", "RETRY", CimOrderLink.WAITING_OWNER, "PROCESSING").contains(row.getStatus())
                 || row.getNextAttemptAt() == null
                 || row.getNextAttemptAt().isAfter(now)
@@ -427,7 +428,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
         if (!"PROCESSING".equals(current.getStatus())
                 || current.getFence() != claim.fence()
                 || current.getLeaseUntil() == null
-                || !current.getLeaseUntil().isAfter(CatalogPersistence.now())) return false;
+                || !current.getLeaseUntil().isAfter(UtcTime.now())) return false;
         boolean done =
                 Set.of(
                                 ChannelInboundHandler.Outcome.PROCESSED,
@@ -448,7 +449,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                                 "next_attempt_at",
                                                 done
                                                         ? null
-                                                        : CatalogPersistence.now()
+                                                        : UtcTime.now()
                                                                 .plusSeconds(delay))
                                         .set("version", current.getVersion() + 1))
                         == 1
@@ -618,7 +619,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                     .eq("tenant_no", "MAIN")
                                     .eq("id", row.getId())
                                     .eq("version", request.version())
-                                    .set("next_attempt_at", CatalogPersistence.now())
+                                    .set("next_attempt_at", UtcTime.now())
                                     .set("updated_by", actor)
                                     .set("version", request.version() + 1));
                     return view(event(entity, store, no, false));
