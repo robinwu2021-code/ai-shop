@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.internal;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.TokenFirstInternalEndpoint;
 import ai.neargo.shop.spi.product.GoodsCatalogInternalApi;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.CatalogMarketContracts;
@@ -10,12 +11,9 @@ import ai.neargo.shop.spi.product.CatalogImageContracts;
 import ai.neargo.shop.spi.product.CatalogImageFacts;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.InternalServiceResponses;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Validator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -23,15 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** The original product owner serves metadata to trusted services; no user authentication is replaced. */
 @RestController
-public class InternalGoodsCatalogEndpoint {
+public class InternalGoodsCatalogEndpoint extends TokenFirstInternalEndpoint {
     private final GoodsCatalogQueryPort catalog;
-    private final String token;
     private final Validator validator;
 
     public InternalGoodsCatalogEndpoint(GoodsCatalogQueryPort catalog,
             @Value("${shop.services.internal-token:}") String token, Validator validator) {
+        super(token);
         this.catalog = catalog;
-        this.token = token;
         this.validator = validator;
     }
 
@@ -98,22 +95,6 @@ public class InternalGoodsCatalogEndpoint {
         return InternalServiceResponses.invoke(token, given, () -> {
             if (request == null || !validator.validate(request).isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
             return catalog.getGoodsBatch(request.entityNo(), request.storeNo(), request.goodsNos());
-        });
-    }
-
-    /** Infrastructure failures retain a raw internal failure status; token validation still runs first. */
-    @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<?> unavailable(RuntimeException failure, HttpServletRequest request) {
-        return InternalServiceResponses.invoke(token, request.getHeader(InternalHttp.TOKEN_HEADER), () -> {
-            throw BizException.of(ErrorCode.INTERNAL_ERROR);
-        });
-    }
-
-    /** Public global advice uses HTTP 200 envelopes; internal malformed requests retain token/status semantics. */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<?> malformedBody(HttpMessageNotReadableException failure, HttpServletRequest request) {
-        return InternalServiceResponses.invoke(token, request.getHeader(InternalHttp.TOKEN_HEADER), () -> {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
         });
     }
 }
