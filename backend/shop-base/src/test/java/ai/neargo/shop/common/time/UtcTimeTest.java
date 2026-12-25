@@ -76,6 +76,15 @@ class UtcTimeTest {
         assertThat(UtcTime.millis(old)).isEqualTo(-2L);
     }
 
+    /** 秒以下为零时不带小数，有几位带几位：接口已经这么出，不能补齐也不能截 */
+    @Test
+    void isoTextKeepsPrecision() {
+        assertThat(UtcTime.iso(LocalDateTime.of(2026, 3, 8, 1, 2, 3))).isEqualTo("2026-03-08T01:02:03Z");
+        assertThat(UtcTime.iso(LocalDateTime.of(2026, 3, 8, 1, 2, 3, 120_000_000))).isEqualTo("2026-03-08T01:02:03.120Z");
+        assertThat(UtcTime.iso(LocalDateTime.of(2026, 3, 8, 1, 2, 3, 123_456_789)))
+                .isEqualTo("2026-03-08T01:02:03.123456789Z");
+    }
+
     @Test
     void nullInNullOut() {
         assertThat(UtcTime.of((Long) null)).isNull();
@@ -83,6 +92,7 @@ class UtcTimeTest {
         assertThat(UtcTime.ofTruncatedToMillis(null)).isNull();
         assertThat(UtcTime.instant(null)).isNull();
         assertThat(UtcTime.millis(null)).isNull();
+        assertThat(UtcTime.iso(null)).isNull();
         assertThatThrownBy(() -> UtcTime.now(null)).isInstanceOf(NullPointerException.class);
     }
 

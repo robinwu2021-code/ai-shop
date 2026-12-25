@@ -62,4 +62,9 @@ public final class UtcTime {
     public static Long millis(LocalDateTime utc) {
         return utc == null ? null : utc.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
+
+    /** 库里的 UTC 时间 → 带 {@code Z} 的 ISO-8601 文本；空进空出 */
+    public static String iso(LocalDateTime utc) {
+        return utc == null ? null : instant(utc).toString();
+    }
 }
