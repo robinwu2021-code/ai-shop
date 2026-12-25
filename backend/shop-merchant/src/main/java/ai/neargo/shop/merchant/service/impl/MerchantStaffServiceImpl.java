@@ -1,5 +1,7 @@
 package ai.neargo.shop.merchant.service.impl;
 
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.LoginUser;
@@ -28,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /** {@link MerchantStaffService} 实现。 */
@@ -347,12 +350,12 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
             // 对老板来说这就是「把人加回来」，所以记 STAFF_ADD 而不是 ENABLE ——
             // 审计要还原他做了什么，不是还原代码走了哪个分支
             log(merchantNo, existing.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
-                    null, null, "重新启用已存在的员工 " + mask(loginPhone));
+                    null, null, "重新启用已存在的员工 " + Masks.phone(loginPhone, MaskScope.LOG));
             return single(merchantNo, existing);
         }
         MchAccount a = newStaff(merchantNo, displayName, nextEmployeeCode(merchantNo), loginPhone, null);
         log(merchantNo, a.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
-                null, null, "新增员工 " + mask(loginPhone));
+                null, null, "新增员工 " + Masks.phone(loginPhone, MaskScope.LOG));
         return single(merchantNo, a);
     }
 
@@ -513,8 +516,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         var login = DataScopeContext.executeWithoutScope(() -> logins.view(account.getLoginNo()));
         if (login == null || !login.storeOnly() || !"ACTIVE".equals(login.status())) throw notManageable();
         String name = account.getDisplayName();
-        String masked = name == null || name.isBlank() ? "***" : name.substring(0, name.offsetByCodePoints(0, 1)) + "***";
-        return new PasswordTarget(no, account.getEmployeeCode(), masked);
+        return new PasswordTarget(no, account.getEmployeeCode(), Objects.requireNonNullElse(Masks.name(name), "***"));
     }
 
     @Override
@@ -687,7 +689,8 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         });
         tokenStores.of(ai.neargo.shop.auth.Realm.MERCHANT).revokeUserExcept(mchAccountNo, keepToken);
         log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_CONTACT_CHANGE, null, null,
-                loginPhone != null ? "員工自行修改手机号 " + mask(before.phone()) + " → " + mask(normalized(PHONE, loginPhone))
+                loginPhone != null ? "員工自行修改手机号 " + Masks.phone(before.phone(), MaskScope.LOG) + " → "
+                        + Masks.phone(normalized(PHONE, loginPhone), MaskScope.LOG)
                         : "員工自行修改邮箱");
         return single(merchantNo, a);
     }
@@ -734,7 +737,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         });
         MchAccount a = require(merchantNo, mchAccountNo);
         log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_CONTACT_CHANGE, null, null,
-                "轉為聯絡型：" + (loginPhone != null ? "手机号 " + mask(loginPhone) : "邮箱"));
+                "轉為聯絡型：" + (loginPhone != null ? "手机号 " + Masks.phone(loginPhone, MaskScope.LOG) : "邮箱"));
         return single(merchantNo, a);
     }
 
@@ -809,7 +812,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         java.util.List<String> changes = new java.util.ArrayList<>();
         // 老板代填、免验证码（A3）：号码记为未验证，员工收到验证码登录或找回密码时才转为已验证
         if (phone != null && !phone.equals(before.phone())) {
-            changes.add("手机号 " + mask(before.phone()) + " → " + mask(phone));
+            changes.add("手机号 " + Masks.phone(before.phone(), MaskScope.LOG) + " → " + Masks.phone(phone, MaskScope.LOG));
             DataScopeContext.executeWithoutScope(() -> { logins.setContact(login.getLoginNo(), PHONE, phone, false); return null; });
         }
         if (email != null && !email.equals(before.email())) {
@@ -1120,7 +1123,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         if (a.getDisplayName() != null && !a.getDisplayName().isBlank()) {
             return a.getDisplayName();
         }
-        String masked = mask(viewOf(a).phone());
+        String masked = Masks.phone(viewOf(a).phone(), MaskScope.LOG);
         if (masked != null && !masked.isBlank()) {
             return masked;
         }
@@ -1153,19 +1156,5 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                 email, a.getEmployeeCode(), login != null && login.emailVerified(),
                 storeOnly ? MchAccount.KIND_STORE_ONLY : MchAccount.KIND_CONTACT,
                 login != null && login.mustChangePassword());
-    }
-
-    /**
-     * 手机号脱敏 —— <b>只用于审计文案</b>。
-     *
-     * <p>档案里的号码不脱敏（见 {@code toVO}：那是登录用户名，老板要能核对）；
-     * 但日志是一行会被长期留存、可能被导出的文本，
-     * 它要回答的是「谁把谁改成了什么」，不需要一个完整号码。
-     */
-    private String mask(String phone) {
-        if (phone == null || phone.length() < 7) {
-            return phone;
-        }
-        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 }

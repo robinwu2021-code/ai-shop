@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.otp.OtpEntries;
@@ -149,7 +150,7 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
         verify(Channel.EMAIL, normalized, code);
         setContact(before.loginNo(), MchLoginCredential.EMAIL, normalized);
         record(before.loginNo(), before.email() == null ? EMAIL_BIND : EMAIL_CHANGE,
-                (before.email() == null ? "" : Masks.email(before.email())) + "→" + Masks.email(normalized), clientIp);
+                (before.email() == null ? "" : Masks.email(before.email(), MaskScope.LOG)) + "→" + Masks.email(normalized, MaskScope.LOG), clientIp);
         revokeOthersAfterCommit(before.loginNo(), currentToken);
         return view(owner(user));
     }
@@ -160,7 +161,7 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
         var blockers = checks.blockers(me.loginNo());
         VerifyBy by = verifyBy(me);
         String target = by == null ? null : by == VerifyBy.PHONE ? ai.neargo.shop.common.PhoneRegions.local(me.phone()) : me.email();
-        String masked = target == null ? null : by == VerifyBy.PHONE ? Masks.phone(target) : Masks.email(target);
+        String masked = target == null ? null : by == VerifyBy.PHONE ? Masks.phone(target, MaskScope.UNVERIFIED) : Masks.email(target, MaskScope.UNVERIFIED);
         // 员工登录人与老板是不同的人（各主体独立），注销老板不影响任何员工身份
         return new Precheck(blockers.isEmpty() && by != null, by == null ? null : by.name(), target, masked,
                 blockers, 0);
@@ -255,7 +256,7 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
     }
 
     private static String mask(String phone) {
-        return phone == null ? "" : Masks.phone(phone);
+        return phone == null ? "" : Masks.phone(phone, MaskScope.LOG);
     }
 
     private void revokeOthersAfterCommit(String loginNo, String keepToken) {

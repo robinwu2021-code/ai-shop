@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.notify.PushGateway;
 import ai.neargo.shop.spi.notify.PushProvider;
 import ai.neargo.shop.spi.notify.SendResult;
@@ -84,15 +85,7 @@ public class FcmPushGateway implements PushGateway {
     @Override
     public SendResult push(String clientId, String title, String body, String link, String level) {
         boolean ring = LEVEL_RING.equals(level);
-        /*
-         * message.android.priority = high 才会在息屏/后台唤醒设备（对应 RING）；
-         * normal 省电、可能被系统合并延迟。link 放 data，端上 onPushMessage 读它路由 ——
-         * FCM 的 notification 点击不原生携带深链，靠 data 传。
-         */
-        String reqBody = "{\"message\":{\"token\":\"" + esc(clientId) + "\""
-                + ",\"notification\":{\"title\":\"" + esc(title) + "\",\"body\":\"" + esc(body) + "\"}"
-                + ",\"data\":{\"link\":\"" + esc(link) + "\"}"
-                + ",\"android\":{\"priority\":\"" + (ring ? "high" : "normal") + "\"}}}";
+        String reqBody = requestBody(clientId, title, body, link, ring);
 
         String url = "https://fcm.googleapis.com/v1/projects/" + projectId + "/messages:send";
         HttpResponse<String> resp = post(url, reqBody, token(false));
@@ -111,6 +104,20 @@ public class FcmPushGateway implements PushGateway {
         }
         // 成功回 {"name":"projects/<id>/messages/<msgId>"}
         return SendResult.of(strField(resp.body(), "name"), ring ? "RING" : "NORMAL");
+    }
+
+    /** 单独抽出来是为了能测：{@link #push} 的地址写死指向 Google，测试不能真发。 */
+    static String requestBody(String clientId, String title, String body, String link, boolean ring) {
+        /*
+         * message.android.priority = high 才会在息屏/后台唤醒设备（对应 RING）；
+         * normal 省电、可能被系统合并延迟。link 放 data，端上 onPushMessage 读它路由 ——
+         * FCM 的 notification 点击不原生携带深链，靠 data 传。
+         */
+        return "{\"message\":{\"token\":\"" + JsonText.escape(clientId) + "\""
+                + ",\"notification\":{\"title\":\"" + JsonText.escape(title)
+                + "\",\"body\":\"" + JsonText.escape(body) + "\"}"
+                + ",\"data\":{\"link\":\"" + JsonText.escape(link) + "\"}"
+                + ",\"android\":{\"priority\":\"" + (ring ? "high" : "normal") + "\"}}}";
     }
 
     /**
@@ -178,10 +185,6 @@ public class FcmPushGateway implements PushGateway {
 
     private static String enc(String s) {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
-    }
-
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String strField(String json, String name) {

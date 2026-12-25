@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPayoutAccount;
@@ -103,7 +104,7 @@ public class PayoutAccountServiceImpl implements PayoutAccountService {
         a.setAccountName(cmd.accountName().trim());
         // 明文在这里进去，出来的只有密文与掩码 —— 原值不再被任何字段持有
         a.setAccountNumberEnc(cipher.encrypt(cmd.accountNumber().trim()));
-        a.setAccountMasked(Masks.tail(cmd.accountNumber().trim()));
+        a.setAccountMasked(Masks.tail(cmd.accountNumber().trim(), MaskScope.STORED));
         a.setBankName(cmd.bankName());
         a.setBankBranch(cmd.bankBranch());
         a.setStatus(MchPayoutAccount.PENDING);
@@ -121,7 +122,7 @@ public class PayoutAccountServiceImpl implements PayoutAccountService {
 
         // 日志只记掩码。账号进日志与进库是同一类泄露，且日志更难清
         log.info("[payout-account] {} 提交收款账户 {}（{}）",
-                entityNo, a.getAccountNo(), a.getAccountMasked());
+                entityNo, a.getAccountNo(), Masks.tail(cmd.accountNumber(), MaskScope.LOG));
         return toVO(a);
     }
 

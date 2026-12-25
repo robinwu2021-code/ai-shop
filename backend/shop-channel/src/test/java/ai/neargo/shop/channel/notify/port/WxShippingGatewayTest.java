@@ -31,6 +31,16 @@ class WxShippingGatewayTest {
     }
 
     @Test
+    void lineBreakInGoodsTitleStillProducesValidJson() throws Exception {
+        try (Endpoint e = new Endpoint(0)) {
+            var item = new WxShippingPort.ShippingItem("SUB", "SOURCE", 0L, "STO-A12345", "STO", "礼盒\n\"大\"\t🍜");
+            e.gateway.upload(command(List.of(item), true));
+            assertThat(e.body().path("shipping_list").get(0).path("item_desc").asText())
+                    .isEqualTo("礼盒\n\"大\"\t🍜");
+        }
+    }
+
+    @Test
     void partialStoreDispatchDoesNotClaimWholePaymentDelivered() throws Exception {
         try (Endpoint e = new Endpoint(0)) {
             e.gateway.upload(command(List.of(item("A")), false));

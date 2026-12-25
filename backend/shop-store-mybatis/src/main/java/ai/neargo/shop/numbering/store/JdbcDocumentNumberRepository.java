@@ -62,7 +62,11 @@ public final class JdbcDocumentNumberRepository implements DocumentNumberService
     private long[] advance(String key,int size) {
         var tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return Objects.requireNonNull(tx.execute(status->{
-            jdbc.update("INSERT IGNORE INTO "+SEQUENCES+"(seq_name,next_value) VALUES(?,0)",key);
+            // 先不加锁看有没有：每次都拿插入去撞已有的行，两个实例会各持共享锁、互等独占锁，成死锁
+            if(jdbc.queryForList("SELECT 1 FROM "+SEQUENCES+" WHERE seq_name=?",Integer.class,key).isEmpty())
+                // 别人刚好先建了：等他提交，再直接拿独占锁
+                jdbc.update("INSERT INTO "+SEQUENCES+"(seq_name,next_value) VALUES(?,0)"
+                    +" ON DUPLICATE KEY UPDATE next_value=next_value",key);
             int changed=jdbc.update("UPDATE "+SEQUENCES+" SET next_value=next_value+?,updated_at=CURRENT_TIMESTAMP WHERE seq_name=? AND next_value>=0 AND next_value<=?",size,key,Long.MAX_VALUE-size);
             if(changed!=1)throw new IllegalStateException("Document sequence exhausted or corrupt: "+key);
             long hi=Objects.requireNonNull(jdbc.queryForObject("SELECT next_value FROM "+SEQUENCES+" WHERE seq_name=?",Long.class,key));
