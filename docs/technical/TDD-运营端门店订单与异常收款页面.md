@@ -225,3 +225,23 @@ interface StoreOrderApi {
 - 状态记录下方的说明文字是后端存的简体整句，切到繁体、英文仍是简体。
 - 退款原因：`ord_refund_obligation` 没有存原因，只有终端执行的退款有。
 - 登录后没回到原来要打开的页：模拟模式下复现了（`returnTo=/store-orders/`，登录后到了「地区配置」），在登录页，不在这三页。
+
+## 10. 状态记录带固定代号（2026-12-25，以本节为准）
+
+档位 1：`POST /ops/store-order/detail` 的 `timeline[]` 加两个返回字段，其余不变，不加迁移。§9.6 第二条（切到繁体、英文仍是简体）的后端部分由本节解决，页面改读代号另做。
+
+| 字段 | 说明 |
+|---|---|
+| `action` | 固定代号 `OrderLogAction`，全表见 [TDD-线上单当面收款与备注取消](./TDD-线上单当面收款与备注取消.md) §2.10。交易库 V25 之前写的旧行为空；空的或不认识的，显示 `label` |
+| `params` | 代号的参数，值一律是字符串；没有就是 `{}` |
+
+- **与商家端同一份来源**：取 `ord_status_log` 的 `action_code`、`action_params`，参数由 `StatusLogStore#params` 还原，与 `/biz/order/full` 读状态记录是同一处代码，字段名与含义相同。
+- **柜台单两端的行不一样，不是缺陷**：商家端的柜台单把收款、退款流水编进操作纪录；运营端仍只列状态记录，收款与退款在 `payments`、`refunds` 里各有一栏。两边用的是同一套代号。
+- 状态记录的 `label` 不变。
+- 依赖交易库 V25 的两列；没执行 V25 的库，这个详情会报错。
+
+| 验收 | 测试 |
+|---|---|
+| 带代号与参数；旧行代号为空、参数是空对象 | `OpsStoreOrderRowTest#theTimelineCarriesTheSameActionCodesAsTheMerchantDetail` |
+
+没有验证：这条查询没有连库跑过（同一个详情里收款流水的 SQL 用了 `IF()`，H2 跑不了，要真 MySQL）；页面还没读这两个字段。
