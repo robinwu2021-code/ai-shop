@@ -58084,6 +58084,14 @@
       "module": "shop-base"
     },
     {
+      "host": "MdcTasks",
+      "name": "REQUEST_ID",
+      "type": "String",
+      "value": "\"requestId\"",
+      "zh": "MDC 里请求号的键。",
+      "module": "shop-base"
+    },
+    {
       "host": "DictItem",
       "name": "LANG_ZH_CN",
       "type": "String",
