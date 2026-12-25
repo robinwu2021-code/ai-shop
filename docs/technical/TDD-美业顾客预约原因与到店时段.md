@@ -20,7 +20,7 @@
 | AC7 | 我的预约能按时间正序（G11） | `MyAppointmentQuery.sort=START_ASC` |
 | AC8 | 新原因码三端都有词条 | `ops-web`、`checkout-h5`、Pocket |
 
-不做：门店电话（G6，另见 [TDD-门店对外电话](TDD-门店对外电话.md)）、付完跳回（G10）、点餐网站页面。
+不做：门店电话（G6，另见 [TDD-门店对外电话](TDD-门店对外电话.md)）、付完跳回（G10）、顾客网页页面。
 
 ## §1 现状
 
