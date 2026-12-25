@@ -24,6 +24,8 @@ public interface MerchantStaffPort {
     /** 餐饮的店长、收银员是平台模板角色，码与上面三个不同；只能分配在餐饮门店（TDD-餐饮角色权限与待授权入桌） */
     String ROLE_FOOD_MANAGER = "SYS_FNB_MANAGER";
     String ROLE_FOOD_CASHIER = "SYS_FNB_CASHIER";
+    /** 美业店长，也是平台模板角色；只能分配在服务业门店（TDD-店长预约权限） */
+    String ROLE_BEAUTY_MANAGER = "SYS_BEAUTY_MANAGER";
 
     /** 行业门店自己的角色里，来单要通知、售后要通知的；只通知这件事所在那家店的人（{@link #storeStaffUserNos}），收银员不管售后 */
     Set<String> INDUSTRY_ORDER_ROLES = Set.of(ROLE_FOOD_MANAGER, ROLE_FOOD_CASHIER);

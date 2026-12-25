@@ -203,7 +203,7 @@ class BackendI18nParityTest {
 
         // 平台内置岗位：键由岗位模板码拼出来；简体与模板名一致才会翻译（PlatformRoleNames），两边要对得上
         var roleNames = new java.util.TreeMap<String, String>();
-        for (String script : List.of("V7__role_catalog", "V8__food_role_templates")) {
+        for (String script : List.of("V7__role_catalog", "V8__food_role_templates", "V12__beauty_manager_template")) {
             var roleMatcher = Pattern.compile("'MAIN','([A-Z_]+)',1,'([^']+)','',|'([A-Z_]+)' AS code,'([^']+)' AS name")
                     .matcher(java.nio.file.Files.readString(
                             java.nio.file.Path.of("src/main/resources/db/n_base/" + script + ".sql")));

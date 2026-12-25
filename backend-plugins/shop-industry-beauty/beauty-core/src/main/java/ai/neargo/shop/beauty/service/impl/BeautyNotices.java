@@ -48,8 +48,9 @@ public final class BeautyNotices {
     private static final String STORE_ORDER = "STORE_ORDER";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm");
     private static final List<String> FRONT_DESK = List.of(MerchantStaffPort.ROLE_MANAGER,
-            MerchantStaffPort.ROLE_CLERK);
-    private static final List<String> MANAGERS = List.of(MerchantStaffPort.ROLE_MANAGER);
+            MerchantStaffPort.ROLE_BEAUTY_MANAGER, MerchantStaffPort.ROLE_CLERK);
+    private static final List<String> MANAGERS = List.of(MerchantStaffPort.ROLE_MANAGER,
+            MerchantStaffPort.ROLE_BEAUTY_MANAGER);
     /** 正文里最多列几项服务。 */
     private static final int NAMED_SERVICES = 3;
 
