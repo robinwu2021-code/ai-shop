@@ -1,6 +1,7 @@
 package ai.neargo.shop.commerce.server.config;
 
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.svc.InternalTokens;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -10,9 +11,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 /** 服务密钥只授予内部入口访问；业务资源可信范围必须由各内部合同另外校验。 */
 @Configuration(proxyBeanMethods = false)
@@ -40,7 +38,7 @@ public class CommerceInternalSecurityConfiguration {
                                         .access(
                                                 (authentication, context) ->
                                                         new AuthorizationDecision(
-                                                                trusted(
+                                                                InternalTokens.matches(
                                                                         token,
                                                                         context.getRequest()
                                                                                 .getHeader(
@@ -54,14 +52,5 @@ public class CommerceInternalSecurityConfiguration {
                                         .anyRequest()
                                         .denyAll())
                 .build();
-    }
-
-    private static boolean trusted(String expected, String given) {
-        return expected != null
-                && !expected.isBlank()
-                && given != null
-                && MessageDigest.isEqual(
-                        expected.getBytes(StandardCharsets.UTF_8),
-                        given.getBytes(StandardCharsets.UTF_8));
     }
 }
