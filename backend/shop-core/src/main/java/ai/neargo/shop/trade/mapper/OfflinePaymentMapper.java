@@ -381,16 +381,25 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     /**
      * 订单改造 K4：合并支付单付款成功，按门店订单分摊的一行线上收款（同一张支付单 N 行，各自的门店订单与金额）。
      * {@code request_key} 是 {@code PG:} + 门店订单号，同一张门店订单只记一行。
+     *
+     * @param method 实际付款方式，不知道的为空
      */
     @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,"
-            + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,request_key,"
+            + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,request_key,"
             + "received_at)"
             + " VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},#{payGroupNo},"
             + " #{storeOrderNo},'SUB_ORDER',#{storeOrderNo}," + ONLINE + "," + PAY + "," + CONFIRMED + ","
-            + "#{payOrderNo},#{payChannel},"
+            + "#{payOrderNo},#{payChannel},#{method},"
             + " CONCAT('PG:',#{storeOrderNo}),#{receivedAt}) ")
     int insertPayGroupShare(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
-            String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, LocalDateTime receivedAt);
+            String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, String method,
+            LocalDateTime receivedAt);
+
+    /** {@link #insertPayGroupShare} 那一行的付款方式；没记过为空 */
+    @Select("SELECT method FROM ord_payment WHERE tenant_no='MAIN' AND store_order_no=#{storeOrderNo}"
+            + " AND source=" + ONLINE + " AND purpose=" + PAY
+            + " AND request_key=CONCAT('PG:',#{storeOrderNo}) AND deleted=0")
+    String onlineMethod(String storeOrderNo);
 
     /**
      * 商家确认收到一笔线上单的当面付款（TDD-线上单当面收款与备注取消 §2.2）：合并支付单整笔记一行，挂在第一张门店订单上。
