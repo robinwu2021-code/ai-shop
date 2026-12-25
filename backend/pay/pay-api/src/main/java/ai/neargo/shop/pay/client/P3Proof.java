@@ -1,12 +1,11 @@
 package ai.neargo.shop.pay.client;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.pay.client.PayBizInternalApi.TerminalBinding;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Base64;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /** Short-lived store authorization. Both services sign the same length-delimited binding. */
 public final class P3Proof {
@@ -14,20 +13,16 @@ public final class P3Proof {
 
     public static String issue(String key, TerminalBinding b, long now) {
         if (key == null || key.isBlank() || key.length() < 32) throw new IllegalStateException("P3 signing key missing");
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            for (String field : new String[]{"p3-v1", Long.toString(now), b.sn(), b.terminalNo(),
-                    b.merchantNo(), b.storeNo(), b.revision(), b.readerKit()}) {
-                byte[] value = field.getBytes(StandardCharsets.UTF_8);
-                mac.update(Integer.toString(value.length).getBytes(StandardCharsets.US_ASCII));
-                mac.update((byte) ':');
-                mac.update(value);
-            }
-            return now + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
+        var signed = new ByteArrayOutputStream();
+        for (String field : new String[]{"p3-v1", Long.toString(now), b.sn(), b.terminalNo(),
+                b.merchantNo(), b.storeNo(), b.revision(), b.readerKit()}) {
+            byte[] value = field.getBytes(StandardCharsets.UTF_8);
+            signed.writeBytes(Integer.toString(value.length).getBytes(StandardCharsets.US_ASCII));
+            signed.write(':');
+            signed.writeBytes(value);
         }
+        return now + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(
+                Digests.hmacSha256(key.getBytes(StandardCharsets.UTF_8), signed.toByteArray()));
     }
 
     public static boolean valid(String key, TerminalBinding b, String proof, long now) {
