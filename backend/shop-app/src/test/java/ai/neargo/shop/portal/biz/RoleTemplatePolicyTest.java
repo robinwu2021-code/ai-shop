@@ -87,17 +87,36 @@ class RoleTemplatePolicyTest {
         assertThat(accepts("RETAIL", PayActivation.ACTIVE, ANY_INDUSTRY, withBooking, BIZ, "END_RETAIL")).isFalse();
     }
 
+    @Test
+    @DisplayName("★ 排班功能认 biz:store 之后，餐饮店长仍然只有餐饮门店选得到")
+    void scheduleFeatureDoesNotWidenFoodManager() throws IOException {
+        var points = points("V8__food_role_templates.sql", "FNB_MANAGER");
+        assertThat(points).contains(BizPerms.STORE);
+        var food = new RoleCatalog.Meta("BUSINESS", 86, "", "FOOD", "");
+        assertThat(accepts("FOOD", PayActivation.ACTIVE, food, points, BIZ, "END_FNB")).as("餐饮").isTrue();
+        assertThat(accepts("SERVICE", PayActivation.ACTIVE, food, points, BIZ, "END_SERVICE")).as("美业").isFalse();
+        assertThat(accepts("RETAIL", PayActivation.ACTIVE, food, points, BIZ, "END_RETAIL")).as("零售").isFalse();
+    }
+
     /** 码与行业直接读迁移，不另抄一份。 */
     private boolean beautyManager(String businessType, PayActivation pay, String... entitlements)
             throws IOException {
-        String sql = Files.readString(Path.of("src/main/resources/db/n_base/V12__beauty_manager_template.sql"));
-        var points = Pattern.compile("'BEAUTY_MANAGER' AS code,'([a-z:]+)'").matcher(sql).results()
-                .map(m -> m.group(1)).toList();
+        String sql = migration("V12__beauty_manager_template.sql");
+        var points = points("V12__beauty_manager_template.sql", "BEAUTY_MANAGER");
         assertThat(points).hasSize(18).doesNotHaveDuplicates().containsAll(MANAGER);
         var industry = Pattern.compile("'industry','(\\w+)'").matcher(sql);
         assertThat(industry.find()).isTrue();
         return accepts(businessType, pay, new RoleCatalog.Meta("BUSINESS", 88, "", industry.group(1), ""), points,
                 entitlements);
+    }
+
+    private static String migration(String file) throws IOException {
+        return Files.readString(Path.of("src/main/resources/db/n_base", file));
+    }
+
+    private static List<String> points(String file, String template) throws IOException {
+        return Pattern.compile("'" + template + "' AS code,'([a-z:]+)'").matcher(migration(file)).results()
+                .map(m -> m.group(1)).toList();
     }
 
     private boolean accepts(String businessType, PayActivation pay, RoleCatalog.Meta meta,
