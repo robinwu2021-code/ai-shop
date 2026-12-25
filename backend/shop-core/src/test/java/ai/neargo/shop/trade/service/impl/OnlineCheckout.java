@@ -89,7 +89,6 @@ import ai.neargo.shop.trade.service.AfterSaleRuleService;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.OrderService.CreateOrderCommand;
-import ai.neargo.shop.trade.support.OrderNoGenerator;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -466,7 +465,7 @@ final class OnlineCheckout {
                 mock(AttributionPort.class), couponPort, campaigns(), payChannels(), mock(SettlePort.class),
                 mock(OrderStatusLogMapper.class), mock(AfterSaleMapper.class), pickups,
                 mock(CommunityQueryPort.class), users, mock(CommunityQueryPort.class), replay, mock(OutboxEventBus.class),
-                mock(AdmissionPort.class), closing, mock(ShipmentTraceQueryPort.class), mock(OrderNoGenerator.class),
+                mock(AdmissionPort.class), closing, mock(ShipmentTraceQueryPort.class),
                 mock(RefundCouponScopeService.class));
         service.setOwnershipWrites(mock(StoreOwnershipWritePort.class));
         service.setGroupJoinPort(groups());

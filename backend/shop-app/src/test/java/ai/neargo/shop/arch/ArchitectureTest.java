@@ -479,6 +479,16 @@ class ArchitectureTest {
                 .check(classes);
     }
 
+    /** 发号引擎只出现在封装类里，换引擎或升大版本时只改那一处（TDD-号码生成换CosId AC8）。 */
+    @Test
+    @DisplayName("CosId 只被 CosIdSequences 引用")
+    void cosIdStaysBehindSequenceNumbers() {
+        noClasses().that().doNotHaveFullyQualifiedName("ai.neargo.shop.numbering.store.CosIdSequences")
+                .should().dependOnClassesThat().resideInAPackage("me.ahoo.cosid..")
+                .because("业务取号走 SequenceNumbers")
+                .check(classes);
+    }
+
     /**
      * 桥接包不得直接引用业务域的 Mapper 与实体（零售评审 C17、§4.7；任务 T8.13）。
      *
