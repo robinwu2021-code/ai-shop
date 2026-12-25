@@ -48,7 +48,9 @@ class CommerceArchitectureTest {
                                         "backend/shop-app/src/main/java/ai/neargo/shop/ShopApplication.java"));
         assertThat(app).containsPattern("\\([a-z|]*\\bcommerce\\b");
         String pom = Files.readString(root().resolve("backend/shop-app/pom.xml"));
+        // 只管本插件（ai.neargo.shop）。商城自己的订阅模块是 ai.neargo.commerce，同样叫 commerce-*，属默认依赖
         assertThat(pom.substring(0, pom.indexOf("<profiles>")))
-                .doesNotContain("<artifactId>commerce-");
+                .doesNotContainPattern(
+                        "<groupId>ai\\.neargo\\.shop</groupId>\\s*<artifactId>commerce-");
     }
 }
