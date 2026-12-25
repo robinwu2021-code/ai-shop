@@ -65,6 +65,7 @@ public interface BusinessCloseInternalApi {
             @NotBlank @Size(max=32) String actor, @NotNull @Valid DaysReq request) { }
     record PreviewCommand(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotNull @Valid PreviewReq request,
+            @NotNull List<String> carryOwners,
             @NotBlank @Size(max=128) String key) { }
     record GetQuery(@NotBlank @Size(max=32) String entity, @NotBlank @Size(max=32) String store,
             @NotBlank @Size(max=32) String actor, @NotBlank @Size(max=32) String closeNo) { }
