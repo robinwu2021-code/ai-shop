@@ -32,7 +32,10 @@ class FoodHostConfigurationParsingTest {
             }
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("food-host", Map.of(
                     "shop.food.enabled", Boolean.toString(enabled), "shop.food.deployment", "embedded",
-                    "shop.food.migration.mode", "validate")));
+                    "shop.food.migration.mode", "validate",
+                    // 主应用必须点名会员营销库；这里只解析配置，不连
+                    "shop.modules.member-marketing.datasource", "member",
+                    "shop.datasources.member.url", "jdbc:h2:mem:food-host-parsing")));
             var tests = getClass().getProtectionDomain().getCodeSource().getLocation().toExternalForm();
             context.getBeanFactory().registerSingleton("productionOnlyScan", new TypeExcludeFilter() {
                 @Override

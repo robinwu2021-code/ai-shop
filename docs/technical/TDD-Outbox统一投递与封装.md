@@ -1,7 +1,7 @@
 # TDD-Outbox统一投递与封装
 
 状态：代码已实现并于 2026-10-19 部署到生产，平台 V471 与库存 V10 迁移成功；生产仍为 legacy 投递模式，尚未接管存量事件或启用 unified 模式。
-创建：2026-10-19 · 最后更新：2026-12-24（加 §8：带稳定事件号的发布）。
+创建：2026-10-19 · 最后更新：2026-12-25（加 §9：旧投递经中间件时带上发生时刻）。
 依据：本次 Outbox review 与用户对统一封装、复用 Spring 能力的要求；现有《PRD-定时任务管理》§三、《运营端-开发计划》链路健康、《PRD-积分模块》AC-PTS-33。
 档位：2；已同步 PRD 的过时调度描述并登记 ADR。用户于 2026-10-19 确认按建议执行；§2.12 保留执行计划，实际结果与偏差见 §5–§7。
 
@@ -511,3 +511,54 @@ B 的健康字段 `unadopted` 已经有了，改动只在 `OutboxConfiguration` 
 | 空的合并支付单号 | `OrderPrintControlEventTest` |
 
 没有验证：真 MySQL 上两个事务同时发同一个事件号（代码按唯一键冲突后用锁定读再比对）；真实重启一次；两份 SQL 脚本。
+
+## §9 旧投递经中间件时带上发生时刻（2026-12-25）
+
+状态：代码已实现，在分支上、未合入。档位 1：动了发到中间件的消息内容，加一个可空的头。
+来源：[零售-任务清单](零售-任务清单.md) §95.2「没改的一处」。
+
+### 9.1 原因
+
+| 投递走法 | 消费者拿到的时刻 |
+|---|---|
+| 旧模式，进程内 | 入库时刻 `created_at` |
+| 统一模式，进程内或经中间件 | 发生时刻 `occurredAt`（信封本来就带，经中间件时在消息头里） |
+| **旧模式，经中间件** | **都没有**：`BrokerMessage.of(SysOutbox)` 只抄事件号、聚合、类型和正文，时刻在发送端就丢了 |
+
+消息里没有别的时刻可以代替：正文里的退款事件只有付清时刻，没有退款时刻；事件号只到日期。只在消费端改，就只能拿收到的时刻顶替，积压或死信重放时会差很多，所以要动消息内容。
+
+受影响的消费者有两个：
+
+| 消费者 | 以前 |
+|---|---|
+| `StoreRefundReceiptConsumer`（`STORE_ORDER_REFUNDED`） | 空指针，退款小票出不来。这个事件不在 `shop.events.outbox-event-types` 默认名单里，要改了名单才会遇到 |
+| `ReportCorrectionConsumer`（`ORDER_PAID` 等，在默认名单里） | 报 `REPORT_CHANGE_TIME_REQUIRED`，投到上限进死信，那天的报表不会重算 |
+
+现行部署是统一模式（`SHOP_OUTBOX_PLATFORM_MODE=unified`），两个都不受影响。
+
+### 9.2 做法
+
+- 发送端：`BrokerMessage.of(SysOutbox)` 有时刻就写进头 `occurredAt`，名字与写法（UTC，ISO-8601）沿用统一模式那一个，不另起名字。
+- 接收端：`BrokerMessage#toEnvelope` 有这个头就还原成 `occurredAt`，没有就留空，不编造。
+- 「入库时刻优先，没有才用发生时刻」只写在 `SysOutbox#recordedInstant` 一处，进程内投递与发送端都用它。
+- 头里没有时刻的旧消息：`TimedPayloadConsumer` 用收到的时刻。小票上的时间优先取退款流水自己的实收时刻，只有流水没记时才用到它；同一个退款单号重放只得到同一条事实。
+- 报表那个消费者不改：旧消息仍照旧报错进死信，不拿收到的时刻去猜该重算哪一天。
+
+### 9.3 新旧包共存
+
+| 发送 | 接收 | 结果 |
+|---|---|---|
+| 新包 | 旧包 | 旧包把不认识的头原样收下、不用它，与以前相同（仍会空指针，重投或换成新包后就好） |
+| 旧包 | 新包 | 没有时刻，按上面的旧消息处理 |
+
+不动路由键、队列、绑定；不加配置、不加迁移。通知类消息走同一个构造，也会多这个头，没有消费者读它。源头直接转发的（`OutboxEventBus#forward`）没有落库时刻，仍不带。
+
+### 9.4 测试
+
+| 要求 | 测试 |
+|---|---|
+| 旧模式的消息带时刻，编码往返后还原成同一时刻 | `RabbitMessageBrokerTest#legacyMessageKeepsItsTime` |
+| 缺这个头的旧消息照样能消费 | `BrokerSubscriptionsTest#aMessageWithoutATimeIsStillConsumed` |
+| 有时刻的，消费者拿到的就是入库时刻 | `BrokerSubscriptionsTest#theRecordedTimeSurvivesTheBroker` |
+
+没有验证：真 RabbitMQ（`RabbitMessageBrokerIT` 要连得上中间件）；新旧两个包同时在线。

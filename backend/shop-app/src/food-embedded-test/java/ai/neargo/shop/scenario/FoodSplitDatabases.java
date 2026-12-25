@@ -187,11 +187,6 @@ final class FoodSplitDatabases {
             for (String suffix : List.of("", "_trd"))
                 keep(source(suffix), table -> !READ_AS_EMPTY.contains(table) || trade.contains(table)
                         || extra().contains(table));
-            var members = new JdbcTemplate(source("_mbr"));
-            // 正式会员营销库没有旧迁移链建的这批触发器
-            for (String trigger : members.queryForList("SELECT trigger_name FROM information_schema.triggers"
-                    + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_ccf_pmt_%'", String.class))
-                members.execute("DROP TRIGGER `" + trigger + "`");
             untrimmed = true;
         }
 

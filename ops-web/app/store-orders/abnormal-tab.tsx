@@ -13,7 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerFooter, Field, FieldGrid } from "@/components/ui/drawer";
 import { IdCell, Pagination } from "@/components/ui/misc";
-import { labelOf, type StoreOrdersCopy } from "./copy";
+import { channelLabel, labelOf, type StoreOrdersCopy } from "./copy";
 import { ValueBadge, useLocalList } from "./kit";
 import { StoreOrderDetailDrawer } from "./order-detail";
 
@@ -67,7 +67,7 @@ export function AbnormalTab({ c }: { c: StoreOrdersCopy }) {
           <Field className="mb-3" label={c.colStore}>{selected.storeNo}</Field>
           <Field className="mb-3" label={c.colStoreOrderNo}><IdCell value={selected.storeOrderNo} /></Field>
           <Field className="mb-3" label={c.colPayOrderNo}><IdCell value={selected.payOrderNo} /></Field>
-          <Field className="mb-3" label={c.cChannel}>{selected.payChannel ?? c.none}</Field>
+          <Field className="mb-3" label={c.cChannel}>{channelLabel(c, selected.payChannel)}</Field>
           <Field className="mb-3" label={c.colReceivedAt}>{fmtTime(selected.receivedAt)}</Field>
           <Field className="mb-3" label={c.fRefundNo}>{selected.refundNo ? <IdCell value={selected.refundNo} /> : c.none}</Field>
           <Field className="mb-3" label={c.fReturnedAt}>{selected.returnedAt ? fmtTime(selected.returnedAt) : "—"}</Field>

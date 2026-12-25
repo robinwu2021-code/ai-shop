@@ -15,6 +15,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
+import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
@@ -185,7 +186,8 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                         str(m, "refund_no"), str(m, "operator_no"), str(m, "approver_no"), str(m, "fail_code"),
                         at(m, "created_at"), at(m, "settled_at"))).toList(),
                 details.timeline(no).stream().map(m -> new OpsEvent(str(m, "event"), str(m, "from_status"), str(m, "status"),
-                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList(),
+                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"),
+                        str(m, "action_code"), StatusLogStore.params(str(m, "action_params")))).toList(),
                 lineDelivery.progressOf(order), exceptions));
     }
 

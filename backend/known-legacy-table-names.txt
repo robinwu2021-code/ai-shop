@@ -171,7 +171,6 @@ mch_store_group
 mch_store_group_member
 mch_store_opening_request
 mkt_campaign
-mkt_counter_campaign_fence
 msg_faq
 notify_ticket
 ord_cash_count

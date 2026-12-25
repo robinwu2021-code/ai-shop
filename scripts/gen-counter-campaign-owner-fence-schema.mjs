@@ -78,7 +78,7 @@ function trigger(input, event) {
     event, timing: 'BEFORE', parent, body: lines.join('\n') };
 }
 
-/** Pure renderer used by static tests; the packaged descriptor owns runtime expectations. */
+/** 只供静态测试与 H2 建表脚本比对 V603；运行期核对它的 CounterCampaignFence 已删（会员营销清单 代码-18）。 */
 export function render(source) {
   if (source.schemaVersion !== 1 || source.platformVersion !== 603 ||
       JSON.stringify(source.inputs.map(i => i.table)) !== JSON.stringify(expectedTables) ||

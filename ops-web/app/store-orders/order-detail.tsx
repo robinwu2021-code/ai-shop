@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
 import { IdCell, Skeleton } from "@/components/ui/misc";
-import { labelOf, labelsOf, logStatusLabel, type StoreOrdersCopy } from "./copy";
+import { cardText, channelLabel, joined, labelOf, labelsOf, logStatusLabel, logText, type StoreOrdersCopy } from "./copy";
 import { ValueBadge } from "./kit";
 
 export function StoreOrderDetailDrawer({ c, storeOrderNo, onClose }: {
@@ -59,14 +59,14 @@ function Detail({ c, d, error, onRetry }: { c: StoreOrdersCopy; d: StoreOrderDet
     { header: c.cAttemptNo, cell: (r) => <IdCell value={r.attemptNo} /> },
     { header: c.entry, cell: (r) => labelOf(c, "entry", r.entry) },
     { header: c.cStatus, cell: (r) => <><ValueBadge c={c} prefix="attempt" value={r.status} />
-      {r.failCode && <><br /><span className="txt-caption text-destructive">{r.failCode}</span></>}</> },
+      {r.failCode && <><br /><span className="txt-caption text-destructive">{labelOf(c, "fail", r.failCode)}</span></>}</> },
     { header: c.cAmount, numeric: true, cell: (r) => money(r.amountMinor, r.currency) },
     { header: c.cPaid, numeric: true, cell: (r) => r.paidMinor == null ? c.none : money(r.paidMinor, r.currency) },
     { header: c.colRefunded, numeric: true, cell: (r) => r.refundedMinor ? money(r.refundedMinor, r.currency) : c.none },
     { header: c.cPayOrderNo, cell: (r) => r.payOrderNo ? <IdCell value={r.payOrderNo} /> : c.none },
     { header: c.cTerminal, cell: (r) => <>{text(r.terminalNo)}
-      {r.cardLast4 && <><br /><span className="txt-caption text-muted-foreground">{r.cardBrand} ···· {r.cardLast4}</span></>}</> },
-    { header: c.cChannel, cell: (r) => labelsOf(c, [["channel", r.payChannel], ["method", r.paymentMethod]]) },
+      {r.cardLast4 && <><br /><span className="txt-caption text-muted-foreground">{cardText(c, r.cardBrand, r.cardLast4)}</span></>}</> },
+    { header: c.cChannel, cell: (r) => joined(c, [r.payChannel && channelLabel(c, r.payChannel), r.paymentMethod && labelOf(c, "method", r.paymentMethod)]) },
     { header: c.cTime, cell: (r) => fmtTime(r.paidAt ?? r.createdAt) },
   ];
   const payments: Column<StoreOrderPayment>[] = [
@@ -93,7 +93,7 @@ function Detail({ c, d, error, onRetry }: { c: StoreOrdersCopy; d: StoreOrderDet
     { header: c.cRefundNo, cell: (r) => <IdCell value={r.refundNo ?? r.no} /> },
     { header: c.cKind, cell: (r) => labelOf(c, "refundKind", r.kind) },
     { header: c.cStatus, cell: (r) => <><ValueBadge c={c} prefix="return" value={r.status} />
-      {r.failCode && <><br /><span className="txt-caption text-destructive">{r.failCode}</span></>}</> },
+      {r.failCode && <><br /><span className="txt-caption text-destructive">{labelOf(c, "fail", r.failCode)}</span></>}</> },
     { header: c.cAmount, numeric: true, cell: (r) => money(r.amountMinor, r.currency) },
     { header: c.cReason, cell: (r) => text(r.reason) },
     { header: c.fOperator, cell: (r) => text(r.operatorNo) },
@@ -102,10 +102,14 @@ function Detail({ c, d, error, onRetry }: { c: StoreOrdersCopy; d: StoreOrderDet
   ];
   const timeline: Column<StoreOrderEvent>[] = [
     { header: c.cTime, cell: (r) => fmtTime(r.at) },
-    { header: c.cEvent, cell: (r) => r.event ? <>{labelOf(c, "event", r.event)}
-      {r.label && r.label !== labelOf(c, "event", r.event) && <><br /><span className="txt-caption text-muted-foreground">{r.label}</span></>}</> : r.label || c.none },
+    { header: c.cEvent, cell: (r) => {
+      const text = logText(c, r);
+      if (!r.event) return text || c.none;
+      const event = labelOf(c, "event", r.event);
+      return <>{event}{text && text !== event && <><br /><span className="txt-caption text-muted-foreground">{text}</span></>}</>;
+    } },
     { header: c.cFromTo, cell: (r) => [r.fromStatus, r.status].filter((v) => !!v).map((v) => logStatusLabel(c, r.event, v!)).join(" → ") || c.none },
-    { header: c.fOperator, cell: (r) => labelsOf(c, [["operatorType", r.operatorType], ["operator", r.operatorNo]]) },
+    { header: c.fOperator, cell: (r) => joined(c, [r.operatorType && labelOf(c, "operatorType", r.operatorType), r.operatorNo]) },
   ];
   return <>
     <DrawerSection title={c.secBasic} first>

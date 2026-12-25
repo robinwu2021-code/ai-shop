@@ -4,6 +4,8 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -13,7 +15,7 @@ import java.util.Map;
  * @param eventNo     事件号，下游按它幂等
  * @param orderingKey 排序键：保序订阅按它分区，同一键的消息按发出顺序处理（旧投递模式 = 聚合号，统一模式 = 流键）
  * @param target      目标订阅名；非空时只投给这一个订阅（统一模式按“事件 × 处理者”逐条投递），空 = 按事件类型投给所有订阅
- * @param headers     还原统一模式信封所需的其余字段（来源、来源事件号、版本、流内序号、发生时间），旧模式为空
+ * @param headers     还原统一模式信封所需的其余字段（来源、来源事件号、版本、流内序号、发生时间）；旧模式只有发生时间，没有时刻的为空
  */
 public record BrokerMessage(String eventNo, String aggregateType, String aggregateId, String eventType,
                             String payload, String orderingKey, String target, Map<String, String> headers) {
@@ -38,8 +40,9 @@ public record BrokerMessage(String eventNo, String aggregateType, String aggrega
     }
 
     public static BrokerMessage of(SysOutbox e) {
+        Instant at = e.recordedInstant();
         return new BrokerMessage(e.getEventNo(), e.getAggregateType(), e.getAggregateId(), e.getEventType(),
-                e.getPayload());
+                e.getPayload(), e.getAggregateId(), null, at == null ? Map.of() : Map.of(OCCURRED_AT, at.toString()));
     }
 
     public BrokerMessage forLane(BrokerSubscription.Lane lane) {
@@ -61,7 +64,7 @@ public record BrokerMessage(String eventNo, String aggregateType, String aggrega
                 e.streamKey(), handlerId, headers);
     }
 
-    /** 还原成旧模式消费者认识的信封。 */
+    /** 还原成旧模式消费者认识的信封；没带时刻的旧消息 {@code occurredAt} 为空。 */
     public SysOutbox toEnvelope() {
         SysOutbox e = new SysOutbox();
         e.setEventNo(eventNo);
@@ -69,6 +72,8 @@ public record BrokerMessage(String eventNo, String aggregateType, String aggrega
         e.setAggregateId(aggregateId);
         e.setEventType(eventType);
         e.setPayload(payload);
+        String at = headers.get(OCCURRED_AT);
+        if (at != null) e.setOccurredAt(LocalDateTime.ofInstant(Instant.parse(at), ZoneOffset.UTC));
         return e;
     }
 
