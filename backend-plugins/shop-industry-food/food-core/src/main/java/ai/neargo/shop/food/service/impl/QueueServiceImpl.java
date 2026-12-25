@@ -30,6 +30,8 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.lifecycle.QueueNotificationLifecycle;
 import ai.neargo.shop.food.service.QueueService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
@@ -385,18 +387,14 @@ public class QueueServiceImpl implements QueueService {
                                                 .orderByAsc(FnbQueueTicket::getTicketNo)
                                                 .last("LIMIT " + limit)));
         seatingCursor.set(page.size() < limit ? "" : page.getLast().getTicketNo());
-        int handled = 0;
-        for (var row : page) {
+        return RecoveryBatch.run(page, row -> {
             try {
-                if (!"SEATING".equals(resume(row.getEntityNo(), row.getStoreNo(), "SYSTEM", row, true).status()))
-                    handled++;
+                return Outcome.of(!"SEATING".equals(
+                        resume(row.getEntityNo(), row.getStoreNo(), "SYSTEM", row, true).status()));
             } catch (BizException rejected) {
-                handled++;
-            } catch (RuntimeException unknown) {
-                log.warn("queue seating recovery skipped ticket {}", row.getTicketNo(), unknown);
+                return Outcome.DONE;
             }
-        }
-        return handled;
+        }, (row, unknown) -> log.warn("queue seating recovery skipped ticket {}", row.getTicketNo(), unknown)).done();
     }
 
     /**

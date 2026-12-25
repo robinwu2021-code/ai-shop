@@ -28,6 +28,9 @@ import ai.neargo.shop.food.service.OrderExceptionService;
 
 import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import ai.neargo.shop.food.service.support.OriginalOrderRecovery;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Duration;
@@ -136,18 +139,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                 Comparator.comparing(Candidate::effectiveDue)
                         .thenComparing(Candidate::id)
                         .thenComparing(row -> row.kind().name()));
-        int claimed = 0, complete = 0, pending = 0, failed = 0;
-        for (Candidate row : due) {
-            if (claimed == limit) break;
-            var outcome = process(row, now);
-            if (outcome == Outcome.SKIPPED) continue;
-            claimed++;
-            switch (outcome) {
-                case COMPLETE -> complete++;
-                case PENDING -> pending++;
-                default -> failed++;
-            }
-        }
+        var round = advance(due, limit, now);
         reconcilePrepaid(now);
         settleCarts();
         settleQuotas();
@@ -155,7 +147,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         orderExceptions();
         writtenOffKitchens();
         // Complete counts source projections, never full-batch refund or kitchen completion.
-        return new Report(claimed, complete, pending, failed, unreportedHandovers());
+        return new Report(round.examined(), round.done(), round.pending(), round.failed(), unreportedHandovers());
     }
 
     /** 送厨时购物车锁在「提交中」超过这么久还没有结果，就按它名下批次的情况收尾。 */
@@ -368,22 +360,16 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         }
     }
 
-    private enum Outcome { SKIPPED, COMPLETE, PENDING, FAILED }
-
     /** 抢租约 → 按原请求向权威方恢复 → 终态才收尾；轮询与已付事件共用这一段。 */
-    private Outcome process(Candidate row, LocalDateTime now) {
+    private Tally advance(List<Candidate> due, int limit, LocalDateTime now) {
         LocalDateTime lease = now.plusMinutes(2);
-        if (!transaction(() -> claim(row, now, lease))) return Outcome.SKIPPED;
-        try {
+        // No second key/charge or cancellation inference; another due record can now advance.
+        return RecoveryBatch.runClaimed(due, limit, row -> transaction(() -> claim(row, now, lease)) ? row : null, row -> {
             if (!recover(row)) return Outcome.PENDING;
             transaction(() -> finish(row, lease));
-            return Outcome.COMPLETE;
-        } catch (RuntimeException ownerUnavailableOrConflict) {
-            // No second key/charge or cancellation inference; another due record can now advance.
-            LOG.warn("FOOD {} recovery failed, retried after the lease: {} {}", row.kind(), row.number(),
-                    ownerUnavailableOrConflict.toString());
-            return Outcome.FAILED;
-        }
+            return Outcome.DONE;
+        }, (row, ownerUnavailableOrConflict) -> LOG.warn("FOOD {} recovery failed, retried after the lease: {} {}",
+                row.kind(), row.number(), ownerUnavailableOrConflict.toString()));
     }
 
     private SettlementItemMapper items;
@@ -427,9 +413,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                                     row.getCreatedAt()))
                             .toList();
                 });
-        int complete = 0;
-        for (Candidate row : due) if (process(row, now) == Outcome.COMPLETE) complete++;
-        return complete;
+        return advance(due, due.size(), now).done();
     }
 
     private List<Candidate> candidates(LocalDateTime now) {

@@ -7,6 +7,8 @@ import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -54,37 +56,32 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
                     LocalDateTime.ofInstant(bound.instant("dispatch_at"), ZoneOffset.UTC),
                     "SYSTEM");
         var candidates = industry.dueScheduledDispatch(now, limit);
-        int claimed = 0, completed = 0, pending = 0;
         var lease = now.plusMinutes(2);
-        for (var row : candidates) {
+        var round = RecoveryBatch.runClaimed(candidates, limit, row -> {
+            var seen = LocalDateTime.ofInstant(row.instant("next_attempt_at"), ZoneOffset.UTC);
+            return Boolean.TRUE.equals(tx.execute(t -> industry.claimScheduledDispatch(
+                    row.text("entity_no"), row.text("ticket_no"), seen, lease) == 1)) ? row : null;
+        }, row -> {
             String e = row.text("entity_no"),
                     store = row.text("store_no"),
                     batch = row.text("batch_no"),
                     ticketNo = row.text("ticket_no");
-            var seen = LocalDateTime.ofInstant(row.instant("next_attempt_at"), ZoneOffset.UTC);
-            if (!Boolean.TRUE.equals(
-                    tx.execute(t -> industry.claimScheduledDispatch(e, ticketNo, seen, lease) == 1))) continue;
-            claimed++;
-            try {
-                var original = mapper.capacityOriginalBatch(e, store, batch);
-                if (original.size() != 1)
-                    throw new IllegalStateException("Missing original scheduled batch");
-                if ("CANCELLED".equals(original.getFirst().get("status"))) {
-                    tx.execute(t -> industry.cancelScheduledDispatch(e, ticketNo, lease));
-                    completed++;
-                    continue;
-                }
-                // 到点下达后厨；出单待餐饮接入打印中心（D4 E1 删了旧打印入口）
-                kitchen.accepted(e, store, batch, "SCHEDULED_DISPATCH:" + batch);
-                tx.execute(t -> industry.completeScheduledDispatch(e, ticketNo, lease));
-                completed++;
-            } catch (RuntimeException failure) {
-                String error = failure.getClass().getSimpleName();
-                tx.execute(
-                        t -> industry.retryScheduledDispatch(e, ticketNo, lease, error, now.plusMinutes(2)));
-                pending++;
+            var original = mapper.capacityOriginalBatch(e, store, batch);
+            if (original.size() != 1)
+                throw new IllegalStateException("Missing original scheduled batch");
+            if ("CANCELLED".equals(original.getFirst().get("status"))) {
+                tx.execute(t -> industry.cancelScheduledDispatch(e, ticketNo, lease));
+                return Outcome.DONE;
             }
-        }
-        return new Report(claimed, completed, pending);
+            // 到点下达后厨；出单待餐饮接入打印中心（D4 E1 删了旧打印入口）
+            kitchen.accepted(e, store, batch, "SCHEDULED_DISPATCH:" + batch);
+            tx.execute(t -> industry.completeScheduledDispatch(e, ticketNo, lease));
+            return Outcome.DONE;
+        }, (row, failure) -> {
+            String error = failure.getClass().getSimpleName();
+            tx.execute(t -> industry.retryScheduledDispatch(
+                    row.text("entity_no"), row.text("ticket_no"), lease, error, now.plusMinutes(2)));
+        });
+        return new Report(round.examined(), round.done(), round.failed());
     }
 }

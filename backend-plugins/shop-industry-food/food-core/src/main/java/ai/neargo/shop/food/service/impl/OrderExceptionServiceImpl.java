@@ -46,6 +46,8 @@ import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords.Detail;
 import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Ref;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -128,17 +130,12 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     @Override
     public int recordOverdue(int limit) {
         var now = UtcTime.now(clock);
-        int recorded = 0;
-        for (var batch : scoped(() -> batches.acceptedWithoutTicket(now.minus(LOOK_BACK), now.minus(OVERDUE), limit))) {
-            try {
-                if (records.open(batch, KITCHEN_OVERDUE, batch.getBatchNo(),
-                        Detail.NONE,
-                        () -> ticketMissing(batch.getEntityNo(), batch.getBatchNo()))) recorded++;
-            } catch (RuntimeException later) {
-                LOG.warn("FOOD overdue batch not recorded: {} {}", batch.getBatchNo(), later.toString());
-            }
-        }
-        return recorded;
+        return RecoveryBatch.run(
+                scoped(() -> batches.acceptedWithoutTicket(now.minus(LOOK_BACK), now.minus(OVERDUE), limit)),
+                batch -> Outcome.of(records.open(batch, KITCHEN_OVERDUE, batch.getBatchNo(), Detail.NONE,
+                        () -> ticketMissing(batch.getEntityNo(), batch.getBatchNo()))),
+                (batch, later) -> LOG.warn("FOOD overdue batch not recorded: {} {}", batch.getBatchNo(),
+                        later.toString())).done();
     }
 
     /** 一张门店订单的菜在哪里：先付的、按批次结帐的外带是一个批次，后付的是整张预点单。 */
@@ -282,17 +279,14 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
 
     @Override
     public int recheckRefunds(int limit) {
-        int concluded = 0;
-        for (var row : records.checking(limit)) {
-            try {
-                if (recheck(row)) concluded++;
-                else records.postpone(row);
-            } catch (RuntimeException later) {
-                LOG.warn("FOOD refund stays unchecked: {} {}", row.getExceptionNo(), later.toString());
-                records.postpone(row);
-            }
-        }
-        return concluded;
+        return RecoveryBatch.run(records.checking(limit), row -> {
+            if (recheck(row)) return Outcome.DONE;
+            records.postpone(row);
+            return Outcome.PENDING;
+        }, (row, later) -> {
+            LOG.warn("FOOD refund stays unchecked: {} {}", row.getExceptionNo(), later.toString());
+            records.postpone(row);
+        }).done();
     }
 
     @Override
@@ -300,15 +294,10 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         var rows = records.turnedToReturn(limit);
         if (rows.isEmpty()) return 0;
         var byReturn = rows.stream().collect(Collectors.toMap(FnbOrderException::getReturnNo, Function.identity()));
-        int reopened = 0;
-        for (var undone : returns.get().withdrawals(List.copyOf(byReturn.keySet()))) {
-            try {
-                if (records.reopen(byReturn.get(undone.returnNo()), undone)) reopened++;
-            } catch (RuntimeException later) {
-                LOG.warn("FOOD exception not reopened: {} {}", undone.returnNo(), later.toString());
-            }
-        }
-        return reopened;
+        return RecoveryBatch.run(returns.get().withdrawals(List.copyOf(byReturn.keySet())),
+                undone -> Outcome.of(records.reopen(byReturn.get(undone.returnNo()), undone)),
+                (undone, later) -> LOG.warn("FOOD exception not reopened: {} {}", undone.returnNo(),
+                        later.toString())).done();
     }
 
     @Override

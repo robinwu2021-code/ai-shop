@@ -15,6 +15,8 @@ import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.ServiceSlotService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 
 import org.springframework.transaction.PlatformTransactionManager;
@@ -398,23 +400,17 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
      * 单条失败留到下一轮。返回补做的条数。
      */
     public int recoverBindings(int limit) {
-        int done = 0;
         var before = LocalDateTime.ofInstant(clock.instant().minusSeconds(120), ZoneOffset.UTC);
         var page = industry.reservedUnboundClaims(before, bindingCursor.get(), limit);
         bindingCursor.set(page.size() < limit ? 0 : number(page.getLast(), "id"));
-        for (var row : page) {
+        return RecoveryBatch.run(page, row -> {
             String e = row.text("entity_no"), store = row.text("store_no"), cart = row.text("source_no");
-            try {
-                var batches = mapper.acceptedBatchesForCart(e, store, cart);
-                if (batches.size() != 1) continue;
-                consumeAndBind(e, store, "SYSTEM", row.text("claim_no"), cart, batches.getFirst().text("batch_no"),
-                        UtcTime.of(slot(e, store, row.text("slot_no"), false).instant("dispatch_at")));
-                done++;
-            } catch (RuntimeException failed) {
-                log.warn("capacity binding recovery skipped claim {}", row.text("claim_no"), failed);
-            }
-        }
-        return done;
+            var batches = mapper.acceptedBatchesForCart(e, store, cart);
+            if (batches.size() != 1) return Outcome.SKIPPED;
+            consumeAndBind(e, store, "SYSTEM", row.text("claim_no"), cart, batches.getFirst().text("batch_no"),
+                    UtcTime.of(slot(e, store, row.text("slot_no"), false).instant("dispatch_at")));
+            return Outcome.DONE;
+        }, (row, failed) -> log.warn("capacity binding recovery skipped claim {}", row.text("claim_no"), failed)).done();
     }
 
     private final java.util.concurrent.atomic.AtomicLong releaseCursor = new java.util.concurrent.atomic.AtomicLong();
@@ -428,19 +424,14 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         var before = LocalDateTime.ofInstant(clock.instant().minus(grace), ZoneOffset.UTC);
         var page = industry.staleReservedClaims(before, releaseCursor.get(), limit);
         releaseCursor.set(page.size() < limit ? 0 : number(page.getLast(), "id"));
-        int done = 0;
-        for (var row : page) {
+        return RecoveryBatch.run(page, row -> {
             String e = row.text("entity_no"), store = row.text("store_no");
-            try {
-                String action = verdict(e, store, row.text("source_no"), row.text("slot_no"));
-                if (action == null) continue;
-                transitionNow(e, store, "SYSTEM", row.text("claim_no"), number(row, "version"), action);
-                done++;
-            } catch (RuntimeException failed) {
-                log.warn("capacity reservation recovery skipped claim {}", row.text("claim_no"), failed);
-            }
-        }
-        return done;
+            String action = verdict(e, store, row.text("source_no"), row.text("slot_no"));
+            if (action == null) return Outcome.SKIPPED;
+            transitionNow(e, store, "SYSTEM", row.text("claim_no"), number(row, "version"), action);
+            return Outcome.DONE;
+        }, (row, failed) -> log.warn("capacity reservation recovery skipped claim {}", row.text("claim_no"), failed))
+                .done();
     }
 
     private final java.util.concurrent.atomic.AtomicLong cancelledCursor = new java.util.concurrent.atomic.AtomicLong();
@@ -456,27 +447,20 @@ public class ServiceSlotServiceImpl implements ServiceSlotService, ServiceSlotLi
         var page = industry.consumedClaimsBeforeDispatch(LocalDateTime.ofInstant(now, ZoneOffset.UTC),
                 LocalDateTime.ofInstant(now.minus(grace), ZoneOffset.UTC), cancelledCursor.get(), limit);
         cancelledCursor.set(page.size() < limit ? 0 : number(page.getLast(), "id"));
-        int done = 0;
-        for (var row : page) {
+        return RecoveryBatch.run(page, row -> {
             String e = row.text("entity_no"), store = row.text("store_no"), claimNo = row.text("claim_no");
-            try {
-                if (!"CANCELLED".equals(mapper.batchStatus(e, store, row.text("batch_no")))) continue;
-                Boolean released = industryTx.execute(status -> {
-                    var current = one(industry.serviceSlotSelectCapacityClaim3(e, store, claimNo));
-                    var serviceSlot = slot(e, store, current.text("slot_no"), true);
-                    if (!"CONSUMED".equals(current.text("status"))
-                            || !clock.instant().isBefore(serviceSlot.instant("dispatch_at"))) return false;
-                    if (industry.markCapacityReleased(e, claimNo, "SYSTEM") != 1
-                            || industry.releaseConsumedCapacity(e, current.text("slot_no"), current.decimal("quantity"), "SYSTEM") != 1)
-                        conflict();
-                    return true;
-                });
-                if (Boolean.TRUE.equals(released)) done++;
-            } catch (RuntimeException failed) {
-                log.warn("cancelled capacity recovery skipped claim {}", claimNo, failed);
-            }
-        }
-        return done;
+            if (!"CANCELLED".equals(mapper.batchStatus(e, store, row.text("batch_no")))) return Outcome.SKIPPED;
+            return industryTx.execute(status -> {
+                var current = one(industry.serviceSlotSelectCapacityClaim3(e, store, claimNo));
+                var serviceSlot = slot(e, store, current.text("slot_no"), true);
+                if (!"CONSUMED".equals(current.text("status"))
+                        || !clock.instant().isBefore(serviceSlot.instant("dispatch_at"))) return Outcome.SKIPPED;
+                if (industry.markCapacityReleased(e, claimNo, "SYSTEM") != 1
+                        || industry.releaseConsumedCapacity(e, current.text("slot_no"), current.decimal("quantity"), "SYSTEM") != 1)
+                    conflict();
+                return Outcome.DONE;
+            });
+        }, (row, failed) -> log.warn("cancelled capacity recovery skipped claim {}", row.text("claim_no"), failed)).done();
     }
 
     /**

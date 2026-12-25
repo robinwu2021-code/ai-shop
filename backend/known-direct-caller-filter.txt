@@ -3,5 +3,3 @@
 # 闸门：ArchitectureTest.storeOrderEventsAreFilteredByCallerInOnePlace。格式：<相对仓库根的路径> <处数>。
 # 新代码用 ai.neargo.shop.spi.trade.StoreOrderEvent.ofCaller（shop-base）。下面的由餐饮、美业会话替换，换完删行。
 #
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/DiningPaidEventConsumer.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/support/DirectRefundEventConsumer.java 1

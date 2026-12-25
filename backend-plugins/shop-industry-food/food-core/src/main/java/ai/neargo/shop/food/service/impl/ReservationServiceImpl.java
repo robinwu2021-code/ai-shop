@@ -36,6 +36,8 @@ import ai.neargo.shop.food.policy.TableResourceLocks;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.ReservationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
@@ -476,26 +478,21 @@ public class ReservationServiceImpl implements ReservationService {
                                 .orderByAsc(FnbReservation::getReservationNo)
                                 .last("LIMIT " + limit));
         transitionCursor.set(page.size() < limit ? "" : page.getLast().getReservationNo());
-        int handled = 0;
-        for (var ended : page) {
+        return RecoveryBatch.run(page, ended -> {
             String operation = "RESERVATION_" + ended.getStatus();
             String entity = ended.getEntityNo(), store = ended.getStoreNo(), number = ended.getReservationNo();
-            try {
-                if (audited(ended, operation)) continue;
-                tradeTx.executeWithoutResult(
-                        status -> {
-                            if (preorderLifecycle != null)
-                                preorderLifecycle.cancelled(entity, store, number, "SYSTEM", "RECOVERED");
-                            if (serviceForms != null)
-                                serviceForms.reservationTransition(entity, store, number, ended.getStatus(), "SYSTEM");
-                            audit(ended, "SYSTEM", operation, "RECOVERED", "recover:" + number);
-                        });
-                handled++;
-            } catch (RuntimeException failed) {
-                LOG.warn("reservation {} trade cleanup recovery skipped", number, failed);
-            }
-        }
-        return handled;
+            if (audited(ended, operation)) return Outcome.SKIPPED;
+            tradeTx.executeWithoutResult(
+                    status -> {
+                        if (preorderLifecycle != null)
+                            preorderLifecycle.cancelled(entity, store, number, "SYSTEM", "RECOVERED");
+                        if (serviceForms != null)
+                            serviceForms.reservationTransition(entity, store, number, ended.getStatus(), "SYSTEM");
+                        audit(ended, "SYSTEM", operation, "RECOVERED", "recover:" + number);
+                    });
+            return Outcome.DONE;
+        }, (ended, failed) -> LOG.warn("reservation {} trade cleanup recovery skipped", ended.getReservationNo(), failed))
+                .done();
     }
 
     /** 客人最多早到多久还能标到店（2026-12-23 用户确认）；桌子能不能坐由开台那一步按现在到订位结束查。 */

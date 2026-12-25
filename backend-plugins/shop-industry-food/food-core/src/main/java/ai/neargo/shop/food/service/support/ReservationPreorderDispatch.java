@@ -16,6 +16,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReservationPreorderMapper;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.ReservationPreorderService;
+import ai.neargo.shop.job.RecoveryBatch;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
@@ -63,23 +64,15 @@ public class ReservationPreorderDispatch {
 
     /** 到店开台、还没送的都送一遍。{@code pending} 是这一轮没送成的。 */
     public Report runDue(int limit) {
-        int sent = 0;
-        int failed = 0;
-        for (var row : scoped(() -> rows.due(UtcTime.nowTruncatedToMillis(clock), limit))) {
-            var attempt = claim(row);
-            if (attempt == null) continue;
-            try {
-                scoped(() -> {
-                    send(attempt);
-                    return null;
-                });
-                sent++;
-            } catch (RuntimeException refused) {
-                failed(attempt, refused);
-                failed++;
-            }
-        }
-        return new Report(sent, failed);
+        var round = RecoveryBatch.runClaimed(scoped(() -> rows.due(UtcTime.nowTruncatedToMillis(clock), limit)),
+                limit, this::claim, attempt -> {
+            scoped(() -> {
+                send(attempt);
+                return null;
+            });
+            return RecoveryBatch.Outcome.DONE;
+        }, this::failed);
+        return new Report(round.done(), round.failed());
     }
 
     /** 店员点「重试」：当场再送一次，送不成把原因抛给店员。 */

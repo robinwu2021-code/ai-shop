@@ -6,7 +6,4 @@
 #   ReportDailyRollupJob  失败说明里带异常原文，并且要先记日志，**长期保留**
 #   backend-plugins/ 下的由餐饮、美业会话替换，换完删行
 #
-backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/DiningTransactionRecoveryJob.java 1
-backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodMaintenanceJobs.java 1
-backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodNoticeExpiryJob.java 1
 backend/shop-gateway/src/main/java/ai/neargo/shop/reportbridge/ReportDailyRollupJob.java 1
