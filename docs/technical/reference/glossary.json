@@ -36946,9 +36946,9 @@
         },
         {
           "key": "err.trade.store_order_state_invalid",
-          "zh-CN": "这张门店订单已付款或已取消，不能进行这个操作",
-          "en": "This store order is already paid or cancelled; the action is not allowed",
-          "ar": "طلب المتجر هذا مدفوع أو ملغى بالفعل؛ لا يمكن تنفيذ هذا الإجراء"
+          "zh-CN": "这张门店订单已付款、已取消，或还在等顾客线上付款，不能进行这个操作",
+          "en": "This store order is already paid, cancelled, or still awaiting online payment; the action is not allowed",
+          "ar": "طلب المتجر هذا مدفوع أو ملغى أو ما زال بانتظار الدفع عبر الإنترنت؛ لا يمكن تنفيذ هذا الإجراء"
         },
         {
           "key": "err.trade.store_order_store_item_unavailable",

@@ -12,8 +12,10 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.payment.OnlinePaymentService;
+import ai.neargo.shop.trade.state.TradeStates;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
 import java.util.function.Supplier;
@@ -24,7 +26,7 @@ import org.springframework.stereotype.Component;
 /**
  * 行业先付单的线上付款只收全额，所以不能和「店员先收一部分」并存（零售-先收部分现金再线上付全额 §6 乙）：
  * 店员收过或正在收，顾客就不能在线上付；店员收部分款之前，先关掉顾客打开着的线上付款。
- * 店员一次收齐不在这里管：照收，线上那笔随后付成的记晚到、自动退。
+ * 店员一次收齐不在这里管：照收，线上那笔随后付成的记晚到、自动退。零售线上单更简单：等线上付款时一律不收。
  */
 @Component
 public class OnlineCheckoutGate {
@@ -48,6 +50,23 @@ public class OnlineCheckoutGate {
         this.payments = payments;
         this.attempts = attempts;
         this.online = online;
+    }
+
+    /**
+     * 零售线上单还在等顾客线上付款（含积分处理中）：不收带它订单号的线下收款，否则两边各收一次。约好当面付的
+     * （支付单 {@code WAIT_OFFLINE_PAY}）、已付清的照旧，记下来只作参考。柜台能收的单与行业单不在这里管。
+     */
+    public void requireNotAwaitingOnline(String storeOrderNo) {
+        var sub = unscoped(() -> subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getTenantNo, TENANT).eq(OrdSubOrder::getStoreOrderNo, storeOrderNo)));
+        if (sub == null || sub.getPayGroupNo() == null || StoreOrderGate.collectable(sub)
+                || StoreOrderIndustryPolicy.industry(sub.getCaller())) return;
+        var group = unscoped(() -> payGroups.selectOne(Wrappers.<OrdOrder>lambdaQuery()
+                .eq(OrdOrder::getTenantNo, TENANT).eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo())));
+        if (group != null && (TradeStates.in(TradeStates.UNPAID, group.getStatus())
+                || TradeStates.in(TradeStates.TO_POINTS, group.getStatus()))) {
+            throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        }
     }
 
     /** 店员已经收过钱，或有一笔收款还没了结：顾客只能到柜台付 */
