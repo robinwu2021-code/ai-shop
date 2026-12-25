@@ -1169,6 +1169,24 @@ CREATE TABLE `bty_guest_claim_receipt` (
   CONSTRAINT `ck_bty_guest_claim_receipt_3` CHECK ((`claim_revision` > 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='临客认领回执：临客认领到真实账号后的本地记录';
 
+CREATE TABLE `bty_customer_allergy` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体',
+  `identity_kind` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '顾客身份：USER 账号、GUEST 散客',
+  `identity_ref` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '用户号或散客号',
+  `content_cipher` text CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '过敏提醒密文（AES-GCM），不存明文',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '第一次填的人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '最后改的人',
+  `version` bigint NOT NULL DEFAULT '1' COMMENT '版本，每改一次加一',
+  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '固定为 0：删除是删掉整行，不打标记',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_bty_customer_allergy_identity` (`tenant_no`, `entity_no`, `identity_kind`, `identity_ref`),
+  CONSTRAINT `ck_bty_customer_allergy_kind` CHECK (`identity_kind` IN ('USER', 'GUEST'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='顾客的过敏提醒，一位顾客在一个主体里一行';
+
 CREATE TABLE `bty_arrival_challenge` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
   `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '沿当前租户上下文；不另启租户体系',

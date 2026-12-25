@@ -159,7 +159,10 @@ abstract class ReceptionFixture extends BeautyExecutionFixture {
                     @Override public Service service(String store, String sku) {
                         outside();
                         return new Service(store(store), sku, "G", "Service", null, quotePrice, 17,
-                                goodsRevision, 0L);
+                                goodsRevision, 0L, null);
+                    }
+                    @Override public StoreServices services(String store) {
+                        throw new AssertionError("booking never lists services");
                     }
                 })
                 .withBean(PersonnelFactsPort.class, () -> q -> {

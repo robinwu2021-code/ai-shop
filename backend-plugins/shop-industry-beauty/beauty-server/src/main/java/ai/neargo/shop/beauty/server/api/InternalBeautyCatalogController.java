@@ -35,6 +35,11 @@ public class InternalBeautyCatalogController {
         return InternalServiceResponses.invoke(token, given, () ->
                 catalog.getPublicService(request.skuNo(), request.query()));
     }
+    @PostMapping(BeautyCatalogInternalApi.PUBLIC_SERVICES_PATH)
+    public ResponseEntity<?> publicServices(@RequestBody ServiceCatalogFactsInternalApi.StoreLookup request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> catalog.listPublicServices(request.storeNo()));
+    }
     @PostMapping(BeautyCatalogInternalApi.SERVICE_PATH)
     public ResponseEntity<?> service(@RequestBody BeautyCatalogInternalApi.MerchantLookup request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {

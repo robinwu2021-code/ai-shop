@@ -397,7 +397,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     public PageData<MyAppointmentVO> listMyAppointments(String user, MyAppointmentQuery q) {
         access.consumer(user);
         var mine = access.ownership().appointmentPredicate(user);
-        var page = page(query(q.from(), q.to(), q.status(), false).apply(mine.sql(), mine.params()),
+        var page = page(query(q.from(), q.to(), q.status(), AppointmentQuery.START_ASC.equals(q.sort())).apply(mine.sql(), mine.params()),
                 q.page(),
                 q.size());
         var payments = payments(page.getRecords());

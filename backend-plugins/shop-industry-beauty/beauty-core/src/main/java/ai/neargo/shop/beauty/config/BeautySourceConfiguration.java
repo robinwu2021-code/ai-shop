@@ -16,6 +16,7 @@ import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.CustomerAllergyStore;
 import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
@@ -34,6 +35,7 @@ import ai.neargo.shop.beauty.service.impl.BeautyNoticeScan;
 import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.OverrunReader;
 import ai.neargo.shop.beauty.service.impl.CheckoutBenefits;
+import ai.neargo.shop.beauty.service.impl.CustomerAllergyServiceImpl;
 import ai.neargo.shop.beauty.service.impl.DayOverviewServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
@@ -113,12 +115,12 @@ public class BeautySourceConfiguration {
             BookingMappers.ResourceMapper resources,
             ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, OverrunReader overruns,
             BeautyNotices notices, DisplayNames displayNames,
-            RedoAppointments redos,
+            RedoAppointments redos, CustomerAllergyServiceImpl allergies,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
                 tasks, steps, participations, query, admission, checkout,
                 new ai.neargo.shop.beauty.service.impl.TaskReassignment(db, access, orders, tasks, resources, personnel,
-                        clock), overruns, notices, personnel, displayNames, redos, clock);
+                        clock), overruns, notices, personnel, displayNames, redos, allergies, clock);
     }
 
     /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */
@@ -172,6 +174,15 @@ public class BeautySourceConfiguration {
     StaleAppointmentService staleAppointmentService(AppointmentPersistence db, AppointmentAccess access,
             AppointmentBoardReader board, StorePrices prices, @Qualifier("beautyReceptionClock") Clock clock) {
         return new StaleAppointmentServiceImpl(db, access, board, prices, clock);
+    }
+
+    /** 顾客的过敏提醒（TDD-美业过敏提醒）。 */
+    @Bean
+    CustomerAllergyServiceImpl customerAllergyServiceImpl(AppointmentPersistence db, AppointmentAccess access,
+            ReceptionIdentity identities, ServiceExecutionAccess execution, CustomerAllergyStore allergies,
+            BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
+            ObjectProvider<MerchantQueryPort> merchants) {
+        return new CustomerAllergyServiceImpl(db, access, identities, execution, allergies, orders, tasks, merchants);
     }
 
     /** 会员与顾客本人的服务历史（TDD-美业当日概览与服务历史）。 */

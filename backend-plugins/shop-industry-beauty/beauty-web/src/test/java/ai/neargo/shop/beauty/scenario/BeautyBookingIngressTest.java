@@ -105,7 +105,7 @@ class BeautyBookingIngressTest {
         var beans = new DefaultListableBeanFactory();
         var availability = mock(AppointmentAvailabilityService.class);
         when(availability.queryPublicAvailability(any())).thenReturn(
-                new PublicAvailabilityVO(List.of(), OffsetDateTime.parse("2026-10-22T10:00Z"), false));
+                new PublicAvailabilityVO(List.of(), OffsetDateTime.parse("2026-10-22T10:00Z"), false, null));
         beans.registerSingleton("availability", availability);
         var mvc = MockMvcBuilders.standaloneSetup(new MpAvailabilityController(
                 beans.getBeanProvider(AppointmentAvailabilityService.class))).build();
