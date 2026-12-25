@@ -1,6 +1,7 @@
 package ai.neargo.shop.config.obs;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.observability.OperationLog;
 import java.util.concurrent.TimeUnit;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -13,7 +14,6 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
@@ -44,19 +44,9 @@ public class OperationLogAdvisor extends DefaultPointcutAdvisor {
                 finished(event, requestId, start, "FAILED", null);
                 throw failure;
             }
-            if (TransactionSynchronizationManager.isActualTransactionActive()
-                    && TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        String outcome = switch (status) {
-                            case STATUS_COMMITTED -> "OK";
-                            case STATUS_ROLLED_BACK -> "ROLLED_BACK";
-                            default -> "UNKNOWN";
-                        };
-                        finished(event, requestId, start, outcome, null);
-                    }
-                });
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                AfterCommit.onOutcome(event, outcome -> finished(event, requestId, start,
+                        outcome == AfterCommit.Outcome.COMMITTED ? "OK" : outcome.name(), null));
             } else {
                 finished(event, requestId, start, "OK", null);
             }
