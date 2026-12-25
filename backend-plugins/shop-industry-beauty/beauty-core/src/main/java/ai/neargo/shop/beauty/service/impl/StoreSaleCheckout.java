@@ -27,6 +27,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
@@ -623,16 +625,9 @@ public final class StoreSaleCheckout {
         var now = UtcTime.now(clock);
         var due = db.read(() -> submissions.selectTradeDue(now.minus(PLACING_GRACE), now.minus(AWAITING_POLL),
                 RECOVERY_BATCH));
-        int advanced = 0, failed = 0;
-        for (var row : due) {
-            try {
-                if (recover(row.getEntityNo(), row.getSubmissionNo())) advanced++;
-            } catch (RuntimeException failure) {
-                failed++;
-                log.warn("[beauty-store-sale] 恢复送审 {}（{}）失败：{}", row.getSubmissionNo(), row.getTradeState(),
-                        failure.toString());
-            }
-        }
+        var trade = RecoveryBatch.run(due, row -> Outcome.of(recover(row.getEntityNo(), row.getSubmissionNo())),
+                (row, failure) -> log.warn("[beauty-store-sale] 恢复送审 {}（{}）失败：{}", row.getSubmissionNo(),
+                        row.getTradeState(), failure.toString()));
         var unrecorded = db.read(() -> submissions.selectFulfillmentDue(now.minus(AWAITING_POLL),
                 now.minus(FULFILLMENT_RECHECK), RECOVERY_BATCH));
         var recording = unrecorded.stream().map(BtyServiceSubmission::getSubmissionNo).collect(Collectors.toSet());
@@ -642,25 +637,17 @@ public final class StoreSaleCheckout {
                 .filter(row -> !recording.contains(row.getSubmissionNo())).toList();
         var unsettled = db.read(() -> submissions.selectRefundUnsettled(null, null, now.minus(AWAITING_POLL), now,
                 RECOVERY_BATCH));
-        for (var row : unrecorded) {
-            try {
-                voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo());
-                // 上一步会刷新送审行，按最新的版本记
-                if (fulfillQuietly(find(row.getEntityNo(), row.getStoreOrderNo()))) advanced++;
-                else failed++;
-            } catch (RuntimeException failure) {
-                failed++;
-                log.warn("[beauty-fulfillment] 恢复送审 {} 的履约失败：{}", row.getSubmissionNo(), failure.toString());
-            }
-        }
-        for (var row : watched) {
-            try {
-                if (recheckPaid(row)) advanced++;
-            } catch (RuntimeException failure) {
-                failed++;
-                log.warn("[beauty-store-sale] 复查已付送审 {} 失败：{}", row.getSubmissionNo(), failure.toString());
-            }
-        }
+        var fulfillment = RecoveryBatch.run(unrecorded, row -> {
+            voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo());
+            // 上一步会刷新送审行，按最新的版本记
+            return fulfillQuietly(find(row.getEntityNo(), row.getStoreOrderNo())) ? Outcome.DONE : Outcome.FAILED;
+        }, (row, failure) -> log.warn("[beauty-fulfillment] 恢复送审 {} 的履约失败：{}", row.getSubmissionNo(),
+                failure.toString()));
+        var paid = RecoveryBatch.run(watched, row -> Outcome.of(recheckPaid(row)),
+                (row, failure) -> log.warn("[beauty-store-sale] 复查已付送审 {} 失败：{}", row.getSubmissionNo(),
+                        failure.toString()));
+        int advanced = trade.done() + fulfillment.done() + paid.done();
+        int failed = trade.failed() + fulfillment.failed() + paid.failed();
         for (var row : unsettled) {
             // 先记下这次观察，做不成也隔 5 分钟再来
             if (observed(row) && settleRefundQuietly(row)) advanced++;

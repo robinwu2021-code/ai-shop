@@ -28,6 +28,8 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.spi.approval.LightApprovalPort.Approval;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
@@ -407,21 +409,15 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                 .eq(BtyServiceAftersale::getStatus, BtyServiceAftersale.REFUNDING)
                 .le(BtyServiceAftersale::getCheckedAt, UtcTime.nowTruncatedToMillis(clock).minus(RECHECK))
                 .orderByAsc(BtyServiceAftersale::getCheckedAt).last("LIMIT " + RECOVERY_BATCH)));
-        int advanced = 0, failed = 0;
-        for (var row : due) {
-            try {
-                // 先记下这次看过，问不出结果也隔一分钟再来
-                row.setCheckedAt(UtcTime.nowTruncatedToMillis(clock));
-                save(row, BtyServiceAftersale.REFUNDING, StoreSaleCheckout.SYSTEM);
-                String operator = approvalPort().latest(BeautyTenant.NO, SUBJECT, row.getAftersaleNo())
-                        .map(Approval::approverNo).orElse(StoreSaleCheckout.SYSTEM);
-                if (!BtyServiceAftersale.REFUNDING.equals(refund(row, operator).getStatus())) advanced++;
-            } catch (RuntimeException failure) {
-                failed++;
-                log.warn("[beauty-aftersale] 恢复售后 {} 失败：{}", row.getAftersaleNo(), failure.toString());
-            }
-        }
-        return new StoreSaleCheckout.RecoveryRound(due.size(), advanced, failed);
+        var round = RecoveryBatch.run(due, row -> {
+            // 先记下这次看过，问不出结果也隔一分钟再来
+            row.setCheckedAt(UtcTime.nowTruncatedToMillis(clock));
+            save(row, BtyServiceAftersale.REFUNDING, StoreSaleCheckout.SYSTEM);
+            String operator = approvalPort().latest(BeautyTenant.NO, SUBJECT, row.getAftersaleNo())
+                    .map(Approval::approverNo).orElse(StoreSaleCheckout.SYSTEM);
+            return Outcome.of(!BtyServiceAftersale.REFUNDING.equals(refund(row, operator).getStatus()));
+        }, (row, failure) -> log.warn("[beauty-aftersale] 恢复售后 {} 失败：{}", row.getAftersaleNo(), failure.toString()));
+        return new StoreSaleCheckout.RecoveryRound(round.examined(), round.done(), round.failed());
     }
 
     // ------------------------------------------------------------------ 补做、查看
