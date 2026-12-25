@@ -104,6 +104,40 @@ class FoodPrepayInvoiceNativeIT extends FoodInvoiceNativeSupport {
                 .containsExactly(refund.path("amountMinor").asLong());
     }
 
+    /** X57：退掉一道菜之后才开票，开的是净收；那笔退款晚到的事件不再折让。先付堂食、后付外带的结帐单都一样 */
+    @Test
+    void invoiceAfterAReturnedDishIsForWhatIsLeft() throws Exception {
+        timing("MANUAL");
+        for (var way : List.of("PREPAY", "POSTPAY")) {
+            boolean prepay = "PREPAY".equals(way);
+            var placed = prepay ? staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
+                    "tableNo", host.table(staff).path("tableNo").asString()))
+                    : staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("payMode", way, "partyName", "李先生"));
+            String batch = placed.path("batchNo").asString();
+            String order = prepay ? placed.path("subOrderNo").asString() : billed(placed);
+            if (prepay) {
+                payCash(order, placed.path("amountMinor").asLong());
+                acceptPaid(batch, order);
+            }
+            long paid = sql.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class,
+                    order);
+            var refund = stopAndReturn(batch, foodLines(batch).getLast()).path("refund");
+            assertThat(refund.path("status").asString()).as(way + refund).isEqualTo("SUCCEEDED");
+            long back = refund.path("amountMinor").asLong();
+            assertThat(back).isPositive().isLessThan(paid);
+
+            assertThat(readiness(order)).as(way).isEqualTo("READY");
+            var invoice = issue(order);
+            assertThat(invoice.path("totalMinor").asLong()).as(way).isEqualTo(paid - back);
+            assertThat(invoiceSql().queryForObject("SELECT amount_minor FROM ivc_invoice_line WHERE invoice_no=?"
+                    + " AND source_line_ref='REFUND'", Long.class, invoice.path("invoiceNo").asString()))
+                    .as(way).isEqualTo(-back);
+            host.deliver(event(order, "SUB_ORDER_REFUNDED"), "invoice-refund-adjust");
+            assertThat(invoiceSql().queryForObject("SELECT COUNT(*) FROM ivc_allowance WHERE invoice_no=?", Long.class,
+                    invoice.path("invoiceNo").asString())).as(way).isZero();
+        }
+    }
+
     @Test
     void takeawayPaidUpFrontIsInvoicedAutomatically() throws Exception {
         timing("ON_PAID");

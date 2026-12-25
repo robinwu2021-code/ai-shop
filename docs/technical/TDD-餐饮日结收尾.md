@@ -98,8 +98,8 @@
 | `GET closes/{closeNo}` | `close/get` | 看订单 |
 | `POST closes:adjust` | `close/adjust` | 财务 |
 | `GET closes/{closeNo}/exceptions` | `exception/list` | 看订单 |
-| `POST …:propose-carry` | `carry/create` | 财务 |
-| `POST …:approve-carry` | `carry/approve` | 财务 |
+| `POST …:propose-carry` | `carry/create` | 财务或门店经营（店长） |
+| `POST …:approve-carry` | `carry/approve` | 财务或门店经营（店长），不能是提出的人 |
 
 与原提案差 4 个名字：`sign`、`propose-carry`、`approve-carry` 不在仓库的动作词表里，`close/exception/list` 超过 5 段，按现行 URL 规则改成上面的。
 
@@ -111,8 +111,9 @@
 | 80121 `FOOD_DAY_UNRESOLVED` | 还有没处理的 | `issues`，字段同 §5 |
 | 80122 `FOOD_DAY_UNCOLLECTED` | 当天有未收，没传 `acceptUncollected=true` | `uncollected`，只列当天的 |
 | 80123 `FOOD_DAY_CHANGED` | 预览之后数据变了 | 无，重新预览 |
+| 80149 `FOOD_CARRY_SAME_PERSON` | 提出结转的人自己来同意 | 无，换另一位店长或老板来同意 |
 
-按这个顺序查：没到时间 → 数据变了 → 没处理的 → 未收。餐饮独立部署时码照样带回，`data` 不带，页面用预览里的清单。
+前四个是签核时的，按这个顺序查：没到时间 → 数据变了 → 没处理的 → 未收。餐饮独立部署时码照样带回，`data` 不带，页面用预览里的清单。
 
 ### 库表
 
@@ -216,4 +217,6 @@
 | `HANDOVER` 服务交接 | **没有开关管**，表是共用的 `ind_assignment` | 自己发起不了（接收人不能是自己）；要有第二个员工才会出现，发起人可以取消 |
 
 所以一个人的店不会被这三种卡住。剩下能结转的是送单没落定（`ORDER_PENDING`），一个人结转不了，要等那张单有结果。
-结转的双人规则没有改。
+结转的双人规则没有改。用户 12-25 定（第 73 项）：提出与同意放给有 `biz:finance` 或 `biz:store` 的人，仍要两个不同的人；关账后补记仍只给财务。
+通用「店长」（`MANAGER`）与勾了 `biz:store` 的自建角色，在餐饮店里也因此能结转。零售、美业没有餐饮日结单，不受影响。
+只有老板一个人时，提得出、同意不了，回 80149，提示要另一位店长；先给一名员工店长权限，由那位来同意。

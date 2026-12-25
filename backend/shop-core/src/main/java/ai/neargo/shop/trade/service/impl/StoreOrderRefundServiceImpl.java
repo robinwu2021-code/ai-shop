@@ -577,7 +577,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 if (OrderPaymentCodes.Source.ONLINE.equals(col(leg, "pay_source"))) {
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                             OrderPaymentCodes.Source.ONLINE,
-                            null, payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
+                            (String) col(leg, "method"), payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
                             (String) col(leg, "source_no"), amount, RefundKind.REFUND, at, operator));
                 } else {
                     settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, operator);

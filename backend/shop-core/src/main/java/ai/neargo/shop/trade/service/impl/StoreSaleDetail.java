@@ -104,6 +104,11 @@ public class StoreSaleDetail {
                 }).sorted(Comparator.comparing(MerchantOrderFullVO.Payment::at)).toList();
     }
 
+    /** 顾客线上付的那一笔实际用什么付的；没记过（旧单、支付侧没给）为空 */
+    String onlineMethod(OrdSubOrder sub) {
+        return journal.onlineMethod(sub.getStoreOrderNo());
+    }
+
     public MerchantOrderFullVO.Invoice invoice(OrdSubOrder sub) {
         var port = invoices.getIfAvailable();
         if (port == null) return null;

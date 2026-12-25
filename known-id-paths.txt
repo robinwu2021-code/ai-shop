@@ -394,7 +394,6 @@
 /biz/x/food/stores/{storeNo}/bundles
 /biz/x/food/stores/{storeNo}/bundles/{configNo}
 /biz/x/food/stores/{storeNo}/bundles/{configNo}:publish
-/biz/x/food/stores/{storeNo}/calendar/{localDate}
 /biz/x/food/stores/{storeNo}/carts
 /biz/x/food/stores/{storeNo}/catalog
 /biz/x/food/stores/{storeNo}/checks

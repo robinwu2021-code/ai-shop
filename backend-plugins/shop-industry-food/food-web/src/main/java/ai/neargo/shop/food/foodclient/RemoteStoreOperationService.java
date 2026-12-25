@@ -7,6 +7,7 @@ import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
 import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.spi.ServiceCalendarInternalApi;
@@ -57,6 +58,18 @@ public class RemoteStoreOperationService implements StoreOperationService {
             SaveCalendarReq req, String key) {
         return invoke(() -> calendars.saveCalendar(
                 new ServiceCalendarInternalApi.Command(entityNo, storeNo, date, actorNo, key, req)));
+    }
+
+    @Override
+    public ServiceCalendarDaysVO calendar(String entityNo, String storeNo) {
+        return invoke(() -> calendars.calendar(new ServiceCalendarInternalApi.Lookup(entityNo, storeNo)));
+    }
+
+    @Override
+    public OperationVO removeCalendar(String entityNo, String storeNo, LocalDate date, String actorNo, Long version,
+            String key) {
+        return invoke(() -> calendars.removeCalendar(
+                new ServiceCalendarInternalApi.Removal(entityNo, storeNo, date, actorNo, key, version)));
     }
 
     private <T> T invoke(Supplier<T> call) {

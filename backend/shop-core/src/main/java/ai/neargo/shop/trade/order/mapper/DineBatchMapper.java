@@ -58,6 +58,26 @@ public interface DineBatchMapper extends TradeSqlMapper {
             """)
     List<String> paidOrders(@Param("orderNos") Collection<String> orderNos);
 
+    /** 一张结帐单收的整桌附加费；{@code batchNo} 是它第一行菜的批次 */
+    record TableFee(String billNo, String batchNo, String currency, long feeMinor) { }
+
+    /** 这些堂食结帐单里的整桌附加费：没有来源批次的行。没有附加费的不在结果里 */
+    @Select("""
+            <script>
+            SELECT b.store_order_no AS bill_no,
+                   (SELECT d.source_batch_no FROM ord_item d WHERE d.store_order_no = b.store_order_no
+                     AND d.source_batch_no IS NOT NULL ORDER BY d.id LIMIT 1) AS batch_no,
+                   b.currency, SUM(i.amount) AS fee_minor
+              FROM ord_store_order b
+              JOIN ord_item i ON i.store_order_no = b.store_order_no AND i.source_batch_no IS NULL
+             WHERE b.fulfillment = 'DINE_IN'
+               AND b.store_order_no IN <foreach collection="billNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+             GROUP BY b.store_order_no, b.currency HAVING SUM(i.amount) &gt; 0
+             ORDER BY b.store_order_no
+            </script>
+            """)
+    List<TableFee> tableFees(@Param("billNos") Collection<String> billNos);
+
     /** 结帐单收的那几次点菜里还记着未付的（结帐单的行记着批次号） */
     @Select("SELECT DISTINCT " + COLUMNS + " FROM ord_store_order b"
             + " JOIN ord_store_order s ON s.tenant_no = b.tenant_no AND s.store_no = b.store_no"

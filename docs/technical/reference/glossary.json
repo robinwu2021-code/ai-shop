@@ -34731,6 +34731,24 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.adjust_approver_invalid",
+          "zh-CN": "选的同意人不行：要是这家店另一位能做日结的主管，不能选自己。",
+          "en": "Choose another manager of this store who can close the day. You cannot choose yourself.",
+          "ar": "اختر مديرًا آخر في هذا المتجر يمكنه إقفال اليوم. لا يمكنك اختيار نفسك."
+        },
+        {
+          "key": "err.food.adjust_order_missing",
+          "zh-CN": "那个营业日没有这张单，请核对单号。",
+          "en": "No such order on that business day. Check the order number.",
+          "ar": "لا يوجد طلب بهذا الرقم في ذلك اليوم. تحقّق من رقم الطلب."
+        },
+        {
+          "key": "err.food.carry_same_person",
+          "zh-CN": "提出和同意要两个不同的人。请另一位店长或老板来同意；店里只有一位时，先给一名员工店长权限。",
+          "en": "The request and the approval must come from two different people. Ask another manager or the owner to approve. If you are the only one, give a staff member the manager role first.",
+          "ar": "يجب أن يقدّم الطلب شخص ويوافق عليه شخص آخر. اطلب الموافقة من مدير آخر أو من المالك. إن كنت وحدك في المتجر فامنح أحد الموظفين صلاحية المدير أولًا."
+        },
+        {
           "key": "err.food.check_not_mergeable",
           "zh-CN": "有一桌正在结帐或已经收过钱，不能合并。请先结完或取消结帐。",
           "en": "One of the tables is checking out or has been paid, so the bills cannot be merged. Finish or cancel that checkout first.",
@@ -41224,6 +41242,13 @@
         "name": "EXEMPT",
         "value": "EXEMPT",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Line",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "开票前已经退掉的钱：sourceLineRef 是它，或它加冒号再加税别。",
         "module": "shop-base"
       },
       {
@@ -50489,6 +50514,9 @@
           "FOOD_DISH_LEFT_SHORT",
           "FOOD_DISH_STOCK_UNSUPPORTED",
           "FOOD_DISHES_UNFINISHED",
+          "FOOD_ADJUST_APPROVER_INVALID",
+          "FOOD_ADJUST_ORDER_MISSING",
+          "FOOD_CARRY_SAME_PERSON",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",

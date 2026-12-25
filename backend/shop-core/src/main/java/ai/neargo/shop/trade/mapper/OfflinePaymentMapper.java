@@ -272,14 +272,6 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " WHERE entity_no=#{entityNo} AND source=" + STORE_COLLECT + " AND request_key=#{refundNo} ")
     long countRefund(String entityNo, String refundNo);
 
-    /** 这张子单的终端退款流水，按入账顺序；金额取正（详细设计 §9 订单详情） */
-    @Select("SELECT request_key AS refund_no, -amount_minor AS amount_minor, note AS kind, received_at AS refunded_at"
-            + " FROM ord_payment"
-            + " WHERE entity_no=#{entityNo} AND store_order_no=#{subOrderNo} AND source=" + STORE_COLLECT
-            + " AND purpose=" + REFUND
-            + " ORDER BY id ")
-    List<java.util.Map<String, Object>> terminalRefunds(String entityNo, String subOrderNo);
-
     /**
      * 终端退款流水（P3 刷卡任务书 S-8）：负数、{@code purpose=REFUND}、{@code request_key = near-pay 退款单号}
      * （{@code refund_no} 只有 32 宽，超长时只写 request_key），{@code note} 记 VOID / REFUND。
@@ -355,14 +347,15 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     List<java.util.Map<String, Object>> paidMethods(String storeOrderNo);
 
     /**
-     * 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端 + 线上），金额为正；{@code kind} 是 note（退回异常收款为 RETURN）。
+     * 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端 + 线上），按入账顺序，金额为正；{@code kind} 是 note（退回异常收款为 RETURN）。
      * 线上晚到付款的退回不在内：那笔钱从没算进这张订单的实收。
      */
-    @Select("SELECT -amount_minor AS amount_minor, note AS kind FROM ord_payment"
+    @Select("SELECT request_key AS refund_no, -amount_minor AS amount_minor, note AS kind, source,"
+            + " received_at AS refunded_at FROM ord_payment"
             + " WHERE entity_no=#{entityNo} AND store_order_no=#{subOrderNo} AND purpose=" + REFUND
             + " AND (source IN (" + STORE_COLLECT + "," + OFFLINE + ") OR (source=" + ONLINE
             + " AND COALESCE(note,'')<>" + RETURN + "))"
-            + " AND deleted=0 ")
+            + " AND deleted=0 ORDER BY id")
     List<java.util.Map<String, Object>> orderRefunds(String entityNo, String subOrderNo);
 
     /** 门店订单线上付的实收（合并支付单分摊到它的那一行）；晚到的不算 */
@@ -379,7 +372,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     long countRefundKey(String entityNo, String source, String key);
 
     /** 收款单（出码、付款链接）挂到的那一行：门店订单号与收款记录号（C8：近端退款结果落帐用） */
-    @Select("SELECT store_order_no,store_no,record_no,pay_channel,amount_minor,exception_reason FROM ord_payment"
+    @Select("SELECT store_order_no,store_no,record_no,method,pay_channel,amount_minor,exception_reason FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + STORE_COLLECT + " AND purpose=" + PAY
             + " AND deleted=0"
             + " LIMIT 1 ")
@@ -388,16 +381,25 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     /**
      * 订单改造 K4：合并支付单付款成功，按门店订单分摊的一行线上收款（同一张支付单 N 行，各自的门店订单与金额）。
      * {@code request_key} 是 {@code PG:} + 门店订单号，同一张门店订单只记一行。
+     *
+     * @param method 实际付款方式，不知道的为空
      */
     @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,"
-            + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,request_key,"
+            + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,request_key,"
             + "received_at)"
             + " VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},#{payGroupNo},"
             + " #{storeOrderNo},'SUB_ORDER',#{storeOrderNo}," + ONLINE + "," + PAY + "," + CONFIRMED + ","
-            + "#{payOrderNo},#{payChannel},"
+            + "#{payOrderNo},#{payChannel},#{method},"
             + " CONCAT('PG:',#{storeOrderNo}),#{receivedAt}) ")
     int insertPayGroupShare(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
-            String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, LocalDateTime receivedAt);
+            String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, String method,
+            LocalDateTime receivedAt);
+
+    /** {@link #insertPayGroupShare} 那一行的付款方式；没记过为空 */
+    @Select("SELECT method FROM ord_payment WHERE tenant_no='MAIN' AND store_order_no=#{storeOrderNo}"
+            + " AND source=" + ONLINE + " AND purpose=" + PAY
+            + " AND request_key=CONCAT('PG:',#{storeOrderNo}) AND deleted=0")
+    String onlineMethod(String storeOrderNo);
 
     /**
      * 商家确认收到一笔线上单的当面付款（TDD-线上单当面收款与备注取消 §2.2）：合并支付单整笔记一行，挂在第一张门店订单上。
@@ -452,7 +454,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     List<java.util.Map<String, Object>> lateOnlinePayments(int limit);
 
     /** 订单改造 C7：线上晚到那一行 */
-    @Select("SELECT store_order_no,store_no,record_no,pay_channel,amount_minor FROM ord_payment"
+    @Select("SELECT store_order_no,store_no,record_no,method,pay_channel,amount_minor FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + ONLINE + " AND purpose=" + PAY
             + " AND exception_reason=" + LATE + " AND deleted=0"
             + " LIMIT 1 ")
@@ -478,7 +480,11 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     List<java.util.Map<String, Object>> lateCollections(int limit);
 
-    /** 订单改造 C8：一行退款（负数）。{@code source} OFFLINE 是现金退款，STORE_COLLECT 是收款单原路退 */
+    /**
+     * 订单改造 C8：一行退款（负数）。{@code source} OFFLINE 是现金退款，STORE_COLLECT 是收款单原路退。
+     *
+     * @param method 原收款那一行的方式，收和退才在汇总的同一行；那一行没记过就为空
+     */
     @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,"
             + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,refund_no,request_key,"
             + " corrects_record_no,note,received_at,recorded_by)"

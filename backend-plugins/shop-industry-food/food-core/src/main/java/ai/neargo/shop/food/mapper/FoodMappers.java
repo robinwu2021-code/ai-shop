@@ -518,6 +518,9 @@ public final class FoodMappers {
     public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }
 
     public interface ServiceCalendarMapper extends IndustryTableMapper<FnbServiceCalendar> {
+        /** 整行删掉：同一家店同一天只能有一行，逻辑删除的话之后就加不回来。谁删的看操作记录。 */
+        @Delete("DELETE FROM fnb_service_calendar WHERE id=#{id} AND version=#{version}")
+        int remove(@Param("id") Long id, @Param("version") Long version);
     }
 
     /** 门店当前策略：每店每行业一行（不保留历史，TDD §2.5）。 */

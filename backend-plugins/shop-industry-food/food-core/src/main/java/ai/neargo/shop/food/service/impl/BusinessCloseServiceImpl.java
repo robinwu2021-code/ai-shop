@@ -8,7 +8,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.food.dto.BusinessCloseContracts;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
@@ -34,6 +36,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CloseExceptionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CloseRunMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -70,6 +73,8 @@ import java.util.function.Supplier;
  * <p>五张日结表在行业库，写它们用行业库自己的事务；「现在是什么样子」由 {@link BusinessDayFacts} 在事务外读。
  */
 public class BusinessCloseServiceImpl implements BusinessCloseService {
+    /** 批准栏的写法：只看库也分得出同意人是提出者选的，不是本人确认 */
+    private static final String CHOSEN = BusinessCloseContracts.CHOSEN_BY_PROPOSER + ":";
     private final BusinessDayMapper days;
     private final CloseRunMapper runs;
     private final CloseBalanceMapper balances;
@@ -590,9 +595,9 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         return exception(row);
                     if (!"SYNC".equals(row.getKind())
                             || !"ASSIGNED".equals(row.getStatus())
-                            || blank(row.getProposedBy())
-                            || actor.equals(row.getProposedBy())
-                            || !req.version().equals(row.getVersion())) conflict();
+                            || blank(row.getProposedBy())) conflict();
+                    if (actor.equals(row.getProposedBy())) throw BizException.of(ErrorCode.FOOD_CARRY_SAME_PERSON);
+                    if (!req.version().equals(row.getVersion())) conflict();
                     row.setStatus("CARRIED");
                     row.setApprovedBy(actor);
                     row.setApprovedAt(now());
@@ -707,7 +712,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         key(req.currentDayNo(), 32);
         key(req.coreReference(), 64);
         key(req.reason(), 255);
-        key(req.approvalRef(), 64);
+        key(req.approverNo(), 32);
+        String approval = CHOSEN + req.approverNo();
         return write(
                 entity,
                 store,
@@ -747,7 +753,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (!found.isEmpty()) {
                         var r = found.getFirst();
                         if (!req.reason().equals(r.getReason())
-                                || !req.approvalRef().equals(r.getApprovalRef())
+                                || !approval.equals(r.getApprovalRef())
                                 || !req.currentDayNo().equals(r.getCurrentDayNo())) conflict();
                         return new OperationVO(
                                 r.getAdjustmentNo(),
@@ -772,7 +778,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                         store,
                                         req.coreReference(),
                                         originalDay.getBusinessDate());
-                        if (evidence.isEmpty()) conflict();
+                        if (evidence.isEmpty())
+                            throw BizException.of(ErrorCode.FOOD_ADJUST_ORDER_MISSING);
                         verifiedHash =
                                 FoodCommandFingerprint.hash(json.writeValueAsString(evidence));
                     }
@@ -784,7 +791,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     row.setCurrentDayNo(req.currentDayNo());
                     row.setCoreReference(req.coreReference());
                     row.setReason(req.reason());
-                    row.setApprovalRef(req.approvalRef());
+                    row.setApprovalRef(approval);
                     row.setCreatedBy(actor);
                     row.setUpdatedBy(actor);
                     row.setVersion(0L);
@@ -792,6 +799,41 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     return new OperationVO(
                             row.getAdjustmentNo(), "SUCCEEDED", 0, original.getCloseNo());
                 });
+    }
+
+    @Override
+    public List<AdjustmentVO> adjustments(String entity, String store, String actor, String closeNo) {
+        scope(entity, store, actor);
+        key(closeNo, 32);
+        return transaction(
+                () -> {
+                    findRun(entity, store, closeNo);
+                    return adjustments
+                            .selectList(
+                                    Wrappers.<FnbCloseAdjustment>lambdaQuery()
+                                            .eq(FnbCloseAdjustment::getEntityNo, entity)
+                                            .eq(FnbCloseAdjustment::getOriginalCloseNo, closeNo)
+                                            .orderByAsc(FnbCloseAdjustment::getId))
+                            .stream()
+                            .map(BusinessCloseServiceImpl::adjustment)
+                            .toList();
+                });
+    }
+
+    private static AdjustmentVO adjustment(FnbCloseAdjustment row) {
+        boolean chosen = row.getApprovalRef().startsWith(CHOSEN);
+        return new AdjustmentVO(
+                row.getAdjustmentNo(),
+                row.getOriginalCloseNo(),
+                row.getCurrentDayNo(),
+                row.getCoreReference(),
+                row.getReason(),
+                row.getCreatedBy(),
+                null,
+                chosen ? row.getApprovalRef().substring(CHOSEN.length()) : row.getApprovalRef(),
+                null,
+                chosen ? BusinessCloseContracts.CHOSEN_BY_PROPOSER : null,
+                RowTimes.instant(row.getCreatedAt()));
     }
 
     private <T> T replay(

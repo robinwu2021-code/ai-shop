@@ -76,6 +76,7 @@ public final class ReportMetricCatalog {
                 "ORDER_ORIGINAL_DUE_AMOUNT",
                 "ORDER_EFFECTIVE_DUE_AMOUNT",
                 "ORDER_TRANSACTED_AMOUNT",
+                "ORDER_TABLE_FEE_AMOUNT",
                 "RECEIVABLE_ADJUSTMENT_AMOUNT");
         add(
                 Owner.CORE,
@@ -282,7 +283,8 @@ public final class ReportMetricCatalog {
      * Implementation status, not a claim that the target deployment/source is currently available.
      */
     public boolean emptyGroupsAreKnown(String code) {
-        return Set.of("DISH_ORDERED_QTY", "STOCK_RECEIPT_QTY", "STOCK_OUTBOUND_QTY").contains(code);
+        return Set.of("DISH_ORDERED_QTY", "STOCK_RECEIPT_QTY", "STOCK_OUTBOUND_QTY", "ORDER_TABLE_FEE_AMOUNT")
+                .contains(code);
     }
 
     public String availability(String code) {
@@ -303,6 +305,7 @@ public final class ReportMetricCatalog {
                         "ORDER_ORIGINAL_DUE_AMOUNT",
                         "ORDER_EFFECTIVE_DUE_AMOUNT",
                         "ORDER_TRANSACTED_AMOUNT",
+                        "ORDER_TABLE_FEE_AMOUNT",
                         "RECEIVABLE_ADJUSTMENT_AMOUNT",
                         "ORDER_BATCH_COUNT",
                         "BATCH_ACCEPTED_EVENT_COUNT",

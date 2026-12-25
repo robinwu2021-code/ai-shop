@@ -53,6 +53,7 @@ import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
 import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.invoice.InvoicePort;
+import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
@@ -812,7 +813,7 @@ class StoreOrderMysqlTest {
     void lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush() {
         var view = sale("POS-LR-ONORD");
         pay(view, 1000);
-        jdbc.update("UPDATE ord_payment SET source='ONLINE',method=NULL,pay_channel='LINEPAY',pay_order_no='PYO-LR-ONORD',"
+        jdbc.update("UPDATE ord_payment SET source='ONLINE',method='LINE_PAY',pay_channel='LINEPAY',pay_order_no='PYO-LR-ONORD',"
                 + "offline_request_hash=NULL WHERE store_order_no=?", view.storeOrderNo());
         collectionRefunds.status = "FAILED";
         var plan = refund(view, 400L, "LR-ONORD-0001");
@@ -827,6 +828,8 @@ class StoreOrderMysqlTest {
         assertEquals("COLLECT|SUCCEEDED", legState(plan.refundNo()));
         assertEquals("COMPLETED|400", orderState(view));
         assertEquals(List.of(refundNo + "|REFUND"), refundRows(view));
+        assertEquals("LINE_PAY", jdbc.queryForObject("SELECT method FROM ord_payment WHERE purpose='REFUND'"
+                + " AND store_order_no=?", String.class, view.storeOrderNo()), "退款跟原收款同一种方式");
         assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 700L, "LR-ONORD-0002"));
     }
 
@@ -1169,6 +1172,28 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("CASH|200|CASH_TO_RETURN"), last.legs().stream()
                 .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
         assertEquals("REFUNDED|1000", orderState(view));
+    }
+
+    /** 收款码收的、又退掉的：汇总里收和退在同一种方式那一行；退回重复款也一样 */
+    @Test
+    void refundsOfACollectionStayOnTheLineOfItsPaymentMethod() {
+        var before = money();
+        var view = sale("POS-RFM-1");
+        for (String no : List.of("PYO-RFM-1", "PYO-RFM-2")) {
+            assertTrue(settlements.attachCollection(new PaidCollection(no, "S1", view.storeOrderNo(), "TWD", 1000,
+                    "LINEPAY", "LINE_PAY", "SHOW_QR")));
+        }
+        var at = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        var r = refund(view, 400L, "RFM-0001");
+        assertTrue(settlements.recordCollectionRefund("PYO-RFM-1", r.legs().getFirst().refundNo(), 400, at, "U1"));
+        assertTrue(settlements.recordCollectionReturn("PYO-RFM-2", "PRF-RFM-2", 1000, at, "U1"));
+
+        assertEquals(List.of("REFUND|LINE_PAY", "RETURN|LINE_PAY"), jdbc.queryForList("SELECT CONCAT_WS('|',note,method)"
+                + " FROM ord_payment WHERE purpose='REFUND' AND store_order_no=? ORDER BY id", String.class,
+                view.storeOrderNo()));
+        var after = money();
+        assertEquals(List.of(2000L, 400L, 1000L), delta(before, after, "NORMAL|LINE_PAY"));
+        assertEquals(List.of(0L, 0L, 0L), delta(before, after, "NORMAL|OTHER"));
     }
 
     /** 清单 A4：付清后又到的重复款等人工退回，普通退款不能动它，退完正常那笔就算退完 */
@@ -4785,6 +4810,51 @@ class StoreOrderMysqlTest {
         assertEquals("NONE", orders.get(CLERK, bare.storeOrderNo()).refunds().getFirst().invoiceAction());
     }
 
+    /**
+     * X57：零售按商品退一件、再只填金额退一笔，之后才开票：开的是净收，两笔都显示不用处理，晚到的事件不折让；
+     * 开票后又退的照常折让。详情只列收款码那笔，但现金退的也算在累计里，不然分不清哪笔已经扣过。
+     */
+    @Test
+    void anOrderRefundedInPartIsInvoicedForTheRestAndTheRefundIsNotTakenOffTwice() {
+        var on = new InvoiceRefundAdjustConsumer(invoices, true,
+                tools.jackson.databind.json.JsonMapper.builder().build());
+        var issuer = new InvoicePort.Scope("MAIN", "E1", "S1", "U1");
+        var view = create(MANAGER, "POS-X57", "K-X57", List.of(custom(2, 300, "清潔用品", "TAXABLE"),
+                custom(1, 400, "書籍", "EXEMPT")), List.of(), null);
+        assertTrue(settlements.attachCollection(collection("PYO-X57", "S1", view.storeOrderNo(), "TWD", 600)));
+        pay(view, 400);
+        collectionRefunds.status = "SUCCEEDED";
+
+        assertEquals(300, refundLines(view, null, "X57-LINE-0001", itemId(view), 1).amountMinor());
+        assertEquals(List.of(100L, 100L), refund(view, 200L, "X57-AMOUNT-0001").legs().stream()
+                .map(l -> l.amountMinor()).toList(), "现金剩 100，另 100 退收款码");
+        assertEquals("COMPLETED|500", orderState(view));
+        assertEquals("READY", orders.get(CLERK, view.storeOrderNo()).invoiceReadiness().state());
+        var lines = invoiceSource.load(issuer, "SUB_ORDER", view.storeOrderNo()).lines();
+        assertEquals(List.of("清潔用品|600|TAXABLE", "書籍|400|EXEMPT", "退款|-400|TAXABLE", "退款|-100|EXEMPT"),
+                lines.stream().map(l -> l.name() + "|" + l.amountMinor() + "|" + l.taxType()).toList(),
+                "清潔用品退一件 300；另 200 按剩下的 300 : 400 分到整元，各 100");
+
+        assertEquals(500, invoices.issue(issuer, "SUB_ORDER", view.storeOrderNo(), InvoicePort.Buyer.consumer())
+                .totalMinor());
+        assertEquals("ISSUED", orders.get(CLERK, view.storeOrderNo()).invoiceReadiness().state());
+        assertEquals(List.of("NONE"), invoiceActions(view));
+        refundedEvents(view).forEach(on::consume);
+        assertEquals(3, refundedEvents(view).size());
+        assertTrue(invoices.adjusted.values().stream()
+                .noneMatch(x -> ("IV-" + view.storeOrderNo()).equals(x.invoiceNo())));
+
+        refund(view, 100L, "X57-AMOUNT-0002");
+        assertEquals(List.of("NONE", "PENDING"), invoiceActions(view));
+        on.consume(refundedEvents(view).getLast());
+        assertEquals(List.of("NONE", "ALLOWANCE"), invoiceActions(view));
+    }
+
+    private List<String> invoiceActions(StoreSaleView view) {
+        return orders.get(CLERK, view.storeOrderNo()).refunds().stream()
+                .map(StoreOrderService.RefundView::invoiceAction).toList();
+    }
+
     private List<SysOutbox> refundedEvents(StoreSaleView view) {
         return outbox.selectList(null).stream().filter(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
                 && view.storeOrderNo().equals(e.getAggregateId())).toList();
@@ -5152,6 +5222,8 @@ class StoreOrderMysqlTest {
         final Map<String, Buyer> buyers = new ConcurrentHashMap<>();
         final Map<String, InvoiceReceipt> active = new ConcurrentHashMap<>();
         final Map<String, Buyer> issuedBuyers = new ConcurrentHashMap<>();
+        /** 开票时已经扣掉的退款 */
+        final Map<String, Long> deducted = new ConcurrentHashMap<>();
         final Map<String, StoreItem> items = new ConcurrentHashMap<>();
         volatile StoreSettings settings = new StoreSettings(null, "MANUAL");
         /** 开票前按真实发票来源读一遍：不 READY 抛 26002，与发票域同口径 */
@@ -5164,6 +5236,8 @@ class StoreOrderMysqlTest {
             var receipt = new InvoiceReceipt("IV-" + sourceNo, "TW_EGUI", "AB00000002", "11512", "0000", "ISSUED",
                     false, loaded.currency(), loaded.totalMinor());
             active.put(sourceNo, receipt);
+            deducted.put(sourceNo, -loaded.lines().stream().filter(l -> InvoiceSourcePort.Line.isRefund(
+                    l.sourceLineRef())).mapToLong(InvoiceSourcePort.Line::amountMinor).sum());
             issuedBuyers.put(sourceNo, buyer);
             return receipt;
         }
@@ -5213,7 +5287,7 @@ class StoreOrderMysqlTest {
 
         @Override
         public RefundAdjustment adjustForRefund(Scope scope, String sourceType, String sourceNo, String refundNo,
-                long refundMinor, boolean full) {
+                long refundMinor, long refundedThroughMinor, boolean full) {
             adjustCalls.incrementAndGet();
             var fail = adjustFailsOnce;
             if (fail != null) {
@@ -5223,7 +5297,7 @@ class StoreOrderMysqlTest {
             var done = adjusted.get(refundNo);
             if (done != null) return done;
             var inv = active.get(sourceNo);
-            if (inv == null) {
+            if (inv == null || refundedThroughMinor <= deducted.getOrDefault(sourceNo, 0L)) {
                 adjusted.put(refundNo, RefundAdjustment.none());
                 return RefundAdjustment.none();
             }
@@ -5238,7 +5312,9 @@ class StoreOrderMysqlTest {
 
         @Override
         public Optional<RefundAdjustment> refundAdjustment(Scope scope, String sourceType, String sourceNo,
-                String refundNo) {
+                String refundNo, long refundedThroughMinor) {
+            if (active.containsKey(sourceNo) && refundedThroughMinor <= deducted.getOrDefault(sourceNo, 0L))
+                return Optional.of(RefundAdjustment.none());
             return Optional.ofNullable(adjusted.get(refundNo));
         }
     }

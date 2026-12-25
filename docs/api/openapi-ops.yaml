@@ -1517,6 +1517,11 @@ components:
         payAmount:
           type: "number"
           description: "实付，最小货币单位（分）"
+        currency:
+          type:
+            - "string"
+            - "null"
+          description: "实付与各行单价的币种（如 `TWD`）。取单上记的，没记按门店所在市场；都取不到为 null，不带货币符号"
         createdAt:
           type: "string"
           description: "下单时间（ISO 8601 字符串）"

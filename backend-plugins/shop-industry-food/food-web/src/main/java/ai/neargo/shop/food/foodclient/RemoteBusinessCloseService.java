@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
@@ -57,6 +58,9 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
     @Override public OperationVO adjust(String entity,String store,String actor,AdjustmentReq request,String key) {
         return call(() -> api.adjust(new AdjustCommand(entity,store,actor,request,key)));
     }
+    @Override public List<AdjustmentVO> adjustments(String entity,String store,String actor,String closeNo) {
+        return call(() -> api.adjustments(new GetQuery(entity,store,actor,closeNo)));
+    }
     @Override public List<ExceptionVO> exceptions(String entity,String store,String actor,String closeNo) {
         return call(() -> api.exceptions(new GetQuery(entity,store,actor,closeNo)));
     }
@@ -78,7 +82,9 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
                 case 409 -> ErrorCode.CONFLICT;
                 // 明细不跨服务带回，页面照预览里的显示
                 case 412 -> ErrorCode.FOOD_DAY_CHANGED;
+                case 422 -> ErrorCode.FOOD_ADJUST_ORDER_MISSING;
                 case 423 -> ErrorCode.FOOD_DAY_UNRESOLVED;
+                case 424 -> ErrorCode.FOOD_CARRY_SAME_PERSON;
                 case 425 -> ErrorCode.FOOD_DAY_NOT_ENDED;
                 case 428 -> ErrorCode.FOOD_DAY_UNCOLLECTED;
                 default -> null;

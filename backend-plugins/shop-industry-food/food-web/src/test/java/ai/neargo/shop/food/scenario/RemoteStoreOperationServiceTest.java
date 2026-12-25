@@ -14,6 +14,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
@@ -65,7 +66,7 @@ class RemoteStoreOperationServiceTest {
                     "wire-test");
             var service = new RemoteStoreOperationService(http.client("FOOD", StoreOperationInternalApi.class,
                     Duration.ofSeconds(2)), new NoWrites(),
-                request -> { throw new AssertionError("Unexpected calendar"); });
+                new NoCalendar());
             var result = service.getPolicy("E", "A", new GetPolicyQuery(Instant.parse("2026-10-20T12:00:00Z")));
             assertThat(result.policyNo()).isEqualTo("P1");
             assertThat(result.payPolicy()).isEqualTo("POSTPAY");
@@ -97,7 +98,7 @@ class RemoteStoreOperationServiceTest {
                     name -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()), "wire");
             var service = new RemoteStoreOperationService(request -> { throw new AssertionError("Unexpected read"); },
                     http.client("FOOD", StorePolicyPublicationInternalApi.class, Duration.ofSeconds(2)),
-                request -> { throw new AssertionError("Unexpected calendar"); });
+                new NoCalendar());
             var request = new CreatePolicyReq("Asia/Shanghai", 240, Instant.parse("2026-10-22T12:00:00Z"),
                     "POSTPAY", List.of(), null, 0L);
             assertThat(service.createPolicy("E", "A", "actor", request, "original"))
@@ -131,7 +132,7 @@ class RemoteStoreOperationServiceTest {
                     name -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()), "wire");
             var service = new RemoteStoreOperationService(request -> { throw new AssertionError("Unexpected read"); },
                     http.client("FOOD", StorePolicyPublicationInternalApi.class, Duration.ofSeconds(2)),
-                    request -> { throw new AssertionError("Unexpected calendar"); });
+                    new NoCalendar());
             assertThat(service.saveTradingOptions("E", "A", "ops",
                     new SaveTradingOptionsReq(true, 120, false, 4L), "open").version()).isEqualTo(5);
             assertThat(content.get()).contains("\"actorNo\":\"ops\"", "\"idempotencyKey\":\"open\"",
@@ -154,6 +155,10 @@ class RemoteStoreOperationServiceTest {
             exchange.getResponseBody().write(response);
             exchange.close();
         });
+        reply(server, ServiceCalendarInternalApi.LIST_PATH, "{\"today\":\"2026-10-20\",\"days\":[{\"localDate\":\"2026-10-20\","
+                + "\"mode\":\"CLOSED\",\"intervals\":[],\"version\":1}]}");
+        reply(server, ServiceCalendarInternalApi.REMOVE_PATH,
+                "{\"operationNo\":\"CA2\",\"status\":\"SUCCEEDED\",\"version\":0,\"resultRef\":\"CAL1\"}");
         server.start();
         try {
             var http = new InternalHttp(name -> Optional.of("http://127.0.0.1:"+server.getAddress().getPort()),"wire");
@@ -169,7 +174,20 @@ class RemoteStoreOperationServiceTest {
                     .isInstanceOfSatisfying(BizException.class,
                             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
             assertThat(calls).hasValue(2);
+            assertThat(service.calendar("E","A").days().getFirst().mode()).isEqualTo("CLOSED");
+            assertThat(service.removeCalendar("E","A",LocalDate.of(2026,10,20),"staff",1L,"original").version())
+                    .isZero();
         } finally { server.stop(0); }
+    }
+
+    private static void reply(HttpServer server, String path, String json) {
+        server.createContext(path, exchange -> {
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
     }
 
     @Test void standaloneGatewayAssemblesTypedServiceAndActualControllerWithoutCore() {
@@ -223,7 +241,7 @@ class RemoteStoreOperationServiceTest {
         };
         var service = new RemoteStoreOperationService(api,
                 new NoWrites(),
-                request -> { throw new AssertionError("Unexpected calendar"); });
+                new NoCalendar());
         assertThat(service.getPolicy("E", "A", new GetPolicyQuery(at)))
                 .isEqualTo(expected);
     }
@@ -235,7 +253,7 @@ class RemoteStoreOperationServiceTest {
                 calls.incrementAndGet();
                 throw new ServiceCallException(CallOutcome.REMOTE_ERROR, "FOOD", status, "remote failure");
             }, new NoWrites(),
-                request -> { throw new AssertionError("Unexpected calendar"); });
+                new NoCalendar());
             ErrorCode expected = switch (status) {
                 case 400 -> ErrorCode.BAD_REQUEST;
                 case 403 -> ErrorCode.FORBIDDEN;
@@ -252,10 +270,21 @@ class RemoteStoreOperationServiceTest {
         var failure = new ServiceCallException(CallOutcome.UNREACHABLE, "FOOD", 0, "unavailable");
         var service = new RemoteStoreOperationService(request -> { throw failure; },
                 new NoWrites(),
-                request -> { throw new AssertionError("Unexpected calendar"); });
+                new NoCalendar());
         assertThatThrownBy(() -> service.getPolicy("E", "A", null)).isSameAs(failure);
     }
 
+    private static final class NoCalendar implements ServiceCalendarInternalApi {
+        @Override public OperationVO saveCalendar(Command command) {
+            throw new AssertionError("Unexpected calendar");
+        }
+        @Override public ServiceCalendarDaysVO calendar(Lookup lookup) {
+            throw new AssertionError("Unexpected calendar");
+        }
+        @Override public OperationVO removeCalendar(Removal removal) {
+            throw new AssertionError("Unexpected calendar");
+        }
+    }
     private static final class NoWrites implements StorePolicyPublicationInternalApi {
         @Override public OperationVO createPolicy(Command request) {
             throw new AssertionError("Unexpected write");
