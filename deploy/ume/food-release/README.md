@@ -319,6 +319,8 @@ ls -l /data0/app/ai-shop-v2-beauty/releases/ && cat /data0/app/ai-shop-v2-beauty
 
 `SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES` 不用配，不要往里加 `BEAUTY_SERVICE`。
 
+**换好后通知两个会话**：运营端会话要最终提交号（现在是 `139e3a3914`），它打运营端新包前照这个提交再核一遍接口；美业会话要知道换包时间，好接着验美业。
+
 ## 5 E、F：发布定价模板，打开餐饮
 
 **先发布，再打开**：发布只认运营端超级管理员和那份种子文件，不看餐饮开关。先发布好，餐饮一打开就能报价，不会有送单回 40190 的空档。
