@@ -12,6 +12,7 @@
 import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
@@ -136,10 +137,6 @@ function itemsText(row: OfflineSaleRow): string {
   return row.items.map((i) => `${i.title}${i.spec ? ` · ${i.spec}` : ""} ×${i.qty}`).join("，");
 }
 
-function timeText(row: OfflineSaleRow): string {
-  return row.occurredAt.slice(11, 16);
-}
-
 onShow(() => {
   // 标题栏的门店名要门店列表；冷启动时没人拉就只剩标题四个字
   void merchant.ensureStores();
@@ -191,7 +188,7 @@ onShow(() => {
           <text v-if="r.revoked" class="txt-caption sh-muted">{{ $t("offlineSale.revoked") }}</text>
           <text v-else class="txt-caption sh-link" @tap="revoke(r)">{{ $t("offlineSale.revoke") }}</text>
         </view>
-        <text class="txt-caption sh-muted sh-num">{{ timeText(r) }} · {{ $t("offlineSale.qtyN", { n: r.totalQty }) }}</text>
+        <text class="txt-caption sh-muted sh-num">{{ wallTime(r.occurredAt) }} · {{ $t("offlineSale.qtyN", { n: r.totalQty }) }}</text>
       </view>
       <text class="txt-caption sh-muted">{{ $t("offlineSale.hint") }}</text>
     </view>

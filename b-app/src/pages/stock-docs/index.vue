@@ -9,6 +9,7 @@
 import { computed, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockDocument, StockLedgerRow } from "@shared/types";
@@ -205,9 +206,6 @@ function docLabel(d: StockDocument): string {
   return got && got !== key ? got : d.label;
 }
 
-function at(iso?: string): string {
-  return iso && iso.length >= 16 ? iso.slice(5, 16).replace("T", " ") : "";
-}
 
 onShow(load);
 </script>
@@ -252,7 +250,7 @@ onShow(load);
               码与自由文本分开：`label` 查 i18n，`subtitle` 直接显示。
               由后端拼成一句的话，枚举会原样漏到商家眼前 —— 此前正是这样。
             -->
-            {{ [docLabel(d), d.subtitle, at(d.occurredAt)].filter(Boolean).join(" · ") }}
+            {{ [docLabel(d), d.subtitle, wallMonthDayTime(d.occurredAt)].filter(Boolean).join(" · ") }}
           </text>
         </view>
         <text class="txt-strong sh-num row__qty" :class="d.totalQty < 0 ? 'is-danger' : 'is-success'">

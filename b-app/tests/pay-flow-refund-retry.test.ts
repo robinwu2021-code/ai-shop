@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
   preview: vi.fn(), order: vi.fn(), single: vi.fn(), prompt: vi.fn(), confirm: vi.fn(),
 }));
 vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({
-  can: () => true, storeNo: m.storeNo, profile: { merchantNo: "M1" }, ensureProfile: async () => {}, ensureStores: async () => [],
+  can: () => true, storeNo: m.storeNo, profile: { merchantNo: "M1" }, ensureProfile: async () => {}, ensureStores: async () => [], ensureStoreTimeZone: async () => {},
 }) }));
 vi.mock("@ai-shop/ui/prompt", () => ({ prompt: m.prompt, confirm: m.confirm }));
 vi.mock("@/api", () => {

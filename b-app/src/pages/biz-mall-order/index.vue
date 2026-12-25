@@ -128,6 +128,7 @@ import {
   EVIDENCE_MAX_BYTES, mallErrorText, mallMoney, mallTime, readImageBytes, sniffImageType,
 } from "@/shared/mall";
 import type { MallOfflineClaim, MallOfflineClaimRequest, MallOfflineInstructions, MallOrderDetail } from "@/api/mall";
+import { hourMinute, isoDate, localTimestamp } from "@shared/utils/datetime";
 
 const { t, te } = useI18n();
 const merchant = useMerchantStore();
@@ -144,11 +145,9 @@ const claims = ref<MallOfflineClaim[]>([]);
 
 const receipts = ref<string[]>([]);
 const bankReference = ref("");
-const pad = (n: number) => String(n).padStart(2, "0");
-const nowDate = new Date();
-const today = `${nowDate.getFullYear()}-${pad(nowDate.getMonth() + 1)}-${pad(nowDate.getDate())}`;
-const paidDate = ref(today);
-const paidClock = ref(`${pad(nowDate.getHours())}:${pad(nowDate.getMinutes())}`);
+const today = ref(isoDate(Date.now()));
+const paidDate = ref(today.value);
+const paidClock = ref(hourMinute(Date.now()));
 const submitting = ref(false);
 const submitError = ref("");
 let retryClaim: { form: string; request: MallOfflineClaimRequest } | undefined;
@@ -242,7 +241,7 @@ async function submit() {
     if (detail.value?.summary?.order?.store?.storeNo !== store || instructions.value.orderNo !== order) return;
     const paths = [...receipts.value];
     const declaredAmount = instructions.value.payable;
-    const declaredPaidAt = new Date(`${paidDate.value}T${paidClock.value}:00`).toISOString();
+    const declaredPaidAt = new Date(localTimestamp(paidDate.value, paidClock.value)).toISOString();
     const reference = bankReference.value;
     const form = JSON.stringify([store, order, declaredAmount, declaredPaidAt, reference, paths]);
     if (retryClaim?.form !== form) {
@@ -275,8 +274,15 @@ async function submit() {
   }
 }
 
-onLoad((q) => {
+onLoad(async (q) => {
   orderNo.value = decodeURIComponent(String(q?.orderNo ?? ""));
+  const [day, clock] = [paidDate.value, paidClock.value];
+  await merchant.ensureStoreTimeZone().catch(() => null);
+  today.value = isoDate(Date.now());
+  if (paidDate.value === day && paidClock.value === clock) {
+    paidDate.value = today.value;
+    paidClock.value = hourMinute(Date.now());
+  }
 });
 useMallOrderStore(() => merchant.storeNo, load);
 </script>

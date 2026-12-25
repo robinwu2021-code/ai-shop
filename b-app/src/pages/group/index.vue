@@ -9,6 +9,7 @@
 import { computed, onUnmounted, ref } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { countdown as countdownText } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
@@ -41,9 +42,7 @@ const live = computed(() => !!g.value && (g.value.status === "OPEN" || g.value.s
 
 const countdown = computed(() => {
   if (!g.value) return "";
-  const s = Math.max(0, Math.floor((g.value.expireAt - now.value) / 1000));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  return countdownText(g.value.expireAt - now.value);
 });
 
 /** 人头：已付款的成员 + 还空着的名额（「待加入」），总数 = 成团人数 */
