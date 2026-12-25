@@ -35,7 +35,7 @@ public class FulGroupPickup extends BaseEntity {
     private String name;
 
     /**
-     * 完整地址。<b>成团前只到楼栋，付款后才给完整门牌</b>（B13）——
+     * 完整地址。<b>成团前只到楼栋，成团后买家参了团才给完整门牌</b>（B13）——
      * 脱敏在下发处做，库里存完整值，否则发起人自己也看不到自家门牌。
      */
     private String address;

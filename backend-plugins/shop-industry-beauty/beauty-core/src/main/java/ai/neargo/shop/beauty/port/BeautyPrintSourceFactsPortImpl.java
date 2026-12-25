@@ -12,6 +12,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator.TaskExecutionSnapshot;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.FrozenJson;
 import ai.neargo.shop.print.api.GuardDecision;
 import ai.neargo.shop.print.api.PrintExecutionGuard;
@@ -31,8 +32,6 @@ import ai.neargo.shop.spi.user.UserQueryPort;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -237,9 +236,9 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
 
         var documents = new ArrayList<Document>();
         var whole = fields(names, planned);
-        whole.put("appointmentAt", utc(root.getStartAt()).toString());
+        whole.put("appointmentAt", UtcTime.instant(root.getStartAt()).toString());
         whole.put("safetyNotice", notes(snapshots.values()));
-        documents.add(document(Kind.ORDER, order, names, utc(order.getCreatedAt()), whole,
+        documents.add(document(Kind.ORDER, order, names, UtcTime.instant(order.getCreatedAt()), whole,
                 lines(live, snapshots, names, BtyServiceTask::getQty)));
         for (var task : live) {
             var snapshot = snapshots.get(task.getTaskNo());
@@ -247,11 +246,11 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
             fields.put("serviceTaskNo", task.getTaskNo());
             fields.put("plannedStartAt", snapshot.plannedStartAt().toInstant().toString());
             fields.put("safetyNotice", notes(List.of(snapshot)));
-            documents.add(document(Kind.TASK, order, names, utc(task.getCreatedAt()), fields,
+            documents.add(document(Kind.TASK, order, names, UtcTime.instant(task.getCreatedAt()), fields,
                     lines(List.of(task), snapshots, names, BtyServiceTask::getQty)));
         }
         if (!done.isEmpty()) {
-            documents.add(document(Kind.COMPLETION, order, names, utc(order.getFinishedAt()),
+            documents.add(document(Kind.COMPLETION, order, names, UtcTime.instant(order.getFinishedAt()),
                     fields(names, actual), lines(done, snapshots, names, BtyServiceTask::getDoneQty)));
         }
         return documents;
@@ -345,9 +344,5 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     /** 小票上不能有控制字符，打印中心见到会拒绝整张。 */
     private static String printable(String text) {
         return text.replaceAll("\\p{Cntrl}+", " ").strip();
-    }
-
-    private static Instant utc(LocalDateTime at) {
-        return at.toInstant(ZoneOffset.UTC);
     }
 }

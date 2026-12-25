@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 
@@ -201,16 +202,16 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
             boolean strict) {
         var scope = new BeautyBooking.Scope(BeautyTenant.NO, entity, store);
         var now = clock.instant().truncatedTo(ChronoUnit.DAYS);
-        Instant from = booked.isEmpty() ? now : min(now, instant(booked.getFirst()));
+        Instant from = booked.isEmpty() ? now : min(now, UtcTime.instant(booked.getFirst()));
         Instant until = booked.isEmpty() ? now.plus(HORIZON)
-                : max(now.plus(HORIZON), instant(booked.getLast()).plus(Duration.ofMinutes(5)));
+                : max(now.plus(HORIZON), UtcTime.instant(booked.getLast()).plus(Duration.ofMinutes(5)));
         var result = new HashSet<>(booked);
         try {
             for (var at = from; at.isBefore(until); at = at.plus(CHUNK)) {
                 for (var window : db.booking.rosterWindows(scope, Set.of(row.getResourceNo()), at, min(until,
                         at.plus(CHUNK)))) {
-                    result.removeIf(slot -> !instant(slot).isBefore(window.startAt())
-                            && !instant(slot).plus(Duration.ofMinutes(5)).isAfter(window.endAt()));
+                    result.removeIf(slot -> !UtcTime.instant(slot).isBefore(window.startAt())
+                            && !UtcTime.instant(slot).plus(Duration.ofMinutes(5)).isAfter(window.endAt()));
                 }
             }
         } catch (IllegalStateException unusable) {
@@ -419,10 +420,6 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
 
     private static String time(int minute) {
         return LocalTime.ofSecondOfDay(minute % 1440 * 60L).toString();
-    }
-
-    private static Instant instant(LocalDateTime utc) {
-        return utc.toInstant(ZoneOffset.UTC);
     }
 
     private static Instant min(Instant left, Instant right) {

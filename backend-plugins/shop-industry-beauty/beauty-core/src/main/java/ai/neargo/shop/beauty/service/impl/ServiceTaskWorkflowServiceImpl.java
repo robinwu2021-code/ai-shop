@@ -33,6 +33,7 @@ import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
@@ -357,7 +358,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 if (query.goods(locked).stream().anyMatch(goods -> goods.view().owed())) {
                     throw BeautyReasons.conflict(GOODS_UNPAID);
                 }
-                var now = now();
+                var now = UtcTime.nowTruncatedToMillis(clock);
                 require(orders.closeFrozenScope(entity, store, workOrder, locked.getVersion(),
                         locked.getScopeRevision(), now, actor, now) == 1);
                 if (appointment != null) {
@@ -442,7 +443,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             require(workOrder.equals(lockedTask.getWorkOrderNo()));
             if (request.replays(lockedTask)) return null;
             require(lockedTask.getVersion() == request.expectedVersion());
-            var now = now();
+            var now = UtcTime.nowTruncatedToMillis(clock);
             body.apply(new Locked(entity, store, actor, appointment, lockedOrder, lockedTask, current, now));
             long version = requireFound(tasks.selectScopedForUpdate(entity, store, taskNo)).getVersion();
             require(tasks.stampAction(entity, taskNo, version, request.keyHash(), request.hash(), actor, now) == 1);
@@ -750,10 +751,6 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
 
     private WorkOrderDetailVO detail(String entity, String store, String workOrder) {
         return query.detail(requireFound(db.read(() -> orders.selectScoped(entity, store, workOrder))));
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 
     static <T> T requireFound(T value) {

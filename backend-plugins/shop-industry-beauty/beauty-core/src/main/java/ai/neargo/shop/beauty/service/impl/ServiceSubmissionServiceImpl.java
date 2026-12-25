@@ -19,6 +19,7 @@ import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 
 import java.util.stream.Collectors;
@@ -26,8 +27,6 @@ import org.springframework.dao.DuplicateKeyException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -235,7 +234,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                     selectionRefs.put(task.getTaskNo(), task.getTaskNo());
                                 }
                                 var pricing = terms == null ? null
-                                        : pricedCheckout.freeze(locked, selected, terms, actor, now());
+                                        : pricedCheckout.freeze(locked, selected, terms, actor, UtcTime.now(clock));
                                 var grouped = new TreeMap<String, List<BtyServiceTask>>();
                                 selected.forEach(
                                         task ->
@@ -490,9 +489,5 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         && "COUNT".equals(task.getUom())
                         && task.getQty().intValueExact() > 0
                         && task.getQty().intValueExact() <= 10);
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 }
