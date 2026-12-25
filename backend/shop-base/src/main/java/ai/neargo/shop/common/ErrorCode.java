@@ -457,6 +457,8 @@ public enum ErrorCode {
     AFTERSALE_LINES_STOCK_RESERVED(20049, "err.trade.aftersale_lines_stock_reserved"),
     /** 可以只退几件，但要选「仅退款」：货还没发出，没有东西可寄回 */
     AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
+    /** 店员代下的先付单记在会员名下，会员看得到，但只能到门店柜台付 */
+    ORDER_PAY_AT_COUNTER(20051, "err.trade.order_pay_at_counter"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),
@@ -690,6 +692,8 @@ public enum ErrorCode {
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
     MEMBER_CODE_INVALID(40041, "err.member.code_invalid"),
     MEMBER_GUEST_UNAVAILABLE(40042, "err.member.guest_unavailable"),
+    /** 会员是本店的，但还没有顾客帐号：用不了会员优惠，不带会员照样能下单 */
+    MEMBER_ACCOUNT_REQUIRED(40050, "err.member.account_required"),
 
     // ---- 5xxxx 资金 ----
     SPLIT_RECEIVER_NOT_READY(50001, "err.settle.receiver_not_ready"),

@@ -35535,6 +35535,12 @@
           "ar": "يتجاوز هذا حد الشراء للشخص الواحد لهذه البطاقة"
         },
         {
+          "key": "err.member.account_required",
+          "zh-CN": "这位会员还没有自己的顾客账号，不能用会员优惠；不带会员照样可以下单",
+          "en": "This member has no customer account yet, so member benefits are unavailable. You can still place the order without the member.",
+          "ar": "ليس لدى هذا العضو حساب عميل بعد، لذلك لا يمكن استخدام مزايا الأعضاء. يمكنك إتمام الطلب من دون اختيار العضو."
+        },
+        {
           "key": "err.member.audience_empty",
           "zh-CN": "所选人群里现在一个人都没有，发布后没有人能享受到，请换一个人群",
           "en": "No one is in the selected audience right now, so no one could use this. Choose another audience",
@@ -36795,6 +36801,12 @@
           "ar": "استنفد هذا التاجر حد التحصيل لهذه الفترة."
         },
         {
+          "key": "err.trade.order_pay_at_counter",
+          "zh-CN": "这张单是店员代下的，请到门店柜台付款",
+          "en": "This order was placed by the store. Please pay at the counter.",
+          "ar": "أنشأ المتجر هذا الطلب، يُرجى الدفع عند الكاشير في المتجر."
+        },
+        {
           "key": "err.trade.order_points_manual_required",
           "zh-CN": "该订单包含历史积分，请联系平台人工处理",
           "en": "This order contains historical points. Contact the platform for manual resolution.",
@@ -37117,6 +37129,12 @@
           "zh-CN": "已超过可退款期限，无法原路退",
           "en": "The refund period has passed; this payment can no longer be refunded",
           "ar": "انتهت مدة الاسترداد؛ لا يمكن استرداد هذه الدفعة"
+        },
+        {
+          "key": "order.pay_method.counter",
+          "zh-CN": "到店付款",
+          "en": "Pay at the store",
+          "ar": "الدفع في المتجر"
         },
         {
           "key": "points.attention.body",
@@ -50223,6 +50241,7 @@
           "AFTERSALE_LINES_POINTS_USED",
           "AFTERSALE_LINES_STOCK_RESERVED",
           "AFTERSALE_LINES_REFUND_ONLY",
+          "ORDER_PAY_AT_COUNTER",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -50302,6 +50321,7 @@
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
+          "MEMBER_ACCOUNT_REQUIRED",
           "SPLIT_RECEIVER_NOT_READY",
           "SPLIT_EXPIRED",
           "WITHDRAW_STATE_ILLEGAL",

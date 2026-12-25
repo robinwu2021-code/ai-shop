@@ -56,7 +56,7 @@ class StaffOrderTransportTest {
     @Test void remoteRefusalsKeepTheirReason() {
         var api = mock(DiningOrderInternalApi.class);
         for (var code : new ErrorCode[]{ErrorCode.BIZ_ROLE_FORBIDDEN, ErrorCode.MANAGER_GRANT_INVALID,
-                ErrorCode.STORE_ORDER_TOTAL_INVALID}) {
+                ErrorCode.STORE_ORDER_TOTAL_INVALID, ErrorCode.MEMBER_ACCOUNT_REQUIRED}) {
             doThrow(new ServiceCallException(CallOutcome.values()[0], "food", 409, "refused", null, code.name(), null))
                     .when(api).staffPlace(any());
             assertThatThrownBy(() -> new RemoteDiningOrderService(api)

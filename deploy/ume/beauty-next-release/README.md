@@ -281,7 +281,7 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 | 开了之后、Pocket 换完之前 | 店里先不要在旧版 Pocket 改预约设定 | 旧版每保存一次就把 `CUSTOMER_PAY` 关掉 |
 | 最后 | 发新 Pocket，店里每台都换；换完再查一次 `CUSTOMER_PAY` 还开着 | 先发的话，过敏提醒显示「讀取失敗」，对外电话存不了，付款开关存不成 |
 
-**`ITEM_CONFIRM`（加项要顾客确认）先不要开**：Pocket 还没有发起和代确认的页面，开了店员就加不了项。
+**`ITEM_CONFIRM`（加项要顾客确认）等店里每台 Pocket 都换成含 `ff27d881` 的版本再开**：旧版没有发起和代确认的页面，开了就加不了项。
 
 **回退到旧包之前，先把 `CUSTOMER_PAY`、`ITEM_CONFIRM` 从所有门店关掉**：旧包不认得它们，读营业规则会报错。V13–V15、V11 加的表和列留着，旧包照常运行。
 

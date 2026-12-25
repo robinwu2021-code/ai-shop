@@ -15,6 +15,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import java.util.Collection;
 import java.util.List;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.service.BusinessCloseService;
@@ -46,8 +47,9 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
     @Override public List<DayClosing> closings(String entity,String store,String actor,DaysReq request) {
         return call(() -> api.closings(new ClosingsQuery(entity,store,actor,request)));
     }
-    @Override public CloseVO preview(String entity,String store,String actor,PreviewReq request,String key) {
-        return call(() -> api.preview(new PreviewCommand(entity,store,actor,request,key)));
+    @Override public CloseVO preview(String entity,String store,String actor,PreviewReq request,
+            Collection<String> carryOwners,String key) {
+        return call(() -> api.preview(new PreviewCommand(entity,store,actor,request,List.copyOf(carryOwners),key)));
     }
     @Override public CloseVO get(String entity,String store,String actor,String closeNo) {
         return call(() -> api.get(new GetQuery(entity,store,actor,closeNo)));

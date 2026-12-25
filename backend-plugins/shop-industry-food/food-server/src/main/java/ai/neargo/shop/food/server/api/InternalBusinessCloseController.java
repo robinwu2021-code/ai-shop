@@ -52,7 +52,7 @@ public class InternalBusinessCloseController {
     }
     @PostMapping("/internal/food/business-close/preview")
     public CloseVO preview(@Valid @RequestBody PreviewCommand c) {
-        return service.preview(c.entity(),c.store(),c.actor(),c.request(),c.key());
+        return service.preview(c.entity(),c.store(),c.actor(),c.request(),c.carryOwners(),c.key());
     }
     @PostMapping("/internal/food/business-close/get")
     public CloseVO get(@Valid @RequestBody GetQuery c) {

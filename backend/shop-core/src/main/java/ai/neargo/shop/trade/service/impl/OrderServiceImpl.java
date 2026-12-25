@@ -14,6 +14,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.shop.common.PayModes;
@@ -2585,6 +2586,12 @@ public class OrderServiceImpl implements OrderService {
                                     false,
                                     "请向门店收银员确认人工收款声明")));
         }
+        // 一种都用不了、带原因：付款页把按钮置灰，顾客不会点进去才报错
+        if (paidAtCounterOnly(order)) {
+            return new OrderPayMethodVO(order.getCurrency(), true, List.of(new OrderPayMethodVO.Method("COUNTER", null,
+                    Messages.get("order.pay_method.counter"), false,
+                    Messages.get(ErrorCode.ORDER_PAY_AT_COUNTER.msgKey()))));
+        }
         String mainNo = order.getPayGroupNo();
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
@@ -2641,6 +2648,21 @@ public class OrderServiceImpl implements OrderService {
         return new ai.neargo.shop.trade.dto.OrderPayMethodVO(currency, anyConfigured, methods);
     }
 
+    /**
+     * 店员代下、记在会员名下的先付单：行业的付款入口只认顾客自己下的单，这种只能到柜台付
+     * （零售-店员代客先付单用会员优惠 §5.1）。没有会员的代客单顾客本来就看不到，不在此列。
+     */
+    private boolean paidAtCounterOnly(OrdOrder order) {
+        if (industryOrderSources == null || !OrdOrder.WAIT_PAY.equals(order.getStatus())) return false;
+        return DataScopeContext.executeWithoutScope(
+                () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                        .eq(OrdIndustryOrderSource::getTenantNo, order.getTenantNo())
+                        .eq(OrdIndustryOrderSource::getOrderNo, order.getPayGroupNo())
+                        .eq(OrdIndustryOrderSource::getOrderMode, "PREPAY")
+                        .isNotNull(OrdIndustryOrderSource::getPartyNo)
+                        .ne(OrdIndustryOrderSource::getBuyerNo, ""))) > 0;
+    }
+
     private boolean industryOwned(OrdOrder order) {
         return industryOrderSources != null && DataScopeContext.executeWithoutScope(
                 () -> industryOrderSources.selectCount(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
@@ -2688,6 +2710,7 @@ public class OrderServiceImpl implements OrderService {
         OrdOrder order = resolveOrder(orderNo);
         requireFunded(order);
         orderNo = order.getPayGroupNo();
+        if (paidAtCounterOnly(order)) throw BizException.of(ErrorCode.ORDER_PAY_AT_COUNTER);
         if (industryOwned(order)) {
             // Source-owned checkout pins the original route, payer and attempt; generic retail pay cannot bypass it.
             throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);

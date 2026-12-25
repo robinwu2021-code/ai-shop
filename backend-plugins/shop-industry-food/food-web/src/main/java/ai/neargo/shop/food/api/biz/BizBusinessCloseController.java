@@ -113,7 +113,10 @@ public class BizBusinessCloseController {
     public CloseVO preview(@Valid @RequestBody PreviewReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key));
+        // 查不到员工名单时一个都不算数，提案要重新提；提的时候也会被挡下，不会当成谁都可以
+        var owners=staff.get()==null ? List.<String>of() : carryOwners(c).stream().map(StoreStaff::staffNo).toList();
+        return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),
+                body,owners,key));
     }
     @PostMapping("/biz/x/food/business-day/close/confirm")
     @PreAuthorize("@perm.canAnyBiz('"+BizPerms.FINANCE+"','"+BizPerms.STORE+"')")

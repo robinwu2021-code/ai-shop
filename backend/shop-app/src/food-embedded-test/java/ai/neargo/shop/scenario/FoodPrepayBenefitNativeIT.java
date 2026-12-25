@@ -1,16 +1,22 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.trade.service.OrderService;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +28,12 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
 
     /** 一位有会员号、手里有一张八五折券的顾客 */
     private record Guest(String userNo, String token, String memberNo, String coupon) {}
+
+    /** 十几张单共用一份备料，每条先补足，免得后跑的下不了单 */
+    @BeforeEach
+    void restock() {
+        FoodInventoryService.get().sql().update("UPDATE inv_stock_balance SET on_hand=reserved+30");
+    }
 
     /** 自动带出活动：两道各 50.00 减 5.00，收 95.00；退一道只退它实付的 */
     @Test
@@ -86,6 +98,176 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
                     host.key());
             end(activity);
         }
+    }
+
+    /**
+     * 商家端拿不到顾客的用户号，下单只带会员号报的价：照样下得了，占用、订单的买家都是这位会员，
+     * 收款、接单、退一道、退完整单也都走得完，券在整单退完时还给他。
+     */
+    @Test
+    void aMemberKnownOnlyByMemberNumberPlacesPaysAndRefunds() throws Exception {
+        String activity = cut500(2);
+        try {
+            var guest = guest();
+            var quoted = quoteForParty(chosen(guest, true, Map.of("activities",
+                    Map.of("mode", "EXPLICIT", "activityNos", List.of(activity)))));
+            String key = host.key();
+            var answer = host.request("POST", "/biz/x/food/batch/place", quoted, staff, key);
+            assertThat(answer.path("code").asInt()).as(answer.toString()).isZero();
+            var placed = answer.path("data");
+            String batch = placed.path("batchNo").asString(), order = placed.path("subOrderNo").asString();
+            assertThat(placed.path("amountMinor").asLong()).isEqualTo(8100);
+            assertThat(recorded(order)).containsExactly("ACTIVITY:500:TWD", "COUPON:1400:TWD");
+            assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("USED");
+            assertThat(orderBuyer(order)).isEqualTo(guest.userNo());
+            assertThat(host.post("/biz/x/food/batch/place", quoted, staff, key).path("subOrderNo").asString())
+                    .as("没收到应答再下一次，还是那张单").isEqualTo(order);
+
+            collect(order, 8100);
+            host.deliver(event(order, "STORE_ORDER_PAID"), "member-order-spend");
+            assertThat(new JdbcTemplate(memberData).queryForObject("SELECT total_spent_amount FROM mbr_member"
+                    + " WHERE member_no=?", Long.class, guest.memberNo())).as("消费记在会员名下").isEqualTo(8100);
+            acceptPaid(batch, order);
+            cookFirstLine(batch);
+            for (String line : foodLines(batch).reversed()) {
+                var refund = returnDish(batch, line).path("refund");
+                assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+            }
+            var refunds = sql.queryForList("SELECT event_no FROM sys_outbox WHERE aggregate_id=?"
+                    + " AND event_type='STORE_ORDER_REFUNDED' ORDER BY id", String.class, order);
+            assertThat(refunds).hasSize(2);
+            host.deliver(refunds.getFirst(), "store-order-benefit-return");
+            assertThat(couponStatus(guest.coupon(), guest.token())).as("没退完不还券").isEqualTo("USED");
+            host.deliver(refunds.getLast(), "store-order-benefit-return");
+            assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
+        } finally {
+            end(activity);
+        }
+    }
+
+    /** 只带会员号下的单，没付就取消也一样放回 */
+    @Test
+    void cancellingAnOrderPlacedByMemberNumberGivesTheCouponBack() throws Exception {
+        var guest = guest();
+        var answer = host.request("POST", "/biz/x/food/batch/place", quoteWithoutBuyer(chosen(guest, true, Map.of())),
+                staff, host.key());
+        assertThat(answer.path("code").asInt()).as(answer.toString()).isZero();
+        String batch = answer.path("data").path("batchNo").asString();
+        String order = answer.path("data").path("subOrderNo").asString();
+        host.post("/biz/x/food/batch/cancel", Map.of("batchNo", batch, "version", batchVersion(batch),
+                "reason", "native cancel"), staff, host.key());
+        assertThat(storeOrderStatus(order)).isEqualTo("CANCELLED");
+        host.deliver(event(order, "STORE_ORDER_CANCELLED"), "store-order-cancel-benefit-return");
+        assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
+    }
+
+    /** 店员代下的单，会员在小程序看得到、没付时自己取消：餐饮批次跟着作废，券放回，菜不进厨房 */
+    @Test
+    void theMemberSeesTheOrderAndCancelsItThemselves() throws Exception {
+        var guest = guest();
+        var reserved = reserved();
+        var placed = place(quoteForParty(chosen(guest, true, Map.of())));
+        String batch = placed.path("batchNo").asString(), order = placed.path("subOrderNo").asString();
+        String root = placed.path("orderNo").asString();
+        assertThat(reserved()).as("下单占了备料").isGreaterThan(reserved);
+        assertThat(host.ok("GET", "/mp/order", null, guest.token()).path("records").valueStream()
+                .map(o -> o.path("orderNo").asString())).as("我的订单").contains(order);
+        assertThat(host.request("GET", "/mp/order/" + root, null, buyer().token(), null).path("code").asInt())
+                .as("别的顾客看不到").isNotZero();
+
+        host.post("/mp/order/" + root + "/cancel", Map.of("reason", "不想要了"), guest.token(), host.key());
+
+        assertThat(storeOrderStatus(order)).isEqualTo("CANCELLED");
+        host.deliver(event(order, "STORE_ORDER_CANCELLED"), "store-order-cancel-benefit-return");
+        assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
+        assertThat(await("CANCELLED", "SELECT status FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", batch))
+                .isEqualTo("CANCELLED");
+        assertThat(dishesInKitchen(batch)).isZero();
+        host.deliver(event(root, "INV_MIRROR_RELEASE"), "inventory-lifecycle-svc");
+        assertThat(reserved()).as("占的备料放回").isEqualByComparingTo(reserved);
+        assertThat(settlements.attachCollection(new PaidCollection("PO" + host.key().substring(0, 8), STORE, order,
+                "TWD", 8500, "LINEPAY"))).as("取消后店员才收到的钱记异常").isTrue();
+        assertThat(storeOrderStatus(order)).isEqualTo("CANCELLED");
+    }
+
+    /** 店员代下的单，会员目前只能到柜台付：付款页说明原因，直接调付款接口也拒绝，不留下支付单，店员照收 */
+    @Test
+    void theMemberCannotYetPayThisOrderOnline() throws Exception {
+        var guest = guest();
+        var quoted = quoteForParty(chosen(guest, true, Map.of()));
+        var placed = place(quoted);
+        String batch = placed.path("batchNo").asString(), order = placed.path("subOrderNo").asString();
+        String root = placed.path("orderNo").asString();
+
+        var generic = host.request("POST", "/mp/order/" + root + "/pay?payChannel=LINEPAY", null, guest.token(),
+                host.key());
+        assertThat(generic.path("code").asInt()).as(generic.toString())
+                .isEqualTo(ErrorCode.ORDER_PAY_AT_COUNTER.code());
+        var methods = host.ok("GET", "/mp/order/" + root + "/pay-method", null, guest.token());
+        assertThat(methods.path("configured").asBoolean()).isTrue();
+        assertThat(methods.path("methods").valueStream().map(m -> m.path("available").asBoolean()).toList())
+                .as("付款页按钮置灰").containsExactly(false);
+        var food = host.request("POST", "/mp/x/food/batches/" + batch + "/settlements",
+                Map.of("confirmationDigest", quoted.get("confirmationDigest")), guest.token(), host.key());
+        assertThat(food.path("code").asInt()).as(food.toString()).isNotZero();
+
+        verify(nearPay, never()).open(any());
+        verify(nearPay, never()).createPayment(any());
+
+        collect(order, 8500);
+        acceptPaid(batch, order);
+    }
+
+    /** 店员代下的外带，也只带会员号：会员是买家，收款、备餐、取走都走得完 */
+    @Test
+    void aTakeawayForAMemberIsPaidAndHandedOver() throws Exception {
+        var guest = guest();
+        String party = party("王小姐");
+        var placed = place(quoted(staffCart(Map.of("sessionNo", party, "fulfillment", "PICKUP")),
+                Map.of("partyNo", party), Map.of("selection", chosen(guest, true, Map.of()))));
+        String batch = placed.path("batchNo").asString(), order = placed.path("subOrderNo").asString();
+        assertThat(orderBuyer(order)).isEqualTo(guest.userNo());
+        collect(order, 8500);
+        acceptPaid(batch, order);
+        packAndHandOver(batch);
+    }
+
+    /** 会员还没有顾客帐号：柜台报价、先付单报价都说清原因；不带会员，同一车照样下单 */
+    @Test
+    void aMemberWithoutAnAccountIsExplainedAndTheOrderGoesOnWithoutThem() throws Exception {
+        allowWalkInOrders();
+        String member = host.post("/biz/members", Map.of("phone", "09" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "storeNo", STORE), staff, host.key()).path("memberNo").asString();
+        var counter = host.request("POST", "/biz/store-order/quote/create", Map.of(
+                "clientOrderNo", "POS-" + System.nanoTime(), "currency", "TWD",
+                "lines", List.of(Map.of("kind", "SKU", "skuNo", menu.skuNo(), "quantity", 1, "unitPriceMinor", 5000)),
+                "member", Map.of("memberNo", member)), staff, host.key());
+        assertThat(counter.path("code").asInt()).as(counter.toString()).isEqualTo(40050);
+
+        String cart = staffCart(Map.of());
+        var refused = ask(cart, Map.of("memberNo", member));
+        assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(40050);
+        var placed = place(quoted(cart, Map.of("tableNo", host.table(staff).path("tableNo").asString()), Map.of()));
+        assertThat(placed.path("amountMinor").asLong()).isEqualTo(10_000);
+    }
+
+    /** 带了会员号、没选优惠：买家也要是这位会员，消费才记得到他名下 */
+    @Test
+    void aMemberWithoutAnyBenefitIsStillTheBuyer() throws Exception {
+        allowWalkInOrders();
+        var guest = guest();
+        var placed = place(quoteWithoutBuyer(chosen(guest, false, Map.of())));
+        assertThat(placed.path("amountMinor").asLong()).isEqualTo(10_000);
+        assertThat(orderBuyer(placed.path("subOrderNo").asString())).isEqualTo(guest.userNo());
+    }
+
+    /** 报价算的是一位会员，下单却指名另一位顾客：仍然拒绝 */
+    @Test
+    void aQuoteForOneMemberCannotBePlacedForAnother() throws Exception {
+        var quoted = quote(buyer().userNo(), chosen(guest(), true, Map.of()));
+        var refused = host.request("POST", "/biz/x/food/batch/place", quoted, staff, host.key());
+        assertThat(refused.path("code").asInt()).as(refused.toString())
+                .isEqualTo(ErrorCode.FOOD_ORDER_NOT_PLACED.code());
     }
 
     /** 没付就取消：名额和券都放回，下一单接着用 */
@@ -245,6 +427,34 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
     private Map<String, Object> quote(String userNo, Map<String, Object> selection) throws Exception {
         return quoted(staffCart(Map.of()), Map.of("buyerNo", userNo, "tableNo",
                 host.table(staff).path("tableNo").asString()), Map.of("selection", selection));
+    }
+
+    /** 同上，下单带的是代客方：Pocket 先建代客方，购物车与下单都挂在它下面 */
+    private Map<String, Object> quoteForParty(Map<String, Object> selection) throws Exception {
+        String party = party("A1 桌");
+        return quoted(staffCart(Map.of("sessionNo", party)), Map.of("partyNo", party, "tableNo",
+                host.table(staff).path("tableNo").asString()), Map.of("selection", selection));
+    }
+
+    private String party(String name) throws Exception {
+        return host.post("/biz/x/food/party/create", Map.of("displayName", name, "lifetimeSeconds", 3600),
+                staff, host.key()).path("party").path("sessionNo").asString();
+    }
+
+    /** 同上，顾客与代客方都不带：由服务端建代客方 */
+    private Map<String, Object> quoteWithoutBuyer(Map<String, Object> selection) throws Exception {
+        return quoted(staffCart(Map.of()), Map.of("tableNo", host.table(staff).path("tableNo").asString()),
+                Map.of("selection", selection));
+    }
+
+    private BigDecimal reserved() {
+        return FoodInventoryService.get().sql().queryForObject("SELECT SUM(reserved) FROM inv_stock_balance",
+                BigDecimal.class);
+    }
+
+    private String orderBuyer(String order) {
+        return tradeSql().queryForObject("SELECT user_no FROM ord_store_order WHERE store_order_no=?", String.class,
+                order);
     }
 
     /** 只报价，返回整个应答 */

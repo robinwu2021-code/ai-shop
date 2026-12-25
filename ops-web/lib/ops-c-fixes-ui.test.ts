@@ -43,7 +43,13 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
 
-const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const tick = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/** 先等一拍，再等到查询与提交都落定：只等固定毫秒数，机器一忙就偶发失败。封顶 1 秒，留给故意不落定的用例。 */
+const settle = async (ms = 20) => {
+  await tick(ms);
+  for (let i = 0; i < 50 && client.isFetching() + client.isMutating() > 0; i++) await tick(20);
+  await tick(0);
+};
 async function render(node: ReactNode) {
   await act(async () => root.render(h(QueryClientProvider, { client }, node)));
   await settle();

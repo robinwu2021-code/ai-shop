@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class InternalDiningOrderRefusalTest {
     @ParameterizedTest
     @CsvSource({"BIZ_ROLE_FORBIDDEN,403", "MANAGER_GRANT_INVALID,409", "STORE_ORDER_TOTAL_INVALID,409",
-            "BAD_REQUEST,400", "FOOD_TABLE_RESERVED,409", "PRICING_OWNER_UNSUPPORTED,503"})
+            "MEMBER_ACCOUNT_REQUIRED,404", "BAD_REQUEST,400", "FOOD_TABLE_RESERVED,409", "PRICING_OWNER_UNSUPPORTED,503"})
     void refusalsCarryTheirName(ErrorCode code, int status) {
         var sent = new InternalDiningOrderController(null).businessFailure(BizException.of(code));
         assertThat(sent.getStatusCode().value()).isEqualTo(status);

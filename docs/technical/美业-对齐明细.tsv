@@ -276,15 +276,10 @@ N919	顾客看账单、自己付	H5	GET /mp/x/beauty/work-order/bill	没有页�
 N919	顾客看账单、自己付	H5	POST /mp/x/beauty/work-order/pay	没有页面在调	未接	Q15
 N920	出示、扫服务单码	接口	POST /biz/x/beauty/work-order-pass/issue；POST /biz/x/beauty/work-order-pass/revoke；POST /mp/x/beauty/work-order-pass/redeem	有	一致	
 N920	出示、扫服务单码	写表	bty_work_order_pass	bty_work_order_pass	一致	
-N920	出示、扫服务单码	端	POST /biz/x/beauty/work-order-pass/issue	没有页面在调	未接	Q27
-N920	出示、扫服务单码	端	POST /biz/x/beauty/work-order-pass/revoke	没有页面在调	未接	Q27
 N920	出示、扫服务单码	H5	POST /mp/x/beauty/work-order-pass/redeem	没有页面在调	未接	Q15
 N921	顾客确认加项	接口	POST /biz/x/beauty/item-proposal/create；GET /biz/x/beauty/item-proposal/list；POST /biz/x/beauty/item-proposal/withdraw；POST /mp/x/beauty/item-proposal/confirm；POST /mp/x/beauty/item-proposal/decline	有	一致	
 N921	顾客确认加项	写表	bty_appointment bty_appointment_item bty_appointment_revision bty_item_proposal bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	bty_appointment bty_appointment_item bty_appointment_revision bty_item_proposal bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	一致	
 N921	顾客确认加项	零售或平台接口	IndustryStoreOrderPort.cancel	IndustryStoreOrderPort.cancel	一致	
 N921	顾客确认加项	状态	任务 PENDING	常量	一致	
-N921	顾客确认加项	端	POST /biz/x/beauty/item-proposal/create	没有页面在调	未接	Q27
-N921	顾客确认加项	端	GET /biz/x/beauty/item-proposal/list	没有页面在调	未接	Q27
-N921	顾客确认加项	端	POST /biz/x/beauty/item-proposal/withdraw	没有页面在调	未接	Q27
 N921	顾客确认加项	H5	POST /mp/x/beauty/item-proposal/confirm	没有页面在调	未接	Q15
 N921	顾客确认加项	H5	POST /mp/x/beauty/item-proposal/decline	没有页面在调	未接	Q15

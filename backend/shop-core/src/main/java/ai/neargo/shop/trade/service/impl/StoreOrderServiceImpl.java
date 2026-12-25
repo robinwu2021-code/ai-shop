@@ -271,7 +271,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     }
 
     /** 说的是「这位会员挂不上」、重送也不会变的错误码 */
-    private static final Set<ErrorCode> MEMBER_NOT_ATTACHABLE = Set.of(ErrorCode.NOT_FOUND);
+    private static final Set<ErrorCode> MEMBER_NOT_ATTACHABLE =
+            Set.of(ErrorCode.NOT_FOUND, ErrorCode.MEMBER_ACCOUNT_REQUIRED);
 
     /** 没挂上的会员号留在备注里，店员查得到；以后也不自动补挂 */
     private static String offlineRemark(OfflineImportCmd cmd, String memberUser) {

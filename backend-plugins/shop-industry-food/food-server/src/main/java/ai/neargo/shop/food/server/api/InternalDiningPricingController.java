@@ -6,6 +6,7 @@ import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnable
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.spi.DiningPricingInternalApi;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
+import ai.neargo.shop.svc.InternalServiceResponses;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -49,11 +50,12 @@ public class InternalDiningPricingController {
         int status = switch (failure.errorCode()) {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
+            case NOT_FOUND, MEMBER_ACCOUNT_REQUIRED -> 404;
             case CONFLICT -> 409;
             case PRICING_OWNER_UNSUPPORTED -> 503;
             default -> 500;
         };
-        return ResponseEntity.status(status).build();
+        return ResponseEntity.status(status)
+                .header(InternalServiceResponses.ERROR_CODE_HEADER, failure.errorCode().name()).build();
     }
 }

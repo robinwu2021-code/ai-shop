@@ -175,11 +175,11 @@ public interface IndustryStoreOrderPort {
 
     /**
      * 带活动、券建单时的明确拒绝：单没有建成，换个选择可以重来。其余失败（超时、依赖不可用）结果不明，要用同一单号再送。
-     * {@code NOT_FOUND} 是会员或商品已不在本店。
+     * {@code NOT_FOUND} 是会员或商品已不在本店，{@code MEMBER_ACCOUNT_REQUIRED} 是会员还没有顾客帐号。
      */
     Set<ErrorCode> REFUSALS = Set.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, ErrorCode.COUPON_NOT_APPLICABLE,
             ErrorCode.PRICE_CHANGED, ErrorCode.STORE_ORDER_TOTAL_INVALID, ErrorCode.CHECKOUT_QUOTE_STALE,
-            ErrorCode.NOT_FOUND);
+            ErrorCode.NOT_FOUND, ErrorCode.MEMBER_ACCOUNT_REQUIRED);
 
     /** 内部接口带回的错误码名还原成 {@link #REFUSALS} 里的一个；不认识的为空，由调用方按状态码处理 */
     static Optional<ErrorCode> refusal(String errorCodeName) {
