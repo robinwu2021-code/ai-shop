@@ -53,7 +53,8 @@ class BizFoundationAccessMysqlTest {
                             .header("Authorization", bearer)
                             .header("X-Store-No", "S");
             mvc.perform(read).andExpect(status().isOk());
-            verify(service).availableChannels("M");
+            // 215c932a7a 起这一页先问「还没开的」，已开的改问支付服务
+            verify(service).notOpened("M");
             clearInvocations(service);
             f.jdbc.update(
                     "insert into mch_store(entity_no,store_no,created_at,updated_at) values"
@@ -94,7 +95,7 @@ class BizFoundationAccessMysqlTest {
             mvc.perform(read).andExpect(status().isOk());
             f.jdbc.update("update mch_session set revoked_at=now()");
             mvc.perform(read).andExpect(status().isUnauthorized());
-            verify(service, times(1)).availableChannels("M");
+            verify(service, times(1)).notOpened("M");
         }
     }
 
@@ -175,12 +176,12 @@ class BizFoundationAccessMysqlTest {
                     "insert into"
                         + " mch_account(mch_account_no,entity_no,display_name,created_at,updated_at)"
                         + " values ('F','M','finance',now(),now())");
-            f.jdbc.update(
-                    "insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                            + " values ('F','S','FIN',now(),now())");
+            // 平台基础库换表第 2 步之后判权只读 mch_grant 与 mch_role_point，不再读 mch_store_role 和 mch_role.perms
             f.jdbc.update(
                     "insert into mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                             + " values ('M','FIN','finance','[\"biz:finance\"]',now(),now())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("S", "F", "FIN", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "FIN", java.util.Set.of("biz:finance"));
             String finance =
                     "Bearer "
                             + f.store.issue(
@@ -200,7 +201,7 @@ class BizFoundationAccessMysqlTest {
                                     .header("Authorization", finance)
                                     .header("X-Store-No", "S"))
                     .andExpect(status().isForbidden());
-            f.jdbc.update("update mch_role set perms='[\"biz:store\"]' where role_code='FIN'");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "FIN", java.util.Set.of("biz:store"));
             mvc.perform(
                             get("/biz/merchant/payment")
                                     .header("Authorization", finance)
@@ -251,11 +252,10 @@ class BizFoundationAccessMysqlTest {
                     "insert into mch_account(mch_account_no,entity_no,created_at,updated_at) values"
                         + " ('F','M',now(),now())");
             f.jdbc.update(
-                    "insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                        + " values ('F','S','FIN',now(),now())");
-            f.jdbc.update(
                     "insert into mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                         + " values ('M','FIN','finance','[\"biz:finance\"]',now(),now())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("S", "F", "FIN", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "FIN", java.util.Set.of("biz:finance"));
             var gateway = mock(ai.neargo.shop.spi.pay.PayApplymentGateway.class);
             when(gateway.payChannel()).thenReturn("WECHAT");
             when(gateway.submit(any())).thenReturn("apply-S");
@@ -263,6 +263,10 @@ class BizFoundationAccessMysqlTest {
                     .thenReturn(
                             new ai.neargo.shop.spi.pay.PayApplymentGateway.ApplymentResult(
                                     "APPLYING", null, null));
+            // 82982baafe 起 GET /biz/merchant/payment 不读本地进件表：支付侧没有支付商户时，
+            // 按市场可开的通道各给一条「未开通」占位（主体级，storeNo 为空串）
+            var channels = mock(ai.neargo.shop.spi.pay.PayChannelMasterPort.class);
+            when(channels.enabledChannels(any())).thenReturn(java.util.List.of("WECHAT"));
             var service =
                     new ai.neargo.shop.merchant.paymerchant.impl.MerchantPaymentServiceImpl(
                             f.mybatis.getMapper(
@@ -270,7 +274,7 @@ class BizFoundationAccessMysqlTest {
                                             .class),
                             f.mybatis.getMapper(MchEntityMapper.class),
                             mock(ai.neargo.shop.spi.platform.MasterDataPort.class),
-                            mock(ai.neargo.shop.spi.pay.PayChannelMasterPort.class),
+                            channels,
                             mock(ai.neargo.shop.spi.dict.DictionaryPort.class),
                             new tools.jackson.databind.ObjectMapper(),
                             f.mybatis.getMapper(MchStoreMapper.class),
@@ -309,9 +313,12 @@ class BizFoundationAccessMysqlTest {
             }
             f.jdbc.update(insert, "B", "foreign");
             // Even with membership at B, a finance role at S cannot authorize a B operation.
+            // 没有角色定义的授权不算成员（StoreRoleGrants#loginRoles），所以 VIEWER 要有定义和一个不相干的码
             f.jdbc.update(
-                    "insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
-                        + " values ('F','B','VIEWER',now(),now())");
+                    "insert into mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
+                        + " values ('M','VIEWER','view','[\"biz:store\"]',now(),now())");
+            new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant("B", "F", "VIEWER", "SYSTEM");
+            new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "VIEWER", java.util.Set.of("biz:store"));
 
             String payload =
                     "{\"payChannel\":\"WECHAT\",\"settleAccountType\":\"PERSONAL_BANK_CARD\",\"settleAccount\":\"test9999\",\"storeNo\":\"%s\"}";
@@ -349,7 +356,8 @@ class BizFoundationAccessMysqlTest {
                 mvc.perform(read)
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.length()").value(1))
-                        .andExpect(jsonPath("$[0].storeNo").doesNotExist());
+                        .andExpect(jsonPath("$[0].applyStatus").value("NONE"))
+                        .andExpect(jsonPath("$[0].storeNo").value(""));
             }
             verify(gateway, never()).submit(any());
             verify(gateway, never()).query(any());
@@ -358,24 +366,35 @@ class BizFoundationAccessMysqlTest {
                     f.jdbc.queryForObject(
                             "select channel_apply_no from mch_payment_merchant where store_no='B'",
                             String.class));
-            mvc.perform(
+            // 归属校验放行的旧进件写口一律只读（edd3e94ace 台湾 P0 S4b）：回升级码，不写本地表、不调通道
+            for (var allowed :
+                    java.util.List.of(
                             post("/biz/merchant/payment/store/S")
-                                    .header("Authorization", bearer)
                                     .contentType(MediaType.APPLICATION_JSON)
-                                    .content("{\"payChannel\":\"WECHAT\"}"))
-                    .andExpect(status().isOk());
-            mvc.perform(
+                                    .content("{\"payChannel\":\"WECHAT\"}"),
                             post("/biz/merchant/payment")
-                                    .header("Authorization", bearer)
                                     .contentType(MediaType.APPLICATION_JSON)
-                                    .content(payload.formatted("S")))
-                    .andExpect(status().isOk());
-            verify(gateway).submit(any());
-            verify(gateway).query("apply-S");
+                                    .content(payload.formatted("S")))) {
+                mvc.perform(allowed.header("Authorization", bearer))
+                        .andExpect(jsonPath("$.code")
+                                .value(ai.neargo.shop.common.ErrorCode.CLIENT_UPGRADE_REQUIRED.code()))
+                        .andExpect(jsonPath("$.data.reason").value("LEGACY_PAYMENT_ONBOARDING_READ_ONLY"));
+            }
+            verify(gateway, never()).submit(any());
+            verify(gateway, never()).query(any());
+            assertEquals(
+                    0,
+                    f.jdbc.queryForObject(
+                            "select count(*) from mch_payment_merchant where entity_no='M' and store_no='S'",
+                            Integer.class));
+            assertEquals(
+                    "foreign",
+                    f.jdbc.queryForObject(
+                            "select channel_apply_no from mch_payment_merchant where store_no='B'",
+                            String.class));
             mvc.perform(get("/biz/merchant/payment").header("Authorization", bearer))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.length()").value(2))
-                    .andExpect(jsonPath("$[?(@.storeNo == 'S')]").exists())
+                    .andExpect(jsonPath("$.length()").value(1))
                     .andExpect(jsonPath("$[?(@.storeNo == 'B')]").doesNotExist());
         }
     }

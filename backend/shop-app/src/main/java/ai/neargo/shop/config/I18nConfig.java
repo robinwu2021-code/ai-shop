@@ -39,11 +39,18 @@ public class I18nConfig {
         return new AcceptHeaderLocaleResolver() {
             @Override
             public Locale resolveLocale(HttpServletRequest request) {
-                if (request.getHeader(HttpHeaders.ACCEPT_LANGUAGE) == null) {
+                /*
+                 * 自己读请求头，不用 request.getLocales()：Tomcat 那边只留语言和地区，Hant / Hans 会丢，
+                 * 而 Pocket 发的就是不带地区的 zh-Hant —— 台湾店看到的后端文字会全是简体。
+                 */
+                String header = String.join(",", Collections.list(request.getHeaders(HttpHeaders.ACCEPT_LANGUAGE)));
+                try {
+                    return Locale.LanguageRange.parse(header).stream()
+                            .map(range -> supported(Locale.forLanguageTag(range.getRange())))
+                            .filter(Objects::nonNull).findFirst().orElse(Locale.SIMPLIFIED_CHINESE);
+                } catch (IllegalArgumentException malformedOrAbsent) {
                     return Locale.SIMPLIFIED_CHINESE;
                 }
-                return Collections.list(request.getLocales()).stream().map(I18nConfig::supported)
-                        .filter(Objects::nonNull).findFirst().orElse(Locale.SIMPLIFIED_CHINESE);
             }
         };
     }

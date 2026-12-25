@@ -329,16 +329,15 @@ class BizFoundationJourneyFlowTest {
 {"payChannel":"WECHAT","settleAccountType":"PERSONAL_BANK_CARD","settleAccount":"TEST00009999",
  "licenses":["example-license"],"contactName":"Test owner","contactPhone":"15965010103"}
 """))
+                // 旧收款进件写口只读（edd3e94ace 台湾 P0 S4b）：归属校验放行后回升级码，进件改走 near-pay
                 .andExpect(
                         org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                                         "$.code")
-                                .value(0))
-                .andDo(result -> FoundationHttpExamples.data("payment",
-                        json.readTree(result.getResponse().getContentAsString()).get("data")))
+                                .value(ai.neargo.shop.common.ErrorCode.CLIENT_UPGRADE_REQUIRED.code()))
                 .andExpect(
                         org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
-                                        "$.data.submitted")
-                                .value(true));
+                                        "$.data.reason")
+                                .value("LEGACY_PAYMENT_ONBOARDING_READ_ONLY"));
         assertEquals(
                 "DIRECT",
                 jdbc.queryForObject(

@@ -20,43 +20,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class BookingCampaignScopeTest {
+    /** 清单展示价不分开关都读新模型：以前开了开关、店里有一场特价，整张商品清单就打不开 */
     @Test
-    void catalogPricingUsesProductEntitiesAndRejectsUnprovedBasePrices() {
-        var source = new DriverManagerDataSource(
-                "jdbc:h2:mem:catalog_campaign;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
-        var jdbc = new JdbcTemplate(source);
-        jdbc.execute("""
-                CREATE TABLE pmt_activity (tenant_no VARCHAR, entity_no VARCHAR, store_no VARCHAR,
-                  owner VARCHAR, benefit_type VARCHAR, status VARCHAR, deleted INT)
-                """);
-        jdbc.execute("""
-                INSERT INTO pmt_activity VALUES ('MAIN','other','another','MERCHANT','PRICE','RUNNING',0),
-                  ('OTHER','E',NULL,'MERCHANT','PRICE','RUNNING',0),
-                  ('MAIN','E',NULL,'MERCHANT','PRICE','ENDED',0)
-                """);
+    void catalogShowsFlashPricesInsteadOfFailingTheWholeList() {
         var promotion = mock(ActivityPricingService.class);
-        var router = new CampaignPortRouter(promotion);
-        router.setBookingCampaigns(new MemberBookingCampaigns(source));
-        assertEquals(Map.of(), router.catalogFlashPrices(List.of("G", "G2"), List.of("E", "E2", "E")));
-        jdbc.execute("INSERT INTO pmt_activity VALUES ('MAIN','E2','other-store','MERCHANT','PRICE','RUNNING',0)");
-        assertEquals(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE, assertThrows(BizException.class,
-                () -> router.catalogFlashPrices(List.of("G", "G2"), List.of("E", "E2"))).errorCode());
-        jdbc.execute("DELETE FROM pmt_activity WHERE entity_no='E2'");
-        jdbc.execute("INSERT INTO pmt_activity VALUES ('MAIN',NULL,NULL,'PLATFORM','PRICE','RUNNING',0)");
-        assertThrows(BizException.class, () -> router.catalogFlashPrices(List.of("G"), List.of("E")));
-        jdbc.execute("DROP TABLE pmt_activity");
-        assertThrows(BizException.class, () -> router.catalogFlashPrices(List.of("G"), List.of("E")));
-        verifyNoInteractions(promotion);
-    }
-
-    /** 老模型下线（合并 TDD 第②步）：普通目录价只来自新模型 */
-    @Test
-    void ordinaryCatalogTakesFlashPricesFromTheActivityModelOnly() {
-        var promotion = mock(ActivityPricingService.class);
-        var goods = List.of("G");
+        var goods = List.of("G", "G2");
         when(promotion.flashOffers(null, goods)).thenReturn(Map.of("G", new PriceOffer("ACT1", 50L)));
-        assertEquals(Map.of("G", 50L), new CampaignPortRouter(promotion)
-                .catalogFlashPrices(goods, List.of("E")));
+        var router = new CampaignPortRouter(promotion);
+        router.setBookingCampaigns(mock(MemberBookingCampaigns.class));
+        assertEquals(Map.of("G", 50L), router.flashPrices(goods));
     }
 
     @Test

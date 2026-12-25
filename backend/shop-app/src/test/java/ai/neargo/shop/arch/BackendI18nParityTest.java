@@ -146,7 +146,7 @@ class BackendI18nParityTest {
         // Notifications are another real producer; discover actual literal calls, not an orphan
         // allowlist.
         Set<String> notificationKeys = new LinkedHashSet<>();
-        var calls = Pattern.compile("Messages\\.get\\(\\s*\"([^\"]+)\"");
+        var calls = Pattern.compile("Messages\\.get\\(\\s*(?:locale,\\s*)?\"([^\"]+)\"");
         // 发票厂商显示名称（TDD-发票B端接口补齐 AC4）是第二个字面量 Messages.get 生产者
         // 付款页上「到店付款」这一种的名称（零售-店员代客先付单用会员优惠 §5.1）由订单服务给
         for (String root : List.of("../shop-core/src/main/java/ai/neargo/shop/message",

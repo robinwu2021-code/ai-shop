@@ -79,6 +79,9 @@ class OrderLogisticsFinalFlowTest {
 
     @Test
     void durableSubscriptionRetryKeepsOneSourceAndClearsOriginalFailure() {
+        // 同一个库里别的用例留下的发货事件，先在订阅关着的默认配置下投完；
+        // 否则它们会在下面开了订阅之后投给这里的假订阅器（它只认自己的面单号）
+        drain();
         String sub = OrderLogisticsFixture.seed(jdbc, false);
         AtomicInteger calls = new AtomicInteger();
         TrackingSubscriber fake = new TrackingSubscriber() {

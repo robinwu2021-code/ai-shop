@@ -14,6 +14,9 @@ ord_points_refund_execution | 缺表时读作空表（AbsentTables）；目标�
 ord_points_refund_binding | 缺表时读作空表（AbsentTables）；只有积分单退款才写，积分抵扣未启用
 ord_refund_execution | 只剩旧实体挂名，没有语句读写它；待删实体
 ord_manual_service_admission | 只有看、退旧的人工收款单才读；这种单不再新建，新库里没有
+ord_points_binding | 积分抵扣订单（主库旧迁移 V453），积分抵扣未启用；只有换主体检查读，先查表在不在，不在按没有历史处理（f74c869667）
+ord_points_source_fact | 积分来源事实（主库旧迁移 V454），同上
+ord_external_certificate_use | 外部凭证核销记录（主库旧迁移 V612），旧权益支付入口未启用；只有换主体检查读，先查表在不在，不在按没有历史处理（f74c869667）
 
 # 行业试算（未启用，启用时整组定）
 ord_pricing_fee_scope | 行业试算的费用规则与应用；试算未启用
@@ -69,3 +72,6 @@ sandbox_sku_sale | 支付沙盒验证专用（shop.pay.sandbox-sku.enabled，默
 
 # 不是交易库的表
 sys_event_consumed | 平台库的表：OutboxConfiguration 同时取几个库的连接，扫描分不开
+ent_template | 会员营销库的表：StoreRelinkHostFactsPortImpl 同时取交易、平台、会员营销三个库的连接，这张走会员营销连接，扫描分不开
+ent_usage | 同上，会员营销库
+mch_entity_apply | 同上，平台库（进件申请）

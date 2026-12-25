@@ -107,17 +107,6 @@ public class CampaignPortRouter implements CampaignPort {
     }
 
     @Override
-    public Map<String, Long> catalogFlashPrices(Collection<String> goodsNos, Collection<String> entityNos) {
-        if (bookingCampaigns == null) {
-            return flashPrices(goodsNos);
-        }
-        if (!goodsNos.isEmpty()) {
-            bookingCampaigns.requireNoCatalogPrices(entityNos);
-        }
-        return Map.of();
-    }
-
-    @Override
     public Map<String, PriceOffer> flashOffers(Collection<String> goodsNos) {
         return promo.flashOffers(SecurityUtils.currentUserNoOrNull(), goodsNos);
     }

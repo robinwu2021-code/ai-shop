@@ -85,7 +85,6 @@ fnb_core_line_allocation
 fnb_core_order_binding
 fnb_custody
 fnb_custody_movement
-fnb_fee_contract_claim
 fnb_fee_source_binding
 fnb_guest_session
 fnb_kds_voice_command

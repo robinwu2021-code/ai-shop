@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -31,6 +32,16 @@ class NoSecretDefaultInConfigTest {
     private static final Pattern NOT_A_SECRET = Pattern.compile(
             "(-path|-file|-store|-header|-ttl|-enabled|-delivery|-length|-name|-type|-mode|-url|-prefix|-expire[a-z-]*|-days|-minutes|-seconds)$",
             Pattern.CASE_INSENSITIVE);
+    /**
+     * 用户明确定下带默认值的键，逐条写「文件  键: 值」与出处；值一变就不再豁免。
+     * <ul>
+     *   <li>员工预设密码默认 666666：用户 2026-12-15 定（TDD-商家端独立登录与员工帐号 §决定 14，取代「默认空、不进仓库」）。
+     *       它不是系统凭据：只在老板加员工 / 重设密码不传密码时用，员工首次登录必须改、且不能改回它；
+     *       {@code StoreOnlyStaffFlowTest#shippedDefaultPassword} 守着这个默认值。</li>
+     * </ul>
+     */
+    private static final Set<String> DECIDED_DEFAULTS = Set.of(
+            "shop-app/src/main/resources/application.yml  default-password: ${SHOP_STAFF_DEFAULT_PASSWORD:666666}");
     private static final Pattern YML_LINE = Pattern.compile("^\\s*([A-Za-z0-9_.-]+)\\s*:\\s*(.+?)\\s*(#.*)?$");
     private static final Pattern PROP_LINE = Pattern.compile("^\\s*([A-Za-z0-9_.-]+)\\s*[=:]\\s*(.+?)\\s*$");
     private static final Pattern PLACEHOLDER = Pattern.compile("^\\$\\{[A-Za-z0-9_.-]+(:(.*))?\\}$");
@@ -60,7 +71,7 @@ class NoSecretDefaultInConfigTest {
                     }
                     Matcher ph = PLACEHOLDER.matcher(value);
                     boolean bad = ph.matches() ? ph.group(2) != null && !ph.group(2).isEmpty() : true;
-                    if (bad) {
+                    if (bad && !DECIDED_DEFAULTS.contains(backend.relativize(p) + "  " + key + ": " + value)) {
                         offenders.add(backend.relativize(p) + ":" + (i + 1) + "  " + key + ": " + value);
                     }
                 }
