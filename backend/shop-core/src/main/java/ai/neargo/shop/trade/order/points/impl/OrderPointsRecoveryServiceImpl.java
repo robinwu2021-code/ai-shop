@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.order.points.impl;
 
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
 import ai.neargo.shop.trade.order.mapper.OrderPointsFactMapper;
 import ai.neargo.shop.trade.order.mapper.OrderPointsPlacementMapper;
@@ -76,15 +78,12 @@ public class OrderPointsRecoveryServiceImpl implements OrderPointsRecoveryServic
         int start = nextQueue.getAndUpdate(current -> (current + 1) % 4);
         for (int offset = 0; offset < 4 && attempted < limit; offset++) {
             int queue = (start + offset) % 4;
-            for (var item : pending(queue, Math.min(quota, limit - attempted))) {
-                attempted++;
-                try {
-                    item.action().run();
-                    completed++;
-                } catch (RuntimeException e) {
-                    failures.add(failure(item.reference(), e));
-                }
-            }
+            var round = RecoveryBatch.run(pending(queue, Math.min(quota, limit - attempted)), item -> {
+                item.action().run();
+                return Outcome.DONE;
+            }, (item, e) -> failures.add(failure(item.reference(), e)));
+            attempted += round.examined();
+            completed += round.done();
         }
         return new Report(attempted, completed, failures);
     }

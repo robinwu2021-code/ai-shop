@@ -13,6 +13,7 @@ import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptSta
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
 import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
 
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -687,15 +688,11 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 .in("status", UNRESOLVED).in("entry", CollectionEntry.TERMINAL).lt("created_at", cutoff)
                 .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
         // ADR-071 第 4 条：同一个对账任务也收尾收款码 / 付款链接
-        int done = collections == null ? 0 : collections.reconcile(limit);
-        for (OrdTerminalPayment row : due) {
-            try {
-                if (apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING) done++;
-            } catch (RuntimeException e) {
-                log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(), e.toString());
-            }
-        }
-        return done;
+        int collected = collections == null ? 0 : collections.reconcile(limit);
+        return collected + RecoveryBatch.run(due,
+                row -> RecoveryBatch.Outcome.of(apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING),
+                (row, e) -> log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(),
+                        e.toString())).done();
     }
 
     @Override
