@@ -17,6 +17,9 @@ import { couponValue } from "./coupon-format";
 
 interface Props { c: MarketingCopy; coupon: Coupon; onClose: () => void }
 
+/** 后端目前只接「指定用户」，其余三种返回 10501；列出来但不可选，避免点了才知道不通 */
+const SUPPORTED_TARGET: IssueTarget = "SINGLE_USER";
+
 const TARGET_OPTIONS = (c: MarketingCopy): { value: IssueTarget; label: string }[] => [
   { value: "ALL", label: c.targetAll },
   { value: "NEW_USER", label: c.targetNewUser },
@@ -29,8 +32,7 @@ export function IssueCouponDialog({ c, coupon, onClose }: Props) {
   const qc = useQueryClient();
   const targetOptions = TARGET_OPTIONS(c);
   const [form, setForm] = useState<{ target: IssueTarget; targetDesc: string; userNo: string; count: string }>({
-    // 默认「指定用户」：它是唯一后端能真发的，也是最高频的场景（客服补偿券）
-    target: "SINGLE_USER", targetDesc: "", userNo: "", count: "1",
+    target: SUPPORTED_TARGET, targetDesc: "", userNo: "", count: "1",
   });
   const issue = useMutation({
     mutationFn: () =>
@@ -66,14 +68,17 @@ export function IssueCouponDialog({ c, coupon, onClose }: Props) {
           id="iss-target" className="w-full" value={form.target}
           onChange={(e) => { const target = e.target.value as IssueTarget; setForm((p) => ({ ...p, target })); }}
         >
-          {targetOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {targetOptions.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.value !== SUPPORTED_TARGET}>
+              {o.value === SUPPORTED_TARGET ? o.label : fill(c.targetUnsupported, { target: o.label })}
+            </option>
+          ))}
         </Select>
       </div>
       {/*
         收券人。只在 SINGLE_USER 时出现，因为只有这一种后端能真发 ——
         其余三种的收件人在入口处就不存在（「定向说明」是自由文本，
         给不出社区号也给不出 userNo），后端会返回 10501「还没做完」。
-        不做成隐藏后仍可提交：那等于让运营点一次才知道这条路不通。
       */}
       {form.target === "SINGLE_USER" && (
         <div className="space-y-1">

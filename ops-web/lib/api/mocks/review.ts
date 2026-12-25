@@ -20,7 +20,8 @@ export const reviewMock: ReviewApi = {
   decideReview: async (reviewNo, pass, reason) => {
     const r = db.reviews.find((x) => x.reviewNo === reviewNo);
     if (!r) notFound("评价", "Review", reviewNo);
-    if (r.status !== "PENDING") fail("该评价已处理，请刷新列表", "This review has already been handled — refresh the list");
+    // 先发后审：已通过的能下架，已下架的能恢复；只拦重复做同一个决定
+    if (r.status === (pass ? "PASSED" : "REJECTED")) fail("该评价已处理，请刷新列表", "This review has already been handled — refresh the list");
     if (!pass && !reason?.trim()) fail("驳回必须填写原因，用户与商家都会看到", "Rejection needs a reason — both the shopper and the merchant see it");
     r.status = pass ? "PASSED" : "REJECTED";
     r.reason = pass ? undefined : reason?.trim();

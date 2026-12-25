@@ -280,7 +280,7 @@ export const zhTW: Messages = {
     REJECTED: "商家已駁回", REFUNDED: "已退款", CLOSED: "已關閉",
   },
   groupStatus: { PENDING: "待稽核", OPEN: "開團中", FORMED: "已成團", FAILED: "未成團", CLOSED: "已關閉" },
-  demandStatus: { OPEN: "徵集中", QUOTING: "報價中", CHOSEN: "已選定", CLOSED: "已關閉" },
+  demandStatus: { COLLECTING: "徵集中", QUOTED: "已有報價", LOCKED: "已選定報價", CONFIRMED: "已成團", CLOSED: "已關閉" },
   categoryTemplate: { STANDARD: "標品", FRESH: "生鮮", SERVICE: "服務", VIRTUAL: "虛擬", VOUCHER: "卡券" },
   skuStatus: { DRAFT: "草稿", PENDING: "待稽核", ON_SALE: "在售", OFF_SALE: "已下架", REJECTED: "已駁回" },
   settleStatus: {

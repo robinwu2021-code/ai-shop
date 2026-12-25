@@ -164,6 +164,7 @@ const zh = {
   targetNewUser: "新客",
   targetCommunity: "指定社区",
   targetSingleUser: "指定用户",
+  targetUnsupported: "{target}（暂不支持）",
 
   /** `{n}` 是折扣数，如 8.5 */
   discountValue: "{n} 折",
@@ -482,6 +483,7 @@ const en: typeof zh = {
   targetNewUser: "New customers",
   targetCommunity: "Selected communities",
   targetSingleUser: "Selected users",
+  targetUnsupported: "{target} (not supported yet)",
 
   discountValue: "{n}% off",
 

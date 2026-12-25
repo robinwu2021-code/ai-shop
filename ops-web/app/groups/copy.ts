@@ -23,7 +23,7 @@ const zh = {
   colDemandNo: "需求单号",
   colDemand: "需求",
   colInitiator: "发起人",
-  colCommunity: "社区",
+  colCommunity: "自提点 / 小区",
   colPlusOne: "+1 人数",
   colQuoteCount: "报价数",
   colCreatedAt: "发起时间",
@@ -46,6 +46,7 @@ const zh = {
   confirmBreachTitle: "记录毁约：{name}",
   confirmBreachDesc: "毁约会计入商家信用档案，累计达到上限后该商家将无法再对新需求报价。这一步不可撤销。",
   confirmBreachOk: "记毁约",
+  breachReasonHint: "写清事实：什么时候、答应了什么、没做到什么",
   actionBreach: "记毁约",
   actionChangePrice: "改价",
   confirmChangePrice: "改价并公示",
@@ -84,9 +85,11 @@ const zh = {
   assignDesc: "{community} · +1 {n} 人",
   btnConfirmAssign: "确认指派",
   fieldAssignMerchant: "指派商家",
-  assignHint: "同一需求同一商家只能有一条报价；毁约达上限的商家会被服务端拒绝。",
+  assignHint: "同一需求同一商家只有一条报价，再指派一次等于改价；毁约达上限的商家会被服务端拒绝。",
   fieldAssignPrice: "单价（元）",
   fieldAssignQty: "起订量",
+  fieldAssignDays: "有效天数",
+  assignPickMerchant: "请选择商家",
 };
 
 const en: typeof zh = {
@@ -110,7 +113,7 @@ const en: typeof zh = {
   colDemandNo: "Request no.",
   colDemand: "Request",
   colInitiator: "Requester",
-  colCommunity: "Community",
+  colCommunity: "Pickup point / estate",
   colPlusOne: "+1 count",
   colQuoteCount: "Quotes",
   colCreatedAt: "Raised at",
@@ -132,6 +135,7 @@ const en: typeof zh = {
   confirmBreachDesc:
     "A breach goes on the merchant's credit record; past the limit they can no longer quote on new requests. This cannot be undone.",
   confirmBreachOk: "Log breach",
+  breachReasonHint: "State the facts: when, what was promised, what was not delivered",
   actionBreach: "Log breach",
   actionChangePrice: "Change price",
   confirmChangePrice: "Change and publish",
@@ -167,9 +171,11 @@ const en: typeof zh = {
   assignDesc: "{community} · {n} people +1'd",
   btnConfirmAssign: "Confirm assignment",
   fieldAssignMerchant: "Merchant",
-  assignHint: "One merchant can hold only one quote per request; merchants at the breach limit are rejected by the server.",
+  assignHint: "One merchant holds only one quote per request, so assigning again changes the price; merchants at the breach limit are rejected by the server.",
   fieldAssignPrice: "Unit price (CNY)",
   fieldAssignQty: "Minimum order",
+  fieldAssignDays: "Valid for (days)",
+  assignPickMerchant: "Pick a merchant",
 };
 
 export const GROUPS_COPY: PageCopy<typeof zh> = { zh, en };

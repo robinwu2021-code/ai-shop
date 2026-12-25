@@ -278,7 +278,7 @@ export const zh = {
     REJECTED: "商家已驳回", REFUNDED: "已退款", CLOSED: "已关闭",
   },
   groupStatus: { PENDING: "待审核", OPEN: "开团中", FORMED: "已成团", FAILED: "未成团", CLOSED: "已关闭" },
-  demandStatus: { OPEN: "征集中", QUOTING: "报价中", CHOSEN: "已选定", CLOSED: "已关闭" },
+  demandStatus: { COLLECTING: "征集中", QUOTED: "已有报价", LOCKED: "已选定报价", CONFIRMED: "已成团", CLOSED: "已关闭" },
   categoryTemplate: { STANDARD: "标品", FRESH: "生鲜", SERVICE: "服务", VIRTUAL: "虚拟", VOUCHER: "卡券" },
   skuStatus: { DRAFT: "草稿", PENDING: "待审核", ON_SALE: "在售", OFF_SALE: "已下架", REJECTED: "已驳回" },
   settleStatus: {

@@ -105,12 +105,12 @@ export function StoresTab({ header }: { header: React.ReactNode }) {
       ),
     },
     {
-      key: "cancelChange", label: c.cancelChange, kind: "dialog", perm: "pay:store:manage",
+      key: "cancelChange", label: c.cancelChange, kind: "dialog", detailOnly: true, perm: "pay:store:manage",
       confirm: () => ({ title: c.cancelChangeTitle, reasonHint: c.reasonHint }),
       run: (r, reason) => run(() => api.stores.cancelChange(r!.storeNo, { expectedVersion: r!.version, reason })),
     },
     {
-      key: "executeChange", label: c.executeChange, kind: "dialog", perm: "pay:store:approve",
+      key: "executeChange", label: c.executeChange, kind: "dialog", detailOnly: true, perm: "pay:store:approve",
       confirm: () => ({ title: c.executeChangeTitle, desc: c.executeChangeDesc, reasonHint: c.reasonHint }),
       run: (r, reason) => run(() => api.stores.executeChange(r!.storeNo, { expectedVersion: r!.version, reason })),
     },

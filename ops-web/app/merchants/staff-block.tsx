@@ -13,11 +13,12 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useCopy } from "@/lib/use-copy";
 import { Badge } from "@/components/ui/badge";
+import { ErrorState } from "@/components/ui/misc";
 import { MERCHANTS_COPY } from "./copy";
 
 export function StaffBlock({ merchantNo }: { merchantNo: string }) {
   const c = useCopy(MERCHANTS_COPY);
-  const { data = [], isLoading } = useQuery({
+  const { data = [], isLoading, error, refetch } = useQuery({
     queryKey: ["merchant-staff", merchantNo],
     queryFn: () => api.merchantStaff(merchantNo),
   });
@@ -31,6 +32,8 @@ export function StaffBlock({ merchantNo }: { merchantNo: string }) {
   const roleName = (code: string) => (c as Record<string, string>)[`role${code}`] ?? code;
 
   if (isLoading) return <p>…</p>;
+  // 失败画成「-」会被读成「这家没有人员」
+  if (error) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   return (
     <div>
