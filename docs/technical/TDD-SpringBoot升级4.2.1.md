@@ -1,6 +1,6 @@
 # TDD · Spring Boot 4.0.7 升 4.2.1
 
-> 状态：待确认 · 试升已通过，没有上线，代码没有改 · 2026-12-25 · 依据：用户 2026-12-25「升级到更新的版本」
+> 状态：已确认（用户 2026-12-25）· 等框架 4.0.0 发布后实施，目前只改了 §2 第 6 项 · 2026-12-25 · 依据：用户 2026-12-25「升级到更新的版本」
 
 ## 0 结论
 
@@ -22,7 +22,7 @@
 |---|---|---|
 | AC1 | 全部模块与行业插件能编译，依赖收敛检查通过 | 通过 |
 | AC2 | 打出的包能在本机启动，健康检查为 UP | 通过 |
-| AC3 | 持久层、数据权限、Flyway、定时任务、消息的直接相关测试不比 4.0.7 差 | 通过，1 条用例要改（§2 第 6 项） |
+| AC3 | 持久层、数据权限、Flyway、定时任务、消息的直接相关测试不比 4.0.7 差 | 通过，1 条用例已改（§2 第 6 项） |
 | AC4 | 真实 RabbitMQ 收发正常 | **没有验证** |
 
 ## 1 版本变化
@@ -56,7 +56,7 @@
 | 3 | `backend/pom.xml` | `shedlock.version` → `7.13.0` |
 | 4 | `backend/pom.xml` | 钉 `org.checkerframework:checker-qual:3.55.1`。新的 postgresql 驱动带 3.55.1，s2-geometry 经 guava 带 2.0.0，收敛检查会失败 |
 | 5 | 主代码 2 个、测试 67 个 | `com.baomidou.mybatisplus.extension.spring` → `com.baomidou.mybatisplus.spring`。主代码是 `PrimaryPersistenceConfiguration`、`SecretAutoConfiguration` |
-| 6 | `StoreOrderMysqlTest` | `terminalRefundsAdjustTheInvoiceThroughTheConsumerAndShowOnTheOrder` 断言共享的假发票数据只有 1 条，先跑了别的用例就会失败。改成断言增量 |
+| 6 | `StoreOrderMysqlTest` | `terminalRefundsAdjustTheInvoiceThroughTheConsumerAndShowOnTheOrder` 断言共享的假发票数据只有 1 条，先跑了别的用例就会失败。**已改**成断言增量，4.0.7 与 4.2.1 上整类 168 条都通过 |
 | 7 | `backend/commerce/pom.xml` | 它不继承公共父 POM，自己写着 `spring-boot.version` 4.0.7，要一起改成 4.2.1 |
 | 8 | 文字 | `scripts/gen-glossary.mjs` 的说明文字、`shop-base/pom.xml` 注释、`backend/README.md`、`deploy/tencent/README.md`；改完重跑生成器 |
 
@@ -109,7 +109,7 @@
 | Flyway 12.11 对 MySQL 9.7 迁移到 V18（`FlywayMysql9DialectNativeTest`） | 一 | 2 条通过 |
 | 数据源、主库装配、消息单元测试、密钥、架构、数据权限、定时任务、部署隔离 | 两轮 | 通过 |
 | 换包名涉及的测试类，约 55 个 | 一 | 跑到的都通过，下面两项除外 |
-| `StoreOrderMysqlTest` | 一 | 168 条里 1 条失败，见 §2 第 6 项 |
+| `StoreOrderMysqlTest` | 一 | 168 条里 1 条失败；按 §2 第 6 项改后全过 |
 | 报价 5 个类，以及开店、门店设置、审核、活动、积分退款等十来个原生 MySQL 类 | 一 | **没有跑到**。它们要各自的环境变量，本次没配；`PricingConfigServiceTest` 还要求 MySQL 8 |
 | `commerce` 单独用 4.2.1 | 一 | 通过 |
 

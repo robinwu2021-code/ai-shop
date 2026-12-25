@@ -4806,6 +4806,7 @@ class StoreOrderMysqlTest {
         var r1 = refundedEvents(view).getFirst();
         assertEquals("PENDING", orders.get(CLERK, view.storeOrderNo()).refunds().getFirst().invoiceAction());
         // 第一次失败 → 抛给 outbox 重试；重投成功；再重投不重复折让
+        int adjusted = invoices.adjusted.size();
         invoices.adjustFailsOnce = new IllegalStateException("invoice db down");
         assertThrows(IllegalStateException.class, () -> on.consume(r1));
         on.consume(r1);
@@ -4815,7 +4816,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("RI1", "400", "REFUND", "ALLOWANCE", "AL-RI1"), List.of(shown.getFirst().refundNo(),
                 Long.toString(shown.getFirst().amountMinor()), shown.getFirst().kind(), shown.getFirst().invoiceAction(),
                 shown.getFirst().allowanceNo()));
-        assertEquals(1, invoices.adjusted.size());
+        assertEquals(adjusted + 1, invoices.adjusted.size());
 
         // 退完：已有折让，作废不了 → 再折让剩余
         terminalPay.refund(no, "REFUNDED", 1000L);
