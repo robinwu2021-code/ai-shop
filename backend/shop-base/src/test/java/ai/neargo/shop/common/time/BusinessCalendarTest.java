@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -59,6 +60,52 @@ class BusinessCalendarTest {
         var day = LocalDate.of(2026, 3, 29);
         var range = BusinessCalendar.of("+08:00", Clock.systemUTC()).in(ZoneId.of("Europe/Berlin")).range(day, day);
         assertThat(range.endMillis() - range.startMillis()).isEqualTo(23 * 3600_000L);
+    }
+
+    /** 凌晨 4 点切日：3:59 还是昨天，4:00 才是今天；一天仍是首尾相接的半开区间 */
+    @Test
+    void aCutoverMovesTheDayBoundary() {
+        var night = new BusinessCalendar(ZoneOffset.ofHours(8), Clock.fixed(LATE_UTC, ZoneOffset.UTC)).cutover(240);
+        var day = LocalDate.of(2026, 12, 4);
+        assertThat(night.startOf(day)).isEqualTo(Instant.parse("2026-12-03T20:00:00Z"));
+        assertThat(night.startUtc(day.plusDays(1))).isEqualTo(night.endUtc(day));
+        assertThat(night.dateOf(Instant.parse("2026-12-03T19:59:59.999Z"))).isEqualTo(day.minusDays(1));
+        assertThat(night.dateOf(Instant.parse("2026-12-03T20:00:00Z"))).isEqualTo(day);
+        assertThat(night.today()).isEqualTo(day.minusDays(1));
+        assertThat(night.in(ZoneOffset.UTC).startOf(day)).isEqualTo(Instant.parse("2026-12-04T04:00:00Z"));
+    }
+
+    /**
+     * 与各行业原来各写一份的公式逐点一致：起点是「当天零点加切日分钟再定时区」，归属是「墙上时间没到切日分钟算前一天」。
+     * 覆盖春秋两次换时、零点换时（圣地亚哥、开罗）、半小时换时（豪勋爵岛）和整天跳过（阿皮亚 2011-12-30）。
+     */
+    @ParameterizedTest
+    @CsvSource({"Asia/Taipei,2026-01-01", "Europe/Berlin,2026-03-27", "Europe/Berlin,2026-10-23",
+            "America/Santiago,2026-09-03", "America/Santiago,2026-04-02", "Africa/Cairo,2026-04-22",
+            "Australia/Lord_Howe,2026-04-03", "Pacific/Apia,2011-12-28"})
+    void matchesTheFormulasItReplaces(String zoneId, LocalDate first) {
+        var zone = ZoneId.of(zoneId);
+        for (int cutover : new int[] {0, 1, 30, 119, 120, 150, 180, 240, 1439}) {
+            var calendar = new BusinessCalendar(zone, Clock.systemUTC()).cutover(cutover);
+            for (var day = first; day.isBefore(first.plusDays(5)); day = day.plusDays(1)) {
+                assertThat(calendar.startOf(day))
+                        .isEqualTo(day.atStartOfDay().plusMinutes(cutover).atZone(zone).toInstant());
+                if (cutover == 0) assertThat(calendar.startOf(day)).isEqualTo(day.atStartOfDay(zone).toInstant());
+            }
+            var end = first.plusDays(5).atStartOfDay(zone).toInstant();
+            for (var at = first.atStartOfDay(zone).toInstant(); at.isBefore(end); at = at.plusSeconds(599)) {
+                var local = at.atZone(zone);
+                var day = local.toLocalDate();
+                if (local.getHour() * 60 + local.getMinute() < cutover) day = day.minusDays(1);
+                assertThat(calendar.dateOf(at)).as("%s %s %s", zoneId, cutover, at).isEqualTo(day);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 1440})
+    void rejectsACutoverOutsideTheDay(int minute) {
+        assertThatThrownBy(() -> BusinessCalendar.current().cutover(minute)).isInstanceOf(DateTimeException.class);
     }
 
     @ParameterizedTest

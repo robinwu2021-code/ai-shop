@@ -18,7 +18,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -78,7 +77,7 @@ public class PeriodPortImpl implements PeriodPort {
         }
         PmtActivity a = live.get(0);
 
-        LocalDate day = Instant.ofEpochMilli(orderAt).atZone(zone()).toLocalDate();
+        LocalDate day = BusinessCalendar.current().dateOfMillis(orderAt);
         for (int i = 0; i < MAX_ROLL; i++) {
             long cutoffAt = cutoffOf(a, day);
             if (orderAt >= cutoffAt) {
@@ -140,7 +139,7 @@ public class PeriodPortImpl implements PeriodPort {
             return Optional.empty();
         }
         PmtActivity a = live.get(0);
-        LocalDate day = Instant.ofEpochMilli(now).atZone(zone()).toLocalDate();
+        LocalDate day = BusinessCalendar.current().dateOfMillis(now);
         for (int i = 0; i < MAX_ROLL; i++) {
             long cutoffAt = cutoffOf(a, day);
             if (now >= cutoffAt) {

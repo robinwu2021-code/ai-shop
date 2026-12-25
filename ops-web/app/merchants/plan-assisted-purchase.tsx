@@ -1,5 +1,6 @@
 "use client";
 import { minorToMajor } from "@ai-shop/core/money";
+import { REJECTED_CODES } from "@ai-shop/core/pending-command";
 import {useState,useRef} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useAuth} from "@/lib/auth";
@@ -39,7 +40,7 @@ function EntityAssistedForm({entityNo,offers,onChanged,operatorKey}:{operatorKey
   setPending(cmd);setAbsent(false);b(true);e("");
   try{await api.assistedEntityPlanPurchase(entityNo,cmd);forget(cmd);await onChanged();}
   catch(err){
-   refused.current=isApiError(err)&&[10400,10403,10404,10409].includes(err.code);
+   refused.current=isApiError(err)&&REJECTED_CODES.includes(err.code);
    const cached=client.getQueryData<PendingAssistance>(cacheKey);
    if(cached?.command.requestNo===cmd.requestNo)client.setQueryData(cacheKey,{...cached,refused:refused.current});
    e(c.error);
