@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { fill, useCopy } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
 import { usePaging } from "@/lib/use-paging";
-import { fmtTime, money } from "@/lib/utils";
+import { fmtTime, money, orderMoney } from "@/lib/utils";
 import type { Order, StoreGovern } from "@/lib/types";
 import { storeStateLabel, storeStateOf, type StoreCloseBlocker, type StoreStateLabel } from "@/lib/store-state";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
@@ -277,7 +277,7 @@ export function StoreOrdersDrawer({ c, store, onClose }: StoreDrawerProps) {
     { header: c.stOrderColNo, cell: (o) => <IdCell value={o.orderNo} />, numeric: true, align: "start" },
     { header: c.stOrderColAt, cell: (o) => fmtTime(o.createdAt) },
     { header: c.stOrderColBuyer, cell: (o) => o.buyerNickname },
-    { header: c.stOrderColPay, cell: (o) => money(o.payAmount), numeric: true },
+    { header: c.stOrderColPay, cell: (o) => orderMoney(o.payAmount, o.currency), numeric: true },
     { header: c.stOrderColStatus, cell: (o) => <OrderStatusBadge value={o.status} /> },
   ];
 

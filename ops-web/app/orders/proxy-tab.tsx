@@ -16,7 +16,7 @@ import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { useCan } from "@/lib/use-can";
 import { fill } from "@/lib/use-copy";
-import { money } from "@/lib/utils";
+import { money, orderMoney } from "@/lib/utils";
 import type { Order } from "@/lib/types";
 import { PROXY_CANCELLABLE } from "@/lib/types";
 import { usePaging } from "@/lib/use-paging";
@@ -57,7 +57,7 @@ export function ProxyTab({ c, canProxy }: { c: OrdersCopy; canProxy: boolean }) 
     { header: c.colSubOrderNo, cell: (o) => <IdCell value={o.orderNo} />, numeric: true, align: "start" },
     { header: c.colMerchant, cell: (o) => o.merchantName },
     { header: c.colBuyer, cell: (o) => o.buyerNickname },
-    { header: c.colPaid, cell: (o) => money(o.payAmount), numeric: true },
+    { header: c.colPaid, cell: (o) => orderMoney(o.payAmount, o.currency), numeric: true },
     { header: c.colStatus, cell: (o) => <OrderStatusBadge value={o.status} /> },
     {
       header: c.colActions,
