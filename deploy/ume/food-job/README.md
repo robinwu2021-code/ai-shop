@@ -114,12 +114,24 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 | 5 | `food-return-amendment-recovery` | 15 秒 | 没有 |
 | 6 | `industry-non-payment-recovery` | 15 秒 | **有**：美业做到一半的履约也会接着做完。不收款、不建单，一轮 100 笔 |
 | 7 | `industry-transaction-recovery` | 2 分钟 | **有**：美业付款结果没定的单会去 near-pay 查结果，查到已付就记已付。下单没做完、已经过期的会放掉占用。不发起收款，一轮最多 200 笔 |
-| 8 | `order-auto-close` | 1 分钟 | **有，全站生效**，见下 |
+| 8 | `store-order-late-collection-return` | 5 分钟 | **有，全站生效，会真的退钱**，见下 |
+| 9 | `order-auto-close` | 1 分钟 | **有，全站生效**，见下 |
 
 `food-production-recovery`、`food-batch-stock-recovery` 首店用不到（不建配方、「后付不建零售订单」关着），先停着；以后打开那两项时一起启用。
-其余任务（包括全部美业任务、退款、群发、发券类）第一天都不开。`store-terminal-payment-recon` 商城自带线程已经在跑，也不要开。
+其余任务（包括全部美业任务、其他退款类、群发、发券类）第一天都不开。`store-terminal-payment-recon` 商城自带线程已经在跑，也不要开。
 
 商城与调度进程的 JVM 都必须是 UTC，否则「立即执行」会失灵；`run.sh` 已写死。
+
+### `store-order-late-collection-return` 单独说
+
+订单取消后，或店员已收齐后，钱才从收款码、付款链接、线上付款到账的，由它向 near-pay 原路退回。刷卡机收的不归它管。
+不启用，这些钱会一直挂着，「异常收款」待办里也看不到。每轮收款码与付款链接、线上付款各最多 100 笔，同一笔重跑不会重复退。
+
+启用前在 `.61` 用只读帐号跑 [`backlog.sql`](backlog.sql) 第 6 段，它把待退的逐笔列出来：
+
+- 是 0 笔：可以启用。
+- 不是 0 笔：逐笔核对有没有在渠道后台人工退过。退过的先处理好再启用，否则可能退两次，或一直报退款失败。
+- 都看过、用户批准了，再 `try-job.sh store-order-late-collection-return`。这一下就会真的退钱，不是试算。
 
 ### `order-auto-close` 单独说
 
@@ -132,7 +144,7 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 - 有美业的单，先请美业会话确认；数量多就先挑几张核对，选没生意的时段。
 - 都看过再 `try-job.sh order-auto-close`。这一下就是真的关，不是试算。
 
-第 2、3、4 段对应 `industry-transaction-recovery`、`industry-non-payment-recovery`、`print-lifecycle`。
+第 2、3、4、6 段对应 `industry-transaction-recovery`、`industry-non-payment-recovery`、`print-lifecycle`、`store-order-late-collection-return`。
 
 ## 4 停止与退回
 

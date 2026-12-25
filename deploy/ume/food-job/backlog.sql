@@ -44,3 +44,17 @@ UNION ALL SELECT '回执没应用', attempt_kind, COUNT(*) FROM n_service.prn_at
 
 -- 5. 没有主库锁表或这张表写不了，任务会全部报错
 SELECT COUNT(*) AS 应为1 FROM information_schema.tables WHERE table_schema = 'n_base' AND table_name = 'shedlock';
+
+-- 6. store-order-late-collection-return：待退的逐笔列出，启用后会真的退钱。刷卡机收的不在内
+-- LATE 退全额；AMOUNT_MISMATCH 只退多出的部分，这里列的是收到的全额。首店包不退 AMOUNT_MISMATCH，v2 才退
+SELECT p.entity_no, p.store_no, p.store_order_no, p.pay_order_no, p.source, p.exception_reason, p.currency, p.amount_minor AS 金额分,
+       p.received_at AS 到账
+  FROM n_trade_full.ord_payment p
+ WHERE p.tenant_no = 'MAIN' AND p.purpose = 'PAY' AND p.deleted = 0 AND p.pay_order_no IS NOT NULL
+   AND (p.source IN ('STORE_COLLECT','ONLINE') AND p.exception_reason = 'LATE' OR p.source = 'ONLINE' AND p.exception_reason = 'AMOUNT_MISMATCH')
+   AND COALESCE(JSON_LENGTH(p.offline_history),0) < 3
+   AND NOT EXISTS (SELECT 1 FROM n_trade_full.ord_payment r WHERE r.tenant_no = 'MAIN' AND r.corrects_record_no = p.record_no
+                    AND r.purpose = 'REFUND' AND r.deleted = 0 AND (p.source = 'STORE_COLLECT' OR r.note = 'RETURN'))
+   AND NOT EXISTS (SELECT 1 FROM n_trade_full.ord_terminal_payment t WHERE t.tenant_no = 'MAIN' AND t.pay_order_no = p.pay_order_no
+                    AND t.terminal_no IS NOT NULL AND t.deleted = 0)
+ ORDER BY p.id;
