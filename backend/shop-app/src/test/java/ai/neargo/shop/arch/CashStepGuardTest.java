@@ -6,9 +6,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("架构 · 收款步长只在一处定义")
 class CashStepGuardTest {
     private static final Path BACKEND = Paths.get(System.getProperty("user.dir")).getParent();
+    private static final Path PLUGINS = BACKEND.resolveSibling("backend-plugins");
     private static final String CORE = "shop-core/src/main/java/ai/neargo/shop/";
 
     private static final String COUPON = "shop-base/src/main/java/ai/neargo/shop/common/promotion/CouponCalculation.java";
@@ -45,6 +48,8 @@ class CashStepGuardTest {
             CORE + "trade/service/impl/StoreOrderServiceImpl.java",
             CORE + "trade/order/refund/policy/LineShares.java",
             SHARES,
+            "shop-base/src/main/java/ai/neargo/shop/common/CumulativeShares.java",
+            "shop-base/src/main/java/ai/neargo/shop/common/ManualOff.java",
             CORE + "promotion/port/OrderBenefitPortImpl.java",
             CORE + "promotion/port/CheckoutBenefits.java",
             CORE + "trade/service/impl/OnlineSaleQuote.java",
@@ -64,6 +69,11 @@ class CashStepGuardTest {
     private static final Pattern FIXED_SCALE =
             Pattern.compile("CashStepPolicy\\.(?:step|onStep)\\([^;]*?,\\s*(?:\\d+|[A-Z][A-Z_]*)\\s*\\)");
     private static final Pattern CURRENCY = Pattern.compile("\"(TWD|CNY|JPY|USD)\"");
+
+    /** 插件里还没改的，只减不增：改用 {@code CashSteps} 之后把那一项删掉 */
+    private static final Map<String, Integer> KNOWN = Map.of(
+            "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/"
+                    + "ServiceAftersaleServiceImpl.java", 1);
 
     @Test
     void pricingAsksForTheStep() throws IOException {
@@ -92,33 +102,45 @@ class CashStepGuardTest {
 
     @Test
     void nobodyElseWritesTheirOwnStep() throws IOException {
-        var found = new TreeMap<String, Integer>();
-        for (String module : List.of("shop-base", "shop-core", "shop-gateway", "shop-app")) {
-            try (Stream<Path> files = Files.walk(BACKEND.resolve(module + "/src/main/java"))) {
-                for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
-                    int hits = (int) code(file).lines()
-                            .filter(l -> CURRENCY.matcher(l).find() && HUNDRED.matcher(l).find()).count();
-                    if (hits > 0) found.put(BACKEND.relativize(file).toString().replace('\\', '/'), hits);
-                }
-            }
-        }
-        assertThat(found).as("按币种取整请用 CashSteps（见类注释）").isEmpty();
+        assertThat(hits(code -> (int) code.lines()
+                .filter(l -> CURRENCY.matcher(l).find() && HUNDRED.matcher(l).find()).count()))
+                .as("按币种取整请用 CashSteps（见类注释）").isEqualTo(KNOWN);
     }
 
     /** 小数位取市场配置：给 {@code CashStepPolicy} 传写死的位数，等于自己又定了一份步长 */
     @Test
     void nobodyHardcodesTheScale() throws IOException {
+        // 台湾发票的元是税务口径，只用在台币上，不随市场配置变
+        assertThat(hits(code -> (int) FIXED_SCALE.matcher(code).results().count()))
+                .as("按币种取步长请用 CashSteps").isEqualTo(Map.of("backend/" + PRICING_KERNEL + "TwInvoiceTax.java", 1));
+    }
+
+    /** 每个文件命中几处；没命中的不列 */
+    private static Map<String, Integer> hits(ToIntFunction<String> count) throws IOException {
         var found = new TreeMap<String, Integer>();
-        for (String module : List.of("shop-base", "shop-core", "shop-gateway", "shop-app")) {
-            try (Stream<Path> files = Files.walk(BACKEND.resolve(module + "/src/main/java"))) {
+        for (Path root : sources()) {
+            try (Stream<Path> files = Files.walk(root)) {
                 for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
-                    int hits = (int) FIXED_SCALE.matcher(code(file)).results().count();
-                    if (hits > 0) found.put(BACKEND.relativize(file).toString().replace('\\', '/'), hits);
+                    int hits = count.applyAsInt(code(file));
+                    if (hits > 0) found.put(BACKEND.getParent().relativize(file).toString().replace('\\', '/'), hits);
                 }
             }
         }
-        // 台湾发票的元是税务口径，只用在台币上，不随市场配置变
-        assertThat(found).as("按币种取步长请用 CashSteps").isEqualTo(Map.of(PRICING_KERNEL + "TwInvoiceTax.java", 1));
+        return found;
+    }
+
+    /** 商城的四个模块，加全部行业插件的每个模块 */
+    private static List<Path> sources() throws IOException {
+        var roots = new ArrayList<Path>();
+        for (String module : List.of("shop-base", "shop-core", "shop-gateway", "shop-app"))
+            roots.add(BACKEND.resolve(module + "/src/main/java"));
+        try (Stream<Path> dirs = Files.walk(PLUGINS, 5)) {
+            var plugins = dirs.filter(p -> p.endsWith(Path.of("src", "main", "java"))).toList();
+            for (String industry : List.of("shop-industry-beauty", "shop-industry-food"))
+                assertThat(plugins).as("没扫到 " + industry).anyMatch(p -> p.startsWith(PLUGINS.resolve(industry)));
+            roots.addAll(plugins);
+        }
+        return roots;
     }
 
     /** 去掉注释：注释里提到币种不算 */
