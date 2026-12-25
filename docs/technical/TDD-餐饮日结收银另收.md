@@ -1,6 +1,6 @@
 # TDD · 餐饮日结里的「收銀另收」
 
-> 状态：**方案，未写代码**；返回形状已照 Pocket 定案，等零售开 §2.2 的查询 · 2026-12-25 · 主清单 2.48
+> 状态：**已实现**（餐饮 2026-12-25；零售查询 `98138c762f`）· 主清单 2.48
 > 只进 v2，开业后做。依据：用户 12-25「全部照建議」第 93 项。
 
 档位：2（三个查询的返回加字段，零售多开一个只读查询；不改库表、权限、配置，不加对外接口）
@@ -46,6 +46,10 @@
 `posSales` 在返回前才补到 `report` 上，算摘要、存签核快照时都不含它（和 `closing` 同一种做法）。
 摘要里连 `null` 也不能出现，否则升级前预览好的那份会变成「日结内容变了」。
 
+做法：`ReportVO.posSales` 是 `Optional<PosSales>`，空值不输出。字段本身为空 = 没这一栏（快照、摘要里就是这样）；`Optional.empty()` = 读不到，输出成 `null`。独立部署多传一趟，这个区别还在。Jackson 默认把「没有这一栏」也读成 `Optional.empty()`，已存的快照会因此对不上，所以自带一个读法（`PosSalesReader`）分清两样。
+
+幂等记录里存的那份也不含它，所以同一个操作号重送，拿到的是现在的数；关了的拿到存下的数。
+
 ### 2.2 要零售开的查询
 
 请零售在 `shop-base` 开一个只读端口方法，独立部署时同时开内部接口：
@@ -86,9 +90,10 @@
 |---|---|---|
 | 零售 | `shop-base` 端口与内部接口、`shop-core` 实现 | §2.2 |
 | 餐饮 | `BusinessCloseContracts` | 加 `PosSales`，`ReportVO` 带上 |
-| 餐饮 | `BusinessCloseServiceImpl` | 现读、签核时存、读存下的 |
-| 餐饮 | 独立部署的零售客户端 | 接上 |
-| 餐饮 | Pocket 契约快照 | 重出 |
+| 餐饮 | `PosSalesFacts`（新） | 问零售、存、读存下的；读不到记 WARN、回 null |
+| 餐饮 | `BusinessCloseServiceImpl`、`BusinessDayFacts` | 四个返回补上这一栏，签核时存 |
+| 餐饮 | `CoreStoreMoneyPortImpl`（新）、`FoodPricingClientConfiguration` | 独立部署时经内部接口问零售 |
+| 餐饮 | Pocket 契约快照 | 不动：快照的接口清单里没有日结 |
 
 ## §3 不在本件
 
@@ -100,12 +105,13 @@
 
 | AC | 测试 |
 |---|---|
-| AC1、AC4 | 单元：读到、读到 0、读失败，三个接口各一次 |
-| AC2 | 整链：切日 04:00 的店，凌晨 3 点收的算前一天；隔天退的算隔天 |
-| AC3 | 整链：同店一张零售单、先付一单、后付一桌、外带一单，只算零售那张 |
-| AC5、AC6 | 整链：预览后再卖一笔零售，直接能关；关了再卖一笔，看这天的数不变 |
+| AC1、AC4 | `BusinessCloseEvidenceTest.counterSalesAreListedApart`；跨服务 `BusinessCloseCarryTransportTest.unreadableCounterSalesStayUnreadableAcrossServices`、`CoreStoreMoneyPortImplTest` |
+| AC2 | `BusinessCloseEvidenceTest.counterSalesFollowTheBusinessDay`；整链 `FoodPosSalesNativeIT`：切日 04:00 的店，凌晨 3 点收的算前一天，隔天退的算隔天 |
+| AC3 | 整链 `FoodPosSalesNativeIT`：同店一张收银单、外带先付一单、后付一桌，只算收银那张 |
+| AC5、AC6 | `counterSalesNeverHoldTheCloseAndFreezeWithIt`、`aDayClosedWithoutCounterSalesStaysUnknown`；整链同上：预览后再卖一笔直接能关，关了再卖再退都不变 |
+| 摘要不变 | `theDigestOfAnOrdinaryDayDoesNotChange`（原有） |
 
-## §5 要用户定的
+## §5 照建议做的
 
 1. **储值充值算不算**：建议不算，它是预收，不是卖东西。
 2. **笔数是几张单还是几次收款**：建议几张单。

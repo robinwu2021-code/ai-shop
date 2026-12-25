@@ -31,6 +31,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Money;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.PosSales;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
@@ -46,6 +47,7 @@ import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -1308,6 +1310,76 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 收银卖的钱不进餐饮日结，另列一行；没卖过是三个 0，读不到是空，两样分得开 */
+    @Test
+    void counterSalesAreListedApart() {
+        run(c -> {
+            c.prepaid("B1", "PAID", 1200, 1200, 0);
+            assertThat(c.report().posSales()).contains(new PosSales(0, 0, 0));
+            c.pos = new StoreMoneyPort.Money(2, 6000, 500);
+            var sold = new PosSales(2, 6000, 500);
+            assertThat(c.report().posSales()).contains(sold);
+            assertThat(c.report().money().collectedMinor()).isEqualTo(1200);
+            var preview = c.preview();
+            assertThat(preview.report().posSales()).contains(sold);
+            assertThat(c.service.get("E", "S", "A", preview.closeNo()).report().posSales()).contains(sold);
+
+            c.pos = null;
+            assertThat(c.report().posSales()).isEmpty();
+            assertThat(c.json.readTree(c.json.writeValueAsString(c.report())).path("posSales").isNull()).isTrue();
+            assertThat(c.preview().report().posSales()).isEmpty();
+        });
+    }
+
+    /** 按餐饮营业日问：起止是切日那一刻，餐饮自己的单不要；还没开的那天也一样 */
+    @Test
+    void counterSalesFollowTheBusinessDay() {
+        run(c -> {
+            c.report();
+            c.day();
+            c.report();
+            var bounds = BusinessCloseServiceImpl.boundaries(DAY, "Asia/Shanghai", 240);
+            var expected = new StoreMoneyPort.Query("E", "S", "CNY", bounds.getFirst().toInstant(ZoneOffset.UTC),
+                    bounds.getLast().toInstant(ZoneOffset.UTC), Set.of("FOOD"));
+            assertThat(c.posAsked).containsExactly(expected, expected);
+        });
+    }
+
+    /** 预览后又卖了一笔，不用重新预览；关了以后再卖再退，看这天的数都不变 */
+    @Test
+    void counterSalesNeverHoldTheCloseAndFreezeWithIt() {
+        run(c -> {
+            c.prepaid("B1", "PAID", 1200, 1200, 0);
+            c.pos = new StoreMoneyPort.Money(1, 3000, 0);
+            var preview = c.preview();
+            assertThat(c.sql.queryForObject("SELECT source_watermark FROM fnb_close_run", String.class))
+                    .doesNotContain("posSales");
+            c.pos = new StoreMoneyPort.Money(2, 6000, 500);
+            var kept = new PosSales(2, 6000, 500);
+            assertThat(c.sign(preview).report().posSales()).contains(kept);
+
+            c.pos = new StoreMoneyPort.Money(9, 99_000, 0);
+            assertThat(c.report().posSales()).contains(kept);
+            assertThat(c.preview().report().posSales()).contains(kept);
+            assertThat(c.service.get("E", "S", "A", preview.closeNo()).report().posSales()).contains(kept);
+        });
+    }
+
+    /** 关帐那刻读不到照样能关，之后看这天是空的，不事后补 */
+    @Test
+    void aDayClosedWithoutCounterSalesStaysUnknown() {
+        run(c -> {
+            c.prepaid("B1", "PAID", 1200, 1200, 0);
+            var preview = c.preview();
+            c.pos = null;
+            assertThat(c.sign(preview).status()).isEqualTo("SIGNED");
+            c.pos = new StoreMoneyPort.Money(2, 6000, 0);
+            assertThat(c.report().posSales()).isEmpty();
+            assertThat(c.sql.queryForObject("SELECT COUNT(*) FROM fnb_close_balance WHERE metric_code LIKE 'POS%'",
+                    Integer.class)).isZero();
+        });
+    }
+
     private static void refused(ErrorCode code, Runnable action) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));
@@ -1327,6 +1399,9 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         /** 本店在职、能看订单的人 */
         final Set<String> owners = new HashSet<>(Set.of("OWNER"));
         boolean retailDown;
+        /** 收银卖的；null 是查不了 */
+        StoreMoneyPort.Money pos = new StoreMoneyPort.Money(0, 0, 0);
+        final List<StoreMoneyPort.Query> posAsked = new ArrayList<>();
         private int keys;
 
         Context(Fixture f, SqlSessionTemplate session, PlatformTransactionManager manager) {
@@ -1355,6 +1430,12 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                 outside();
                 return core.get(call.<String>getArgument(2).substring("ROOT-".length()));
             });
+            StoreMoneyPort storeMoney = query -> {
+                outside();
+                posAsked.add(query);
+                if (pos == null) throw new IllegalStateException("零售不通");
+                return pos;
+            };
             var stores = mock(StoreCardQueryPort.class);
             when(stores.cards(any())).thenReturn(Map.of("S", new StoreCard("S", "Store", "E", null, "ACTIVE", true, null,
                     null, null, null, 0, 0), "S2", new StoreCard("S2", "Store 2", "E", null, "ACTIVE", true, null, null,
@@ -1397,7 +1478,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             service = new BusinessCloseServiceImpl(session.getMapper(BusinessDayMapper.class),
                     session.getMapper(CloseRunMapper.class), session.getMapper(CloseBalanceMapper.class),
                     session.getMapper(CloseExceptionMapper.class), session.getMapper(CloseAdjustmentMapper.class),
-                    session.getMapper(StorePolicyMapper.class), facts, operations, stores, idem, json, manager);
+                    session.getMapper(StorePolicyMapper.class), facts, operations,
+                    () -> storeMoney, stores, idem, json, manager);
         }
 
         private static void outside() {

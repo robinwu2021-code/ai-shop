@@ -36,6 +36,7 @@ import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -90,7 +91,7 @@ public class FoodOperationsConfiguration {
             ObjectProvider<IndustryOrderPort> coreOrders,ObjectProvider<StoreCardQueryPort> stores,
             RequestIdempotencyPort idem,ObjectMapper json,FoodReturnAmendmentMapper amendments,
             FoodMappers.LineGiftMapper gifts,ai.neargo.shop.food.service.support.LinePortions portions,
-            ObjectProvider<DiningOrderService> orders,
+            ObjectProvider<DiningOrderService> orders,ObjectProvider<StoreMoneyPort> storeMoney,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,Environment environment) {
         if (!FoodFeatures.of(environment).businessClose()) return FoodFeatures.disabled(BusinessCloseService.class);
         var facts=new BusinessDayFacts(days,runs,exceptions,batches,lines,bindings,checks,receipts,occupancies,tables,
@@ -102,7 +103,7 @@ public class FoodOperationsConfiguration {
                 postpay.getObject(),storeOrders::getIfUnique,coreOrders::getIfUnique,json)
                 .withRefunds(new ReturnRefundRecords(amendments,json)).withGifts(gifts,portions);
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,facts,operations.getObject(),
-                numbers -> stores.getObject().cards(numbers),
+                storeMoney::getObject,numbers -> stores.getObject().cards(numbers),
                 ai.neargo.shop.food.service.support.ReleasingIdempotency.wrap(idem),json,manager)
                 .withRecheck(new CarryRecheck(batches,new OrderRecoveryLease(batches,manager),orders::getObject,
                         Clock.systemUTC()));

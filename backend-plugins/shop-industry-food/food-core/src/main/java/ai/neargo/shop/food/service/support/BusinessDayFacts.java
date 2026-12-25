@@ -933,7 +933,7 @@ public final class BusinessDayFacts {
                 new Money(r.collected, r.refunded, Math.subtractExact(r.collected, r.refunded), r.owed, r.writtenOff,
                         r.late, r.lateRefunds),
                 uncollected, List.copyOf(r.lateCollected.values()), named(r, r.lateRefunded),
-                List.copyOf(r.currencies), gifts(r), null);
+                List.copyOf(r.currencies), gifts(r), null, null);
         return withHash(report, FoodCommandFingerprint.hash(
                 json.writeValueAsString(report),
                 json.writeValueAsString(dayBatches.stream().map(b -> b.getBatchNo() + ":" + b.getStatus()).toList()),
@@ -961,7 +961,7 @@ public final class BusinessDayFacts {
                 v.requestedDueMinor(), v.returnCount(), v.salesCompleteness(), v.settlementCompleteness(),
                 v.refundCompleteness(), v.issues(), hash, v.originalOrderReceivables(), v.effectiveReceivableMinor(),
                 v.receivableAdjustmentMinor(), v.money(), v.uncollected(), v.lateCollected(),
-                v.lateRefunded(), v.currencies(), v.gifts(), v.closing());
+                v.lateRefunded(), v.currencies(), v.gifts(), v.closing(), v.posSales());
     }
 
     /** 厨房各动作的数量；组件的单位不一定是菜的售卖单位，不混进来。 */
