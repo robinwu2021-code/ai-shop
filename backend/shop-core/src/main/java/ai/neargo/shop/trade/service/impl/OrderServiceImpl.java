@@ -103,7 +103,6 @@ import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.policy.OnlinePricing;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderStatusView;
-import ai.neargo.shop.trade.support.OrderNoGenerator;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
@@ -182,7 +181,6 @@ public class OrderServiceImpl implements OrderService {
      */
     private final CloseRuleService closeRuleService;
     private final ShipmentTraceQueryPort shipmentTracePort;
-    private final OrderNoGenerator orderNoGenerator;
     @org.springframework.beans.factory.annotation.Autowired
     @org.springframework.beans.factory.annotation.Qualifier("coreDocumentNumberCoordinator")
     private DocumentNumberCoordinator documentNumbers;
@@ -533,7 +531,6 @@ public class OrderServiceImpl implements OrderService {
                             ai.neargo.shop.spi.user.AdmissionPort admissionPort,
                             CloseRuleService closeRuleService,
                             ShipmentTraceQueryPort shipmentTracePort,
-                            OrderNoGenerator orderNoGenerator,
                             ai.neargo.shop.trade.order.refund.service.RefundCouponScopeService refundCouponScopes) {
         this.refundCouponScopes=refundCouponScopes;
         this.payModeService = payModeService;
@@ -546,7 +543,6 @@ public class OrderServiceImpl implements OrderService {
         this.admissionPort = admissionPort;
         this.closeRuleService = closeRuleService;
         this.shipmentTracePort = shipmentTracePort;
-        this.orderNoGenerator = orderNoGenerator;
         this.itemMapper = itemMapper;
         this.cartMapper = cartMapper;
         this.goodsPort = goodsPort;
