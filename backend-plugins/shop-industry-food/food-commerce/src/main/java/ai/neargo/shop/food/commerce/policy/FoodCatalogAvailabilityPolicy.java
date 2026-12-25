@@ -3,6 +3,7 @@ package ai.neargo.shop.food.commerce.policy;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OpenHours;
+import ai.neargo.shop.common.time.TimeSpan;
 import ai.neargo.shop.food.dto.MenuPublicationSnapshot;
 import ai.neargo.shop.food.dto.MenuSourceContracts.Kind;
 import ai.neargo.shop.food.dto.MenuSourceContracts.Mode;
@@ -80,18 +81,17 @@ public final class FoodCatalogAvailabilityPolicy {
             }
         }
         var boundaries = List.copyOf(points);
-        var windows = new ArrayList<UtcWindow>();
+        var open = new ArrayList<TimeSpan>();
         for (int n = 0; n + 1 < boundaries.size(); n++) {
             var from = boundaries.get(n); var to = boundaries.get(n + 1);
             var policy = StoreCalendarSourcePolicy.policyAt(prepared, from);
             require(policy != null);
             if (!StoreCalendarSourcePolicy.acceptsAt(prepared, from)
                     || !MenuSchedulePolicy.acceptsMenuAt(rules, policy.timezone(), from)) continue;
-            if (!windows.isEmpty() && windows.getLast().toExclusive().equals(from)) {
-                var previous = windows.removeLast(); windows.add(new UtcWindow(previous.fromInclusive(), to));
-            } else windows.add(new UtcWindow(from, to));
-            require(windows.size() <= 4096);
+            open.add(new TimeSpan(from, to));
         }
+        var windows = TimeSpan.union(open).stream().map(s -> new UtcWindow(s.from(), s.to())).toList();
+        require(windows.size() <= 4096);
         var observed = clock.instant();
         MenuSourcePolicy.validateProof(json, menu.query(), menu, observed.atOffset(ZoneOffset.UTC));
         StoreCalendarSourcePolicy.validate(expected, calendar, observed);

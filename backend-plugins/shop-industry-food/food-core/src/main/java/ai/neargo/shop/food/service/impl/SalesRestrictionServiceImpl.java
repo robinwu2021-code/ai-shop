@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -114,11 +115,10 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                                     || !ZoneId.getAvailableZoneIds().contains(policy.getTimezone())) {
                                 throw BizException.of(ErrorCode.CONFLICT);
                             }
-                            var zone = ZoneId.of(policy.getTimezone());
-                            var from = LocalDateTime.ofInstant(req.businessDate().atStartOfDay()
-                                    .plusMinutes(policy.getCutoverMinute()).atZone(zone).toInstant(), ZoneOffset.UTC);
-                            var until = LocalDateTime.ofInstant(req.businessDate().plusDays(1).atStartOfDay()
-                                    .plusMinutes(policy.getCutoverMinute()).atZone(zone).toInstant(), ZoneOffset.UTC);
+                            var calendar = BusinessCalendar.current().in(ZoneId.of(policy.getTimezone()))
+                                    .cutover(policy.getCutoverMinute());
+                            var from = calendar.startUtc(req.businessDate());
+                            var until = calendar.endUtc(req.businessDate());
                             start = req.startsAt() == null ? from : UtcTime.of(req.startsAt());
                             expiry = req.expiresAt() == null ? until : UtcTime.of(req.expiresAt());
                             if (start.isBefore(from) || !start.isBefore(until) || expiry.isAfter(until)) {

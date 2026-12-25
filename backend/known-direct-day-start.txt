@@ -3,21 +3,16 @@
 # 闸门：ArchitectureTest.dayStartsGoThroughBusinessCalendar。格式：<相对仓库根的路径> <处数>。新代码一律用
 # ai.neargo.shop.common.time.BusinessCalendar（shop-base）：换时区用 in，不在零点切日用 cutover。
 #
-# 两类，处理方式不同：
-#   1. **长期保留**：算的不是「某门店的某个业务日从哪一刻开始」。
+# 剩下的都**长期保留**：算的不是「某门店的某个业务日从哪一刻开始」。
 #      - StoreCalendarSourcePolicy：按 UTC 往两头放宽几天的查询范围，不是哪家店的日界。
 #      - TwPeriods：法定申报期固定按台北时间，不随业务时区配置变。
 #      - ActivityPeriod：「有截单时间用截单时间，没有才用次日零点」，两支同一条算式，只换一支反而读不懂。
 #      - ScheduleWindowAssembler：排班的上下班时刻，不是日界；换时那天要拒绝或取两侧。
 #      - MemberAudienceServiceImpl、MemberTotals：本月从 UTC 月初算起，与业务时区差 8 小时。改了会员月度数字会变，
 #        等用户定（TDD-公共组件提取 B4）。
-#   2. **待办（backend-plugins/ 下的餐饮与美业）**：BusinessCloseServiceImpl、SalesRestrictionServiceImpl、StoreDay，
-#      由各插件自己的会话替换，换完把对应行删掉。
 #
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/booking/policy/ScheduleWindowAssembler.java 2
 backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/StoreCalendarSourcePolicy.java 2
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessCloseServiceImpl.java 2
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/SalesRestrictionServiceImpl.java 2
 backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/regime/tw/TwPeriods.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberAudienceServiceImpl.java 1
 backend/shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberTotals.java 2

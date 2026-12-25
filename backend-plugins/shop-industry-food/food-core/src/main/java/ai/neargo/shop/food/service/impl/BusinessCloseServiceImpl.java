@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.food.dto.BusinessCloseContracts;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
@@ -67,7 +68,6 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Comparator;
@@ -183,12 +183,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         if (date == null || timezone == null || cutover == null || cutover < 0 || cutover >= 1440)
             throw BizException.of(ErrorCode.BAD_REQUEST);
         try {
-            var zone = ZoneId.of(timezone);
-            var start = date.atStartOfDay().plusMinutes(cutover).atZone(zone).toInstant();
-            var end = date.plusDays(1).atStartOfDay().plusMinutes(cutover).atZone(zone).toInstant();
-            return List.of(
-                    LocalDateTime.ofInstant(start, ZoneOffset.UTC),
-                    LocalDateTime.ofInstant(end, ZoneOffset.UTC));
+            var calendar = BusinessCalendar.current().in(ZoneId.of(timezone)).cutover(cutover);
+            return List.of(calendar.startUtc(date), calendar.endUtc(date));
         } catch (DateTimeException failure) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
