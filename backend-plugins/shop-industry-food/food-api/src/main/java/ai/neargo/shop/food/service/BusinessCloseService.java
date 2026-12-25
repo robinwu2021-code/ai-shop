@@ -8,6 +8,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
@@ -30,4 +31,6 @@ public interface BusinessCloseService {
     ExceptionVO approveCarry(String entity, String store, String actor, String closeNo, String exceptionNo,
             ApproveCarryReq request, String key);
     OperationVO adjust(String entity, String store, String actor, AdjustmentReq request, String key);
+    /** 这份日结关帐后补记过的，先补的在前；不带姓名。 */
+    List<AdjustmentVO> adjustments(String entity, String store, String actor, String closeNo);
 }

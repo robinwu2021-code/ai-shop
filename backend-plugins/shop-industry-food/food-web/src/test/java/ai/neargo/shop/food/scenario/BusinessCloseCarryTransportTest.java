@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
@@ -19,6 +21,7 @@ import ai.neargo.shop.food.foodclient.RemoteBusinessCloseService;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi;
 import ai.neargo.svc.client.CallOutcome;
 import ai.neargo.svc.client.ServiceCallException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,18 @@ class BusinessCloseCarryTransportTest {
         var asked=new DaysReq(LocalDate.of(2026,12,1),LocalDate.of(2026,12,31));
         when(api.closings(new BusinessCloseInternalApi.ClosingsQuery("E","S","READER",asked))).thenReturn(days);
         assertThat(new RemoteBusinessCloseService(api).closings("E","S","READER",asked)).isEqualTo(days);
+    }
+    /** 补记的清单原样带回；找不到单的原因跨服务也认得出，不变成「请重试」。 */
+    @Test void forwardsAdjustmentsAndKeepsTheMissingOrderReason() {
+        var api=mock(BusinessCloseInternalApi.class);
+        var service=new RemoteBusinessCloseService(api);
+        var rows=List.of(new AdjustmentVO("F","C","D","S1","原因","BOSS",null,"SF2",null,"CHOSEN_BY_PROPOSER",Instant.EPOCH));
+        when(api.adjustments(new BusinessCloseInternalApi.GetQuery("E","S","READER","C"))).thenReturn(rows);
+        assertThat(service.adjustments("E","S","READER","C")).isEqualTo(rows);
+        when(api.adjust(any())).thenThrow(new ServiceCallException(CallOutcome.REMOTE_ERROR,"FOOD",422,"missing"));
+        assertThatThrownBy(() -> service.adjust("E","S","BOSS",new AdjustmentReq("C","D","S9","原因","SF2"),"K"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_ADJUST_ORDER_MISSING));
     }
     @Test void forwardsTwoDistinctActorsAndOriginalVersionsWithoutInventingApproval() {
         var api=mock(BusinessCloseInternalApi.class);

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -246,5 +247,41 @@ public final class BusinessCloseContracts {
             @NotBlank @Size(max = 32) String currentDayNo,
             @NotBlank @Size(max = 64) String coreReference,
             @NotBlank @Size(max = 255) String reason,
-            @NotBlank @Size(max = 64) String approvalRef) {}
+            /** 提出者从主管里选的同意人（员工编号）；对外的接口提交时重新核对 */
+            @NotBlank @Size(max = 32) String approverNo) {}
+
+    /** 同意人是提出者选的，本人没有确认过 */
+    public static final String CHOSEN_BY_PROPOSER = "CHOSEN_BY_PROPOSER";
+
+    /**
+     * 关帐后补记的一笔。
+     *
+     * @param approvalKind {@link #CHOSEN_BY_PROPOSER}；以前随手填的没有，{@code approverNo} 是当时填的原文
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AdjustmentVO(
+            String adjustmentNo,
+            String closeNo,
+            String dayNo,
+            String coreReference,
+            String reason,
+            String proposerNo,
+            String proposerName,
+            String approverNo,
+            String approverName,
+            String approvalKind,
+            Instant createdAt) {
+        public AdjustmentVO withNames(Map<String, String> names) {
+            return new AdjustmentVO(adjustmentNo, closeNo, dayNo, coreReference, reason, proposerNo,
+                    names.get(proposerNo), approverNo, names.get(approverNo), approvalKind, createdAt);
+        }
+    }
+
+    /** 能选的同意人；没填姓名的没有 {@code name}，页面显示编号 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Approver(String staffNo, String name) {}
+
+    /** @param unavailableReason 一个都选不了时的原因，现在只有 {@code NO_OTHER_APPROVER}；有人可选就没有 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ApproversVO(List<Approver> approvers, String unavailableReason) {}
 }

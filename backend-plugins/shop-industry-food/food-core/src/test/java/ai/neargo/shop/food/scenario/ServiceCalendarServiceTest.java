@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.ServiceCalendarDaysVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import java.time.LocalDate;
 import java.util.List;
@@ -136,6 +137,43 @@ class ServiceCalendarServiceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_service_calendar",Integer.class))
                                 .isOne();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox",Integer.class)).isEqualTo(2);
+        });
+    }
+    /** 夹具的钟停在上海 10-20 23:30，切日 04:00，营业日是 10-20。 */
+    @Test void listsUpcomingDaysOnlyForThisStore() {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class).run(context -> {
+            var f = fixture(context);
+            var service = context.getBean(StoreOperationService.class);
+            assertThat(service.calendar("E","A").today()).isEqualTo(DAY);
+            assertThat(service.calendar("E","A").days()).isEmpty();
+            service.saveCalendar("E","A",DAY.plusDays(3),"actor",open(0,"12:00-18:00"),"later");
+            service.saveCalendar("E","A",DAY,"actor",new SaveCalendarReq("CLOSED",List.of(),0L),"today");
+            service.saveCalendar("E","A",DAY.minusDays(1),"actor",new SaveCalendarReq("CLOSED",List.of(),0L),"past");
+            assertThat(service.calendar("E","A").days()).containsExactly(
+                    new ServiceCalendarDaysVO.Day(DAY,"CLOSED",List.of(),1),
+                    new ServiceCalendarDaysVO.Day(DAY.plusDays(3),"OPEN",List.of("12:00-18:00"),1));
+            code(() -> service.calendar("OTHER","A"),ErrorCode.NOT_FOUND);
+            code(() -> service.calendar("E","B"),ErrorCode.NOT_FOUND);
+        });
+    }
+    /** 照平常营业：那天的设定拿掉，留痕与事件照写，之后还能再加同一天。 */
+    @Test void removesADayReplaysAndLetsItBeAddedAgain() {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class).run(context -> {
+            var f = fixture(context);
+            var service = context.getBean(StoreOperationService.class);
+            service.saveCalendar("E","A",DAY,"actor",new SaveCalendarReq("CLOSED",List.of(),0L),"one");
+            code(() -> service.removeCalendar("E","A",DAY,"actor",2L,"stale"),ErrorCode.CONFLICT);
+            code(() -> service.removeCalendar("E","A",DAY.plusDays(1),"actor",1L,"none"),ErrorCode.NOT_FOUND);
+            code(() -> service.removeCalendar("OTHER","A",DAY,"actor",1L,"foreign"),ErrorCode.NOT_FOUND);
+            code(() -> service.removeCalendar("E","A",DAY,"actor",0L,"zero"),ErrorCode.BAD_REQUEST);
+            var removed = service.removeCalendar("E","A",DAY,"actor",1L,"two");
+            assertThat(removed.version()).isZero();
+            assertThat(service.removeCalendar("E","A",DAY,"actor",1L,"two")).isEqualTo(removed);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_service_calendar",Integer.class)).isZero();
+            assertThat(f.sql().queryForList("SELECT action FROM fnb_operation_receipt ORDER BY id",String.class))
+                    .containsExactly("SAVE_CALENDAR","REMOVE_CALENDAR");
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox",Integer.class)).isEqualTo(2);
+            assertThat(service.saveCalendar("E","A",DAY,"actor",open(0,"12:00-18:00"),"again").version()).isOne();
         });
     }
     private Object update(StoreOperationService service, CyclicBarrier barrier, String key) throws Exception {
