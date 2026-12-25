@@ -13,7 +13,7 @@ import { PayListPage, PayRefCell } from "@/app/payment-center/_kit/pay-kit";
 import type { ApprovalFact, ApprovalRequestRow } from "@/app/payment-center/_api/types";
 import { fmtTime } from "@/lib/utils";
 import { useCopy } from "@/lib/use-copy";
-import { MiniTable, usePc, useRun, useStatusMap, useTabList } from "./shared";
+import { MiniTable, slicePage, usePc, useRun, useStatusMap, useTabList } from "./shared";
 import { MENU_V2_COPY } from "./menu-v2-copy";
 
 const NAME = "approvals";
@@ -23,7 +23,7 @@ export function ApprovalsTab({ header }: { header: React.ReactNode }) {
   const m = useCopy(MENU_V2_COPY);
   const run = useRun(NAME);
   const statusMap = useStatusMap("ap", ["PENDING", "APPROVED", "REJECTED"], { APPROVED: "success", REJECTED: "danger", PENDING: "info" });
-  const list = useTabList<ApprovalRequestRow, Record<string, never>>(NAME, {}, (api) => api.approvals.requests());
+  const list = useTabList<ApprovalRequestRow, Record<string, never>>(NAME, {}, async (api, q) => slicePage((await api.approvals.requests()).records, q));
   const { api } = list;
 
   const actions: ActionSpec<ApprovalRequestRow>[] = [

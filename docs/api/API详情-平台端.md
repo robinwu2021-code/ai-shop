@@ -5783,21 +5783,7 @@ listShipments
 
 **出参**（`data`）
 
-类型：[`Quote`](#quote)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `quoteNo` | `string` | 是 | 报价单号 |
-| `demandNo` | `string` | 是 | 所报的需求单。**同一需求同一商家只能有一条** |
-| `demandTitle` | `string` | 是 | 需求标题快照 |
-| `merchantNo` | `string` | 是 | 报价商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
-| `price` | `number` | 是 | 单价（分） |
-| `minQty` | `number` | 是 | 起订量 |
-| `validTo` | `number` | 是 | 报价有效期（毫秒时间戳）。过期不可被选定 —— 报价不能无限期挂着 |
-| `priceChanges` | `number` | 是 | 改价次数（P-8.2.4 改价留痕）。ADR-003：不禁止改价，但**每次都公示**， 超过阈值禁止再改 —— 频繁改价本身就是信号。 |
-| `breached` | `boolean` | 是 | 是否毁约（P-8.2.5）。毁约累计影响商家信用档案（P-11.1.5） |
-| `createdAt` | `number` | 是 | 报价时间（毫秒时间戳） |
+类型：`object`
 
 
 #### GET `/ops/demands`
@@ -14926,20 +14912,23 @@ KPI 卡（金额为最小货币单位整数）。
 | `demandNo` | `string` | 是 | 需求单号 |
 | `title` | `string` | 是 | 需求标题。发起时**商品还不存在**，只有这句话 |
 | `initiatorNickname` | `string` | 是 | 发起人昵称。**是 C 端用户，不是商家** |
-| `communityNo` | `string` | 是 | 归属社区 |
-| `communityName` | `string` | 是 | 社区名快照 |
+| `pickupNo` | `string` | 是 | 需求挂的自提点 / 小区 |
+| `pickupName` | `string` | 是 | 自提点 / 小区名 |
 | `plusOneCount` | `number` | 是 | +1 人数（想要的人有多少） |
 | `status` | [`DemandStatus`](#demandstatus) | 是 | 需求单状态 |
 | `quoteCount` | `number` | 是 | 已收到的报价数 |
-| `createdAt` | `string` | 是 | 发起时间 |
+| `createdAt` | `number` | 是 | 发起时间（毫秒时间戳） |
 
 ### DemandStatus
 
+求团需求状态。**与后端 `MktRequest` 的常量逐字一致**： `COLLECTING` 征集中 · `QUOTED` 已有报价 · `LOCKED` 已选定报价（锁价）· `CONFIRMED` 已确认成团 · `CLOSED` 已关闭。 前两种还收报价，可以指派。
+
 枚举取值：
 
-- `OPEN`
-- `QUOTING`
-- `CHOSEN`
+- `COLLECTING`
+- `QUOTED`
+- `LOCKED`
+- `CONFIRMED`
 - `CLOSED`
 
 ### DepositTxn

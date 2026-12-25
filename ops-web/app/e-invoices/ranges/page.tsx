@@ -14,6 +14,7 @@ import { TabHeader } from "@/components/ui/tab-header";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { HelpNote } from "@/components/ui/help-note";
+import { ErrorState, Skeleton } from "@/components/ui/misc";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { E_INVOICE_COPY } from "../copy";
 
@@ -105,6 +106,8 @@ function Ranges({ c, verify }: { c: Copy; verify: boolean }) {
   const low = seller.data?.rangeLowWater ?? 0;
   const summary = storeSummary(currentRanges.data ?? []);
   const unusedShared = (q.data ?? []).filter((r) => r.storeNo === SHARED && r.nextNo === r.startNo);
+  // 现有号段没读到（还在读、读失败、当期没读到）时不许领：看不到已有的，就会多领一段
+  const rangesKnown = q.isSuccess && seller.isSuccess && (!current || currentRanges.isSuccess);
   const canFetch = verify && !!seller.data?.capabilities?.includes("ALLOCATE_RANGE");
 
   const cols: Column<EInvoiceRange>[] = [
@@ -126,13 +129,16 @@ function Ranges({ c, verify }: { c: Copy; verify: boolean }) {
       <Button type="submit">{c.search}</Button>
     </form>
     {!entityNo ? <p className="txt-caption text-muted-foreground">{c.rangeEntityRequired}</p> : <>
+      {seller.error && <ErrorState error={seller.error} onRetry={() => void seller.refetch()}/>}
       {seller.data && <p className="txt-caption text-muted-foreground">
         {seller.data.sellerName} · {seller.data.sellerTaxId} · {seller.data.gatewayCode}
         {seller.data.activeAccountNo ? ` · ${c.activeAccount} ${seller.data.activeAccountNo}` : ""}
       </p>}
       {current && <div className="space-y-1">
         <h2 className="txt-strong">{c.storeSummary}（{current} · {c.lowWaterNote} {low}）</h2>
-        {summary.stores.length === 0
+        {currentRanges.error ? <ErrorState error={currentRanges.error} onRetry={() => void currentRanges.refetch()}/>
+          : currentRanges.isPending ? <Skeleton className="h-6 w-1/2"/>
+          : summary.stores.length === 0
           ? <p className="txt-caption text-muted-foreground">{c.storeSummaryEmpty}{summary.shared ? ` · ${c.rangeShared} ${summary.shared}` : ""}</p>
           : <ul className="flex flex-wrap gap-3">
             {summary.stores.map(([store, own]) => {
@@ -145,7 +151,7 @@ function Ranges({ c, verify }: { c: Copy; verify: boolean }) {
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-success-ink" : "text-destructive"}>{msg.text}</p>}
       {canFetch && <form className="flex flex-wrap items-end gap-3" onSubmit={fetchRange}>
         <label>{c.fetchStore}<Input name="store" defaultValue={storeNo} maxLength={32} required/></label>
-        <Button type="submit" variant="outline" disabled={busy}>{c.fetchForStore}</Button>
+        <Button type="submit" variant="outline" disabled={busy || !rangesKnown}>{c.fetchForStore}</Button>
       </form>}
       {verify && unusedShared.length > 0 && <form className="flex flex-wrap items-end gap-3" onSubmit={assign}>
         <label>{c.rangeNo}<Select name="rangeNo">

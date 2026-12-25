@@ -32633,27 +32633,33 @@
           "ar": null
         },
         {
-          "key": "demandStatus.CHOSEN",
-          "zh-CN": "已选定",
-          "en": "Supplier chosen",
-          "ar": null
-        },
-        {
           "key": "demandStatus.CLOSED",
           "zh-CN": "已关闭",
           "en": "Closed",
           "ar": null
         },
         {
-          "key": "demandStatus.OPEN",
+          "key": "demandStatus.COLLECTING",
           "zh-CN": "征集中",
           "en": "Collecting",
           "ar": null
         },
         {
-          "key": "demandStatus.QUOTING",
-          "zh-CN": "报价中",
-          "en": "Quoting",
+          "key": "demandStatus.CONFIRMED",
+          "zh-CN": "已成团",
+          "en": "Confirmed",
+          "ar": null
+        },
+        {
+          "key": "demandStatus.LOCKED",
+          "zh-CN": "已选定报价",
+          "en": "Quote chosen",
+          "ar": null
+        },
+        {
+          "key": "demandStatus.QUOTED",
+          "zh-CN": "已有报价",
+          "en": "Quoted",
           "ar": null
         },
         {
@@ -36940,9 +36946,9 @@
         },
         {
           "key": "err.trade.store_order_state_invalid",
-          "zh-CN": "这张门店订单已付款或已取消，不能进行这个操作",
-          "en": "This store order is already paid or cancelled; the action is not allowed",
-          "ar": "طلب المتجر هذا مدفوع أو ملغى بالفعل؛ لا يمكن تنفيذ هذا الإجراء"
+          "zh-CN": "这张门店订单已付款、已取消，或还在等顾客线上付款，不能进行这个操作",
+          "en": "This store order is already paid, cancelled, or still awaiting online payment; the action is not allowed",
+          "ar": "طلب المتجر هذا مدفوع أو ملغى أو ما زال بانتظار الدفع عبر الإنترنت؛ لا يمكن تنفيذ هذا الإجراء"
         },
         {
           "key": "err.trade.store_order_store_item_unavailable",
@@ -53596,12 +53602,13 @@
         "name": "DemandStatus",
         "client": "ops-web",
         "values": [
-          "OPEN",
-          "QUOTING",
-          "CHOSEN",
+          "COLLECTING",
+          "QUOTED",
+          "LOCKED",
+          "CONFIRMED",
           "CLOSED"
         ],
-        "zh": ""
+        "zh": "求团需求状态。"
       },
       {
         "name": "DepositTxnType",
@@ -57197,86 +57204,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_ARCHIVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/archive\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_RESUME",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/resume\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_ISSUE_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-issue/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_STATUS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/status\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_TEMPLATE_SAVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-template/save\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "HISTORY_RETURN_REVERSE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/history-return/reverse\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "HISTORY_RETURN_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/history-return/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "FEE_RULES",
       "type": "String",
       "value": "\"/internal/pay/fee-rules\"",
@@ -57525,38 +57452,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SALE_RESERVE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/sale/reserve\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SALE_RELEASE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/sale/release\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SALE_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/sale/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LIFECYCLE_EXPIRE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/lifecycle/expire\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "OWNER_RESOLVE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/owners/resolve\"",
@@ -57565,201 +57460,9 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "ENT_PRICING_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/capabilities/pricing\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "ENT_CAPABILITIES",
       "type": "String",
       "value": "\"/internal/pay/entitlement/capabilities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LIFECYCLE_REMINDERS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/lifecycle/expiring-soon\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_IMPORT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/import\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_IMPORT_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/import/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN_PREPARED",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan/prepared\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_PLAN_VERIFY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/plan/verify\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_VERIFY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage/verify\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_MANIFEST",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage-manifest\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_STAGE_ASSESS",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/stage/assess\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_ALIAS_COMPARE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/alias/compare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_ALIAS_RECOGNIZE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/alias/recognize\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "MIGRATION_ALIAS_GET",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/migration/alias/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_SNAPSHOT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/snapshot\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_ESTIMATE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/estimate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_QUOTE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/quote\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_PREPARE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/prepare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_COMMIT",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/commit\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_RELEASE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/release\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_REVERSE",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/reverse\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "LEGACY_COUPON_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/entitlement/legacy-coupons/query\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -60200,7 +59903,7 @@
       "name": "PAY_RESTRICTION_VIEW",
       "type": "String",
       "value": "\"pay:restriction:view\"",
-      "zh": "near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色）",
+      "zh": "near-pay 风控：收款限制、争议案件（V784 登记，V791 授给风控，争议查看另给财务、客服）",
       "module": "shop-base-auth"
     },
     {
@@ -60232,7 +59935,7 @@
       "name": "PAY_FUNDS_VIEW",
       "type": "String",
       "value": "\"pay:funds:view\"",
-      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色。",
+      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785 登记，V791 授给财务。",
       "module": "shop-base-auth"
     },
     {

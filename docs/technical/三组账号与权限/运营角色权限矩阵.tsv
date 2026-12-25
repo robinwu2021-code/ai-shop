@@ -36,7 +36,7 @@ customer:user:read	CUSTOMER_USER_READ	Perms.java	通配	—	—	—	—	—	—	
 pay:merchant:view	PAY_MERCHANT_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:onboarding:view	PAY_ONBOARDING_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:channel:view	PAY_CHANNEL_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
-pay:order:view	PAY_ORDER_VIEW	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
+pay:order:view	PAY_ORDER_VIEW	Perms.java	通配	—	—	有	—	—	—	有	有	—	有	—
 pay:order:manage	PAY_ORDER_MANAGE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:refund:view	PAY_REFUND_VIEW	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
 pay:refund:review	PAY_REFUND_REVIEW	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
@@ -81,7 +81,7 @@ pay:alert-event:view	PAY_ALERT_EVENT_VIEW	Perms.java	通配	—	—	—	—	—	
 pay:alert-event:handle	PAY_ALERT_EVENT_HANDLE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:approval-flow:view	PAY_APPROVAL_FLOW_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:fund-account:view	PAY_FUND_ACCOUNT_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
-pay:settlement:view	PAY_SETTLEMENT_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
+pay:settlement:view	PAY_SETTLEMENT_VIEW	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
 pay:withdrawal:view	PAY_WITHDRAWAL_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:withdrawal:review	PAY_WITHDRAWAL_REVIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:withdrawal:manage	PAY_WITHDRAWAL_MANAGE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
@@ -112,8 +112,15 @@ pay:refund-review:view	PAY_REFUND_REVIEW_VIEW	Perms.java	通配	—	—	—	—	
 pay:refund-review:approve	PAY_REFUND_REVIEW_APPROVE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:refund-rule:view	PAY_REFUND_RULE_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:refund-rule:manage	PAY_REFUND_RULE_MANAGE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
-pay:outbox:view	PAY_OUTBOX_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
-pay:outbox:retry	PAY_OUTBOX_RETRY	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
+pay:outbox:view	PAY_OUTBOX_VIEW	Perms.java	通配	—	—	—	—	—	—	—	—	—	有	—
+pay:outbox:retry	PAY_OUTBOX_RETRY	Perms.java	通配	—	—	—	—	—	—	—	—	—	有	—
+pay:restriction:view	PAY_RESTRICTION_VIEW	Perms.java	通配	—	—	—	—	—	—	—	有	—	—	—
+pay:restriction:manage	PAY_RESTRICTION_MANAGE	Perms.java	通配	—	—	—	—	—	—	—	有	—	—	—
+pay:dispute:view	PAY_DISPUTE_VIEW	Perms.java	通配	—	—	有	—	—	—	有	有	—	—	—
+pay:dispute:manage	PAY_DISPUTE_MANAGE	Perms.java	通配	—	—	—	—	—	—	—	有	—	—	—
+pay:funds:view	PAY_FUNDS_VIEW	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
+pay:settle-rule:view	PAY_SETTLE_RULE_VIEW	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
+pay:settlement:manage	PAY_SETTLEMENT_MANAGE	Perms.java	通配	—	—	—	—	—	—	有	—	—	—	—
 pay:merchant:repair	PAY_MERCHANT_REPAIR	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:merchant:repair:approve	PAY_MERCHANT_REPAIR_APPROVE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—
 pay:merchant:view-sensitive	PAY_MERCHANT_VIEW_SENSITIVE	Perms.java	通配	—	—	—	—	—	—	—	—	—	—	—

@@ -10,10 +10,10 @@ export const groupCampaigns: GroupCampaign[] = [
 ];
 
 export const demandOrders: DemandOrder[] = [
-  { demandNo: "RQ9001", title: "小区统一订学生校服（150-160cm）", initiatorNickname: "王女士", communityNo: "C003", communityName: "梧桐苑", plusOneCount: 23, status: "QUOTING", quoteCount: 2, createdAt: "2026-08-03T10:00:00Z" },
-  { demandNo: "RQ9002", title: "想团一批乳胶床垫（1.8m）", initiatorNickname: "老周", communityNo: "C001", communityName: "锦绣花园", plusOneCount: 11, status: "OPEN", quoteCount: 0, createdAt: "2026-08-05T12:00:00Z" },
-  { demandNo: "RQ9003", title: "中秋月饼礼盒团购", initiatorNickname: "李慧", communityNo: "C002", communityName: "阳光里", plusOneCount: 46, status: "CHOSEN", quoteCount: 3, createdAt: "2026-07-28T02:00:00Z" },
-  { demandNo: "RQ9004", title: "夏季凉席（已过季关闭）", initiatorNickname: "小满", communityNo: "C001", communityName: "锦绣花园", plusOneCount: 4, status: "CLOSED", quoteCount: 1, createdAt: "2026-06-20T02:00:00Z" },
+  { demandNo: "RQ9001", title: "小区统一订学生校服（150-160cm）", initiatorNickname: "王女士", pickupNo: "C003", pickupName: "梧桐苑", plusOneCount: 23, status: "QUOTED", quoteCount: 2, createdAt: Date.parse("2026-08-03T10:00:00Z") },
+  { demandNo: "RQ9002", title: "想团一批乳胶床垫（1.8m）", initiatorNickname: "老周", pickupNo: "C001", pickupName: "锦绣花园", plusOneCount: 11, status: "COLLECTING", quoteCount: 0, createdAt: Date.parse("2026-08-05T12:00:00Z") },
+  { demandNo: "RQ9003", title: "中秋月饼礼盒团购", initiatorNickname: "李慧", pickupNo: "C002", pickupName: "阳光里", plusOneCount: 46, status: "LOCKED", quoteCount: 3, createdAt: Date.parse("2026-07-28T02:00:00Z") },
+  { demandNo: "RQ9004", title: "夏季凉席（已过季关闭）", initiatorNickname: "小满", pickupNo: "C001", pickupName: "锦绣花园", plusOneCount: 4, status: "CLOSED", quoteCount: 1, createdAt: Date.parse("2026-06-20T02:00:00Z") },
 ];
 
 export const quotes: Quote[] = [

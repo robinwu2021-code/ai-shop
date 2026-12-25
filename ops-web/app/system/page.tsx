@@ -38,7 +38,7 @@ function SystemInner() {
     <div>
       <TabHeader tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab === "appearance" && <AppearanceTab c={c} canTheme={allow("system:theme:update")} canParam={allow("system:param:update")} />}
+      {tab === "appearance" && <AppearanceTab c={c} canTheme={allow("system:theme:update")} />}
       {tab === "market" && <MarketTab c={c} canParam={allow("system:param:update")} />}
       {tab === "flags" && <FlagsTab c={c} canEnv={allow("system:env:switch")} />}
       {/* 看清单与发起回收是两个码：看是日常查看，删是不可逆操作 */}

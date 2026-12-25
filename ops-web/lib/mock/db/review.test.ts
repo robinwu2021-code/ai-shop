@@ -28,6 +28,12 @@ describe("评价审核", () => {
     await expect(reviewMock.decideReview("RV9005", true)).rejects.toThrow(/已处理/);
   });
 
+  it("已通过的能下架，下架的能恢复（先发后审）", async () => {
+    const passed = reviews.find((r) => r.status === "PASSED")!.reviewNo;
+    expect((await reviewMock.decideReview(passed, false, "广告")).status).toBe("REJECTED");
+    expect((await reviewMock.decideReview(passed, true)).status).toBe("PASSED");
+  });
+
   it("刷评信号筛选只出命中的（信号是线索，不自动处置）", async () => {
     const page = await reviewMock.listReviews({ risky: "1", status: "", size: 100 });
     expect(page.records.length).toBeGreaterThan(0);

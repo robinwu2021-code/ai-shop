@@ -19,11 +19,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { SystemCopy } from "./copy";
 
-export function AppearanceTab({ c, canTheme, canParam }: { c: SystemCopy; canTheme: boolean; canParam: boolean }) {
+export function AppearanceTab({ c, canTheme }: { c: SystemCopy; canTheme: boolean }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <SkinCard c={c} canTheme={canTheme} />
-      <RuleTextsCard c={c} canTheme={canTheme} canParam={canParam} />
+      <RuleTextsCard c={c} canTheme={canTheme} />
     </div>
   );
 }
@@ -85,7 +85,7 @@ function SkinCard({ c, canTheme }: { c: SystemCopy; canTheme: boolean }) {
   );
 }
 
-function RuleTextsCard({ c, canTheme, canParam }: { c: SystemCopy; canTheme: boolean; canParam: boolean }) {
+function RuleTextsCard({ c, canTheme }: { c: SystemCopy; canTheme: boolean }) {
   const qc = useQueryClient();
   const texts = useQuery({ queryKey: ["rule-texts"], queryFn: () => api.getRuleTexts() });
   const { form, set, reset } = useEditableConfig(texts.data, (d) => ({
@@ -100,6 +100,7 @@ function RuleTextsCard({ c, canTheme, canParam }: { c: SystemCopy; canTheme: boo
       className="max-w-none"
       title={c.cardTexts}
       notice={c.textsNotice}
+      readOnly={!canTheme && <ReadOnlyNotice what={c.textsReadOnlyWhat} perm="system:theme:update" className="mb-3" />}
       onSave={() => save.mutate()}
       saving={save.isPending}
       // 后端 POST /ops/rule-texts 判 system:theme:update（与皮肤同码），不是 param:update
@@ -114,7 +115,7 @@ function RuleTextsCard({ c, canTheme, canParam }: { c: SystemCopy; canTheme: boo
       ] as const).map(([k, label]) => (
         <div key={k} className="space-y-1">
           <Label htmlFor={`rt-${k}`} required>{label}</Label>
-          <Textarea id={`rt-${k}`} value={form[k]} disabled={!canParam} onChange={(v) => set(k, v)} />
+          <Textarea id={`rt-${k}`} value={form[k]} disabled={!canTheme} onChange={(v) => set(k, v)} />
         </div>
       ))}
     </ConfigCard>

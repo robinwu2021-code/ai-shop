@@ -136,7 +136,7 @@ public interface StoreOrderSettlementService {
     }
 
     /**
-     * near-pay 推来的线上付款退款成功。关单后到账的记一行退回；统一退款发起的记进订单、收掉那一笔（含先判过失败、后来才成功的）。
+     * near-pay 推来的线上付款退款成功。关单后到账的、多收的记一行退回；统一退款发起的记进订单、收掉那一笔（含先判过失败、后来才成功的）。
      *
      * @return 假 = 不是这两种（售后自己退的等），没有记
      */
@@ -146,7 +146,7 @@ public interface StoreOrderSettlementService {
     }
 
     /**
-     * 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false
+     * 线上晚到的（订单改造 C7）或多收的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false
      *
      * @param operator 谁退的；自动退的为空
      */

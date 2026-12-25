@@ -34,7 +34,7 @@ export function DemandsTab({ c, canAssign }: { c: GroupsCopy; canAssign: boolean
     { header: c.colDemandNo, cell: (d) => d.demandNo, numeric: true, align: "start" },
     { header: c.colDemand, cell: (d) => d.title, className: "whitespace-normal", width: "20rem" },
     { header: c.colInitiator, cell: (d) => d.initiatorNickname },
-    { header: c.colCommunity, cell: (d) => d.communityName },
+    { header: c.colCommunity, cell: (d) => d.pickupName },
     // +1 人数是撮合的依据：人多才值得让商家去备货
     { header: c.colPlusOne, cell: (d) => d.plusOneCount, numeric: true },
     { header: c.colQuoteCount, cell: (d) => d.quoteCount, numeric: true },
@@ -43,7 +43,7 @@ export function DemandsTab({ c, canAssign }: { c: GroupsCopy; canAssign: boolean
     {
       header: c.colActions,
       cell: (d) =>
-        canAssign && (d.status === "OPEN" || d.status === "QUOTING") ? (
+        canAssign && (d.status === "COLLECTING" || d.status === "QUOTED") ? (
           <Button size="sm" variant="ghost" onClick={() => setAssigning(d)}>{c.actionAssign}</Button>
         ) : <span className="text-muted-foreground">—</span>,
     },
@@ -65,7 +65,7 @@ export function DemandsTab({ c, canAssign }: { c: GroupsCopy; canAssign: boolean
 
 function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: DemandOrder; onClose: () => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ merchantNo: "M903", price: "", minQty: "10", validTo: "2026-08-20T16:00:00Z" });
+  const [form, setForm] = useState({ merchantNo: "", price: "", minQty: "10", validDays: "7" });
   // 可指派商家来自真实列表，不再在页面里写死候选池 ——
   // 写死的那份既是**数据混进了代码**，也让页面在英文下漏出中文店名。
   // size 100：一期候选池很小，够用且不分页。
@@ -81,7 +81,7 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
         merchantNo: form.merchantNo,
         price: Math.round(Number(form.price) * 100),
         minQty: Number(form.minQty),
-        validTo: form.validTo,
+        validDays: Number(form.validDays),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["demands"] });
@@ -90,18 +90,22 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
       onClose();
     },
   });
+  const positiveInt = (v: string) => /^[1-9]\d*$/.test(v.trim());
+  const valid = !!form.merchantNo && Math.round(Number(form.price) * 100) > 0 && positiveInt(form.minQty) && positiveInt(form.validDays);
   return (
     <FormDialog
       open title={fill(c.assignTitle, { title: demand.title })}
-      desc={fill(c.assignDesc, { community: demand.communityName, n: demand.plusOneCount })}
-      onClose={onClose} submitText={c.btnConfirmAssign} submitting={assign.isPending} onSubmit={() => assign.mutate()}
+      desc={fill(c.assignDesc, { community: demand.pickupName, n: demand.plusOneCount })}
+      onClose={onClose} submitText={c.btnConfirmAssign} submitting={assign.isPending} disabled={!valid} onSubmit={() => assign.mutate()}
     >
       <div className="space-y-1">
         <Label htmlFor="as-merchant" required>{c.fieldAssignMerchant}</Label>
         <Select id="as-merchant" className="w-full" value={form.merchantNo}
           onChange={(e) => { const merchantNo = e.target.value; setForm((p) => ({ ...p, merchantNo })); }}>
+          <option value="">{merchants.isPending ? "…" : c.assignPickMerchant}</option>
           {(merchants.data?.records ?? []).map((m) => <option key={m.merchantNo} value={m.merchantNo}>{m.name}</option>)}
         </Select>
+        {merchants.error && <p role="alert" className="txt-caption text-destructive">{merchants.error.message}</p>}
         <p className="txt-caption text-muted-foreground">{c.assignHint}</p>
       </div>
       <div className="space-y-1">
@@ -113,6 +117,11 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
         <Label htmlFor="as-qty" required>{c.fieldAssignQty}</Label>
         <Input id="as-qty" className="w-full" value={form.minQty}
           onChange={(e) => { const minQty = e.target.value; setForm((p) => ({ ...p, minQty })); }} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="as-days" required>{c.fieldAssignDays}</Label>
+        <Input id="as-days" className="w-full" value={form.validDays}
+          onChange={(e) => { const validDays = e.target.value; setForm((p) => ({ ...p, validDays })); }} />
       </div>
     </FormDialog>
   );

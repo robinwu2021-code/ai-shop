@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
@@ -2972,10 +2973,28 @@ public class OrderServiceImpl implements OrderService {
                         ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
                         sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
                         sub.getStoreOrderNo(), payOrderNo, channel, method, at);
+                markOverpaid(sub, payOrderNo);
             } catch (RuntimeException e) {
                 log.error("[order] 合并支付单 {} 付款分摊到 {} 记不上：{}", order.getPayGroupNo(), sub.getStoreOrderNo(),
                         e.toString());
             }
+        }
+    }
+
+    /**
+     * 店员已收过一部分、线上又付了全额：线上那笔标成多收，多出的由 {@code LateCollectionReturnJob} 原路退（零售-先收部分现金再线上
+     * 付全额 §6 丙）。只看行业先付单：零售线上单上记的现金只作参考，不算进应收。
+     */
+    private void markOverpaid(OrdSubOrder sub, String payOrderNo) {
+        if (!StoreOrderGate.industryPrepay(sub)) return;
+        long over = payGroupLedger.lockReceived(sub.getStoreOrderNo()).stream().mapToLong(Long::longValue).sum()
+                - sub.getPayAmount();
+        if (over <= 0) return;
+        if (payOrderNo == null
+                || payGroupLedger.markCollectionException(payOrderNo, AbnormalReason.AMOUNT_MISMATCH) == 0) {
+            log.error("[order] {} 多收 {}，但标不上异常（支付单 {}），需人工退", sub.getStoreOrderNo(), over, payOrderNo);
+        } else {
+            log.warn("[order] {} 店员已收过一部分，线上又付了全额：多收 {}，待自动原路退 {}", sub.getStoreOrderNo(), over, payOrderNo);
         }
     }
 

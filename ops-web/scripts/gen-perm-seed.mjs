@@ -258,8 +258,11 @@ for (const ui of Object.keys(map)) {
  *
  * 这些点标 ACTION：它们没有菜单入口（前端还没给这些码做界面），
  * 但**授权必须存在** —— 后端端点是真的，只是运营端还看不到它。
+ *
+ * 没有 sourcePoint 的别名只授给超管（见下面的 existing），不算承载点：
+ * 技术运维的 pay:outbox:view 只有「结果推送」这个别名挂着，要补 ACT__PAY_OUTBOX_VIEW（V737 登记过）。
  */
-const coveredBackend = new Set(points.map(p => p.perm).filter(Boolean));
+const coveredBackend = new Set(points.filter(p => !p.alias || p.sourcePoint).map(p => p.perm).filter(Boolean));
 const roleBackendCodes = new Set(Object.values(roles).flat().filter(c => c !== '*'));
 for (const code of [...roleBackendCodes].filter(c => !coveredBackend.has(c)).sort()) {
   const fc = prefixToFn[code.split(':')[0]] || 'OPS_SYSTEM';

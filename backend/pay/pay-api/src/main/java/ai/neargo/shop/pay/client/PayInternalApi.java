@@ -1,18 +1,13 @@
 package ai.neargo.shop.pay.client;
 
-import ai.neargo.shop.spi.trade.PricingFundingCapabilities;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryRefundPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 
-import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.ReminderPage;
-
 import ai.neargo.shop.spi.entitlement.EntitlementCapabilityPort;
 import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.OwnerRef;
-import ai.neargo.shop.pay.entitlement.dto.LifecycleViews.ExpireResult;
 
 import ai.neargo.shop.common.PageData;
-import ai.neargo.shop.spi.entitlement.EntitlementSaleReservationPort.SaleView;
 import ai.neargo.shop.spi.entitlement.EntitlementGrantPort;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort;
 import ai.neargo.shop.spi.entitlement.EntitlementUseFactsPort;
@@ -79,27 +74,6 @@ public interface PayInternalApi {
 
     @PostExchange(PayInternalPaths.ORDINARY_PAYMENT_CHANNEL_QUERY)
     OrdinaryPaymentPort.ChannelEvidence ordinaryPaymentChannelQuery(@RequestBody OrdinaryPaymentPort.Reference request);
-
-    @PostExchange(PayInternalPaths.LEGACY_TEMPLATE_ARCHIVE)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponTemplateViews.Snapshot legacyTemplateArchive(@RequestBody PayLegacyTemplateRequests.Archive request);
-    @PostExchange(PayInternalPaths.LEGACY_ISSUE_CREATE)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponIssueViews.View legacyIssue(@RequestBody PayLegacyIssueRequests.Issue request);
-    @PostExchange(PayInternalPaths.LEGACY_ISSUE_GET)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponIssueViews.View legacyIssueGet(@RequestBody PayLegacyIssueRequests.Get request);
-    @PostExchange(PayInternalPaths.LEGACY_ISSUE_RESUME)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponIssueViews.View legacyIssueResume(@RequestBody PayLegacyIssueRequests.Resume request);
-    @PostExchange(PayInternalPaths.LEGACY_ISSUE_LIST)
-    java.util.List<ai.neargo.shop.pay.migration.dto.LegacyCouponIssueViews.View> legacyIssueList(@RequestBody PayLegacyIssueRequests.History request);
-    @PostExchange(PayInternalPaths.LEGACY_TEMPLATE_GET)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponTemplateViews.Snapshot legacyTemplateGet(@RequestBody PayLegacyTemplateRequests.Get request);
-    @PostExchange(PayInternalPaths.LEGACY_TEMPLATE_STATUS)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponTemplateViews.Snapshot legacyTemplateStatus(@RequestBody PayLegacyTemplateRequests.Status request);
-    @PostExchange(PayInternalPaths.LEGACY_TEMPLATE_SAVE)
-    ai.neargo.shop.pay.migration.dto.LegacyCouponTemplateViews.Snapshot legacyTemplateSave(@RequestBody PayLegacyTemplateRequests.Save request);
-    @PostExchange(PayInternalPaths.HISTORY_RETURN_REVERSE)
-    ai.neargo.shop.spi.entitlement.LegacyCouponHistoricalReturnPort.Receipt historicalReturnReverse(@RequestBody PayHistoricalReturnRequests.Query request);
-    @PostExchange(PayInternalPaths.HISTORY_RETURN_QUERY)
-    ai.neargo.shop.spi.entitlement.LegacyCouponHistoricalReturnPort.Receipt historicalReturnQuery(@RequestBody PayHistoricalReturnRequests.Query request);
 
     /** 全部费率版本，含历史 */
     @GetExchange(PayInternalPaths.FEE_RULES)
@@ -237,73 +211,8 @@ public interface PayInternalApi {
     @PostExchange(PayInternalPaths.ENT_BATCH_RESUME)
     IssueBatchViews.BatchView entBatchResume(@RequestBody PayEntitlementRequests.BatchResume request);
 
-    @PostExchange(PayInternalPaths.SALE_RESERVE)
-    SaleView saleReserve(@RequestBody PaySaleRequests.Reserve request);
-    @PostExchange(PayInternalPaths.SALE_RELEASE)
-    SaleView saleRelease(@RequestBody PaySaleRequests.Release request);
-    @PostExchange(PayInternalPaths.SALE_QUERY)
-    SaleView saleQuery(@RequestBody PaySaleRequests.Query request);
-    @PostExchange(PayInternalPaths.LIFECYCLE_EXPIRE)
-    ExpireResult entitlementExpire(@RequestBody PayLifecycleRequests.Expire request);
     @PostExchange(PayInternalPaths.OWNER_RESOLVE)
     OwnerRef entitlementOwnerResolve(@RequestBody PayOwnerRequests.Resolve request);
-    @PostExchange(PayInternalPaths.ENT_PRICING_CAPABILITIES)
-    PricingFundingCapabilities.Snapshot couponPricingCapabilities(@RequestBody PayCapabilityRequests.Pricing request);
     @PostExchange(PayInternalPaths.ENT_CAPABILITIES)
     EntitlementCapabilityPort.Status entitlementCapabilities(@RequestBody PayCapabilityRequests.Status request);
-    @PostExchange(PayInternalPaths.LIFECYCLE_REMINDERS)
-    ReminderPage entitlementExpiringSoon(@RequestBody PayLifecycleRequests.Reminders request);
-    @PostExchange(PayInternalPaths.MIGRATION_IMPORT)
-    ai.neargo.shop.pay.migration.dto.MigrationImportViews.ImportView migrationImport(@RequestBody PayMigrationRequests.Import request);
-    @PostExchange(PayInternalPaths.MIGRATION_IMPORT_GET)
-    ai.neargo.shop.pay.migration.dto.MigrationImportViews.ImportView migrationImportGet(@RequestBody PayMigrationRequests.PlanGet request);
-    @PostExchange(PayInternalPaths.MIGRATION_PLAN)
-    ai.neargo.shop.pay.migration.dto.MigrationPlanViews.PlanView migrationPlan(@RequestBody PayMigrationRequests.Plan request);
-    @PostExchange(PayInternalPaths.MIGRATION_PLAN_PREPARED)
-    ai.neargo.shop.spi.entitlement.LegacyCouponMigrationPlan migrationPlanPrepared(@RequestBody PayMigrationRequests.PlanGet request);
-    @PostExchange(PayInternalPaths.MIGRATION_PLAN_GET)
-    ai.neargo.shop.pay.migration.dto.MigrationPlanViews.PlanView migrationPlanGet(@RequestBody PayMigrationRequests.PlanGet request);
-    @PostExchange(PayInternalPaths.MIGRATION_PLAN_VERIFY)
-    ai.neargo.shop.pay.migration.dto.MigrationPlanViews.PlanView migrationPlanVerify(@RequestBody PayMigrationRequests.PlanGet request);
-    @PostExchange(PayInternalPaths.MIGRATION_STAGE)
-    ai.neargo.shop.pay.migration.dto.MigrationStageViews.StageView migrationStage(@RequestBody PayMigrationRequests.Stage request);
-    @PostExchange(PayInternalPaths.MIGRATION_STAGE_GET)
-    ai.neargo.shop.pay.migration.dto.MigrationStageViews.StageView migrationStageGet(@RequestBody PayMigrationRequests.Get request);
-    @PostExchange(PayInternalPaths.MIGRATION_STAGE_VERIFY)
-    ai.neargo.shop.pay.migration.dto.MigrationStageViews.Verification migrationStageVerify(@RequestBody PayMigrationRequests.Get request);
-    @PostExchange(PayInternalPaths.MIGRATION_STAGE_MANIFEST)
-    ai.neargo.shop.pay.migration.dto.MigrationStageViews.ManifestStageView migrationStageManifest(@RequestBody PayMigrationRequests.Stage request);
-    @PostExchange(PayInternalPaths.MIGRATION_STAGE_ASSESS)
-    ai.neargo.shop.pay.migration.service.LegacyCouponMigrationNormalizer.Report migrationStageAssess(
-            @RequestBody PayMigrationRequests.Get request);
-    @PostExchange(PayInternalPaths.MIGRATION_ALIAS_COMPARE)
-    ai.neargo.shop.pay.migration.service.LegacyCouponAliasComparator.Comparison migrationAliasCompare(@RequestBody PayMigrationRequests.AliasPair request);
-    @PostExchange(PayInternalPaths.MIGRATION_ALIAS_RECOGNIZE)
-    ai.neargo.shop.pay.migration.dto.MigrationAliasViews.AliasView migrationAliasRecognize(@RequestBody PayMigrationRequests.AliasRecognition request);
-    @PostExchange(PayInternalPaths.MIGRATION_ALIAS_GET)
-    ai.neargo.shop.pay.migration.dto.MigrationAliasViews.AliasView migrationAliasGet(@RequestBody PayMigrationRequests.AliasGet request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_SNAPSHOT)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Snapshot legacyCouponSnapshot(
-            @RequestBody PayLegacyCouponRequests.SnapshotRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_ESTIMATE)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Estimate legacyCouponEstimate(
-            @RequestBody PayLegacyCouponRequests.EstimateRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_QUOTE)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Quote legacyCouponQuote(
-            @RequestBody PayLegacyCouponRequests.PrepareRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_PREPARE)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Operation legacyCouponPrepare(
-            @RequestBody PayLegacyCouponRequests.PrepareRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_COMMIT)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Operation legacyCouponCommit(
-            @RequestBody PayLegacyCouponRequests.CompleteRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_RELEASE)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Operation legacyCouponRelease(
-            @RequestBody PayLegacyCouponRequests.CompleteRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_REVERSE)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Operation legacyCouponReverse(
-            @RequestBody PayLegacyCouponRequests.CompleteRequest request);
-    @PostExchange(PayInternalPaths.LEGACY_COUPON_QUERY)
-    ai.neargo.shop.spi.entitlement.LegacyCouponUsePort.Operation legacyCouponQuery(
-            @RequestBody PayLegacyCouponRequests.Query request);
 }

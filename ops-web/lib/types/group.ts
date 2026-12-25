@@ -56,7 +56,12 @@ export interface GroupCampaign {
   createdAt: number;
 }
 
-export type DemandStatus = "OPEN" | "QUOTING" | "CHOSEN" | "CLOSED";
+/**
+ * 求团需求状态。**与后端 `MktRequest` 的常量逐字一致**：
+ * `COLLECTING` 征集中 · `QUOTED` 已有报价 · `LOCKED` 已选定报价（锁价）· `CONFIRMED` 已确认成团 · `CLOSED` 已关闭。
+ * 前两种还收报价，可以指派。
+ */
+export type DemandStatus = "COLLECTING" | "QUOTED" | "LOCKED" | "CONFIRMED" | "CLOSED";
 
 /** 邻里求团需求单（P-8.2）。发起人是 C 端用户，不是商家。 */
 export interface DemandOrder {
@@ -66,18 +71,18 @@ export interface DemandOrder {
   title: string;
   /** 发起人昵称。**是 C 端用户，不是商家** */
   initiatorNickname: string;
-  /** 归属社区 */
-  communityNo: string;
-  /** 社区名快照 */
-  communityName: string;
+  /** 需求挂的自提点 / 小区 */
+  pickupNo: string;
+  /** 自提点 / 小区名 */
+  pickupName: string;
   /** +1 人数（想要的人有多少） */
   plusOneCount: number;
   /** 需求单状态 */
   status: DemandStatus;
   /** 已收到的报价数 */
   quoteCount: number;
-  /** 发起时间 */
-  createdAt: string;
+  /** 发起时间（毫秒时间戳） */
+  createdAt: number;
 }
 
 /** 商家对需求的报价（P-8.2.3）。同一需求同一商家只能有一条。 */
