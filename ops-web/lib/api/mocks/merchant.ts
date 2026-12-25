@@ -1,3 +1,4 @@
+import { isPhone } from "@ai-shop/core/validate";
 import { ApiError } from "../error";
 // 覆盖范围：商家治理（P-11.1）。写操作真改 db.merchants（重开能读回），状态机在此强制。
 import * as db from "@/lib/mock/db";
@@ -222,7 +223,7 @@ export const merchantMock: MerchantApi = {
     if(v.market && v.market!==market) fail("地区与系统配置不符", "Region differs from system configuration");
     const policy=marketPhonePolicies.find(p=>p.market===market && p.marketEnabled);
     if (!policy) fail("地区不可用", "Market unavailable");
-    if (!policy!.recordOnly && !/^1[3-9]\d{9}$/.test(phone ?? "")) {
+    if (!policy!.recordOnly && !isPhone(phone)) {
       fail("手机号格式不对，应为 11 位大陆手机号", "Invalid mainland China mobile number");
     }
     if (!name?.trim()) {

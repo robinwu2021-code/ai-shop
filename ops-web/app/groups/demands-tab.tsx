@@ -1,6 +1,7 @@
 "use client";
 
 // 求团需求：看到 +1 人数够的，指派一家商家来报价。
+import { isPositiveInt } from "@ai-shop/core/validate";
 import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -91,8 +92,7 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
       onClose();
     },
   });
-  const positiveInt = (v: string) => /^[1-9]\d*$/.test(v.trim());
-  const valid = !!form.merchantNo && majorToMinor(form.price) > 0 && positiveInt(form.minQty) && positiveInt(form.validDays);
+  const valid = !!form.merchantNo && majorToMinor(form.price) > 0 && isPositiveInt(form.minQty) && isPositiveInt(form.validDays);
   return (
     <FormDialog
       open title={fill(c.assignTitle, { title: demand.title })}

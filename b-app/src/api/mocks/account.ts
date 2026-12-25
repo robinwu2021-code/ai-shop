@@ -31,15 +31,15 @@ export const accountMock: Pick<MerchantApi,
 
     // 手机号是商家账号的主标识；第三方登录拿到的是 code，手机号由服务端换取后回填。
     // mock 无服务端换号能力，这里用占位号让流程能继续。
-    const isPhone = req.grantType === "PHONE_OTP";
-    if (isPhone && !/^\d{11}$/.test(req.principal)) throw new Error("手机号格式不对");
-    db.merchant.phone = isPhone ? req.principal : db.merchant.phone || "";
+    const byPhone = req.grantType === "PHONE_OTP";
+    if (byPhone && !isPhone(req.principal)) throw new Error("手机号格式不对");
+    db.merchant.phone = byPhone ? req.principal : db.merchant.phone || "";
     persist();
     return delay({ token: `mock-b-token-${Date.now()}`, merchant: { ...db.merchant } });
   },
 
   async mSendOtp(phone: string) {
-    if (!/^\d{11}$/.test(phone)) throw new Error("手机号格式不对");
+    if (!isPhone(phone)) throw new Error("手机号格式不对");
     await delay(undefined);
   },
 

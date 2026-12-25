@@ -58,7 +58,7 @@ export const userMock: Pick<ShopApi,
   // ---------------------------------------------------------------- 用户
   async sendOtp(phone: string) {
     // mock 不真的发短信；验证码固定 1234（登录页也照这条口径提示）
-    if (!/^\d{11}$/.test(phone)) throw new Error("手机号格式不对");
+    if (!isPhone(phone)) throw new Error("手机号格式不对");
     await delay(undefined);
   },
 
