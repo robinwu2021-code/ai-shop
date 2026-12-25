@@ -153,6 +153,11 @@ class FoodPrepayCounterCollectionTest {
                 .extracting(OrderVO::amount).containsExactly(DUE);
         assertThat(platformOrders.search(null, 1, 50).records()).filteredOn(v -> o.so().equals(v.orderNo()))
                 .extracting(v -> v.amount().payableMinor(), v -> v.amount().currency()).containsExactly(tuple(1100L, "TWD"));
+        assertThat(merchantOrders.opsList(null, "FPE", null, null, null, 1, 100).records())
+                .filteredOn(v -> o.so().equals(v.orderNo())).as("运营端订单查询")
+                .extracting(v -> v.payAmount(), v -> v.currency()).containsExactly(tuple(1100L, "TWD"));
+        assertThat(merchantOrders.opsDetail(o.so()).currency()).isEqualTo("TWD");
+        assertThat(merchantOrders.siblings(o.pg())).extracting(v -> v.currency()).containsExactly("TWD");
     }
 
     /** 商品 1000、服务费 100，还没付 */

@@ -8,8 +8,10 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.invoice.InvoicePort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.dto.PaymentExceptionVO;
@@ -35,9 +37,11 @@ import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
 import ai.neargo.shop.trade.service.impl.StoreSaleDiscounts;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -101,6 +105,30 @@ class OrderDetailProgressTest {
         assertSame(extra, detail.paymentExceptions());
         assertEquals(100, detail.payAmount(), "多收的不算进订单金额");
         assertNull(service.siblings("OD1").getFirst().deliveries(), "列表不查，不给空数组，免得被当成没有服务");
+    }
+
+    @Test
+    void opsOrderCurrencyIsTheOrdersOwn() {
+        var service = merchantOrders();
+        assertEquals("TWD", service.opsDetail("OS1").currency());
+        order.setCurrency("CNY");
+        assertEquals("CNY", service.opsDetail("OS1").currency());
+    }
+
+    /** 台湾部署的市场主数据问什么市场都答台湾，大陆门店不能因此显示成台币 */
+    @ParameterizedTest
+    @CsvSource({"TW,TWD", "CN,", ","})
+    void opsOrderWithoutCurrencyFollowsTheStoreMarketOrStaysUnknown(String market, String expected) {
+        order.setCurrency("");
+        var merchants = mock(MerchantQueryPort.class);
+        when(merchants.storeProfileOf("S1")).thenReturn(
+                Optional.of(new MerchantQueryPort.StoreProfile("S1", "E1", "店", null, market)));
+        var markets = mock(MarketPort.class);
+        when(markets.find(any())).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "中国台湾", "TWD", 2, "Asia/Taipei", 4.4, true)));
+        var service = merchantOrders();
+        service.setMarketFacts(merchants, markets);
+        assertEquals(expected, service.opsDetail("OS1").currency());
     }
 
     @Test

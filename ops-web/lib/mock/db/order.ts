@@ -8,7 +8,7 @@ export const orders: Order[] = [
     communityNo: "C002", communityName: "阳光里", pickupNo: "P002",
     fulfillType: "STORE_PICKUP", trafficSource: "MERCHANT_OWNED",
     buyerNickname: "小满", items: [{ skuNo: "SKU1001", title: "本地小番茄 500g", qty: 2, price: 890 }],
-    payAmount: 1780, createdAt: "2026-08-05T00:12:00Z", paidAt: "2026-08-05T00:13:20Z",
+    payAmount: 1780, currency: "CNY", createdAt: "2026-08-05T00:12:00Z", paidAt: "2026-08-05T00:13:20Z",
   },
   {
     orderNo: "SO2026080502", parentNo: "PO20260805A", status: "PAID",
@@ -16,7 +16,7 @@ export const orders: Order[] = [
     communityNo: "C001", communityName: "锦绣花园", pickupNo: "P001",
     fulfillType: "STORE_PICKUP", trafficSource: "MERCHANT_OWNED",
     buyerNickname: "小满", items: [{ skuNo: "SKU2003", title: "阳光玫瑰 2 斤装", qty: 1, price: 3980 }],
-    payAmount: 3980, createdAt: "2026-08-05T00:12:00Z", paidAt: "2026-08-05T00:13:20Z",
+    payAmount: 3980, currency: "CNY", createdAt: "2026-08-05T00:12:00Z", paidAt: "2026-08-05T00:13:20Z",
   },
   {
     orderNo: "SO2026080503", parentNo: "PO20260805B", status: "WAIT_PAY",
@@ -24,7 +24,7 @@ export const orders: Order[] = [
     communityNo: "C001", communityName: "锦绣花园", pickupNo: "P001",
     fulfillType: "NEIGHBOR_PICKUP", trafficSource: "PLATFORM",
     buyerNickname: "老周", items: [{ skuNo: "SKU3007", title: "现摘毛豆 1kg", qty: 3, price: 620 }],
-    payAmount: 1860, createdAt: "2026-08-05T01:40:00Z", paidAt: null,
+    payAmount: 1860, currency: "CNY", createdAt: "2026-08-05T01:40:00Z", paidAt: null,
   },
   {
     orderNo: "SO2026080504", parentNo: "PO20260805C", status: "FULFILLING",
@@ -35,7 +35,7 @@ export const orders: Order[] = [
       { skuNo: "SKU1102", title: "抽纸 3 层 12 包", qty: 1, price: 2990 },
       { skuNo: "SKU1103", title: "洗衣液 2kg", qty: 1, price: 3560 },
     ],
-    payAmount: 6550, createdAt: "2026-08-04T09:05:00Z", paidAt: "2026-08-04T09:06:10Z",
+    payAmount: 6550, currency: "TWD", createdAt: "2026-08-04T09:05:00Z", paidAt: "2026-08-04T09:06:10Z",
   },
   {
     orderNo: "SO2026080505", parentNo: "PO20260804D", status: "COMPLETED",
@@ -43,7 +43,7 @@ export const orders: Order[] = [
     communityNo: "C003", communityName: "梧桐苑",
     fulfillType: "STORE_VERIFY", trafficSource: "PLATFORM",
     buyerNickname: "梧桐苑 12-3", items: [{ skuNo: "SKU9001", title: "空调深度清洗（1 台）", qty: 1, price: 12800 }],
-    payAmount: 12800, createdAt: "2026-08-03T02:00:00Z", paidAt: "2026-08-03T02:01:00Z",
+    payAmount: 12800, currency: "CNY", createdAt: "2026-08-03T02:00:00Z", paidAt: "2026-08-03T02:01:00Z",
   },
   {
     orderNo: "SO2026080506", parentNo: "PO20260803E", status: "REFUNDED",
@@ -51,7 +51,7 @@ export const orders: Order[] = [
     communityNo: "C001", communityName: "锦绣花园", pickupNo: "P001",
     fulfillType: "STORE_PICKUP", trafficSource: "MERCHANT_OWNED",
     buyerNickname: "海棠", items: [{ skuNo: "SKU2011", title: "冰糖心苹果 5 斤", qty: 1, price: 4580 }],
-    payAmount: 4580, createdAt: "2026-08-02T07:20:00Z", paidAt: "2026-08-02T07:21:00Z",
+    payAmount: 4580, currency: "CNY", createdAt: "2026-08-02T07:20:00Z", paidAt: "2026-08-02T07:21:00Z",
   },
 ];
 
