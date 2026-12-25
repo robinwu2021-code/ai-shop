@@ -73,7 +73,7 @@ it('has an explicit primary root matrix for all twelve backend roles', () => {
     MERCHANT_BD: ['commerce', 'customers', 'orders'],
     // V683：商品运营持 merchant:merchant:read，按码推算商城分区可见（真实菜单按功能点下发）
     PRODUCT_OPS: ['iam', 'commerce', 'customers', 'orders'],
-    // V791：客服、风控、技术运维持 pay:order:view，按码推算这两个入口可见；真实菜单按功能点下发，OPS_PAY_01 没有菜单
+    // V791：客服、风控、技术运维持 pay:order:view，按码推算这两个入口可见；真实菜单按功能点下发，V792 给了「门店订单」三个
     CS: ['iam', 'customers', 'orders', 'paymentMerchant', 'paySettlement'],
     CAMPAIGN_OPS: ['customers', 'orders'],
     COMMUNITY_OPS: ['iam', 'customers', 'orders'],

@@ -122,6 +122,17 @@ public class PayOpsPermissionCodesTest {
     }
 
     @Test
+    @DisplayName("风控、技术运维、客服都有「门店订单」三个菜单（V792）")
+    void storeOrderMenusAreGrantedToPayOrderViewers() {
+        for (String role : List.of("RISK", "TECH_OPS", "SUPPORT")) {
+            assertThat(jdbc.queryForList("SELECT point_code FROM sys_role_point WHERE deleted = 0 AND end_code = 'OPS'"
+                    + " AND role_code = ? AND point_code LIKE 'OPS_FINANCE__STORE_ORDERS%'", String.class, role))
+                    .as(role).containsExactlyInAnyOrder("OPS_FINANCE__STORE_ORDERS",
+                            "OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL", "OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL");
+        }
+    }
+
+    @Test
     @DisplayName("near-pay 撤下的页面：功能点与授权都留着，但标未实现、不再给出权限码；主体审核照常")
     void retiredPagesAreDisabledWithoutLosingGrants() {
         List<String> retired = List.of("OPS_FINANCE__PAYCENTER_SV_ACCOUNTS", "OPS_FINANCE__PAYCENTER_SV_TRANSACTIONS",
