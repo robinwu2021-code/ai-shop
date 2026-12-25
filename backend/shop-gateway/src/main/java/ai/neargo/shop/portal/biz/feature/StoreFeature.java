@@ -60,8 +60,9 @@ public enum StoreFeature {
             List.of(BizPerms.BOOKING_MANAGE)),
     /** 服务项目与门店政策：美业接口 @PreAuthorize biz:store（开发计划 B2 审计） */
     SVC_CATALOG(Group.SERVICE, Codes.SERVICE, false, List.of(BizPerms.STORE), List.of(BizPerms.STORE)),
-    /** 技师（人员）、资源、周排班：共用接口只给 biz:store:admin，店长默认没有（开发计划 B2 审计） */
-    SVC_SCHEDULE(Group.SERVICE, Codes.SERVICE, false, List.of(BizPerms.STORE_ADMIN), List.of(BizPerms.STORE_ADMIN)),
+    /** 房间、班次、技能、请假要 biz:store；技师建档与登录账号要 biz:store:admin（TDD-店长预约权限 §2.1） */
+    SVC_SCHEDULE(Group.SERVICE, Codes.SERVICE, false, List.of(BizPerms.STORE, BizPerms.STORE_ADMIN),
+            List.of(BizPerms.STORE_ADMIN)),
     SVC_REPORT(Group.SERVICE, Codes.SERVICE, false, List.of(BizPerms.CUSTOMER), List.of()),
 
     // ------------------------------------------------ 会员与营销
