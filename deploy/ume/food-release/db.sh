@@ -1,7 +1,7 @@
 #!/bin/bash
-# 餐饮上线：.61 上的库脚本。用法：bash db.sh <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人>
+# 餐饮上线：.61 上的库脚本。用法：bash db.sh <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人|media 应用帐号>
 # 同目录要有 sql/（bash pack.sh 从仓库原文件拷来，不另抄）。连库命令可用 M、D 覆盖（本机演练用），默认走容器 mysql9 的 root。
-# 一次一份，遇错即停；要照 list 的顺序，前一份没做不能做后一份。check、verify、counts、outbox 只读。说明见 README.md。
+# 一次一份，遇错即停；要照 list 的顺序，前一份没做不能做后一份。check、verify、counts、outbox、media 只读。说明见 README.md。
 set -euo pipefail
 cd "$(dirname "$0")"
 DOCKER="sudo /opt/mysql9-runtime/docker -H unix:///run/mysql9-docker.sock"
@@ -29,6 +29,7 @@ counts() { local d t s="" v; for d in n_industry n_trade_full n_base; do v="TOUC
 idle() { one 主库可写 "select @@global.read_only" 0; one 没有5秒以上的事务 "select count(*) from information_schema.innodb_trx where trx_started<now()-interval 5 second" 0; }
 memory() { [ -n "${M:-}" ] || { local m; m=$($DOCKER stats --no-stream --format '{{.MemUsage}}' mysql9 | awk '{v=$1; if (v ~ /GiB/) printf "%d", v*1024; else printf "%d", v}'); echo "内存 ${m}MB"; [ "$m" -lt 1700 ] || { echo '数据库内存太高，等它降下来'; exit 3; }; }; }
 run() { { echo 'SET NAMES utf8mb4; SET SESSION lock_wait_timeout=5;'; cat "$2"; } | my "$1"; }
+MEDIA_COLS="'id','asset_key','entity_no','store_no','biz_type','bytes','width','height','content_type','storage_provider_code','storage_location_ref','status','last_referenced_at','last_ref_desc','marked_at','uploaded_by','purge_batch_no','purged_at','created_at','created_by','updated_at','updated_by'"
 BLOCKING="from n_base.sys_outbox where source_system is null and status in ('PENDING','FAILED')"
 # 旧格式的待发行：有一行，后端下次启动就起不来（../outbox-legacy-rows）
 outbox() { my -t --column-names n_base < sql/outbox-check.sql; one 没有挡启动的旧格式行 "select count(*) $BLOCKING" 0; }
@@ -68,6 +69,15 @@ outbox-archive) # 只归档打印控制事件；停了旧包再做，条数以�
   tail -1 "$f" | grep -q 'Dump completed' && grep -q '^INSERT INTO `sys_outbox`' "$f" || { echo '备份不完整'; exit 3; }; echo "备份 $f"
   sed "s/^SET @approved_rows = -1;/SET @approved_rows = $n;/; s/^SET @approval = '';/SET @approval = '$who';/" sql/outbox-archive.sql | my n_base
   one 没有挡启动的旧格式行 "select count(*) $BLOCKING" 0 ;;
+media) # 新包启动时要读图片记账表，读不到就起不来
+  u="${2:-}"; [[ "$u" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo '要写应用帐号（.81 上 SHOP_SERVICE_DB_USER 的值）'; exit 1; }
+  one 图片记账表在 "$(tab n_service file_media_asset)" 1
+  one 22列齐 "select count(*) from information_schema.columns where table_schema='n_service' and table_name='file_media_asset' and column_name in ($MEDIA_COLS)" 22
+  s=""; for p in Select Insert Update Delete; do s="$s,if(u.${p}_priv='Y' or exists(select 1 from mysql.db d where d.user=u.user and d.host=u.host and 'n_service' like d.db and d.${p}_priv='Y') or exists(select 1 from mysql.tables_priv t where t.user=u.user and t.host=u.host and t.db='n_service' and t.table_name='file_media_asset' and find_in_set('$p',t.table_priv)),'','$p ')"; done
+  rows=$(echo "select concat('来自 ',convert(u.host using utf8mb4),' 缺：',concat(''$s)) from mysql.user u where u.user='$u'" | my)
+  [ -n "$rows" ] || { echo '核对不过：没有这个帐号'; exit 2; }
+  if grep -v '缺：$' <<< "$rows"; then echo "核对不过：权限不全。若权限是经角色给的，这里认不出，看 SHOW GRANTS"; exit 2; fi
+  echo "ok 帐号有增删改查权限（$(wc -l <<< "$rows" | tr -d ' ') 个来源）" ;;
 verify) for n in $STEPS; do one "$n" "$(probe $n)" 1; done; counts > rows-now.txt; diff rows-before.txt rows-now.txt && echo 'ok 行数与备份时一致' || echo '行数有变化：角色 5 张表因 V8 变多是正常的，其他表看是不是新业务' ;;
 rollback)
   n="${2:-}"; probe "$n" >/dev/null; [ "$n" != V8 ] || { echo 'V8 没有回退脚本，见 README'; exit 1; }; idle
@@ -76,5 +86,5 @@ rollback)
   # 01、03 的回退脚本是直接删表，有数据也会删，这里先数
   for t in $(grep -oE 'DROP TABLE (IF EXISTS )?`[^`]+`' "sql/$n-rollback.sql" | cut -d'`' -f2); do one "$t 是空表" "select count(*) from $(db "$n").$t" 0; done
   run "$(db "$n")" "sql/$n-rollback.sql"; one "$n 已退回" "$(probe "$n")" 0 ;;
-*) echo "用法：$0 <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人>"; exit 1 ;;
+*) echo "用法：$0 <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人|media 应用帐号>"; exit 1 ;;
 esac

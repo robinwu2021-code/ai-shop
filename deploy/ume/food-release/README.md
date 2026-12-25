@@ -14,7 +14,7 @@
 | 4 | **会员营销库的 V13–V16 不在本单的 13 份里**，何时跑、怎么退看[美业换包单](../beauty-next-release/README.md) §1 的表，这里不另写：V13 在 D 换包前、旧包照常营业时跑；V14、V15、V16 要停机跑，只有包里带着它们才要；V16 会让归属空着的进行中商家活动开始真的减钱，它的核对第 1 条先给业务看。看包从哪个提交打：`e67986661a` 只带 V13，`98c903ccbe` 起的 `v2` 带 V13–V15，`65715a6dbd` 起四份都带 | 和第 1 条一起定；四份都要用户另行批准 |
 | 5 | **厨房没有纸票**（R17）。店里没有 Windows 电脑（用户 12-24），电脑代理装不了；改由固定一台 Pocket 当打印代理，已开工。**顺序不能反**：先换商城的包，再给店里装带列印主机的 Pocket；反过来，会回话的打印机回报会被拒收，票会占住打印机 | 已定（用户 12-24）：等第一版做好、真打印机连打通过再开业 |
 | 6 | **按 IP 限流要认得出真实来源**（原提交 `72bec1f66e`，在包里是 `2f6c7ef66a`，内容一致）：换包前核对反向代理会用真实来源覆写 `X-Real-IP`，不接受外面带进来的值；否则所有人会被算成同一个来源，或被伪造绕过 | 换包前只读核对 |
-| 7 | **`.81` 要配餐饮的收单凭证** `shop.pay.internal-caller-credentials.FOOD`（X68），部署记录里只见过 `MALL`。缺了它，顾客自己线上付餐饮单会失败；店员收现金、出收款码、刷卡都不用它。做法见 §4「换包前配好餐饮的收单凭证」 | **写入要用户另行批准**；写之前先核对 166 |
+| 7 | **新包启动时要读 `n_service.file_media_asset`**（X66 图片记账），读不到就起不来，会自动退回旧包。不用加配置、不用建表 | 换包前只读核对，见 §2「核对图片记账表」；在 `.61` 上查要用户批准 |
 
 原先挡着的都解开了：新商家主体审核（X32）已修；美业 `V12`、零售 `V21` 和库存服务换包，12-24 随[美业换包](../beauty-next-release/README.md)做完。
 
@@ -99,15 +99,30 @@ bash site-check.sh 66755bacf-beauty
 | `SHOP_OUTBOX_ENABLED`、`SHOP_OUTBOX_MAINTENANCE`、`SHOP_OUTBOX_PLATFORM_MODE`、`SHOP_OUTBOX_LEGACY_SCAN` | 没有被关、没有停着、`unified`、不是 `true`。不对的话，付款、进厨房的消息不会投，见 §5 |
 | `SHOP_INVENTORY_SERVICE_BASE_URL` 和两个凭证 | 有值 |
 | §4 表里的配置 | 照那张表 |
-| 收单凭证 `shop.pay.internal-caller-credentials.MALL`、`.FOOD` | 都有值，写在 properties 文件里，键一字不差（大写）。写在环境变量或写成小写都算 `✗`。没配 `FOOD` 之前这一行是 `✗`，照 §4 配好再查 |
+| 收单凭证 `shop.pay.internal-caller-credentials.MALL` | 有值，写在 properties 文件里，键一字不差（大写）。写在环境变量或写成小写都算 `✗` |
+| 收单凭证 `shop.pay.internal-caller-credentials.FOOD` | 首店不用。没有或写法不对只报 `△`，不挡换包；开放顾客线上付款前要配好，见[最后一节](#9-开放顾客线上付款前) |
+| `SHOP_SERVICE_DB_URL`、`SHOP_SERVICE_DB_USER`、`SHOP_SERVICE_DB_PASS` | 都有值，图片记账用它们连服务库 |
+| `SHOP_MODULES_MEDIA_DATASOURCE` | 不设（默认就是 `service`），或是 `service` |
 | `SHOP_FOOD_ENABLED` | 不是 `true` |
 | `SHOP_JOB_ENABLED` | 没开；开了就要有任务库的地址 |
 
-**12-24 在 `.81` 跑过一次，全部 `✓`**（那时还没有查收单凭证）。值得记的：`SHOP_PRINT_ENABLED` 已经是 `true`；`SHOP_REALTIME_ENABLED` 没设；`SHOP_JOB_ENABLED=false`，写在 `ai-shop-all-v2.env`；库存 `PLATFORM`。是用管道送进 `bash -s` 跑的，没在 `.81` 留文件。换包前仍要再跑一次。
+**12-24 在 `.81` 跑过一次，全部 `✓`**（那时还没有查收单凭证和图片记账）。值得记的：`SHOP_PRINT_ENABLED` 已经是 `true`；`SHOP_REALTIME_ENABLED` 没设；`SHOP_JOB_ENABLED=false`，写在 `ai-shop-all-v2.env`；库存 `PLATFORM`。是用管道送进 `bash -s` 跑的，没在 `.81` 留文件。换包前仍要再跑一次。
 
 `SHOP_PRINT_ENABLED`、`SHOP_REALTIME_ENABLED`、库存归谁管，只列出现在的值，不算对错。最后列出现场设过的同类键名，用来发现本文没提到的。
 
 §4 表里的配置这次都核对过了，包括带 † 的几项（`SHOP_PAY_ACQUIRING_MODE` 是 12-25 另外只读看的，为 `v2`）。启动参数的全文仍以 `.81` 上的 `run.sh` 为准，仓库里的[副本](../v2-166-release/beauty81/run.sh)可能不同。
+
+### 核对图片记账表
+
+新包启动时会读一次 `n_service.file_media_asset`，表不在、缺列、连错库都起不来。**在 `.61` 上查要用户批准**，只读，什么都不改：
+
+```bash
+bash db.sh media <应用帐号>
+```
+
+应用帐号是 `.81` 上 `SHOP_SERVICE_DB_USER` 的值，由执行的人自己看了填，不要贴到别处。三行都是 `ok` 才往下：表在、22 列齐、帐号有增删改查权限。报权限不全时先看 `SHOW GRANTS`：经角色给的权限它认不出。
+
+它看不出 `SHOP_SERVICE_DB_URL` 指的是不是 `n_service`，`site-check.sh` 也不显示地址，这一项执行的人在 `.81` 上自己看一眼。退回旧包不用退库，旧包不读写这张表。
 
 ### B：核对库存服务
 
@@ -246,61 +261,11 @@ ls -l /data0/app/ai-shop-v2-beauty/releases/ && cat /data0/app/ai-shop-v2-beauty
 | `SHOP_MODULES_RISK_DATASOURCE`、`SHOP_RISK_BANNED_WORD_TABLE` † | 服务库的数据源名、`risk_banned_word` | 商品提交不了审核 |
 | `SHOP_PAY_ENTITY_PROFILES_ENABLED` | `true` | 主体审核的结果传不过来，主体一直不是 `ACTIVE` |
 | `SHOP_PAY_ACQUIRING_MODE` † | `v2` | 线上付款和退款全部失败 |
-| `shop.pay.internal-caller-credentials.FOOD`、`.MALL`（只能写在 properties 文件） | 有值，键用大写 | 见下面「换包前配好餐饮的收单凭证」 |
+| `shop.pay.internal-caller-credentials.MALL`（只能写在 properties 文件） | 有值，键用大写 | 顾客线上付商城单会失败 |
+| `SHOP_SERVICE_DB_URL`、`_USER`、`_PASS`，`SHOP_MODULES_MEDIA_DATASOURCE` | 前三项有值；最后一项不设或是 `service` | 读不到图片记账表，应用起不来 |
 | `COMMERCE_ENABLED`、`COMMERCE_STORE_CREATION_ENABLED` | `true` | 新店不是新模型（`STORE_V1`），餐饮入口开不了 |
 | `SHOP_PRINT_AGENT_TRUSTED_PROXIES`（`site-check.sh` 不查这一项，要人工看） | `192.168.3.166`，写在 `ai-shop-all-v2.env`，和换包一起重启。只写网关这一台 | 默认一个都不认：店里的打印代理配不了对，全回 401，厨房票打不出来。做法与原因见[首店打印安装](../food-job/首店打印安装.md) §5.2 |
 | `shop.inventory.remote-stock-sync.enabled` | **保持关**，不设就是关 | 打开会读写正式库没有的 `prd_store_stock_sync`，改门店库存报 500 |
-
-### 换包前配好餐饮的收单凭证
-
-> **要用户另行批准**：改的是 `.81` 的正式配置。没批准就不写。
-
-**谁会用到**：只有顾客自己线上付的餐饮单，也就是扫码点餐和顾客自己下的外带单，付款和退款都要它。店员收现金、出收款码、刷卡不用。首店先不开扫码点餐，所以缺它不影响店员收款；提前配好，是为了以后开的时候不漏。
-
-| 情形 | 会怎样 |
-|---|---|
-| 没配 | 顾客点付款打不开付款页，单一直没付；请求没发出去，不会扣款。接口不报错，只有日志里有 `PAY_INTERNAL_CALLER_NOT_CONFIGURED: FOOD` |
-| 配了，但写成小写 `food` | **收得进、退不出**：付款不分大小写，退款只认大写。退款一直停在处理中，日志是同一句 |
-| 写在环境变量里 | 绑不进去，等于没配（12-11 配 `MALL` 时踩过，见[当时的记录](../v2-166-release/README.md)） |
-
-以上按 `shop.order.online-pay.unified` 关着说（代码默认值）。它打开后餐饮单改用 `MALL`。
-
-12-25 在本机用演练库和假支付走过前两种，以及正确的写法：顾客自己下外带先付单，线上付 100 元，进厨房，店员退 50 元成功，付款与退款都用 `FOOD`。用的不是正式包，没有连 166；为了能走，临时开了顾客手机登录，并让假支付回「已开通线上收款」。
-
-**将来开顾客线上付款，光有凭证还不够**：near-pay 那边要有能收款的渠道，门店还要绑定收款账户（`POST /biz/store/payment`）。没有渠道时，顾客下单就回 20042。
-
-**1. 先核对 166，再写。** 顺序不能反：配了 `FOOD` 以后，`.81` 查一张 near-pay 没有的商城单时，会再用 `FOOD` 问一次；166 要是不认它，这些查询会从「查无此单」变成报错。请 near-pay 会话只读核对 `near-pay.internal.open` 在 166 的现值：
-
-- `true`，或没设（默认就是 `true`）：不比对凭证，往下做。
-- `false`：要先在 near-pay 给 `FOOD` 登记同一把凭证的 SHA-256。这也要另行批准，没登记好不要重启 `.81`。
-
-**2. 看有没有。** 跑 `site-check.sh`，看「收单调用方凭证」两行。`FOOD` 已经是 `✓` 就到此为止。
-
-**3. 没有才写。** 在 `.81` 执行。它先备份，再生成一把新的写进去，全程不显示内容；已经有任何写法的 `FOOD` 就停，不会改动：
-
-```bash
-sudo bash -c 'set -eu
-F=/data0/app/ai-shop-v2-beauty/conf/payment-sse.private.properties
-K=shop.pay.internal-caller-credentials.FOOD
-if grep -qiE "^[[:space:]]*shop[.]pay[.]internal-?caller-?credentials[.]food[[:space:]]*[=:]" "$F"; then echo "已经有 FOOD，停，没有改动"; exit 1; fi
-V=$(openssl rand -hex 24); [ ${#V} -eq 48 ]
-O=$F.before-food-cred-$(date -u +%Y%m%dT%H%M%SZ); cp -p "$F" "$O"
-[ -z "$(tail -c1 "$F")" ] || echo >> "$F"
-echo "$K=$V" >> "$F"
-echo "备份 $O"; stat -c "权限 %a 属主 %U" "$F"; echo "FOOD 行数 $(grep -c "^$K=." "$F")"'
-```
-
-要看到权限 `600`、行数 `1`。再跑一次 `site-check.sh`，两行都是 `✓`。
-
-**4. 不单独重启**，和换包一起生效。写完到换包之间如果 `.81` 自己重启，旧包也会读到它，所以第 1 步要先做完。
-
-**5. 退回**：用第 3 步打印的备份盖回去，再重启。重启前照上文先查发件箱。写入以后这个文件如果又被别人改过，就不要整份盖，只删 `FOOD` 那一行。
-
-```bash
-sudo cp -p <备份文件> /data0/app/ai-shop-v2-beauty/conf/payment-sse.private.properties
-```
-
-换回旧包不用删它。已经有顾客线上付过的餐饮单时不要删，删了那些单退不了款。
 
 ### 换包后先看
 
@@ -498,6 +463,7 @@ bash db.sh rollback 55
   - 新单的厨房单有时晚 10 秒才打：打印比厨房建单快一步时，要等下一次重试。
 
 - `site-check.sh` 在本机用仓库里的 `run.sh` 和假的配置文件走过 12 种情形，全对；放进去的假口令一个都没有显示出来。12-24 在 `.81` 跑过一次，全部 `✓`，见 §2。
+- 12-25 加了 `△` 一档和图片记账的核对，在本机另走 7 种：没有 `FOOD`、`FOOD` 写成小写都只提醒，退出码 0；没有 `MALL`、缺服务库口令、`SHOP_MODULES_MEDIA_DATASOURCE` 指到别处都是 `✗`，退出码 2。`db.sh media` 在本机走过 10 种：权限给在全库、按 `n\_%` 给、只给这张表都认得；只读帐号、给错库、有一个来源没给权限、没有这个帐号、少一列、没有表都会停下。这两样都还没在 `.81`、`.61` 上跑过。
 - 旧包在执行后的库上实际起过，结果见 §3。它是重编的，不是正式那个 jar，核对不了校验值；库是只含结构的正式库导出加样例数据，补了美业 `V12`、零售 `V21`；对外连接全部封住。那次没有验真实付款与退款、定时任务、异步投递、库存服务和退回脚本。
 
 - **发件箱旧格式行，在本机试过**（`3157a48abf`，`unified`；起后端时发件箱表是仓库迁移建的，两份 SQL 另在正式结构上单独试过）：塞两行旧格式的打印控制事件，后端起不来，报 `Outbox source requires reviewed legacy adoption: PLATFORM`；同样两行归档后，后端正常起来，用例跑过。`db.sh outbox`、`outbox-archive` 走过：条数不对、没写批准人、混进别的类型，都会停下，一行不改。`swap.sh` 用假的 `docker`、`curl` 走过不加 `HOLD`、加 `HOLD`、没有终端三种；停住时按 Ctrl-C、敲别的数都不会起新包。`swap.sh` 没在 `.81` 上跑过；`.61` 上 12-24 只跑过核对那份 SQL，归档没跑过。
@@ -566,3 +532,56 @@ bash db.sh rollback 55
 `v2` 在 `3c8b8e3e10` 改好了这个类，但连着 `V14` 以后的迁移，不能直接拿来验首店包。也就是说，`V13` 对活动版本、名额预留两张表的重复数据会不会停下，首店包上没有验到；执行前要照脚本里的核对语句先查，见[美业换包单](../beauty-next-release/README.md)。
 
 执行记录：只跑过两项只读核对（12-24，发件箱与 `.81` 配置，见 §2）。
+
+## 9 开放顾客线上付款前
+
+**首店上线不做这一节。** 要开扫码点餐，或让顾客自己下外带单时，先配好餐饮的收单凭证 `shop.pay.internal-caller-credentials.FOOD`（X68）。
+
+> **要用户另行批准**：改的是 `.81` 的正式配置。没批准就不写。
+
+**谁会用到**：只有顾客自己线上付的餐饮单，也就是扫码点餐和顾客自己下的外带单，付款和退款都要它。店员收现金、出收款码、刷卡不用。首店先不开扫码点餐，所以用不到。
+
+| 情形 | 会怎样 |
+|---|---|
+| 没配 | 顾客点付款打不开付款页，单一直没付；请求没发出去，不会扣款。接口不报错，只有日志里有 `PAY_INTERNAL_CALLER_NOT_CONFIGURED: FOOD` |
+| 配了，但写成小写 `food` | **收得进、退不出**：付款不分大小写，退款只认大写。退款一直停在处理中，日志是同一句 |
+| 写在环境变量里 | 绑不进去，等于没配（12-11 配 `MALL` 时踩过，见[当时的记录](../v2-166-release/README.md)） |
+
+以上按 `shop.order.online-pay.unified` 关着说（代码默认值）。它打开后餐饮单改用 `MALL`。
+
+12-25 在本机用演练库和假支付走过前两种，以及正确的写法：顾客自己下外带先付单，线上付 100 元，进厨房，店员退 50 元成功，付款与退款都用 `FOOD`。用的不是正式包，没有连 166；为了能走，临时开了顾客手机登录，并让假支付回「已开通线上收款」。
+
+**将来开顾客线上付款，光有凭证还不够**：near-pay 那边要有能收款的渠道，门店还要绑定收款账户（`POST /biz/store/payment`）。没有渠道时，顾客下单就回 20042。
+
+**1. 先核对 166，再写。** 顺序不能反：配了 `FOOD` 以后，`.81` 查一张 near-pay 没有的商城单时，会再用 `FOOD` 问一次；166 要是不认它，这些查询会从「查无此单」变成报错。请 near-pay 会话只读核对 `near-pay.internal.open` 在 166 的现值：
+
+- `true`，或没设（默认就是 `true`）：不比对凭证，往下做。
+- `false`：要先在 near-pay 给 `FOOD` 登记同一把凭证的 SHA-256。这也要另行批准，没登记好不要重启 `.81`。
+
+**2. 看有没有。** 跑 `site-check.sh`，看「收单调用方凭证」里 `FOOD` 那一行。已经是 `✓` 就到此为止。
+
+**3. 没有才写。** 在 `.81` 执行。它先备份，再生成一把新的写进去，全程不显示内容；已经有任何写法的 `FOOD` 就停，不会改动：
+
+```bash
+sudo bash -c 'set -eu
+F=/data0/app/ai-shop-v2-beauty/conf/payment-sse.private.properties
+K=shop.pay.internal-caller-credentials.FOOD
+if grep -qiE "^[[:space:]]*shop[.]pay[.]internal-?caller-?credentials[.]food[[:space:]]*[=:]" "$F"; then echo "已经有 FOOD，停，没有改动"; exit 1; fi
+V=$(openssl rand -hex 24); [ ${#V} -eq 48 ]
+O=$F.before-food-cred-$(date -u +%Y%m%dT%H%M%SZ); cp -p "$F" "$O"
+[ -z "$(tail -c1 "$F")" ] || echo >> "$F"
+echo "$K=$V" >> "$F"
+echo "备份 $O"; stat -c "权限 %a 属主 %U" "$F"; echo "FOOD 行数 $(grep -c "^$K=." "$F")"'
+```
+
+要看到权限 `600`、行数 `1`。再跑一次 `site-check.sh`，`FOOD` 从 `△` 变成 `✓`。
+
+**4. 重启 `.81` 才生效**，会断约 1 分钟，重启也要用户批准。能赶上换包就和换包一起。重启前照 §2 先查发件箱。
+
+**5. 退回**：用第 3 步打印的备份盖回去，再重启。重启前照 §2 先查发件箱。写入以后这个文件如果又被别人改过，就不要整份盖，只删 `FOOD` 那一行。
+
+```bash
+sudo cp -p <备份文件> /data0/app/ai-shop-v2-beauty/conf/payment-sse.private.properties
+```
+
+换回旧包不用删它。已经有顾客线上付过的餐饮单时不要删，删了那些单退不了款。
