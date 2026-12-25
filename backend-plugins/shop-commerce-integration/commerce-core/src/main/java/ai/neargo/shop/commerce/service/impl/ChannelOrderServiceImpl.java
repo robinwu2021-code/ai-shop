@@ -442,7 +442,7 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
         row.setCatalogHash(d.catalogHash());
         row.setCurrency(d.currency());
         row.setOriginalReceiptRef(snapshot.originalReceiptRef());
-        row.setCapturedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        row.setCapturedAt(UtcTime.now(clock));
         require((event.eventNo() == null) != (event.operationNo() == null));
         if (event.eventNo() != null) {
             var incoming =

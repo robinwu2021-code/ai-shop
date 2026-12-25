@@ -28,6 +28,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelConnectionIdentityPort;
 import ai.neargo.shop.spi.commerce.ChannelConnectionIdentityPort.Identity;
 import ai.neargo.shop.spi.commerce.ChannelConnectionIdentityPort.Proof;
@@ -181,7 +182,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                     revision.setVersion(0L);
                     revision.setDeleted(0);
                     row.setActiveRevisionNo(revision.getRevisionNo());
-                    row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+                    row.setCreatedAt(UtcTime.now());
                     row.setUpdatedAt(row.getCreatedAt());
                     revision.setCreatedAt(row.getCreatedAt());
                     revision.setUpdatedAt(row.getCreatedAt());
@@ -249,7 +250,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                     .set("active_revision_no", next.getRevisionNo())
                                     .set("version", request.version() + 1)
                                     .set("updated_by", actor)
-                                    .set("updated_at", LocalDateTime.now(ZoneOffset.UTC)));
+                                    .set("updated_at", UtcTime.now()));
                     return getConnection(entity, store, number);
                 },
                 ChannelConnectionVO::connectionNo);
@@ -311,7 +312,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                             op.setStatus("QUEUED");
                             op.setCurrentAttemptNo(0L);
                             op.setFence(0L);
-                            op.setNextRecoveryAt(LocalDateTime.now(ZoneOffset.UTC));
+                            op.setNextRecoveryAt(UtcTime.now());
                             operations.insert(op);
                             return ChannelOperationServiceImpl.view(op, null);
                         },
@@ -376,7 +377,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                     .set("status", request.status())
                                     .set("version", request.version() + 1)
                                     .set("updated_by", actor)
-                                    .set("updated_at", LocalDateTime.now(ZoneOffset.UTC));
+                                    .set("updated_at", UtcTime.now());
                     if (evidence != null) {
                         requireProof(c.identity(), evidence);
                         activeGrant(c);
@@ -451,7 +452,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                 || !"GRANTED".equals(grant.getStatus())
                 || grant.getCredentialRef() == null
                 || grant.getExpiresAt() != null
-                        && !grant.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                        && !grant.getExpiresAt().isAfter(UtcTime.now()))
             conflict();
         var scopes = new ObjectMapper().readValue(grant.getGrantedScopes(), List.class);
         if (!scopes.contains("CATALOG")
@@ -495,7 +496,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                                 .in("status", "QUEUED", "UNKNOWN", "SENDING")
                                                 .le(
                                                         "next_recovery_at",
-                                                        LocalDateTime.now(ZoneOffset.UTC))
+                                                        UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         int completed = 0;
@@ -519,7 +520,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                                         .last("FOR UPDATE"));
                                 if (!Set.of("QUEUED", "UNKNOWN", "SENDING").contains(op.getStatus())
                                         || op.getNextRecoveryAt()
-                                                .isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                                                .isAfter(UtcTime.now()))
                                     return null;
                                 if (!op.getBusinessRevision()
                                                 .equals(c.row().getVersion().toString())
@@ -543,7 +544,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                                 .set("fence", op.getFence())
                                                 .set(
                                                         "next_recovery_at",
-                                                        LocalDateTime.now(ZoneOffset.UTC)
+                                                        UtcTime.now()
                                                                 .plusSeconds(30)));
                                 var attempt =
                                         CatalogPersistence.audit(
@@ -554,7 +555,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                 attempt.setAttemptNo(op.getCurrentAttemptNo());
                                 attempt.setFence(op.getFence());
                                 attempt.setAttemptKind("VERIFY");
-                                attempt.setStartedAt(LocalDateTime.now(ZoneOffset.UTC));
+                                attempt.setStartedAt(UtcTime.now());
                                 attempt.setOutcome("STARTED");
                                 attempts.insert(attempt);
                                 return new VerificationWork(c, op, attempt);
@@ -616,7 +617,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                         .set(
                                                 "response_ref",
                                                 result == null ? null : result.receiptRef())
-                                        .set("finished_at", LocalDateTime.now(ZoneOffset.UTC)));
+                                        .set("finished_at", UtcTime.now()));
                         operations.update(
                                 Wrappers.<CimOperation>update()
                                         .eq("tenant_no", "MAIN")
@@ -628,7 +629,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                                         .set(
                                                 "next_recovery_at",
                                                 "UNKNOWN".equals(status)
-                                                        ? LocalDateTime.now(ZoneOffset.UTC)
+                                                        ? UtcTime.now()
                                                                 .plusMinutes(1)
                                                         : null));
                         return null;

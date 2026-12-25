@@ -17,11 +17,11 @@ import ai.neargo.shop.commerce.service.ChannelOperationService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
 
@@ -210,7 +210,7 @@ public class ChannelOperationServiceImpl implements ChannelOperationService {
                                                         "RUNNING")
                                                 .set(
                                                         "next_recovery_at",
-                                                        LocalDateTime.now(ZoneOffset.UTC)));
+                                                        UtcTime.now()));
                         if (scheduled != 1) throw BizException.of(ErrorCode.CONFLICT);
                     }
                     if ("MAPPING_VERIFY".equals(before.getOperationType())) {
@@ -224,7 +224,7 @@ public class ChannelOperationServiceImpl implements ChannelOperationService {
                                                 .eq("mapping_no", before.getBusinessRef())
                                                 .set(
                                                         "next_verification_at",
-                                                        LocalDateTime.now(ZoneOffset.UTC)));
+                                                        UtcTime.now()));
                         if (scheduled != 1) throw BizException.of(ErrorCode.CONFLICT);
                     }
                     var op = scoped(entity, store, number, true);
@@ -246,7 +246,7 @@ public class ChannelOperationServiceImpl implements ChannelOperationService {
                                     .eq("tenant_no", "MAIN")
                                     .eq("id", op.getId())
                                     .eq("version", request.version())
-                                    .set("next_recovery_at", LocalDateTime.now(ZoneOffset.UTC))
+                                    .set("next_recovery_at", UtcTime.now())
                                     .set("updated_by", actor)
                                     .set("version", request.version() + 1));
                     return getOperation(entity, number);

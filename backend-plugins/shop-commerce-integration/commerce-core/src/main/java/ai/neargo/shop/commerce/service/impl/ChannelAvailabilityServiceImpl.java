@@ -400,7 +400,7 @@ public final class ChannelAvailabilityServiceImpl
                         .set(
                                 "next_source_check_at",
                                 "STORE".equals(row.getAvailabilityKind())
-                                        ? LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+                                        ? UtcTime.now(clock)
                                         : null)
                         .setSql("version=version+1"));
     }

@@ -12,11 +12,10 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
 /** 账号仅建DRAFT；授权由独立动作完成，公开请求不能直接设置ACTIVE。 */
 public class ChannelAccountServiceImpl implements ChannelAccountService {
@@ -64,7 +63,7 @@ public class ChannelAccountServiceImpl implements ChannelAccountService {
                     row.setUpdatedBy(actor);
                     row.setVersion(0L);
                     row.setDeleted(0);
-                    row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+                    row.setCreatedAt(UtcTime.now());
                     row.setUpdatedAt(row.getCreatedAt());
                     accounts.insert(row);
                     return view(row);
