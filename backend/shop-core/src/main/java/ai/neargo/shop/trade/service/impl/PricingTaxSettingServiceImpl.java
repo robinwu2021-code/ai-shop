@@ -6,6 +6,7 @@ import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.TaxSettingDefinition;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.platform.AuditLogPort;
@@ -29,7 +30,6 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -178,13 +178,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
                             updated.version(),
                             PricingSnapshotHash.of(updated.json()),
                             context.actorNo()));
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        auditCommitted(context, key, original, updated);
-                    }
-                });
+        AfterCommit.run("税率设置审计 " + key, () -> auditCommitted(context, key, original, updated));
         return result;
     }
 

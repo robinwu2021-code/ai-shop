@@ -1248,6 +1248,38 @@ class ArchitectureTest {
 
     private static final Path DIRECT_SHA256_BASELINE = Path.of("..", "known-direct-sha256.txt");
 
+    /**
+     * 事务提交后、结束后的动作走 {@code AfterCommit}：没有事务怎么办、异常往不往外抛、延后边界算不算，
+     * 各写一份就各有一套答案（TDD-公共组件提取 X1）。语义确实不同的留在基线里，原因写在文件头。
+     */
+    @Test
+    @DisplayName("事务后动作只走 AfterCommit，不得自行 registerSynchronization（存量只减不增）")
+    void transactionCallbacksGoThroughAfterCommit() throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Pattern direct = Pattern.compile("\\bregisterSynchronization\\s*\\(");
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, List<String>> hits = new HashMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        .filter(x -> !x.endsWith("ai/neargo/shop/event/AfterCommit.java")).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    String key = repo.relativize(f).toString();
+                    direct.matcher(text).results().forEach(m -> {
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>())
+                                .add("第 " + (text.substring(0, m.start()).lines().count()) + " 行");
+                    });
+                }
+            }
+        }
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, DIRECT_TX_SYNC_BASELINE,
+                "提交后做一件事用 AfterCommit.run，提交或回滚都要收尾用 AfterCommit.onOutcome");
+    }
+
+    private static final Path DIRECT_TX_SYNC_BASELINE = Path.of("..", "known-direct-tx-sync.txt");
+
     @Test
     @DisplayName("顶层包必须登记：新开一个域，要同时登记进 DOMAINS 名单")
     void topLevelPackagesMustBeRegistered() {
