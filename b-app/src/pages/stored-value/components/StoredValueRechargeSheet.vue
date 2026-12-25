@@ -8,6 +8,7 @@ import {useMerchantStore} from '@/stores/merchant';
 import {money} from '@shared/utils/money';
 import {storedValuePending,type SvPending} from '@/shared/stored-value-pending';
 import {idempotencyKey} from '@shared/net/http-client';
+import {pendingCommand,serverAnswered} from '@ai-shop/core/pending-command';
 import {isBrandOffer,offerKey,offerName,type SvRechargeOffer,type SvProgress,type SvSelectedCustomer,type SvSelectionSource} from '@/api/stored-value-types';
 
 const props=defineProps<{visible:boolean;source?:SvSelectionSource;identified?:SvSelectedCustomer;planNo?:string}>();
@@ -30,10 +31,15 @@ const terminalTitles:Record<string,string>={CREDITED:'credited',CANCELLED:'cance
 const title=computed(()=>t(`storedValue.${progress.value?(terminalTitles[progress.value.status]||'processing'):'selectPlan'}`));
 const action=computed(()=>t(terminal.value?'storedValue.finish':progress.value?'storedValue.refresh':'storedValue.offlineConfirm'));
 function live(token:number){return props.visible&&foreground&&generation===token&&store===merchant.storeNo;}
-function persist(){if(pending.value)recovery.write(pendingScope,pending.value);}
+// 一个键下按会员分存多条，所以自己给读写
+const command=pendingCommand<Pending>(pending,{
+ read:()=>recovery.entries()[pendingScope]??null,
+ write:p=>recovery.write(pendingScope,p),
+ remove:p=>{if(p)recovery.remove(pendingScope,p);},
+},{save:'memory-first'});
 function accept(r:SvProgress){
- progress.value=r;if(pending.value){pending.value.progress=r;persist();}
- if(terminal.value&&pending.value)recovery.remove(pendingScope,pending.value);
+ progress.value=r;if(pending.value){pending.value.progress=r;command.persist();}
+ if(terminal.value)command.forget();
  if(r.status==='CREDITED'&&emitted!==r.rechargeNo){emitted=r.rechargeNo;emit('credited',r);}
 }
 function schedule(){clearTimeout(timer);if(props.visible&&foreground&&!terminal.value)timer=setTimeout(()=>void refresh(),3000);}
@@ -49,7 +55,7 @@ async function restore(p:Pending,scope:string,token:number){
   // The server refuses cancellation after receipt, in which case we re-read the original instead.
   try{const cancelled=await api.mSvCancelCreate(p.body,p.key);if(!live(token))return false;
    if(cancelled.status!=='CANCELLED'){accept(cancelled);return true;}
-   recovery.remove(scope,p);pending.value=null;resumed.value=false;
+   command.clear();resumed.value=false;
    if(!props.source&&!props.identified){progress.value=cancelled;return true;}
    progress.value=null;selected.value=null;return false;
   }catch{
@@ -107,14 +113,15 @@ async function submit(){
     if(!props.source)throw Error(t('storedValue.referenceExpired'));
     const c=await selectStoredValueMember(store,props.source);if(!live(token))return;customer.value=c;
    }
-   pending.value={body:{storeNo:store,customerRef:customer.value.customerRef,...(isBrandOffer(selected.value)?{scopeType:'BRAND' as const,planNo:null,versionNo:null,optionRef:selected.value.optionRef}:{scopeType:'STORE' as const,planNo:selected.value.planNo,versionNo:selected.value.versionNo})},key:idempotencyKey(),customer:customer.value,plan:selected.value,progress:null};persist();
+   const c=customer.value,plan=selected.value;
+   command.begin(()=>({body:{storeNo:store,customerRef:c.customerRef,...(isBrandOffer(plan)?{scopeType:'BRAND' as const,planNo:null,versionNo:null,optionRef:plan.optionRef}:{scopeType:'STORE' as const,planNo:plan.planNo,versionNo:plan.versionNo})},key:idempotencyKey(),customer:c,plan,progress:null}));
   }
-  const p=pending.value;const r=await api.mSvConfirmOffline(p.body,p.key);if(!live(token))return;accept(r);if(!terminal.value)schedule();
+  const p=pending.value!;const r=await api.mSvConfirmOffline(p.body,p.key);if(!live(token))return;accept(r);if(!terminal.value)schedule();
  }catch(e){if(live(token)){
   error.value=(e as Error).message;
   const p=pending.value;
-  if(p&&typeof (e as {code?:number}).code==='number'&&(e as {code:number}).code>0){
-   try{const original=await api.mSvResolveRecharge(p.body,p.key);if(live(token)&&!original.found){const sealed=await api.mSvCancelCreate(p.body,p.key);if(live(token)){if(sealed.status==='CANCELLED'){recovery.remove(pendingScope,p);pending.value=null;}else accept(sealed);}}else if(live(token)&&original.recharge)accept(original.recharge);}catch{error.value+=` · ${t('storedValue.networkUnknown')}`;}
+  if(p&&serverAnswered(e)){
+   try{const original=await api.mSvResolveRecharge(p.body,p.key);if(live(token)&&!original.found){const sealed=await api.mSvCancelCreate(p.body,p.key);if(live(token)){if(sealed.status==='CANCELLED')command.clear();else accept(sealed);}}else if(live(token)&&original.recharge)accept(original.recharge);}catch{error.value+=` · ${t('storedValue.networkUnknown')}`;}
   }else error.value+=` · ${t('storedValue.networkUnknown')}`;
  }}
  finally{if(generation===token)busy.value=false;}

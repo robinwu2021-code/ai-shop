@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.product.StockPort;
@@ -114,6 +115,7 @@ class AfterSaleRefundBookkeepingTest {
         when(items.selectList(any())).thenReturn(List.of(item));
         var service = new StoreOrderSettlementServiceImpl(mock(TradeMappers.OrderMapper.class), orders, payments, events,
                 none(PaidCollectionPort.class), none(InvoicePort.class), transactions);
+        service.setSequenceNumbers(new CountingNumbers());
         service.setStatusWriter(writer);
         service.setAfterSales(afterSales);
         ReflectionTestUtils.setField(service, "stock", stock);

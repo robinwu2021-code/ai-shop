@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PayModes;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
@@ -80,6 +81,7 @@ class OnlineOrderDeskTest {
                 mock(ShipmentTraceQueryPort.class));
         service.setOfflineTransactions(tx);
         service.setOfflineReceipts(receipts);
+        service.setSequenceNumbers(new CountingNumbers());
         service.setPaymentLifecycle(lifecycle);
         service.setPaymentResolutions(mock(PaymentResolutionService.class));
         service.setLineDelivery(mock(OrderLineDelivery.class));
