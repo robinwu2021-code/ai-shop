@@ -1,6 +1,7 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.spi.notify.OpsAlertPort;
 import ai.neargo.shop.spi.notify.OpsAlertPort.InvoiceAttention;
 import ai.neargo.shop.spi.platform.OpsStaffPort;
@@ -12,8 +13,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 发票模块要人处理的事 → 运营站内消息（TDD-发票中等项 §2.1）。
@@ -52,16 +51,7 @@ public class InvoiceOpsAlerts {
      * @param detail   补充说明，不含密钥与厂商原文
      */
     public void raise(String code, String entityNo, String subject, String detail) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int status) {
-                    send(code, entityNo, subject, detail);
-                }
-            });
-        } else {
-            send(code, entityNo, subject, detail);
-        }
+        AfterCommit.onOutcome(code, outcome -> send(code, entityNo, subject, detail));
     }
 
     private void send(String code, String entityNo, String subject, String detail) {
