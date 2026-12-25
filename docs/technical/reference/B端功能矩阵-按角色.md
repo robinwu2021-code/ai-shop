@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 59 个权限点 × 664 个受控端点**。
+统计：**6 个角色 × 59 个权限点 × 663 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -23,8 +23,8 @@
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 27 | ✅ | — | — | — | — | — |
-| `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | — | — | — | — |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
+| `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 16 | ✅ | — | ✅ | — | — | — |
 | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
@@ -474,27 +474,6 @@
 - `/biz/pricing-manual-adjustments/{no}:approve`
 - `/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}`
 
-### `ORDER_VIEW`　（OWNER、MANAGER）
-
-- `/biz/auth/pos-pin`
-- `/biz/auth/pos-pin/recovery`
-- `/biz/auth/pos-pin/recovery/challenges`
-- `/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify`
-- `/biz/auth/pos-pin/recovery/methods`
-- `/biz/auth/pos-pin/verify`
-- `/biz/order`
-- `/biz/order/summary`
-- `/biz/order/worklist`
-- `/biz/order/{subOrderNo}`
-- `/biz/order/{subOrderNo}/full`
-- `/biz/order/{subOrderNo}/inventory-trace`
-- `/biz/order/{subOrderNo}/logistics-updates`
-- `/biz/order/{subOrderNo}/trace`
-- `/biz/store-order/outcome`
-- `/biz/store-orders/{storeOrderNo}`
-- `/biz/x/food/checks/{checkNo}/tender`
-- `/biz/x/food/settlements/{settlementNo}`
-
 ### `VERIFY`　（OWNER）
 
 - `/biz/coupon-redeem`
@@ -514,6 +493,26 @@
 - `/biz/x/food/service-entitlements/extend`
 - `/biz/x/food/service-entitlements/grant`
 - `/biz/x/food/service-entitlements/list`
+
+### `ORDER_VIEW`　（OWNER、MANAGER）
+
+- `/biz/auth/pos-pin`
+- `/biz/auth/pos-pin/recovery`
+- `/biz/auth/pos-pin/recovery/challenges`
+- `/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify`
+- `/biz/auth/pos-pin/recovery/methods`
+- `/biz/auth/pos-pin/verify`
+- `/biz/order`
+- `/biz/order/summary`
+- `/biz/order/worklist`
+- `/biz/order/{subOrderNo}`
+- `/biz/order/{subOrderNo}/full`
+- `/biz/order/{subOrderNo}/inventory-trace`
+- `/biz/order/{subOrderNo}/logistics-updates`
+- `/biz/order/{subOrderNo}/trace`
+- `/biz/store-orders/{storeOrderNo}`
+- `/biz/x/food/checks/{checkNo}/tender`
+- `/biz/x/food/settlements/{settlementNo}`
 
 ### `INVOICE_READ`　（OWNER）
 

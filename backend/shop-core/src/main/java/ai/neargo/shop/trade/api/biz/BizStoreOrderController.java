@@ -125,9 +125,9 @@ public class BizStoreOrderController {
 
     /**
      * 按建单时的端上单号查建成了没有（TDD-收银读端补字段与小修 §2.17）：收银机送出建单后没收到回应时用，只读。
-     * 没有是正常的回答，不报错。
+     * 没有是正常的回答，不报错。能看单或能建单的都能查：收银员只有建单权限。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_VIEW + "','" + BizPerms.ORDER_CREATE + "')")
     @GetMapping("/biz/store-order/outcome")
     public CreateOutcome outcome(
             @RequestParam @NotBlank @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String clientOrderNo) {
