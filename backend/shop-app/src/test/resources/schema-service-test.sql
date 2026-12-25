@@ -393,6 +393,10 @@ CREATE TABLE IF NOT EXISTS `ivc_store_setting` (
   `created_by` varchar(32) DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `updated_by` varchar(32) DEFAULT NULL,
+  `range_alert_key` varchar(64) DEFAULT NULL,
+  `next_range_alert_key` varchar(64) DEFAULT NULL,
+  `no_buyer_action` varchar(16) DEFAULT NULL,
+  `donate_code` varchar(16) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ivc_store_setting` (`tenant_no`, `entity_no`, `store_no`)
 );
