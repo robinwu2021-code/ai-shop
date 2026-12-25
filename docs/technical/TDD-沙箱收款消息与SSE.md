@@ -302,7 +302,7 @@ MySQL 9 已运行 HTTP、原生存储和正式环境隔离的 17 项回归，全
 | 验收 | 内容 |
 |---|---|
 | D3 | RabbitMQ 入口收到与 HTTP 相同的原文与签名头，交给与该类 HTTP 端点相同的处理：`MERCHANT_COLLECTION.*` → `PaymentResultIntake`（同一事件 HTTP 与 MQ 各到一次只留一张回执），`MALL.*` → `OrderPaymentResultService`（`markPaid` 幂等，重复回 DUPLICATE）。MQ 不校验 5 分钟时效（消息可能积压），HTTP 仍校验；重放由回执唯一键或订单状态挡住。 |
-| D4 | MQ 上验签失败、格式不符（400）、门店不可信（403）、非正常收款（422）、路由键不认识，直接进死信不重投；商城单推送与回查不符（409）、回查不可用（503）、数据库等暂时错误退回重投，超过投递上限进死信。 |
+| D4 | MQ 上验签失败、格式不符（400）、门店不可信（403）、非正常收款（422）、路由键不认识，直接进死信不重投；商城单推送与回查不符（409）、回查不可用（503）、数据库等暂时错误隔一段时间重试（2026-12-25 起），超过上限进死信。 |
 | D5 | 默认关闭：`shop.inbound.rabbitmq.enabled=false` 时不建连接、不影响启动。订阅了 `MALL.*` 而没开收单 v2（`shop.pay.acquiring.mode=v2`）时启动失败，不静默丢商城单结果。 |
 
 ### §1 接口契约
@@ -313,6 +313,14 @@ MySQL 9 已运行 HTTP、原生存储和正式环境隔离的 17 项回归，全
 - 交换机 `nearpay.results`（topic、持久），两端都可声明（幂等）；路由键 `{destination}.PAYMENT_SUCCEEDED`。
 - 消息：持久；正文与 HTTP **逐字节相同**（UTF-8）；`message_id`=事件号；头为四个 `X-Payment-*` 签名头加 `X-Event-Type`。
 - near-pay 把同一目标的 HTTP 与 MQ 合成一次投递，两条都成功才算送达，所以 ai-shop 每个事件会经两条通道各收一次，靠上面的去重。
+- **2026-12-25 修正**：D4 的投递上限此前没有生效。spring-rabbit 4.0.4 退回消息时不计投递次数，一直失败的消息会无限重投、不进死信；`backend/pom.xml` 把 `spring-amqp.version` 固定到 4.0.6 修复。上限为 N 时最多处理 N+1 次，之后原文和签名头一起留在 `<queue>.dlq`，不丢弃。由 `RabbitInboundQueuesIT`（真实 RabbitMQ，没配环境变量就跳过）覆盖。
+- **2026-12-25 加重试间隔**（用户决定：先挡住数据库短暂中断，死信告警以后再做）：
+  - 暂时失败的消息另存进 `<queue>.retry.5000ms`（第 1 次）或 `<queue>.retry.30000ms`（之后每次），到时由 broker 送回原队列。上限 5 时共等 125 秒、最多处理 6 次，盖住一两分钟的中断；第 1 次只等 5 秒，瞬间抖动和「回查尚未追上」（409）能较快补上。间隔写死在 `RabbitInboundQueues.RETRY_DELAYS`，没有新增配置项。
+  - 等待不占消费线程，别的消息照常处理。重试的消息会晚于后到的消息，处理端本来就按回查和回执去重，不依赖顺序。
+  - `shop.payment-results` 的参数没有变，已有队列不用重建；启动时自动新建上面两条队列，MQ 账号要有建队列的权限。建不了或存不进时退回原队列立即重投，到上限进死信，不丢。
+  - 验签失败等永久错误仍只处理一次就进死信。中断超过 125 秒，消息仍会进死信；**死信目前没有告警，也没有程序读取，要人工查看**。
+  - 回退到旧包前，等重试队列清空（最多 30 秒）。旧包不认识从重试队列送回的路由键，会把它转死信。
+  - 事件总线（`RabbitTopology`，`shop.events.transport=rabbitmq`）没有加间隔，暂时失败仍会很快进死信。它的保序订阅不能用重试队列，否则同一聚合会乱序，要另外设计。缺省是 `local`，部署记录里没有环境开启；开启前要先解决。
 - ai-shop 队列 `shop.payment-results`（仲裁队列，`x-delivery-limit` 缺省 5），死信交换机 `shop.payment-results.dlx` → `shop.payment-results.dlq`；绑定键缺省 `MALL.PAYMENT_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`。
 
 **配置（ai-shop）**：
