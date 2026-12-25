@@ -95,6 +95,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         this.collectionAttempts = collectionAttempts;
     }
 
+    /** 收部分款之前关掉顾客打开着的线上付款；单测装配可为空 */
+    private OnlineCheckoutGate onlineCheckout;
+    @Autowired(required = false)
+    public void setOnlineCheckout(OnlineCheckoutGate onlineCheckout) {
+        this.onlineCheckout = onlineCheckout;
+    }
+
     /** 补记与更正 / 作废的窗口（已拍板 D4、D7）：门店市场时区「今天 − 31 天」00:00 起。 */
     private static final int WINDOW_DAYS = 31;
 
@@ -155,6 +162,9 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
         if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo(), cmd.splitShareNo());
+        if (cmd.orderNo() != null && onlineCheckout != null) {
+            onlineCheckout.closeBeforePartial(cmd.orderNo(), cmd.amountMinor());
+        }
         OfflineReceipt row;
         try {
             row = writes.execute(tx -> {
