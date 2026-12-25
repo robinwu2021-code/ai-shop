@@ -148,7 +148,40 @@ class ConsumerOrderFlowTest {
         assertThat(second).isEqualTo(first);
         assertThat(ai.neargo.shop.numbering.DocumentNumberFormatter.isValid(
             ai.neargo.shop.numbering.DocumentType.TRADE_ORDER,first)).isTrue();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_document_number WHERE source_no=? AND document_type='TRADE_ORDER'",Integer.class,first)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_document_number WHERE document_type IN ('TRADE_ORDER','TRADE_SUBORDER')",Integer.class))
+                .as("订单号不再登记").isZero();
+    }
+
+    @Test
+    @DisplayName("指定买家下单读的是买家的购物车，与谁登录无关；单据号就是订单号")
+    void orderForAGivenBuyerReadsThatBuyersCart() throws Exception {
+        String buyer = login("13700137011");
+        addToCart(buyer, "G0004", "SK0005", 1);
+        String other = login("13700137012");
+        addToCart(other, "G0002", "SK0003", 1);
+        String buyerNo = jdbc.queryForObject(
+                "SELECT user_no FROM ord_cart_item WHERE sku_no='SK0005' AND deleted=0 ORDER BY id DESC LIMIT 1", String.class);
+        String otherNo = jdbc.queryForObject(
+                "SELECT user_no FROM ord_cart_item WHERE sku_no='SK0003' AND deleted=0 ORDER BY id DESC LIMIT 1", String.class);
+        assertThat(otherNo).isNotEqualTo(buyerNo);
+
+        // 这里没有登录人：读错人会直接报未登录
+        var placed = orderService.createFor(buyerNo, new ai.neargo.shop.trade.service.OrderService.CreateOrderCommand(
+                java.util.List.of(), "STORE_PICKUP", "PP0001", null, null, null, null, null, null, null, null, null, false,
+                null, null, null), "idem-for-buyer", null);
+
+        String orderNo = placed.payOrderNo();
+        assertThat(jdbc.queryForList("SELECT DISTINCT user_no FROM ord_store_order WHERE pay_group_no=?", String.class,
+                orderNo)).containsExactly(buyerNo);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_cart_item WHERE user_no=? AND deleted=0", Integer.class,
+                buyerNo)).as("下过单的行清掉").isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_cart_item WHERE user_no=? AND deleted=0", Integer.class,
+                otherNo)).as("别人的购物车不动").isEqualTo(1);
+        String subNo = placed.subOrders().getFirst().orderNo();
+        mvc().perform(get("/mp/order/" + orderNo).header("Authorization", "Bearer " + buyer))
+                .andExpect(jsonPath("$.data.payDocumentNo").value(orderNo))
+                .andExpect(jsonPath("$.data.subOrders[0].documentNo").value(subNo))
+                .andExpect(jsonPath("$.data.subOrders[0].payDocumentNo").value(orderNo));
     }
 
     @Test

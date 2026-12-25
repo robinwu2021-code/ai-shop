@@ -37,16 +37,9 @@ import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.invoicebridge.InvoiceAutoIssueConsumer;
 import ai.neargo.shop.invoicebridge.InvoiceRefundAdjustConsumer;
 import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
-import ai.neargo.shop.numbering.DocumentNumberFormatter;
-import ai.neargo.shop.numbering.DocumentNumberGenerator;
-import ai.neargo.shop.numbering.DocumentOwner;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.ZoneId;
-import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
 import ai.neargo.shop.numbering.store.CosIdSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
@@ -136,7 +129,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -6079,18 +6071,8 @@ class StoreOrderMysqlTest {
             var platformManager = new DataSourceTransactionManager(Db.platform);
             var ownership = new StoreOwnershipWritePortImpl(new JdbcTemplate(Db.ds), new JdbcTemplate(Db.platform),
                     platformManager);
-            var generator = mock(DocumentNumberGenerator.class);
-            var seq = new AtomicLong();
-            when(generator.reserve(any(DocumentType.class), any(Instant.class))).thenAnswer(inv -> {
-                DocumentType type = inv.getArgument(0);
-                var today = LocalDate.now();
-                return new ReservedDocumentNumber(type, today,
-                        DocumentNumberFormatter.format(type, today, seq.incrementAndGet()));
-            });
-            var repository = new JdbcDocumentNumberRepository(DocumentOwner.CORE, (DataSourceTransactionManager) tx);
-            var numbers = new DocumentNumberCoordinator(repository, generator, tx);
             var provider = new StaticListableBeanFactory(Map.of("invoices", invoices)).getBeanProvider(InvoicePort.class);
-            return new StoreOrderServiceImpl(orders, subs, items, fills, goods, policyPort, ownership, numbers,
+            return new StoreOrderServiceImpl(orders, subs, items, fills, goods, policyPort, ownership, sequences(tx),
                     provider, tx, settlements);
         }
 

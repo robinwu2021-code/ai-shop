@@ -1,6 +1,6 @@
 # TDD：号码生成换 CosId，并清理旧发号代码与表
 
-> 状态：**第 1 步已实现并合入 v2，未部署**（2026-12-25）；第 2–5 步待确认。正式库没有动，**部署 v2 之前必须先跑 30 号脚本**。第 1 步的改动、与方案的差异和测试见 §12。
+> 状态：**第 1 步已实现并合入 v2，未部署**（2026-12-25）；**第 2 步已实现，未合入 v2**（2026-12-25，见 §13 与 [ADR-074](ADR/ADR-074-订单号由CosId发且不再登记.md)）；第 3–5 步待确认。正式库没有动，**部署 v2 之前必须先跑 30 号脚本**。第 1 步见 §12。
 > 前置：[号码生成：场景、需求与方案对比](./design/号码生成-场景需求与方案对比.md)
 
 ## 0. 结论
@@ -374,3 +374,50 @@ FROM n_base.sys_document_number GROUP BY document_type;
 - **顺序**：先跑 30 号脚本，核对 `missing`、`behind` 都是 0，再换新包。搬数到换包之间暂停开新店。
 - **数据库中断**：已预取的号发完后取号报错；数据库恢复后不用重启，最长约 5 秒（CosId 的重试间隔上限）恢复。
 - **多 2 个数据库连接**：每个应用实例的发号池最多 2 个，空闲时会释放。
+
+## 13. 第 2 步：主单、子单直接取号（2026-12-25 用户要求开始）
+
+### 13.1 做法
+
+| 位置 | 改成 |
+|---|---|
+| `OrderServiceImpl` 建单 | 事务里直接 `next("OD")`、`next("OS")`；不再预留、不再写登记行 |
+| 购物车下单 | 读购物车改为显式传买家，与建单同一处、同一事务，只读一次；代客下单不会取到登录人的购物车 |
+| `StoreOrderServiceImpl` 建单 | `next("OS")`；事务边界不变（`withStoreLock` 包住交易库事务，并拒绝外层已有事务） |
+| `IndustryOrderServiceImpl`、`IndustryChannelOrderStore` 建单 | `next("OD")`、`next("OS")`；事务改为 `withStoreLock` 包住交易库事务，见 13.2 |
+| `OrderVO` 的 `documentNo`、`payDocumentNo` | 恒等于 `orderNo`、`payOrderNo`，由构造时给出，不再查登记表 |
+| `OrderDocumentNumbers` | 删 |
+| `OrderCreationNumberReservations` | 只剩顾客取消时预留售后单号，改名 `OrderCancelNumberReservations`，第 3 步再删 |
+
+### 13.2 顺带修正：行业单建单的事务
+
+原来借发号工具的 `transaction(...)` 开事务，开的是**主库**事务。交易库单独部署时，建单意图、来源绑定、渠道导入、渠道报价这几张交易表的写入不在同一个事务里，中途失败会留下半套数据。改为与门店单相同的写法：主库锁住门店归属，里面开交易库事务。
+
+### 13.3 验收
+
+| # | 内容 |
+|---|---|
+| S1 | 四条建单路径发出的 OD / OS 格式不变，登记表不再新增 OD / OS 行 |
+| S2 | 订单接口的 `documentNo`、`payDocumentNo` 等于订单号、主单号，含子单与列表 |
+| S3 | 同一幂等键重复提交购物车下单，只有一张单 |
+| S4 | 代客下单、指定买家下单读的是该买家的购物车 |
+| S5 | 行业单建单中途失败，交易库的写入全部回滚 |
+| S6 | 顾客取消仍能领到售后单号 |
+
+### 13.4 上线前核对
+
+在正式库只读跑 §5 的 `sys_document_number` 统计。`TRADE_ORDER`、`TRADE_SUBORDER` 的 `different_no` 不为 0，说明有旧单的显示号会从登记过的号变成订单号，先给用户看再换包。**尚未执行，执行要用户批准。**
+
+### 13.5 实现记录（2026-12-25）
+
+- 与方案的差异：建单类没有整个删掉 `OrderCreationNumberReservations`，因为它还替顾客取消预留售后单号，见 13.1。
+- 请求指纹仍按顾客原始提交的内容算，所以购物车清空后用同一幂等键重试、换包前后重试，都认得出同一单。
+- 测试（均在本机）：
+
+| 验收 | 测试 |
+|---|---|
+| S1、S3 | `ConsumerOrderFlowTest`（MySQL）：同键只出一单，登记表没有 OD / OS 行 |
+| S2、S4 | `ConsumerOrderFlowTest.orderForAGivenBuyerReadsThatBuyersCart` |
+| S5 | `IndustryUntrackedOrderTest.aFailedPlacementRollsTheTradeTransactionBack`、`IndustryChannelStockLifecycleTest.anImportIsNotLeftBehindWhenItsQuoteCannotBeWritten` |
+| S6 | `OrderCancelNumberReservationsTest` |
+| 回归 | shop-core 建单相关 688 个、`StoreOrderMysqlTest` 与 `IndustryServiceOrderMysqlTest` 200 个、餐饮守门 7 个 |
