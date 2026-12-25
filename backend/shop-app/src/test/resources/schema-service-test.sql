@@ -1,5 +1,5 @@
 -- 【自动生成，勿手改】由 backend/scripts/gen-service-test-schema.py 生成。
--- 平台服务库里发票用到的表，H2（MODE=MySQL）版；每个新连接都会重放，必须幂等。
+-- 平台服务库里发票、图片记账用到的表，H2（MODE=MySQL）版；每个新连接都会重放，必须幂等。
 
 CREATE TABLE IF NOT EXISTS `ivc_regime_profile` (
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -389,14 +389,43 @@ CREATE TABLE IF NOT EXISTS `ivc_store_setting` (
   `store_no` varchar(32) NOT NULL,
   `default_tax_type` varchar(16) DEFAULT NULL,
   `invoice_timing` varchar(16) NOT NULL,
-  `no_buyer_action` varchar(16) DEFAULT NULL,
-  `donate_code` varchar(16) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by` varchar(32) DEFAULT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `updated_by` varchar(32) DEFAULT NULL,
   `range_alert_key` varchar(64) DEFAULT NULL,
   `next_range_alert_key` varchar(64) DEFAULT NULL,
+  `no_buyer_action` varchar(16) DEFAULT NULL,
+  `donate_code` varchar(16) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ivc_store_setting` (`tenant_no`, `entity_no`, `store_no`)
+);
+
+CREATE TABLE IF NOT EXISTS `file_media_asset` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `asset_key` varchar(255) NOT NULL,
+  `entity_no` varchar(32) NOT NULL,
+  `store_no` varchar(32) NOT NULL,
+  `biz_type` varchar(16) NOT NULL,
+  `bytes` bigint NOT NULL,
+  `width` int DEFAULT NULL,
+  `height` int DEFAULT NULL,
+  `content_type` varchar(32) DEFAULT NULL,
+  `storage_provider_code` varchar(16) DEFAULT NULL,
+  `storage_location_ref` varchar(64) DEFAULT NULL,
+  `status` varchar(10) NOT NULL,
+  `last_referenced_at` datetime DEFAULT NULL,
+  `last_ref_desc` varchar(128) DEFAULT NULL,
+  `marked_at` datetime DEFAULT NULL,
+  `uploaded_by` varchar(32) DEFAULT NULL,
+  `purge_batch_no` varchar(32) DEFAULT NULL,
+  `purged_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_by` varchar(32) DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `updated_by` varchar(32) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_ivc_store_setting` (`tenant_no`, `entity_no`, `store_no`)
+  KEY `idx_status_marked` (`status`, `marked_at`),
+  KEY `idx_store_status` (`store_no`, `status`),
+  UNIQUE KEY `uk_asset_key` (`asset_key`)
 );

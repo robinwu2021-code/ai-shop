@@ -1,7 +1,7 @@
 package ai.neargo.shop.promotion.entity;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -59,6 +59,11 @@ public record RecurringRule(Set<Integer> weekdays, LocalTime from, LocalTime to)
                 : null;
     }
 
+    /** 这一天在不在每周的那几天里 */
+    boolean onDay(LocalDate day) {
+        return weekdays.isEmpty() || weekdays.contains(day.getDayOfWeek().getValue());
+    }
+
     /**
      * 此刻在不在这个周期里。
      *
@@ -68,11 +73,8 @@ public record RecurringRule(Set<Integer> weekdays, LocalTime from, LocalTime to)
      */
     public boolean matches(long epochMillis, ZoneId zone) {
         ZonedDateTime t = Instant.ofEpochMilli(epochMillis).atZone(zone);
-        if (!weekdays.isEmpty()) {
-            DayOfWeek dow = t.getDayOfWeek();
-            if (!weekdays.contains(dow.getValue())) {
-                return false;
-            }
+        if (!onDay(t.toLocalDate())) {
+            return false;
         }
         LocalTime now = t.toLocalTime();
         if (from != null && now.isBefore(from)) {

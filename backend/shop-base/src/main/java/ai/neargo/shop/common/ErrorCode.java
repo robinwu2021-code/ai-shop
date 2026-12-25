@@ -687,12 +687,14 @@ public enum ErrorCode {
     TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
     /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
     TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
+    /** 券还有，但这个人已经领到每人上限。与 {@link #COUPON_SOLD_OUT} 分开：那个是谁都发不出去了 */
+    COUPON_USER_LIMIT(40051, "err.marketing.coupon_user_limit"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
     MEMBER_CODE_INVALID(40041, "err.member.code_invalid"),
     MEMBER_GUEST_UNAVAILABLE(40042, "err.member.guest_unavailable"),
-    /** 会员是本店的，但还没有顾客帐号：用不了会员优惠，不带会员照样能下单 */
+    /** 会员是店员在柜台加的，本人还没有顾客帐号；这一步非有帐号不可（买次卡、先付单按会员报价） */
     MEMBER_ACCOUNT_REQUIRED(40050, "err.member.account_required"),
 
     // ---- 5xxxx 资金 ----
@@ -1708,6 +1710,8 @@ public enum ErrorCode {
     FOOD_CARRY_SAME_PERSON(80149, "err.food.carry_same_person"),
     /** 餐饮结转：选的负责人现在不行（离职、不是这家店的，或看不到订单）。下一步是重新选一位 */
     FOOD_CARRY_OWNER_INVALID(80150, "err.food.carry_owner_invalid"),
+    /** 这家店还没开放的餐饮功能（渠道餐牌绑定的表没建）。不复用 BAD_REQUEST、CONFLICT：改内容、重试都没有用 */
+    FOOD_FEATURE_NOT_OPEN(80151, "err.food.feature_not_open"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 

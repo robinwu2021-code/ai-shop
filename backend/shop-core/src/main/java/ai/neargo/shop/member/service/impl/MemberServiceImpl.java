@@ -257,6 +257,12 @@ public class MemberServiceImpl implements MemberService {
         return profiles.find(entityNo, personNo);
     }
 
+    @Override
+    public Optional<MbrMember> findByNo(String entityNo, String memberNo) {
+        return DataScopeContext.executeWithoutScope(() -> Optional.ofNullable(memberMapper.selectOne(
+                MemberRows.ofEntity(entityNo).eq(MbrMember::getMemberNo, memberNo))));
+    }
+
     // ---------------------------------------------------------------- 读
 
     @Override

@@ -171,7 +171,6 @@ mch_store_group
 mch_store_group_member
 mch_store_opening_request
 mkt_campaign
-mkt_counter_campaign_fence
 msg_faq
 notify_ticket
 ord_cash_count
@@ -260,7 +259,6 @@ sys_banned_word
 sys_idempotent
 sys_industry
 sys_legal_form
-sys_media_asset
 sys_merchant_plan_def
 sys_notify_log
 sys_region

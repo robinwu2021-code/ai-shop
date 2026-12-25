@@ -30,7 +30,7 @@ public interface FulfillmentQueryPort {
      *
      * @return 是否推进成功（已是终态则 false）
      */
-    boolean complete(String subOrderNo, String operatorNo, String label);
+    boolean complete(String subOrderNo, String operatorNo, StatusNote note);
 
     /**
      * 履约必需字段。**刻意不含金额与完整手机号** —— Port 返回的结构本身就是裁剪过的，
@@ -77,5 +77,5 @@ public interface FulfillmentQueryPort {
      *
      * @param label 展示给买家的一句话，如「自提点上报短少：少了两袋」
      */
-    void reportException(String subOrderNo, String operatorNo, String label);
+    void reportException(String subOrderNo, String operatorNo, StatusNote note);
 }

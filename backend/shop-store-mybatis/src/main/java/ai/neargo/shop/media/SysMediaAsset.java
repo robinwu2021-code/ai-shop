@@ -24,7 +24,7 @@ import java.time.LocalDateTime;
  * 三方分属不同模块，和 Outbox、幂等表是同一类横切基础设施。
  */
 @Data
-@TableName("sys_media_asset")
+@TableName("file_media_asset")
 public class SysMediaAsset {
 
     /** 刚写行、字节还没落盘。崩在这一步只留下可对账的行，不会产生查不出来的孤儿。 */
@@ -38,7 +38,7 @@ public class SysMediaAsset {
      * 删除一律要运营在页面上勾选、强确认、发起任务。
      * 下次扫描若发现它又被引用，会救回 {@link #ACTIVE}。
      */
-    public static final String RECLAIMABLE = "RECLAIMABLE";
+    public static final String RECLAIMABLE = "RECLAIM";
     /** 文件已删，行永久保留。 */
     public static final String PURGED = "PURGED";
 

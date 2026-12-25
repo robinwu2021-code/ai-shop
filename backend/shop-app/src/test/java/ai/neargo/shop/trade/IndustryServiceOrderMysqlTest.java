@@ -226,8 +226,8 @@ class IndustryServiceOrderMysqlTest {
         coupons.amounts.clear();
         coupons.usedBy.clear();
         org.mockito.Mockito.clearInvocations(activities);
-        when(members.requireUser("MAIN", "E1", "S1", "M-U")).thenReturn("U");
-        when(members.requireUser("MAIN", "E1", "S1", "M-OTHER")).thenReturn("U-OTHER");
+        when(members.userOf("MAIN", "E1", "S1", "M-U")).thenReturn("U");
+        when(members.userOf("MAIN", "E1", "S1", "M-OTHER")).thenReturn("U-OTHER");
         pricing();
         var quotes = new PriceQuoteServiceImpl(mapper(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper.class),

@@ -169,6 +169,9 @@ public interface OrderService {
      */
     void closeUnpaid(String orderNo, String reason);
 
+    /** 对账自查：通道确认没有这一笔，把待付款的单关掉 */
+    void closeNotFoundInChannel(String orderNo);
+
     /** 同上，但是有人要取消，不是到点：取消事件的 {@code event} 是 {@code CANCEL}，流水记下操作人（没有店员的传 {@code SYSTEM}） */
     void cancelUnpaid(String orderNo, String reason, String operatorNo);
 

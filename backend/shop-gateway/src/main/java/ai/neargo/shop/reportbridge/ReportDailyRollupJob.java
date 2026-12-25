@@ -141,7 +141,7 @@ public class ReportDailyRollupJob implements JobHandler {
                 a.attributedOrders(), a.commissionMinor(), a.serviceFeeMinor(),
                 a.freightIncomeMinor(), a.netMinor(),
                 // 币种跟着商户走，本期只有人民币；多币种时从子单上带出来
-                "CNY");
+                "CNY", a.discountMinor(), a.receivedMinor());
     }
 
     private static DailyGoodsRow toGoodsRow(MerchantOrderService.GoodsAgg a) {

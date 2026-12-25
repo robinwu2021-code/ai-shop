@@ -750,7 +750,8 @@ export const marketingMock: Pick<MerchantApi,
       for (const g of a.goodsNos) {
         if (goodsNos.includes(g)) {
           out.push({ goodsNo: g, activityNo: a.activityNo, activityName: a.name,
-            benefitType: a.benefitType });
+            benefitType: a.benefitType, startAt: a.startAt, endAt: a.endAt,
+            storeNos: a.storeNo ? [a.storeNo] : [], triggerType: a.triggerType });
         }
       }
     }

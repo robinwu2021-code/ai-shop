@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
 import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
@@ -58,7 +59,10 @@ public interface OrderPageQueryService {
 
     // ------------------------------------------------------------------ 运营端（订单领域 G4、G7、G8）
 
-    /** 运营端一行：比商家端多商家编号与名称 */
+    /**
+     * 运营端一行：比商家端多商家编号与名称（下单时的快照，没有快照的给现名）。
+     * {@code order.entry} 与商家端不同：建失败、被换掉的收款尝试不算，与 {@code entries} 筛选同一口径，都不算时为空。
+     */
     record OpsRow(String merchantNo, String merchantName, Row order) { }
 
     record OpsPage(List<OpsRow> items, String nextCursor) { }
@@ -78,7 +82,7 @@ public interface OrderPageQueryService {
                       String channelTradeNo, String cardBrand, String cardLast4, String failCode, String operatorNo,
                       Long createdAt, Long paidAt, Long settledAt, Long expireAt) { }
 
-    /** 一行收款流水；退款为负数，{@code correctsRecordNo} 是被退的那一行 */
+    /** 一行收款流水；退款为负数，{@code correctsRecordNo} 是被退的那一行；{@code method} 与 {@link Row#paymentMethods} 同一套词 */
     record OpsPayment(String recordNo, String purpose, String source, String method, String entry, long amountMinor,
                       String currency, String status, String payOrderNo, String payChannel, String exceptionReason,
                       String correctsRecordNo, String refundNo, String note, String recordedBy, Long receivedAt) { }
@@ -88,8 +92,9 @@ public interface OrderPageQueryService {
                      String payOrderNo, String refundNo, String operatorNo, String approverNo, String failCode,
                      Long createdAt, Long settledAt) { }
 
+    /** 一行状态记录；{@code action}、{@code params} 同商家端完整详情的操作纪录（{@link MerchantOrderFullVO.Operation}） */
     record OpsEvent(String event, String fromStatus, String status, String label, String operatorType, String operatorNo,
-                    Long at) { }
+                    Long at, String action, Map<String, String> params) { }
 
     /**
      * @param deliveries        每行服务做了几份，没有登记过的给空数组

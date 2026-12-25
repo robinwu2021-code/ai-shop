@@ -94,8 +94,9 @@
 **整单退完退券退名额**（`StoreOrderBenefitReturnConsumer`）：接在门店订单退款事件后面，订单状态是已退款才退。
 不放在退款事务里：退券、退名额在另一个库，放在事件里失败能重试，而且两样退回都幂等。
 
-**不退的两种**：没有合并支付单、走售后退款的门店单（`AfterSaleServiceImpl#returnBenefitsIfWholeOrderRefunded`），
-以及线上整单退款。前者售后那边自己退券，两者的活动名额都按原来的口径不退，本批不改。
+**走售后退款的单**：没有合并支付单、走售后退款的门店单，以及线上单，券由售后自己退
+（`AfterSaleServiceImpl#returnBenefitsIfWholeOrderRefunded`）。本批做的时候它们的活动名额不退；
+2026-12-24 改为整单退完也退，部分退不退，见 [走查后补齐 §2.5](TDD-会员营销走查后补齐.md)。
 
 ### 任务
 

@@ -13,7 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerFooter, Field, FieldGrid } from "@/components/ui/drawer";
 import { IdCell, Pagination } from "@/components/ui/misc";
-import { labelOf, type StoreOrdersCopy } from "./copy";
+import { cardText, labelOf, type StoreOrdersCopy } from "./copy";
 import { ValueBadge, useLocalList } from "./kit";
 import { StoreOrderDetailDrawer } from "./order-detail";
 
@@ -26,7 +26,7 @@ export function TerminalTab({ c }: { c: StoreOrdersCopy }) {
   const q = useQuery({ queryKey: ["terminal-payment-exceptions", status], queryFn: () => api.listTerminalPaymentExceptions(status) });
   const list = useLocalList(q.data, (r) => [r.storeNo, r.entityNo, r.storeOrderNo, r.payOrderNo, r.attemptNo, r.terminalNo]);
   const openOrder = (no: string) => { setSelected(null); setOrderNo(no); };
-  const card = (r: TerminalPaymentException) => r.cardLast4 ? `${r.cardBrand ?? ""} ···· ${r.cardLast4}`.trim() : c.none;
+  const card = (r: TerminalPaymentException) => cardText(c, r.cardBrand, r.cardLast4) ?? c.none;
 
   const cols: Column<TerminalPaymentException>[] = [
     { header: c.colAttemptNo, cell: (r) => <IdCell value={r.attemptNo} /> },
@@ -59,7 +59,7 @@ export function TerminalTab({ c }: { c: StoreOrdersCopy }) {
         <FieldGrid>
           <Field className="mb-3" label={c.status}><ValueBadge c={c} prefix="terminal" value={selected.status} /></Field>
           <Field className="mb-3" label={c.colPaid}>{money(selected.paidMinor, selected.currency)}</Field>
-          <Field className="mb-3" label={c.fFailCode}>{selected.failCode ?? c.none}</Field>
+          <Field className="mb-3" label={c.fFailCode}>{labelOf(c, "fail", selected.failCode)}</Field>
           <Field className="mb-3" label={c.colCard}>{card(selected)}</Field>
           <Field className="mb-3" label={c.fEntity}>{selected.entityNo}</Field>
           <Field className="mb-3" label={c.colStore}>{selected.storeNo}</Field>

@@ -17,6 +17,8 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.spi.trade.OrderLogAction;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -285,13 +287,20 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         sub.setRefundedMinor(amount);
         // O10 全部退完（订单状态机 D6：原来直接写 REFUNDED）
         var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, actorNo,
-                "CASH_REFUND", OrderContext.authorizedOnly().withFullyRefunded(true)));
+                OrderLogAction.STORE_CASH_REFUNDED.note(), OrderContext.authorizedOnly().withFullyRefunded(true)));
         if (!fired.changed()) throw BizException.of(ErrorCode.CONFLICT);
         restoreStock(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true,
-                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt(), null, linesLeft(sub)));
+                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt(), null, linesLeft(sub),
+                memberWithoutAccount(sub)));
+    }
+
+    /** 他在订单上没有顾客号，付清、退款事件要带会员号，会员那边才计得到他名下 */
+    private String memberWithoutAccount(OrdSubOrder sub) {
+        return sub.getUserNo() != null ? null
+                : unscoped(() -> posFacts.memberWithoutAccount(sub.getTenantNo(), sub.getStoreOrderNo()));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -356,7 +365,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Override
     public void recordTerminalRefund(TerminalRefund r) {
         var sub = insertRefundRow(r, r.kind());
-        applyRefund(sub, r.payOrderNo(), r.refundNo(), r.refundMinor(), r.kind(), "TERMINAL_" + r.kind(),
+        applyRefund(sub, r.payOrderNo(), r.refundNo(), r.refundMinor(), r.kind(),
+                OrderLogAction.STORE_TERMINAL_REFUNDED.note(r.kind()),
                 RefundKind.VOID.equals(r.kind()) ? "终端撤销" : "终端退款");
     }
 
@@ -382,7 +392,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     // 支付单号不落在退款行上（uk_ord_payment_pay_order_no 只给收款行），靠 corrects_record_no 指回原收款
                     sub.getStoreOrderNo(), r.source(), null, r.payChannel(), r.requestKey(),
                     r.correctsRecordNo(), r.kind(), r.refundedAt(), operator));
-            applyRefund(sub, r.payOrderNo(), r.requestKey(), r.refundMinor(), r.kind(), r.source() + "_REFUND",
+            applyRefund(sub, r.payOrderNo(), r.requestKey(), r.refundMinor(), r.kind(),
+                    OrderLogAction.STORE_PAYMENT_REFUNDED.note(r.source(), r.kind()),
                     RefundKind.CASH.equals(r.kind()) ? "现金退款"
                             : RefundKind.EXTERNAL.equals(r.kind()) ? "线下退款" : "原路退款");
             return true;
@@ -590,7 +601,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
      * 同一事务、门店订单已锁，乱序事件不影响。
      */
     private void applyRefund(OrdSubOrder sub, String payOrderNo, String refundNo, long refundMinor, String kind,
-                             String reason, String label) {
+                             StatusNote note, String label) {
         boolean wasRefunded = OrdSubOrder.REFUNDED.equals(sub.getStatus()), becameRefunded = false;
         // 售后替它退的：库存还不还由售后定过，到账事件也由售后发一条，这里不再各做一遍
         boolean byAfterSale = afterSales != null && afterSales.owns(sub, refundNo);
@@ -615,7 +626,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         } else if (full) {
             try {
                 var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
-                        reason, OrderContext.authorizedOnly().withFullyRefunded(true)));
+                        note, OrderContext.authorizedOnly().withFullyRefunded(true)));
                 becameRefunded = fired.changed();
             } catch (BizException illegal) {
                 // 同上：不抛，免得 near-pay 无限重推；状态留给人工 / 兜底核对
@@ -636,7 +647,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full,
                     sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt(),
                     unscoped(() -> refundPlans.executionOf(sub.getStoreOrderNo(), refundNo)),
-                    full && !wasRefunded ? linesLeft(sub) : null));
+                    full && !wasRefunded ? linesLeft(sub) : null, memberWithoutAccount(sub)));
         }
         log.info("[store-order] {} {} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 label, refundNo, refundMinor, refunded,
@@ -883,7 +894,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (prepay || manual) {
             boolean service = manual || StoreOrderGate.servicePrepay(sub);
             var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAY_CONFIRMED, Actor.SYSTEM, null,
-                    service ? "门店当面收款，待服务" : "门店当面收款，待备餐",
+                    (service ? OrderLogAction.COUNTER_PAID_AWAITING_SERVICE
+                            : OrderLogAction.COUNTER_PAID_AWAITING_MEAL).note(),
                     OrderContext.authorizedOnly().withServiceClass(service)));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             // 自取要凭码取：线上付清会发码，当面收清的也要发。堂食、外送不看码，不占号段
@@ -892,7 +904,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                         .set("verify_code", OrderServiceImpl.originalOwnerUnusedVerifyCode(subOrders))));
             }
         } else {
-            var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
+            var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null,
+                    OrderLogAction.COUNTER_PAID_IN_FULL.note(),
                     OrderContext.authorizedOnly().withPayment(true,
                             StoreOrderIndustryPolicy.deliveredAtCheckout(sub.getCaller(), sub.getFulfillment()))));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
@@ -934,7 +947,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel,
-                sub.getUserNo(), currency, now));
+                sub.getUserNo(), currency, now, memberWithoutAccount(sub)));
         // 在线支付单提交后关掉（支付侧关前查单，已付不关；已付的由线上结果记晚到、自动原路退）
         if (prepay && onlinePayments != null) onlinePayments.closeAfterCommit(sub.getPayGroupNo(), true, "门店当面收款");
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),
@@ -1001,7 +1014,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .eq("pay_group_no", sub.getPayGroupNo()).last("LIMIT 1")));
         if (group == null || !OrdOrder.WAIT_PAY.equals(group.getStatus()))
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-        unscoped(() -> statusWriter.payment(group, PaymentEvent.COUNTER_COLLECTED, Actor.MERCHANT, null, "门店当面收款",
+        unscoped(() -> statusWriter.payment(group, PaymentEvent.COUNTER_COLLECTED, Actor.MERCHANT, null,
+                OrderLogAction.COUNTER_PAID.note(),
                 new PaymentContext(false, true, true, false)));
         int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("id", group.getId())
                 .eq("status", OrdOrder.PAID).set("paid_at", now).set("pay_channel", channel)

@@ -1,0 +1,192 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "收银：按收款键查这笔有没有记上",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-收银读端补字段与小修.md §2.15。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。入参不合规回 10400。只读。"
+  },
+  "paths": {
+    "/biz/offline-record/outcome": {
+      "get": {
+        "summary": "按收款键查现金或其他付款有没有记上。别的门店的键回 NOT_RECORDED；没记上且 storeOrderNo 不是本店的门店订单回 10404；没有任何收款权限回 70006",
+        "x-permission": "pay:cash:receive 或 mch:pay:offline:record",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          },
+          {
+            "name": "idempotencyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "记账时 Idempotency-Key 头里的那把键，一字不差；分几笔收的每笔各查各的"
+          },
+          {
+            "name": "storeOrderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "这笔要记到的门店订单号；只在没记上时用来回单的状态"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "description": "RECORDED 记上了（含后来退了的）；VOIDED 记上过、后来作废，这把键不能再用；NOT_RECORDED 此刻没记上，再收须用同一把键、同一张单",
+                      "enum": [
+                        "RECORDED",
+                        "VOIDED",
+                        "NOT_RECORDED"
+                      ]
+                    },
+                    "record": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "记上的那一笔；没记上为空",
+                      "required": [
+                        "recordNo",
+                        "amountMinor",
+                        "currency",
+                        "method",
+                        "receivedAt",
+                        "recordedAt",
+                        "status"
+                      ],
+                      "properties": {
+                        "recordNo": {
+                          "type": "string",
+                          "description": "收款记录号"
+                        },
+                        "storeOrderNo": {
+                          "type": "string",
+                          "description": "记到的门店订单号；没挂单为空",
+                          "nullable": true
+                        },
+                        "splitShareNo": {
+                          "type": "string",
+                          "description": "收的是分帐的哪一份；不是分帐为空",
+                          "nullable": true
+                        },
+                        "amountMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "金额，最小货币单位"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "币种"
+                        },
+                        "method": {
+                          "type": "string",
+                          "description": "现金、银行转账、店里自己的刷卡机、其他",
+                          "enum": [
+                            "CASH",
+                            "BANK_TRANSFER",
+                            "EXTERNAL_POS",
+                            "OTHER"
+                          ]
+                        },
+                        "receivedAt": {
+                          "type": "string",
+                          "description": "实收时刻，带门店时区",
+                          "format": "date-time"
+                        },
+                        "recordedAt": {
+                          "type": "string",
+                          "description": "记上的时刻，带门店时区",
+                          "format": "date-time"
+                        },
+                        "status": {
+                          "type": "string",
+                          "description": "这笔现在的状态；REFUNDED 是收过、后来退了",
+                          "enum": [
+                            "RECORDED",
+                            "VOIDED",
+                            "REFUNDED"
+                          ]
+                        }
+                      }
+                    },
+                    "order": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "单现在的样子。记上了取那笔实际记到的单；没记上取入参的单，没带就为空",
+                      "required": [
+                        "storeOrderNo",
+                        "status",
+                        "currency",
+                        "totalMinor",
+                        "paidMinor",
+                        "refundedMinor"
+                      ],
+                      "properties": {
+                        "storeOrderNo": {
+                          "type": "string",
+                          "description": "门店订单号"
+                        },
+                        "status": {
+                          "type": "string",
+                          "description": "与门店订单详情同一口径",
+                          "enum": [
+                            "AWAITING_PAYMENT",
+                            "PAID",
+                            "CANCELLED",
+                            "REFUNDED"
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "币种"
+                        },
+                        "totalMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "应收"
+                        },
+                        "paidMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "已收，含别的付款"
+                        },
+                        "refundedMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "已退"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

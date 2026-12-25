@@ -37,7 +37,7 @@ public class PickupQueryPortImpl implements PickupQueryPort {
                         pickupMapper.selectList(Wrappers.<CmtPickupPoint>lambdaQuery()
                                 .in(CmtPickupPoint::getOwnerRef, storeNos)
                                 .eq(CmtPickupPoint::getType, "STORE")
-                                .eq(CmtPickupPoint::getStatus, "ACTIVE")))
+                                .eq(CmtPickupPoint::getStatus, ACTIVE)))
                 .stream().map(CmtPickupPoint::getPickupNo).toList();
     }
 

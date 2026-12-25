@@ -242,8 +242,17 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (!"SUCCESS".equals(attempt.status()) || attempt.tradeNo() == null || attempt.tradeNo().isBlank()) return unknown(bound);
         // Callback-equivalent projection begins outside our metadata transactions and retains original owner checks.
         orders.markPaid(orderNo, attempt.payChannel(), attempt.tradeNo());
+        // 店员已当面收齐：线上这笔不算数、会自动退回，不能当成这张单的付款
+        if (paidAtCounter(bound(identity, orderNo).order())) {
+            state(identity, orderNo, "CLOSED");
+            return view(bound(identity, orderNo), false);
+        }
         state(identity, orderNo, "SUCCESS");
         return view(bound(identity, orderNo), true);
+    }
+    private static boolean paidAtCounter(OrdOrder order) {
+        return order.getPayTradeNo() != null
+                && order.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
     }
     @Override public View finalizeCheckout(Identity identity, String orderNo) {
         // Food acceptance is conditional on this exact successful receipt and the inventory owner's actual allocation.
@@ -251,9 +260,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
     @Override public boolean counterPaidReady(Identity identity, String orderNo) {
         outside(); var bound = bound(identity, orderNo);
-        String tradeNo = bound.order().getPayTradeNo();
         if (!OrdOrder.PAID.equals(bound.order().getStatus()) || !OrdSubOrder.PAID.contains(bound.sub().getStatus())
-                || tradeNo == null || !tradeNo.startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) return false;
+                || !paidAtCounter(bound.order())) return false;
         // 库存不归库存服务管时，收款与扣减同事务，收清即已扣
         if (!"INVENTORY".equals(stockAuthority) || allocated(bound)) return true;
         // 收款后的库存确认是异步的；这里补确认同一份预占（幂等），免得厨房等到下一轮扫描

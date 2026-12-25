@@ -11,7 +11,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.paybridge.LateCollectionReturnJob;
@@ -50,7 +49,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * 店员先收部分现金、顾客又在线上付全额（零售-先收部分现金再线上付全额.md）。行业先付单：店员收部分款前先关掉线上付款，
- * 还是同时付到的，线上那笔标成多收、自动退多出的。<b>零售两条记的是现状</b>：零售线上单上记的现金只作参考，要不要改待定。
+ * 还是同时付到的，线上那笔标成多收、自动退多出的。零售线上单还在等线上付款时，不收带它订单号的现金。
  * 美业走付款链接，多收早就会标出来。餐饮先付单的整条链在 {@code FoodPrepayPartialCashNativeIT}。
  */
 @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "(?i)mysql")
@@ -87,31 +86,29 @@ class PartialCashThenOnlineTest {
 
     @ParameterizedTest(name = "付款页先打开 = {0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("★★★ 现状：零售线上单也记得进现金，单还是待付；顾客再付全额，多收的没有标异常")
-    void aRetailOnlineOrderKeepsBothPayments(boolean pageOpenFirst) {
+    @DisplayName("★★★ 零售线上单还在等线上付款：拒收带它订单号的现金，顾客照常付全额；付清之后又能记参考")
+    void cashIsRefusedWhileARetailOrderAwaitsOnlinePayment(boolean pageOpenFirst) {
         var o = order("RETAIL");
         if (pageOpenFirst) openOnline(o);
-        record(o, 400);
-        assertThat(status(o)).isEqualTo("WAIT_PAY");
+        assertStateInvalid(() -> record(o, 400));
+        assertThat(received(o)).as("一笔都不留").isEmpty();
 
         payOnline(o);
-
         assertThat(status(o)).isEqualTo("WAIT_FULFILL");
-        assertThat(received(o)).containsExactly(tuple("OFFLINE", 400L, null), tuple("ONLINE", DUE, null));
-        assertThat(DataScopeContext.executeWithoutScope(() -> payments.lateOnlinePayments(1000)))
-                .as("自动退款任务取数时挑不到它").noneMatch(row -> row.containsValue(o.so()));
+        record(o, 200);
+
+        assertThat(received(o)).containsExactly(tuple("ONLINE", DUE, null), tuple("OFFLINE", 200L, null));
     }
 
     @Test
-    @DisplayName("★★★ 现状：零售线上单记现金不核对应收，超过应收、付清之后都还能再记")
-    void cashOnARetailOnlineOrderIsNotCheckedAgainstTheDue() {
+    @DisplayName("★★★ 约好当面付的零售线上单：现金照收、单不动，仍由「确认线下收款」推成已付")
+    void cashIsKeptForARetailOrderPaidInPerson() {
         var o = order("RETAIL");
+        jdbc.update("UPDATE ord_pay_group SET status='WAIT_OFFLINE_PAY' WHERE pay_group_no=?", o.pg());
         record(o, DUE);
-        assertThat(status(o)).as("现金收满了也不算付清").isEqualTo("WAIT_PAY");
-        record(o, 300);
-        payOnline(o);
-        record(o, 200);
-        assertThat(received(o)).extracting(t -> t.toList().get(1)).containsExactly(DUE, 300L, DUE, 200L);
+        assertThat(received(o)).containsExactly(tuple("OFFLINE", DUE, null));
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class, o.pg()))
+                .isEqualTo("WAIT_OFFLINE_PAY");
     }
 
     @Test
@@ -226,6 +223,11 @@ class PartialCashThenOnlineTest {
         returnOverpaid();
         assertThat(received(o)).containsExactly(tuple("ONLINE", DUE, null));
         assertThat(paidBack(o)).isEmpty();
+    }
+
+    private static void assertStateInvalid(ThrowableAssert.ThrowingCallable collect) {
+        assertThatThrownBy(collect).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.STORE_ORDER_STATE_INVALID));
     }
 
     private static void assertCollectionInProgress(ThrowableAssert.ThrowingCallable collect) {

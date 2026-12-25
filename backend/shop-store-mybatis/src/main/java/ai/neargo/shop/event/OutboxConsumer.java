@@ -1,8 +1,6 @@
 package ai.neargo.shop.event;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Set;
 
 import ai.neargo.shop.event.outbox.DeliveryResult;
@@ -29,11 +27,9 @@ public interface OutboxConsumer {
     interface TimedPayloadConsumer extends OutboxConsumer {
         @Override
         default void consume(SysOutbox event) {
-            // 旧发件箱的行有入库时刻（本机时区）；统一投递只带发生时刻（UTC）
-            Instant recordedAt = event.getCreatedAt() != null
-                    ? event.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant()
-                    : event.getOccurredAt().toInstant(ZoneOffset.UTC);
-            consumePayload(event.getAggregateId(), event.getPayload(), recordedAt);
+            Instant recordedAt = event.recordedInstant();
+            // 加时刻头之前发到中间件的旧消息两个时刻都没有，用收到的时刻
+            consumePayload(event.getAggregateId(), event.getPayload(), recordedAt == null ? Instant.now() : recordedAt);
         }
 
         void consumePayload(String aggregateId, String payload, Instant recordedAt);

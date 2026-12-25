@@ -67,3 +67,7 @@ API120 GET `/biz/x/food/stores/{storeNo}/modifiers?page=1&size=20`，size≤100�
 一次独立只读审查：无Critical、1项Important、无Minor。原SKU内部端点的基础设施异常会落入公共GlobalExceptionHandler返回HTTP200，food-channel虽拒绝坏回执但丢失了真正上游故障状态；新增skuInfrastructureFailuresKeepInternal500AndDoNotBypassToken真实复现expected500/actual200。按原规格端点方式添加局部RuntimeException处理，重新校验服务令牌后返回空500，不改全局公共异常语义。原商品7项+内部接口7项共14项完整回归通过，0失败错误。
 
 审查划界：API009/117与完整不可变历史、报价/库存/可售及Keeta实际同步仍属后续；配置事件只验证原子持久化，实际消费者和生产路由仍由原Outbox所属方案配置。其他共享工作区草稿不属于本次38文件提交。此批没有新增表或迁移，也未触及业务数据库。
+
+## 表还没建的环境（2026-12-25）
+
+加料、套餐已并入商品表，正式库有这些表，不受影响。渠道餐牌绑定的表是可选的，正式库还没建：启动时核对一次，不在就当「还没开放」——清单回空，菜单与发布页照常打开；新建、修改绑定回 `FOOD_FEATURE_NOT_OPEN`（80151）。补建表后重启即开放。

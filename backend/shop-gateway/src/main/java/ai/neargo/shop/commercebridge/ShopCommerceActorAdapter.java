@@ -112,13 +112,14 @@ public final class ShopCommerceActorAdapter
                         throw new AccessDenied(AccessStatus.FORBIDDEN);
                     }
                     var ctx = resolver.resolveStrict(user, store.storeNo());
-                    String entry = CommerceRoutePolicy.entryPermission(entitlement);
+                    var entry = CommerceRoutePolicy.entryPermissions(entitlement);
+                    boolean duty = entry.stream().anyMatch(ctx::can);
                     boolean selected =
                             facts.merchantNo().equals(ctx.merchantNo())
                                     && store.storeNo().equals(ctx.currentStoreNo());
                     boolean allowed =
                             selected
-                                    && ctx.can(entry)
+                                    && duty
                                     && (EndAccessFacade.ENTER_END.equals(capability)
                                             || ctx.can(capability));
                     if (!allowed)
@@ -132,7 +133,7 @@ public final class ShopCommerceActorAdapter
                                 ctx.merchantNo(),
                                 ctx.currentStoreNo(),
                                 entry,
-                                ctx.can(entry));
+                                duty);
                     return new Authority(
                             facts,
                             session.expiresAt(),

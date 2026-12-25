@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import javax.sql.DataSource;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.common.ErrorCode.MEMBER_ACCOUNT_REQUIRED;
 import static ai.neargo.shop.common.ErrorCode.NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,8 +36,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -64,7 +67,8 @@ class MemberScopeRowsTest {
     private static final String BRAND_ONLY_MEMBER = "M-BRAND-ONLY";
     private static final List<String> ALL = List.of(ENTITY_MEMBER, BRAND_MEMBER, STORE_MEMBER, BRAND_ONLY_MEMBER);
 
-    @Autowired JdbcTemplate jdbc;
+    /** 会员表所在的库；单独成源时与主库不是同一个（{@code SHOP_TEST_MEMBER_DB=separate}） */
+    private JdbcTemplate jdbc;
     @Autowired MemberService members;
     @Autowired MemberLevelService levels;
     @Autowired MemberTagService tags;
@@ -74,10 +78,16 @@ class MemberScopeRowsTest {
     @Autowired PersonPort people;
     @Autowired ObjectMapper json;
 
+    @Autowired
+    void memberData(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource data) {
+        jdbc = new JdbcTemplate(data);
+    }
+
     @BeforeEach
     void seed() {
         jdbc.update("DELETE FROM mbr_member");
         jdbc.update("DELETE FROM mbr_member_tag");
+        jdbc.update("DELETE FROM mbr_store_profile WHERE store_no='ST-SECOND'");
         row(ENTITY_MEMBER, MemberRows.ENTITY, ENTITY, PERSON, MbrMember.LEVEL_REGULAR);
         row(BRAND_MEMBER, ScopeCodes.BRAND, BRAND_NO, PERSON, null);
         row(STORE_MEMBER, ScopeType.STORE.name(), STORE, PERSON, null);
@@ -142,6 +152,32 @@ class MemberScopeRowsTest {
                 .extracting(MemberMapper.SnapshotRow::memberNo).containsExactly(ENTITY_MEMBER);
         assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).isEqualTo(PERSON);
         assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, BRAND_MEMBER)).isNull();
+        assertThat(memberMapper.checkoutPerson(TENANT, ENTITY, STORE, BRAND_MEMBER)).isNull();
+
+        jdbc.update("UPDATE mbr_member SET status='LEAD' WHERE member_no=?", ENTITY_MEMBER);
+        assertThat(memberMapper.checkoutPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).isEqualTo(PERSON);
+        assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).as("储值仍不收").isNull();
+    }
+
+    /** 别的门店加过的会员，在这家店又加了一次、还没在这家店买过：档案只有人档号，名单和柜台都要认得他。 */
+    @Test
+    void memberAddedAgainAtAnotherStoreBelongsToItBeforeBuyingThere() {
+        String other = "ST-SECOND";
+        MemberQuery thatStore = json.readValue("{\"page\":1,\"size\":20,\"storeNo\":\"" + other + "\"}", MemberQuery.class);
+        assertThat(members.list(ENTITY, thatStore).total()).isZero();
+        assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, other, ENTITY_MEMBER)).isNull();
+
+        jdbc.update("INSERT INTO mbr_store_profile(tenant_no,store_profile_no,customer_no,store_no,first_seen_at,"
+                + "created_at,updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                TENANT, "SP-SECOND", PERSON, other);
+
+        assertThat(members.list(ENTITY, thatStore).records()).extracting(MemberVO::memberNo)
+                .containsExactly(ENTITY_MEMBER);
+        assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, other, ENTITY_MEMBER)).isEqualTo(PERSON);
+        assertThat(memberMapper.selectList(MemberRows.ofStore(ENTITY, other)))
+                .extracting(MbrMember::getMemberNo).containsExactly(ENTITY_MEMBER);
+        assertThat(memberMapper.snapshot(TENANT, ENTITY, other, null, null, null, 100))
+                .extracting(MemberMapper.SnapshotRow::memberNo).containsExactly(ENTITY_MEMBER);
     }
 
     /** 本店的会员只是还没有顾客帐号，要说得清楚；号不对、不是本店的、已删除、已拉黑的照旧只说找不到 */
@@ -170,8 +206,7 @@ class MemberScopeRowsTest {
 
     private ErrorCode refusal(String entity, String store, String member) {
         try {
-            saleMembers.requireUser(TENANT, entity, store, member);
-            return null;
+            return saleMembers.userOf(TENANT, entity, store, member) == null ? MEMBER_ACCOUNT_REQUIRED : null;
         } catch (BizException refused) {
             return refused.errorCode();
         }
@@ -201,7 +236,8 @@ class MemberScopeRowsTest {
         assertThatThrownBy(() -> row("M-DUP", ScopeCodes.BRAND, BRAND_NO, PERSON, null))
                 .isInstanceOf(DuplicateKeyException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE mbr_member SET entity_no=? WHERE member_no=?", ENTITY, BRAND_MEMBER))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                // MySQL 的检查约束错误 Spring 归不到 DataIntegrityViolation，两种库都认的是约束名
+                .isInstanceOf(DataAccessException.class).hasMessageMatching("(?is).*ck_mbr_member_scope.*");
         // 别的品牌里再有一行不冲突
         row("M-OTHER-BRAND", ScopeCodes.BRAND, "B-OTHER", PERSON, null);
     }

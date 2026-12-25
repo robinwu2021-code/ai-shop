@@ -26,11 +26,11 @@ class MediaAssetQueryPortTest {
                 "spring.datasource.url=jdbc:h2:mem:media_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE",
                 "spring.datasource.username=sa", "spring.datasource.password=").run(c -> {
             var sql = new JdbcTemplate(c.getBean(DataSource.class));
-            sql.execute("CREATE TABLE sys_media_asset(id BIGINT PRIMARY KEY,asset_key VARCHAR(512),"
+            sql.execute("CREATE TABLE file_media_asset(id BIGINT PRIMARY KEY,asset_key VARCHAR(512),"
                     + "entity_no VARCHAR(32),store_no VARCHAR(32),biz_type VARCHAR(32),"
                             + "status VARCHAR(32),purge_batch_no VARCHAR(32))");
-            sql.update("INSERT INTO sys_media_asset VALUES(1,'E/S/goods/a.jpg','E','S','GOODS','ACTIVE',NULL),"
-                    + "(2,'E/S/goods/b.jpg','E','S','GOODS','RECLAIMABLE',NULL),"
+            sql.update("INSERT INTO file_media_asset VALUES(1,'E/S/goods/a.jpg','E','S','GOODS','ACTIVE',NULL),"
+                    + "(2,'E/S/goods/b.jpg','E','S','GOODS','RECLAIM',NULL),"
                     + "(3,'E/S/goods/c.jpg','OTHER','S','GOODS','ACTIVE',NULL),"
                     + "(4,'E/S/goods/d.jpg','E','OTHER','GOODS','ACTIVE',NULL),"
                     + "(5,'E/S/goods/e.jpg','E','S','QUAL','ACTIVE',NULL),"

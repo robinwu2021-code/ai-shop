@@ -5,7 +5,10 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 /**
  * 事务性发件箱。业务与事件<b>同一个事务</b>落库，投递器再异步发出去。
@@ -57,4 +60,10 @@ public class SysOutbox {
     private Long streamSequence;
     private String routingMode;
     private LocalDateTime occurredAt;
+
+    /** 入库时刻（本机时区）；统一投递与中间件还原的没有，用发生时刻（UTC）。两个都没有为空 */
+    public Instant recordedInstant() {
+        if (createdAt != null) return createdAt.atZone(ZoneId.systemDefault()).toInstant();
+        return occurredAt == null ? null : occurredAt.toInstant(ZoneOffset.UTC);
+    }
 }

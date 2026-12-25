@@ -40,6 +40,7 @@ import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingFeeScopePort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.trade.delivery.IndustryLineProgress;
@@ -217,10 +218,10 @@ class IndustryOrderAmendmentServiceTest {
         doAnswer(call -> {
             f.sub.setStatus(OrdSubOrder.COMPLETED);
             return null;
-        }).when(f.writer).order(eq(f.sub), eq(OrderEvent.VERIFIED), any(), eq("actor"), anyString(), any());
+        }).when(f.writer).order(eq(f.sub), eq(OrderEvent.VERIFIED), any(), eq("actor"), any(StatusNote.class), any());
         for (int i = 0; i < 2; i++) f.waive("1");
         assertThat(f.released).isEqualByComparingTo("1");
-        verify(f.writer).order(any(), any(), any(), any(), anyString(), any());
+        verify(f.writer).order(any(), any(), any(), any(), any(StatusNote.class), any());
         verify(f.events).publish(any());
         verifyNoInteractions(f.inventory);
     }
@@ -247,7 +248,7 @@ class IndustryOrderAmendmentServiceTest {
 
         var all = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
         all.waive("2");
-        verify(all.writer).order(eq(all.sub), eq(OrderEvent.VERIFIED), any(), eq("actor"), anyString(), any());
+        verify(all.writer).order(eq(all.sub), eq(OrderEvent.VERIFIED), any(), eq("actor"), any(StatusNote.class), any());
     }
 
     /** 已了结的单直接返回；正在交餐的让调用方稍后再报；先付单、外送、认不出的组件不收 */

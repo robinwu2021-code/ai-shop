@@ -204,8 +204,11 @@ public class CouponGrantServiceImpl implements CouponGrantService {
                                 throw BizException.of(ErrorCode.COUPON_NOT_ACTIVE);
                             }
                             PmtActivityBudget mine = usersOf(couponNo, List.of(userNo)).get(userNo);
-                            if (used(mine) + count > quota.getPerUserLimit() || left(quota) < count) {
+                            if (left(quota) < count) {
                                 throw BizException.of(ErrorCode.COUPON_SOLD_OUT);
+                            }
+                            if (used(mine) + count > quota.getPerUserLimit()) {
+                                throw BizException.of(ErrorCode.COUPON_USER_LIMIT);
                             }
                             spend(quota, count, exposure(t));
                             EntGrant grant = grant(grantNo, sourceType, sourceNo, batchNo, t,

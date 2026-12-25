@@ -1416,6 +1416,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     private static void lineInput(String number, String source, ReplaceCartLineReq req) {
         CartInputPolicy.key(number);
         source(source);
+        if (source.length() > CartInputPolicy.MAX_LINE_REF) bad();
         if (req == null) bad();
         CartInputPolicy.version(req.version());
         CartInputPolicy.line(req.line());

@@ -9,7 +9,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 /**
- * 「把字节存下来并记上一笔」—— 上传链路上**唯一**写 {@code sys_media_asset} 的地方。
+ * 「把字节存下来并记上一笔」—— 上传链路上**唯一**写 {@code file_media_asset} 的地方。
  *
  * <p><b>为什么要有这个类，而不是让各 controller 各写一遍三步：</b>
  * 那三步的顺序（记账 PENDING → 落盘 → 改 ACTIVE）与「刻意不加事务」是一对判据，

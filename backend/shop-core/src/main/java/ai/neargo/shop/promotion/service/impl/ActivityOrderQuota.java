@@ -429,10 +429,15 @@ public class ActivityOrderQuota {
 
     /** 这一单还算数的活动使用记录 */
     public List<EntUsage> ofOrder(String orderNo) {
+        return recordsOf(orderNo).stream().filter(u -> EntUsage.COMMITTED.equals(u.getStatus())).toList();
+    }
+
+    /** 这一单用过的活动，退回了的也在：取消、退款之后仍要说得清当时减了什么 */
+    public List<EntUsage> recordsOf(String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> usages.selectList(Wrappers.<EntUsage>lambdaQuery()
                 .eq(EntUsage::getTenantNo, TENANT).eq(EntUsage::getSourceOrderNo, orderNo)
                 .eq(EntUsage::getPromoType, EntUsage.ACTIVITY).eq(EntUsage::getUsageType, EntUsage.USE)
-                .eq(EntUsage::getStatus, EntUsage.COMMITTED).orderByAsc(EntUsage::getId)));
+                .orderByAsc(EntUsage::getId)));
     }
 
     /** 退回一次占用：按台账退名额和预算，原使用记录标已回补、另记一笔退回。重复调用只退一次。 */

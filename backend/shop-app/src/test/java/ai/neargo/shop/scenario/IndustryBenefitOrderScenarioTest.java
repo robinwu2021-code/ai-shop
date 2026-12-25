@@ -7,7 +7,13 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.event.OutboxDispatcher;
+import ai.neargo.shop.member.service.MemberService;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -77,6 +83,9 @@ class IndustryBenefitOrderScenarioTest {
     @Autowired private IndustryStoreOrderPort industry;
     @Autowired private StoreOrderBenefitReturnConsumer returns;
     @Autowired private PersonPort people;
+    @Autowired private MemberService members;
+    @Autowired private StoreOrderSettlementService settlements;
+    @Autowired private OutboxDispatcher dispatcher;
     @Autowired private MarketPort markets;
     @Autowired private MerchantQueryPort merchants;
     /** 柜台单取消前会去收款服务作废没收完的款；这里没有收款 */
@@ -247,6 +256,29 @@ class IndustryBenefitOrderScenarioTest {
                 + " ON l.quote_line_no=a.quote_line_no WHERE a.store_order_no=? AND l.goods_minor=3000",
                 Long.class, order))
                 .as("费用行没有一笔优惠").isZero();
+    }
+
+    @Test
+    @DisplayName("没有顾客账号的会员在餐饮结账：不带优惠和带不限人的活动都能结，付清各计一单；点券整笔拒绝并说明原因")
+    void memberWithoutAccountIsCounted() {
+        String memberNo = members.enroll(MERCHANT, "13000330008", null, List.of(), store(), "CLERK").getMemberNo();
+        String activity = activity(200L, 5);
+        pay(industry.create(food(key(), 6_000, memberNo, null)));
+        pay(industry.create(food(key(), 6_000, memberNo, new Benefit(null, List.of(activity), null, null))));
+        for (int i = 0; i < 50 && dispatcher.pendingCount() > 0; i++) dispatcher.dispatchPending();
+        assertThat(member.queryForObject("SELECT order_count FROM mbr_member WHERE member_no=?", Long.class, memberNo))
+                .isEqualTo(2);
+
+        assertThatThrownBy(() -> industry.quote(food(key(), 6_000, memberNo,
+                new Benefit(null, List.of(), "UC-ANY", null)))).isInstanceOfSatisfying(BizDetailedException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(ErrorCode.COUPON_NOT_APPLICABLE);
+                    assertThat(e.details()).containsEntry("reason", ActivityRefusal.Reason.MEMBER_ACCOUNT_REQUIRED.name());
+                });
+    }
+
+    private void pay(IndustryStoreOrderPort.View order) {
+        assertThat(settlements.attachCollection(new PaidCollection("PYO" + key(), store(), order.storeOrderNo(),
+                currency(), order.totalMinor(), "WX_NATIVE", null, null))).isTrue();
     }
 
     private CreateCommand withFee(long discount, String memberNo, Benefit benefit) {

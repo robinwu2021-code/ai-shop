@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade;
 
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.common.BizException;
@@ -70,7 +71,7 @@ class GenericIndustryFulfillmentGuardTest {
         when(subs.countIndustrySources("MAIN","E","S","O","SUB")).thenReturn(1L);
         var service=new FulfillmentQueryPortImpl(subs,mock(OrderItemMapper.class),mock(OrderStatusLogMapper.class),
                 mock(UserQueryPort.class),bus); service.setStatusWriter(writer);
-        assertThatThrownBy(() -> service.complete("SUB","actor","已核销")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.complete("SUB","actor",OrderLogAction.VERIFIED.note())).isInstanceOf(BizException.class);
         verifyNoInteractions(writer,bus);
     }
     /** 核销台凭 serviceStoreNo 放行服务单；行业单给了它，扫码会从「找不到」变成抛错，批量里还会连累别的单 */
@@ -110,7 +111,7 @@ class GenericIndustryFulfillmentGuardTest {
         // 真实的 TradeStatusWriter 会把迁移后的状态写回子单；完成事件只在 COMPLETED 时发
         when(writer.order(any(),any(),any(),any(),any(),any())).thenAnswer(call -> {
             call.<OrdSubOrder>getArgument(0).setStatus(OrdSubOrder.COMPLETED); return null; });
-        assertThat(service.complete("SUB","actor","已核销")).isTrue();
+        assertThat(service.complete("SUB","actor",OrderLogAction.VERIFIED.note())).isTrue();
         verify(bus).publish(any());
     }
     @Test void sourceBuyerConfirmationNeedsOriginalReceiptButLegacyPaidContractIsUnchanged() {

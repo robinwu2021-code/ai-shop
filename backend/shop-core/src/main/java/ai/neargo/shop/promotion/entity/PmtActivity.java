@@ -208,6 +208,11 @@ public class PmtActivity extends BaseEntity {
                 ? null : Reason.NOT_IN_PERIOD;
     }
 
+    /** 从 {@code now} 往后会不会和这段时间同时生效。不看状态、限量 */
+    public boolean overlaps(ActivityPeriod period, long now, java.time.ZoneId zone) {
+        return ActivityPeriod.of(this).overlaps(period, now, zone);
+    }
+
     /** 还有没有量。限量为空 = 不限 */
     public boolean hasQuotaLeft() {
         return quota == null || nz(quotaUsed) < quota;

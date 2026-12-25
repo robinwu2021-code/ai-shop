@@ -27,12 +27,12 @@ import java.util.Optional;
  */
 @Component
 public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
-    @Override public String requireUser(String tenant,String entity,String store,String memberNo) {
-        var person = personOf(tenant, entity, store, memberNo);
-        if (person == null) throw BizException.of(lead(tenant, entity, store, memberNo)
-                ? ErrorCode.MEMBER_ACCOUNT_REQUIRED : ErrorCode.NOT_FOUND);
-        return personPort.find(person).map(PersonPort.PersonView::userNo)
-                .orElseThrow(() -> BizException.of(ErrorCode.MEMBER_ACCOUNT_REQUIRED));
+    @Override public String userOf(String tenant, String entity, String store, String memberNo) {
+        String person = checkoutPerson(tenant, entity, store, memberNo);
+        if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        String user = personPort.find(person)
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).userNo();
+        return user == null || user.isBlank() ? null : user;
     }
 
     @Override public String requirePerson(String tenant, String entity, String store, String memberNo) {
@@ -42,13 +42,13 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     }
 
     @Override public boolean active(String tenant,String entity,String store,String memberNo) {
-        return memberNo != null && personOf(tenant, entity, store, memberNo) != null;
+        return memberNo != null && checkoutPerson(tenant, entity, store, memberNo) != null;
     }
 
-    /** 本店录过、本人还没注册的。别家的、已拉黑的不算，照旧只说找不到 */
-    private boolean lead(String tenant, String entity, String store, String memberNo) {
+    /** 绕开数据域的理由同 {@link #personOf} */
+    private String checkoutPerson(String tenant, String entity, String store, String memberNo) {
         return DataScopeContext.executeWithoutScope(() ->
-                memberMapper.posMemberInStatus(tenant, entity, store, memberNo, MbrMember.LEAD)) != null;
+                memberMapper.checkoutPerson(tenant, entity, store, memberNo));
     }
 
     /** 租户、主体、门店都在条件里；店员登录时按数据范围再收一次会收成查不到人 */
@@ -144,6 +144,16 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
                 personPort.findByUser(userNo).map(PersonPort.PersonView::personNo)
                         .map(person -> memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                                 .eq(MbrMember::getPersonNo, person).eq(MbrMember::getStatus, MbrMember.ACTIVE).last("limit 1")))
+                        .flatMap(m -> gradeService.discount(tenantNo, entityNo, m.getGradeCode())));
+    }
+
+    @Override
+    public Optional<GradeDiscount> memberGradeDiscount(String tenantNo, String entityNo, String memberNo) {
+        // 绕开数据域的理由同 judge
+        return DataScopeContext.executeWithoutScope(() ->
+                Optional.ofNullable(memberMapper.selectOne(MemberRows.ofEntity(entityNo)
+                                .eq(MbrMember::getMemberNo, memberNo)
+                                .in(MbrMember::getStatus, MbrMember.ACTIVE, MbrMember.LEAD)))
                         .flatMap(m -> gradeService.discount(tenantNo, entityNo, m.getGradeCode())));
     }
 

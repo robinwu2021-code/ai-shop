@@ -37,11 +37,28 @@ public class PosActivityEffectServiceImpl implements PosActivityEffectService {
             var coverage = facts.canonicalCoverage(actor.tenantNo(), actor.entityNo(), store, days.endMillis());
             var lines = facts.canonicalLines(actor.tenantNo(), actor.entityNo(), store, activity, days.startMillis(),
                     days.endMillis(), days.endUtc());
-            return aggregate(from,through,zone,coverage,lines);
+            return aggregate(from,through,zone,coverage,lines, counterReturns(facts.counterRefunds(actor.tenantNo(),
+                    actor.entityNo(), store, days.startMillis(), days.endMillis())));
         });
     }
 
-    static Effect aggregate(LocalDate from,LocalDate through,ZoneId zone,List<PosActivitySaleMapper.Coverage> coverage,List<Line> lines) {
+    /** 一张单在柜台退掉的：[minor] 钱，[qty] 行号 → 件数 */
+    record CounterReturn(long minor, Map<Long,Integer> qty) {
+        static final CounterReturn NONE = new CounterReturn(0, Map.of());
+        CounterReturn plus(CounterReturn other) {
+            var all=new HashMap<>(qty);
+            other.qty.forEach((item,n) -> all.merge(item,n,Integer::sum));
+            return new CounterReturn(Math.addExact(minor,other.minor),all);
+        }
+    }
+
+    private static Map<String,CounterReturn> counterReturns(List<PosActivitySaleMapper.CounterRefund> refunds) {
+        return refunds.stream().collect(Collectors.toMap(PosActivitySaleMapper.CounterRefund::subNo,
+                r -> new CounterReturn(r.paidMinor(),ServiceLineRefunds.appliedQuantities(r.linesJson())),CounterReturn::plus));
+    }
+
+    static Effect aggregate(LocalDate from,LocalDate through,ZoneId zone,List<PosActivitySaleMapper.Coverage> coverage,List<Line> lines,
+            Map<String,CounterReturn> counterReturns) {
         var buckets=new ArrayList<Bucket>();
         for (var source: coverage.stream().sorted(Comparator.comparing(PosActivitySaleMapper.Coverage::currency)).toList()) {
             var days=new LinkedHashMap<LocalDate,Totals>();
@@ -58,19 +75,22 @@ public class PosActivityEffectServiceImpl implements PosActivityEffectService {
                 if (order.stream().noneMatch(l -> l.discount()>0)) continue;
                 if (first.missingReturn()) {day.covered=false;continue;}
                 if (first.cashReturned()) continue;
-                long paid=0,discount=0;
+                var counter=counterReturns.getOrDefault(first.subNo(),CounterReturn.NONE);
+                long paid=-counter.minor(),discount=0;
                 boolean retained=false;
                 for (var line:order) {
-                    if (line.refundQty()>line.qty() || line.refundMinor()>line.paid()) {day.covered=false;break;}
+                    long refundQty=line.refundQty()+counter.qty().getOrDefault(line.itemId(),0);
+                    if (refundQty>line.qty() || line.refundMinor()>line.paid()) {day.covered=false;break;}
                     paid=Math.addExact(paid,line.paid()-line.refundMinor());
-                    if (line.discount()>0 && line.refundQty()<line.qty()) {
+                    if (line.discount()>0 && refundQty<line.qty()) {
                         retained=true;
-                        long reversed=BigInteger.valueOf(line.discount()).multiply(BigInteger.valueOf(line.refundQty()))
+                        long reversed=BigInteger.valueOf(line.discount()).multiply(BigInteger.valueOf(refundQty))
                                 .divide(BigInteger.valueOf(line.qty())).longValueExact();
                         discount=Math.addExact(discount,line.discount()-reversed);
                     }
                 }
-                if (retained) {
+                // 只退金额也能把整张退完，那时没有一行记着件数
+                if (retained && (counter.minor()==0 || paid>0)) {
                     day.orders++; day.paid=Math.addExact(day.paid,paid); day.discount=Math.addExact(day.discount,discount);
                     if (first.memberAtPayment()) day.members++;
                 }

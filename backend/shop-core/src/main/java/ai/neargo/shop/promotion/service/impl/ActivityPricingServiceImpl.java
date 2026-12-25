@@ -70,6 +70,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     @Override
+    public List<String> accountOnly(String tenant, List<String> activityNos) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            // 新模型活动按人记次数；其余的看有没有限定人群
+            var ids = new HashSet<>(activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
+                            .eq(PmtActivity::getTenantNo, tenant).in(PmtActivity::getActivityNo, activityNos)
+                            .isNotNull(PmtActivity::getDraftSnapshot)).stream()
+                    .map(PmtActivity::getActivityNo).toList());
+            scopes.audience(activityNos).forEach(r -> ids.add(r.getActivityNo()));
+            return activityNos.stream().filter(ids::contains).toList();
+        });
+    }
+
+    @Override
     @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
     public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines) {
@@ -606,9 +619,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         if (orderNo == null || orderNo.isBlank()) {
             return;
         }
+        giveBack(quota.ofOrder(orderNo));
+    }
+
+    @Override
+    @Transactional
+    public void releaseStoreOrder(String orderNo, String storeOrderNo) {
+        giveBack(quota.ofOrder(orderNo).stream().filter(u -> storeOrderNo.equals(u.getSubOrderNo())).toList());
+    }
+
+    private void giveBack(List<EntUsage> used) {
         // 一次占用可能有两行（平台、商家各出一份），按占用退。活动号排序：多张单同时取消时加锁顺序一致
         Map<String, EntUsage> uses = new TreeMap<>();
-        for (EntUsage u : quota.ofOrder(orderNo)) {
+        for (EntUsage u : used) {
             uses.putIfAbsent(u.getActivityNo() + "|" + u.getOperationNo(), u);
         }
         for (EntUsage u : uses.values()) {
@@ -623,7 +646,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             return java.util.List.of();
         }
         // 名字取用的时候那一个。只送积分的组合也有一行（减 0），那不是「优惠依据」，不列
-        return quota.ofOrder(orderNo).stream()
+        return quota.recordsOf(orderNo).stream()
                 .filter(u -> u.getAmount() > 0 && u.getTitle() != null && !u.getTitle().isBlank())
                 .map(u -> new CampaignPort.AppliedDiscount(CampaignPort.AppliedDiscount.ACTIVITY, u.getTitle(),
                         u.getAmount(), u.getEntityNo(), u.getFunder()))

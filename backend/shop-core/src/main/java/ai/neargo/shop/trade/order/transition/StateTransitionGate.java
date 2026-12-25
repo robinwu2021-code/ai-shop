@@ -59,7 +59,7 @@ public final class StateTransitionGate {
     private <S extends Enum<S>, E extends Enum<E>> void record(Command<E, ?> cmd, Fired<S, E> fired) {
         log.append(new TransitionLog.Entry(cmd.aggregate(), cmd.no(), cmd.anchorNo(), cmd.event().name(),
                 fired.from() == null ? null : fired.from().name(), fired.to().name(), cmd.actor(),
-                cmd.operatorNo(), cmd.reason()));
+                cmd.operatorNo(), cmd.note()));
         signals.publish(cmd.aggregate(), cmd.no(), fired.signals());
     }
 }

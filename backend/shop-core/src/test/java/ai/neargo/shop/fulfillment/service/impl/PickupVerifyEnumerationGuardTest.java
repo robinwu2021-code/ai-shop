@@ -11,6 +11,7 @@ import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.VerifyLogMapper;
 import ai.neargo.shop.fulfillment.service.PickupService;
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort;
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort.PickupOrder;
+import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.spi.user.PickupQueryPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -88,7 +90,7 @@ class PickupVerifyEnumerationGuardTest {
                 .isEqualTo(missing);
         assertThat(foreign.reason()).isEqualTo(VerifyResultVO.NOT_FOUND);
         assertThat(foreign.subOrderNo()).isNull();
-        verify(orderPort, never()).complete(anyString(), anyString(), anyString());
+        verify(orderPort, never()).complete(anyString(), anyString(), any(StatusNote.class));
     }
 
     @Test
@@ -132,7 +134,7 @@ class PickupVerifyEnumerationGuardTest {
         login("STAFF2");
         when(orderPort.findByVerifyCode("333333"))
                 .thenReturn(Optional.of(order("SUB_MINE", "333333", "PP_MINE", "FULFILLING")));
-        when(orderPort.complete(anyString(), anyString(), anyString())).thenReturn(true);
+        when(orderPort.complete(anyString(), anyString(), any(StatusNote.class))).thenReturn(true);
         assertThat(service.verify("333333", false).success()).isTrue();
     }
 
@@ -142,7 +144,7 @@ class PickupVerifyEnumerationGuardTest {
         when(orderPort.findByVerifyCode(anyString())).thenReturn(Optional.empty());
         when(orderPort.findByVerifyCode("333333"))
                 .thenReturn(Optional.of(order("SUB_MINE", "333333", "PP_MINE", "FULFILLING")));
-        when(orderPort.complete(anyString(), anyString(), anyString())).thenReturn(true);
+        when(orderPort.complete(anyString(), anyString(), any(StatusNote.class))).thenReturn(true);
         for (int i = 0; i < PickupServiceImpl.MAX_CONSECUTIVE_FAILURES - 1; i++) {
             service.verify(String.format("%06d", i), false);
         }

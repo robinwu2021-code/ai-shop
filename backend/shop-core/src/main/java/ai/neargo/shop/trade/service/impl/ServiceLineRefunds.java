@@ -5,6 +5,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -182,6 +183,12 @@ public class ServiceLineRefunds {
                 .forEach(e -> save(e, State.VOID));
     }
 
+    /** 一次退款已经记到行上的件数（行号 → 件数）；只退金额的、还没记上的是空的 */
+    static Map<Long, Integer> appliedQuantities(String linesJson) {
+        return linesJson == null || JSON.readValue(linesJson, Lines.class).state() != State.APPLIED ? Map.of()
+                : quantities(linesJson);
+    }
+
     /** 两次退款都记了退哪几行，而行或件数不同；有一次没记的分不出，算没有不同 */
     static boolean differentLines(String one, String other) {
         return one != null && other != null && !quantities(one).equals(quantities(other));
@@ -229,7 +236,7 @@ public class ServiceLineRefunds {
         }
         if (!any) return false;
         try {
-            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, "没做的份数已退，其余已交完",
+            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, OrderLogAction.FULFILLED_AFTER_LINE_REFUND.note(),
                     OrderContext.authorizedOnly()
                             .withRequireBuyerConfirm(Integer.valueOf(1).equals(sub.getRequireBuyerConfirm())));
             return SubOrderCompletion.publishIfCompleted(events, sub);
