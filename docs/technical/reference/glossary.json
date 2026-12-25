@@ -34833,6 +34833,12 @@
           "ar": "لا تزال على هذه الطاولة أطباق لم تُقدَّم ولم تُرجَع. قدّمها أو أرجعها أولًا."
         },
         {
+          "key": "err.food.feature_not_open",
+          "zh-CN": "这个功能还没有开放，暂时不能设置。",
+          "en": "This feature is not available yet, so it cannot be set up for now.",
+          "ar": "هذه الميزة غير متاحة بعد، ولا يمكن إعدادها حاليًا."
+        },
+        {
           "key": "err.food.line_gifted",
           "zh-CN": "这道菜已经赠送了，请刷新后再看。",
           "en": "This dish is already complimentary. Refresh and check again.",
@@ -50550,6 +50556,7 @@
           "FOOD_ADJUST_ORDER_MISSING",
           "FOOD_CARRY_SAME_PERSON",
           "FOOD_CARRY_OWNER_INVALID",
+          "FOOD_FEATURE_NOT_OPEN",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",

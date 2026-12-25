@@ -91,8 +91,9 @@ public final class FoodSchemaValidator {
         for (String table : expected.keySet())
             places.put(table, FoodIndustryTables.NAMES.contains(table) ? onIndustry
                     : FoodTradeTables.all().contains(table) ? onTrade : main);
-        expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table)
-                && !places.get(table).tables().containsKey(table));
+        var absent = new TreeSet<>(FoodIndustryTables.OPTIONAL);
+        absent.removeIf(table -> places.containsKey(table) && places.get(table).tables().containsKey(table));
+        expected.keySet().removeAll(absent);
 
         List<String> missing = new ArrayList<>();
         expected.forEach((table, fields) -> {
@@ -110,7 +111,7 @@ public final class FoodSchemaValidator {
             missingFoodUniqueKeys(place.source(), here).forEach(key -> missing.add(place.label(key)));
         }
         Collections.sort(missing);
-        return new FoodSchemaReady(true, version, missing);
+        return new FoodSchemaReady(true, version, missing, absent);
     }
 
     /** 单库：餐饮私有迁移的历史要齐、没有来历不明的餐饮表。返回当前版本。 */
