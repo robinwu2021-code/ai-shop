@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
@@ -8,15 +9,19 @@ import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.trade.OrderEvents.OrderPaid;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderCancelled;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.TestLogin;
+import ai.neargo.shop.trade.order.entity.OrdPaymentResolution;
 import ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Draft;
 import ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Phase;
 import ai.neargo.shop.trade.order.points.PointsOrderPlacementCoordinator.Placement;
 import ai.neargo.shop.trade.service.OrderService;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +32,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -34,12 +41,20 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
@@ -147,6 +162,197 @@ class ExpiredCloseIsolationTest {
             jdbc.update("update prd_stock_lock set deleted = 0");
             closeExpired();
             activities.setStatus("M0001", activity, PmtActivity.ENDED);
+        }
+    }
+
+    /**
+     * 这一批扫出来之后、轮到它之前，第二张付成了，第三张的到期时间被改到以后：两张都不能关。
+     * 逐单处理让「扫到」与「动手」隔得更久，所以动手前要重新看一眼。
+     */
+    @Test
+    @DisplayName("★★★ 扫到之后才付成、或到期时间改到以后的单：轮到它时不关，占用不放")
+    @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "(?i)mysql")
+    void whatChangedAfterTheScanIsNotClosed() throws Exception {
+        inActivity(activity -> {
+            var batch = payingBatch(activity, 3);
+            Placed first = batch.get(0), paid = batch.get(1), postponed = batch.get(2);
+            // 第一张关完、提交之后动手：它的行锁已经放开，付款不会等它
+            var betweenOrders = new AtomicReference<CompletableFuture<Void>>();
+            doAnswer(call -> {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        betweenOrders.set(CompletableFuture.runAsync(() -> {
+                            pay(paid);
+                            jdbc.update("update ord_pay_group set pay_deadline_at = ? where pay_group_no = ?",
+                                    System.currentTimeMillis() + 600_000L, postponed.payNo());
+                        }));
+                        betweenOrders.get().orTimeout(30, TimeUnit.SECONDS).join();
+                    }
+                });
+                return call.callRealMethod();
+            }).when(couponPort).release(first.payNo());
+
+            assertThat(closeExpired()).isEqualTo(1);
+
+            assertThat(betweenOrders.get()).isCompletedWithValue(null);
+            assertThat(state(first, activity)).isEqualTo(State.closed(false));
+            assertPaid(paid, activity);
+            assertThat(state(postponed, activity)).isEqualTo(State.open(false));
+            verify(nearPay, never()).closePayment(any(), eq(paid.payNo()), any(), any());
+        });
+    }
+
+    @Test
+    @DisplayName("★★★ 付款正在落库、还没提交，关单撞上来：等它提交，看到已付就跳过，后面的单照关")
+    @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "(?i)mysql")
+    void aPaymentInFlightWins() throws Exception {
+        inActivity(activity -> {
+            var batch = payingBatch(activity, 2);
+            Placed paid = batch.get(0), other = batch.get(1);
+            var writing = new CountDownLatch(1);
+            var commit = new CountDownLatch(1);
+            doAnswer(call -> {
+                writing.countDown();
+                assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
+                return call.callRealMethod();
+            }).when(events).publish(argThat((DomainEvent d) -> d instanceof OrderPaid e && paid.payNo().equals(e.orderNo())));
+
+            var payment = CompletableFuture.runAsync(() -> pay(paid));
+            assertThat(writing.await(30, TimeUnit.SECONDS)).isTrue();
+            var closing = CompletableFuture.supplyAsync(this::closeExpired);
+            try {
+                assertThatThrownBy(() -> closing.get(1500, TimeUnit.MILLISECONDS)).as("关单在等付款提交")
+                        .isInstanceOf(TimeoutException.class);
+            } finally {
+                commit.countDown();
+            }
+            payment.get(30, TimeUnit.SECONDS);
+
+            assertThat(closing.get(30, TimeUnit.SECONDS)).isEqualTo(1);
+            assertPaid(paid, activity);
+            assertThat(state(other, activity)).isEqualTo(State.closed(false));
+        });
+    }
+
+    @Test
+    @DisplayName("★★★ 关单先锁住，付款撞上来：单关掉、占用放回，这笔钱记成晚到付款")
+    @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "(?i)mysql")
+    void aCloseInFlightWins() throws Exception {
+        inActivity(activity -> {
+            Placed order = payingBatch(activity, 1).getFirst();
+            var late = new AtomicReference<CompletableFuture<Void>>();
+            doAnswer(call -> {
+                late.set(CompletableFuture.runAsync(() -> pay(order)));
+                assertThatThrownBy(() -> late.get().get(1500, TimeUnit.MILLISECONDS)).as("付款在等关单提交")
+                        .isInstanceOf(TimeoutException.class);
+                return call.callRealMethod();
+            }).when(couponPort).release(order.payNo());
+
+            assertThat(closeExpired()).isEqualTo(1);
+
+            assertThatThrownBy(() -> late.get().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(BizException.class);
+            assertThat(state(order, activity)).isEqualTo(State.closed(false));
+            assertThat(jdbc.queryForList("select reason from ord_payment_resolution where pay_no = ?", String.class,
+                    order.payNo())).containsExactly(OrdPaymentResolution.LATE_PAYMENT);
+        });
+    }
+
+    @Test
+    @DisplayName("★★★ 一批单同时在付、在关：每张要么已付、占用都在，要么已关、占用都放回，没有一张两头都占")
+    @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "(?i)mysql")
+    void payingAndClosingTogether() throws Exception {
+        inActivity(activity -> {
+            var batch = payingBatch(activity, 8);
+            var go = new CountDownLatch(1);
+            var payments = new ArrayList<CompletableFuture<Throwable>>();
+            try (var pool = Executors.newFixedThreadPool(9)) {
+                // 关单从前往后，付款从后往前，中间撞上
+                for (Placed p : batch.reversed()) {
+                    payments.add(CompletableFuture.supplyAsync(() -> {
+                        await(go);
+                        try {
+                            pay(p);
+                            return null;
+                        } catch (RuntimeException e) {
+                            return e;
+                        }
+                    }, pool));
+                }
+                var closing = CompletableFuture.supplyAsync(() -> {
+                    await(go);
+                    return closeExpired();
+                }, pool);
+                go.countDown();
+                int closed = (int) closing.get(60, TimeUnit.SECONDS);
+                for (var payment : payments) {
+                    assertThat(payment.get(60, TimeUnit.SECONDS)).as("付款没成只能是因为单已关，不能是死锁或别的异常")
+                            .satisfiesAnyOf(e -> assertThat(e).isNull(), e -> assertThat(e).isInstanceOf(BizException.class));
+                }
+                int paid = 0;
+                for (Placed p : batch) {
+                    if ("PAID".equals(state(p, activity).payment())) {
+                        paid++;
+                        assertPaid(p, activity);
+                    } else {
+                        assertThat(state(p, activity)).isEqualTo(State.closed(false));
+                    }
+                }
+                assertThat(closed + paid).as("关了 %d 张，付了 %d 张", closed, paid).isEqualTo(batch.size());
+            }
+        });
+    }
+
+    private interface Scene {
+        void run(String activity) throws Exception;
+    }
+
+    private void inActivity(Scene scene) throws Exception {
+        String activity = activity();
+        try {
+            scene.run(activity);
+        } finally {
+            reset(couponPort, events, nearPay);
+            closeExpired();
+            activities.setStatus("M0001", activity, PmtActivity.ENDED);
+        }
+    }
+
+    /** 都点过「去支付」、又都到期了的一批 */
+    private List<Placed> payingBatch(String activity, int size) throws Exception {
+        var batch = new ArrayList<Placed>();
+        for (int i = 0; i < size; i++) {
+            Placed p = place(activity);
+            data(mvc().perform(post("/mp/order/" + p.payNo() + "/pay").header("Authorization", "Bearer " + p.token()))
+                    .andReturn().getResponse().getContentAsString());
+            expire(p, i);
+            batch.add(p);
+        }
+        return batch;
+    }
+
+    /** 渠道收到钱，结果送到订单 */
+    private void pay(Placed p) {
+        nearPay.markPaid(p.payNo());
+        var paid = nearPay.paid(p.payNo());
+        orders.markPaid(p.payNo(), paid.payChannel(), paid.tradeNo());
+    }
+
+    private void assertPaid(Placed p, String activity) throws Exception {
+        State now = state(p, activity);
+        assertThat(now.payment()).isEqualTo("PAID");
+        assertThat(now.orders()).doesNotContain("WAIT_PAY", "CANCELLED");
+        assertThat(now.stock()).hasSize(2).doesNotContain("LOCKED", "RELEASED");
+        assertThat(now.coupon()).isEqualTo("USED");
+        assertThat(now.activity()).isEqualTo(1);
+        assertThat(now.cancelLogs()).isZero();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
         }
     }
 

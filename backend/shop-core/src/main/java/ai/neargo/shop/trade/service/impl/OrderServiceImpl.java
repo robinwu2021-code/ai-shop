@@ -104,6 +104,7 @@ import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.policy.OnlinePricing;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderStatusView;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
@@ -259,6 +260,8 @@ public class OrderServiceImpl implements OrderService {
     private ai.neargo.shop.trade.order.points.OrderPointsPaidFactService pointsPaidFacts;
     private org.springframework.transaction.support.TransactionTemplate sourceTransactions;
     private TransactionTemplate tradeTransactions;
+    /** 超时关单一单开一个；隔离级别与其他关单、取消入口相同 */
+    private TransactionTemplate closeTransactions;
     @org.springframework.beans.factory.annotation.Value("${shop.points.enabled:false}")
     private boolean pointsEnabled;
 
@@ -296,6 +299,8 @@ public class OrderServiceImpl implements OrderService {
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager trade) {
         this.sourceTransactions = new TransactionTemplate(platform);
         this.tradeTransactions = new TransactionTemplate(trade);
+        this.closeTransactions = new TransactionTemplate(trade);
+        this.closeTransactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     /** 取该商家按市场筛出的可用通道（S4）—— 下单要选通道 */
     private final ai.neargo.shop.spi.pay.PayChannelMasterPort payChannelMasterPort;
@@ -3589,29 +3594,38 @@ public class OrderServiceImpl implements OrderService {
                 () -> detailOf(order.getPayGroupNo(), order.getUserNo(), surfaceOf(null)));
     }
 
+    /**
+     * 一单一个事务：一张关不掉只回滚它自己，其余照关，它下一轮再试。
+     *
+     * <p>不设条数上限，关不掉的单不会占住别人的名额。
+     */
     @Override
-    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public int closeExpiredOrders(long now) {
         creationRecovery.recoverAbandoned(now);
-        List<OrdOrder> expired = orderMapper.selectList(Wrappers.<OrdOrder>lambdaQuery()
-                .in(OrdOrder::getStatus, OrdOrder.WAIT_PAY, OrdOrder.POINTS_PENDING)
-                .le(OrdOrder::getPayDeadlineAt, now)
-                .apply(DineBatchMapper.NOT_DINE_BATCH_GROUP));
+        List<OrdOrder> expired = orderMapper.selectList(unpaidPast(now).apply(DineBatchMapper.NOT_DINE_BATCH_GROUP));
+        return RecoveryBatch.run(expired,
+                order -> RecoveryBatch.Outcome.of(Boolean.TRUE.equals(
+                        closeTransactions.execute(tx -> closeExpired(order.getPayGroupNo(), now)))),
+                (order, e) -> {
+                    if (e instanceof BizException biz && biz.errorCode() == ErrorCode.ORDER_POINTS_MANUAL_REQUIRED) {
+                        log.warn("[close] {} 历史积分待人工处理，不自动关闭", order.getPayGroupNo());
+                    } else {
+                        log.error("[close] {} 超时关单失败，已回滚这一单，下一轮再试", order.getPayGroupNo(), e);
+                    }
+                }).done();
+    }
 
-        int closed = 0;
-        for (OrdOrder order : expired) {
-            try {
-                if (closeOne(order, CloseCause.TIMED_OUT)) {
-                    closed++;
-                }
-            } catch (BizException e) {
-                if (e.errorCode() != ErrorCode.ORDER_POINTS_MANUAL_REQUIRED) {
-                    throw e;
-                }
-                log.warn("[close] {} 历史积分待人工处理，不自动关闭", order.getPayGroupNo());
-            }
-        }
-        return closed;
+    /** 扫到之后可能已经付款、取消或改了到期时间：锁住再看一眼，仍待付且到期才关。付款也是先锁这一行 */
+    private boolean closeExpired(String orderNo, long now) {
+        OrdOrder order = orderMapper.selectOne(unpaidPast(now)
+                .eq(OrdOrder::getPayGroupNo, orderNo).last("limit 1 FOR UPDATE"));
+        return order != null && closeOne(order, CloseCause.TIMED_OUT);
+    }
+
+    private static LambdaQueryWrapper<OrdOrder> unpaidPast(long now) {
+        return Wrappers.<OrdOrder>lambdaQuery()
+                .in(OrdOrder::getStatus, OrdOrder.WAIT_PAY, OrdOrder.POINTS_PENDING)
+                .le(OrdOrder::getPayDeadlineAt, now);
     }
 
     /**
