@@ -18,11 +18,12 @@
 #      与餐饮段排除 *Native* 同一类）；
 #   3. 宿主 shop-app 以 beauty-embedded、beauty-standalone 两种形态编译并核对装配
 #      （backend/pom.xml 同名 profile 把美业模块拉进 reactor，宿主编的是本提交的美业源码，issue #66）：
+#        两种形态   BeautyEmbeddedWiringTest —— 打开美业开关后部署校验与入口装配起得来，形态填错、漏填被拒；
 #        两种形态   BeautyCatalogBeanNamesTest —— 零售 / 商家端与美业的控制器 bean 不重名；
 #        embedded   ArchitectureTest#embeddedBeautyClassesArePresentWhenRequested —— beauty-core 在宿主类路径上；
 #        standalone enforcer 的 beauty-standalone-no-local-writer —— beauty-core / beauty-server 不在宿主依赖里。
 #      都不连数据库。带美业启动整个宿主的 BeautyReceptionIdentityIT、OwnerTechnicianBeautyIT 要真 MySQL，不在这道闸里；
-#      所以这里不验证「shop.beauty.enabled=true 时宿主起得来」。
+#      所以这里不验证整个宿主（连同数据源、业务服务）带美业起得来。
 # 判据：失败只准是 backend-plugins/shop-industry-beauty/known-failures.txt 里的（只准变短）；
 #      测试条数低于下限当作「没跑起来」；宿主那几条点名的测试，任一条没真正执行（不存在、改名、被跳过）也算失败。
 #
@@ -36,6 +37,7 @@ BEAUTY="$WT/backend-plugins/shop-industry-beauty"
 KNOWN="$BEAUTY/known-failures.txt"   # 判据取自被验的提交，不取谁的工作区
 MIN_TESTS=150
 HOST_MODULES=shop-store-mybatis,shop-base-auth,svc-client,print/print-api
+WIRING_TEST=BeautyEmbeddedWiringTest
 BEAN_NAMES_TEST=BeautyCatalogBeanNamesTest
 CORE_PRESENT_TEST=ArchitectureTest
 CORE_PRESENT_METHOD=embeddedBeautyClassesArePresentWhenRequested
@@ -76,7 +78,7 @@ set +e
   echo "BEAUTY_RC=$?"
   for profile in beauty-embedded beauty-standalone; do
     echo "=== 宿主 -P$profile ==="
-    tests="$BEAN_NAMES_TEST"
+    tests="$WIRING_TEST,$BEAN_NAMES_TEST"
     if [ "$profile" = beauty-embedded ]; then tests="$tests,$CORE_PRESENT_TEST#$CORE_PRESENT_METHOD"; fi
     # failIfNoSpecifiedTests=false 省不掉：-am 带上的上游模块里本来就没有这些测试。
     # 「一条都没跑」由下面的 require_ran 按日志拦。
@@ -112,6 +114,8 @@ require_ran() {
     exit 1
   fi
 }
+require_ran beauty-embedded "$WIRING_TEST"
+require_ran beauty-standalone "$WIRING_TEST"
 require_ran beauty-embedded "$BEAN_NAMES_TEST"
 require_ran beauty-embedded "$CORE_PRESENT_TEST"
 require_ran beauty-standalone "$BEAN_NAMES_TEST"
