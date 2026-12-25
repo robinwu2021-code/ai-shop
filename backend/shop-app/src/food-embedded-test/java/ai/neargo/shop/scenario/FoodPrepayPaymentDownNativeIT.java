@@ -13,10 +13,12 @@ import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
 import ai.neargo.shop.paybridge.LateCollectionReturnJob;
 import ai.neargo.shop.paybridge.impl.OrderPaymentResultServiceImpl;
 import ai.neargo.shop.spi.pay.CollectionStatusPort;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -51,6 +53,7 @@ class FoodPrepayPaymentDownNativeIT extends FoodPayFlowNativeSupport {
     @MockitoBean private CollectionStatusPort codes;
     @Autowired private CollectionAttempts attempts;
     @Autowired private IndustryCheckoutPort checkout;
+    @Autowired private DiningTransactionRecoveryService recovery;
 
     @Override String payPolicy() { return "PREPAY"; }
 
@@ -123,13 +126,48 @@ class FoodPrepayPaymentDownNativeIT extends FoodPayFlowNativeSupport {
     }
 
     @Test
+    @DisplayName("★★★ 同上，但支付平台没有推送、只靠餐饮补查问到：一样自动全退、只退一次，不留人工单，补查不会每轮失败")
+    void theLatePaymentFoundByRecoveryGoesBackToo() throws Exception {
+        var order = customerPlace();
+        openPage(order);
+        assertThat(cash(order, due(order))).isZero();
+        assertThat(nearPay.markPaid(root(order))).isNotNull();
+        // 一定要在线上付成之后领到：等定时任务的话，有时在付成之前就查完了，测不到这一步
+        for (int round = 0; round < 2; round++) recoverNow(order);
+        assertThat(received(order)).extracting(t -> t.toList().get(2)).as("只记一次晚到")
+                .containsExactlyInAnyOrder(null, "LATE");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_payment_resolution WHERE pay_no=?", Long.class,
+                root(order))).as("不留人工单").isZero();
+        returnLateMoney();
+        returnLateMoney();
+        recoverNow(order);
+        assertThat(net(order)).as("只留应付的").isEqualTo(due(order));
+        assertThat(storeOrderStatus(storeOrder(order))).isEqualTo("WAIT_FULFILL");
+    }
+
+    @Test
+    @DisplayName("★★★ 店员的收款码撤掉了、现金收齐后那笔又付成：记成重复付款，进店里的待办等人确认，不自动退")
+    void aPaymentOnARevokedStaffCodeWaitsForTheStore() throws Exception {
+        var order = staffOrder();
+        String attempt = staffCode(order);
+        doReturn(true).when(codes).voidOne(any(), any(), any());
+        assertThat(cash(order, due(order))).isZero();
+        String payment = "PO" + attempt;
+        assertThat(settlements.attachCollection(new PaidCollection(payment, STORE, storeOrder(order), "TWD", due(order),
+                "LINEPAY"))).isTrue();
+        assertThat(received(order)).extracting(t -> t.toList().get(2))
+                .containsExactlyInAnyOrder(null, "DUPLICATE");
+        returnLateMoney();
+        assertThat(net(order)).as("没人确认就不退").isEqualTo(2 * due(order));
+        assertThat(host.ok("GET", "/biz/store-orders/abnormal-payments", null, staff).toString())
+                .as("店里的待办看得到").contains(payment);
+    }
+
+    @Test
     @DisplayName("★★★ 店员出的收款码还开着、又撤不掉：现金一分不收")
     void cashIsRefusedWhileTheStaffCodeCannotBeRevoked() throws Exception {
         var outcome = sameEitherWay(order -> {
-            String attempt = "SOC" + host.key().replace("-", "").substring(0, 28);
-            var expires = Instant.now().plusSeconds(600);
-            attempts.begin("M0001", STORE, storeOrder(order), "QR", attempt, due(order), "TWD", expires, "native");
-            attempts.created(attempt, "PO" + attempt, expires);
+            staffCode(order);
             doReturn(false).when(codes).voidOne(any(), any(), any());
             return cash(order, due(order));
         });
@@ -154,8 +192,7 @@ class FoodPrepayPaymentDownNativeIT extends FoodPayFlowNativeSupport {
         int cash = collecting.take(order);
         return new Outcome(cash, sql.queryForObject("SELECT payment_state FROM ord_industry_order_source"
                 + " WHERE order_no=?", String.class, root(order)), received(order),
-                sql.queryForObject("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE store_order_no=?"
-                        + " AND deleted=0", Long.class, storeOrder(order)), storeOrderStatus(storeOrder(order)));
+                net(order), storeOrderStatus(storeOrder(order)));
     }
 
     /** 问 near-pay 要收款账户的那一步连不上；商城自己不存 */
@@ -179,6 +216,27 @@ class FoodPrepayPaymentDownNativeIT extends FoodPayFlowNativeSupport {
 
     private void openPage(CustomerOrder order) throws Exception {
         assertThat(pay(settle(order), order.buyer()).path("payment").path("payParams").size()).isPositive();
+    }
+
+    /** 店员出一个收款码，回这次的单号 */
+    private String staffCode(CustomerOrder order) {
+        String attempt = "SOC" + host.key().replace("-", "").substring(0, 28);
+        var expires = Instant.now().plusSeconds(600);
+        attempts.begin("M0001", STORE, storeOrder(order), "QR", attempt, due(order), "TWD", expires, "native");
+        attempts.created(attempt, "PO" + attempt, expires);
+        return attempt;
+    }
+
+    /** 马上补查这张单的结帐，不等租约；没有一笔补查失败 */
+    private void recoverNow(CustomerOrder order) {
+        assertThat(sql.update("UPDATE fnb_settlement SET next_recovery_at=NULL WHERE core_cashier_ref=?",
+                root(order))).isOne();
+        assertThat(recovery.recoverDue(100).failed()).as("补查失败的笔数").isZero();
+    }
+
+    private long net(CustomerOrder order) {
+        return sql.queryForObject("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE store_order_no=?"
+                + " AND deleted=0", Long.class, storeOrder(order));
     }
 
     /** 店员记一笔现金，回业务码 */
