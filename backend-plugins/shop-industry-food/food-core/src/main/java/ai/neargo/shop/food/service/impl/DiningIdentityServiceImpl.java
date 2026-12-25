@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceCredentialVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceSessionReq;
@@ -37,7 +38,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -45,7 +45,6 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
@@ -138,7 +137,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                                 row.setGeneration(Math.addExact(row.getGeneration(), 1));
                             }
                             String credential = random("fd_");
-                            row.setCredentialHash(hash(credential));
+                            row.setCredentialHash(Digests.sha256(credential.getBytes(StandardCharsets.UTF_8)));
                             row.setDisplayName(req.displayName());
                             row.setStatus("ACTIVE");
                             if (row.getId() == null) {
@@ -171,7 +170,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
             String credential = random("fd_");
             devices.update(null, Wrappers.<IndOrderDevice>lambdaUpdate()
                     .eq(IndOrderDevice::getId, row.getId())
-                    .set(IndOrderDevice::getCredentialHash, hash(credential))
+                    .set(IndOrderDevice::getCredentialHash, Digests.sha256(credential.getBytes(StandardCharsets.UTF_8)))
                     .set(IndOrderDevice::getUpdatedBy, actor));
             return credential;
         }));
@@ -223,13 +222,14 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                         no,
                         "DEVICE_SESSION",
                         key,
-                        List.of(no, HexFormat.of().formatHex(hash(credential)), req),
+                        List.of(no, Digests.sha256Hex(credential), req),
                         PartyVO.class,
                         () -> {
                             var device = deviceRow(e, s, no, true);
                             if (!"ACTIVE".equals(device.getStatus())
                                     || !MessageDigest.isEqual(
-                                            device.getCredentialHash(), hash(credential))) {
+                                            device.getCredentialHash(),
+                                            Digests.sha256(credential.getBytes(StandardCharsets.UTF_8)))) {
                                 forbidden();
                             }
                             return create(
@@ -360,7 +360,8 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                                             || !scopes(session).contains("CART_DEVICE")
                                             || !MessageDigest.isEqual(
                                                     session.getTokenHash(),
-                                                    hash(access.accessToken()))) forbidden();
+                                                    Digests.sha256(access.accessToken()
+                                                            .getBytes(StandardCharsets.UTF_8)))) forbidden();
                                     return liveParty(session);
                                 }));
     }
@@ -400,7 +401,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         session.setCheckNo(check);
         session.setBuyerNo(null);
         session.setDeviceNo(device == null ? null : device.getDeviceNo());
-        session.setTokenHash(hash(secret));
+        session.setTokenHash(Digests.sha256(secret.getBytes(StandardCharsets.UTF_8)));
         session.setExpiresAt(now().plusSeconds(lifetime));
         session.setScope(json.writeValueAsString(List.of(scope)));
         session.setPartyKind(device == null ? "GUEST" : "DEVICE");
@@ -593,15 +594,6 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
         byte[] b = new byte[32];
         RANDOM.nextBytes(b);
         return prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(b);
-    }
-
-    private static byte[] hash(String raw) {
-        try {
-            return MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private static <T> T scoped(Supplier<T> work) {

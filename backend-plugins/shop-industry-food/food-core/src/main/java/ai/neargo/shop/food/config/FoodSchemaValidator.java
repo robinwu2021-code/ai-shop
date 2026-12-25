@@ -1,19 +1,18 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.PlatformWritePrerequisites;
 
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -417,9 +416,7 @@ public final class FoodSchemaValidator {
                 bytes = stream.readAllBytes();
             }
             require(
-                    SHA256.equals(
-                            HexFormat.of()
-                                    .formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
+                    SHA256.equals(Digests.sha256Hex(bytes)),
                     "food V1 immutable checksum mismatch");
             var tables =
                     Pattern.compile("CREATE TABLE `([^`]+)`\\s*\\((.*?)\\) ENGINE", Pattern.DOTALL)

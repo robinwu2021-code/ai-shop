@@ -7,6 +7,7 @@ import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
+import ai.neargo.shop.food.policy.OrderLineUnitPrice;
 import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.DiningOrderAuthorityService;
 import ai.neargo.shop.food.policy.UnbilledBatchPolicy;
@@ -1306,17 +1307,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return batch;
     }
 
-    /** 把报价里这一行的钱记到批次行：应收含加料与套餐内容；单价取主菜，除不尽（称重等）就不记。 */
-    private static void price(FnbOrderLine line, QuoteVO quote) {
+    /** 把这一行的钱记到批次行：单价取下单时冻结的取价事实，应收取报价，都含加料与套餐内容。 */
+    private static void price(FnbOrderLine line, DiningPriceFacts.Payload facts, QuoteVO quote) {
+        line.setCurrency(facts.currency());
+        line.setUnitAmount(OrderLineUnitPrice.of(facts.units(), line.getSourceLineRef(), line.getQty()));
         var priced = quote == null ? List.<LineVO>of()
                 : quote.lines().stream().filter(row -> line.getSourceLineRef().equals(row.sourceLineNo())).toList();
         if (priced.isEmpty()) return;
-        line.setCurrency(quote.currency());
         line.setReceivableAmount(priced.stream().mapToLong(LineVO::receivableMinor).reduce(0, Math::addExact));
-        long goods = priced.stream().filter(row -> "MAIN".equals(row.kind()))
-                .mapToLong(LineVO::goodsMinor).reduce(0, Math::addExact);
-        var unit = BigDecimal.valueOf(goods).divideAndRemainder(line.getQty());
-        if (goods > 0 && unit[1].signum() == 0) line.setUnitAmount(unit[0].longValueExact());
     }
 
     private void bind(FnbOrderBatch original, Result result) {
@@ -1436,7 +1434,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                         frozen.facts().payload().menus()));
                                         // 计量单位原来取自零售的分摊；不建单时用零售那边缺省的「件」
                                         line.setUnit(deferred ? "EA" : allocation.quantityUnit());
-                                        price(line, frozen.quote());
+                                        price(line, frozen.facts().payload(), frozen.quote());
                                         lines.insert(line);
                                         var units =
                                                 frozen.facts().payload().units().stream()

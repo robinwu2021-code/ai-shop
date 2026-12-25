@@ -42,15 +42,22 @@ public final class OfflineDraftMapper {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    public void writer(String e, String s, Instant now) {
-        update(
-                "INSERT IGNORE INTO"
-                    + " fnb_offline_writer(entity_no,store_no,created_at,updated_at,created_by,updated_by)"
-                    + " VALUES(?,?,?,?,'SYSTEM','SYSTEM')",
-                e,
-                s,
-                time(now),
-                time(now));
+    /**
+     * 独占这家店的离线凭证行，没有就建。已有的只锁那一行：拿插入去撞它会先留共享锁，两台设备同时来就互等。
+     * 要在读已提交的事务里用，否则等到锁以后还会读到等之前的旧数据。
+     */
+    public FoodBusinessOperationRow lockWriter(String e, String s, Instant now) {
+        if (one("writer", e, s, "store_no", s, false) == null)
+            // 别的设备刚好先建了：等它提交，再直接拿独占锁
+            update(
+                    "INSERT INTO"
+                        + " fnb_offline_writer(entity_no,store_no,created_at,updated_at,created_by,updated_by)"
+                        + " VALUES(?,?,?,?,'SYSTEM','SYSTEM') ON DUPLICATE KEY UPDATE store_no=store_no",
+                    e,
+                    s,
+                    time(now),
+                    time(now));
+        return one("writer", e, s, "store_no", s, true);
     }
 
     private int update(String sql, Object... args) {
