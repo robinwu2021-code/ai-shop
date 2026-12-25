@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import java.util.Set;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
@@ -13,9 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -48,7 +47,7 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
     @Override
     public List<TradeExceptionVO> list(String entity, String store, String actor) {
         access.authorize(entity, store, actor, false, false);
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         var unused = db.read(() -> submissions.selectPaidUnused(entity, store, null, LIMIT));
         var unsettled = db.read(() -> submissions.selectRefundUnsettled(entity, store, null, now, LIMIT));
         var unusedNos = unused.stream().map(BtyServiceSubmission::getSubmissionNo).collect(Collectors.toSet());
@@ -63,7 +62,7 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
 
     /** 各店现在还没处理的，与 {@link #list} 同一口径；{@code observedBefore}（UTC）之后才核对过的先不算，可能正在收尾。 */
     List<Unhandled> unhandled(LocalDateTime observedBefore) {
-        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var now = UtcTime.now(clock);
         var unused = db.read(() -> submissions.selectPaidUnused(null, null, observedBefore, LIMIT));
         var unsettled = db.read(() -> submissions.selectRefundUnsettled(null, null, observedBefore, now, LIMIT));
         return Stream.concat(unused.stream().filter(row -> !handled(row, order(row))).map(row -> new Unhandled(row, true)),
@@ -125,11 +124,8 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
                 slot != null && slot.appointmentNo() != null ? slot.appointmentNo() : row.getAppointmentNo(),
                 row.getWorkOrderNo(), order == null ? null : order.currency(),
                 order == null ? null : order.paidMinor(), order == null ? null : order.refundedMinor(),
-                slot == null ? null : instant(slot.startAt()), slot == null ? null : instant(slot.endAt()),
-                instant(row.getTradeObservedAt()));
-    }
-
-    private static Instant instant(LocalDateTime utc) {
-        return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
+                slot == null ? null : UtcTime.instant(slot.startAt()),
+                slot == null ? null : UtcTime.instant(slot.endAt()),
+                UtcTime.instant(row.getTradeObservedAt()));
     }
 }

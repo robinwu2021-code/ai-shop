@@ -9,14 +9,12 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.service.StaleAppointmentService;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
 public final class StaleAppointmentServiceImpl implements StaleAppointmentService {
     private final AppointmentPersistence db;
@@ -45,8 +43,8 @@ public final class StaleAppointmentServiceImpl implements StaleAppointmentServic
                 .eq(BtyAppointment::getStoreNo, store)
                 .in(BtyAppointment::getStatus, BtyAppointment.CONFIRMED, BtyAppointment.ARRIVED,
                         BtyAppointment.IN_SERVICE)
-                .lt(BtyAppointment::getStartAt, utc(today.from()))
-                .le(BtyAppointment::getEndAt, utc(today.now()))
+                .lt(BtyAppointment::getStartAt, UtcTime.of(today.from()))
+                .le(BtyAppointment::getEndAt, UtcTime.of(today.now()))
                 .orderByDesc(BtyAppointment::getStartAt, BtyAppointment::getId)));
         var rows = board.summaries(entity, store, found.getRecords(),
                 access.can(entity, store, actor, BizPerms.CUSTOMER));
@@ -59,9 +57,5 @@ public final class StaleAppointmentServiceImpl implements StaleAppointmentServic
         if (row.workOrderNo() == null) return StaleAppointmentVO.NOT_OPENED;
         return BtyWorkOrder.SERVICE_FINISHED.equals(row.workOrderStatus()) ? StaleAppointmentVO.NOT_CLOSED
                 : StaleAppointmentVO.NOT_FINISHED;
-    }
-
-    private static LocalDateTime utc(Instant value) {
-        return LocalDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 }

@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
+import ai.neargo.shop.job.JobResults;
 
 /**
  * 零售门店订单送审的定时兜底（TDD-美业结账改走零售门店订单 规则 8、评审修订 R10）：建单中或结果不明超过 30 秒的用同一
@@ -23,7 +24,7 @@ public final class BeautyStoreSaleRecoveryJob implements JobHandler {
     @Override public String name() { return "beauty-store-sale-recovery"; }
 
     @Override public JobResult run(JobInvocation invocation) {
-        try {
+        return JobResults.guarded("美业门店订单送审恢复暂缓", () -> {
             var round = checkout.recoverDue();
             var refunding = aftersales.recoverDue();
             int failed = round.failed() + refunding.failed();
@@ -32,8 +33,6 @@ public final class BeautyStoreSaleRecoveryJob implements JobHandler {
                             refunding.advanced(), refunding.failed());
             var result = failed > 0 ? JobResult.failed(detail, "STORE_SALE_RECOVERY_FAILED") : JobResult.ok(detail);
             return result.withBacklog(round.remaining() + refunding.remaining());
-        } catch (RuntimeException failure) {
-            return JobResult.failed("美业门店订单送审恢复暂缓", failure.getClass().getSimpleName());
-        }
+        });
     }
 }

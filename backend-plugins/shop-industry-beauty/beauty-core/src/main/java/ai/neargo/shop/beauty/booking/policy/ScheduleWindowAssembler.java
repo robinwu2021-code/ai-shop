@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.booking.policy;
 
 import ai.neargo.shop.beauty.booking.BeautyBooking.Window;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
+import ai.neargo.shop.common.time.TimeSpan;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -95,19 +96,14 @@ public final class ScheduleWindowAssembler {
 
     /** 请假或停约落在 {@code [startAt, endAt)} 里的各段，按先后；连着的几个全天合成一段。遇到夏令时切换取较宽的一段。 */
     public static List<Span> blocked(RsvScheduleRule exception, Instant startAt, Instant endAt) {
-        List<Span> spans = new ArrayList<>();
+        List<TimeSpan> days = new ArrayList<>();
         for (var day : ScheduleWindowAssembler.occurrences(exception.getTimezone(), exception.getValidFrom(),
                 exception.getValidTo(), exception.getStartMinute(), exception.getEndMinute(),
                 exception.getEndDayOffset(), startAt, endAt)) {
-            Instant from = ScheduleWindowAssembler.max(day.start().earliest(), startAt);
-            Instant to = ScheduleWindowAssembler.min(day.end().latest(), endAt);
-            if (!spans.isEmpty() && !from.isAfter(spans.getLast().endAt())) {
-                spans.set(spans.size() - 1, new Span(spans.getLast().startAt(), to));
-            } else {
-                spans.add(new Span(from, to));
-            }
+            days.add(new TimeSpan(ScheduleWindowAssembler.max(day.start().earliest(), startAt),
+                    ScheduleWindowAssembler.min(day.end().latest(), endAt)));
         }
-        return spans;
+        return TimeSpan.union(days).stream().map(span -> new Span(span.from(), span.to())).toList();
     }
 
     private static Window part(Window window, Instant startAt, Instant endAt) {

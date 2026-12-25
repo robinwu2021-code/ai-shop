@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.job;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
+import ai.neargo.shop.job.JobResults;
 import java.util.function.IntSupplier;
 
 /** 美业的定时通知任务（TDD-美业通知提醒与单据打印）：一个任务名对应一种扫描，由任务系统经 HTTP 调。 */
@@ -29,13 +30,11 @@ public final class BeautyNoticeJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        try {
+        return JobResults.guarded("扫描失败，下次再来", () -> {
             int found = scan.getAsInt();
             var result = JobResult.ok("扫到 " + found + " 条");
             // 只有收退款异常要人处理完才会消失，其余两种过了点就不再扫到
             return TRADE_EXCEPTION.equals(name) ? result.withBacklog(found) : result;
-        } catch (RuntimeException failure) {
-            return JobResult.failed("扫描失败，下次再来", failure.getClass().getSimpleName());
-        }
+        });
     }
 }

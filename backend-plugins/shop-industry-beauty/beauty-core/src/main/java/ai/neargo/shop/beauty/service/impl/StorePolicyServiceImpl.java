@@ -15,6 +15,7 @@ import ai.neargo.shop.beauty.service.StorePolicyService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -51,7 +52,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         if (query.storeNo() != null && !currentStoreNo.equals(query.storeNo())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
-        LocalDateTime at = query.at() == null ? LocalDateTime.now(ZoneOffset.UTC)
+        LocalDateTime at = query.at() == null ? UtcTime.now()
                 : query.at().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         return DataScopeContext.executeWithoutScope(() -> {
             var head = policies.selectOne(BtyStorePolicy.beautyQuery()
@@ -159,7 +160,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         version.setActorNo(actor);
         versions.insert(version);
         if (req.expectedRevision() > 0 && policies.switchCurrentVersion(entity, store, head.getPolicyNo(),
-                req.expectedRevision(), versionNo, actor, LocalDateTime.now(ZoneOffset.UTC)) != 1) {
+                req.expectedRevision(), versionNo, actor, UtcTime.now()) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         if (req.expectedRevision() > 0 && capabilities != null) {

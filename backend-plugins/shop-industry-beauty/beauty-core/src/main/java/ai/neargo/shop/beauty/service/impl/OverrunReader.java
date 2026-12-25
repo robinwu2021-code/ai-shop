@@ -7,11 +7,10 @@ import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.mapper.HeldSpanRow;
 import ai.neargo.shop.beauty.booking.policy.OverrunProjection;
 import ai.neargo.shop.beauty.booking.policy.OverrunProjection.Use;
+import ai.neargo.shop.common.time.UtcTime;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -52,10 +51,10 @@ public final class OverrunReader {
                         ? new Use(use.visit(), use.resourceNo(), use.quantity(), use.from(), now.plus(MAX_EXTENSION))
                         : use).stream()
                 .filter(row -> !row.appointmentNo().equals(appointmentNo) && since.containsKey(row.resourceNo())
-                        && !instant(row.startAt()).isBefore(since.get(row.resourceNo())))
+                        && !UtcTime.instant(row.startAt()).isBefore(since.get(row.resourceNo())))
                 // 占用含服务前的准备时间，店里说的是预约的开始
                 .map(row -> row.appointmentStartAt().isAfter(row.startAt()) ? row.appointmentStartAt() : row.startAt())
-                .min(Comparator.naturalOrder()).map(OverrunReader::instant);
+                .min(Comparator.naturalOrder()).map(UtcTime::instant);
     }
 
     private List<HeldSpanRow> overlapped(String entity, String store, Instant now, UnaryOperator<Use> reach) {
@@ -63,17 +62,17 @@ public final class OverrunReader {
             Map<String, Integer> capacities = resources.selectAllOfStore(BeautyTenant.NO, entity, store).stream()
                     .collect(Collectors.toMap(RsvResource::getResourceNo, RsvResource::getCapacity));
             if (capacities.isEmpty()) return List.<HeldSpanRow>of();
-            var running = segments.selectUsedSpans(BeautyTenant.NO, entity, store, capacities.keySet(), utc(now),
-                    utc(now)).stream().map(used -> {
-                        Instant expected = instant(used.expectedEndAt());
+            var running = segments.selectUsedSpans(BeautyTenant.NO, entity, store, capacities.keySet(), UtcTime.of(now),
+                    UtcTime.of(now)).stream().map(used -> {
+                        Instant expected = UtcTime.instant(used.expectedEndAt());
                         return reach.apply(new Use(used.appointmentNo(), used.resourceNo(), used.qty(),
-                                instant(used.actualStartAt()), expected.isAfter(now) ? expected : now));
+                                UtcTime.instant(used.actualStartAt()), expected.isAfter(now) ? expected : now));
                     }).toList();
             if (running.isEmpty()) return List.<HeldSpanRow>of();
             var held = units.selectHeldSpans(BeautyTenant.NO, entity, store,
                     running.stream().map(Use::resourceNo).distinct().toList(),
-                    utc(running.stream().map(Use::from).min(Comparator.naturalOrder()).orElseThrow()),
-                    utc(running.stream().map(Use::to).max(Comparator.naturalOrder()).orElseThrow()));
+                    UtcTime.of(running.stream().map(Use::from).min(Comparator.naturalOrder()).orElseThrow()),
+                    UtcTime.of(running.stream().map(Use::to).max(Comparator.naturalOrder()).orElseThrow()));
             var hit = new HashSet<>(OverrunProjection.overlapped(running, held.stream().map(OverrunReader::use)
                     .toList(), capacities));
             return held.stream().filter(row -> hit.contains(use(row))).toList();
@@ -81,14 +80,7 @@ public final class OverrunReader {
     }
 
     private static Use use(HeldSpanRow row) {
-        return new Use(row.appointmentNo(), row.resourceNo(), row.qty(), instant(row.startAt()), instant(row.endAt()));
-    }
-
-    private static Instant instant(LocalDateTime at) {
-        return at.toInstant(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+        return new Use(row.appointmentNo(), row.resourceNo(), row.qty(), UtcTime.instant(row.startAt()),
+                UtcTime.instant(row.endAt()));
     }
 }

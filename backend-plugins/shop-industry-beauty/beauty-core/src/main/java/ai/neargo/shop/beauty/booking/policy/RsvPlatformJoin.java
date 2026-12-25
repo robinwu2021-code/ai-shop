@@ -2,14 +2,13 @@ package ai.neargo.shop.beauty.booking.policy;
 
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.mapper.ScheduleRuleResourceRow;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort.Employment;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort.EmploymentQuery;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort.OwnerFacts;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort.StoreFact;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -131,8 +130,8 @@ public class RsvPlatformJoin {
             }
             if ("STAFF".equals(row.resourceType())) {
                 for (var a : employed.getOrDefault(row.personnelNo() + "/" + row.ruleStoreNo(), List.of())) {
-                    result.add(rule(row, requestedStore, true, a.assignmentNo(), local(a.validFrom()),
-                            local(a.validTo())));
+                    result.add(rule(row, requestedStore, true, a.assignmentNo(), UtcTime.of(a.validFrom()),
+                            UtcTime.of(a.validTo())));
                 }
             } else if (PHYSICAL.contains(row.resourceType()) && row.ruleStoreNo().equals(row.resourceStoreNo())
                     && row.ruleStoreNo().equals(requestedStore)) {
@@ -160,7 +159,8 @@ public class RsvPlatformJoin {
         Map<String, List<Employment>> employed = new HashMap<>();
         for (var e : employments(tenant, entity, staff, Set.of(store), at, null)) {
             if ("ACTIVE".equals(e.personnelStatus()) && "ACTIVE".equals(e.status()) && store.equals(e.storeNo())
-                    && !local(e.validFrom()).isAfter(at) && (e.validTo() == null || local(e.validTo()).isAfter(at))) {
+                    && !UtcTime.of(e.validFrom()).isAfter(at)
+                    && (e.validTo() == null || UtcTime.of(e.validTo()).isAfter(at))) {
                 employed.computeIfAbsent(e.personnelNo(), key -> new ArrayList<>()).add(e);
             }
         }
@@ -177,7 +177,7 @@ public class RsvPlatformJoin {
         for (var people : chunks(personnel, PERSONNEL_BATCH)) {
             for (var storeBatch : chunks(stores, STORE_BATCH)) {
                 result.addAll(platform.get().employments(new EmploymentQuery(tenant, entity, Set.copyOf(people),
-                        Set.copyOf(storeBatch), instant(from), instant(until))));
+                        Set.copyOf(storeBatch), UtcTime.instant(from), UtcTime.instant(until))));
             }
         }
         return result;
@@ -200,7 +200,8 @@ public class RsvPlatformJoin {
     }
 
     private static boolean overlaps(Employment e, LocalDateTime from, LocalDateTime until) {
-        return local(e.validFrom()).isBefore(until) && (e.validTo() == null || local(e.validTo()).isAfter(from));
+        return UtcTime.of(e.validFrom()).isBefore(until)
+                && (e.validTo() == null || UtcTime.of(e.validTo()).isAfter(from));
     }
 
     private static Set<String> staffOf(List<RsvResource> rows) {
@@ -224,13 +225,5 @@ public class RsvPlatformJoin {
             result.add(all.subList(i, Math.min(all.size(), i + size)));
         }
         return result;
-    }
-
-    private static Instant instant(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime local(Instant value) {
-        return value == null ? null : LocalDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 }

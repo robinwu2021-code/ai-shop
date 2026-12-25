@@ -39,6 +39,7 @@ class BeautyArchitectureTest {
             "trade.IndustryOrderRefundPort",
             // 上面那次退款里刷卡的各笔的申请号，只读（TDD-美业核心流程补齐-第三批）
             "trade.IndustryTerminalRefundPort",
+            "trade.StoreOrderEvent", // 只读订单事件的载荷，不是调用端口
             "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
             "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
             // 通知与单据上的商品名称，只读（TDD-美业通知提醒与单据打印）
