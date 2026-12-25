@@ -56,5 +56,25 @@ public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> 
     public record KitchenTaskVO(String taskNo, String stationNo, String taskRole, String status, long version,
             /** 催过几次；没催过是 0，{@code lastUrgedAt} 为空。 */
             int urgeCount,
-            Instant lastUrgedAt) {}
+            Instant lastUrgedAt,
+            /** 套餐里的一样：这个任务做的那样菜名；不是套餐的以下几项都不带。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) String componentTitle,
+            /** 整份套餐选的口味与加料，没有不带。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) String componentOptionText,
+            /** 同一份套餐的全部菜名，含这一样。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> bundleItems,
+            /** 这桌几份套餐。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal bundleQty,
+            /** 这桌这一样共几个。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal componentQty) {
+        public KitchenTaskVO(String taskNo, String stationNo, String taskRole, String status, long version,
+                int urgeCount, Instant lastUrgedAt) {
+            this(taskNo, stationNo, taskRole, status, version, urgeCount, lastUrgedAt, null, null, null, null, null);
+        }
+
+        public KitchenTaskVO bundled(String dish, String tastes, List<String> items, BigDecimal sets, BigDecimal count) {
+            return new KitchenTaskVO(taskNo, stationNo, taskRole, status, version, urgeCount, lastUrgedAt, dish,
+                    tastes, items, sets, count);
+        }
+    }
 }

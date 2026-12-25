@@ -53,7 +53,7 @@ public class FoodIndustryOperationsMapper {
         args.addAll(lineNos);
         return rows(
                 db.queryForList(
-                        "SELECT food_line_no,task_no,station_no,task_role,status,version FROM fnb_kitchen_task"
+                        "SELECT food_line_no,task_no,component_no,station_no,task_role,status,version FROM fnb_kitchen_task"
                                 + " WHERE tenant_no='MAIN' AND entity_no=? AND deleted=0 AND food_line_no IN (" + marks
                                 + ") ORDER BY food_line_no,task_no",
                         args.toArray()));
