@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
-/** 清单上的名字（TDD-美业核心流程补齐 AC7、AC13）：批量取、电话遮罩、查不到不影响清单。 */
+/** 清单上的名字（TDD-美业核心流程补齐 AC7、AC13）：批量取、电话按显示类配置（默认完整；只存了尾号的仍只给尾号）、查不到不影响清单。 */
 class DisplayNamesTest {
     private static final VerifiedIdentity USER = new VerifiedIdentity("USER", "U1");
     private static final VerifiedIdentity GUEST = new VerifiedIdentity("GUEST", "GST1");
@@ -47,7 +47,7 @@ class DisplayNamesTest {
     }
 
     @Test
-    void customersAreReadInOneGoAndPhonesAreMasked() {
+    void customersAreReadInOneGoAndPhonesFollowDisplaySetting() {
         when(guests.registered(eq("E"), eq("S"), any())).thenReturn(List.of(
                 new GuestRegistrationStore.Registered("GST1", "王小姐", "+886912345678", null),
                 new GuestRegistrationStore.Registered("GST2", "", "0911222333", "U2")));
@@ -63,7 +63,7 @@ class DisplayNamesTest {
         assertThat(found.get(USER).phoneMasked()).endsWith("5678").contains("*");
         assertThat(found.get(USER).member()).isFalse();
         assertThat(found.get(GUEST).name()).isEqualTo("王小姐");
-        assertThat(found.get(GUEST).phoneMasked()).endsWith("5678").contains("*").doesNotContain("912345");
+        assertThat(found.get(GUEST).phoneMasked()).isEqualTo("+886912345678");
         assertThat(found.get(GUEST).member()).isFalse();
         assertThat(found.get(CLAIMED).name()).isEqualTo("Ben");
         assertThat(found.get(CLAIMED).member()).isTrue();
