@@ -2,13 +2,9 @@ package ai.neargo.shop.food.policy;
 
 import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import ai.neargo.shop.idem.IdempotencyScope;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 
 /** Length-prefixed semantic fields avoid raw-JSON ordering and ambiguous operation scope concatenation. */
@@ -41,16 +37,6 @@ public final class FoodCommandFingerprint {
 
     /** Hashes audit correlation identifiers without persisting raw client keys as request numbers. */
     public static String hash(String... values) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (String value : values) {
-                byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-                digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        return IdempotencyScope.requestHash(values);
     }
 }

@@ -11,15 +11,6 @@
 backend-plugins/shop-commerce-integration/commerce-api/src/main/java/ai/neargo/shop/commerce/policy/ChannelIdentity.java 1
 backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ChannelInboundServiceImpl.java 1
 backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/GuestCredentialCrypto.java 1
-backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/FoodMaterialFacts.java 1
-backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/PublicationDocuments.java 1
-backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/RecipePublicationDocuments.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodSchemaValidator.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/FoodCommandFingerprint.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CatalogServiceImpl.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningIdentityServiceImpl.java 1
-backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningSessionServiceImpl.java 1
 backend/commerce/commerce-core/src/main/java/ai/neargo/commerce/core/spi/FactDigest.java 1
 backend/secret/secret-core/src/main/java/ai/neargo/secret/core/EnvelopeCipher.java 1
 backend/secret/secret-core/src/main/java/ai/neargo/secret/core/InjectedMasterKeyProviderFactory.java 1
