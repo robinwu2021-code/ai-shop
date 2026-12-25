@@ -2,19 +2,7 @@
 // 结果不许受机器时区影响：用 TZ=UTC / Asia/Taipei / America/New_York 各跑一遍都要过。
 import { describe, expect, it } from "vitest";
 import {
-  countdown,
-  countdownShort,
-  dateTimeAt,
-  dayAt,
-  endOfDayAt,
-  hourMinuteAt,
-  monthDayAt,
-  timeOnDayAt,
-  wallDateTime,
-  wallDay,
-  wallMonthDay,
-  wallMonthDayTime,
-  wallTime,
+  countdown, countdownShort, dateTimeAt, dayAt, endOfDayAt, hourMinuteAt, monthDayAt, offsetOfZone, timeOnDayAt, timestampOf, wallDateTime, wallDay, wallMonthDay, wallMonthDayTime, wallTime, zoneOfMarket,
 } from "../src/datetime";
 
 const T = [
@@ -70,5 +58,33 @@ describe("不带时区的时间串只重排，不换算", () => {
     expect(wallDay("2026-08-26T14:22:33")).toBe("2026-08-26");
     expect(wallMonthDay("2026-08-26")).toBe("08-26");
     expect(wallTime("2026-08-26T14:22:33")).toBe("14:22");
+  });
+});
+
+describe("市场时区", () => {
+  it("★★★ 台湾是 +8；sys_market 之外的市场和有夏令时的时区给 null，不猜", () => {
+    expect(offsetOfZone(zoneOfMarket("TW"))).toBe(480);
+    expect(offsetOfZone(zoneOfMarket("CN"))).toBe(480);
+    expect(offsetOfZone(zoneOfMarket("AE"))).toBe(240);
+    expect(offsetOfZone(zoneOfMarket("SA"))).toBe(180);
+    for (const m of ["US", "", null, undefined, "constructor"]) expect(zoneOfMarket(m)).toBeNull();
+    expect(offsetOfZone("America/New_York")).toBeNull();
+  });
+
+  it("★★ 固定偏移表与 Intl 的时区数据一致，冬夏都一样", () => {
+    for (const m of ["CN", "TW", "HK", "SG", "AE", "SA"]) {
+      const zone = zoneOfMarket(m)!;
+      for (const ts of [Date.UTC(2027, 0, 1, 20), Date.UTC(2027, 6, 1, 20)]) {
+        const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "2-digit",
+          day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(ts).map((x) => [x.type, x.value]));
+        expect(dateTimeAt(ts, offsetOfZone(zone)!)).toBe(`${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`);
+      }
+    }
+  });
+
+  it("★★ timestampOf 与显示互为反函数，跨年也对", () => {
+    expect(timestampOf("2027-01-01", "00:30", 480)).toBe(Date.UTC(2026, 11, 31, 16, 30));
+    expect(timestampOf("2026-12-31", "23:59:59", 240)).toBe(Date.UTC(2026, 11, 31, 19, 59, 59));
+    expect(dateTimeAt(timestampOf("2027-01-01", "00:30", 480), 480)).toBe("2027-01-01 00:30");
   });
 });

@@ -1,10 +1,10 @@
 // 时区感知的时间格式化。
 //
-// 时间戳一律 UTC 毫秒在内部流转，只在展示层按「市场时区」渲染。
+// 时间戳一律 UTC 毫秒在内部流转，只在展示层按「市场时区」渲染（商家端是当前门店所在市场）。
 // 用固定 UTC 偏移而非 IANA 时区：小程序没有可靠的 tz 数据库，而目标市场
 // （中国 +8 / 海湾 +4）均无夏令时，固定偏移是准确的。
 // ⚠️ 进入有夏令时的市场（欧美）时必须换成带 tz 数据的方案 —— 见 TDD 风险表。
-import { dateTimeAt, dayAt, endOfDayAt, hourMinuteAt, monthDayAt, timeOnDayAt } from "@ai-shop/core/datetime";
+import { dateTimeAt, dayAt, endOfDayAt, hourMinuteAt, monthDayAt, timeOnDayAt, timestampOf } from "@ai-shop/core/datetime";
 import { DEFAULT_MARKET, MARKETS } from "@shared/utils/constants";
 
 const defaultOffset =
@@ -16,28 +16,43 @@ export function setCurrentOffset(minutes: number): void {
   offsetMinutes = minutes;
 }
 
+/**
+ * 当前门店的偏移从哪来。有门店的端（商家端）登记，给得出就优先于上面的市场设置 ——
+ * 市场设置是本机选的，与正在看的门店无关。传函数而不是数值，页面渲染时能跟着换店刷新。
+ */
+let storeOffset: () => number | null = () => null;
+
+export function setStoreOffsetSource(source: () => number | null): void {
+  storeOffset = source;
+}
+
 export function currentOffset(): number {
-  return offsetMinutes;
+  return storeOffset() ?? offsetMinutes;
+}
+
+/** 日期框、时间框里填的门店当地时间 → 时间戳 */
+export function localTimestamp(day: string, clock: string): number {
+  return timestampOf(day, clock, currentOffset());
 }
 
 /** 「2026-08-05 14:30」（市场时区） */
 export function datetime(ts: number): string {
-  return dateTimeAt(ts, offsetMinutes);
+  return dateTimeAt(ts, currentOffset());
 }
 
 /** 「08-05」（市场时区） */
 export function monthDay(ts: number): string {
-  return monthDayAt(ts, offsetMinutes);
+  return monthDayAt(ts, currentOffset());
 }
 
 /** 「14:30」（市场时区） */
 export function hourMinute(ts: number): string {
-  return hourMinuteAt(ts, offsetMinutes);
+  return hourMinuteAt(ts, currentOffset());
 }
 
 /** 「2026-08-05」（市场时区），用于预约日期比对 */
 export function isoDate(ts: number): string {
-  return dayAt(ts, offsetMinutes);
+  return dayAt(ts, currentOffset());
 }
 
 /**
@@ -45,7 +60,7 @@ export function isoDate(ts: number): string {
  * 生鲜截单时间是市场本地的 21:00 —— 不做这个换算，海外用户看到的截单时刻会是错的。
  */
 export function todayAtLocal(hhmm: string, dayOffset = 0): number {
-  return timeOnDayAt(Date.now(), offsetMinutes, hhmm, dayOffset);
+  return timeOnDayAt(Date.now(), currentOffset(), hhmm, dayOffset);
 }
 
 /**
@@ -63,5 +78,5 @@ export function todayAtLocal(hhmm: string, dayOffset = 0): number {
  * @param inactiveDays 无活动多久清零
  */
 export function pointsExpireAt(lastActiveAt: number, inactiveDays: number): number {
-  return endOfDayAt(lastActiveAt + inactiveDays * 86_400_000, offsetMinutes);
+  return endOfDayAt(lastActiveAt + inactiveDays * 86_400_000, currentOffset());
 }

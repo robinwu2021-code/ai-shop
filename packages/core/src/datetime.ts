@@ -47,6 +47,38 @@ export function endOfDayAt(ts: number, offsetMinutes: number): number {
   return timeOnDayAt(ts, offsetMinutes, "00:00", 1) - 1;
 }
 
+/** 目标时区里某天某个钟点（「HH:mm」或「HH:mm:ss」）的时间戳，日期框与时间框提交时用 */
+export function timestampOf(day: string, clock: string, offsetMinutes: number): number {
+  const [y = 0, mo = 1, d = 1] = day.split("-").map(Number);
+  const [h = 0, m = 0, s = 0] = clock.split(":").map(Number);
+  return Date.UTC(y, mo - 1, d, h, m, s) - offsetMinutes * 60_000;
+}
+
+/** 与后端 sys_market 的 time_zone 一致。US 不在 sys_market 里，也有夏令时，不能进这张表 */
+const MARKET_ZONES: Record<string, string> = {
+  CN: "Asia/Shanghai", TW: "Asia/Taipei", HK: "Asia/Hong_Kong", SG: "Asia/Singapore", AE: "Asia/Dubai", SA: "Asia/Riyadh",
+};
+
+/** 全年偏移不变的时区（分钟） */
+const FIXED_OFFSETS: Record<string, number> = {
+  UTC: 0, "Etc/UTC": 0, "Asia/Shanghai": 480, "Asia/Taipei": 480, "Asia/Hong_Kong": 480, "Asia/Singapore": 480,
+  "Asia/Dubai": 240, "Asia/Riyadh": 180,
+};
+
+function lookup<T>(table: Record<string, T>, key: string | null | undefined): T | null {
+  return key && Object.prototype.hasOwnProperty.call(table, key) ? table[key]! : null;
+}
+
+/** 市场码 → 时区名；不认识给 null，不猜 */
+export function zoneOfMarket(market: string | null | undefined): string | null {
+  return lookup(MARKET_ZONES, market);
+}
+
+/** 时区名 → 固定偏移；不认识或有夏令时给 null，不猜 */
+export function offsetOfZone(zone: string | null | undefined): number | null {
+  return lookup(FIXED_OFFSETS, zone);
+}
+
 /** 剩余毫秒 → 「02:15:30」；到点或过点给「00:00:00」 */
 export function countdown(ms: number): string {
   if (ms <= 0) return "00:00:00";

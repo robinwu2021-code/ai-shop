@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   trace: ShipmentTrace;
   /** 折叠阈值：超过这么多条就只显示前几条 + 「展开全部」。实测一单 12 条，全铺开要滑两屏 */
   foldAt?: number;
+  /** 门店所在市场的 UTC 偏移（分钟）。不给时按设备时区 —— 顾客端的订单接口没有门店时区 */
+  utcOffset?: number;
   /**
    * 画不画地图。默认画。
    *
@@ -123,9 +125,7 @@ function phoneIn(text: string): string | null {
  * 把节点文案挤成每行三四个字 —— 而年份与秒对「到哪了」没有任何信息量。
  */
 function at(ms: number): string {
-  const d = new Date(ms);
-  const two = (v: number) => String(v).padStart(2, "0");
-  return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return dateTimeAt(ms, props.utcOffset ?? -new Date(ms).getTimezoneOffset()).slice(5);
 }
 
 function call(phone: string) {

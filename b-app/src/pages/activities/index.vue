@@ -16,6 +16,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { money } from "@shared/utils/money";
 import { playOfActivity } from "@shared/utils/play-templates";
 import type { StoreActivity } from "@shared/types";
+import { monthDay } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -75,8 +76,7 @@ function hhmm(s?: string | null): string {
 
 function day(ms?: number | null): string {
   if (!ms) return "";
-  const d = new Date(ms);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return monthDay(ms);
 }
 
 /** 信息行：玩法 · 时间 */

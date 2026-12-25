@@ -10,6 +10,7 @@ import { useMarketStore } from "@ai-shop/ui/stores/market";
 import { useMerchantStore } from "@/stores/merchant";
 import { useI18n } from "vue-i18n";
 import { initFonts } from "@shared/ports/font";
+import { setStoreOffsetSource } from "@shared/utils/datetime";
 import { setForbiddenHandler, setUnauthorizedHandler } from "@shared/net/http-client";
 import { USE_MOCK } from "@/api";
 import { restoreDb } from "@shared/mock/db";
@@ -36,6 +37,8 @@ onLaunch(() => {
   useThemeStore().init(); // 皮肤 + 明暗
   useAppStore().init(); // 语言 + RTL
   const merchant = useMerchantStore();
+  // 时间一律按当前门店所在市场显示，与手机时区、外观面板里选的市场无关
+  setStoreOffsetSource(() => merchant.storeOffsetMinutes);
   merchant.restore(); // 商家登录态
 
   /*

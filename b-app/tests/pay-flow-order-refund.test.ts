@@ -8,7 +8,7 @@ import zh from "../src/i18n/locale/zh-CN";
 
 const hooks = vi.hoisted(() => ({ show: undefined as undefined | (() => void) }));
 const calls = vi.hoisted(() => ({ preview: vi.fn(), order: vi.fn(), single: vi.fn(), prompt: vi.fn(), confirm: vi.fn() }));
-vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({ can: () => true }) }));
+vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({ can: () => true, ensureStoreTimeZone: async () => {} }) }));
 vi.mock("@ai-shop/ui/prompt", () => ({ prompt: calls.prompt, confirm: calls.confirm }));
 vi.mock("@/api", () => ({ api: {
   mPayStatement: async () => ({ bizDate: "2026-12-16", currency: "CNY", paidCount: 1, paidMinor: 1000, refundCount: 0, refundMinor: 0,

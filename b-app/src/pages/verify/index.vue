@@ -23,6 +23,7 @@ import type {
   PickupOverview,
   VerifyBatchResult,
 } from "@shared/types";
+import { monthDay } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 
@@ -96,8 +97,7 @@ const busy = ref(false);
 
 /** 「09-30」：核销页只要月日，年份柜台上用不着 */
 function ymd(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return monthDay(ms);
 }
 const orders = ref<PickupOrder[]>([]);
 /** 刚核销成功的单号，用于列表高亮，让店主确认「我刚点的是这单」 */

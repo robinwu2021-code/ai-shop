@@ -17,7 +17,6 @@ import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { wallMonthDay } from "@ai-shop/core/datetime";
 import { api } from "@/api";
-import { isoDay } from "@/shared/quick-dates";
 import { ROUTES } from "@/shared/nav";
 import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
@@ -26,6 +25,7 @@ import { PLAY_TEMPLATES, playOf, playOfActivity, type PlayTemplate } from "@shar
 import type { ActivityConflict, ActivityRuleItem, AudienceItem, Goods, StoreActivity, StoreActivityDraft } from "@shared/types";
 import { ApiError } from "@shared/net/http-client";
 import { loadAudienceLabel } from "@/shared/audience";
+import { isoDate, localTimestamp } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -44,8 +44,8 @@ const form = ref({
   name: "",
   playKey: "",
   scheduleType: "ONE_OFF",
-  startDay: isoDay(),
-  endDay: isoDay(-7),
+  startDay: isoDate(Date.now()),
+  endDay: isoDate(Date.now() + 7 * 86_400_000),
   weekdays: [] as number[],
   from: "08:00",
   to: "20:00",
@@ -199,20 +199,13 @@ const audienceText = computed(() =>
   form.value.audiences.length ? audienceName.value : String(t("activityEdit.audienceOpt.ALL")));
 
 // ---------------------------------------------------------------- 日期
-function dayOf(ms: number): string {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-/** `YYYY-MM-DD` → 本地 00:00。**不用 Date.parse** —— 它按 UTC 解，东八区会早八小时 */
+/** `YYYY-MM-DD` → 门店当地 00:00。**不用 Date.parse** —— 它按 UTC 解，东八区会早八小时 */
 function dayStart(day: string): number {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, (m ?? 1) - 1, d ?? 1, 0, 0, 0, 0).getTime();
+  return localTimestamp(day, "00:00");
 }
 /** 结束日含当天：店主说「到下周日」指整个周日 */
 function dayEnd(day: string): number {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, (m ?? 1) - 1, d ?? 1, 23, 59, 59, 999).getTime();
+  return dayStart(day) + 86_400_000 - 1;
 }
 
 // ---------------------------------------------------------------- 组草稿与校验
@@ -480,8 +473,8 @@ async function loadExisting(no: string) {
     name: a.name,
     playKey: p?.key ?? "",
     scheduleType: a.scheduleType,
-    startDay: a.startAt ? dayOf(a.startAt) : form.value.startDay,
-    endDay: a.endAt ? dayOf(a.endAt) : form.value.endDay,
+    startDay: a.startAt ? isoDate(a.startAt) : form.value.startDay,
+    endDay: a.endAt ? isoDate(a.endAt) : form.value.endDay,
     goodsNos: [...a.goodsNos],
     audiences: a.audiences.map((x) => ({ ...x })),
     threshold: yuan(a.triggerAmountMinor),
@@ -565,8 +558,14 @@ function back() {
   else uni.navigateBack();
 }
 
-onLoad((q) => {
+onLoad(async (q) => {
   void loadGoods();
+  const initial = form.value.startDay;
+  await merchant.ensureStoreTimeZone().catch(() => null);
+  if (form.value.startDay === initial) {
+    form.value.startDay = isoDate(Date.now());
+    form.value.endDay = isoDate(Date.now() + 7 * 86_400_000);
+  }
   if (q?.activityNo) void loadExisting(q.activityNo as string);
 });
 </script>

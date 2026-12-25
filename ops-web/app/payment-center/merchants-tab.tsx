@@ -15,7 +15,7 @@ import { MERCHANT_STATUSES, PROFILE_STATUSES, VERIFY_STATUSES, type MerchantRow,
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useCan } from "@/lib/use-can";
-import { fmtTime } from "@/lib/utils";
+import { fmtMarketTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, joinCsv, useRun, useStatusMap, useTabList, usePc, yesNo } from "./shared";
 import { merchantExtraSections, useMerchantPageActions, useMerchantRowActions, useMws } from "./merchant-workspace";
 import { merchantP8Sections } from "./merchant-p8";
@@ -61,14 +61,14 @@ export function MerchantsTab({ header }: { header: React.ReactNode }) {
                     { label: c.storeCount, value: m.storeCount },
                     { label: c.payMerchantNos, value: joinCsv(m.payMerchantNos) || "—" },
                     { label: c.duplicateSuspect, value: yesNo(m.duplicateSuspect, c) },
-                    { label: c.colCreated, value: fmtTime(m.createdAt) },
+                    { label: c.colCreated, value: fmtMarketTime(m.createdAt, m.market) },
                     { label: c.statusReason, value: m.statusReason, full: true },
                   ] },
                   { title: c.sectionSources, content: <MiniTable<SourceLink> rows={d.record.sourceLinks} rowKey={(r) => r.linkNo} empty={c.emptySources} columns={[
                     { header: c.externalEntityId, cell: (r) => r.externalEntityId },
                     { header: c.entityName, cell: (r) => r.entityName ?? "—" },
                     { header: c.verifyStatus, cell: (r) => <StatusBadge value={r.verifyStatus} map={verifyMap} /> },
-                    { header: c.colUpdated, cell: (r) => fmtTime(r.verifiedAt) },
+                    { header: c.colUpdated, cell: (r) => fmtMarketTime(r.verifiedAt, m.market) },
                   ]} /> },
                   ...merchantP8Sections(api, m.merchantNo, c, p8),
                   ...merchantExtraSections(api, m.merchantNo, c, mw),

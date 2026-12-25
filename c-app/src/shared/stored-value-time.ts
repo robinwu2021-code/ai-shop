@@ -1,10 +1,10 @@
-import { dateTimeAt } from "@ai-shop/core/datetime";
+import { dateTimeAt, offsetOfZone } from "@ai-shop/core/datetime";
 import { currentOffset, datetime } from "@shared/utils/datetime";
-const FIXED_ZONES: Record<string, number> = { UTC: 0, "Etc/UTC": 0, "Asia/Shanghai": 480, "Asia/Dubai": 240 };
 const pad = (value: number) => String(value).padStart(2, "0");
-/** 账单以门店IANA时区展示。无Intl的小程序支持现有中/海湾市场；未知时区明确退回UTC。 */
+/** 账单以门店IANA时区展示。无Intl的小程序支持 sys_market 里的固定偏移市场；未知时区明确退回UTC。 */
 export function storedValueDateTime(instant: string, zone: string, includeZone = true): string {
-  if (Object.prototype.hasOwnProperty.call(FIXED_ZONES, zone)) return `${dateTimeAt(Date.parse(instant), FIXED_ZONES[zone]!)}${includeZone ? ` (${zone})` : ""}`;
+  const offset = offsetOfZone(zone);
+  if (offset !== null) return `${dateTimeAt(Date.parse(instant), offset)}${includeZone ? ` (${zone})` : ""}`;
   try {
     const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     const parts = Object.fromEntries(formatter.formatToParts(new Date(instant)).map(part => [part.type, part.value]));

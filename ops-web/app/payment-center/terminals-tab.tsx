@@ -11,7 +11,7 @@ import { PayListPage, PayRefCell } from "@/app/payment-center/_kit/pay-kit";
 import {
   ACTIVATION_STATES, TERMINAL_CONFIG_STATES, TERMINAL_DEVICE_STATUSES, type TerminalRow,
 } from "@/app/payment-center/_api/types";
-import { fmtTime, money } from "@/lib/utils";
+import { money, fmtMarketTime } from "@/lib/utils";
 import { usePayCenterApi, DetailLoader, useRun, useTabList, usePc } from "./shared";
 import { TERMINALS_COPY } from "./terminals-copy";
 
@@ -65,8 +65,8 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
                 { label: c.configStatusLabel, value: <StatusBadge value={r.configStatus} map={cfgMap} /> },
                 { label: c.deviceStatusLabel, value: <StatusBadge value={r.deviceStatus} map={deviceMap} /> },
                 { label: m.colActivation, value: <StatusBadge value={r.activationState} map={actMap} /> },
-                { label: m.fieldActivatedAt, value: fmtTime(r.activatedAt) },
-                { label: m.colLastSeen, value: fmtTime(r.lastSeenAt) },
+                { label: m.fieldActivatedAt, value: fmtMarketTime(r.activatedAt, r.market) },
+                { label: m.colLastSeen, value: fmtMarketTime(r.lastSeenAt, r.market) },
                 { label: m.colSn, value: r.sn ?? "—" },
                 { label: m.colTid, value: r.tid ?? "—" },
                 { label: m.fieldMarket, value: r.market ?? "—" },
@@ -104,7 +104,7 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
     { header: c.configStatusLabel, cell: (r) => <StatusBadge value={r.configStatus} map={cfgMap} /> },
     { header: c.deviceStatusLabel, cell: (r) => <StatusBadge value={r.deviceStatus} map={deviceMap} /> },
     { header: m.colActivation, cell: (r) => <StatusBadge value={r.activationState} map={actMap} /> },
-    { header: m.colLastSeen, cell: (r) => fmtTime(r.lastSeenAt) },
+    { header: m.colLastSeen, cell: (r) => fmtMarketTime(r.lastSeenAt, r.market) },
   ];
 
   return (

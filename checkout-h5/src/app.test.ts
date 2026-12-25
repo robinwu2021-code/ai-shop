@@ -73,6 +73,16 @@ describe("收银台页面", () => {
     expect(document.documentElement.lang).toBe("ar");
   });
 
+  it.each([["TW", "00:30"], ["AE", "20:30"], ["US", null]])("★★ 有效期按门店市场 %s 的时间，不按手机时区", async (market, at) => {
+    const expireAt = Date.UTC(2026, 11, 31, 16, 30);
+    routes["GET /checkout/v1/sessions/tok"] = ok({ ...SESSION, market, expireAt });
+    await open("/c/tok");
+    const device = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(expireAt);
+    const text = document.querySelector("[data-view=pay]")!.textContent!;
+    const hour = Number((at ?? device).slice(0, 2));
+    expect(text).toMatch(new RegExp(`(?<!\\d)0?(?:${hour}|${hour % 12 || 12}):30`));
+  });
+
   it("★★★ 选方式付款 → 测试通道直接去结果页；结果只看结果接口", async () => {
     routes["GET /checkout/v1/sessions/tok"] = ok(SESSION);
     routes["POST /checkout/v1/sessions/tok/pay"] = ok({ payOrderNo: "PYO1", outTradeNo: "T1", payChannel: "TEST",

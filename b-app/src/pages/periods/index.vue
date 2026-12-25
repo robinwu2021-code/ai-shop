@@ -13,6 +13,7 @@ import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import type { BatchPeriod } from "@shared/types";
+import { hourMinute } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -42,11 +43,6 @@ async function load() {
 }
 
 const shown = computed(() => list.value.filter((p) => p.status === tab.value));
-
-function hhmm(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
 
 /** 绿 = 收单中或已成；黄 = 未达起订待处理；灰 = 已取消 */
 function chipCls(p: BatchPeriod): string {
@@ -87,7 +83,7 @@ onShow(() => {
         <text class="sh-chip" :class="chipCls(p)">{{ $t(`periods.status.${p.status}`) }}</text>
       </view>
       <text class="txt-sub sh-muted card__meta sh-num">
-        {{ $t("periods.meta", { t: hhmm(p.cutoffAt), p: wallMonthDay(p.pickupDate) }) }}
+        {{ $t("periods.meta", { t: hourMinute(p.cutoffAt), p: wallMonthDay(p.pickupDate) }) }}
       </text>
       <view class="sh-row card__metric">
         <template v-if="barOf(p)">

@@ -23,6 +23,7 @@ import type {
   QualificationType,
 } from "@shared/types";
 import { planPrefill } from "@/utils/cert-prefill";
+import { isoDate } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -95,7 +96,7 @@ function expiryText(at?: number | null) {
   const days = Math.ceil((at - Date.now()) / 86400000);
   if (days < 0) return t("qual.expired");
   if (days <= 30) return t("qual.expiringIn", { n: days });
-  return new Date(at).toISOString().slice(0, 10);
+  return isoDate(at);
 }
 
 function startAdd(type: QualificationType) {

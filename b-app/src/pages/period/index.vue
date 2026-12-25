@@ -19,6 +19,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { money } from "@shared/utils/money";
 import type { BatchPeriodDetail } from "@shared/types";
+import { datetime, hourMinute } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
@@ -48,16 +49,6 @@ const countdown = computed(() => {
   if (!p.value) return "";
   return countdownText(p.value.cutoffAt - now.value);
 });
-
-function hhmm(ms: number): string {
-  const x = new Date(ms);
-  return `${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`;
-}
-
-function mdhm(ms: number): string {
-  const x = new Date(ms);
-  return `${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")} ${hhmm(ms)}`;
-}
 
 async function cutoff() {
   if (busy.value || !p.value) return;
@@ -128,7 +119,7 @@ onShow(() => {
           </text>
         </template>
         <template v-else>
-          <text class="txt-title sh-num">{{ $t("period.cutAt", { t: mdhm(p.cutoffAt) }) }}</text>
+          <text class="txt-title sh-num">{{ $t("period.cutAt", { t: datetime(p.cutoffAt).slice(5) }) }}</text>
           <text class="txt-sub sh-muted hero__sub">{{ $t("period.pickupAt", { d: wallMonthDay(p.pickupDate), t: p.pickupFrom || "" }) }}</text>
         </template>
       </view>
@@ -142,7 +133,7 @@ onShow(() => {
       </view>
 
       <view v-if="p.status === 'SHORT' && p.decideDeadline" class="sh-notice sh-notice--warning">
-        <text class="txt-caption">{{ $t("period.shortNote", { t: mdhm(p.decideDeadline) }) }}</text>
+        <text class="txt-caption">{{ $t("period.shortNote", { t: datetime(p.decideDeadline).slice(5) }) }}</text>
       </view>
 
       <template v-if="d.byGoods.length">

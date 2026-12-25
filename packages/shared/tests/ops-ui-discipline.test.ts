@@ -390,40 +390,17 @@ describe("公共核心包：换算与校验不再各写一份", () => {
 /**
  * 日期时间只在 `packages/core/src/datetime.ts` 写一份：时间戳按调用方给的偏移显示，不带时区的时间串只重排。
  *
- * `PENDING` 是按设备时区（少数按 UTC）取年月日的存量。换成公共件会改变显示，有的还会改变查询范围与截止时刻，
- * 在等用户定「按门店市场时区还是设备时区」（docs/technical/TDD-公共组件提取.md §7 D4）。
+ * 时间一律按门店所在市场显示（docs/technical/TDD-公共组件提取.md §7 D4）。`PENDING` 是还按设备时区（少数按 UTC）的存量，
+ * 各自卡在：商家端几处是查询或入账的日子，后端不按门店时区切；顾客端与运营端是接口没给门店时区，或数据不属于某家门店。
  * 数字是该文件里的处数：多了是新增，少了把数字改小，换完把那一行删掉。
  */
 describe("公共核心包：日期时间不再各写一份", () => {
   const PENDING: Record<string, number> = {
-    "b-app/src/components/points/StorePointStatements.vue": 1,
-    "b-app/src/pages/activities/index.vue": 2,
-    "b-app/src/pages/activity-edit/index.vue": 3,
-    "b-app/src/pages/biz-mall-order/index.vue": 6,
-    "b-app/src/pages/coupon-edit/index.vue": 4,
-    "b-app/src/pages/coupon-issues/index.vue": 4,
     "b-app/src/pages/goods-edit/index.vue": 2,
-    "b-app/src/pages/home/index.vue": 4,
     "b-app/src/pages/income/index.vue": 7,
-    "b-app/src/pages/marketing/index.vue": 2,
-    "b-app/src/pages/member-segments/index.vue": 4,
-    "b-app/src/pages/pay-collect/index.vue": 2,
-    "b-app/src/pages/pay-flow/index.vue": 10,
-    "b-app/src/pages/period/index.vue": 4,
-    "b-app/src/pages/periods/index.vue": 2,
-    "b-app/src/pages/platform-activities/index.vue": 2,
-    "b-app/src/pages/platform-activity-apply/index.vue": 2,
-    "b-app/src/pages/qualifications/index.vue": 1,
-    "b-app/src/pages/reach-task/index.vue": 3,
-    "b-app/src/pages/reach-tasks/index.vue": 2,
-    "b-app/src/pages/schedule/index.vue": 2,
     "b-app/src/pages/statement/index.vue": 4,
     "b-app/src/pages/stock-report/index.vue": 5,
-    "b-app/src/pages/store-notice/index.vue": 15,
     "b-app/src/pages/stored-value-summary/index.vue": 8,
-    "b-app/src/pages/verify/index.vue": 2,
-    "b-app/src/shared/coupon-text.ts": 2,
-    "b-app/src/shared/mall.ts": 5,
     "b-app/src/shared/quick-dates.ts": 4,
     "c-app/src/components/biz/biz-coupon-strip.vue": 2,
     "c-app/src/pages/coupon-code/index.vue": 2,
@@ -455,12 +432,14 @@ describe("公共核心包：日期时间不再各写一份", () => {
     "ops-web/components/layout/api-keys.tsx": 1,
     "ops-web/components/layout/notify-bell.tsx": 4,
     "ops-web/lib/mall-offline-review.ts": 2,
-    "ops-web/lib/utils.ts": 3,
-    "packages/ui/src/components/sh-trace.vue": 4,
+    "ops-web/lib/utils.ts": 4,
+    "packages/ui/src/components/sh-trace.vue": 1,
   };
-  /** 不是在等 D4 的 */
+  /** 不用改的 */
   const KEEP: Record<string, [number, string]> = {
     "c-app/src/shared/stored-value-time.ts": [1, "按门店时区名显示，固定偏移表里没有的时区只能走 Intl"],
+    "b-app/src/pages/reach-task/index.vue": [1, "按任务自己带的 scheduleZone 显示"],
+    "b-app/src/components/points/StorePointStatements.vue": [1, "日子已按门店当地算，只借设备语言的写法"],
     "b-app/src/shared/stored-value-form.ts": [1, "校验「2026-02-30」这类不存在的日期，不显示"],
     "ops-web/lib/export-csv.ts": [1, "导出文件名取浏览器当天，偏移已交给公共件"],
   };
