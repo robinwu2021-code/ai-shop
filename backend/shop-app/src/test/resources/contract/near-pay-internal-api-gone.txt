@@ -1,0 +1,82 @@
+# 商城还声明着、near-pay 已经没有（或一律回「已下线」）的内部接口。每条都查过谁会走到，见 docs/technical/零售-支付已删接口清查.md。
+# 加行之前先查：会走到的要改掉，不要登记。商城这边改掉之后，把对应的行删掉。
+
+# 收单模式 shop.pay.acquiring.mode=legacy 才用；正式环境必须是 v2
+POST /internal/pay/payments/channel-query
+POST /internal/pay/payments/initiate
+POST /internal/pay/payments/open
+POST /internal/pay/payments/query
+POST /internal/pay/payments/refresh
+POST /internal/pay/payments/success
+POST /internal/pay/refunds/query
+POST /internal/pay/refunds/request
+POST /internal/pay/v1/payments
+POST /internal/pay/v1/payments/close
+POST /internal/pay/v1/payments/query
+
+# 新版活动：预置目录、发布前核对；品牌营销页
+POST /internal/pay/entitlement/capabilities
+POST /internal/pay/entitlement/catalog/validate-reference
+POST /internal/pay/entitlement/catalog/version
+
+# 品牌券：建券、发券、查发放结果
+POST /internal/pay/entitlement/batch/create
+POST /internal/pay/entitlement/batch/get
+POST /internal/pay/entitlement/batch/resume
+POST /internal/pay/entitlement/management/create
+POST /internal/pay/entitlement/management/draft
+POST /internal/pay/entitlement/management/get
+POST /internal/pay/entitlement/management/issue-policy
+POST /internal/pay/entitlement/management/list
+POST /internal/pay/entitlement/management/publish
+POST /internal/pay/entitlement/management/status
+
+# 权益券、次卡：顾客选券、确认服务、付款与取消后的核销
+POST /internal/pay/entitlement/payment/attempt-exists
+POST /internal/pay/entitlement/use/commit
+POST /internal/pay/entitlement/use/facts
+POST /internal/pay/entitlement/use/prepare
+POST /internal/pay/entitlement/use/preview
+POST /internal/pay/entitlement/use/query
+POST /internal/pay/entitlement/use/quote
+POST /internal/pay/entitlement/use/release
+POST /internal/pay/entitlement/use/reverse
+POST /internal/pay/entitlement/use/reverse/query
+
+# 有封装、没有业务调用
+POST /internal/pay/entitlement/grant/abort
+POST /internal/pay/entitlement/grant/commit
+POST /internal/pay/entitlement/grant/prepare
+POST /internal/pay/entitlement/grant/query
+POST /internal/pay/entitlement/owners/resolve
+
+# 运营端：费率、结算发票、支付管理
+GET /internal/pay/fee-rules
+GET /internal/pay/fee-rules/effective
+GET /internal/pay/settle-invoices
+POST /internal/pay/settle-invoices/{}/issue
+POST /internal/pay/settle-invoices/{}/reject
+GET /internal/pay/v1/ops/apps
+GET /internal/pay/v1/ops/apps/{}/credentials
+GET /internal/pay/v1/ops/apps/{}/grants
+GET /internal/pay/v1/ops/exceptions
+GET /internal/pay/v1/ops/notifies
+GET /internal/pay/v1/ops/orders
+GET /internal/pay/v1/ops/orders/{}
+GET /internal/pay/v1/ops/platform-keys
+GET /internal/pay/v1/ops/platform-keys/{}/versions
+GET /internal/pay/v1/ops/qr-codes
+GET /internal/pay/v1/ops/refunds
+GET /internal/pay/v1/ops/request-logs
+GET /internal/pay/v1/ops/request-logs/{}
+POST /internal/pay/v1/ops/apps/{}/credentials/{}/{}/revoke
+POST /internal/pay/v1/ops/exceptions/{}/ignore
+POST /internal/pay/v1/ops/exceptions/{}/refund
+POST /internal/pay/v1/ops/notifies/{}/resend
+POST /internal/pay/v1/ops/platform-keys/{}/versions/{}/enable
+POST /internal/pay/v1/ops/platform-keys/{}/versions/{}/revoke
+POST /internal/pay/v1/ops/refunds/{}/review
+PUT /internal/pay/v1/ops/qr-codes/{}/disabled
+
+# 报表取支付事实：取不到时那一块标「未知」，其余照出
+POST /internal/pay/report-facts/snapshot

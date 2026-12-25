@@ -16,16 +16,6 @@ public final class PayInternalPaths {
     public static final String ORDINARY_PAYMENT_QUERY = "/internal/pay/payments/query";
     public static final String ORDINARY_PAYMENT_SUCCESS = "/internal/pay/payments/success";
     public static final String ORDINARY_PAYMENT_CHANNEL_QUERY = "/internal/pay/payments/channel-query";
-    public static final String LEGACY_TEMPLATE_ARCHIVE="/internal/pay/entitlement/legacy-template/archive";
-    public static final String LEGACY_ISSUE_CREATE="/internal/pay/entitlement/legacy-issue/create";
-    public static final String LEGACY_ISSUE_GET="/internal/pay/entitlement/legacy-issue/get";
-    public static final String LEGACY_ISSUE_RESUME="/internal/pay/entitlement/legacy-issue/resume";
-    public static final String LEGACY_ISSUE_LIST="/internal/pay/entitlement/legacy-issue/list";
-    public static final String LEGACY_TEMPLATE_GET="/internal/pay/entitlement/legacy-template/get";
-    public static final String LEGACY_TEMPLATE_STATUS="/internal/pay/entitlement/legacy-template/status";
-    public static final String LEGACY_TEMPLATE_SAVE="/internal/pay/entitlement/legacy-template/save";
-    public static final String HISTORY_RETURN_REVERSE="/internal/pay/entitlement/migration/history-return/reverse";
-    public static final String HISTORY_RETURN_QUERY="/internal/pay/entitlement/migration/history-return/query";
 
     public static final String FEE_RULES = "/internal/pay/fee-rules";
     public static final String FEE_RULES_EFFECTIVE = "/internal/pay/fee-rules/effective";
@@ -62,40 +52,10 @@ public final class PayInternalPaths {
     public static final String ENT_BATCH_GET = "/internal/pay/entitlement/batch/get";
     public static final String ENT_BATCH_RESUME = "/internal/pay/entitlement/batch/resume";
 
-
     private PayInternalPaths() {
     }
 
-    public static final String SALE_RESERVE = "/internal/pay/entitlement/sale/reserve";
-    public static final String SALE_RELEASE = "/internal/pay/entitlement/sale/release";
-    public static final String SALE_QUERY = "/internal/pay/entitlement/sale/query";
-    public static final String LIFECYCLE_EXPIRE="/internal/pay/entitlement/lifecycle/expire";
     public static final String OWNER_RESOLVE="/internal/pay/entitlement/owners/resolve";
-    public static final String ENT_PRICING_CAPABILITIES = "/internal/pay/entitlement/capabilities/pricing";
     public static final String ENT_CAPABILITIES = "/internal/pay/entitlement/capabilities";
-    public static final String LIFECYCLE_REMINDERS = "/internal/pay/entitlement/lifecycle/expiring-soon";
-    public static final String MIGRATION_IMPORT="/internal/pay/entitlement/migration/import";
-    public static final String MIGRATION_IMPORT_GET="/internal/pay/entitlement/migration/import/get";
-    public static final String MIGRATION_PLAN="/internal/pay/entitlement/migration/plan";
-    public static final String MIGRATION_PLAN_PREPARED="/internal/pay/entitlement/migration/plan/prepared";
-    public static final String MIGRATION_PLAN_GET="/internal/pay/entitlement/migration/plan/get";
-    public static final String MIGRATION_PLAN_VERIFY="/internal/pay/entitlement/migration/plan/verify";
-    public static final String MIGRATION_STAGE="/internal/pay/entitlement/migration/stage";
-    public static final String MIGRATION_STAGE_GET="/internal/pay/entitlement/migration/stage/get";
-    public static final String MIGRATION_STAGE_VERIFY="/internal/pay/entitlement/migration/stage/verify";
-    public static final String MIGRATION_STAGE_MANIFEST="/internal/pay/entitlement/migration/stage-manifest";
-    public static final String MIGRATION_STAGE_ASSESS="/internal/pay/entitlement/migration/stage/assess";
-    public static final String MIGRATION_ALIAS_COMPARE="/internal/pay/entitlement/migration/alias/compare";
-    public static final String MIGRATION_ALIAS_RECOGNIZE="/internal/pay/entitlement/migration/alias/recognize";
-    public static final String MIGRATION_ALIAS_GET="/internal/pay/entitlement/migration/alias/get";
-    public static final String LEGACY_COUPON_SNAPSHOT="/internal/pay/entitlement/legacy-coupons/snapshot";
-    public static final String LEGACY_COUPON_ESTIMATE="/internal/pay/entitlement/legacy-coupons/estimate";
-    public static final String LEGACY_COUPON_QUOTE="/internal/pay/entitlement/legacy-coupons/quote";
-    public static final String LEGACY_COUPON_PREPARE="/internal/pay/entitlement/legacy-coupons/prepare";
-    public static final String LEGACY_COUPON_COMMIT="/internal/pay/entitlement/legacy-coupons/commit";
-    public static final String LEGACY_COUPON_RELEASE="/internal/pay/entitlement/legacy-coupons/release";
-    public static final String LEGACY_COUPON_REVERSE="/internal/pay/entitlement/legacy-coupons/reverse";
-    public static final String LEGACY_COUPON_QUERY="/internal/pay/entitlement/legacy-coupons/query";
-
 
 }
