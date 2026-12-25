@@ -75,7 +75,7 @@ class PartialCashThenOnlineTest {
     private String store;
     private String currency;
 
-    record Order(String pg, String so) { }
+    record Order(String pg, String so, boolean industry) { }
 
     @BeforeEach
     void aStore() {
@@ -272,7 +272,9 @@ class PartialCashThenOnlineTest {
                 UUID.randomUUID().toString(), minor, currency, "CASH", o.so(), null, null, null));
     }
 
+    /** 顾客打开付款页：near-pay 上先有支付单，再开一笔收款 */
     private void openOnline(Order o) {
+        assertThat(online.open(o.pg(), store, o.industry(), DUE, currency, "test", null)).isTrue();
         nearPay.open(new SettlePort.PaymentOpen(o.pg(), "U-PC", null, "WECHAT", DUE, "test",
                 currency, List.of()));
     }
@@ -298,7 +300,7 @@ class PartialCashThenOnlineTest {
     /** 顾客自己下的单：合并支付单待在线付，一张门店订单 */
     private Order order(String caller) {
         String id = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        var o = new Order("PG" + id, "SO" + id);
+        var o = new Order("PG" + id, "SO" + id, !"RETAIL".equals(caller));
         jdbc.update("INSERT INTO ord_pay_group (pay_group_no, tenant_no, entity_no, store_no, user_no, status, currency,"
                 + " pay_amount, goods_amount, admission_kind, customer_kind, caller, identity_revision, pay_deadline_at,"
                 + " client_order_no, created_at, updated_at) VALUES (?, 'MAIN', ?, ?, 'U-PC', 'WAIT_PAY', ?,"
