@@ -34,10 +34,13 @@ public class FoodSwitchCheck {
             new Switch("shop.auth.otp.login-send-enabled", "true", "false", "顾客在手机浏览器里登录不了，不能先付"));
 
     /** 默认关的功能（FoodFeatures）：没有建表稿，打开前要先建表。 */
-    private static final Map<String, String> FEATURES = new TreeMap<>(Map.of(
-            "business-close", "日结", "service-forms", "服务单", "fees", "服务费", "delivery", "外送",
-            "reservation-preorders", "订位预点", "operation-cases", "运营个案", "queue-notices", "排队通知",
-            "offline-drafts", "离线点单", "service-entitlements", "服务权益", "channel", "外卖平台"));
+    private static final Map<String, String> FEATURES = new TreeMap<>(Map.ofEntries(
+            Map.entry("business-close", "日结"), Map.entry("service-forms", "服务单"),
+            Map.entry("fees", "堂食后付整桌附加费"), Map.entry("order-fees", "先付与外带的附加费、打包费、锅底"),
+            Map.entry("delivery", "外送"), Map.entry("reservation-preorders", "订位预点"),
+            Map.entry("operation-cases", "运营个案"), Map.entry("queue-notices", "排队通知"),
+            Map.entry("offline-drafts", "离线点单"), Map.entry("service-entitlements", "服务权益"),
+            Map.entry("channel", "外卖平台")));
 
     private final Environment environment;
 

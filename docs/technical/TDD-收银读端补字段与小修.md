@@ -358,6 +358,18 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - 换语言是全局的：字典里已有繁体名的（如行业名）也跟着给繁体。运营端验证码、重置密码两封邮件没有繁体模板时，照旧回落默认语言。
 - 错误提示 424 条还没有繁体，仍显示简体，要另立项翻译。
 
+**补：平台内置岗位与附加费名（2026-12-24）**。上面只认 `MANAGER`、`CLERK` 等六个旧码，平台共享岗位的码是 `SYS_…`（餐饮三个是 `SYS_FNB_…`），没有覆盖到：
+
+| 哪里 | 以前 | 现在 |
+|---|---|---|
+| 登录身份名（`/biz/auth/identities` 等的 `role`） | 显示角色码，如 `SYS_FNB_CASHIER` | 岗位名，按请求语言：餐饮收银员 / 餐飲收銀員 |
+| `/biz/context` 的 `staffRoleNames`、`/biz/roles` 的 `name` | 内置岗位给库里的简体 | 按请求语言 |
+| 附加费三项写进门店订单的名称 | 服务费、茶位费、低消补差 | 繁体：服務費、茶位費、低消補差（照结账那位店员的语言写入，之后不变） |
+
+- 名称放在词条 `role.platform.*`（四种语言），简体要与 n_base 的岗位模板名一致。**库里的名称与简体词条相同才翻译**：运营改过名的、商家自己取的，原样返回。
+- 登录身份里共享店长仍叫「主管」，与旧码同一个词：旧版 Pocket 按这段文字认人，「店長」在它那边是老板。同一个原因，商家自建的岗位在登录身份里仍给角色码，没有改成名称。`staffRoleNames`、`/biz/roles` 只供显示，用「店長」。
+- 没有改的：券到期、生日等自动通知由定时任务发，没有请求语言，仍是简体。
+
 ### 2.15 按收款键查有没有记上（2026-12-24）
 
 收银机送出一笔现金或其他付款后断网，不知道后端记了没有。以前只能重送，或拿整张单的已收去猜；分开付、收过一部分的单猜不出来。
@@ -387,7 +399,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 ### 契约变更
 
 - **端点**：§2.15 新增 `GET /biz/offline-record/outcome`；其余没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
-- **库表、迁移、权限码、词条、配置项**：没有。
+- **库表、迁移、权限码、配置项**：没有。**词条**：§2.14 的券面五条与内置岗位 `role.platform.*` 十四条，另加繁体词条文件。
 - **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）；§2.11 的结构在 `counter-quote.openapi.json` 的 `ActivityRefusal`。
 
 ### 模块设计
@@ -406,6 +418,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 修改 | `shop-base/…/spi/product/SaleRestrictionPort.java`、`shop-core/…/product/port/SaleRestrictionBook.java` | §2.9 清单与判定 |
 | 修改 | `shop-core/…/trade/service/impl/CounterQuoteServiceImpl.java` | §2.9 试算时问 |
 | 新增 | `shop-core/…/trade/service/impl/StoreSaleDiscounts.java` | §2.10 读优惠明细与行实付，两个读端共用 |
+| 新增 | `shop-merchant/…/merchant/service/impl/PlatformRoleNames.java` | §2.14 补：内置岗位名按语言给 |
+| 修改 | `shop-base/…/common/Messages.java`、`StoreRoleGrants.java`、`MerchantRoleServiceImpl.java`、`LoginIdentityServiceImpl.java`、`messages*.properties` | §2.14 补 |
 | 修改 | `OrderVO.java`、`StoreOrderService.java`、`MerchantOrderServiceImpl.java`、`StoreOrderServiceImpl.java` | §2.10 加字段 |
 | 新增 | `shop-base/…/spi/marketing/ActivityRefusal.java` | §2.11 原因与差多少，取值只在这里登记 |
 | 修改 | `PosActivityPort.java`、`ActivityPricingServiceImpl.java`、`UnifiedOrderActivityPricingServiceImpl.java`、`PmtActivity.java` | §2.11 判断的同时给原因 |
@@ -453,6 +467,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC22 | `CollectOutcomeTest#anUnknownKeyTellsHowTheOrderStands` | ✅ |
 | AC23 | `CollectOutcomeTest#aVoidedReceiptIsNotReportedAsRecorded`、`#aRefundedReceiptWasStillRecorded` | ✅ |
 | AC24 | `CollectOutcomeTest#anotherStoresKeyLooksUnused`、`#aColleagueSeesItAndTheReceiptsOwnOrderWins`；`BizCollectOutcomeTest`（两个权限码、门店准入表）；`BizEndpointPermTest` 守住注解真的在 | ✅ |
+| §2.13 运营端两张详情 | `FoodPrepayCounterCollectionTest#bothOpsDetailsShowTheFeeTheDishAndHowItWasPaid`，没有改代码，钉住现状 | ✅ |
+| §2.14 补 | `StoreEmployeeLoginFlowTest#platformRoleNamesFollowTheLanguage`，修之前是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 

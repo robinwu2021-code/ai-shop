@@ -496,6 +496,15 @@ class MerchantCouponTemplateFlowTest {
         });
         assertThat(wallet.held("U1", a).usableNow()).isTrue();
 
+        // 外层回滚了，订单其实已经写成（交易库提交了，回应丢了）：券算用掉
+        when(orders.placed("MAIN", "O4")).thenReturn(true);
+        String c = grants.claim("U2", no, null);
+        new TransactionTemplate(mainTx).executeWithoutResult(tx -> {
+            uses.use("U2", c, "O4", uses.quote("U2", c, goods(6_000)));
+            tx.setRollbackOnly();
+        });
+        assertThat(wallet.held("U2", c).status()).isEqualTo("USED");
+
         new TransactionTemplate(mainTx).executeWithoutResult(tx -> uses.use("U1", a, "O2", off));
         new TransactionTemplate(mainTx).executeWithoutResult(tx -> uses.use("U1", b, "O3", off));
         // 摆成「占住之后进程死了」：两张都停在占用中，一单落了库一单没有

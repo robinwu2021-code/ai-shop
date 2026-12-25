@@ -159,8 +159,28 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
         printed("KITCHEN_HOLD", step(task, "hold"), first, hotPrinter);
         printed("KITCHEN_FIRE", step(task, "fire"), first, hotPrinter);
         printed("URGE", step(task, "urge"), first, hotPrinter);
+        urgedOnce(host.ok("GET", stores("/kitchen/tasks?stationNo=" + hot), null, staff).path("records")
+                .valueStream().toList(), task);
+        if (first.check() != null)
+            urgedOnce(host.ok("POST", "/biz/x/food/check/line/list", Map.of("checkNo", first.check()), staff).path("lines")
+                    .valueStream().flatMap(line -> line.path("tasks").valueStream()).toList(), task);
         printed("KITCHEN_VOID", step(makeTask(added, 0), "void"), first, coldPrinter);
         cookAt(hot);
+    }
+
+    /** 催过的那个任务是 1 次、就在刚刚；其余的 0 次、没有时间（TDD-餐饮看板标出催菜） */
+    private static void urgedOnce(List<JsonNode> all, String urged) {
+        assertThat(all).extracting(t -> t.path("taskNo").asString()).contains(urged);
+        assertThat(all).allSatisfy(t -> {
+            if (!urged.equals(t.path("taskNo").asString())) {
+                assertThat(t.path("urgeCount").asInt(-1)).isZero();
+                assertThat(t.path("lastUrgedAt").isNull()).isTrue();
+                return;
+            }
+            assertThat(t.path("urgeCount").asInt()).isEqualTo(1);
+            assertThat(Instant.parse(t.path("lastUrgedAt").asString()))
+                    .isBetween(Instant.now().minusSeconds(120), Instant.now().plusSeconds(5));
+        });
     }
 
     /** A4.2：一台设了沽清，点单屏、收银机、商家 App 两秒内都收到「菜单变了」，重新拉到的菜单已经卖不了 */
@@ -406,7 +426,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
     }
 
     /** 这台领到的下一张票上的字：第一行是票种，最大的一行有桌号；印完回报，再领没有了 */
-    private String ticket(Phone phone, String printer, String kind, String place) throws Exception {
+    String ticket(Phone phone, String printer, String kind, String place) throws Exception {
         var claimed = eventually("领到" + kind, () -> phone.claim(printer));
         var texts = claimed.path("layout").findValuesAsString("text").stream().filter(t -> !t.isBlank()).toList();
         assertThat(texts.getFirst()).startsWith(kind);
@@ -416,7 +436,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
         return String.join("\n", texts);
     }
 
-    private long jobs(String scene, String label) {
+    long jobs(String scene, String label) {
         return sql.queryForObject("SELECT COUNT(*) FROM prn_job j JOIN prn_request r ON r.request_no=j.request_no"
                 + " WHERE r.scene=? AND j.payload_snapshot LIKE ?", Long.class, scene, "%" + label + "%");
     }
@@ -541,10 +561,14 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
 
     /** 与 Pocket {@code PrintRules.policy} 的预设值相同 */
     void savePolicy(String scene, String trigger) throws Exception {
+        savePolicy(scene, trigger, true);
+    }
+
+    void savePolicy(String scene, String trigger, boolean on) throws Exception {
         long revision = host.ok("GET", "/biz/print/scene-policies?storeNo=" + STORE, null, staff).valueStream()
                 .filter(p -> scene.equals(p.path("scene").asString())).findFirst()
                 .map(p -> p.path("revision").asLong()).orElse(0L);
-        var policy = new HashMap<String, Object>(Map.of("enabled", true, "critical", false, "triggerTypes",
+        var policy = new HashMap<String, Object>(Map.of("enabled", on, "critical", false, "triggerTypes",
                 List.of(trigger), "submitTimeoutSeconds", 15, "resultTimeoutSeconds", 120, "maxRetryCount", 5,
                 "backlogAlertSeconds", 60, "staleAfterSeconds", 600, "notificationPolicy", Map.of("onBatchResolved",
                         true, "onIncident", true, "recipientRoleKeys", List.of("STORE_MANAGER"), "channels",
@@ -809,7 +833,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
                 .path("triggers").forEach(t -> triggers.add(t.asString()));
         context.getBean(PrintScenePolicyService.class).saveScenePolicy(scene,
                 new SaveScenePolicyReq(STORE, 0L, new Policy(true, false, triggers, null, 15, 120, 3, 60, 600,
-                        Map.of("onIncident", false, "onBatchResolved", false, "channels", List.of("IN_APP"),
+                        Map.of("onIncident", true, "onBatchResolved", false, "channels", List.of("IN_APP"),
                                 "recipientRoleKeys", List.of("MANAGER")),
                         new PrintOutputOptions(false,
                                 PdfOutputProfile.ORIGINAL_ROLL))),

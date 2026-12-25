@@ -3,20 +3,26 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
 import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.foodclient.RemoteDiningOrderService;
 import ai.neargo.shop.food.spi.DiningOrderInternalApi;
+import ai.neargo.svc.client.CallOutcome;
+import ai.neargo.svc.client.ServiceCallException;
 import jakarta.validation.Validation;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
 
 /** Typed standalone transport must preserve original buyer/employee scope and reject mismatched receipts. */
 class StaffOrderTransportTest {
@@ -33,7 +39,11 @@ class StaffOrderTransportTest {
         assertThat(result.batchNo()).isEqualTo("BATCH");
         assertThat(result.coreStatus()).isEqualTo("WAIT_PAY");
         verify(api).staffPlace(new DiningOrderInternalApi.StaffPlace(
-                "ENTITY", "STORE", "STAFF", REQUEST, "ORIGINAL"));
+                "ENTITY", "STORE", "STAFF", REQUEST, "ORIGINAL", DiningPlaceAuthority.NONE));
+        var granted = new DiningPlaceAuthority(false, "G1", "CLERK");
+        new RemoteDiningOrderService(api).staffPlace("ENTITY", "STORE", "STAFF", REQUEST, "GRANTED", granted);
+        verify(api).staffPlace(new DiningOrderInternalApi.StaffPlace(
+                "ENTITY", "STORE", "STAFF", REQUEST, "GRANTED", granted));
     }
     @Test void remoteStaffPlacementRejectsReceiptFromAnotherStore() {
         var api = mock(DiningOrderInternalApi.class);
@@ -41,6 +51,22 @@ class StaffOrderTransportTest {
         assertThatThrownBy(() -> new RemoteDiningOrderService(api)
                 .staffPlace("ENTITY", "STORE", "STAFF", REQUEST, "ORIGINAL"))
                 .isInstanceOf(BizException.class);
+    }
+    /** 没权限、授权单失效、折后不足 1 元：店员要看得出原因，不能都变成「服务出错」 */
+    @Test void remoteRefusalsKeepTheirReason() {
+        var api = mock(DiningOrderInternalApi.class);
+        for (var code : new ErrorCode[]{ErrorCode.BIZ_ROLE_FORBIDDEN, ErrorCode.MANAGER_GRANT_INVALID,
+                ErrorCode.STORE_ORDER_TOTAL_INVALID}) {
+            doThrow(new ServiceCallException(CallOutcome.values()[0], "food", 409, "refused", null, code.name(), null))
+                    .when(api).staffPlace(any());
+            assertThatThrownBy(() -> new RemoteDiningOrderService(api)
+                    .staffPlace("ENTITY", "STORE", "STAFF", REQUEST, "ORIGINAL"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> {
+                        assertThat(refused.errorCode()).isEqualTo(code);
+                        if (code == ErrorCode.BIZ_ROLE_FORBIDDEN)
+                            assertThat(refused.args()).containsExactly(BizPerms.labelOf(BizPerms.ORDER_REPRICE));
+                    });
+        }
     }
     @Test void pendingCancellationTransportPreservesActualActorAndOriginalKey() {
         var api = mock(DiningOrderInternalApi.class);

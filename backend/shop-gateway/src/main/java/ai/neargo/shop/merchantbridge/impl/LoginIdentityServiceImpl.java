@@ -100,15 +100,19 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         this.messages = messages;
     }
 
-    private String label(String code, Locale locale) {
+    /**
+     * 平台共享岗位（{@code SYS_} 开头）取岗位名。共享店长与旧码同一个词：旧版 Pocket 按这段文字认人，
+     * 「店長」在它那边是老板；商家自建的岗位可能就叫这个名字，仍给角色码。
+     */
+    private String label(String code, java.util.Map<String, String> names, Locale locale) {
         return switch (code) {
             case "OWNER" -> messages.getMessage("auth.identity.role.owner", null, code, locale);
-            case "MANAGER" -> messages.getMessage("auth.identity.role.manager", null, code, locale);
+            case "MANAGER", "SYS_MANAGER" -> messages.getMessage("auth.identity.role.manager", null, code, locale);
             case "CLERK" -> messages.getMessage("auth.identity.role.clerk", null, code, locale);
             case "PICKER" -> messages.getMessage("auth.identity.role.picker", null, code, locale);
             case "COURIER" -> messages.getMessage("auth.identity.role.courier", null, code, locale);
             case "CS" -> messages.getMessage("auth.identity.role.cs", null, code, locale);
-            default -> code;
+            default -> code.startsWith("SYS_") ? names.getOrDefault(code, code) : code;
         };
     }
 
@@ -152,7 +156,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         int count = entityNos.isEmpty() ? 0 : Math.toIntExact(stores.selectCount(Wrappers.<MchStore>lambdaQuery()
                 .in(MchStore::getEntityNo, entityNos)));
         return new Identity("OWNER", "OWNER", first, entityNos.size() == 1 && entity != null ? entity.getName() : null,
-                entityNos.size(), label("OWNER", locale), List.of("OWNER"), count,
+                entityNos.size(), label("OWNER", java.util.Map.of(), locale), List.of("OWNER"), count,
                 entity == null ? null : entity.getManagementNo(),
                 !memberships.isEmpty() && Boolean.TRUE.equals(memberships.getFirst().getIsPrimary()));
     }
@@ -160,10 +164,11 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     private Identity staff(MchAccount row, Locale locale) {
         var entity = entities.selectOne(Wrappers.<MchEntity>lambdaQuery().eq(MchEntity::getEntityNo, row.getEntityNo()).last("LIMIT 1"));
         var grants = roles.ofAccounts(java.util.List.of(row.getMchAccountNo()));
-        var codes = grants.stream().map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::role).distinct().sorted().toList();
+        List<String> codes = grants.stream().map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::role).distinct().sorted().toList();
+        var names = roles.localNames(row.getEntityNo(), codes);
         return new Identity("STAFF-" + row.getMchAccountNo(), "STAFF", row.getEntityNo(),
                 entity == null ? null : entity.getName(), 1,
-                String.join("、", codes.stream().map(c -> label(c, locale)).toList()), codes,
+                String.join("、", codes.stream().map(c -> label(c, names, locale)).toList()), codes,
                 (int) grants.stream().map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::storeNo).distinct().count(),
                 entity == null ? null : entity.getManagementNo(), Boolean.TRUE.equals(row.getIsPrimary()));
     }

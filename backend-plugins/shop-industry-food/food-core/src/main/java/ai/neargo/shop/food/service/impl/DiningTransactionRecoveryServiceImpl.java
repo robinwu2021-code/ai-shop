@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.service.support.RowTimes;
+import ai.neargo.shop.food.service.support.HandoverReports;
 import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -156,7 +157,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         orderExceptions();
         writtenOffKitchens();
         // Complete counts source projections, never full-batch refund or kitchen completion.
-        return new Report(claimed, complete, pending, failed);
+        return new Report(claimed, complete, pending, failed, unreportedHandovers());
     }
 
     /** 送厨时购物车锁在「提交中」超过这么久还没有结果，就按它名下批次的情况收尾。 */
@@ -254,6 +255,24 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             writtenOff.recover(200);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD written-off pickups not stopped: {}", unavailable.toString());
+        }
+    }
+
+    private HandoverReports handovers;
+
+    /** 装上后，每轮恢复顺带把上菜后没报到零售的补报；很久没报成的批次号写进结果。 */
+    public DiningTransactionRecoveryServiceImpl withHandoverReports(HandoverReports handovers) {
+        this.handovers = handovers;
+        return this;
+    }
+
+    private List<String> unreportedHandovers() {
+        if (handovers == null) return List.of();
+        try {
+            return handovers.recover(50);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD handover reports skipped: {}", unavailable.toString());
+            return List.of();
         }
     }
 

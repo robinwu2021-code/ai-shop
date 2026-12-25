@@ -1,64 +1,108 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.common.pricing.TaxClass;
-import ai.neargo.shop.spi.trade.PricingFeeFacts;
-import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
-import ai.neargo.shop.trade.service.PricingFeeRuleService;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-/** 先吃后付挂附加费的整链。附加费功能缺省关着（shop.food.fees.enabled），只在这个类里打开 */
+/** 先吃后付的附加费整链：整桌结帐时算一次。功能缺省关着（shop.food.fees.enabled），只在这个类里打开 */
 @TestPropertySource(properties = "shop.food.fees.enabled=true")
 class FoodPostpayFeeNativeIT extends FoodPayFlowNativeSupport {
     @Override
     String payPolicy() { return "POSTPAY"; }
 
     private static final long TABLE_FEE = 3000;
+    private static final long TEA = 500;
 
-    /** 现在的模式（送厨建点菜单）：固定附加费按整桌累计，送厨三次只收一次 */
+    /** 送厨建点菜单：送厨三次只收一次 */
     @Test
-    void fixedTableFeeIsChargedOnceAcrossThreeRounds() throws Exception {
-        assertThat(tableFeeAfterThreeRounds()).isEqualTo(TABLE_FEE);
+    void feesAreChargedOnceAcrossThreeRounds() throws Exception {
+        threeRoundsThenPay(true);
     }
 
-    /**
-     * 打开「后付不建零售订单」：没有零售订单就没人记「这桌收过了」，每次送厨都再收一次。
-     * 这是已知的错，改成整桌结帐时算一次之后（TDD-餐饮后付不建零售单-C方案 §3.5）这里要变成一次。
-     */
+    /** 「后付不建零售订单」打开：一样只收一次（原来会收三次） */
     @Test
-    void fixedTableFeeRepeatsEachRoundWithoutRetailOrders() throws Exception {
+    void feesAreChargedOnceWithoutRetailOrders() throws Exception {
         deferRetailOrder(true);
         try {
-            assertThat(tableFeeAfterThreeRounds()).isEqualTo(3 * TABLE_FEE);
+            threeRoundsThenPay(false);
         } finally {
             deferRetailOrder(false);
         }
     }
 
-    /** 开一桌、挂一笔固定附加费、送厨三次；回整桌帐单里比菜钱多出来的部分，并核对结帐金额与帐单一致 */
-    private long tableFeeAfterThreeRounds() throws Exception {
+    /**
+     * 固定服务费、按人收的茶位、不够低消的差额；送厨三次，付清，门店订单一项一行。
+     *
+     * @param served 菜都上完再结，付清后关桌；不建零售订单时出库是事后补的，这里不上菜
+     */
+    private void threeRoundsThenPay(boolean served) throws Exception {
         dropLegacyPartyChecks();
         var table = seat();
-        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
-        var saved = context.getBean(PricingFeeRuleService.class).save(
-                new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
-                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(PricingFeeFacts.Kind.SERVICE,
-                        PricingFeeFacts.Method.FIXED, "TABLE", "TWD", TABLE_FEE, null, TaxClass.STANDARD),
-                        "ACTIVE", "native fee"), host.key());
-        host.post("/biz/x/food/business-operations/foodFeeSource/bind", Map.of("request", Map.of(
-                "expectedVersion", -1, "checkNo", table.check(), "ruleNo", rule, "revisionNo", saved.revisionNo(),
-                "kind", "SERVICE", "unit", "TABLE", "reason", "native fee", "enabled", true)), staff, host.key());
-        for (int round = 0; round < 3; round++)
-            staffPlace(Map.of("checkNo", table.check()), Map.of("buyerNo", table.buyer().userNo()));
-        long shown = bill(table).path("payableMinor").asLong();
+        long goods = 6 * dishPrice(), minimum = goods + 1000;
+        chargeFee(table.check(), Kind.SERVICE, Method.FIXED, "TABLE", TABLE_FEE, null);
+        chargeFee(table.check(), Kind.TEA, Method.PER_QUANTITY, "PERSON", TEA, null);
+        chargeFee(table.check(), Kind.MINIMUM, Method.MINIMUM, "TABLE", minimum, null);
+        var batches = new ArrayList<String>();
+        for (int round = 0; round < 3; round++) {
+            String batch = staffPlace(Map.of("checkNo", table.check()), Map.of("buyerNo", table.buyer().userNo()))
+                    .path("batchNo").asString();
+            batches.add(batch);
+            toKitchen(batch);
+            if (served) serveAll(batch);
+        }
+        long fee = TABLE_FEE + people(table.check()) * TEA + 1000;
+        var shown = bill(table);
+        assertThat(List.of(shown.path("goodsMinor").asLong(), shown.path("feeMinor").asLong(),
+                shown.path("payableMinor").asLong())).containsExactly(goods, fee, goods + fee);
+        assertThat(shown.has("feesUnknown")).isFalse();
+
         var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", table.check()), staff, host.key());
-        assertThat(settlement.path("dueMinor").asLong()).as("结帐与顾客看到的一致").isEqualTo(shown);
-        return shown - 6 * dishPrice();
+        String order = settlement.path("storeOrderNo").asString();
+        assertThat(settlement.path("dueMinor").asLong()).as("结帐与顾客看到的一致").isEqualTo(goods + fee);
+        assertThat(tradeSql().queryForList("SELECT CONCAT(title,':',price,':',tax_class) FROM ord_item"
+                + " WHERE store_order_no=? AND source_batch_no IS NULL ORDER BY price DESC", String.class,
+                order)).containsExactlyInAnyOrder(
+                        "服务费:" + TABLE_FEE + ":STANDARD", "茶位费:" + people(table.check()) * TEA + ":STANDARD",
+                        "低消补差:1000:STANDARD");
+        collect(order, goods + fee);
+        if (served) assertClosed(table.check());
+        else assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?",
+                settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
+        // 付清后退一道菜：只退菜钱，附加费不退
+        var refund = returnLine(batches.getLast(), foodLines(batches.getLast()).getLast(), "CANCEL").path("refund");
+        assertThat(refund.path("amountMinor").asLong()).as(refund.toString()).isEqualTo(dishPrice());
+    }
+
+    /** 并桌：固定费只收留下那桌的一份，茶位照合并后的人数（用户 2026-12-24） */
+    @Test
+    void mergedTablesPayOneSetOfFees() throws Exception {
+        dropLegacyPartyChecks();
+        var from = seat();
+        var into = seat();
+        for (var table : List.of(from, into)) {
+            chargeFee(table.check(), Kind.SERVICE, Method.FIXED, "TABLE", TABLE_FEE, null);
+            chargeFee(table.check(), Kind.TEA, Method.PER_QUANTITY, "PERSON", TEA, null);
+            toKitchen(staffPlace(Map.of("checkNo", table.check()), Map.of("buyerNo", table.buyer().userNo()))
+                    .path("batchNo").asString());
+        }
+        int people = people(from.check()) + people(into.check());
+        host.post("/biz/x/food/check/merge", Map.of("source", Map.of("checkNo", from.check(), "version",
+                host.checkVersion(from.check())), "target", Map.of("checkNo", into.check(), "version",
+                host.checkVersion(into.check())), "reason", "native merge"), staff, host.key());
+        assertThat(people(into.check())).isEqualTo(people);
+        assertThat(bill(into).path("feeMinor").asLong()).isEqualTo(TABLE_FEE + people * TEA);
+    }
+
+    private int people(String check) {
+        return sql.queryForObject("SELECT party_size FROM " + ind("fnb_check") + " WHERE check_no=?", Integer.class,
+                check);
     }
 }

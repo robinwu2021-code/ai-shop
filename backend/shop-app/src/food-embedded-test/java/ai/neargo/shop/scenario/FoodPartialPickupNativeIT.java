@@ -45,7 +45,7 @@ class FoodPartialPickupNativeIT extends FoodPayFlowNativeSupport {
         theRestIsTaken(batch, order);
     }
 
-    /** 收款之后才退：能交餐、库存对；点菜单停在待履约，等零售（docs/technical/零售-后付外带收款后退菜走不到完成.md） */
+    /** 收款之后才退：剩下的取走，点菜单不再等退掉的那份（X59） */
     @Test
     void returnedAfterCollecting() throws Exception {
         var placed = place("POSTPAY");
@@ -53,9 +53,7 @@ class FoodPartialPickupNativeIT extends FoodPayFlowNativeSupport {
         toKitchen(batch);
         checkout(batch);
         stopAndReturn(batch, foodLines(batch).getLast());
-        taken(batch, order);
-        assertThat(stock(batch)).isEqualTo("1/1/2");
-        assertThat(storeOrderStatus(order)).isEqualTo("WAIT_FULFILL");
+        theRestIsTaken(batch, order);
     }
 
     /** 厨房缺货停做：系统开好退菜单等店员批准。客人先取走、之后才批准，单也走到完成 */

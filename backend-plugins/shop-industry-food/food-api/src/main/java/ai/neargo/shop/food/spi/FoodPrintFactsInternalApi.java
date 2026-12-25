@@ -8,6 +8,7 @@ import ai.neargo.shop.print.api.PrintFactPage;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,6 +39,8 @@ public interface FoodPrintFactsInternalApi {
 
     record Transfer(String entityNo, String storeNo, String checkNo, String transferNo, List<String> fromTableNos,
             List<String> toTableNos) {}
+
+    record Moved(String entityNo, String storeNo, String action, String operationNo, CheckChanged.Moved moved) {}
 
     record BatchTransfer(String entityNo, String storeNo, List<String> batchNos, String transferNo,
             List<String> fromTableNos, List<String> toTableNos) {}
@@ -70,6 +73,12 @@ public interface FoodPrintFactsInternalApi {
 
     @PostExchange(ROOT + "/transfer")
     Frozen transfer(@RequestBody Transfer request);
+
+    @PostExchange(ROOT + "/combine")
+    Frozen combine(@RequestBody Transfer request);
+
+    @PostExchange(ROOT + "/moved")
+    Frozen moved(@RequestBody Moved request);
 
     @PostExchange(ROOT + "/transfer-batches")
     Frozen transferBatches(@RequestBody BatchTransfer request);

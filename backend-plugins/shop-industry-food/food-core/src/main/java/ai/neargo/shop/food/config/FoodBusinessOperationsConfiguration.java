@@ -5,6 +5,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.service.CheckGiftService;
@@ -241,8 +244,11 @@ public class FoodBusinessOperationsConfiguration {
     @Bean
     @ConditionalOnMissingBean(FoodFeeSourceService.class)
     FoodFeeSourceServiceImpl foodFeeSourceService(
-            FoodBusinessOperationsMapper mapper, ObjectMapper json) {
-        return new FoodFeeSourceServiceImpl(mapper, json);
+            FoodBusinessOperationsMapper mapper, FeeSourceBindingMapper bindings, CheckMapper checks,
+            StoreOperationService policies, ObjectProvider<IndustryTableFeePort> tableFees, Environment environment,
+            ObjectMapper json) {
+        return new FoodFeeSourceServiceImpl(mapper, bindings, checks, policies, tableFees::getIfUnique,
+                FoodFeatures.of(environment), json);
     }
 
     @Bean

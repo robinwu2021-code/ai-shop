@@ -173,7 +173,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             @Override
             public void afterCompletion(int status) {
                 try {
-                    run(ownTx, () -> status == STATUS_COMMITTED ? settle(operation) : release(operation));
+                    // 外层回滚不等于订单没成：交易库可能已提交、只是回应丢了。先问订单
+                    boolean placed = status == STATUS_COMMITTED || orders.placed(TENANT, orderNo);
+                    run(ownTx, () -> placed ? settle(operation) : release(operation));
                 } catch (RuntimeException deferred) {
                     // 订单的结局已定，这里失败不能再影响它；占用留着，由恢复任务按订单事实收尾
                     log.warn("[券] 占用收尾延后 operation={}", operation, deferred);

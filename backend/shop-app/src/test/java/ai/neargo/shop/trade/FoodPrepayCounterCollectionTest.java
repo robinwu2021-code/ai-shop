@@ -29,6 +29,7 @@ import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.policy.CurrentBuyerPolicy;
 import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PlatformOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
@@ -60,6 +61,7 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private IndustryStoreOrderPort industryStoreOrders;
     @Autowired private PlatformOrderService platformOrders;
     @Autowired private StoreOrderService storeOrders;
+    @Autowired private OrderPageQueryService pages;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private MerchantScopeFactsPort ownerScopes;
     @MockitoSpyBean private CurrentBuyerPolicy buyer;
@@ -160,14 +162,40 @@ class FoodPrepayCounterCollectionTest {
     @DisplayName("★★ 门店订单详情：先付单没有开票品名时显示菜名；仍算待补开票资料")
     void storeOrderLinesFallBackToTheDishName() {
         var o = foodPrepay(1000);
-        jdbc.update("INSERT INTO ord_item (tenant_no, pay_group_no, store_order_no, line_no, goods_no,"
-                + " sku_no, title, price, qty, amount, created_at, updated_at) VALUES ('MAIN', ?, ?, ?, 'G1',"
-                + " 'SKU1', '牛肉麵', 1000, 1, 1000, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", o.pg(), o.so(), "L" + o.so());
+        dish(o);
         var view = storeOrders.get(new StoreOrderService.Scope("FPE", "FPS", "STAFF", false, false), o.so());
         assertThat(view.lines()).singleElement().satisfies(l -> {
             assertThat(l.name()).isEqualTo("牛肉麵");
             assertThat(l.frozen()).isFalse();
         });
+    }
+
+    @Test
+    @DisplayName("★★ 运营端两张详情：应付含服务费、有菜名；门店订单页每笔当面收款都有方式")
+    void bothOpsDetailsShowTheFeeTheDishAndHowItWasPaid() {
+        var o = foodPrepay(1100);
+        jdbc.update("UPDATE ord_store_order SET goods_amount=1000, fee_minor=100, order_channel='STORE'"
+                + " WHERE store_order_no=?", o.so());
+        dish(o);
+        pay(o.so(), 400, "TWQR", "SHOW_QR");
+        pay(o.so(), 700, "LINE_PAY", "SCAN_CUSTOMER");
+
+        var searched = merchantOrders.opsDetail(o.so());
+        assertThat(searched.payAmount()).isEqualTo(1100);
+        assertThat(searched.items()).extracting(i -> i.title()).containsExactly("牛肉麵");
+
+        var shown = pages.opsDetail(o.so());
+        assertThat(shown.order().order().payAmount()).isEqualTo(1100);
+        assertThat(shown.order().order().paymentMethods()).containsExactlyInAnyOrder("TWQR", "LINE_PAY");
+        assertThat(shown.items()).extracting(i -> i.title()).containsExactly("牛肉麵");
+        assertThat(shown.payments()).extracting(p -> p.method() + "|" + p.entry() + "|" + p.amountMinor())
+                .containsExactly("TWQR|SHOW_QR|400", "LINE_PAY|SCAN_CUSTOMER|700");
+    }
+
+    private void dish(Order o) {
+        jdbc.update("INSERT INTO ord_item (tenant_no, pay_group_no, store_order_no, line_no, goods_no,"
+                + " sku_no, title, price, qty, amount, created_at, updated_at) VALUES ('MAIN', ?, ?, ?, 'G1',"
+                + " 'SKU1', '牛肉麵', 1000, 1, 1000, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", o.pg(), o.so(), "L" + o.so());
     }
 
     private MerchantOrderFullVO detail(Order o) {

@@ -346,6 +346,11 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
                         .toList();
         assertThat(allocations).isNotEmpty();
         assertThat(allocations.stream().mapToLong(a -> a.amountMinor()).sum()).isEqualTo(invoice);
+        long tax = command.original().document().lines().stream().mapToLong(l -> l.taxMinor()).sum();
+        var quoted = json.readTree(sql.queryForObject(
+                "SELECT source_snapshot FROM ord_channel_quote WHERE quote_no=?", String.class, actualCore.quoteNo()));
+        assertThat(quoted.path("components").valueStream().mapToLong(c -> c.path("taxMinor").asLong()).sum())
+                .as("平台单据里的税分到各组件，一分不差").isEqualTo(tax).isPositive();
         deliverKitchen(binding.batchNo());
         assertThat(
                         sql.queryForObject(

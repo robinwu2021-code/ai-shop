@@ -3,6 +3,7 @@ package ai.neargo.shop.spi.marketing;
 import ai.neargo.shop.event.DomainEvent;
 
 import java.util.List;
+import java.util.Map;
 
 /** marketing 域对外发布的事件。 */
 public final class MarketingEvents {
@@ -26,8 +27,10 @@ public final class MarketingEvents {
      * @param userNos  这个团里所有人（开团人 + 参团人）。<b>团规模有界</b>
      *                 （{@code min_count} 通常个位数），所以名单直接放事件里，
      *                 不必为此新开一条跨域查询
+     * @param orderNos 团员 → 他自己那张门店单号；通知按那家店的开关发。旧事件没有这一栏
      */
-    public record GroupSettled(String groupNo, String status, String title, List<String> userNos)
+    public record GroupSettled(String groupNo, String status, String title, List<String> userNos,
+                               Map<String, String> orderNos)
             implements DomainEvent {
 
         /** 成团。 */

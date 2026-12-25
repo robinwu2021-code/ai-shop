@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isActualPrintCompleted, isPdfDownloadable, operationFailureText, printErrorText, printJobActions, receiptPreviewLines, sceneTitle, simulationEvidence } from '../src/shared/print-center';
+import { isActualPrintCompleted, isPdfDownloadable, operationFailureText, policyBody, printAlert, printErrorText, printJobActions, receiptPreviewLines, sceneTitle, simulationEvidence, storedPolicy } from '../src/shared/print-center';
 import type { PrintJob } from '@/api/print';
 describe('print evidence and recovery controls', () => {
  it('never treats simulation or PDF readiness as physical completion', () => { for (const status of ['PASSED','READY','ACCEPTED','PRINTING','UNKNOWN']) expect(isActualPrintCompleted(status)).toBe(false); expect(isPdfDownloadable('READY')).toBe(true); expect(isActualPrintCompleted('COMPLETED')).toBe(true); });
@@ -35,5 +35,27 @@ describe('scene names and print failure keys',()=>{
   expect(operationFailureText({status:'SUCCEEDED',error:null},t,te)).toBeNull();
   expect(printErrorText(Object.assign(new Error('generic'),{data:{key:'print.extraCopiesNotAllowed'}}),t,te,'x')).toBe('不能加印');
   expect(printErrorText(new Error('generic'),t,te,'x')).toBe('generic');
+ });
+});
+
+describe('打印出错通知谁',()=>{
+ const row=(body:object)=>({policy:{canonicalJson:JSON.stringify(body)}});
+ const saved=row({critical:1,triggerTypes:'["KITCHEN_RELEASED"]',fallbackPrinterNo:'P9',submitTimeoutSeconds:20,resultTimeoutSeconds:90,maxRetryCount:2,
+  backlogAlertSeconds:30,staleAfterSeconds:300,notificationPolicy:'{"onBatchResolved":false,"onIncident":true,"recipientRoleKeys":["STORE_MANAGER","CLERK"],"channels":["IN_APP","PUSH"]}',
+  outputOptions:'{"pdfEnabled":false,"pdfProfile":"ORIGINAL_ROLL"}'});
+ it('reads what the store chose; untouched scenes alert the manager in the inbox only',()=>{
+  expect(printAlert(storedPolicy(saved))).toEqual({on:true,push:true,clerk:true});
+  expect(printAlert(storedPolicy(undefined))).toEqual({on:true,push:false,clerk:false});
+ });
+ it('keeps everything this page does not show',()=>{
+  const body=policyBody(storedPolicy(saved),'KITCHEN',['X'],false,{on:true,push:false,clerk:true});
+  expect(body).toEqual({enabled:false,critical:true,triggerTypes:['KITCHEN_RELEASED'],fallbackPrinterNo:'P9',submitTimeoutSeconds:20,resultTimeoutSeconds:90,
+   maxRetryCount:2,backlogAlertSeconds:30,staleAfterSeconds:300,notificationPolicy:{onBatchResolved:false,onIncident:true,
+   recipientRoleKeys:['STORE_MANAGER','CLERK'],channels:['IN_APP']},outputOptions:{pdfEnabled:false,pdfProfile:'ORIGINAL_ROLL'}});
+ });
+ it('kitchen tickets cannot be silenced, other tickets can',()=>{
+  const off={on:false,push:false,clerk:false};
+  const incident=(scene:string)=>(policyBody(null,scene,['T'],true,off).notificationPolicy as {onIncident:boolean}).onIncident;
+  expect([incident('KITCHEN'),incident('KITCHEN_ADD'),incident('CHECKOUT')]).toEqual([true,true,false]);
  });
 });

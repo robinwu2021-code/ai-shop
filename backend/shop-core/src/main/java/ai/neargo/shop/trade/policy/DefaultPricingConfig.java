@@ -34,7 +34,7 @@ public class DefaultPricingConfig {
 
     public DefaultPricingConfig(PricingDefinitions definitions, PricingPublicationPolicy publications,
             PricingAccessPolicy access,
-            @Value("${shop.pricing.default-config.industries:FOOD}") Set<String> industries) {
+            @Value("${shop.pricing.default-config.industries}") Set<String> industries) {
         this.definitions = definitions;
         this.publications = publications;
         this.access = access;

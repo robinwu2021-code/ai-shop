@@ -395,7 +395,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         }
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
-        if (!inventoryOwnsStock() && stocked(fulfillment)) requireNothingToDeduct(command, prepared.source());
+        if (!inventoryOwnsStock() && stocked(fulfillment))
+            requireNothingToDeduct(command, prepared.source(), declaration.stockUnsupported());
         var quote = revalidate(command, staff);
         if (quote.manual() != null
                 && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
@@ -444,19 +445,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         // transaction.
         revalidate(command, staff);
         confirmSource(command, prepared.preparationHash(), staff);
-        Result created =
-                transaction(
-                        () ->
-                                persist(
-                                        command,
-                                        hash,
-                                        claim.getPayNo(),
-                                        prepared,
-                                        quote,
-                                        guard,
-                                        staff,
-                                        fulfillment,
-                                        declaration.ownsSaleLimit()));
+        Supplier<Result> write = () -> persist(command, hash, claim.getPayNo(), prepared, quote, guard, staff,
+                fulfillment, declaration.ownsSaleLimit());
+        // 占用活动要求在主库事务里：与门店销售单一样，由锁门店归属的那一层主库事务包住交易库事务
+        var at = command.identity();
+        Result created = quote.discounts() == null ? transaction(write)
+                : ownershipWrites.withStoreLock(at.tenantNo(), at.entityNo(), at.storeNo(), () -> transaction(write));
         return command.mode() == Mode.POSTPAY
                 ? acceptUnpaidOriginal(command.identity(), created.orderNo())
                 : created;
@@ -997,6 +991,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setPointsDeduct(0);
         sub.setPointsDeductMinor(0L);
         sub.setPayAmount(order.getPayAmount());
+        // 占用优惠紧接着就读它，不能等数据库的默认值
+        sub.setCurrency(order.getCurrency());
         sub.setStatus(OrdSubOrder.WAIT_PAY);
         sub.setCaller(order.getCaller());
         // 后付点菜单的钱由结账单收，统计不能再算一次
@@ -1820,7 +1816,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
      * 库存不归库存服务管时，只收整单都不扣库存的：没有记库存的菜，也没有扣料清单（首店-库存归谁管 §3 C1）。
      * 在写建单意图之前判，被拒就没有意图、占用要收。
      */
-    private void requireNothingToDeduct(Command command, Snapshot source) {
+    private void requireNothingToDeduct(Command command, Snapshot source, ErrorCode refusal) {
         var deducted = tracked(source, Set.of());
         if (deducted.isEmpty()) {
             var plan = sources.demandPlan(command, STOCK_CHECK, STOCK_CHECK);
@@ -1833,7 +1829,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var scope = command.identity();
         var titles = goods.snapshot(deducted.stream().sorted().toList(), Map.of(scope.entityNo(), scope.storeNo()))
                 .values().stream().map(SkuSnapshot::title).distinct().sorted().collect(Collectors.joining(", "));
-        throw BizException.of(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED, titles);
+        throw BizException.of(refusal, titles);
     }
 
     /** 清单里没有的，只能是套餐外壳或不记库存的菜；记库存的少一道都不收 */

@@ -145,6 +145,44 @@ class KitchenTicketLayoutTest {
         assertTrue(all.contains("5 → 8"), all);
     }
 
+    /** 加桌、并帐、拆菜、移批次：版式同换桌单，票头各是各的。 */
+    @ParameterizedTest
+    @ValueSource(ints = {58, 80})
+    void otherMovesLookLikeAMovedTable(int width) {
+        var heads = Map.of("TABLE_COMBINE", "加桌單", "CHECK_MERGE", "併桌單", "DISH_MOVE", "移菜單", "BATCH_MOVE", "移菜單");
+        heads.forEach((scene, head) -> {
+            var move = layout(scene, width, moved("5 → 5+6 號桌"));
+            assertTrue(text(move).startsWith(head + " · 熱廚"), text(move));
+            assertTrue(size(move, "5 → 5+6 號桌") >= 22);
+            assertEquals(12, size(move, scene.equals("TABLE_COMBINE") ? "還沒上的菜，桌號已改" : "還沒上的菜，改送新桌"));
+            assertEquals(18, size(move, "送 2"));
+            inOrderAndInsideThePaper(move, width);
+        });
+    }
+
+    /** 重做、报损：桌号最大，菜前面写做什么，下面写原因。 */
+    @ParameterizedTest
+    @ValueSource(ints = {58, 80})
+    void remakeAndLossSayWhy(int width) {
+        var links = Map.<String, Object>of("originalReleaseNo", "FKIT1", "originalTicketNo", "FPRT1");
+        var again = new HashMap<>(links);
+        again.putAll(Map.of("remakeNo", "FSEV4", "remakeReason", "掉了"));
+        var lost = new HashMap<>(links);
+        lost.putAll(Map.of("lossNo", "FSEV5", "lossReason", "掉了"));
+        var remake = layout("KITCHEN_REMAKE", width, ticket(again));
+        assertTrue(text(remake).startsWith("重做單 · 熱廚"));
+        assertEquals(18, size(remake, "重做 2"));
+        var loss = layout("KITCHEN_LOSS", width, ticket(lost));
+        assertTrue(text(loss).startsWith("報損單 · 熱廚"));
+        assertEquals(18, size(loss, "作廢 2"));
+        for (var one : List.of(remake, loss)) {
+            assertEquals(28, size(one, "5 號桌"));
+            assertEquals(12, size(one, "原因：掉了"));
+            assertFalse(text(one).contains("FPRT1") || text(one).contains("FSEV"));
+            inOrderAndInsideThePaper(one, width);
+        }
+    }
+
     static Map<String, Object> moved(String title) {
         var fact = ticket(Map.of("transferNo", "FCOP1", "fromTableLabel", "5", "toTableLabel", "8", "placeTitle", title));
         for (String one : List.of("tableLabel", "batchNo", "batchSeq", "releaseNo"))
@@ -280,7 +318,7 @@ class KitchenTicketLayoutTest {
     private static PrintLayout layout(String code, int width, Map<String, Object> payload, String content) {
         var frozen = json.freeze(payload);
         var original =
-                Set.of("KITCHEN_VOID", "URGE", "KITCHEN_FIRE").contains(code)
+                Set.of("KITCHEN_VOID", "URGE", "KITCHEN_FIRE", "KITCHEN_REMAKE", "KITCHEN_LOSS").contains(code)
                         ? new OriginalTicketState("PJ0", 1L, PrintJobStatus.COMPLETED, TIME)
                         : null;
         var document =

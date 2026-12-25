@@ -24,7 +24,8 @@ final class FoodServerDatabase implements AutoCloseable {
     private static final List<String> INDUSTRY = List.of("V1__industry_design.sql", "V2__industry_supplement.sql",
             "V3__order_tables.sql", "V4__order_exception.sql", "V5__order_batch_stock.sql", "V6__day_close.sql",
             "V7__recipe.sql", "V8__line_portion_and_gift.sql",
-            "V9__queue_short_no.sql", "V11__reservation_preorder.sql");
+            "V9__queue_short_no.sql", "V11__reservation_preorder.sql",
+            "V12__fee_source_binding.sql");
 
     private final JdbcTemplate admin;
     private final String database;

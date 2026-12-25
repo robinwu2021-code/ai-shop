@@ -1912,6 +1912,254 @@
       "exampleRef": "KITCHEN_VOID"
     },
     {
+      "definitionKey": "KITCHEN_REMAKE.STANDARD_58",
+      "scene": "KITCHEN_REMAKE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.remakeReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_REMAKE"
+    },
+    {
+      "definitionKey": "KITCHEN_REMAKE.STANDARD_80",
+      "scene": "KITCHEN_REMAKE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.remakeReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_REMAKE"
+    },
+    {
+      "definitionKey": "KITCHEN_LOSS.STANDARD_58",
+      "scene": "KITCHEN_LOSS",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.lossReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_LOSS"
+    },
+    {
+      "definitionKey": "KITCHEN_LOSS.STANDARD_80",
+      "scene": "KITCHEN_LOSS",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.tableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "text",
+            "binding": "fields.lossReason"
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "KITCHEN_LOSS"
+    },
+    {
       "definitionKey": "URGE.STANDARD_58",
       "scene": "URGE",
       "variantCode": "STANDARD_58",
@@ -2448,6 +2696,502 @@
         }
       },
       "exampleRef": "TABLE_TRANSFER"
+    },
+    {
+      "definitionKey": "TABLE_COMBINE.STANDARD_58",
+      "scene": "TABLE_COMBINE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "TABLE_COMBINE"
+    },
+    {
+      "definitionKey": "TABLE_COMBINE.STANDARD_80",
+      "scene": "TABLE_COMBINE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "TABLE_COMBINE"
+    },
+    {
+      "definitionKey": "CHECK_MERGE.STANDARD_58",
+      "scene": "CHECK_MERGE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "CHECK_MERGE"
+    },
+    {
+      "definitionKey": "CHECK_MERGE.STANDARD_80",
+      "scene": "CHECK_MERGE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "CHECK_MERGE"
+    },
+    {
+      "definitionKey": "DISH_MOVE.STANDARD_58",
+      "scene": "DISH_MOVE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "DISH_MOVE"
+    },
+    {
+      "definitionKey": "DISH_MOVE.STANDARD_80",
+      "scene": "DISH_MOVE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "DISH_MOVE"
+    },
+    {
+      "definitionKey": "BATCH_MOVE.STANDARD_58",
+      "scene": "BATCH_MOVE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "BATCH_MOVE"
+    },
+    {
+      "definitionKey": "BATCH_MOVE.STANDARD_80",
+      "scene": "BATCH_MOVE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "fields.stationName"
+          },
+          {
+            "type": "text",
+            "binding": "fields.fromTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "fields.toTableLabel"
+          },
+          {
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "KITCHEN_V1"
+        }
+      },
+      "exampleRef": "BATCH_MOVE"
     },
     {
       "definitionKey": "PRE_BILL.STANDARD_58",

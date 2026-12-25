@@ -1,5 +1,6 @@
 package ai.neargo.shop.common;
 
+import java.util.Locale;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
@@ -21,9 +22,11 @@ public class Messages {
 
     /** 取不到 key 时返回 key 本身：宁可前端看到 {@code err.xxx}，也不要静默吞成空串。 */
     public static String get(String key, Object... args) {
-        if (messageSource == null) {
-            return key;
-        }
-        return messageSource.getMessage(key, args, key, LocaleContextHolder.getLocale());
+        return get(LocaleContextHolder.getLocale(), key, args);
+    }
+
+    /** 指定语言的文案；取不到时同样返回 key */
+    public static String get(Locale locale, String key, Object... args) {
+        return messageSource == null ? key : messageSource.getMessage(key, args, key, locale);
     }
 }

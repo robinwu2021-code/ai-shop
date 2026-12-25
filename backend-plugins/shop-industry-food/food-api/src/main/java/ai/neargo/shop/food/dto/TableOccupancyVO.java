@@ -12,9 +12,9 @@ import java.util.Map;
  * @param sourceNo 预点单编号，或先付的第一张批次编号
  * @param partySize 用餐人数，取预点单上现在的；先付不问人数，为空
  * @param seats 占座数；整桌占用时是桌台座位数
- * @param endReason CLEARED 清台、MOVED 换桌或并桌、RELEASED 放台、EXPIRED 用餐时长到了、COMPENSATED 没成：预点单是没开成，先付是没付款；进行中为空
+ * @param endReason CLEARED 清台、MOVED 换桌、拼桌或帐单并到别桌、RELEASED 放台、EXPIRED 用餐时长到了、COMPENSATED 没成：预点单是没开成，先付是没付款；进行中为空
  * @param movedFrom 换桌、拼桌过来的那一次；不是换来的为空
- * @param movedTo 换桌、拼桌换走的那一次；没换走的为空。与新桌那段的 {@code movedFrom} 是同一个操作号
+ * @param movedTo 换桌、拼桌换走的那一次；没换走的、帐单并到别桌的为空。与新桌那段的 {@code movedFrom} 是同一个操作号
  */
 public record TableOccupancyVO(String tableNo, String sourceKind, String sourceNo, Integer partySize, Integer seats,
         Instant startedAt, Instant endedAt, String endReason, Move movedFrom, Move movedTo) {

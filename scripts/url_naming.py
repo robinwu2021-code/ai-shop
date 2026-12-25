@@ -103,6 +103,8 @@ VERBS = {
     'rename', 'switch',
     # 消息与会员
     'read', 'read-all', 'subscribe', 'ack', 'stream', 'schedule', 'report', 'reply', 'appeal', 'tag',
+    # 餐饮厨房：叫起（分轮上菜时让厨房开始做这一轮）
+    'fire',
 }
 ACTIONS = set(STANDARD) | VERBS
 

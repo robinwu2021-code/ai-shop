@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.api.biz;
 
+import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -11,7 +12,10 @@ import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import jakarta.validation.Valid;
+import java.util.function.Supplier;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -37,11 +41,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizOrderBatchController {
     private final DiningOrderService service;
     private final FoodBizStoreScope scope;
+    private final Supplier<StaffOperatorPort> operators;
     public BizOrderBatchController(DiningOrderService service, StoreDirectoryPort stores,
-            FoodRequestScopeValidator validator) {
-        this.service = service; this.scope = new FoodBizStoreScope(stores, validator);
+            FoodRequestScopeValidator validator, Supplier<StaffOperatorPort> operators) {
+        this.service = service; this.scope = new FoodBizStoreScope(stores, validator); this.operators = operators;
     }
-    /** Staff scope comes from the current authenticated store; the body cannot choose an employee. */
+
+    /** 报价里有没有人工折扣，要到服务里读了报价才知道；这里只说清操作人能不能给 */
+    private DiningPlaceAuthority authority(BizContext context, String grantNo) {
+        if (context.can(BizPerms.ORDER_REPRICE))
+            return DiningPlaceAuthority.reprice(GrantRequesters.staffNoOrNull(context, operators));
+        return grantNo == null ? DiningPlaceAuthority.NONE
+                : new DiningPlaceAuthority(false, grantNo, GrantRequesters.staffNo(context, operators));
+    }
+
+    /**
+     * Staff scope comes from the current authenticated store; the body cannot choose an employee.
+     * 报价带了人工折扣时：有改价权限的直接下；没有的要带店长授权单 {@code grantNo}，否则回 70006。
+     */
     @PostMapping("/biz/x/food/batch/place")
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
     public DiningOrderBatchVO place(@Valid @RequestBody BatchCommands.Place body,
@@ -49,7 +66,7 @@ public class BizOrderBatchController {
             HttpServletRequest request) {
         var context = scope.body(body.storeNo(), request);
         return service.staffPlace(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
-                body.order(), key);
+                body.order(), key, authority(context, body.grantNo()));
     }
 
     /** 旧路径：Pocket 还在调，换完后删。 */
@@ -61,7 +78,8 @@ public class BizOrderBatchController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest request) {
         var context = scope.path(storeNo, request);
-        return service.staffPlace(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), body, key);
+        return service.staffPlace(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), body, key,
+                authority(context, null));
     }
     /** The server records staff intent and preserves unknown results until the original owner resolves them. */
     @PostMapping("/biz/x/food/batch/cancel")

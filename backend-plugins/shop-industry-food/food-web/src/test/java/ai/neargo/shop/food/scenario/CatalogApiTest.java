@@ -40,7 +40,8 @@ class CatalogApiTest {
             String route = "/biz/x/food/stores/A/catalog";
             mvc.perform(get(route).header("Authorization", staff).param("orderSource",
                     "POS").param("fulfillment", "DINE_IN"))
-                    .andExpect(jsonPath("$.data.storeNo").value("A"));
+                    .andExpect(jsonPath("$.data.storeNo").value("A"))
+                    .andExpect(jsonPath("$.data.fulfillment").value("DINE_IN 商家 E"));
             mvc.perform(get(route).header("Authorization", token(c, LoginUser.merchant("cashier", "Cashier")))
                     .param("orderSource", "POS").param("fulfillment", "DINE_IN"))
                     .andExpect(jsonPath("$.code").value(70006));
@@ -59,11 +60,13 @@ class CatalogApiTest {
         runner.run(c -> {
             var mvc = mvc(c); String route = "/mp/x/food/catalog";
             mvc.perform(get(route).param("storeNo", "A").param("orderSource", "H5").param("fulfillment", "PICKUP"))
-                    .andExpect(jsonPath("$.data.orderSource").value("H5"));
+                    .andExpect(jsonPath("$.data.orderSource").value("H5"))
+                    .andExpect(jsonPath("$.data.fulfillment").value("PICKUP 商家 null"));
             mvc.perform(get(route).header("Authorization", token(c, LoginUser.consumer("BUYER", "Buyer")))
                     .header("X-Food-Session", "secret").param("storeNo", "A").param("sessionNo", "SESSION")
                     .param("orderSource", "QR").param("fulfillment", "DINE_IN"))
-                    .andExpect(jsonPath("$.data.orderSource").value("QR"));
+                    .andExpect(jsonPath("$.data.orderSource").value("QR"))
+                    .andExpect(jsonPath("$.data.fulfillment").value("DINE_IN 商家 null"));
             for (String source : List.of("POS", "WAITER", "KIOSK", "APP", "CHANNEL", "QR")) {
                 mvc.perform(get(route).param("storeNo", "A").param("orderSource",
                         source).param("fulfillment", "DINE_IN"))
@@ -97,6 +100,11 @@ class CatalogApiTest {
                     calls.incrementAndGet();
                     return new CatalogVO(store, source, fulfillment, Instant.parse("2026-10-21T12:00:00Z"),
                             List.of(), List.of());
+                }
+                /** 借履约方式露出「标过了、按哪个商家标的」。 */
+                @Override public CatalogVO markUnsellable(String entity, CatalogVO v) {
+                    return new CatalogVO(v.storeNo(), v.orderSource(), v.fulfillment() + " 商家 " + entity, v.asOf(),
+                            v.menus(), v.items());
                 }
                 @Override public CatalogVO read(String entity, String store, CatalogQuery query) {
                     assertThat(entity).isEqualTo("E"); assertThat(store).isEqualTo("A");

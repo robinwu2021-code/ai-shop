@@ -58,6 +58,7 @@ public final class PaidReturnApproval {
     private final TransactionTemplate tx;
     private OutboxPublisher outbox;
     private BatchStock stock;
+    private UndeliveredReturns undelivered;
 
     /** 单库：订单表与本模块的表同一个事务管理器。 */
     public PaidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns, ReturnItemMapper returnItems,
@@ -88,6 +89,12 @@ public final class PaidReturnApproval {
     /** 没有零售单的批次，停做的数量由它放回 */
     public PaidReturnApproval withStock(BatchStock stock) {
         this.stock = stock;
+        return this;
+    }
+
+    /** 后付单收款之后退的，剩下的交完零售那张点菜单才能完成 */
+    public PaidReturnApproval withUndelivered(UndeliveredReturns undelivered) {
+        this.undelivered = undelivered;
         return this;
     }
 
@@ -165,7 +172,7 @@ public final class PaidReturnApproval {
         try {
             var result = refunds.get().get(e, s, known.storeOrderNo(), known.refundNo());
             if (result.equals(known)) return view(intent, frozen);
-            return finish(intent, frozen, last.key(), result, progress.stockReleased());
+            return finish(intent, frozen, last.key(), result, progress.stockReleased(), progress.told());
         } catch (RuntimeException unanswered) {
             log.warn("[food] 退菜 {} 没问到退款结果，照上次记的显示", intent.getReturnNo(), unanswered);
             return view(sql(() -> records.intent(e, s, intent.getReturnNo(), false)), frozen);
@@ -192,8 +199,11 @@ public final class PaidReturnApproval {
             boolean released = progress.stockReleased() || release(row, frozen, intent.getApprovalNo());
             var last = progress.last();
             var result = refund(intent, frozen, last, req.reason());
-            if (result.equals(last.view()) && released == progress.stockReleased()) return view(intent, frozen);
-            return finish(intent, frozen, last.key(), result, released);
+            boolean told = progress.told() || IndustryOrderRefundPort.SUCCEEDED.equals(result.status())
+                    && waive(row, frozen, intent.getActorNo());
+            if (result.equals(last.view()) && released == progress.stockReleased() && told == progress.told())
+                return view(intent, frozen);
+            return finish(intent, frozen, last.key(), result, released, told);
         } catch (RuntimeException unknown) {
             tx(() -> {
                 var current = records.intent(e, s, number, true);
@@ -224,7 +234,7 @@ public final class PaidReturnApproval {
     }
 
     private ApprovalVO finish(FnbReturnAmendment intent, Frozen frozen, String attemptKey, View result,
-            boolean released) {
+            boolean released, boolean told) {
         String e = intent.getEntityNo(), s = intent.getStoreNo(), number = intent.getReturnNo();
         boolean refused = IndustryOrderRefundPort.REFUSED.equals(result.status());
         var saved = tx(() -> {
@@ -239,6 +249,7 @@ public final class PaidReturnApproval {
                 else if (!refused) attempts.add(attempt.answered(result));
             }
             boolean stock = released || progress.stockReleased();
+            boolean waived = told || progress.told();
             // 退款发出去的同时别人又补退了一次：以最后那次为准
             var last = refused || attempts.getLast().view() == null ? null : attempts.getLast().view().status();
             if (refused) {
@@ -247,7 +258,7 @@ public final class PaidReturnApproval {
                 current.setStatus(first ? ReturnRefundRecords.REFUND_REFUSED : ReturnRefundRecords.REFUND_FAILED);
                 row.setStatus(first ? FnbReturn.BUSINESS_REQUESTED : FnbReturn.APPROVAL_UNKNOWN);
             } else if (IndustryOrderRefundPort.SUCCEEDED.equals(last)) {
-                current.setStatus(stock ? CONFIRMED : "PREPARED");
+                current.setStatus(stock && waived ? CONFIRMED : "PREPARED");
                 if (!"APPROVED".equals(row.getStatus())) {
                     OrderChangeEvents.publish(outbox, row, "RETURN_APPROVED", number, row.getVersion(), List.of());
                 }
@@ -259,7 +270,7 @@ public final class PaidReturnApproval {
                 current.setStatus("PREPARED");
                 row.setStatus(FnbReturn.APPROVAL_PENDING);
             }
-            records.progress(current, new Progress(attempts, stock));
+            records.progress(current, new Progress(attempts, stock, waived));
             save(current, intent.getActorNo(), false);
             save(row, intent.getActorNo());
             return current;
@@ -288,6 +299,23 @@ public final class PaidReturnApproval {
         }
     }
 
+    /** 告诉零售退掉的份数不用再交；没报成不挡退款，下次 {@code recover} 接着报。先付单零售自己按已退的份数算，外送等送达 */
+    private boolean waive(FnbReturn row, Frozen frozen, String actor) {
+        String order = frozen.refund().stockOrderNo();
+        if (undelivered == null || order == null) return true;
+        try {
+            var batch = batch(row.getEntityNo(), row.getStoreNo(), row.getBatchNo());
+            if (!"POSTPAY".equals(batch.getPayMode()) || "DELIVERY".equals(batch.getFulfillment())) return true;
+            var waived = undelivered.cumulative(batch);
+            if (!waived.isEmpty())
+                refunds.get().waive(row.getEntityNo(), row.getStoreNo(), order, actor, waived);
+            return true;
+        } catch (RuntimeException failure) {
+            log.warn("[food] 退菜 {} 不用再交的份数没有报给零售，等补偿重放", row.getReturnNo(), failure);
+            return false;
+        }
+    }
+
     /** 这批到目前为止每个组件累计停做多少：交易那边按累计数放，重发、乱序都不会多放 */
     private List<Release> cumulative(FnbReturn row) {
         return stops.cumulative(row.getEntityNo(), row.getStoreNo(), row.getBatchNo(), any -> true).entrySet().stream()
@@ -312,7 +340,7 @@ public final class PaidReturnApproval {
                 }
                 var attempts = new ArrayList<>(progress.attempts());
                 attempts.add(new Attempt(key, progress.last().view().failedMinor(), null));
-                records.progress(current, new Progress(attempts, progress.stockReleased()));
+                records.progress(current, new Progress(attempts, progress.stockReleased(), progress.waived()));
                 current.setActorNo(actor);
                 current.setStatus("PREPARED");
                 save(current, actor, false);

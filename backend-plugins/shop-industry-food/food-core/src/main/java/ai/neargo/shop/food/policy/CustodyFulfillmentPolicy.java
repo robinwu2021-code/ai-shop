@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Cumulative original quantities from immutable physical custody facts, without reconstructing SKU
@@ -52,6 +53,37 @@ public final class CustodyFulfillmentPolicy {
             add(targets, source, qty, main);
         }
         if (targets.isEmpty()) throw conflict();
+        return List.copyOf(targets.values());
+    }
+
+    /**
+     * 到最后一次交接为止，零售还没记到的每一行该记几份。
+     *
+     * @param ordered 菜品行号 → 点了几份
+     * @param most    菜品行号 → 最多记几份
+     * @param done    零售订单行 → 已经记了几份；没有的当作零
+     * @return 都记到了时为空
+     */
+    public static List<ItemTarget> unreported(List<CustodyReceiptVO> handovers, Map<String, BigDecimal> ordered,
+            Map<String, BigDecimal> most, Map<Long, BigDecimal> done) {
+        var selected = handovers.getLast();
+        var handed = new HashMap<String, BigDecimal>();
+        var sources = new LinkedHashMap<String, CustodySourceLine>();
+        for (var receipt : handovers) {
+            if (!Objects.equals(selected.bindingNo(), receipt.bindingNo())) throw conflict();
+            receipt.lines().forEach(l -> handed.merge(l.foodLineNo(), l.qty(), BigDecimal::add));
+            receipt.sources().forEach(s -> sources.put(s.foodLineNo(), s));
+        }
+        var targets = new LinkedHashMap<Long, ItemTarget>();
+        for (var dish : handed.entrySet()) {
+            var main = ordered.get(dish.getKey());
+            var source = sources.get(dish.getKey());
+            if (main == null || source == null || dish.getValue().compareTo(main) > 0) throw conflict();
+            var qty = dish.getValue().min(most.get(dish.getKey()));
+            if (qty.signum() > 0) add(targets, source, qty, main);
+        }
+        targets.values().removeIf(target -> target.cumulativeQty()
+                .compareTo(done.getOrDefault(target.orderItemId(), BigDecimal.ZERO)) <= 0);
         return List.copyOf(targets.values());
     }
 

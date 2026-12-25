@@ -173,6 +173,7 @@ public final class IndustryChannelOrderCommitter {
                     sub.setFreightAmount(0L);
                     sub.setFeeMinor(order.getFeeMinor());
                     sub.setPayAmount(order.getPayAmount());
+                    sub.setCurrency(order.getCurrency());
                     sub.setStatus(OrdSubOrder.WAIT_FULFILL);
                     sub.setBuyerNickname(data.party().displayName());
                     if ("STORE_PICKUP".equals(sub.getFulfillment()))

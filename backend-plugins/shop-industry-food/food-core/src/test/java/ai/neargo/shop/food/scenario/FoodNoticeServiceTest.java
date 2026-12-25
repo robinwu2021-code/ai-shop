@@ -342,6 +342,24 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 并帐、拆菜、移菜两张帐单各来一条事件，只提醒一次，说菜搬去的那桌；换桌、加桌只有一条，照常。没设过都不提醒。 */
+    @Test void movingDishesBetweenTablesRemindsOnce() {
+        run(c -> {
+            var s = c.service();
+            String type = "FOOD_CHECK_CHANGED";
+            String body = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"checkNo\":\"C1\",\"action\":\"%s\",\"moved\":%s}";
+            String moved = "{\"fromTableNos\":[\"T2\"],\"toTableNos\":[\"T1\"],\"dishes\":[]}";
+            assertThat(s.ingest(event("M0", type, body.formatted("CHECK_MERGE", moved), T0))).isZero();
+            for (String action : List.of("CHECK_MERGE", "TRANSFER"))
+                s.saveRule("E", "S", "U1", rule(type, action, "WAITER", null, "{tableLabel} 桌 " + action, true, 0));
+            assertThat(s.ingest(event("M1", type, body.formatted("CHECK_MERGE", "null"), T0))).isZero();
+            assertThat(s.ingest(event("M2", type, body.formatted("CHECK_MERGE", moved), T0))).isOne();
+            assertThat(s.ingest(event("M3", type, body.formatted("TRANSFER", "null"), T0))).isOne();
+            assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text)
+                    .containsExactly("5 桌 CHECK_MERGE", "5 桌 TRANSFER");
+        });
+    }
+
     /** 退菜申请、菜做好也有默认提醒；先付桌按批次记的桌报桌号；门店设过规则就照门店的。 */
     @Test void returnRequestsAndReadyDishesHaveDefaultsAndPrepayTablesAreNamed() {
         run(c -> {

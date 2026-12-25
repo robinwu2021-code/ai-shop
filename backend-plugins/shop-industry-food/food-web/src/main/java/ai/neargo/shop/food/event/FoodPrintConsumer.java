@@ -18,7 +18,8 @@ import java.util.Set;
 
 /**
  * 打印一侧收事件（TDD-餐饮点餐事件与旁路 P2a、P2b）：受理一批 → 按工位冻结出品单；后付结帐付清 → 冻结结帐单；
- * 后厨退菜、催菜、等叫、叫起一条任务 → 对应的单；换台、先付换桌 → 各工位的换台单。
+ * 后厨退菜、催菜、等叫、叫起、重做、报损 → 对应的单；换台、加桌、并帐、拆菜、移批次、先付换桌 → 各工位的单。
+ * 出不出纸看门店给每种单设的自动出单策略，没设就不出。
  *
  * <p>和厨显、桌面同步一样放在接请求的进程：嵌入部署直接调本进程的冻结服务；独立部署在网关侧，经内部接口让餐饮服务冻结。
  * 与出品同时收到受理事件时出品单可能还没建好，交回发件箱稍后重试；冻结按来源去重，重复投递不会多出一张。
@@ -29,7 +30,7 @@ public class FoodPrintConsumer implements OutboxHandler {
     private static final String SERVICE = "DINING_SERVICE_EVENT";
     private static final String CHECK = "FOOD_CHECK_CHANGED";
     /** 要出纸的后厨动作：做给没有屏的档口看。 */
-    private static final Set<String> PRINTED = Set.of("VOID", "URGE", "HOLD", "FIRE");
+    private static final Set<String> PRINTED = Set.of("VOID", "URGE", "HOLD", "FIRE", "REMAKE", "LOSS");
 
     private final FoodPrintService prints;
     private final ObjectMapper json;
@@ -80,6 +81,12 @@ public class FoodPrintConsumer implements OutboxHandler {
                 if ("TRANSFER".equals(changed.action()))
                     prints.freezeTransfer(changed.entityNo(), changed.storeNo(), changed.checkNo(),
                             changed.operationNo(), tables(changed.before()), tables(changed.after()));
+                else if ("COMBINE_TABLES".equals(changed.action()))
+                    prints.freezeCombine(changed.entityNo(), changed.storeNo(), changed.checkNo(),
+                            changed.operationNo(), tables(changed.before()), tables(changed.after()));
+                else if (changed.moved() != null)
+                    prints.freezeMoved(changed.entityNo(), changed.storeNo(), changed.action(),
+                            changed.operationNo(), changed.moved());
             } else if (FoodPrepayTableMoved.TYPE.equals(event.eventType())) {
                 var moved = json.readValue(event.payload(), FoodPrepayTableMoved.class);
                 prints.freezeBatchTransfer(moved.entityNo(), moved.storeNo(), moved.batchNos(), moved.transferNo(),

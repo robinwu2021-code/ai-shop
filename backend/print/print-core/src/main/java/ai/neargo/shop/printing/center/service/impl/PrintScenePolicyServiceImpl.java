@@ -23,6 +23,8 @@ import java.util.*;
 
 @Service
 public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
+    private static final Set<String> MUST_ALERT = Set.of("KITCHEN", "KITCHEN_ADD");
+
     private final ScenePolicyMapper policies;
     private final PrintSceneRegistry scenes;
     private final PrintSourceRegistry sources;
@@ -131,6 +133,16 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                                 java.util.Set.of("OWNER", "MANAGER", "CLERK", "STORE_MANAGER")
                                         .contains(role.asText()),
                                 "print.invalidNotificationRole");
+                    // 厨房单没印出来会漏做菜：开着就一定要通知店长，能选的是怎么通知
+                    if (policy.enabled() && MUST_ALERT.contains(scene)) {
+                        var roles = notificationTree.path("recipientRoleKeys").valueStream()
+                                .map(n -> n.asText()).toList();
+                        require(
+                                notificationTree.path("onIncident").asBoolean(false)
+                                        && !notificationTree.path("channels").isEmpty()
+                                        && (roles.contains("STORE_MANAGER") || roles.contains("MANAGER")),
+                                "print.kitchenAlertRequired");
+                    }
                     if (policy.enabled()) {
                         boolean supported = false;
                         for (var type : def.definition().path("sourceTypes"))

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.spi.trade.IndustrySourceDeclaration;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
@@ -31,6 +32,7 @@ class IndustrySourceRegistryTest {
                     Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY);
             assertThat(d.prepaidConcession()).isFalse();
             assertThat(d.ownsSaleLimit()).isTrue();
+            assertThat(d.stockUnsupported()).isEqualTo(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED);
         });
     }
 

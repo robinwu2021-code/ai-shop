@@ -2,6 +2,7 @@ package ai.neargo.shop.paybridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,13 +10,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.message.MessageService;
+import ai.neargo.shop.message.NotifyScene;
 import ai.neargo.shop.message.entity.MsgMessage;
+import ai.neargo.shop.message.notify.MerchantNotifyPrefs;
+import ai.neargo.shop.message.notify.PushSender;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import java.time.Clock;
@@ -64,6 +69,17 @@ class PaymentCollectionProjectionMessageTest {
                 JsonMapper.builder().build(), messages, identities, markets, Clock.systemUTC(), facts);
         var event = new SysOutbox();
         event.setPayload("{\"receiptNo\":\"PCR1\"}");
+
+        var prefs = mock(MerchantNotifyPrefs.class);
+        var push = mock(PushSender.class);
+        var pusher = new PaymentCollectionPush(projection, prefs, push, JsonMapper.builder().build());
+        pusher.consume(event);
+        verifyNoInteractions(push, messages);
+        when(prefs.on("STORE", NotifyScene.COLLECTION_RECEIVED, "PUSH")).thenReturn(true);
+        pusher.consume(event);
+        verify(push).notify(MsgMessage.RECEIVER_STAFF, "U1", "收款成功", "TWD 1.00",
+                "/pages/payment-order/index?payOrderNo=PO1&store=STORE");
+        assertTrue(pusher.afterCommitOnly(), "推送不能放进投影的事务");
 
         projection.consume(event);
         projection.consume(event);

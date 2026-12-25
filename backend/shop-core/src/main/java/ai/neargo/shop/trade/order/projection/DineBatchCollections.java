@@ -22,22 +22,22 @@ import java.util.Set;
 @Component
 public class DineBatchCollections {
 
-    private final ObjectProvider<IndustryBatchCollectionPort> food;
+    private final ObjectProvider<IndustryBatchCollectionPort> batches;
     private final DineBatchMapper mapper;
 
-    public DineBatchCollections(ObjectProvider<IndustryBatchCollectionPort> food, DineBatchMapper mapper) {
-        this.food = food;
+    public DineBatchCollections(ObjectProvider<IndustryBatchCollectionPort> batches, DineBatchMapper mapper) {
+        this.batches = batches;
         this.mapper = mapper;
     }
 
     /** 餐饮没开时没有这个来源 */
     public boolean available() {
-        return food.getIfAvailable() != null;
+        return batches.getIfAvailable() != null;
     }
 
     /** 批次号 → 由哪几张结帐单收；餐饮不认得的批次（例如后付外带）不在里面 */
     public Map<String, Batch> ask(String entityNo, String storeNo, Collection<String> batchNos) {
-        var port = food.getObject();
+        var port = batches.getObject();
         var result = new HashMap<String, Batch>();
         var all = List.copyOf(Set.copyOf(batchNos));
         for (int from = 0; from < all.size(); from += IndustryBatchCollectionPort.MAX_BATCHES) {
