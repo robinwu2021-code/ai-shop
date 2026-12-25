@@ -1,4 +1,5 @@
 package ai.neargo.shop.merchantbridge.impl;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -24,10 +25,6 @@ import ai.neargo.shop.merchant.service.MerchantPlanService;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
 import ai.neargo.shop.platform.OpsService;
 import ai.neargo.svc.client.ServiceCallException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
@@ -66,7 +63,7 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
         this.entities=entities;this.ops=ops;this.plans=plans;this.json=json;this.enabled=enabled;
     }
     @Override public View create(String tenant,String owner,String source,String store,Command c) {
-        String hash=hash(tenant+"|"+owner+"|"+source+"|"+store+"|"+c.targetEntityNo()+"|"+c.expectedStoreVersion());
+        String hash=Digests.sha256Hex(tenant+"|"+owner+"|"+source+"|"+store+"|"+c.targetEntityNo()+"|"+c.expectedStoreVersion());
         var seen=findRequest(tenant,owner,c.requestNo());
         if(seen!=null) { sameHash(seen,hash); return advance(tenant,str(seen,"claim_no")); }
         if(!enabled || pay.getIfAvailable()==null || mall.getIfAvailable()==null)
@@ -228,10 +225,6 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
     private static void sameHash(Map<String,Object> c,String hash) {if(!hash.equals(c.get("request_hash"))) throw BizException.of(ErrorCode.CONFLICT);}
     private static String str(Map<String,Object> c,String key) {return c.get(key)==null?null:c.get(key).toString();}
     private static long number(Map<String,Object> c,String key) {return ((Number)c.get(key)).longValue();}
-    private static String hash(String value) {
-        try {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}
-        catch(NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
-    }
     @Override public void recoverPending() {
         for(var c:jdbc.queryForList("SELECT tenant_no,claim_no FROM mch_store_entity_claim WHERE state NOT IN ('COMPLETED','ABORTED') ORDER BY updated_at LIMIT 50"))
             advance(str(c,"tenant_no"),str(c,"claim_no"));

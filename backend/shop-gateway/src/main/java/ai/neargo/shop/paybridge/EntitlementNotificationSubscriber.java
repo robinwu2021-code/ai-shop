@@ -1,5 +1,6 @@
 package ai.neargo.shop.paybridge;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.message.MessageService;
@@ -11,10 +12,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementGranted;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementUsed;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEvent;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -66,9 +63,6 @@ public class EntitlementNotificationSubscriber implements OutboxConsumer {
             push.notify(MsgMessage.RECEIVER_USER,user,title,body,null);
     }
     private static String key(String no,String user) {
-        try {
-            return "EN"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest((no+":USER:"+user).getBytes(StandardCharsets.UTF_8)));
-        } catch(NoSuchAlgorithmException missing) { throw new IllegalStateException(missing); }
+        return "EN"+Digests.sha256Hex(no+":USER:"+user);
     }
 }

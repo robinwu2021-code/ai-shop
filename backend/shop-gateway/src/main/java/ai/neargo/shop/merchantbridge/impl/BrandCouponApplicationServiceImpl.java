@@ -2,6 +2,7 @@ package ai.neargo.shop.merchantbridge.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.member.BrandAudienceSnapshotPort;
 import ai.neargo.shop.spi.member.BrandAudienceSnapshotPort.Skip;
 import ai.neargo.shop.spi.member.BrandAudienceSnapshotPort.Snapshot;
@@ -17,7 +18,6 @@ import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Completion;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Intent;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Source;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.BrandCouponService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -83,7 +83,7 @@ public class BrandCouponApplicationServiceImpl implements BrandCouponApplication
             var coupon = source.snapshot().coupon();
             templates.policy(scope(actor), source.nativeTemplateNo(),
                     new SavePolicy(0, coupon.limit(), null, coupon.perPerson(), true),
-                    ActivityCommandDeduplicator.hash(intent.commandNo() + ":policy"));
+                    Digests.sha256Hex(intent.commandNo() + ":policy"));
             core.checkpoint(actor, intent.commandNo(), Map.of("policyConfigured", true));
         }
         long revision = ((Number) intent.request().get("expectedRevision")).longValue();

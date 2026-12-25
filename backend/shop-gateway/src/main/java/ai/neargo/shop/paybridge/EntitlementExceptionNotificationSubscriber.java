@@ -1,6 +1,7 @@
 package ai.neargo.shop.paybridge;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.message.MessageService;
@@ -9,10 +10,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementEvents.ExceptionOpened;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
 import ai.neargo.shop.spi.platform.OpsStaffPort;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -53,9 +50,6 @@ public class EntitlementExceptionNotificationSubscriber implements OutboxConsume
         messages.pushTo(receiverType,receiver,MessageService.TRADE,title,body,null,key(event.eventNo(),receiverType,receiver));
     }
     private static String key(String event,String type,String receiver) {
-        try {
-            return "EA"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest((event+":"+type+":"+receiver).getBytes(StandardCharsets.UTF_8)));
-        } catch(NoSuchAlgorithmException missing) { throw new IllegalStateException(missing); }
+        return "EA"+Digests.sha256Hex(event+":"+type+":"+receiver);
     }
 }

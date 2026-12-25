@@ -6,8 +6,7 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.platform.dto.OpsVOs.StaffVO;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import ai.neargo.shop.svc.InternalTokens;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -132,10 +131,7 @@ public class OperatorIdentityEndpoint {
     }
 
     private boolean callerAllowed(String given) {
-        if (callerToken == null || callerToken.isBlank() || given == null) {
-            return false;
-        }
-        return MessageDigest.isEqual(callerToken.getBytes(StandardCharsets.UTF_8), given.getBytes(StandardCharsets.UTF_8));
+        return InternalTokens.matches(callerToken, given);
     }
 
     private static Optional<String> bearer(String authorization) {

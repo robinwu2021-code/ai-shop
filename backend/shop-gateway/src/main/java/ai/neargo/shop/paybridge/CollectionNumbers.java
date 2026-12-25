@@ -1,9 +1,6 @@
 package ai.neargo.shop.paybridge;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import ai.neargo.shop.common.codec.Digests;
 import java.util.Locale;
 
 /**
@@ -19,12 +16,6 @@ public final class CollectionNumbers {
     }
 
     public static String of(String prefix, String... parts) {
-        try {
-            byte[] h = MessageDigest.getInstance("SHA-256")
-                    .digest(String.join("|", parts).getBytes(StandardCharsets.UTF_8));
-            return prefix + HexFormat.of().formatHex(h).substring(0, 29).toUpperCase(Locale.ROOT);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return prefix + Digests.sha256Hex(String.join("|", parts)).substring(0, 29).toUpperCase(Locale.ROOT);
     }
 }
