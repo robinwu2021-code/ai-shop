@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1272 个接口**：后端已实现 931（73%）· 前端在调 1128
+**合计 1272 个接口**：后端已实现 931（73%）· 前端在调 1127
 
 ---
 
@@ -1244,7 +1244,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **625** 个接口 ｜ 后端已实现 **456**（73%）｜ 前端在调 **483**
+共 **625** 个接口 ｜ 后端已实现 **456**（73%）｜ 前端在调 **482**
 
 ### aftersale（5）
 
@@ -1540,8 +1540,8 @@
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| POST | `/ops/demand/quotes` | 人肉指派商家报价（P-8.2.2，初期靠运营撮合） | — | `Quote` | — | ✅ | ✅ |
-| GET | `/ops/demands` | listDemands | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/demand/quotes` | 人肉指派商家报价（P-8.2.2，初期靠运营撮合） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/demands` | listDemands | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/group/audit` | 团模板审核（P-8.1.1）：起团人数 ≥2、团购价必须低于原价 | — | `GroupCampaign` | — | ✅ | ✅ |
 | POST | `/ops/group/status` | setGroupStatus | — | `GroupCampaign` | — | ✅ | ✅ |
 | GET | `/ops/groups` | listGroupCampaigns | — | `object` | — | ✅ | ✅ |

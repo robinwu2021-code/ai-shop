@@ -32633,27 +32633,33 @@
           "ar": null
         },
         {
-          "key": "demandStatus.CHOSEN",
-          "zh-CN": "已选定",
-          "en": "Supplier chosen",
-          "ar": null
-        },
-        {
           "key": "demandStatus.CLOSED",
           "zh-CN": "已关闭",
           "en": "Closed",
           "ar": null
         },
         {
-          "key": "demandStatus.OPEN",
+          "key": "demandStatus.COLLECTING",
           "zh-CN": "征集中",
           "en": "Collecting",
           "ar": null
         },
         {
-          "key": "demandStatus.QUOTING",
-          "zh-CN": "报价中",
-          "en": "Quoting",
+          "key": "demandStatus.CONFIRMED",
+          "zh-CN": "已成团",
+          "en": "Confirmed",
+          "ar": null
+        },
+        {
+          "key": "demandStatus.LOCKED",
+          "zh-CN": "已选定报价",
+          "en": "Quote chosen",
+          "ar": null
+        },
+        {
+          "key": "demandStatus.QUOTED",
+          "zh-CN": "已有报价",
+          "en": "Quoted",
           "ar": null
         },
         {
@@ -53602,12 +53608,13 @@
         "name": "DemandStatus",
         "client": "ops-web",
         "values": [
-          "OPEN",
-          "QUOTING",
-          "CHOSEN",
+          "COLLECTING",
+          "QUOTED",
+          "LOCKED",
+          "CONFIRMED",
           "CLOSED"
         ],
-        "zh": ""
+        "zh": "求团需求状态。"
       },
       {
         "name": "DepositTxnType",

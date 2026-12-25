@@ -25,7 +25,7 @@ public class InternalIndustryCheckoutEndpoint {
     @PostMapping(IndustryCheckoutInternalApi.ROOT + "/pay")
     public ResponseEntity<?> pay(@RequestBody IndustryCheckoutPort.PayCommand command,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> checkout.pay(command));
+        return InternalServiceResponses.invokeCoded(token, given, () -> checkout.pay(command));
     }
     @PostMapping(IndustryCheckoutInternalApi.ROOT + "/query-payment")
     public ResponseEntity<?> query(@RequestBody IndustryCheckoutInternalApi.Reference request,
