@@ -84,8 +84,9 @@ const BACKEND_VALUES: Record<string, string[]> = {
   orderKind: constants(orderValues, "Kind"),
   caller: constants(orderValues, "Caller"),
   fulfillment: constants("shop-base/src/main/java/ai/neargo/shop/common/Fulfillments.java"),
-  // 同一个类里的 QR、LINK、STANDEE 是出码的出示形式，不是入口；现金没有收款尝试，由查询补上
-  entry: [...constants(`${TRADE}/service/CollectionEntry.java`).filter((v) => !["QR", "LINK", "STANDEE"].includes(v)), "CASH"],
+  // 同一个类里的 QR、LINK、STANDEE 是出码的出示形式，SYSTEM（与 STANDEE）是发起人不是员工时的标记，都不是入口；
+  // 现金没有收款尝试，由查询补上
+  entry: [...constants(`${TRADE}/service/CollectionEntry.java`).filter((v) => !["QR", "LINK", "STANDEE", "SYSTEM"].includes(v)), "CASH"],
   method: [
     ...constants("shop-base/src/main/java/ai/neargo/shop/spi/pay/PaymentMethods.java"),
     .../METHODS = "([^"]+)"/.exec(java(`${TRADE}/payment/OfflineReceiptCodes.java`))![1].split("|"),
