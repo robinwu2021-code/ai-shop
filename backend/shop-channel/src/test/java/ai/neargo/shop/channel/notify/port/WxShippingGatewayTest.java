@@ -41,6 +41,25 @@ class WxShippingGatewayTest {
     }
 
     @Test
+    void tokenRequestBodyStaysTheSameForOrdinaryCredentials() throws Exception {
+        try (Endpoint e = new Endpoint(0)) {
+            e.gateway.upload(command(List.of(item("A")), true));
+            assertThat(e.tokenBodies).containsExactly("{\"grant_type\":\"client_credential\","
+                    + "\"appid\":\"LOCAL-APP\",\"secret\":\"LOCAL-SECRET\"}");
+        }
+    }
+
+    @Test
+    void tokenRequestBodyIsValidJsonWhateverTheCredentialsContain() throws Exception {
+        try (Endpoint e = new Endpoint(0, "APP\"1", "SE\\CRET\"")) {
+            e.gateway.upload(command(List.of(item("A")), true));
+            JsonNode body = new ObjectMapper().readTree(e.tokenBodies.getFirst());
+            assertThat(body.path("appid").asText()).isEqualTo("APP\"1");
+            assertThat(body.path("secret").asText()).isEqualTo("SE\\CRET\"");
+        }
+    }
+
+    @Test
     void partialStoreDispatchDoesNotClaimWholePaymentDelivered() throws Exception {
         try (Endpoint e = new Endpoint(0)) {
             e.gateway.upload(command(List.of(item("A")), false));
@@ -91,9 +110,12 @@ class WxShippingGatewayTest {
         final HttpServer server;
         final WxShippingGateway gateway;
         final List<String> bodies = new CopyOnWriteArrayList<>();
-        Endpoint(int code) throws Exception {
+        final List<String> tokenBodies = new CopyOnWriteArrayList<>();
+        Endpoint(int code) throws Exception { this(code, "LOCAL-APP", "LOCAL-SECRET"); }
+        Endpoint(int code, String appid, String secret) throws Exception {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/cgi-bin/stable_token", exchange -> {
+                tokenBodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 byte[] response = "{\"access_token\":\"LOCAL-TOKEN\",\"expires_in\":7200}"
                         .getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, response.length);
@@ -108,7 +130,7 @@ class WxShippingGatewayTest {
             });
             server.start();
             gateway = new WxShippingGateway("http://127.0.0.1:" + server.getAddress().getPort(),
-                    "LOCAL-APP", "LOCAL-SECRET", "LOCAL-MCH");
+                    appid, secret, "LOCAL-MCH");
         }
         JsonNode body() throws Exception { return new ObjectMapper().readTree(bodies.getFirst()); }
         @Override public void close() { server.stop(0); }
