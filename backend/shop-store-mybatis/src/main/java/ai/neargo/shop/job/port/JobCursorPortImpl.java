@@ -13,8 +13,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -47,7 +45,7 @@ public class JobCursorPortImpl implements JobCursorPort {
 
     @Override
     public boolean advance(Key key, Long expectedVersion, Advance next) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         if (expectedVersion == null) {
             var row = new JobCursor();
             row.setTenantNo(key.tenantNo());
