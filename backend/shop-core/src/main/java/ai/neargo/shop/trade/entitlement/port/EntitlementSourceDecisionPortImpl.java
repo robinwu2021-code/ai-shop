@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.entitlement.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.entitlement.DecisionRef;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -15,8 +16,6 @@ import ai.neargo.shop.trade.entitlement.entity.OrdEntSourceDecision;
 import ai.neargo.shop.trade.mapper.TradeMappers.EntitlementAuthorizationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.EntitlementSourceDecisionMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -97,7 +96,7 @@ public class EntitlementSourceDecisionPortImpl implements SourceDecisionPort {
                         context.tenantNo()).eq(OrdEntAuthorization::getAuthorizationNo, authorizationRef)
                         .last("limit 1")));
         if (row == null) return unknownAuthorization(authorizationRef);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         if ("PENDING".equals(row.getStatus())) {
             if (!now.isBefore(row.getExpiresAt())) {
                 return authDecision(row, AuthorizationState.EXPIRED);

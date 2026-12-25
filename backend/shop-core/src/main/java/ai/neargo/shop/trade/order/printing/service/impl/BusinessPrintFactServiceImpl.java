@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip;
 import ai.neargo.shop.trade.order.printing.*;
 
@@ -218,7 +219,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         f.setPrintability(diagnostics.isEmpty()?"READY":"BLOCKED");
         f.setBlockCode(diagnostics.isEmpty()?null:diagnostics.getFirst());
         f.setDiagnostics(json.writeValueAsString(diagnostics));
-        f.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC)); f.setUpdatedAt(f.getCreatedAt());
+        f.setCreatedAt(UtcTime.now()); f.setUpdatedAt(f.getCreatedAt());
         rows.insert(f); var ref=ref(f); events.publish(new BusinessPrintFactReady(no,ref)); return ref;
     }
     private tools.jackson.databind.JsonNode sorted(tools.jackson.databind.JsonNode node) {

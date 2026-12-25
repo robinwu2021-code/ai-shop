@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.dto.OpsSkuDetailVO;
 import ai.neargo.shop.product.dto.OpsSpecTemplateVO;
 import ai.neargo.shop.product.policy.GoodsKinds;
@@ -347,7 +348,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
                     statusOf(g),
                     pricesBySku.getOrDefault(s.getSkuNo(), Map.of()),
                     balance == null ? 0 : nz(balance.getSellableQty()), nz(s.getPresaleQuota()), nz(s.getSoldCount()),
-                    iso(s.getCutoffAt()), iso(s.getArriveAt()), iso(s.getCreatedAt()),
+                    UtcTime.iso(s.getCutoffAt()), UtcTime.iso(s.getArriveAt()), UtcTime.iso(s.getCreatedAt()),
                     g == null ? null : g.getAuditReason()));
         }
         return out;
@@ -406,9 +407,6 @@ public class PlatformProductServiceImpl implements PlatformProductService {
         }
     }
 
-    private static String iso(LocalDateTime t) {
-        return t == null ? null : t.toInstant(ZoneOffset.UTC).toString();
-    }
 
     private static int nz(Integer v) {
         return v == null ? 0 : v;

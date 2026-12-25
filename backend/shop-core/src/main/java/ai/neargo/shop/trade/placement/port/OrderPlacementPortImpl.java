@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.placement.port;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.trade.OrderPlacementPort;
 import ai.neargo.shop.spi.trade.VisitPort;
 import ai.neargo.shop.store.entity.OrdExecution;
@@ -31,7 +32,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -363,7 +363,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
                 .eq(OrdPriceQuote::getTenantNo, id.tenantNo()).eq(OrdPriceQuote::getQuoteNo, quoteNo));
         // 确认摘要与报价引擎发给调用方的是同一个（TDD-T0报价接主干开单 §2.4）；有效期存的是 UTC。
         if (q == null || !PriceQuoteStatus.ACTIVE.equals(q.getStatus()) || !id.storeNo().equals(q.getStoreNo())
-                || q.getExpiresAt() == null || !q.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
+                || q.getExpiresAt() == null || !q.getExpiresAt().isAfter(UtcTime.now())
                 || !digest.equals(QuoteConfirmationDigest.of(q.getQuoteNo(), q.getEconomicsHash(), q.getExpiresAt()))) {
             throw conflict();
         }

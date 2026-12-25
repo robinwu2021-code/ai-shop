@@ -36,7 +36,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +101,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         r.setExpectCount(Math.max(cmd.expectCount(), 1));
         r.setInterestCount(0);
         r.setStatus(MktRequest.COLLECTING);
-        r.setEndAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(Math.max(cmd.days(), 1)));
+        r.setEndAt(UtcTime.now().plusDays(Math.max(cmd.days(), 1)));
         scoped(() -> requestMapper.insert(r));
         return toRequestVO(r, false);
     }
@@ -140,7 +139,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         MktRequestInterest i = new MktRequestInterest();
         i.setRequestNo(requestNo);
         i.setUserNo(userNo);
-        i.setAt(LocalDateTime.now(ZoneOffset.UTC));
+        i.setAt(UtcTime.now());
         scoped(() -> interestMapper.insert(i));
         r.setInterestCount(nz(r.getInterestCount()) + 1);
         scoped(() -> requestMapper.updateById(r));
@@ -239,7 +238,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         q.setUnitPriceAmount(cmd.unitPriceMinor());
         q.setMinQty(Math.max(cmd.minQty(), 1));
         q.setNote(cmd.note());
-        q.setValidUntil(LocalDateTime.now(ZoneOffset.UTC).plusDays(Math.max(cmd.validDays(), 1)));
+        q.setValidUntil(UtcTime.now().plusDays(Math.max(cmd.validDays(), 1)));
         q.setRevisionCount(0);
         q.setChosen(false);
         q.setStatus(MktQuote.ACTIVE);
@@ -284,7 +283,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
             rev.setFromPriceAmount(oldPrice);
             rev.setToPriceAmount(newPrice);
             rev.setRaised(newPrice > oldPrice);
-            rev.setRevisedAt(LocalDateTime.now(ZoneOffset.UTC));
+            rev.setRevisedAt(UtcTime.now());
             scoped(() -> revisionMapper.insert(rev));
 
             q.setUnitPriceAmount(newPrice);

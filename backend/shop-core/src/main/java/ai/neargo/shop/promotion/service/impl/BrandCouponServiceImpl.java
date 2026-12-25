@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.jdbc.JdbcTransactionStore;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Completion;
@@ -81,7 +82,7 @@ public class BrandCouponServiceImpl implements BrandCouponService {
             if (db.one("SELECT command_no FROM pmt_brand_coupon_command WHERE tenant_no=? AND operation_hash=? "
                     + "FOR UPDATE", actor.tenantNo(), operationHash(actor, key)) != null) conflict();
             var row = db.base(actor.tenantNo(), actor.actorNo());
-            var createdAt = LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC);
+            var createdAt = UtcTime.now();
             row.put("created_at", createdAt);
             row.put("updated_at", createdAt);
             String commandNo = BizKey.next(BizKey.PROMO_ISSUE);

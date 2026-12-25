@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.service.ActivityGovernanceService;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import java.util.Set;
@@ -17,8 +18,6 @@ import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.UnifiedActivityManagementMapper;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -76,7 +75,7 @@ public class ActivityGovernanceServiceImpl implements ActivityGovernanceService 
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             row.setStatus("ENDED"); row.setEndedReason("MANUAL");
-            row.setUpdatedBy(actorNo); row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
+            row.setUpdatedBy(actorNo); row.setUpdatedAt(UtcTime.now());
             if (DataScopeContext.executeWithoutScope(() -> writes.update(row)) != 1) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }

@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Scope;
@@ -24,8 +25,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -197,7 +196,7 @@ public final class IndustryChannelOrderPolicyServiceImpl
                 && !Boolean.TRUE.equals(row.getAllowPlatformCollected())
                 && !Boolean.TRUE.equals(row.getAllowCashOnDelivery()))
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         int updated =
                 policies.update(
                         Wrappers.<OrdChannelPolicy>update()
@@ -239,7 +238,7 @@ public final class IndustryChannelOrderPolicyServiceImpl
             row.setReservedMinor(0L);
             row.setVersion(0L);
             row.setDeleted(0);
-            row.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+            row.setCreatedAt(UtcTime.now());
             row.setCreatedBy(actor);
         } else {
             if (!request.version().equals(row.getVersion()))
@@ -255,7 +254,7 @@ public final class IndustryChannelOrderPolicyServiceImpl
         row.setMaxSingleMinor(request.maxSingleMinor());
         row.setMaxOutstandingMinor(request.maxOutstandingMinor());
         row.setHoldSeconds(request.holdSeconds());
-        row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        row.setUpdatedAt(UtcTime.now());
         row.setUpdatedBy(actor);
         if (create) policies.insert(row);
         else {

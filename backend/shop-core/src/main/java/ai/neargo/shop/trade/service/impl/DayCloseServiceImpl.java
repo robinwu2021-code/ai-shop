@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -20,11 +21,8 @@ import ai.neargo.shop.trade.service.CashShiftService.Counter;
 import ai.neargo.shop.trade.service.CashShiftService.ShiftView;
 import ai.neargo.shop.trade.service.DayCloseService;
 import ai.neargo.shop.trade.support.StoreCalendars;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.ToLongFunction;
@@ -74,7 +72,7 @@ public class DayCloseServiceImpl implements DayCloseService {
                 market.currency(), now.shiftCount(), now.openingMinor(), now.cashSaleMinor(), now.cashRefundMinor(),
                 now.payInMinor(), now.payOutMinor(), now.expectedMinor(), now.countedMinor(), now.varianceMinor(),
                 now.lateCashMinor(), now.unassignedCashMinor(), c.actor(),
-                LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC));
+                UtcTime.now());
         mapper.insertClose(store, row);
         if (mapper.closeDay(store, day.dayNo(), json.writeValueAsString(Map.of(market.currency(), row.closeNo())))
                 != 1) {
