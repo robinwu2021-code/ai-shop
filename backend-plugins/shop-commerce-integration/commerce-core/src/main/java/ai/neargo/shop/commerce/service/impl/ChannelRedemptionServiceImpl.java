@@ -1,7 +1,6 @@
 package ai.neargo.shop.commerce.service.impl;
 
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.audit;
-import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.now;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.require;
 import static ai.neargo.shop.commerce.service.impl.CatalogPersistence.text;
 
@@ -27,6 +26,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelCertificateHandleStore;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelRedemptionGateway;
@@ -293,7 +293,7 @@ public final class ChannelRedemptionServiceImpl
                 grant != null
                         && "GRANTED".equals(grant.getStatus())
                         && grant.getCredentialRef() != null
-                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(now()))
+                        && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now()))
                         && (original == null
                                 || original.credentialRef().equals(grant.getCredentialRef())));
         var scopes = db.json.readTree(grant.getGrantedScopes());
@@ -336,7 +336,7 @@ public final class ChannelRedemptionServiceImpl
         op.setStatus("QUEUED");
         op.setCurrentAttemptNo(0L);
         op.setFence(0L);
-        op.setNextRecoveryAt(now());
+        op.setNextRecoveryAt(UtcTime.now());
         op.setTargetScopeKind("CONNECTION");
         op.setTargetScopeKey(ChannelIdentity.hash(c.connection().getChannelStoreKey()));
         db.operations.insert(op);
@@ -490,7 +490,7 @@ public final class ChannelRedemptionServiceImpl
                                                         "CERTIFICATE_REDEEM",
                                                         "CERTIFICATE_REVERSE")
                                                 .in("status", "QUEUED", "RUNNING", "UNKNOWN")
-                                                .le("next_recovery_at", now())
+                                                .le("next_recovery_at", UtcTime.now())
                                                 .orderByAsc("next_recovery_at", "id")
                                                 .last("LIMIT " + limit)));
         for (var op : due) if (recover(op)) completed++;
@@ -721,7 +721,7 @@ public final class ChannelRedemptionServiceImpl
                                             .eq("id", candidate.getId())
                                             .eq("version", candidate.getVersion())
                                             .eq("status", "QUEUED")
-                                            .set("next_recovery_at", now().plusMinutes(1)));
+                                            .set("next_recovery_at", UtcTime.now().plusMinutes(1)));
                             return null;
                         });
             return false;
@@ -777,8 +777,8 @@ public final class ChannelRedemptionServiceImpl
         var op = operation(candidate.getEntityNo(), candidate.getOperationNo());
         if (!Set.of("QUEUED", "RUNNING", "UNKNOWN").contains(op.getStatus())
                 || op.getNextRecoveryAt() == null
-                || op.getNextRecoveryAt().isAfter(now())
-                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(now())) return null;
+                || op.getNextRecoveryAt().isAfter(UtcTime.now())
+                || op.getLeaseUntil() != null && op.getLeaseUntil().isAfter(UtcTime.now())) return null;
         var gateway = gateways.get(op.getProfileNo());
         require(gateway != null);
         boolean query = !"QUEUED".equals(op.getStatus());
@@ -836,7 +836,7 @@ public final class ChannelRedemptionServiceImpl
         journal.setFence(fence);
         journal.setAttemptKind(verify != null || query ? "QUERY" : "SEND");
         journal.setProviderRequestRef(op.getOperationNo());
-        journal.setStartedAt(now());
+        journal.setStartedAt(UtcTime.now());
         journal.setOutcome("RUNNING");
         db.attempts.insert(journal);
         require(
@@ -848,8 +848,8 @@ public final class ChannelRedemptionServiceImpl
                                         .set("status", "RUNNING")
                                         .set("current_attempt_no", attempt)
                                         .set("fence", fence)
-                                        .set("lease_until", now().plusMinutes(2))
-                                        .set("next_recovery_at", now().plusMinutes(2))
+                                        .set("lease_until", UtcTime.now().plusMinutes(2))
+                                        .set("next_recovery_at", UtcTime.now().plusMinutes(2))
                                         .setSql("version=version+1"))
                         == 1);
         return new Claim(op, attempt, fence, query, gateway, verify, action);
@@ -1014,7 +1014,7 @@ public final class ChannelRedemptionServiceImpl
                         .eq("operation_no", claim.op().getOperationNo())
                         .eq("attempt_no", claim.attempt())
                         .isNull("finished_at")
-                        .set("finished_at", now())
+                        .set("finished_at", UtcTime.now())
                         .set("outcome", status)
                         .set("response_ref", receipt));
         db.operations.update(
@@ -1026,7 +1026,7 @@ public final class ChannelRedemptionServiceImpl
                         .set("lease_until", null)
                         .set(
                                 "next_recovery_at",
-                                "UNKNOWN".equals(status) ? now().plusSeconds(30) : null)
+                                "UNKNOWN".equals(status) ? UtcTime.now().plusSeconds(30) : null)
                         .set("original_evidence_ref", receipt)
                         .setSql("version=version+1"));
     }

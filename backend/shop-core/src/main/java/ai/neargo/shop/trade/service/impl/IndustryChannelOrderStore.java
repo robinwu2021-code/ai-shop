@@ -10,6 +10,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
@@ -49,7 +50,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -144,7 +144,7 @@ public final class IndustryChannelOrderStore {
     }
 
     LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        return UtcTime.now(clock);
     }
 
     void audit(BaseEntity row, Scope scope) {

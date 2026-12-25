@@ -1,13 +1,12 @@
 package ai.neargo.shop.trade.service.impl;
 
-import static ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.now;
-
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -203,7 +202,8 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
 
     private QuoteView view(OrdPriceQuote row, Body body) {
         String status = !PriceQuoteStatus.ACTIVE.equals(row.getStatus()) ? row.getStatus()
-                : now().isBefore(row.getExpiresAt()) ? PriceQuoteStatus.READY : PriceQuoteStatus.EXPIRED;
+                : UtcTime.nowTruncatedToMillis().isBefore(row.getExpiresAt()) ? PriceQuoteStatus.READY
+                : PriceQuoteStatus.EXPIRED;
         long discount = row.getActivityDiscountMinor() + row.getCouponDiscountMinor() + row.getManualDiscountMinor();
         return new QuoteView(row.getQuoteNo(), status, row.getExpiresAt().toInstant(ZoneOffset.UTC).toString(),
                 QuoteConfirmationDigest.of(row.getQuoteNo(), row.getEconomicsHash(), row.getExpiresAt()),
@@ -220,7 +220,8 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
         if (!row.getSourceNo().equals(cmd.clientOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
         // 这张报价已经建过单（重送、断网后重试）：回那一单
         if (PriceQuoteStatus.CONSUMED.equals(row.getStatus())) return orders.get(scope, row.getRetainedRef());
-        if (!PriceQuoteStatus.ACTIVE.equals(row.getStatus()) || !now().isBefore(row.getExpiresAt())
+        if (!PriceQuoteStatus.ACTIVE.equals(row.getStatus())
+                || !UtcTime.nowTruncatedToMillis().isBefore(row.getExpiresAt())
                 || !QuoteConfirmationDigest.of(row.getQuoteNo(), row.getEconomicsHash(), row.getExpiresAt())
                         .equals(cmd.confirmationDigest())) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         var body = json.readValue(row.getResultSnapshot(), Body.class);

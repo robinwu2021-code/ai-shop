@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => {
     preserveSymlinks: true,
     alias: {
       "@shared": fileURLToPath(new URL("../packages/shared/src", import.meta.url)),
+      "@ai-shop/core": fileURLToPath(new URL("../packages/core/src", import.meta.url)),
     },
   },
   // 与 C 端错开默认端口，方便两端同时起来对照「B 端核销 → C 端订单完成」

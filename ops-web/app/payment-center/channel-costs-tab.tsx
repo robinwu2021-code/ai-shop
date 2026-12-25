@@ -2,6 +2,7 @@
 
 // 支付设置 › 规则 › 渠道成本（OP05，只增不改）。佣金规则、储值账户与交易 v2 后端已没有接口，已下架。
 // 契约：near-pay docs/api/handbook/08-运营端P3a接口落地.md。
+import { minorToMajor, percentOfBp } from "@ai-shop/core/money";
 import * as React from "react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -16,7 +17,7 @@ import { RATE_STATUSES, type ChannelCostRow } from "@/app/payment-center/_api/ty
 import { fmtTime } from "@/lib/utils";
 import { DetailLoader, MiniTable, datetimePattern, parseLocalDateTime, reasonField, toMinor, useRun, useStatusMap, useTabList, usePc, usePayCenterApi, type C, amt, useInstanceCurrency } from "./shared";
 
-const bps = (n: number) => `${(n / 100).toFixed(2)}%`;
+const bps = percentOfBp;
 
 function costFields(c: C): FieldDef[] {
   return [
@@ -82,7 +83,7 @@ export function ChannelCostsTab({ header }: { header: React.ReactNode }) {
         <>
           <Notice tone="info" className="mb-4">{c.reviseNote}</Notice>
           <ActionForm notify={false} fields={costFields(c)} isEdit
-            initial={{ payChannel: ctx.row!.payChannel, payMethod: ctx.row!.payMethod, legalForm: ctx.row!.legalForm, market: ctx.row!.market, rateBps: ctx.row!.rateBps, minFee: ctx.row!.minFeeMinor / 100, effectiveFrom: "", reason: "" }}
+            initial={{ payChannel: ctx.row!.payChannel, payMethod: ctx.row!.payMethod, legalForm: ctx.row!.legalForm, market: ctx.row!.market, rateBps: ctx.row!.rateBps, minFee: minorToMajor(ctx.row!.minFeeMinor), effectiveFrom: "", reason: "" }}
             draft={operator ? { operator, page: "pay-channel-costs", action: "revise", id: ctx.row!.costNo } : null}
             onSubmit={(v) => run(async () => api.channelCosts.revise(ctx.row!.costNo, { ...save(v), expectedVersion: (await api.channelCosts.detail(ctx.row!.costNo)).version }))}
             onDone={ctx.back ?? ctx.close} />

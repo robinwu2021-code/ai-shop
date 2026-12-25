@@ -9,10 +9,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
@@ -79,6 +81,7 @@ import ai.neargo.shop.trade.service.impl.PurchaseLimitGuard;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -167,10 +170,11 @@ class IndustryUntrackedOrderTest {
     @Test
     void aPostpayBatchCannotCarryBenefits() {
         var f = new Fixture(Mode.POSTPAY, dish("NOODLE"));
-        var plain = f.checkout.revalidateStaff(null, null, null, null, null);
-        when(f.checkout.revalidateStaff(any(), any(), any(), any(), any())).thenReturn(new PricingCheckoutPort.QuoteVO(
-                plain.quoteNo(), plain.status(), plain.expiresAt(), plain.sourceVersion(), plain.sourceHash(),
-                plain.currency(), plain.lines(), plain.totals(), plain.confirmationDigest(), List.of(), null));
+        var plain = f.quote;
+        when(f.checkout.revalidateStaff(any(Prepared.class), any(), any(), any())).thenReturn(
+                new PricingCheckoutPort.QuoteVO(plain.quoteNo(), plain.status(), plain.expiresAt(),
+                        plain.sourceVersion(), plain.sourceHash(),
+                        plain.currency(), plain.lines(), plain.totals(), plain.confirmationDigest(), List.of(), null));
         when(f.quotes.get(any(), any())).thenReturn(new PricingQuoteCommands.QuoteVO("PQ", "READY", plain.expiresAt(),
                 "a".repeat(64), "b".repeat(64), "c".repeat(64), "{}", "{}", "{}", "{\"benefits\":{}}", null));
 
@@ -208,6 +212,62 @@ class IndustryUntrackedOrderTest {
         assertThat(f.intent.get().getStatus()).isEqualTo(OrdCreateIntent.RELEASED);
         verify(f.plans).withdraw(plan, "INTENT_CANCEL:" + f.orderNo, mode == Mode.POSTPAY ? 3 : 2);
         assertCode(() -> f.service.placeForDiningRoom(f.command, "K"), ErrorCode.CONFLICT);
+    }
+
+    /** 一次下单只备两次：开头一次，占完库存再现查一次，两次各核对一遍报价 */
+    @ParameterizedTest
+    @EnumSource(Mode.class)
+    void thePricesAreReadAgainOnlyAfterTheStockIsHeld(Mode mode) {
+        var f = new Fixture(mode, drink("BEER"));
+        f.service.placeForDiningRoom(f.command, "K");
+
+        var order = inOrder(f.preparations, f.checkout, f.pieces);
+        order.verify(f.preparations).staff(any(), any());
+        order.verify(f.checkout).revalidateStaff(f.before, "STAFF", "PQ", "a".repeat(64));
+        order.verify(f.pieces).reserve(any(), any(), anyLong(), anyInt());
+        order.verify(f.preparations).confirmStaff(any(), any(), eq("c".repeat(64)));
+        order.verify(f.checkout).revalidateStaff(f.after, "STAFF", "PQ", "a".repeat(64));
+        verifyNoMoreInteractions(f.preparations, f.checkout);
+    }
+
+    /** 顾客自己下的也一样：现查那次仍要带着他的凭据 */
+    @Test
+    void aGuestsPricesAreReadAgainOnlyAfterTheStockIsHeld() {
+        var f = new Fixture(Mode.PREPAY, GUEST, drink("BEER"));
+        f.service.placeForService(f.command, "K", Fulfillments.DINE_IN, false);
+
+        var guest = f.command.credentials();
+        var order = inOrder(f.preparations, f.checkout, f.pieces);
+        order.verify(f.preparations).customer(CART, guest);
+        order.verify(f.checkout).revalidateCustomer(f.before, guest, "PQ", "a".repeat(64));
+        order.verify(f.pieces).reserve(any(), any(), anyLong(), anyInt());
+        order.verify(f.preparations).confirmCustomer(CART, guest, "c".repeat(64));
+        order.verify(f.checkout).revalidateCustomer(f.after, guest, "PQ", "a".repeat(64));
+        verifyNoMoreInteractions(f.preparations, f.checkout);
+    }
+
+    /** 占完库存才发现价变了：不落单，取消后占到的整件、按清单占的料都放回；不记库存的没占过，也不去问库存 */
+    @ParameterizedTest
+    @CsvSource({"POSTPAY,PIECE", "PREPAY,PIECE", "POSTPAY,PLAN", "PREPAY,PLAN", "POSTPAY,NONE", "PREPAY,NONE"})
+    void aPriceChangeFoundAfterTheStockIsHeldGivesItBack(Mode mode, String held) {
+        var f = new Fixture(mode, "NONE".equals(held) ? dish("NOODLE") : drink("BEER"));
+        var plan = "PLAN".equals(held) ? f.plan("BEER") : null;
+        when(f.preparations.confirmStaff(any(), any(), any())).thenThrow(BizException.of(ErrorCode.CONFLICT));
+
+        assertCode(() -> f.service.placeForDiningRoom(f.command, "K"), ErrorCode.CONFLICT);
+        assertThat(f.binding.get().getStatus()).isEqualTo("PREPARED");
+        verify(f.quotes, never()).retain(any(), any(), any());
+
+        assertThat(f.service.cancelForStore(f.command, "K", Fulfillments.DINE_IN).status()).isEqualTo("RELEASED");
+        if (plan != null) {
+            verify(f.plans).reserve(eq(plan), anyLong(), anyInt());
+            verify(f.plans).withdraw(plan, "INTENT_CANCEL:" + f.orderNo, mode == Mode.POSTPAY ? 3 : 2);
+        } else if ("PIECE".equals(held)) {
+            verify(f.pieces).reserve(any(), any(), anyLong(), anyInt());
+            verify(f.pieces).cancelAll(f.stock);
+        } else {
+            verifyNoInteractions(f.pieces, f.plans);
+        }
     }
 
     /** 没向库存要过东西的单，取消时也不去问库存 */
@@ -261,6 +321,10 @@ class IndustryUntrackedOrderTest {
         final PricingSourceService sources = mock(PricingSourceService.class);
         final PriceQuoteService quotes = mock(PriceQuoteService.class);
         final PricingCheckoutService checkout = mock(PricingCheckoutService.class);
+        final PricingPreparationService preparations = mock(PricingPreparationService.class);
+        /** 占库存前备好的，与占完之后重新读出来的：内容相同，但不是同一份 */
+        Prepared before, after;
+        PricingCheckoutPort.QuoteVO quote;
         final AtomicReference<OrdCreateIntent> intent = new AtomicReference<>();
         final IndustryOrderSourceMapper bindings = mock(IndustryOrderSourceMapper.class);
         final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
@@ -331,21 +395,21 @@ class IndustryUntrackedOrderTest {
             var units = dishes.stream().collect(Collectors.toMap(d -> d, Fixture::unit));
             var snapshot = PricingSourceFacts.freeze(scope, staff ? null : "H5_SESSION", CART, staff ? "POS" : "H5",
                     "b".repeat(64), dishes.stream().map(d -> new Component(d.kind(), units.get(d))).toList());
-            var prepared = new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64));
-            var preparations = mock(PricingPreparationService.class);
-            when(preparations.staff(scope, CART)).thenReturn(prepared);
-            when(preparations.confirmStaff(any(), any(), any())).thenReturn(prepared);
-            when(preparations.customer(any(), any())).thenReturn(prepared);
-            when(preparations.confirmCustomer(any(), any(), any())).thenReturn(prepared);
+            before = new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(120), "c".repeat(64));
+            after = new Prepared(snapshot, null, null, null, Instant.now().plusSeconds(240), "c".repeat(64));
+            when(preparations.staff(scope, CART)).thenReturn(before);
+            when(preparations.confirmStaff(any(), any(), any())).thenReturn(after);
+            when(preparations.customer(any(), any())).thenReturn(before);
+            when(preparations.confirmCustomer(any(), any(), any())).thenReturn(after);
             var priced = dishes.stream().filter(d -> d.kind() == Kind.MAIN).toList();
             long total = priced.size() * 100L;
-            var quote = new PricingCheckoutPort.QuoteVO("PQ", "READY", Instant.now().plusSeconds(120).toString(), 1,
+            quote = new PricingCheckoutPort.QuoteVO("PQ", "READY", Instant.now().plusSeconds(120).toString(), 1,
                     "b".repeat(64), "CNY", priced.stream().map(d -> new PricingCheckoutPort.LineVO(d.line(),
                             d.component(), "INVOICE", "GOODS", "G_" + d.sku(), d.sku(), BigDecimal.ZERO,
                             BigDecimal.ONE, 100, 100, 0, 100)).toList(),
                     new PricingCheckoutPort.TotalsVO(total, 0, total, 0, total, total), "a".repeat(64));
-            when(checkout.revalidateStaff(any(), any(), any(), any(), any())).thenReturn(quote);
-            when(checkout.revalidateCustomer(any(), any(), any(), any())).thenReturn(quote);
+            when(checkout.revalidateStaff(any(Prepared.class), any(), any(), any())).thenReturn(quote);
+            when(checkout.revalidateCustomer(any(Prepared.class), any(), any(), any())).thenReturn(quote);
             when(quotes.retain(any(), any(), any())).thenReturn(new PricingQuoteCommands.QuoteVO("PQ", "READY",
                     quote.expiresAt(), "a".repeat(64), "b".repeat(64), "c".repeat(64), "{}", "{}", "{}", "{}",
                     orderNo));

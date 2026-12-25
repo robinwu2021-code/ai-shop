@@ -7,6 +7,7 @@
 // 放在同一个 tab 里会让人以为改一个就够了。
 //
 // 同一条规矩：**只增不改**。结算按下单时刻的版本算，调整不影响已生成的账。
+import { percentOfBp } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -26,7 +27,7 @@ import { ReadOnlyNotice } from "@/components/read-only-notice";
 import type { FinanceCopy } from "./copy";
 
 /** 万分比 → 百分比。财务说的是「0.38%」不是「38 个万分点」。 */
-const pct = (bp: number) => `${(bp / 100).toFixed(2)}%`;
+const pct = percentOfBp;
 
 /** `*` 是存储值，不该直接显示给人看。 */
 const anyLabel = (v: string) => (v === "*" ? "—" : v);

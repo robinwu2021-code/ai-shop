@@ -9,7 +9,7 @@ import { useLocationStore } from "@/stores/location";
 import type { Address } from "@shared/types";
 import { canChooseLocation, canChooseWxAddress, chooseLocation, chooseWxAddress, getLocationDetailed } from "@shared/ports/location";
 import { confirm } from "@ai-shop/ui/prompt";
-import { isPhone, notBlank } from "@shared/utils/validate";
+import { isPhone, notBlank } from "@ai-shop/core/validate";
 import { pickedAddress, pickedPlace, placeFrom } from "@/shared/address-pick";
 import type { PlacePick } from "@/shared/address-pick";
 import { canSearchPlaces } from "@shared/ports/geo-search";

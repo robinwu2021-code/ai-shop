@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * 「只减不增」基线的读、比、重写 —— {@code backend/known-*.txt} 那套棘轮在架构测试里的共用实现。
@@ -109,6 +110,33 @@ final class ArchBaseline {
                 .as("这些文件已经改好了一部分，把基线 " + file.getFileName() + " 里的条数跟着改小（清零的删行）。"
                         + "不改的话，降下去的额度会被下一处新增悄悄用掉。")
                 .isEmpty();
+    }
+
+    /**
+     * 扫 {@code backend} 与 {@code backend-plugins} 的全部主代码，按文件数正则命中的处数，再与基线比。
+     *
+     * @param home 唯一允许这么写的文件（公共件自己），写包路径加文件名
+     */
+    static void assertMatchesOnlyShrink(Pattern direct, String home, Path file, String what) throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Map<String, Integer> counts = new TreeMap<>();
+        Map<String, List<String>> hits = new TreeMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        .filter(x -> !x.endsWith(home)).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    String key = repo.relativize(f).toString();
+                    direct.matcher(text).results().forEach(m -> {
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>())
+                                .add("第 " + (text.substring(0, m.start()).lines().count()) + " 行");
+                    });
+                }
+            }
+        }
+        assertCountsOnlyShrink(counts, hits, file, what);
     }
 
     private static void rewrite(Path file, List<String> data) {

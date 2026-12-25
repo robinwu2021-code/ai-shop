@@ -11,6 +11,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.OpsRequestQuery;
 import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.RequestView;
 import ai.neargo.shop.invoice.dto.InvoiceChannelRequestDtos.SubmitRequestCommand;
@@ -19,7 +20,6 @@ import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +88,7 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
                 // 不直接回 CHANNEL_REQUEST_OPEN：这张未完成单可能就是同键并发的另一次提交，回滚后到下面按键回查
                 if (open.isPresent()) throw new OpenRequestFound(open.get());
                 String no = number();
-                var now = now();
+                var now = UtcTime.now();
                 jdbc.update("""
                         INSERT INTO ivc_channel_request
                           (tenant_no,request_no,entity_no,store_no,regime_code,channel_code,contact_name,contact_phone,
@@ -214,7 +214,7 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         if (!SUBMITTED.equals(r.status()) && !PROCESSING.equals(r.status())) throw state();
         int n = jdbc.update("UPDATE ivc_channel_request SET account_no=?, status=?, handler_no=COALESCE(handler_no, ?),"
                 + " updated_by=?, updated_at=? WHERE id=? AND status IN " + OPEN,
-                accountNo, PROCESSING, scope.actorNo(), scope.actorNo(), now(), r.id());
+                accountNo, PROCESSING, scope.actorNo(), scope.actorNo(), UtcTime.now(), r.id());
         if (n != 1) throw BizException.of(ErrorCode.CONFLICT);
         var after = require(scope.tenantNo(), requestNo);
         record("ATTACH_ACCOUNT", after, scope.actorNo());
@@ -229,7 +229,8 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         int done = 0;
         for (var r : open) {
             if (jdbc.update("UPDATE ivc_channel_request SET status=?, account_no=?, updated_by=?, updated_at=?"
-                    + " WHERE id=? AND status IN " + OPEN, DONE, accountNo, scope.actorNo(), now(), r.id()) == 1) {
+                    + " WHERE id=? AND status IN " + OPEN, DONE, accountNo, scope.actorNo(), UtcTime.now(),
+                    r.id()) == 1) {
                 done++;
                 record("DONE", require(scope.tenantNo(), r.requestNo()), scope.actorNo());
             }
@@ -243,10 +244,11 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         String in = String.join(",", from.stream().map(s -> "'" + s + "'").toList());
         int n = PROCESSING.equals(to)
                 ? jdbc.update("UPDATE ivc_channel_request SET status=?, handler_no=?, updated_by=?, updated_at=?"
-                        + " WHERE id=? AND status IN (" + in + ")", to, scope.actorNo(), scope.actorNo(), now(), r.id())
+                        + " WHERE id=? AND status IN (" + in + ")", to, scope.actorNo(), scope.actorNo(), UtcTime.now(),
+                        r.id())
                 : jdbc.update("UPDATE ivc_channel_request SET status=?, reject_reason=COALESCE(?, reject_reason),"
                         + " updated_by=?, updated_at=? WHERE id=? AND status IN (" + in + ")",
-                        to, reason, scope.actorNo(), now(), r.id());
+                        to, reason, scope.actorNo(), UtcTime.now(), r.id());
         if (n != 1) throw BizException.of(ErrorCode.CONFLICT);
         var after = require(scope.tenantNo(), r.requestNo());
         record(action, after, scope.actorNo());
@@ -292,8 +294,6 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
     private static String number() {
         return "ICQ" + UUID.randomUUID().toString().replace("-", "").substring(0, 29);
     }
-
-    private static LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
 
     private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
 

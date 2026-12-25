@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.mapper.StoreMenuSqlMapper;
 import ai.neargo.shop.product.policy.StoreCatalogKinds;
 import ai.neargo.shop.product.policy.StoreCatalogStages;
@@ -23,7 +24,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -125,7 +125,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
         row.setFulfillments(json.writeValueAsString(head.fulfillments()));
         row.setFrozenContent(head.extension());
         row.setStatus(DISABLED.equals(head.status()) ? DISABLED : StoreCatalogKinds.STATUS_ENABLED);
-        row.setPublishedAt(PUBLISHED.equals(head.status()) ? now() : null);
+        row.setPublishedAt(PUBLISHED.equals(head.status()) ? UtcTime.now() : null);
         row.setVersion(head.version());
         catalogs.insert(row);
     }
@@ -146,7 +146,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
                 .set(PrdStoreCatalog::getFulfillments, json.writeValueAsString(head.fulfillments()))
                 .set(PrdStoreCatalog::getFrozenContent, head.extension())
                 .set(PrdStoreCatalog::getStatus, DISABLED.equals(head.status()) ? DISABLED : StoreCatalogKinds.STATUS_ENABLED)
-                .set(PrdStoreCatalog::getPublishedAt, PUBLISHED.equals(head.status()) ? now() : null)
+                .set(PrdStoreCatalog::getPublishedAt, PUBLISHED.equals(head.status()) ? UtcTime.now() : null)
                 .set(PrdStoreCatalog::getUpdatedAt, LocalDateTime.now())
                 .set(PrdStoreCatalog::getUpdatedBy, actor)
                 .set(PrdStoreCatalog::getVersion, Math.addExact(head.version(), 1))
@@ -261,7 +261,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
         row.setCatalogVersionNo(release.releaseNo());
         row.setStage(PUBLISHED);
         row.setVersionNo(Math.toIntExact(release.sequence()));
-        row.setPublishedAt(now());
+        row.setPublishedAt(UtcTime.now());
         row.setEffectiveAt(release.effectiveAt());
         row.setName(head.name());
         row.setCatalogType(head.menuType());
@@ -342,9 +342,5 @@ public class StoreMenuPortImpl implements StoreMenuPort {
 
     private List<String> strings(String stored) {
         return stored == null ? List.of() : List.of(json.readValue(stored, String[].class));
-    }
-
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC);
     }
 }

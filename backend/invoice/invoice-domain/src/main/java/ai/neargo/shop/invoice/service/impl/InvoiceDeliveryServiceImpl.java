@@ -20,6 +20,7 @@ import ai.neargo.shop.common.otp.service.OtpSendService;
 import ai.neargo.shop.common.otp.service.OtpSendService.OtpContext;
 import ai.neargo.shop.common.otp.service.OtpSendService.SendCommand;
 import ai.neargo.shop.common.otp.service.OtpSendService.VerifyCommand;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.entity.IvcInvoice;
 import ai.neargo.shop.invoice.mapper.InvoiceMappers.InvoiceMapper;
 import ai.neargo.shop.invoice.service.InvoiceDeliveryService;
@@ -39,9 +40,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -381,12 +379,8 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
         return new Delivery(row.notifyNo(), row.values().get("exportNo"), row.resendOfNo(),
                 row.values().get("applicationNo"), revision == null ? null : Integer.valueOf(revision),
                 recipientMask(row), row.status(), row.providerMsgId(), row.attributes().get("reason"), row.operatorNo(),
-                row.error(), row.createdAt(), time(row.claimedAt()), time(row.sentAt()), time(row.openedAt()),
+                row.error(), row.createdAt(), UtcTime.of(row.claimedAt()), UtcTime.of(row.sentAt()),
+                UtcTime.of(row.openedAt()),
                 documentType(row.templateCode()).name());
-    }
-
-    private static LocalDateTime time(Long millis) {
-        return millis == null ? null
-                : LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 }

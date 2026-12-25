@@ -8,6 +8,9 @@ export default defineConfig({
     environment: "node",
   },
   resolve: {
-    alias: { "@": path.resolve(import.meta.dirname) },
+    alias: {
+      "@": path.resolve(import.meta.dirname),
+      "@ai-shop/core": path.resolve(import.meta.dirname, "../packages/core/src"),
+    },
   },
 });

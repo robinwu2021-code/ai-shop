@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.policy.SaleRestrictions;
 import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
@@ -82,7 +83,7 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         for (PrdStockLock claim : held) {
             int mine = scoped(() -> claims.update(null, Wrappers.<PrdStockLock>lambdaUpdate()
                     .set(PrdStockLock::getStatus, StockLockStates.RELEASED)
-                    .set(PrdStockLock::getSettledAt, now()).setSql("version = version + 1")
+                    .set(PrdStockLock::getSettledAt, UtcTime.nowTruncatedToMillis()).setSql("version = version + 1")
                     .eq(PrdStockLock::getId, claim.getId()).eq(PrdStockLock::getStatus, StockLockStates.CONFIRMED)));
             if (mine == 1) {
                 scoped(() -> rules.update(null, Wrappers.<PrdSalesQuota>lambdaUpdate()
@@ -97,7 +98,7 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         Map<String, State> out = new HashMap<>();
         for (PrdSalesQuota rule : inForce(storeNo, skuNos, Instant.now())) {
             State one = SaleRestrictions.SOLD_OUT.equals(rule.getMode())
-                    ? new State(true, SaleRestrictions.instant(rule.getExpiresAt()), null)
+                    ? new State(true, UtcTime.instant(rule.getExpiresAt()), null)
                     : new State(false, null, SaleRestrictions.left(rule));
             out.merge(rule.getSkuNo(), one, (a, b) -> a.paused() ? new State(true, a.pausedUntil(), b.left())
                     : new State(b.paused(), b.pausedUntil(), a.left()));
@@ -122,7 +123,7 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         if (storeNo == null || storeNo.isBlank() || skuNos.isEmpty()) {
             return List.of();
         }
-        LocalDateTime then = SaleRestrictions.utc(at);
+        LocalDateTime then = UtcTime.ofTruncatedToMillis(at);
         return scoped(() -> rules.selectList(Wrappers.<PrdSalesQuota>lambdaQuery()
                 .eq(PrdSalesQuota::getStoreNo, storeNo).in(PrdSalesQuota::getSkuNo, skuNos)
                 .eq(PrdSalesQuota::getStatus, SaleRestrictions.ACTIVE)
@@ -170,7 +171,7 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         row.setSkuNo(line.skuNo());
         row.setQty(line.qty());
         row.setStatus(StockLockStates.CONFIRMED);
-        row.setLockedAt(now());
+        row.setLockedAt(UtcTime.nowTruncatedToMillis());
         scoped(() -> claims.insert(row));
     }
 
@@ -206,10 +207,6 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
 
     private static String title(Line line) {
         return line.title() == null ? line.skuNo() : line.title();
-    }
-
-    private static LocalDateTime now() {
-        return SaleRestrictions.utc(Instant.now());
     }
 
     private static <T> T scoped(Supplier<T> action) {

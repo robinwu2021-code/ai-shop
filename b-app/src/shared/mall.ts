@@ -1,4 +1,5 @@
 // 平台商城页面共用的小工具：金额展示、时间展示、按字节认图片类型、读本地图片字节、错误原因码转文案。
+import { groupedMajorOfMinorText, minorUnitsOf } from "@ai-shop/core/money";
 import type { MallCollectionMethod, MallMoney, MallReadiness } from "@/api/mall";
 
 export function isMallCollectionMethod(value: string): value is MallCollectionMethod {
@@ -12,21 +13,14 @@ export function mallCollectionMethods(readiness?: MallReadiness | null, currency
   ).map(option => option.payMethod).filter(isMallCollectionMethod))];
 }
 
-/** 没有小数位的币种；其余按 2 位 */
-const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND"]);
-
 /**
  * `{currency, minor}` → 「TWD 6,990.00」。
  *
- * `minor` 是整数**字符串**，这里只做字符串切分，不转浮点 —— 商城金额要与后端逐位一致。
- * 共享的 `money()` 只认 CNY/USD/AED，台湾门店的 TWD 进去会出错，所以单写一份。
+ * `minor` 是整数**字符串**，只做字符串切分，不转浮点 —— 商城金额要与后端逐位一致。
  */
 export function mallMoney(m?: MallMoney | null): string {
   if (!m || !/^\d+$/.test(m.minor)) return "—";
-  const d = ZERO_DECIMAL.has(m.currency) ? 0 : 2;
-  const s = m.minor.padStart(d + 1, "0");
-  const int = s.slice(0, s.length - d).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${m.currency} ${int}${d ? "." + s.slice(-d) : ""}`;
+  return `${m.currency} ${groupedMajorOfMinorText(m.minor, minorUnitsOf(m.currency))}`;
 }
 
 /** ISO 时间 → 本机「YYYY-MM-DD HH:mm」 */

@@ -1,6 +1,7 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.mapper.InvoiceMappers.InvoiceMapper;
 import ai.neargo.shop.invoice.service.InvoiceApplicationService;
 import ai.neargo.shop.invoice.service.InvoiceDeliveryService;
@@ -9,9 +10,6 @@ import ai.neargo.shop.invoice.service.InvoiceTransmissionAuditService;
 import ai.neargo.shop.print.api.PrintActor;
 import ai.neargo.shop.print.api.PrintQueryService;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Set;
@@ -44,12 +42,14 @@ public class InvoiceLifecycleTimelineImpl implements InvoiceLifecycleTimeline {
         var events = new ArrayList<Event>();
         if (applicationNo != null) {
             for (var event : applications.events(scope, applicationNo)) {
-                events.add(new Event("APPLICATION", event.action(), event.toStatus(), utc(event.occurredAt()),
+                events.add(new Event("APPLICATION", event.action(), event.toStatus(),
+                        UtcTime.instant(event.occurredAt()),
                         event.actorNo(), applicationNo + "/" + event.revisionNo(), invoiceNo));
             }
         }
         for (var attempt : transmissions.list(scope, invoiceNo)) {
-            events.add(new Event("TRANSMISSION", attempt.operation(), attempt.outcome(), utc(attempt.occurredAt()),
+            events.add(new Event("TRANSMISSION", attempt.operation(), attempt.outcome(),
+                    UtcTime.instant(attempt.occurredAt()),
                     attempt.actorNo(), attempt.attemptNo(), attempt.transmissionNo()));
         }
         var print = printing.getIfAvailable();
@@ -83,11 +83,12 @@ public class InvoiceLifecycleTimelineImpl implements InvoiceLifecycleTimeline {
                 var rows = mail.listOfCheckedInvoice(scope, invoiceNo, p, 100);
                 for (var row : rows.records()) {
                     events.add(new Event("MAIL", row.parentDeliveryNo() == null ? "QUEUED" : "RESEND",
-                            "PENDING", utc(row.createdAt()), row.actorNo(), row.deliveryNo(), row.parentDeliveryNo()));
+                            "PENDING", UtcTime.instant(row.createdAt()), row.actorNo(), row.deliveryNo(),
+                                    row.parentDeliveryNo()));
                     if (row.finishedAt() != null) events.add(new Event("MAIL", "SMTP_RESULT", row.status(),
-                            utc(row.finishedAt()), row.actorNo(), row.deliveryNo(), row.exportNo()));
+                            UtcTime.instant(row.finishedAt()), row.actorNo(), row.deliveryNo(), row.exportNo()));
                     if (row.openedAt() != null) events.add(new Event("MAIL", "DOWNLOAD_AUTHORIZED", "VERIFIED",
-                            utc(row.openedAt()), null, row.deliveryNo(), row.exportNo()));
+                            UtcTime.instant(row.openedAt()), null, row.deliveryNo(), row.exportNo()));
                 }
                 if (rows.records().isEmpty() || p * 100L >= rows.total()) break;
             }
@@ -96,6 +97,4 @@ public class InvoiceLifecycleTimelineImpl implements InvoiceLifecycleTimeline {
                 .thenComparing(Event::event).thenComparing(Event::refNo, Comparator.nullsLast(Comparator.naturalOrder())));
         return PageData.ofAll(events, page, size);
     }
-
-    private static Instant utc(LocalDateTime time) { return time.toInstant(ZoneOffset.UTC); }
 }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.dispatch.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -138,7 +139,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         row.setEvidenceLevel(r.evidenceLevel().name());
         row.setSourceSequence(r.sourceSequence());
         row.setSourceOccurredAt(LocalDateTime.ofInstant(r.occurredAt(), ZoneOffset.UTC));
-        row.setReceivedAt(now());
+        row.setReceivedAt(UtcTime.now());
         row.setPayloadHash(hash);
         row.setSanitizedPayload(r.sanitizedEvidence().canonicalJson());
         row.setStatus("PENDING");
@@ -285,23 +286,23 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                             new PrintObservation(observed, evidence, terminated, partial));
             PrintSupport.stage(job, transition.status().name());
 
-            job.setUpdatedAt(now());
+            job.setUpdatedAt(UtcTime.now());
             job.setLastErrorCode(transition.reason());
             if (transition.safeToRetry()) {
                 job.setRetryCount(job.getRetryCount() + 1);
-                job.setNextRetryAt(now().plusSeconds(Math.min(300, 5L << job.getRetryCount())));
+                job.setNextRetryAt(UtcTime.now().plusSeconds(Math.min(300, 5L << job.getRetryCount())));
             }
             if (transition.status() == PrintJobStatus.COMPLETED) {
-                job.setConfirmedAt(now());
+                job.setConfirmedAt(UtcTime.now());
                 job.setResultEvidence(evidence.name());
-                job.setFinishedAt(now());
+                job.setFinishedAt(UtcTime.now());
             } else if (Set.of(PrintJobStatus.FAILED, PrintJobStatus.CANCELLED)
-                    .contains(transition.status())) job.setFinishedAt(now());
+                    .contains(transition.status())) job.setFinishedAt(UtcTime.now());
             jobs.updateById(job);
             alerts.jobChanged(scope, job, before);
             attempt.setStatus(
                     transition.status() == PrintJobStatus.COMPLETED ? "PRINTED" : sendStatus(observed));
-            attempt.setResultObservedAt(now());
+            attempt.setResultObservedAt(UtcTime.now());
             var prior =
                     json.tree(
                             attempt.getResultSummary() == null ? "{}" : attempt.getResultSummary());
@@ -313,8 +314,8 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                 attempt.setResultSummary(json.write(sticky));
             } else attempt.setResultSummary(receipt.getSanitizedPayload());
 
-            attempt.setUpdatedAt(now());
-            if (transition.releaseGate()) attempt.setFinishedAt(now());
+            attempt.setUpdatedAt(UtcTime.now());
+            if (transition.releaseGate()) attempt.setFinishedAt(UtcTime.now());
             attempts.updateById(attempt);
             if (transition.releaseGate())
                 leases.releaseIfCurrent(scope, job.getPrinterNo(), attempt.getAttemptNo());
@@ -330,7 +331,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                         root.setResolutionStatus("RESOLVED");
                         root.setReplacementJobNo(job.getJobNo());
 
-                        root.setUpdatedAt(now());
+                        root.setUpdatedAt(UtcTime.now());
                         jobs.updateById(root);
                         alerts.jobResolved(scope, root);
                         refreshBatch(scope, root.getBatchNo());
@@ -339,8 +340,8 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             }
             refreshBatch(scope, job.getBatchNo());
         }
-        receipt.setProcessedAt(now());
-        receipt.setUpdatedAt(now());
+        receipt.setProcessedAt(UtcTime.now());
+        receipt.setUpdatedAt(UtcTime.now());
         updated(attempts.updateById(receipt));
     }
 
@@ -410,9 +411,9 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                                 : completed > 0 ? "PARTIAL" : "PROCESSING");
         if (nowResolved) {
             b.setResolvedStatus("RESOLVED");
-            b.setResolvedAt(now());
+            b.setResolvedAt(UtcTime.now());
         }
-        b.setUpdatedAt(now());
+        b.setUpdatedAt(UtcTime.now());
         b.setUpdatedBy("PRINT_OWNER");
         updated(batches.updateById(b));
         if (nowResolved && !wasResolved)

@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -85,7 +86,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
 
     private void save(PrnJob j) {
 
-        j.setUpdatedAt(now());
+        j.setUpdatedAt(UtcTime.now());
         jobs.updateById(j);
     }
 
@@ -117,7 +118,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                                     && details.path("queueTerminated").asBoolean()
                                     && !details.path("partialOutput").asBoolean(),
                             "print.notAcceptedEvidenceRequired");
-                    j.setNextRetryAt(now());
+                    j.setNextRetryAt(UtcTime.now());
                     save(j);
                     return succeeded("RETRY_JOB", "JOB", no, json.freeze(Map.of("jobNo", no)));
                 });
@@ -136,15 +137,15 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                             "print.jobTerminal");
                     if (Set.of("PENDING", "RETRY_WAIT", "STALE").contains(j.getDeliveryStage())) {
                         PrintSupport.stage(j, "CANCELLED");
-                        j.setCancelRequestedAt(now());
-                        j.setFinishedAt(now());
+                        j.setCancelRequestedAt(UtcTime.now());
+                        j.setFinishedAt(UtcTime.now());
                         save(j);
                         receipts.refreshBatchProjection(scope(a), j.getBatchNo());
                         return succeeded("CANCEL_JOB", "JOB", no, json.freeze(Map.of("jobNo", no)));
                     }
                     require(a.dataScopes().contains("biz:print:resolve"), "print.forbidden");
                     // 命令由状态推出（P3）：代理在心跳里看到取消，提交前停下或回报 CANCELLED
-                    j.setCancelRequestedAt(now());
+                    j.setCancelRequestedAt(UtcTime.now());
                     save(j);
                     return succeeded("CANCEL_JOB", "JOB", no, json.freeze(Map.of("jobNo", no)));
                 });
@@ -158,9 +159,9 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                 () -> {
                     var j = job(no, r.expectedRevision(), a);
                     var at = attempt(j, a);
-                    at.setNextQueryAt(now());
+                    at.setNextQueryAt(UtcTime.now());
 
-                    at.setUpdatedAt(now());
+                    at.setUpdatedAt(UtcTime.now());
                     attempts.updateById(at);
                     return succeeded(
                             "QUERY_PRINT_RESULT",
@@ -248,7 +249,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                                     || r.expectedSourceRevision().equals(guard.currentBizRevision()),
                             "print.sourceRevisionConflict");
                     PrintSupport.stage(j, "PENDING");
-                    j.setDeadlineAt(now().plusMinutes(10));
+                    j.setDeadlineAt(UtcTime.now().plusMinutes(10));
                     j.setFinishedAt(null);
                     save(j);
                     return succeeded("RELEASE_STALE", "JOB", no, json.freeze(Map.of("jobNo", no)));
@@ -333,7 +334,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     if (guard.decision() == GuardDecision.CANCEL_UNSUBMITTED_EXECUTION
                             && Set.of("PENDING", "RETRY_WAIT", "STALE").contains(j.getDeliveryStage())) {
                         PrintSupport.stage(j, "CANCELLED");
-                        j.setCancelRequestedAt(now());
+                        j.setCancelRequestedAt(UtcTime.now());
                         save(j);
                         receipts.refreshBatchProjection(fact.scope(), j.getBatchNo());
                         changed++;

@@ -20,9 +20,9 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.TaipeiMarket;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator.TaskExecutionSnapshot;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
-import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
@@ -144,7 +144,7 @@ class BeautyPrintSourceFactsPortImplTest {
 
     private JsonNode content(PrintFactRef ref) {
         var payload = port.snapshot(ref).immutablePayload();
-        assertThat(payload.sha256()).isEqualTo(PrintHashes.sha256(payload.canonicalJson())).isEqualTo(ref.snapshotHash());
+        assertThat(payload.sha256()).isEqualTo(Digests.sha256Hex(payload.canonicalJson())).isEqualTo(ref.snapshotHash());
         var tree = json.readTree(payload.canonicalJson());
         sorted(tree);
         assertThat(tree.path("source").path("factNo").asString()).isEqualTo(ref.factNo());

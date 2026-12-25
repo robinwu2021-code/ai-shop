@@ -1,0 +1,2 @@
+# packages/core 里已知红着的测试：没有。
+# 闸门：node scripts/check-shared-guards.mjs --check（pre-push 会跑）

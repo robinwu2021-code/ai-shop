@@ -16,7 +16,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { loginMethods, type LoginMethod } from "@shared/ports/auth";
 import { confirm } from "@ai-shop/ui/prompt";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();

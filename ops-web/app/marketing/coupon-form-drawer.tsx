@@ -5,6 +5,7 @@
 //
 // 预算留在这张表单里、不拆去「调整预算」：后端按「预算 ≥ 发行量 × 单张最大优惠」一起校验，
 // 分两次提交的话，加发行量那一次会被旧预算挡住。
+import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -43,12 +44,12 @@ const EMPTY: Form = {
 
 const toForm = (x: Coupon): Form => ({
   couponNo: x.couponNo, name: x.name, type: x.type === "DISCOUNT" ? "DISCOUNT" : "FULL_CUT",
-  faceMinor: x.type === "DISCOUNT" ? "" : String(x.value / 100),
+  faceMinor: x.type === "DISCOUNT" ? "" : String(minorToMajor(x.value)),
   discountRate: x.type === "DISCOUNT" ? (x.value / 1000).toFixed(1) : "",
-  maxDiscountMinor: x.type === "DISCOUNT" ? String(x.maxDiscountMinor / 100) : "",
-  threshold: x.threshold ? String(x.threshold / 100) : "",
+  maxDiscountMinor: x.type === "DISCOUNT" ? String(minorToMajor(x.maxDiscountMinor)) : "",
+  threshold: x.threshold ? String(minorToMajor(x.threshold)) : "",
   totalCount: String(x.totalCount), perUserLimit: String(x.perUserLimit),
-  budget: x.budget ? String(x.budget / 100) : "",
+  budget: x.budget ? String(minorToMajor(x.budget)) : "",
   validFrom: toDatetimeLocal(x.validFrom), validTo: toDatetimeLocal(x.validTo),
 });
 
@@ -64,14 +65,14 @@ export function CouponFormDrawer({ c, coupon, onClose }: { c: MarketingCopy; cou
     mutationFn: (f: Form) =>
       api.saveCoupon({
         couponNo: f.couponNo, name: f.name, type: f.type,
-        faceMinor: f.type === "FULL_CUT" ? Math.round(Number(f.faceMinor) * 100) : undefined,
+        faceMinor: f.type === "FULL_CUT" ? majorToMinor(f.faceMinor) : undefined,
         // 折扣输入的是"折"（8.5 = 八五折），万分比 = 折 × 1000
         discountRate: f.type === "DISCOUNT" ? Math.round(Number(f.discountRate) * 1000) : undefined,
-        maxDiscountMinor: f.type === "DISCOUNT" ? Math.round(Number(f.maxDiscountMinor) * 100) : undefined,
-        threshold: f.threshold ? Math.round(Number(f.threshold) * 100) : 0,
+        maxDiscountMinor: f.type === "DISCOUNT" ? majorToMinor(f.maxDiscountMinor) : undefined,
+        threshold: f.threshold ? majorToMinor(f.threshold) : 0,
         totalCount: Math.round(Number(f.totalCount)),
         perUserLimit: f.perUserLimit ? Math.round(Number(f.perUserLimit)) : 1,
-        budget: f.budget ? Math.round(Number(f.budget) * 100) : 0,
+        budget: f.budget ? majorToMinor(f.budget) : 0,
         validFrom: new Date(f.validFrom).getTime(),
         validTo: new Date(f.validTo).getTime(),
       }),

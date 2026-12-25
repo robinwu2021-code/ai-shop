@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.approval.LightApprovalPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizContext;
@@ -40,7 +41,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -192,7 +192,7 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
             row.setTaxHash(PricingSnapshotHash.of(prepared.tax()));
             row.setPolicyNo(policy.getPolicyNo()); row.setPolicyVersion(policy.getVersion());
             row.setOperationKey(operationKey); row.setRequestHash(requestHash);
-            row.setEvaluatedAt(utc(now)); row.setExpiresAt(utc(expires));
+            row.setEvaluatedAt(UtcTime.of(now)); row.setExpiresAt(UtcTime.of(expires));
             // No trusted cumulative business-day quota exists yet: employees never self-authorize nonzero amounts.
             boolean ownerOriginated=proposer.owner();
             row.setCreatedBy(actor); row.setUpdatedBy(actor); row.setVersion(0L);
@@ -350,7 +350,7 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
         approvals.latest(row.getTenantNo(),APPROVAL_SUBJECT,row.getAdjustmentNo()).ifPresent(a -> {
             row.setStatus(a.status());
             row.setApprovalMode(LightApprovalPort.MODE_AUTO.equals(a.approvalMode())?"OWNER_ORIGINATED":"OWNER_REVIEW");
-            if(a.approved()) { row.setApprovedBy(a.approverNo()); row.setApprovedAt(utc(a.decidedAt())); }
+            if(a.approved()) { row.setApprovedBy(a.approverNo()); row.setApprovedAt(UtcTime.of(a.decidedAt())); }
         });
         return row;
     }
@@ -407,7 +407,6 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
         if(TransactionSynchronizationManager.isActualTransactionActive()) throw unsupported();
     }
     private static String nullable(JsonNode node) { return node.isMissingNode()||node.isNull()?null:node.asText(); }
-    private static LocalDateTime utc(Instant instant) { return LocalDateTime.ofInstant(instant,ZoneOffset.UTC); }
     private static void key(String value,int max) {
         if(value==null || value.isBlank() || value.length()>max) throw bad();
     }

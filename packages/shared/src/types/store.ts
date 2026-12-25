@@ -8,6 +8,9 @@ import type { MarketingCampaign } from "./marketing";
 import type { Merchant, MerchantBrief, StaffRole } from "./merchant";
 import type { Goods, SpecTemplate } from "./product";
 import type { ServiceArea } from "./region";
+import type { StoreState } from "@ai-shop/core/store-state";
+
+export type { StoreBusinessState, StoreLifecycle, StorePauseReason, StoreState } from "@ai-shop/core/store-state";
 
 /**
  * 门店送货方式的一行（方案 v4：channel 挂门店，每店每路一行）。
@@ -54,27 +57,6 @@ export interface StoreFulfillment {
  * `SUSPENDED` 是拆分前的平台强制下线，老后端还会发，保留一版兼容。
  */
 export type StoreStatus = "ACTIVE" | "READONLY" | "SUSPENDED" | "PENDING_OPEN" | "DISABLED" | "CLOSED";
-/** 门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态） */
-export type StoreLifecycle = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED";
-/** 营业：营业 / 停业 */
-export type StoreBusinessState = "OPEN" | "PAUSED";
-/** 停业原因：运营 / 主体冻结 */
-export type StorePauseReason = "OPS" | "ENTITY_FROZEN";
-/** 门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块 */
-export interface StoreState {
-  /** 生命周期 */
-  lifecycle: StoreLifecycle;
-  /** 营业状态 */
-  businessState: StoreBusinessState;
-  /** 停业原因；营业时为空 */
-  pauseReason?: StorePauseReason | null;
-  /** 是否被运营强制下线 */
-  offline: boolean;
-  /** 是否被套餐降级压成只读 */
-  planSuspended: boolean;
-  /** 能否接新单（读 mch_store.accepting_orders，唯一口径） */
-  acceptingOrders: boolean;
-}
 /**
  * 门店（商家侧管理用）。
  *

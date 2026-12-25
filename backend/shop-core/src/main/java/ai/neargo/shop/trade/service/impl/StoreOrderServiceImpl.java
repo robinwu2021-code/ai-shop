@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.codec.Digests;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
@@ -686,7 +687,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             // 报价与订单同一事务：试算后被新报价取代或刚好过期的，这里拦下
             if (counterQuotes.update(null, counterQuote(scope).eq("quote_no", quoted.quoteNo())
                     .eq("status", PriceQuoteStatus.ACTIVE)
-                    .gt("expires_at", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC))
+                    .gt("expires_at", UtcTime.now())
                     .set("status", PriceQuoteStatus.CONSUMED).set("retained_ref", subNo)
                     .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         }

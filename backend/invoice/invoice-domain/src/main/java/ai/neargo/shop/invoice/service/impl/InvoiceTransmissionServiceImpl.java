@@ -2,6 +2,7 @@ package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderCheckVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.UploadBacklogVO;
 import ai.neargo.shop.invoice.entity.IvcInvoice;
@@ -99,7 +100,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public int transmitDue(int limit) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         // SENDING 超过 10 分钟没回音 = 上一个执行者在发送途中退出；报文幂等由通道按发票号识别，重发安全
         var due = transmissions.selectList(new QueryWrapper<IvcTransmission>()
                 .and(w -> w.in("status", "PENDING", "FAILED").le("next_attempt_at", now)
@@ -160,7 +161,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                         k -> accountContext(task))
                 : new AccountContext(null, null);
         var profile = account.profile();
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         if (profile != null && profile.getProviderHeldAt() != null) {
             journal.markHeld(task, now);
             return false;
@@ -181,7 +182,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             safeCode = "PROVIDER_EXCEPTION";
         }
         var result = receipt;
-        var after = LocalDateTime.now(ZoneOffset.UTC);
+        var after = UtcTime.now();
         boolean completed = journal.complete(claim, auditOutcome, safeCode, after,
                 () -> record(task, claim, result, after));
         if (completed && result.outcome() == GatewayReceipt.Outcome.ACCOUNT_PROBLEM && profile != null) {
@@ -193,7 +194,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public int releaseHeld(String tenantNo, String entityNo, String regimeCode) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("tenant_no", tenantNo)
                 .eq("entity_no", entityNo).eq("regime_code", regimeCode)
                 .set("provider_hold_reason", null).set("provider_held_at", null).set("updated_at", now));
@@ -206,7 +207,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public int releaseHeld(String tenantNo, String entityNo, String regimeCode, String accountNo) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("tenant_no", tenantNo)
                 .eq("entity_no", entityNo).eq("regime_code", regimeCode)
                 .set("provider_hold_reason", null).set("provider_held_at", null).set("updated_at", now));
@@ -232,7 +233,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
         allowances.selectList(new QueryWrapper<IvcAllowance>().eq("tenant_no", scope.tenantNo())
                         .eq("entity_no", scope.entityNo()).eq("invoice_no", invoiceNo))
                 .forEach(a -> refs.add(a.getAllowanceNo()));
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         int n = transmissions.update(null, new UpdateWrapper<IvcTransmission>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).in("ref_no", refs)
                 .and(w -> w.eq("status", NEEDS_REVIEW)
@@ -244,7 +245,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public int[] checkDeadlines(int limit) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         // 先逾期再预警：一条直接跨过两级的任务只报逾期，不再补一条预警
         int overdue = escalate(now, 2, "report_deadline_at", limit);
         int warned = escalate(now, 1, "report_warn_at", limit);
@@ -292,7 +293,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
         var day = LocalDate.ofInstant(inv.getIssuedAt().toInstant(ZoneOffset.UTC),
                 regimes.require(inv.getRegimeCode()).zone());
         var query = journal.startQuery(issued, "PROVIDER_CHECK", invoiceNo, scope.actorNo(), context.revision(),
-                LocalDateTime.now(ZoneOffset.UTC));
+                UtcTime.now());
         QueryCapability.ProviderInvoiceStatus status;
         try {
             status = provider.queryStatus(account, inv.getFiscalNumber(), day);
@@ -300,10 +301,10 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             finishFailedQuery(query, e.kind());
             throw BizException.of(ErrorCode.INVOICE_PROVIDER_REJECTED, e.code());
         } catch (RuntimeException e) {
-            journal.finishQuery(query, "UNKNOWN", "PROVIDER_EXCEPTION", LocalDateTime.now(ZoneOffset.UTC));
+            journal.finishQuery(query, "UNKNOWN", "PROVIDER_EXCEPTION", UtcTime.now());
             throw e;
         }
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         journal.finishQuery(query, "CHECKED", status.state().name(), now);
         var tasks = transmissions.selectList(new QueryWrapper<IvcTransmission>().eq("tenant_no", inv.getTenantNo())
                 .eq("entity_no", inv.getEntityNo()).in("message_type", "ISSUE", "VOID").eq("ref_no", invoiceNo));
@@ -346,7 +347,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public UploadBacklogVO backlog(Scope scope) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var open = transmissions.selectList(new QueryWrapper<IvcTransmission>()
                 .select("status", "report_warn_at", "report_deadline_at")
                 .eq("tenant_no", scope.tenantNo()).eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
@@ -420,7 +421,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             // 旧回执：任务之后又被改过（重传、人工处理），这条结果说的是上一轮
             if (r.at() != null && t.getUpdatedAt() != null && r.at().isBefore(t.getUpdatedAt().toInstant(ZoneOffset.UTC)))
                 continue;
-            var now = LocalDateTime.now(ZoneOffset.UTC);
+            var now = UtcTime.now();
             boolean reject = r.result() == ReceiptCapability.Receipt.Result.REJECTED;
             if (reject != "SENT".equals(t.getStatus())) continue;
             String error = r.error() == null ? "rejected by receipt" : r.error();
@@ -472,7 +473,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             var account = accounts.of(context.profile()).orElse(null);
             if (capability == null || account == null) continue;
             var query = journal.startQuery(t, "REVOCATION_CHECK", inv.getInvoiceNo(), null, context.revision(),
-                    LocalDateTime.now(ZoneOffset.UTC));
+                    UtcTime.now());
             RevokeStatusCapability.RevokeState state;
             try {
                 state = capability.revokeStatus(account, inv.getFiscalNumber(),
@@ -484,10 +485,10 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                 alert("INVOICE_REVOKE_STATUS_FAILED", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo(), "code=" + e.code());
                 continue;
             } catch (RuntimeException e) {
-                journal.finishQuery(query, "UNKNOWN", "PROVIDER_EXCEPTION", LocalDateTime.now(ZoneOffset.UTC));
+                journal.finishQuery(query, "UNKNOWN", "PROVIDER_EXCEPTION", UtcTime.now());
                 throw e;
             }
-            journal.finishQuery(query, "CHECKED", state.name(), LocalDateTime.now(ZoneOffset.UTC));
+            journal.finishQuery(query, "CHECKED", state.name(), UtcTime.now());
             var base = new UpdateWrapper<IvcInvoice>().eq("id", inv.getId()).eq("status", "REVOKING");
             switch (state) {
                 case DONE -> {
@@ -538,7 +539,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     /** 只有第一次把主体标为暂停的那个执行者打告警日志，避免同一问题刷屏。 */
     private void hold(IvcRegimeProfile profile, String reason) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         String clipped = reason == null ? "account problem" : reason.length() > 256 ? reason.substring(0, 256) : reason;
         if (profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", profile.getId())
                 .isNull("provider_held_at").set("provider_hold_reason", clipped).set("provider_held_at", now)
@@ -574,7 +575,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     private void finishFailedQuery(IvcTransmissionAttempt query, ProviderException.Kind kind) {
         var outcome = kind == ProviderException.Kind.UNAVAILABLE ? "UNKNOWN" : "FAILED";
-        journal.finishQuery(query, outcome, kind.name(), LocalDateTime.now(ZoneOffset.UTC));
+        journal.finishQuery(query, outcome, kind.name(), UtcTime.now());
     }
 
     private GatewayReceipt send(InvoiceGateway gateway, IvcTransmission t, IvcRegimeProfile profile) {

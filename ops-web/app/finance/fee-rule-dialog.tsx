@@ -1,6 +1,7 @@
 "use client";
 
 // 新增一个费率版本。费率只增不改：调价就是插一个新版本，旧版本永久保留。
+import { percentOfBp } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -12,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import type { FinanceCopy } from "./copy";
 
 /** 费率以万分比存，展示成百分比 —— 财务说的是「5%」不是「500 个万分点」。 */
-export const pct = (bp: number) => `${(bp / 100).toFixed(2)}%`;
+export const pct = percentOfBp;
 
 export const FEE_MODES: BusinessMode[] = ["THIRD_PARTY", "SELF_OPERATED"];
 export const FEE_SOURCES: FeeTrafficSource[] = ["MERCHANT_OWNED", "PLATFORM"];

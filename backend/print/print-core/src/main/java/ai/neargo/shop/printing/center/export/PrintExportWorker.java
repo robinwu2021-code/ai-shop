@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.export;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.file.export.FileExport;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.FileExportMapper;
 
@@ -70,7 +71,7 @@ public class PrintExportWorker {
                                                 new QueryWrapper<FileExport>()
                                                         .eq("module", "PRINT")
                                                         .in("status", List.of("PENDING", "FAILED"))
-                                                        .le("next_retry_at", now())
+                                                        .le("next_retry_at", UtcTime.now())
                                                         .lt("retry_count", 5)
                                                         .orderByAsc("id")
                                                         .last("LIMIT 1 FOR UPDATE SKIP LOCKED"));
@@ -83,8 +84,8 @@ public class PrintExportWorker {
                                                         .eq("status", e.getStatus())
                                                         .eq("retry_count", e.getRetryCount())
                                                         .set("status", "GENERATING")
-                                                        .set("next_retry_at", now().plus(GENERATION_TIMEOUT))
-                                                        .set("updated_at", now()));
+                                                        .set("next_retry_at", UtcTime.now().plus(GENERATION_TIMEOUT))
+                                                        .set("updated_at", UtcTime.now()));
                                 return claimed == 1 ? e : null;
                             });
             if (row == null) break;
@@ -115,10 +116,10 @@ public class PrintExportWorker {
                                                         .set("content_hash", rendered.contentHash())
                                                         .set("file_size", verified.size())
                                                         .set("page_count", rendered.pageCount())
-                                                        .set("ready_at", now())
+                                                        .set("ready_at", UtcTime.now())
                                                         .set("next_retry_at", null)
                                                         .set("last_error_code", null)
-                                                        .set("updated_at", now())));
+                                                        .set("updated_at", UtcTime.now())));
                 if (changed != null && changed == 1) done++;
                 else failed++;
             } catch (Exception ex) {
@@ -138,9 +139,9 @@ public class PrintExportWorker {
                                                                 : "print.exportFailed")
                                                 .set(
                                                         "next_retry_at",
-                                                        now().plusSeconds(
+                                                        UtcTime.now().plusSeconds(
                                                                 Math.min(300, 10L << row.getRetryCount())))
-                                                .set("updated_at", now())
+                                                .set("updated_at", UtcTime.now())
                                                 .setSql("retry_count = retry_count + 1")));
                 failed++;
             }

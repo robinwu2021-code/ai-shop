@@ -396,7 +396,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         authorizedSource(command, prepared, staff);
         if (!inventoryOwnsStock() && stocked(fulfillment))
             requireNothingToDeduct(command, prepared.source(), declaration.stockUnsupported());
-        var quote = revalidate(command, staff);
+        var quote = revalidate(command, prepared, staff);
         if (quote.manual() != null
                 && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
             throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
@@ -422,8 +422,6 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         party,
                         delivery,
                         buyer);
-        var current = confirmSource(command, prepared.preparationHash(), staff);
-        authorizedSource(command, current, staff);
         if (prior == null) prior = prepare(command, key, hash, prepared.source(), false, stocked(fulfillment), buyer);
         exact(prior, command.identity(), hash);
         final OrdCreateIntent claim = prior;
@@ -441,10 +439,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var binding = binding(command.identity(), prior.getPayNo(), false);
         ai.neargo.shop.trade.stock.IndustryStockOwnerPolicy.same(prior.getInventoryOwner(),binding.getInventoryOwner(),AUTHORITY);
         if (stocked(fulfillment)) reserve(command, prior, binding, prepared.source(), guard);
-        // Source is frozen by the industry placement intent; verify again after stock's independent
-        // transaction.
-        revalidate(command, staff);
-        confirmSource(command, prepared.preparationHash(), staff);
+        // 前面备好的到这里已经旧了：占完库存重新读一遍，价、税、计价配置、来源有变就不落单，再按这份新的核对报价
+        revalidate(command, confirmSource(command, prepared.preparationHash(), staff), staff);
         Supplier<Result> write = () -> persist(command, hash, claim.getPayNo(), prepared, quote, guard, staff,
                 fulfillment, declaration.ownsSaleLimit());
         // 占用活动要求在主库事务里：与门店销售单一样，由锁门店归属的那一层主库事务包住交易库事务
@@ -1627,16 +1623,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : preparations.confirmCustomer(command.source(), command.credentials(), hash);
     }
 
-    private PricingCheckoutPort.QuoteVO revalidate(Command command, boolean staff) {
+    private PricingCheckoutPort.QuoteVO revalidate(Command command, Prepared prepared, boolean staff) {
         return staff
                 ? checkout.revalidateStaff(
-                        scope(command.identity()),
+                        prepared,
                         command.identity().actorNo(),
-                        command.source(),
                         command.quoteNo(),
                         command.confirmationDigest())
                 : checkout.revalidateCustomer(
-                        command.source(),
+                        prepared,
                         command.credentials(),
                         command.quoteNo(),
                         command.confirmationDigest());

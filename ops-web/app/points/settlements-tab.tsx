@@ -1,6 +1,7 @@
 "use client";
 
 // 门店积分结算：主表是账单。应收、退款准备、资金指令各是独立抽屉；每个写动作各有自己的弹窗。
+import { minorToMajor } from "@ai-shop/core/money";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, IS_MOCK } from "@/lib/api";
@@ -34,7 +35,7 @@ export function PointsSettlementsTab({ canMake, canExecute, onBusyChange }: { ca
   const statements = useQuery({ queryKey: ["points-statements", filter, statementAfter], queryFn: () => api.pointsStatements({ ...filter!, after: statementAfter, limit: 50 }), enabled: !!filter });
   const debts = useQuery({ queryKey: ["points-receivables", filter, receivableAfter], queryFn: () => api.pointsReceivables({ ...filter!, after: receivableAfter, limit: 50 }), enabled: !!filter && panel === "RECEIVABLES" });
   const type = types.data?.find((x) => x.typeCode === filter?.typeCode);
-  const amount = (n: number) => type ? new Intl.NumberFormat(locale !== "zh" ? "en" : "zh-CN", { style: "currency", currency: type.currency }).format(n / 10 ** type.scale) : String(n);
+  const amount = (n: number) => type ? new Intl.NumberFormat(locale !== "zh" ? "en" : "zh-CN", { style: "currency", currency: type.currency }).format(minorToMajor(n, type.scale)) : String(n);
   const intents = useRef(new Map<string, { body: string; requestId: string }>());
   const save = useMutation<PointsOperation | PointsRecoveryExecution, Error, Command>({ mutationFn: (c) => {
     switch (c.kind) {

@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.CarrierVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ChoiceResultVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceChoiceReq;
@@ -20,8 +21,6 @@ import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -60,7 +59,7 @@ public class InvoiceBuyerServiceImpl implements InvoiceBuyerService {
     public CarrierVO saveCarrier(String tenantNo, String userNo, SaveCarrierReq req) {
         // 手机条码 / 自然人凭证的格式是财政部定的，与商家无关，所以不经主体税制、直接按台湾规则校验
         TwBuyerRules.validate(new Buyer(null, null, req.carrierType(), req.carrierId(), null), null);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var row = carriers.selectOne(mine(tenantNo, userNo).eq("carrier_type", req.carrierType())
                 .eq("carrier_id", req.carrierId()));
         boolean first = carriers.selectCount(mine(tenantNo, userNo)) == 0;

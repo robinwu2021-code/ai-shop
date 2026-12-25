@@ -4,7 +4,6 @@
 
 import type {
   CATEGORY_TYPE,
-  CURRENCIES,
   FULFILLMENT,
   FULFILLMENT_REACH,
   LANGS,
@@ -15,7 +14,7 @@ import type {
 export type CategoryType = (typeof CATEGORY_TYPE)[keyof typeof CATEGORY_TYPE];
 export type FulfillmentType = (typeof FULFILLMENT)[keyof typeof FULFILLMENT];
 export type Lang = (typeof LANGS)[number]["id"];
-export type CurrencyCode = keyof typeof CURRENCIES;
+export type CurrencyCode = (typeof MARKETS)[number]["currency"];
 export type MarketId = (typeof MARKETS)[number]["id"];
 export type ServiceScope = (typeof SERVICE_SCOPE)[keyof typeof SERVICE_SCOPE];
 export type FulfillmentReach = (typeof FULFILLMENT_REACH)[keyof typeof FULFILLMENT_REACH];

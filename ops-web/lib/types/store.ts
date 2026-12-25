@@ -1,6 +1,8 @@
 // 门店主页治理域（矩阵 P-10.1）。一期的**主获客路径**：店主分享店铺码 → 用户进店 → 首单。
 // 平台侧管三件事：合规审核、店铺码供给、效果度量。
 
+import type { StoreState } from "@ai-shop/core/store-state";
+
 /**
  * 待审内容的种类。
  *
@@ -190,25 +192,7 @@ export type StoreGovernStatus = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED
  * 运营停业、强制下线、套餐只读各是一维，「能不能接单」由后端生成列给出，端上不自己算。
  * 上面 `READONLY` / `SUSPENDED` 是拆分前的旧值，老后端还会发，保留一版。
  */
-export type StoreLifecycle = "PENDING_OPEN" | "ACTIVE" | "DISABLED" | "CLOSED";
-/** 营业 / 停业 */
-export type StoreBusinessState = "OPEN" | "PAUSED";
-/** 停业原因：运营 / 主体冻结 */
-export type StorePauseReason = "OPS" | "ENTITY_FROZEN";
-export interface StoreState {
-  /** 生命周期 */
-  lifecycle: StoreLifecycle;
-  /** 营业状态 */
-  businessState: StoreBusinessState;
-  /** 停业原因；营业时为空 */
-  pauseReason?: StorePauseReason | null;
-  /** 是否被运营强制下线 */
-  offline: boolean;
-  /** 是否被套餐降级压成只读 */
-  planSuspended: boolean;
-  /** 能否接新单（后端 accepting_orders，唯一口径） */
-  acceptingOrders: boolean;
-}
+export type { StoreBusinessState, StoreLifecycle, StorePauseReason, StoreState } from "@ai-shop/core/store-state";
 
 /**
  * 平台视角的门店档案（后端 `mch_store`，`GET /ops/stores`）。

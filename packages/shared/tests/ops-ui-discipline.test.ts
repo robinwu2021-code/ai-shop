@@ -307,3 +307,66 @@ it("hidden fields cannot receive keyboard focus; visible inputs remain audited",
   expect(hiddenInput("input", ' type="text" name="scope"')).toBe(false);
   expect(hiddenInput("button", ' type="hidden"')).toBe(false);
 });
+
+/**
+ * 金额换算、手机号与门店状态只在 `packages/core` 写一份。三端都查。
+ * 确实不同的写在 `ok` 里并注明原因；换掉之后要把那一行删掉。
+ */
+describe("公共核心包：换算与校验不再各写一份", () => {
+  const RULES: { name: string; re: RegExp; use: string; ok: Record<string, string> }[] = [
+    {
+      name: "除以 100",
+      re: /\/ ?(?:100(?![\d_.])|10 ?\*\*)/,
+      use: "@ai-shop/core/money 的 formatMoney / toMajorText / minorToMajor，万分比用 percentOfBp / bpToPercent",
+      ok: { "b-app/src/components/biz/biz-pay-qr.vue": "二维码格子尺寸取两位小数，不是金额" },
+    },
+    {
+      name: "乘以 100",
+      re: /Number\([^()]*\) ?\* ?100(?![\d_])/,
+      use: "@ai-shop/core/money 的 majorToMinor / percentToBp",
+      ok: {},
+    },
+    {
+      name: "千分位正则",
+      re: /\\B\(\?=\(/,
+      use: "@ai-shop/core/money 的 groupedMajor / groupedMajorOfMinorText",
+      ok: {},
+    },
+    {
+      name: "手机号正则",
+      re: /\^(?:1\[3-9\]\\d\{9\}|\\d\{11\})\$/,
+      use: "@ai-shop/core/validate 的 isPhone",
+      ok: {
+        "ops-web/app/orders/proxy-create-drawer.tsx": "只查 11 位；换成 isPhone 会挡掉现在能提交的号码，等用户决定",
+        "ops-web/lib/api/mocks/order.ts": "与代客下单页同一口径",
+      },
+    },
+    {
+      name: "自写门店状态或轨迹步骤",
+      re: /(?:function|const) (?:storeStateOf|storeStateLabel|storeCanToggle|traceStepIndex|traceStepKey|traceHasSteps)\b/,
+      use: "@ai-shop/core/store-state、@ai-shop/core/trace-step",
+      ok: {},
+    },
+  ];
+
+  const files = [
+    ...globSync("{b-app,c-app}/src/**/*.{ts,vue}", { cwd: ROOT }),
+    ...globSync("ops-web/{app,lib,components}/**/*.{ts,tsx}", { cwd: ROOT }),
+    ...globSync("packages/{ui,shared}/src/**/*.{ts,vue}", { cwd: ROOT }),
+  ].filter((f) => !/\.test\.|\.d\.ts$/.test(f) && !CATALOG.test(f));
+  const sources = files.map((f) => [
+    f,
+    readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, ""),
+  ] as const);
+
+  it("扫描面没有塌掉", () => {
+    for (const app of ["b-app/", "c-app/", "ops-web/", "packages/"])
+      expect(files.filter((f) => f.startsWith(app)).length, app).toBeGreaterThan(30);
+  });
+
+  it.each(RULES)("★★ $name", ({ re, use, ok }) => {
+    const hits = sources.filter(([, s]) => re.test(s)).map(([f]) => f);
+    expect(hits.filter((f) => !(f in ok)), `改用 ${use}`).toEqual([]);
+    expect(Object.keys(ok).filter((f) => !hits.includes(f)), "已经换掉，从 ok 里删掉").toEqual([]);
+  });
+});

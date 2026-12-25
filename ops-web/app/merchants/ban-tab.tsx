@@ -25,7 +25,7 @@ import type { MerchantsCopy } from "./copy";
 import { MerchantBrief } from "./merchant-brief";
 import { violationActionMap, violationTypeMap } from "./violation-maps";
 import { useI18n } from "@/lib/i18n";
-import { storeStateOf } from "@/lib/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 
 /** 快捷按钮只铺前几家：再多就把表格挤出视野了，其余靠搜索缩小 */
 const QUICK_PICKS = 8;

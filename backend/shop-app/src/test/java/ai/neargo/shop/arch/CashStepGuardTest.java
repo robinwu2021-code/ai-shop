@@ -71,9 +71,7 @@ class CashStepGuardTest {
     private static final Pattern CURRENCY = Pattern.compile("\"(TWD|CNY|JPY|USD)\"");
 
     /** 插件里还没改的，只减不增：改用 {@code CashSteps} 之后把那一项删掉 */
-    private static final Map<String, Integer> KNOWN = Map.of(
-            "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/"
-                    + "ServiceAftersaleServiceImpl.java", 1);
+    private static final Map<String, Integer> KNOWN = Map.of();
 
     @Test
     void pricingAsksForTheStep() throws IOException {

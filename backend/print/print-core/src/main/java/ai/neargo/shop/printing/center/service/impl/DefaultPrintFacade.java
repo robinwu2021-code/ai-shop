@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -243,7 +244,7 @@ public class DefaultPrintFacade
             saveRequest(request);
             return submission(request, actor);
         }
-        request.setDeadlineAt(now().plusSeconds(policy.getStaleAfterSeconds()));
+        request.setDeadlineAt(UtcTime.now().plusSeconds(policy.getStaleAfterSeconds()));
         var generated = new ArrayList<PrnJob>();
         ai.neargo.shop.print.core.persistence.entity.PrnRouteCatalog route = null;
         try {
@@ -342,7 +343,7 @@ public class DefaultPrintFacade
         } catch (PrintFailure ex) {
             request.setStatus("BLOCKED");
             request.setBlockCode(ex.key());
-            request.setNextCheckAt(now().plusMinutes(1));
+            request.setNextCheckAt(UtcTime.now().plusMinutes(1));
             saveRequest(request);
             if (!"BLOCKED".equals(priorStatus)) alerts.requestBlocked(scope, request.getRequestNo());
             return submission(request, actor);
@@ -381,7 +382,7 @@ public class DefaultPrintFacade
         request.setStatus("GENERATED");
         request.setBlockCode(null);
         request.setNextCheckAt(null);
-        request.setUpdatedAt(now());
+        request.setUpdatedAt(UtcTime.now());
         updated(requests.updateById(request));
         if ("BLOCKED".equals(priorStatus)) alerts.requestUnblocked(scope, request.getRequestNo());
         var submission = submission(request, actor);
@@ -439,7 +440,7 @@ public class DefaultPrintFacade
     private void saveRequest(PrnRequest r) {
         if (r.getId() == null) requests.insert(r);
         else {
-            r.setUpdatedAt(now());
+            r.setUpdatedAt(UtcTime.now());
             updated(requests.updateById(r));
         }
     }

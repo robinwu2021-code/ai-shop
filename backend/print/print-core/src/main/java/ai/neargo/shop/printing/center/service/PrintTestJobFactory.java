@@ -1,5 +1,6 @@
 package ai.neargo.shop.printing.center.service;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -139,7 +140,7 @@ public class PrintTestJobFactory {
         r.setTriggerType("DEVICE_TEST");
         r.setSourceRef(json.write(ref));
         r.setTriggerKey(PrintHashes.sha256("TEST:" + a.actorNo() + ":" + a.idempotencyKey()));
-        r.setSourceOccurredAt(now());
+        r.setSourceOccurredAt(UtcTime.now());
         r.setPolicyVersionNo("TEST");
         r.setPolicySnapshot("{}");
         r.setOutputOptions(
@@ -193,7 +194,7 @@ public class PrintTestJobFactory {
         job.setPrinterSequence(rtSequence);
         job.setRetryCount(0);
         job.setMaxRetryCount(0);
-        job.setDeadlineAt(now().plusMinutes(10));
+        job.setDeadlineAt(UtcTime.now().plusMinutes(10));
         job.setRootJobNo(jobNo);
         job.setJobKind("TEST");
         job.setResolutionStatus("OPEN");

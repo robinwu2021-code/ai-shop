@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
@@ -29,7 +30,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -93,7 +93,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
             writes.executeWithoutResult(tx -> {
                 ownership.lockAndCheck(TENANT, r.entityNo(), r.storeNo());
                 rows.insertRecharge(r.entityNo(), r.storeNo(), r.rechargeNo(), recordNo, r.amountMinor(), r.currency(),
-                        r.method(), r.note(), utc(r.receivedAt()), r.operatorNo(), hash, LocalDateTime.now());
+                        r.method(), r.note(), UtcTime.of(r.receivedAt()), r.operatorNo(), hash, LocalDateTime.now());
             });
             return recordNo;
         } catch (DuplicateKeyException race) {
@@ -114,7 +114,8 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         writes.executeWithoutResult(tx -> {
             // 改到了才记负数行；改不到说明已经冲正过，或根本没记过收款
             if (rows.markRechargeReversed(entityNo, storeNo, rechargeNo) == 0) return;
-            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, BizKey.next(BizKey.OFFLINE_RECORD), utc(at),
+            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, BizKey.next(BizKey.OFFLINE_RECORD),
+                    UtcTime.of(at),
                     operatorNo) != 1) throw BizException.of(ErrorCode.CONFLICT);
         });
     }
@@ -290,9 +291,5 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
 
     private static <T> T unscoped(Supplier<T> action) {
         return DataScopeContext.executeWithoutScope(action::get);
-    }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 }

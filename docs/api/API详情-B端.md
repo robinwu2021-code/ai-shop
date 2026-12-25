@@ -14005,8 +14005,8 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 枚举取值：
 
 - `CNY`
-- `USD`
 - `AED`
+- `USD`
 
 ### CustomerReference
 

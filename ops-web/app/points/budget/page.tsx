@@ -1,4 +1,5 @@
 "use client";
+import { minorToMajor } from "@ai-shop/core/money";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, IS_MOCK } from "@/lib/api";
@@ -20,7 +21,7 @@ export default function PointsBudgetPage() {
   const { t, locale } = usePointsText(); const can = useCan(); const qc = useQueryClient();
   const types = useQuery({ queryKey: ["points-types"], queryFn: () => api.pointsTypes() });
   const [chosenType, setChosenType] = useState(""); const code = chosenType || types.data?.[0]?.typeCode || "";
-  const type = types.data?.find((x) => x.typeCode === code); const money = (n: number) => type ? new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en", { style: "currency", currency: type.currency }).format(n / 10 ** type.scale) : String(n);
+  const type = types.data?.find((x) => x.typeCode === code); const money = (n: number) => type ? new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en", { style: "currency", currency: type.currency }).format(minorToMajor(n, type.scale)) : String(n);
   const [amountDraft, setAmountDraft] = useState("");
   const [formError, setFormError] = useState("");
   const [settlementBusy, setSettlementBusy] = useState(false);

@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.ErrorCode;
@@ -135,7 +136,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         regime.validateSeller(seller.taxId());
         String chosen = blankToNull(req.gatewayCode());
         if (chosen != null) policy.requireSelectable(regime.code(), chosen);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var p = profiles.selectOne(new QueryWrapper<IvcRegimeProfile>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("regime_code", regime.code()));
         boolean fresh = p == null;
@@ -242,7 +243,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
         if (ranges.update(null, new UpdateWrapper<IvcNumberRange>().eq("id", r.getId()).eq("store_no", SHARED_STORE)
                 .apply("next_no = start_no").set("store_no", store).set("updated_by", scope.actorNo())
-                .set("updated_at", LocalDateTime.now(ZoneOffset.UTC))) != 1)
+                .set("updated_at", UtcTime.now())) != 1)
             throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
         r.setStoreNo(store);
         return view(r);
@@ -290,7 +291,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         regime.validateRange(req.periodCode(), req.track(), req.startNo(), req.endNo());
         if (ranges.countOverlap(scope.tenantNo(), scope.entityNo(), regime.code(), req.periodCode(), req.track(),
                 req.startNo(), req.endNo()) > 0) throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var r = new IvcNumberRange();
         r.setRangeNo(BizKey.next(BizKey.INVOICE_RANGE));
         r.setTenantNo(scope.tenantNo());
@@ -424,7 +425,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         regime.validateRange(period, got.track(), got.startNo(), got.endNo());
         if (ranges.countOverlap(scope.tenantNo(), scope.entityNo(), regime.code(), period, got.track(),
                 got.startNo(), got.endNo()) > 0) throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         var r = new IvcNumberRange();
         r.setRangeNo(BizKey.next(BizKey.INVOICE_RANGE));
         r.setTenantNo(scope.tenantNo());
@@ -680,7 +681,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
 
     /** 账号类失败：暂停该主体的上传（与上传任务同一列、同一解除方式：核验通过即 releaseHeld）。只第一次告警。 */
     private void hold(IvcRegimeProfile p, String reason) {
-        var now = LocalDateTime.now(ZoneOffset.UTC);
+        var now = UtcTime.now();
         String clipped = reason == null ? "account problem" : reason.length() > 256 ? reason.substring(0, 256) : reason;
         if (profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId()).isNull("provider_held_at")
                 .set("provider_hold_reason", clipped).set("provider_held_at", now).set("updated_at", now)) == 1) {
@@ -697,7 +698,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         long ref = accounts.sealProfileQr(p.getId(), key);
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", p.getId())
                 .set("qr_key_ref", ref)
-                .set("updated_by", actor).set("updated_at", LocalDateTime.now(ZoneOffset.UTC)));
+                .set("updated_by", actor).set("updated_at", UtcTime.now()));
         return true;
     }
 

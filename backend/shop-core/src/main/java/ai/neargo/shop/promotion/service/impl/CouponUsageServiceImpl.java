@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponUsageVO;
 import ai.neargo.shop.promotion.entity.EntInstance;
 import ai.neargo.shop.promotion.entity.EntTemplate;
@@ -12,9 +13,6 @@ import ai.neargo.shop.promotion.service.CouponUsageService;
 import ai.neargo.shop.spi.user.PersonPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,8 +54,8 @@ public class CouponUsageServiceImpl implements CouponUsageService {
                     .eq(EntUsage::getUsageType, EntUsage.USE)
                     .eq(EntUsage::getPromoType, EntUsage.ENTITLEMENT)
                     .eq(storeNo != null, EntUsage::getStoreNo, storeNo)
-                    .ge(from != null, EntUsage::getOccurredAt, from == null ? null : utc(from))
-                    .lt(to != null, EntUsage::getOccurredAt, to == null ? null : utc(to))
+                    .ge(from != null, EntUsage::getOccurredAt, UtcTime.of(from))
+                    .lt(to != null, EntUsage::getOccurredAt, UtcTime.of(to))
                     .apply(couponNo != null, "instance_no IN (SELECT i.instance_no FROM ent_instance i "
                             + "JOIN ent_template t ON t.tenant_no=i.tenant_no AND t.version_no=i.template_version_no "
                             + "WHERE i.tenant_no={0} AND t.template_no={1})", TENANT, couponNo)
@@ -81,16 +79,8 @@ public class CouponUsageServiceImpl implements CouponUsageService {
                     phones.computeIfAbsent(u.getUserNo(), no -> people.findByUser(no)
                             .map(PersonPort.PersonView::phoneMasked).orElse(null)),
                     u.getRedeemMode(), u.getStoreNo(), u.getOperatorNo(), u.getUnits(), u.getAmount(),
-                    u.getCurrency(), u.getSourceOrderNo(), millis(u.getOccurredAt()),
-                    u.getRevertedAt() == null ? null : millis(u.getRevertedAt()));
+                    u.getCurrency(), u.getSourceOrderNo(), UtcTime.millis(u.getOccurredAt()),
+                    UtcTime.millis(u.getRevertedAt()));
         }).toList();
-    }
-
-    private static LocalDateTime utc(long millis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC);
-    }
-
-    private static long millis(LocalDateTime t) {
-        return t.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 }

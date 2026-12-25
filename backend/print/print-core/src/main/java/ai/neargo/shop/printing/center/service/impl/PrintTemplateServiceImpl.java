@@ -3,6 +3,7 @@ package ai.neargo.shop.printing.center.service.impl;
 import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
@@ -183,8 +184,8 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
                     t.setVersionNo(1);
                     t.setStatus("DRAFT");
                     t.setVersion(0L);
-                    t.setCreatedAt(now());
-                    t.setUpdatedAt(now());
+                    t.setCreatedAt(UtcTime.now());
+                    t.setUpdatedAt(UtcTime.now());
                     t.setCreatedBy(a.actorNo());
                     rows.insert(t);
                     return succeeded(
@@ -227,7 +228,7 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
                         v.setVersionNo(last.getVersionNo() + 1);
                         v.setStatus("DRAFT");
                         v.setVersion(0L);
-                        v.setCreatedAt(now());
+                        v.setCreatedAt(UtcTime.now());
                         v.setCreatedBy(a.actorNo());
                     }
                     v.setFormat(r.format());
@@ -237,7 +238,7 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
                     v.setContent(content.canonicalJson());
                     v.setContentHash(content.sha256());
                     v.setCompatibleCapabilities(json.write(r.compatibleCapabilities()));
-                    v.setUpdatedAt(now());
+                    v.setUpdatedAt(UtcTime.now());
                     if (v.getId() == null) rows.insert(v);
                     else updated(rows.updateById(v));
                     return succeeded(
@@ -279,7 +280,7 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
                     v.setContent(content.canonicalJson());
                     v.setContentHash(content.sha256());
                     v.setCompatibleCapabilities(json.write(r.compatibleCapabilities()));
-                    v.setUpdatedAt(now());
+                    v.setUpdatedAt(UtcTime.now());
                     updated(rows.updateById(v));
                     return succeeded(
                             "UPDATE_TEMPLATE_DRAFT",
@@ -306,7 +307,7 @@ public class PrintTemplateServiceImpl implements PrintTemplateService {
                     check(v, v.getPaperWidthMm(), v.getPayloadSchemaVersion(), json.freeze(v.getContent()));
                     var preview = preview(v, a, null);
                     require(preview.document() != null, "print.templateInvalid");
-                    var at = now();
+                    var at = UtcTime.now();
                     if (current != null) {
                         current.setStatus("DISABLED");
                         current.setEffectiveTo(at);

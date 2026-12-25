@@ -9,6 +9,7 @@
 //   订单与支付异常的命令没有幂等号与版本（near-pay 侧如此），传 { idempotent: false }。
 //
 // 放在 lib/pay-ops 而不是 lib/api/https：后者受 shop openapi 对账闸门约束，而这些端点属于 near-pay。
+import { createServiceRequest, type ServiceClientOptions } from "@/lib/api/service-request";
 
 export const DEFAULT_PAY_OPS_BASE = "/oms-api/pay-ops/v2";
 
@@ -32,15 +33,6 @@ export function resolvePayOpsBase(configured = process.env.NEXT_PUBLIC_PAY_OPS_A
   const value = configured || DEFAULT_PAY_OPS_BASE;
   if (!/^\/(?!\/)[A-Za-z0-9/_.~-]*$/.test(value)) throw new Error(`NEXT_PUBLIC_PAY_OPS_API_BASE 必须是同源绝对路径，例如 ${DEFAULT_PAY_OPS_BASE}`);
   return value.replace(/\/+$/, "");
-}
-
-
-export interface PayOpsClientOptions {
-  baseUrl?: string;
-  fetcher?: typeof fetch;
-  getToken?: () => string | null | undefined;
-  locale?: () => string;
-  timeoutMs?: number;
 }
 
 export interface CommandBody {
@@ -81,51 +73,42 @@ function isEnvelope(v: unknown): v is { code: unknown; data?: unknown; message?:
   return !!v && typeof v === "object" && "code" in (v as object);
 }
 
-export function createPayOpsClient(opts: PayOpsClientOptions = {}): PayOpsClient {
-  const base = resolvePayOpsBase(opts.baseUrl);
-  const fetcher = opts.fetcher ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
-  const timeoutMs = opts.timeoutMs ?? 15000;
+async function errorOf(res: Response): Promise<PayOpsError> {
+  const err = await res.json().catch(() => null) as { message?: string; reasonCode?: string; requestId?: string } | null;
+  return new PayOpsError(err?.message || `支付服务请求失败（HTTP ${res.status}）`, { status: res.status, reasonCode: err?.reasonCode, requestId: err?.requestId });
+}
 
-  async function request<T>(path: string, init: { method?: string; query?: Record<string, unknown>; body?: unknown; form?: FormData; accept?: string; raw?: boolean } = {}): Promise<T> {
+async function readJson<T>(res: Response): Promise<T> {
+  const value: unknown = await res.json();
+  if (!isEnvelope(value)) return value as T;
+  const ok = value.code === 0 || value.code === "0" || value.code === 200 || value.code === "200";
+  if (!ok) throw new PayOpsError(String(value.message || value.msg || "支付服务业务错误"), { status: res.status, reasonCode: String(value.code) });
+  return value.data as T;
+}
+
+interface PayRequest {
+  method?: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+  form?: FormData;
+}
+
+export function createPayOpsClient(opts: ServiceClientOptions = {}): PayOpsClient {
+  const base = resolvePayOpsBase(opts.baseUrl);
+  const send = createServiceRequest(opts, {
+    fromResponse: errorOf,
+    timeout: () => new PayOpsError("支付服务请求超时，请重试", { status: 0 }),
+  });
+
+  function urlOf(path: string, query: Record<string, unknown> = {}): string {
     if (!path.startsWith("/")) throw new Error(`路径必须以 / 开头：${path}`);
     const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(init.query ?? {})) if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
-    const token = opts.getToken?.();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetcher(`${base}${path}${params.size ? `?${params}` : ""}`, {
-        method: init.method ?? "GET",
-        credentials: "same-origin",
-        cache: "no-store",
-        signal: controller.signal,
-        headers: {
-          Accept: init.accept ?? "application/json",
-          ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(opts.locale ? { "Accept-Language": opts.locale() } : {}),
-        },
-        ...(init.form ? { body: init.form } : init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => null) as { message?: string; reasonCode?: string; requestId?: string } | null;
-        throw new PayOpsError(err?.message || `支付服务请求失败（HTTP ${res.status}）`, { status: res.status, reasonCode: err?.reasonCode, requestId: err?.requestId });
-      }
-      if (res.status === 204) return undefined as T;
-      if (init.raw) return (await res.blob()) as T;
-      const value: unknown = await res.json();
-      if (isEnvelope(value)) {
-        const ok = value.code === 0 || value.code === "0" || value.code === 200 || value.code === "200";
-        if (!ok) throw new PayOpsError(String(value.message || value.msg || "支付服务业务错误"), { status: res.status, reasonCode: String(value.code) });
-        return value.data as T;
-      }
-      return value as T;
-    } catch (e) {
-      if (controller.signal.aborted) throw new PayOpsError("支付服务请求超时，请重试", { status: 0 });
-      throw e;
-    } finally {
-      clearTimeout(timer);
-    }
+    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+    return `${base}${path}${params.size ? `?${params}` : ""}`;
+  }
+
+  async function request<T>(path: string, { method = "GET", query, body, form }: PayRequest = {}): Promise<T> {
+    return send({ method, url: urlOf(path, query), body, form }, (res) => readJson<T>(res));
   }
 
   return {
@@ -149,6 +132,6 @@ export function createPayOpsClient(opts: PayOpsClientOptions = {}): PayOpsClient
       form.append("file", file, file.name);
       return request(path, { method: "POST", form });
     },
-    blob: (path, accept = "image/png,image/jpeg,application/pdf") => request<Blob>(path, { accept, raw: true }),
+    blob: async (path, accept = "image/png,image/jpeg,application/pdf") => send({ method: "GET", url: urlOf(path), accept }, (res) => res.blob()),
   };
 }

@@ -9,6 +9,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.PlatformWritePrerequisites;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.merchant.dto.AssignPersonnelReq;
@@ -179,9 +180,9 @@ public class PersonnelServiceImpl implements PersonnelService {
                         requireUnlinked(entity, request.accountNo(), personnelNo);
                     }
                     String previousAccount = person.getMchAccountNo();
-                    java.time.LocalDateTime linkedAt = request.accountNo() == null ? null : now();
+                    java.time.LocalDateTime linkedAt = request.accountNo() == null ? null : UtcTime.now();
                     one(people.linkAccount(entity, personnelNo, person.getVersion(), request.accountNo(), linkedAt,
-                            actor, now()));
+                            actor, UtcTime.now()));
                     person.setVersion(person.getVersion() + 1);
                     person.setMchAccountNo(request.accountNo());
                     person.setAccountLinkedAt(linkedAt);
@@ -313,7 +314,7 @@ public class PersonnelServiceImpl implements PersonnelService {
     }
     private void advance(MchPersonnel person, String actor, String status) {
         one(people.advanceMaintenance(person.getEntityNo(), person.getPersonnelNo(), person.getVersion(), status,
-                actor, now()));
+                actor, UtcTime.now()));
         person.setVersion(person.getVersion() + 1);
         person.setStatus(status);
     }
@@ -350,7 +351,7 @@ public class PersonnelServiceImpl implements PersonnelService {
                 .eq(MchPersonnelStore::getTenantNo, "MAIN").eq(MchPersonnelStore::getEntityNo, person.getEntityNo())
                 .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo()).eq(MchPersonnelStore::getStoreNo, store)
                 .eq(MchPersonnelStore::getStatus, "ACTIVE")
-                .and(q -> q.isNull(MchPersonnelStore::getValidTo).or().gt(MchPersonnelStore::getValidTo, now()))
+                .and(q -> q.isNull(MchPersonnelStore::getValidTo).or().gt(MchPersonnelStore::getValidTo, UtcTime.now()))
                 .orderByAsc(MchPersonnelStore::getValidFrom).last("LIMIT 201"));
         if (rows.size() > 200) { throw BizException.of(ErrorCode.CONFLICT); }
         return new PersonnelVO(person.getPersonnelNo(), person.getName(), person.getAvatarRef(), person.getStatus(),
@@ -392,7 +393,8 @@ public class PersonnelServiceImpl implements PersonnelService {
                 .eq(MchPersonnelStore::getTenantNo, "MAIN").eq(MchPersonnelStore::getEntityNo, person.getEntityNo())
                 .eq(MchPersonnelStore::getPersonnelNo, person.getPersonnelNo()).eq(MchPersonnelStore::getStoreNo, store)
                 .eq(MchPersonnelStore::getStatus, "ACTIVE")
-                .and(q -> q.isNull(MchPersonnelStore::getValidTo).or().gt(MchPersonnelStore::getValidTo, now())));
+                .and(q -> q.isNull(MchPersonnelStore::getValidTo).or()
+                        .gt(MchPersonnelStore::getValidTo, UtcTime.now())));
         if (assignmentCount > 200) { throw BizException.of(ErrorCode.CONFLICT); }
     }
     /** 主体、门店、操作人取自服务端上下文而非入参，这里守的是直接调本服务的路径；人员号与请求体由控制器入参校验 */
@@ -416,7 +418,6 @@ public class PersonnelServiceImpl implements PersonnelService {
         }
     }
     private void one(int rows) { if (rows != 1) { throw BizException.of(ErrorCode.CONFLICT); } }
-    private LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
     private LocalDateTime local(OffsetDateTime at) { return at == null ? null : at.toLocalDateTime(); }
     private OffsetDateTime offset(LocalDateTime at) { return at == null ? null : at.atOffset(ZoneOffset.UTC); }
 }

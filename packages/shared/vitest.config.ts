@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@shared": fileURLToPath(new URL("./src", import.meta.url)),
+      "@ai-shop/core": fileURLToPath(new URL("../core/src", import.meta.url)),
     },
   },
   test: {

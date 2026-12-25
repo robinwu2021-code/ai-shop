@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.report.ReportContracts.BuildProblem;
 import java.util.Arrays;
 import java.util.List;
@@ -60,7 +61,7 @@ public class ReportBuildBatchDao extends ReportDaoSupport {
                 """,req.partition()).param("build",lease.buildNo()).param("actor",req.actorNo()).param("key",req.requestKey())
                 .param("hash",lease.requestHash()).param("reason",req.reason()).param("run",req.jobRunId())
                 .param("attempt",lease.attemptNo()).param("fence",lease.fence()).param("generation",lease.expectedGeneration())
-                .param("owner",lease.leaseOwner()).param("until",utc(lease.leaseUntil())).param("spec",req.specHash())
+                .param("owner",lease.leaseOwner()).param("until",UtcTime.of(lease.leaseUntil())).param("spec",req.specHash())
                 .param("required",ReportEvidenceCodec.json(req.requiredSources())).param("evidence",ReportEvidenceCodec.json(req.day()))
                 .param("dirty",req.dirtyGeneration()).update();
     }
@@ -72,7 +73,7 @@ public class ReportBuildBatchDao extends ReportDaoSupport {
                   updated_at=UTC_TIMESTAMP(6) WHERE
                 """+SCOPE+" AND build_no=:build AND attempt_no=:old AND status<>'PUBLISHED'",lease.partition().scope())
                 .param("attempt",lease.attemptNo()).param("fence",lease.fence()).param("generation",lease.expectedGeneration())
-                .param("owner",lease.leaseOwner()).param("until",utc(lease.leaseUntil())).param("build",lease.buildNo())
+                .param("owner",lease.leaseOwner()).param("until",UtcTime.of(lease.leaseUntil())).param("build",lease.buildNo())
                 .param("old",oldAttempt).update());
     }
     public void staged(BuildLease lease, String hash) {
@@ -81,11 +82,11 @@ public class ReportBuildBatchDao extends ReportDaoSupport {
     }
     public void published(BuildLease lease, Instant publishedAt) {
         one(owned("UPDATE rpt_build_batch SET status='PUBLISHED',finished_at=:published,updated_at=UTC_TIMESTAMP(6) WHERE ",lease)
-                .param("published",utc(publishedAt)).update());
+                .param("published",UtcTime.of(publishedAt)).update());
     }
     public void failed(BuildLease lease, String code, Instant retryAt) {
         one(owned("UPDATE rpt_build_batch SET status='FAILED',error_code=:code,next_retry_at=:retry,updated_at=UTC_TIMESTAMP(6) WHERE ",lease)
-                .param("code",code).param("retry",utc(retryAt)).update());
+                .param("code",code).param("retry",UtcTime.of(retryAt)).update());
     }
     private JdbcClient.StatementSpec owned(String sql, BuildLease lease) {
         return scoped(sql+SCOPE+" AND build_no=:build AND attempt_no=:attempt AND fence=:fence AND lease_owner=:owner AND status IN ('RUNNING','VALIDATING')",lease.partition().scope())

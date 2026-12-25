@@ -1,11 +1,11 @@
 package ai.neargo.shop.media;
 
+import ai.neargo.shop.common.time.UtcTime;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -84,7 +84,7 @@ public class MediaUploadService {
 
     private static LocalDateTime uploadTime(String bizType) {
         return SysMediaAsset.OFFLINE_RECEIPT.equals(bizType)
-                ? LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS)
+                ? UtcTime.now().truncatedTo(ChronoUnit.SECONDS)
                 : LocalDateTime.now();
     }
 }

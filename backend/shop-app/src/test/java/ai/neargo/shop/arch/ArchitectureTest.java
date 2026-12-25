@@ -1226,6 +1226,32 @@ class ArchitectureTest {
     }
 
     /**
+     * UTC 的「现在」和 UTC 换算只从 {@code UtcTime} 走。各写一份的后果是有的截断到毫秒、有的不截，
+     * 写库前后的值对不上（TDD-公共组件提取 T12）。认三种写法：直接取 UTC 的现在；
+     * 方法体只有一句「时刻或毫秒 → UTC 时间」；方法体只有一句「UTC 时间 → 时刻、毫秒或文本」。
+     */
+    @Test
+    @DisplayName("UTC 时间只走 UtcTime，不得自写「现在」或换算方法（存量只减不增）")
+    void utcTimeGoesThroughUtcTime() throws IOException {
+        String utc = "(?:java\\.time\\.)?ZoneOffset\\.UTC\\s*\\)";
+        String local = "\\bLocalDateTime\\s*\\.\\s*";
+        String onlyReturn = "\\{\\s*return\\s+(?:\\w+\\s*==\\s*null\\s*\\?\\s*\\w+\\s*:\\s*)?";
+        String truncated = "(?:\\s*\\.\\s*truncatedTo\\([^()]*\\))?";
+        ArchBaseline.assertMatchesOnlyShrink(Pattern.compile(
+                local + "now\\(\\s*(?:" + utc + "|Clock\\.systemUTC\\(\\))"
+                        + "|" + local + "ofInstant\\(\\s*(?:Instant\\.now|(?:this\\.)?clock\\.instant)\\(\\)\\s*,\\s*" + utc
+                        + "|" + onlyReturn + "(?:java\\.time\\.)?" + local
+                        + "ofInstant\\(\\s*(?:\\w+|(?:java\\.time\\.)?Instant\\.ofEpochMilli\\(\\s*\\w+\\s*\\))" + truncated
+                        + "\\s*,\\s*" + utc + truncated + "\\s*;\\s*\\}"
+                        + "|" + onlyReturn + "\\w+\\s*\\.\\s*toInstant\\(\\s*" + utc
+                        + "(?:\\s*\\.\\s*(?:toEpochMilli|toString)\\(\\))?\\s*;\\s*\\}"),
+                "ai/neargo/shop/common/time/UtcTime.java", DIRECT_UTC_BASELINE,
+                "改用 ai.neargo.shop.common.time.UtcTime；要不要截断到毫秒看方法名，时钟仍由调用方传入");
+    }
+
+    private static final Path DIRECT_UTC_BASELINE = Path.of("..", "known-direct-utc-time.txt");
+
+    /**
      * SHA-256 只从 {@code Digests} 走。摘要落库后用于幂等与快照比对，各写一份的后果是某一份悄悄换了编码或大小写，
      * 旧请求重放对不上。收口时后端有 86 个主代码文件各写各的（TDD-公共组件提取 T1）。
      *
@@ -1234,15 +1260,30 @@ class ArchitectureTest {
     @Test
     @DisplayName("SHA-256 只走 Digests，不得自行调用 MessageDigest（存量只减不增）")
     void sha256GoesThroughDigests() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(
+                Pattern.compile("MessageDigest\\s*\\.\\s*getInstance\\(\\s*\"SHA-?256\""),
+                "ai/neargo/shop/common/codec/Digests.java", DIRECT_SHA256_BASELINE,
+                "改用 ai.neargo.shop.common.codec.Digests；前缀、截断、分隔符留在调用方");
+    }
+
+    private static final Path DIRECT_SHA256_BASELINE = Path.of("..", "known-direct-sha256.txt");
+
+    /**
+     * 事务提交后、结束后的动作走 {@code AfterCommit}：没有事务怎么办、异常往不往外抛、延后边界算不算，
+     * 各写一份就各有一套答案（TDD-公共组件提取 X1）。语义确实不同的留在基线里，原因写在文件头。
+     */
+    @Test
+    @DisplayName("事务后动作只走 AfterCommit，不得自行 registerSynchronization（存量只减不增）")
+    void transactionCallbacksGoThroughAfterCommit() throws IOException {
         Path repo = Path.of("..", "..").toAbsolutePath().normalize();
-        Pattern direct = Pattern.compile("MessageDigest\\s*\\.\\s*getInstance\\(\\s*\"SHA-?256\"");
+        Pattern direct = Pattern.compile("\\bregisterSynchronization\\s*\\(");
         Map<String, Integer> counts = new HashMap<>();
         Map<String, List<String>> hits = new HashMap<>();
         for (String root : List.of("backend", "backend-plugins")) {
             try (var paths = Files.walk(repo.resolve(root))) {
                 for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
                         .filter(x -> x.toString().contains("/src/main/"))
-                        .filter(x -> !x.endsWith("ai/neargo/shop/common/codec/Digests.java")).toList()) {
+                        .filter(x -> !x.endsWith("ai/neargo/shop/event/AfterCommit.java")).toList()) {
                     String text = Files.readString(f, StandardCharsets.UTF_8);
                     String key = repo.relativize(f).toString();
                     direct.matcher(text).results().forEach(m -> {
@@ -1253,11 +1294,11 @@ class ArchitectureTest {
                 }
             }
         }
-        ArchBaseline.assertCountsOnlyShrink(counts, hits, DIRECT_SHA256_BASELINE,
-                "改用 ai.neargo.shop.common.codec.Digests；前缀、截断、分隔符留在调用方");
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, DIRECT_TX_SYNC_BASELINE,
+                "提交后做一件事用 AfterCommit.run，提交或回滚都要收尾用 AfterCommit.onOutcome");
     }
 
-    private static final Path DIRECT_SHA256_BASELINE = Path.of("..", "known-direct-sha256.txt");
+    private static final Path DIRECT_TX_SYNC_BASELINE = Path.of("..", "known-direct-tx-sync.txt");
 
     @Test
     @DisplayName("顶层包必须登记：新开一个域，要同时登记进 DOMAINS 名单")
