@@ -1,0 +1,129 @@
+# TDD · Spring Boot 4.0.7 升 4.2.1
+
+> 状态：待确认 · 试升已通过，没有上线，代码没有改 · 2026-12-25 · 依据：用户 2026-12-25「升级到更新的版本」
+
+## 0 结论
+
+**建议直接升 4.2.1，不走 4.1.4。** 4.2.1 在本机编译、测试、打包、启动都通过，没有遇到必须退到 4.1.4 的问题。
+
+| 版本 | 开源支持到 | 试升结果 |
+|---|---|---|
+| 4.0.7（现在） | 2026-12-31 | 对照基线 |
+| 4.1.4 | 2027-07-31 | 没有试。4.2.1 已通过 |
+| **4.2.1** | 2027-12-31 | 通过 |
+
+配套版本：neargo-framework 4.0.0、MyBatis-Plus 3.5.19、ShedLock 7.13.0。
+
+**上线前还差三件事**：框架 4.0.0 正式发布；连真实 RabbitMQ 验一次；在验收环境跑一遍主流程。
+
+### 验收标准
+
+| 编号 | 要求 | 结果 |
+|---|---|---|
+| AC1 | 全部模块与行业插件能编译，依赖收敛检查通过 | 通过 |
+| AC2 | 打出的包能在本机启动，健康检查为 UP | 通过 |
+| AC3 | 持久层、数据权限、Flyway、定时任务、消息的直接相关测试不比 4.0.7 差 | 通过，1 条用例要改（§2 第 6 项） |
+| AC4 | 真实 RabbitMQ 收发正常 | **没有验证** |
+
+## 1 版本变化
+
+| 组件 | 4.0.7 | 4.2.1 | 对我们的影响 |
+|---|---|---|---|
+| Spring Framework | 7.0.8 | 7.1.1 | 只有弃用警告 |
+| MyBatis-Plus | 3.5.16 | 3.5.19 | `MybatisSqlSessionFactoryBean` 换了包名，必须改代码 |
+| jsqlparser | 5.2 | 5.4 | 数据权限、分页的测试通过 |
+| ShedLock | 6.9.0 | 7.13.0 | 不用改代码 |
+| Flyway | 11.14.1 | 12.11.0 | 不用改代码。对 MySQL 9.7 会打一行「只验证到 9.4」的警告 |
+| MySQL 驱动 | 9.7.0 | 26.10.0 | 不用改代码。4.1.4 也是这个版本，绕不开 |
+| HikariCP | 7.0.2 | 7.1.0 | 不用改代码 |
+| spring-rabbit | 4.0.4 | 4.2.1 | 单元测试通过，没有连真实 MQ |
+| JUnit | 6.0.3 | 6.1.3 | 测试方法的执行顺序变了 |
+
+原先担心的几项：
+
+- **MyBatis-Plus 只按 Boot 4.1.0 构建**：在 4.2.1 上编译、启动、读写都正常。官方没有声明支持 4.2，这一点没变。
+- **`spring-boot-amqp` 改名**：不受影响。我们只直接依赖 `spring-rabbit`，没有用 Boot 的 starter。
+- **`TestRestTemplate`、`RestTemplate` 弃用**：代码里没有用到。
+
+## 2 ai-shop 改动清单
+
+共动 71 个代码与 POM 文件，其中 67 个是测试代码换包名。
+
+| # | 文件 | 改动 |
+|---|---|---|
+| 1 | `backend/pom.xml` | 父 POM `2.0.0-SNAPSHOT` → `4.0.0` |
+| 2 | `backend/pom.xml` | enforcer 里写死的 `2.0.0-SNAPSHOT` 改成 `4.0.0`：正则、`bannedDependencies` 和两处提示文字。不改会直接构建失败 |
+| 3 | `backend/pom.xml` | `shedlock.version` → `7.13.0` |
+| 4 | `backend/pom.xml` | 钉 `org.checkerframework:checker-qual:3.55.1`。新的 postgresql 驱动带 3.55.1，s2-geometry 经 guava 带 2.0.0，收敛检查会失败 |
+| 5 | 主代码 2 个、测试 67 个 | `com.baomidou.mybatisplus.extension.spring` → `com.baomidou.mybatisplus.spring`。主代码是 `PrimaryPersistenceConfiguration`、`SecretAutoConfiguration` |
+| 6 | `StoreOrderMysqlTest` | `terminalRefundsAdjustTheInvoiceThroughTheConsumerAndShowOnTheOrder` 断言共享的假发票数据只有 1 条，先跑了别的用例就会失败。改成断言增量 |
+| 7 | `backend/commerce/pom.xml` | 它不继承公共父 POM，自己写着 `spring-boot.version` 4.0.7，要一起改成 4.2.1 |
+| 8 | 文字 | `scripts/gen-glossary.mjs` 的说明文字、`shop-base/pom.xml` 注释、`backend/README.md`、`deploy/tencent/README.md`；改完重跑生成器 |
+
+第 6 项的依据：4.0.7 下它排第 13 个执行，整类 168 条全过；4.2.1 下排第 100 个，失败；4.2.1 下单独跑它，通过。
+
+可以以后再清的弃用警告，不影响这次升级：Jackson `JsonNode.asText()` 460 处，`org.springframework.lang.Nullable` 107 处，其余十几处。
+
+契约没有变化：接口、库表、权限码、词条、配置项都不动。
+
+## 3 逐仓改动清单
+
+其他仓库只读过代码，没有试编译。
+
+| 仓库 | 要改什么 |
+|---|---|
+| neargo-framework | 由独立会话负责。本地 4.0.0 已做好（Boot 4.2.1、MyBatis-Plus 3.5.19），**还没提交，也没发布到 Nexus**。`EnvironmentPostProcessor` 换了包名，它的 `neargo-common-config` 2.0.0 不能配 Boot 4.2 用 |
+| inventory | 父 POM；ShedLock；主代码 `InventorySecretConfig`、`InventoryDataSourceConfig` 换 MyBatis-Plus 包名 |
+| NearPay | 父 POM；enforcer 写死的 `2.0.0-SNAPSHOT`；ShedLock；`EnvironmentMysqlTest` 换包名；`checker-qual` 大概率也要钉。另见下面的先后关系 |
+| platstore | 父 POM；没有发现用到换包名的类 |
+| opskit | 不用公共父 POM，自己改 `spring-boot-starter-parent`。`db-scheduler` 16.12.0 能否配 4.2 要单独试 |
+| powerbank、globalone | 也继承公共父 POM。各自决定何时升 |
+
+**先后关系**
+
+- NearPay 用的是固定版本的 `shop-base` 0.1.1，还依赖 `shop-store-mybatis`。旧包里引用的是 MyBatis-Plus 的旧包名，配 3.5.19 会找不到类。所以 NearPay 升级前，ai-shop 要先用新版本发一版这些包。这是从代码推出的，没有实际跑过。
+- inventory 引用 ai-shop 的 `svc-client`、`secret-*`、`job-api` 快照。ai-shop 升级后如果有人执行 `mvn install`，inventory 会拿到按 Spring 7.1 编译的包。两仓升级要挨着做，或者先把这几个包改成固定版本。
+
+## 4 执行顺序
+
+1. 框架 4.0.0 提交、评审，发布到 Nexus。用新版本号，**不覆盖 `2.0.0-SNAPSHOT`**，否则所有仓库会一起被带着升。
+2. ai-shop 按 §2 改，跑 §5 的测试。
+3. 用测试 RabbitMQ 跑 `RabbitMessageBrokerIT`，补上 AC4。
+4. 在验收环境部署，走一遍登录、下单、支付、退款、开票、打印、定时任务。
+5. 观察稳定后再升 inventory，然后发新的 `shop-base` 系列包，再升 NearPay。
+6. platstore、opskit、powerbank、globalone 各自安排。
+
+「号码生成换 CosId」与本次没有先后依赖，不放在同一次上线。
+
+## 5 试升记录
+
+环境：2026-12-25，macOS arm64，JDK 21.0.13，Maven 3.9.16，本机一次性 MySQL 9.7.4。依赖只下载到临时目录，没有改动 `~/.m2`，没有连正式库。
+
+分两轮：第一轮只替换公共 BOM 里的版本，框架仍是 2.0.0 的包；第二轮换成框架 4.0.0。
+
+| 内容 | 轮次 | 结果 |
+|---|---|---|
+| 全部模块加餐饮、美业、零售、商城插件，含测试代码的干净编译 | 两轮 | 通过，43～50 秒 |
+| `shop-opskit` 编译 | 一 | 通过 |
+| 打包并 `java -jar` 启动（api、ops 两个面，不带行业插件） | 两轮 | 13～18 秒启动，健康检查 UP；未登录访问 `/biz/goods/list` 返回 401；第一轮量过停机，1 秒 |
+| Flyway 12.11 对 MySQL 9.7 迁移到 V18（`FlywayMysql9DialectNativeTest`） | 一 | 2 条通过 |
+| 数据源、主库装配、消息单元测试、密钥、架构、数据权限、定时任务、部署隔离 | 两轮 | 通过 |
+| 换包名涉及的测试类，约 55 个 | 一 | 跑到的都通过，下面两项除外 |
+| `StoreOrderMysqlTest` | 一 | 168 条里 1 条失败，见 §2 第 6 项 |
+| 报价 5 个类，以及开店、门店设置、审核、活动、积分退款等十来个原生 MySQL 类 | 一 | **没有跑到**。它们要各自的环境变量，本次没配；`PricingConfigServiceTest` 还要求 MySQL 8 |
+| `commerce` 单独用 4.2.1 | 一 | 通过 |
+
+`ArchitectureTest` 4 条、`OpsLinkHealthFlowTest` 3 条在带全部插件时失败，**4.0.7 上同样失败**，与升级无关。不带插件时 `ArchitectureTest` 全过。
+
+**没有验证的**：真实 RabbitMQ、Redis 会话、Nacos 注册、带行业插件启动、上表没跑到的测试类、全量测试、并发与长时间运行。
+
+## 6 风险与回滚
+
+| 风险 | 处理 |
+|---|---|
+| 消息收发在新版 `spring-rabbit` 上有差异 | 上线前必须补 AC4 |
+| MyBatis-Plus 没有声明支持 Boot 4.2 | 盯它的后续版本；上线后留意数据权限和分页的 SQL |
+| MySQL 驱动跨了大版本 | 验收时重点看时间字段和批量写入。出问题可用 `mysql.version` 单独退回 9.7.0 |
+| 框架 4.0.0 是从别的分支加已发布的 POM 还原出来的，正式仓库还没找到 | 发布前由用户确认源码归属和推送位置 |
+
+**回滚**：换回升级前的包即可。升级本身不带库表迁移，也不改配置。用 Flyway 的服务，回滚前先确认升级期间没有执行过新迁移。代码回滚就是撤销 §2 的提交，父 POM 退回 `2.0.0-SNAPSHOT`。
