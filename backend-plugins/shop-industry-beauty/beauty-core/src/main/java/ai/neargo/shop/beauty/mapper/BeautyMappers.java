@@ -2224,8 +2224,8 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 
     /** 待确认的加项；只由 {@code ItemProposals} 使用。 */
     public interface ItemProposalMapper extends IndustryTableMapper<BtyItemProposal> {
-        @Select("SELECT * FROM bty_item_proposal WHERE tenant_no='MAIN' AND proposal_no=#{proposalNo} AND deleted=0"
-                + " FOR UPDATE")
+        @Select("SELECT * FROM bty_item_proposal WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'"
+                + " AND proposal_no=#{proposalNo} AND deleted=0 FOR UPDATE")
         BtyItemProposal lock(@Param("proposalNo") String proposalNo);
     }
 
