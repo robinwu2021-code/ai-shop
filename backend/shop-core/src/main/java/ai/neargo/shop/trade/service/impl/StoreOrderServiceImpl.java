@@ -53,6 +53,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
@@ -257,16 +258,20 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new OfflineImportResult(view.storeOrderNo(), view.storeOrderNo(), memberNo, duplicate);
     }
 
-    /** 会员没有顾客账号、不是本店的、已拉黑：钱已经收了，单照收、不挂会员，回空 */
+    /** 会员没有顾客账号、不是本店的、已拉黑：钱已经收了，单照收、不挂会员，回空。别的错是暂时的，照抛，让机台稍后重送 */
     private String offlineMemberUser(Scope scope, OfflineImportCmd cmd) {
         if (cmd.memberNo() == null) return null;
         try {
             return posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
         } catch (BizException refused) {
+            if (!MEMBER_NOT_ATTACHABLE.contains(refused.errorCode())) throw refused;
             log.info("[store-order] 离线单 {} 的会员 {} 挂不上：{}", cmd.clientOrderNo(), cmd.memberNo(), refused.errorCode());
             return null;
         }
     }
+
+    /** 说的是「这位会员挂不上」、重送也不会变的错误码 */
+    private static final Set<ErrorCode> MEMBER_NOT_ATTACHABLE = Set.of(ErrorCode.NOT_FOUND);
 
     /** 没挂上的会员号留在备注里，店员查得到；以后也不自动补挂 */
     private static String offlineRemark(OfflineImportCmd cmd, String memberUser) {

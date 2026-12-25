@@ -2607,6 +2607,31 @@ class StoreOrderMysqlTest {
         }
     }
 
+    /** 查会员暂时失败，不能当成「挂不上」：单不建、桌不动，稍后重送照样挂上 */
+    @Test
+    void offlineOrderWaitsWhenTheMemberCannotBeAskedRightNow() {
+        when(members.requireUser("MAIN", "E1", "S1", "M-BUSY"))
+                .thenThrow(BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE)).thenReturn("U-BUSY")
+                .thenThrow(BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE)).thenReturn("U-BUSY");
+        var bill = tableBill("OFF-MB-5", null);
+        tableBills.byTable.put("T-MB-5", bill);
+        int asked = tableBills.asked.size();
+        var table = offlineTable("OFF-MB-5", "T-MB-5", Instant.now(), 1800, "M-BUSY");
+        var busy = assertThrows(BizException.class, () -> orders.importOffline(CLERK, table));
+        assertEquals(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE, busy.errorCode());
+        assertEquals(asked, tableBills.asked.size(), "桌没动");
+        assertEquals("M-BUSY", orders.importOffline(CLERK, table).memberNo());
+        assertEquals("U-BUSY", jdbc.queryForObject("SELECT user_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, bill));
+
+        var sale = offlineTable("OFF-MB-6", null, Instant.now(), 1800, "M-BUSY");
+        assertThrows(BizException.class, () -> orders.importOffline(CLERK, sale));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='OFF-MB-6'"), "单没建");
+        assertEquals("M-BUSY", orders.importOffline(CLERK, sale).memberNo());
+        assertEquals("U-BUSY", jdbc.queryForObject("SELECT user_no FROM ord_store_order"
+                + " WHERE client_order_no='OFF-MB-6'", String.class));
+    }
+
     /** 查会员时系统出错：餐饮那边还没动，那桌不会停在结帐中；重送再来一次 */
     @Test
     void offlineTableAsksForTheMemberBeforeTheTableIsCheckedOut() {
