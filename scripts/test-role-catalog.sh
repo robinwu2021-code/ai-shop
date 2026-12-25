@@ -163,7 +163,7 @@ assert_sql "SELECT COUNT(*) FROM mch_role_template WHERE template_code='BEAUTY_M
 sql -e "DELETE FROM mch_role WHERE role_code='SYS_CLASH'"
 for round in 1 2; do sql < "$beauty"; done
 assert_sql "SELECT CONCAT_WS('/',name,builtin,template_code,adopted_rev,version) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 美业店长/1/BEAUTY_MANAGER/1/0
-assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" biz:aftersale,biz:booking:manage,biz:booking:view,biz:customer,biz:goods,biz:order:reprice,biz:order:view,biz:stock,biz:stock:align,biz:store,mch:pay:collect,pay:cash:receive,pos:shift:others,pos:shift:own,trade:checkout:prepare
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" biz:aftersale,biz:booking:manage,biz:booking:view,biz:customer,biz:goods,biz:order:reprice,biz:order:view,biz:print:read,biz:print:reprint,biz:print:submit,biz:stock,biz:stock:align,biz:store,mch:pay:collect,pay:cash:receive,pos:shift:others,pos:shift:own,trade:checkout:prepare
 assert_sql "SELECT COUNT(*) FROM mch_role_point p WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER' AND NOT EXISTS (SELECT 1 FROM mch_role_point b WHERE b.entity_no='@SYSTEM' AND b.role_code='SYS_BEAUTY_MANAGER' AND b.perm_code=p.perm_code)" 0
 assert_sql "SELECT CONCAT_WS('/',t.availability,t.audience,t.published_rev,t.draft_rev IS NULL,r.applicability->>'$.industry') FROM mch_role_template t JOIN mch_role_template_rev r USING(tenant_no,template_code) WHERE t.template_code='BEAUTY_MANAGER'" OPEN/ALL/1/1/SERVICE
 [[ "$others_before" == "$(sql -e "$others")" ]]
@@ -171,10 +171,10 @@ sql -e "UPDATE mch_role_template SET availability='CLOSED',updated_by='ops' WHER
 sql < "$beauty"
 assert_sql "SELECT availability FROM mch_role_template WHERE template_code='BEAUTY_MANAGER'" CLOSED
 # 关闭之后已分配的人权限还在；25 号后装，结果一样
-assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 15
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 18
 sql -e "DROP TRIGGER mch_system_role_publish; DELETE FROM mch_role_point WHERE role_code='SYS_BEAUTY_MANAGER'; DELETE FROM mch_role WHERE role_code='SYS_BEAUTY_MANAGER'; DELETE FROM mch_role_template_point WHERE template_code='BEAUTY_MANAGER'; DELETE FROM mch_role_template_rev WHERE template_code='BEAUTY_MANAGER'; DELETE FROM mch_role_template WHERE template_code='BEAUTY_MANAGER'"
 sql < "$beauty"
 assert_sql "SELECT COUNT(*) FROM mch_role WHERE role_code='SYS_BEAUTY_MANAGER'" 0
 sql < "$dir/25-shared-roles.sql"
-assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 15
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_BEAUTY_MANAGER'" 18
 echo 'PASS: beauty manager template'

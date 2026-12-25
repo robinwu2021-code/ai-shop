@@ -45,6 +45,8 @@ class RoleTemplatePolicyTest {
     private static final RoleCatalog.Meta ANY_INDUSTRY = new RoleCatalog.Meta("CORE", 20, "", "", "");
     private static final List<String> MANAGER = BizPerms.of(Set.of(BizPerms.MANAGER)).stream().toList();
 
+    private boolean printEnabled = true;
+
     @AfterEach
     void clear() {
         BizContext.clear();
@@ -67,6 +69,13 @@ class RoleTemplatePolicyTest {
     }
 
     @Test
+    @DisplayName("打印功能没开：打印的码没有登记，选不到美业店长")
+    void printingOffHidesBeautyManager() throws IOException {
+        printEnabled = false;
+        assertThat(beautyManager("SERVICE", PayActivation.ACTIVE, BIZ, "END_SERVICE")).isFalse();
+    }
+
+    @Test
     @DisplayName("★ 共用的店长各行业都选得到；带上预约权限，没有预约功能的门店就选不到了")
     void sharedManagerStaysWithoutBooking() {
         var withBooking = new ArrayList<>(MANAGER);
@@ -79,19 +88,19 @@ class RoleTemplatePolicyTest {
     }
 
     /** 码与行业直接读迁移，不另抄一份。 */
-    private static boolean beautyManager(String businessType, PayActivation pay, String... entitlements)
+    private boolean beautyManager(String businessType, PayActivation pay, String... entitlements)
             throws IOException {
         String sql = Files.readString(Path.of("src/main/resources/db/n_base/V12__beauty_manager_template.sql"));
         var points = Pattern.compile("'BEAUTY_MANAGER' AS code,'([a-z:]+)'").matcher(sql).results()
                 .map(m -> m.group(1)).toList();
-        assertThat(points).hasSize(15).doesNotHaveDuplicates().containsAll(MANAGER);
+        assertThat(points).hasSize(18).doesNotHaveDuplicates().containsAll(MANAGER);
         var industry = Pattern.compile("'industry','(\\w+)'").matcher(sql);
         assertThat(industry.find()).isTrue();
         return accepts(businessType, pay, new RoleCatalog.Meta("BUSINESS", 88, "", industry.group(1), ""), points,
                 entitlements);
     }
 
-    private static boolean accepts(String businessType, PayActivation pay, RoleCatalog.Meta meta,
+    private boolean accepts(String businessType, PayActivation pay, RoleCatalog.Meta meta,
             List<String> template, String... entitlements) {
         BizContext.set(new BizContext("E1", Set.of(), Set.of(), Set.of(STORE), STORE, true, Map.of(), Map.of()));
         var points = BizPerms.assignableCodes().stream().map(code -> new MenuPointVO(code, code, null, null, null,
@@ -99,7 +108,8 @@ class RoleTemplatePolicyTest {
         var config = mock(PermConfigService.class);
         when(config.functions("BIZ")).thenReturn(List.of(new MenuFunctionVO("BIZ_ROLE_PERMS", "", null, null, 0, points)));
         var registry = mock(FunctionRegistry.class);
-        when(registry.registered(any(Realm.class), anyString())).thenReturn(true);
+        when(registry.registered(any(Realm.class), anyString())).thenAnswer(
+                call -> printEnabled || !call.getArgument(1, String.class).startsWith("biz:print:"));
 
         var rights = List.of(entitlements).stream().map(code -> new Right(code, code, "ACTIVE", new Interval(1L, null),
                 List.of(), List.of(), null, null, "CHECK_END_ACCESS")).toList();

@@ -11,7 +11,7 @@
 
 | AC | 要求 | 落点 |
 |---|---|---|
-| AC1 | 美业店长能看和管理预约、开服务单、结账收款、批退款、改价、管门店设置与服务项目 | `V12` 的 15 个码 |
+| AC1 | 美业店长能看和管理预约、开服务单、结账收款、批退款、改价、管门店设置与服务项目、印单据 | `V12` 的 18 个码 |
 | AC2 | 只有服务业门店选得到 | `applicability.industry = SERVICE` |
 | AC3 | 共用的「店长」和其他角色不变，零售、餐饮照常能分配 | `V12` 只新增模板 |
 | AC4 | 换成新角色后，原来有的权限和美业通知不少 | 含店长模板（V10 后）的全部四项；`BeautyNotices` 收件角色加 `SYS_BEAUTY_MANAGER` |
@@ -31,13 +31,20 @@
 | 前台接待的全部（V9） | `biz:booking:view`、`biz:booking:manage`、`biz:customer`、`biz:order:view`、`trade:checkout:prepare`、`mch:pay:collect`、`pay:cash:receive`、`pos:shift:own` |
 | 店长原有的（V7、V10） | `pos:shift:others`、`biz:stock`、`biz:stock:align`（另有 `biz:order:view`，上面已列） |
 | 和餐饮店长一致的四项（用户 12-25 定） | `biz:aftersale` 批服务退款与补做；`biz:order:reprice` 结账改价；`biz:store` 预约规则、服务定义、停约请假、房间、排班与技能；`biz:goods` 服务项目建立、改价、上下架 |
+| 打印单据三项（用户 12-25 定），与餐饮收银员的打印码相同 | `biz:print:read` 看打印任务，`biz:print:submit` 第一次印，`biz:print:reprint` 补打 |
 
-**没给的**：`biz:store:admin`。建技师要它，但它还管员工和收款号，归老板。
+**没给的**
 
-**要知道的两点**
+- `biz:store:admin`：建技师要它，但它还管员工和收款号，归老板。
+- `biz:print:resolve`、`biz:print:device`、`biz:print:config`：处理打印异常、管打印设备、改打印模板。用户只定了能印单据，这三项没有问过。
+
+**印哪张要哪个码**：前台印服务单、任务单、消费凭条都走打印中心（`BizPrintTicketController`），读单要 `read`，第一次印要 `submit`，印过的要 `reprint`，三个缺一不可。美业自己的 `/biz/x/beauty/service-task-ticket/*` 只给技师印本人的任务单，不看打印的码，和店长无关。
+
+**要知道的三点**
 
 - **店长自己提的服务退款当场生效，不用第二个人批。** 有 `biz:aftersale` 的人提出即自动批准，金额上限是这项还能退的钱，没有另设限额。每一步都记在操作记录里。这是现有规则，这次没改。
 - `biz:aftersale`、`biz:goods` 不只管服务：同一家店的零售商品和线上售后也能处理。
+- **打印功能关着，整个角色就选不到。** 打印的码由打印功能提供，`SHOP_PRINT_ENABLED` 不是 `true` 时没有登记。已经分配的人不受影响。餐饮三个角色也一样。
 
 **行业填 `SERVICE`，不是 `BEAUTY`。** `mch_store.business_type_code` 里美发、美甲都归 `SERVICE`，`BeautyStoreAdmission` 也按它判断。`BEAUTY` 是交易来源的写法，填了没有门店选得到。
 
@@ -54,7 +61,7 @@
 
 **改什么**：n_base 新增一个角色模板，触发器再投影出一个共享角色。不改任何现有角色、授权和员工。
 
-**影响谁**：谁的权限都不会自动变。开通了预约和收款的服务业门店，角色列表里多一个「美业店长」，店主自己分配后才生效。
+**影响谁**：谁的权限都不会自动变。打印功能开着时，开通了预约和收款的服务业门店，角色列表里多一个「美业店长」，店主自己分配后才生效。
 
 **执行后店主要做**：在员工页给现在的店长加上「美业店长」，再去掉「店长」。先加后去，中间不会断权限。改完不用重新登录。
 
@@ -65,9 +72,10 @@
 | 1 | 只读检查 `29-beauty-manager-check.sql` | 批准 |
 | 2 | 换上含本次代码的包 | 该包也要认识 `biz:stock:align` |
 | 3 | V787、`28` 号 | 见[零售清单](零售-任务清单.md) §65 |
-| 4 | 备份，再跑 V12 | 前三步 |
+| 4 | 核对 `SHOP_PRINT_ENABLED` 是 `true` | [餐饮执行单](../../deploy/ume/food-release/README.md) 记着 `.81` 在 12-24 是 `true`，执行前再核对一次 |
+| 5 | 备份，再跑 V12 | 前四步 |
 
-- 早跑 V12 不会出错，也不影响别人，只是门店看不到这个角色，要等第 2、3 步做完才出现。
+- 早跑 V12 不会出错，也不影响别人，只是门店看不到这个角色，要等第 2 到 4 步做完才出现。
 - 和 V10、V11 谁先谁后都行。
 
 **备份**：`mch_role`、`mch_role_point`、`mch_role_template`、`mch_role_template_rev`、`mch_role_template_point`。
@@ -78,7 +86,7 @@
 
 | 项 | 应当看到 | 不是的话 |
 |---|---|---|
-| 1 功能点 | 15 个码都是 `IMPLEMENTED` 或 `DONE`，`f_ok` = 1 | 少一个就选不到；缺 `biz:stock:align` 是 `28` 号没跑 |
+| 1 功能点 | 18 个码都是 `IMPLEMENTED` 或 `DONE`，`f_ok` = 1 | 少一个就选不到；缺 `biz:stock:align` 是 `28` 号没跑。打印三项登记了也还要看 `SHOP_PRINT_ENABLED` |
 | 2 经营类型 | 美业门店都在 `SERVICE` | 填了别的或没填的，选不到 |
 | 3 模板与同名角色 | 执行前都没有 | 有同码模板 V12 不会动它；有同名的共享角色会整份退回 |
 | 4 触发器 | 有 `mch_system_role_publish` | 先跑 `25` 号 |
@@ -99,7 +107,7 @@
 |---|---|
 | AC1、AC3、AC4、AC5 | `scripts/test-role-catalog.sh` 的 `beauty manager template` 一段：重名时整份退回、重跑、关闭后不覆盖、其他角色逐行比对不变、25 号后装 |
 | AC1、AC3 | 整库基线 V1 起逐份跑：全新到 V12；停在 V9 的先 12 后 10、先 10 后 12，结果一样 |
-| AC2、AC3 | `RoleTemplatePolicyTest`（3 条），码与行业直接读迁移 |
+| AC2、AC3 | `RoleTemplatePolicyTest`（4 条），码与行业直接读迁移；含打印功能没开时选不到 |
 | AC4 | `BeautyNoticesTest` |
 | AC6 | `BackendI18nParityTest` |
 

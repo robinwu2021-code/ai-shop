@@ -207,7 +207,7 @@ MySQL 9.7.4，按 V1–V12 建库，50 张表都有数据，其中一张 20 万�
 | 序 | 库 | 脚本 | 何时跑 |
 |---|---|---|---|
 | 0 | `n_base` | [`29-beauty-manager-check.sql`](../n-base-four-domains/29-beauty-manager-check.sql) | 只读，要批准 |
-| 1 | `n_base` | [`V12__beauty_manager_template.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql) | 含这次代码的包换上、V787 与 `28` 号跑过之后。早跑不会出错，只是门店看不到这个角色 |
+| 1 | `n_base` | [`V12__beauty_manager_template.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql) | 含这次代码的包换上、V787 与 `28` 号跑过，并核对过 `SHOP_PRINT_ENABLED` 是 `true`（12-24 在 `.81` 看过是，执行前再看一次）。早跑不会出错，只是门店看不到这个角色 |
 
 只新增一个角色，现有角色和员工都不变；店主自己给店长换上才生效。和 V10、V11 谁先谁后都行。先备份五张表（清单见审查单）；退回是在运营端关闭模板。`db.sh`、`pack.sh` 没收这两份。
 
