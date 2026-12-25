@@ -359,9 +359,10 @@ public class FoodAutoConfiguration {
             ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectProvider<MenuChannelAuthorityPort> authority) {
+            ObjectProvider<MenuChannelAuthorityPort> authority, FoodSchemaReady schema) {
         return new MenuChannelBindingServiceImpl(bindings, ports.menus(), actions, ReleasingIdempotency.wrap(idem),
-                json, manager, authority::getIfAvailable);
+                json, manager, authority::getIfAvailable)
+                .withTables(schema.has(FoodIndustryTables.CHANNEL_BINDINGS));
     }
 
     @Bean
@@ -373,11 +374,12 @@ public class FoodAutoConfiguration {
             ConfigReceipts actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            CatalogCurrencyService currencies) {
+            CatalogCurrencyService currencies, FoodSchemaReady schema) {
         return new MenuServiceImpl(ports.menus(), policies, actions, ReleasingIdempotency.wrap(idem), publisher, json,
                 manager, Clock.systemUTC(), new MenuCompositionSource(ports.menus(),
                         new LazyGoodsMetadataQueryPortImpl(goods), ports.options()), channels,
-                channelAuthority::getIfAvailable, currencies);
+                channelAuthority::getIfAvailable, currencies)
+                .withChannelTables(schema.has(FoodIndustryTables.CHANNEL_BINDINGS));
     }
 
     @Bean
