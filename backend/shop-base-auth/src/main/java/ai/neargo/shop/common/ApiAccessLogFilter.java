@@ -5,6 +5,7 @@ import ai.neargo.shop.spi.pay.CallSourceCodec;
 import ai.neargo.shop.spi.pay.CallSources;
 import ai.neargo.shop.spi.pay.InternalHeaders;
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.svc.InternalTokens;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
 import jakarta.servlet.FilterChain;
@@ -12,8 +13,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -35,8 +34,8 @@ public class ApiAccessLogFilter extends OncePerRequestFilter {
     private final boolean accessLog;
     private final long slowMs;
     private final List<String> exclude;
-    private final byte[] internalToken;
-    private final byte[] jobToken;
+    private final String internalToken;
+    private final String jobToken;
 
     public ApiAccessLogFilter(boolean accessLog, long slowMs, List<String> exclude) {
         this(accessLog, slowMs, exclude, "", "");
@@ -47,8 +46,8 @@ public class ApiAccessLogFilter extends OncePerRequestFilter {
         this.accessLog = accessLog;
         this.slowMs = slowMs;
         this.exclude = exclude == null ? List.of() : exclude;
-        this.internalToken = tokenBytes(internalToken);
-        this.jobToken = tokenBytes(jobToken);
+        this.internalToken = internalToken;
+        this.jobToken = jobToken;
     }
 
     @Override
@@ -111,25 +110,16 @@ public class ApiAccessLogFilter extends OncePerRequestFilter {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         String inherited = null;
         if (path.startsWith("/internal/job/")) {
-            if (matches(jobToken, request.getHeader(JobHttpPaths.TOKEN_HEADER))) {
+            if (InternalTokens.matches(jobToken, request.getHeader(JobHttpPaths.TOKEN_HEADER))) {
                 inherited = request.getHeader(RequestLogContext.REQUEST_ID_HEADER);
             }
         } else if (path.startsWith("/internal/")
-                && matches(internalToken, request.getHeader(InternalHttp.TOKEN_HEADER))) {
+                && InternalTokens.matches(internalToken, request.getHeader(InternalHttp.TOKEN_HEADER))) {
             inherited = CallSourceCodec.decode(request.getHeader(InternalHeaders.CALL_SOURCE))
                     .map(source -> source.traceId()).orElse(null);
         }
         return CallSources.isTraceId(inherited)
                 ? inherited : UUID.randomUUID().toString().replace("-", "");
-    }
-
-    private static byte[] tokenBytes(String token) {
-        return token == null || token.isBlank() ? new byte[0] : token.getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static boolean matches(byte[] expected, String supplied) {
-        return expected.length > 0 && supplied != null
-                && MessageDigest.isEqual(expected, supplied.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void filterWithRequestId(HttpServletRequest request, HttpServletResponse response,
