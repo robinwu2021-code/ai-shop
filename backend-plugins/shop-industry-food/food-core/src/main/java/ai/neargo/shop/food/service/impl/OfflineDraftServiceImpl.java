@@ -245,8 +245,7 @@ public final class OfflineDraftServiceImpl implements OfflineDraftService {
                 key.text("public_key"), r.signature(), "FOOD_OFFLINE_LEASE_V1", proof);
         return atomic(
                 () -> {
-                    db.writer(e, s, clock.instant());
-                    var writer = required(db.one("writer", e, s, "store_no", s, true));
+                    var writer = db.lockWriter(e, s, clock.instant());
                     current(e, s, d, key.number("device_generation"));
                     var old = db.audit(e, s, d, "ACQUIRE", r.requestKey());
                     if (old != null) {
@@ -310,8 +309,7 @@ public final class OfflineDraftServiceImpl implements OfflineDraftService {
                 key.text("public_key"), r.signature(), "FOOD_OFFLINE_DRAFT_V1", envelope);
         return atomic(
                 () -> {
-                    db.writer(e, s, clock.instant());
-                    var writer = required(db.one("writer", e, s, "store_no", s, true));
+                    var writer = db.lockWriter(e, s, clock.instant());
                     String hash = PricingSnapshotHash.of(envelope);
                     var old = db.sequence(e, s, envelope.leaseNo(), envelope.sequence());
                     if (old != null && !old.text("payload_hash").equals(hash))

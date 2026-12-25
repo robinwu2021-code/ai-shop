@@ -407,7 +407,7 @@ public final class FoodMappers {
          * 取消、失败的批次不列。按下单先后，最多 500 行。
          */
         @Select("SELECT l.food_line_no,l.batch_no,b.status AS batch_status,l.goods_no,l.sku_no,l.qty,l.unit,l.seat_no,"
-                +"l.course_no,b.created_at AS ordered_at,l.display_snapshot FROM fnb_order_line l JOIN fnb_order_batch b ON"
+                +"l.course_no,b.created_at AS ordered_at,l.display_snapshot,l.unit_amount FROM fnb_order_line l JOIN fnb_order_batch b ON"
                 +" b.tenant_no=l.tenant_no AND b.entity_no=l.entity_no AND b.batch_no=l.batch_no AND b.deleted=0"
                 +" LEFT JOIN fnb_check_line_membership lm ON lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no"
                 +" AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
@@ -419,7 +419,7 @@ public final class FoodMappers {
         List<LineRow> currentLines(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
         record LineRow(String foodLineNo,String batchNo,String batchStatus,String goodsNo,String skuNo,
                 java.math.BigDecimal qty,String unit,String seatNo,String courseNo,LocalDateTime orderedAt,
-                String displaySnapshot) { }
+                String displaySnapshot,Long unitAmount) { }
     }
     public interface TableOccupancyMapper extends IndustryTableMapper<FnbTableOccupancy> {
         @Select("SELECT * FROM fnb_table_occupancy WHERE entity_no=#{entity} AND table_no=#{table} AND ended_at IS NULL ORDER BY occupancy_no")
@@ -599,6 +599,15 @@ public final class FoodMappers {
                 + "AND r.kitchen_status='HANDLED' AND i.deleted=0 AND r.deleted=0 GROUP BY i.food_line_no</script>")
         List<Cancelled> cancelledMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
         record Cancelled(String foodLineNo, BigDecimal qty) { }
+
+        /** 已核准退掉的整份菜数量（不管厨房怎么处理），一次问多行；没退过的行不在结果里。 */
+        @Select("<script>SELECT i.food_line_no,SUM(i.qty) AS qty FROM fnb_return_item i JOIN fnb_return r "
+                + "ON r.entity_no=i.entity_no AND r.return_no=i.return_no AND r.tenant_no=i.tenant_no "
+                + "WHERE i.tenant_no='MAIN' AND i.entity_no=#{entity} AND i.food_line_no IN "
+                + "<foreach collection='lines' item='line' open='(' separator=',' close=')'>#{line}</foreach> "
+                + "AND i.component_no IS NULL AND r.status='APPROVED' AND i.deleted=0 AND r.deleted=0 "
+                + "GROUP BY i.food_line_no</script>")
+        List<Cancelled> returnedMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
 
         /**
          * 做了又退掉（报损）的主菜数量，一次问多行。处理方式在动厨房之前就已写下，不等厨房那边定案：

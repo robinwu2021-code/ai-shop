@@ -777,6 +777,9 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         var cancelled = UncookedReturns.fully(returnItems, entity, rows.stream()
                 .filter(row -> !tasks.containsKey(row.foodLineNo()))
                 .collect(Collectors.toMap(CheckMapper.LineRow::foodLineNo, CheckMapper.LineRow::qty)));
+        var returned = returnItems == null || rows.isEmpty() ? Map.<String, BigDecimal>of()
+                : returnItems.returnedMainQtys(entity, lineNos).stream().collect(Collectors.toMap(
+                        ReturnItemMapper.Cancelled::foodLineNo, ReturnItemMapper.Cancelled::qty));
         var names = new java.util.HashMap<String, String>();
         var goodsNos = rows.stream().map(CheckMapper.LineRow::goodsNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (goods != null && !goodsNos.isEmpty())
@@ -818,7 +821,13 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                                 display.note(),
                                                 display.orderNote(),
                                                 own.stream().map(p -> new ai.neargo.shop.food.dto.CheckLinesVO.PortionVO(
-                                                        p.portionNo(), p.qty(), p.returned(), p.giftNo())).toList());
+                                                        p.portionNo(), p.qty(), p.returned(), p.giftNo())).toList(),
+                                                row.unitAmount(),
+                                                all.isEmpty()
+                                                        ? returned.getOrDefault(row.foodLineNo(), BigDecimal.ZERO)
+                                                        : own.stream()
+                                                                .map(ai.neargo.shop.food.service.support.LinePortions.Portion::returned)
+                                                                .reduce(BigDecimal.ZERO, BigDecimal::add));
                                 })
                         .toList());
     }

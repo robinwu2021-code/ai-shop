@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.config.FoodPrintWebAutoConfiguration;
@@ -33,7 +34,6 @@ import ai.neargo.shop.print.api.PrintFactCursor;
 import ai.neargo.shop.print.api.PrintFactPage;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
-import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.Printability;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
@@ -69,7 +69,7 @@ import java.math.BigDecimal;
 class FoodPrintStandaloneTest {
     private static final JsonMapper JSON = JsonMapper.builder().findAndAddModules().build();
     private static final PrintFactRef REF =
-            new PrintFactRef("MAIN", "E", "A", "KITCHEN_RELEASE", "FPRT1", "1", "KITCHEN", PrintHashes.sha256("{}"));
+            new PrintFactRef("MAIN", "E", "A", "KITCHEN_RELEASE", "FPRT1", "1", "KITCHEN", Digests.sha256Hex("{}"));
 
     @Test
     void consumerRetriesUntilTheTicketExistsAndOnlyPrintsSettledCheckouts() {
@@ -180,7 +180,7 @@ class FoodPrintStandaloneTest {
     @Test
     void remoteSourcePortRoundTripsPrintRecordsOverHttp() throws Exception {
         var fact = new PrintFact(REF, null, null, "KITCHEN_RELEASED", "B1", Instant.parse("2026-12-21T04:30:00Z"), 1,
-                new FrozenJson("{}", PrintHashes.sha256("{}")), Printability.READY, null, List.of());
+                new FrozenJson("{}", Digests.sha256Hex("{}")), Printability.READY, null, List.of());
         var scope = new PrintScope("MAIN", "E", "A");
         var cursor = new PrintFactCursor(scope, "KITCHEN_RELEASE", Instant.parse("2026-12-21T00:00:00Z"),
                 Instant.parse("2026-12-22T00:00:00Z"), null, null);
