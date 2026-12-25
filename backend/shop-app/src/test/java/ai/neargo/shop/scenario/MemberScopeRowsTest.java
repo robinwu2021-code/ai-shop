@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import javax.sql.DataSource;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.common.ErrorCode.MEMBER_ACCOUNT_REQUIRED;
 import static ai.neargo.shop.common.ErrorCode.NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,8 +36,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -64,7 +67,8 @@ class MemberScopeRowsTest {
     private static final String BRAND_ONLY_MEMBER = "M-BRAND-ONLY";
     private static final List<String> ALL = List.of(ENTITY_MEMBER, BRAND_MEMBER, STORE_MEMBER, BRAND_ONLY_MEMBER);
 
-    @Autowired JdbcTemplate jdbc;
+    /** 会员表所在的库；单独成源时与主库不是同一个（{@code SHOP_TEST_MEMBER_DB=separate}） */
+    private JdbcTemplate jdbc;
     @Autowired MemberService members;
     @Autowired MemberLevelService levels;
     @Autowired MemberTagService tags;
@@ -73,6 +77,11 @@ class MemberScopeRowsTest {
     @Autowired PosSaleMemberPort saleMembers;
     @Autowired PersonPort people;
     @Autowired ObjectMapper json;
+
+    @Autowired
+    void memberData(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource data) {
+        jdbc = new JdbcTemplate(data);
+    }
 
     @BeforeEach
     void seed() {
@@ -227,7 +236,8 @@ class MemberScopeRowsTest {
         assertThatThrownBy(() -> row("M-DUP", ScopeCodes.BRAND, BRAND_NO, PERSON, null))
                 .isInstanceOf(DuplicateKeyException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE mbr_member SET entity_no=? WHERE member_no=?", ENTITY, BRAND_MEMBER))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                // MySQL 的检查约束错误 Spring 归不到 DataIntegrityViolation，两种库都认的是约束名
+                .isInstanceOf(DataAccessException.class).hasMessageMatching("(?is).*ck_mbr_member_scope.*");
         // 别的品牌里再有一行不冲突
         row("M-OTHER-BRAND", ScopeCodes.BRAND, "B-OTHER", PERSON, null);
     }
