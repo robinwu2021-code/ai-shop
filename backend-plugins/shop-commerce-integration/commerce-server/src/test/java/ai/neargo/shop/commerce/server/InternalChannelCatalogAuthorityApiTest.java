@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ai.neargo.shop.commerce.api.biz.BizChannelProviderController;
 import ai.neargo.shop.commerce.api.internal.InternalChannelCatalogAuthorityController;
 import ai.neargo.shop.commerce.config.CommerceInternalAutoConfiguration;
 import ai.neargo.shop.commerce.config.CommerceWebAutoConfiguration;
@@ -18,9 +19,11 @@ import ai.neargo.shop.commerce.dto.ChannelCatalogAuthorityContracts.Query;
 import ai.neargo.shop.commerce.dto.ChannelCatalogAuthorityContracts.IdentityQuery;
 import ai.neargo.shop.commerce.server.config.CommerceInternalSecurityConfiguration;
 import ai.neargo.shop.commerce.service.ChannelCatalogAuthorityService;
+import ai.neargo.shop.commerce.service.SourceNoticeService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.commerce.ChannelCatalogAuthorityInternalApi;
+import ai.neargo.shop.spi.commerce.ChannelOrderSourceEvidencePort;
 import ai.neargo.shop.svc.InternalHttp;
 
 import org.junit.jupiter.api.Test;
@@ -174,7 +177,12 @@ class InternalChannelCatalogAuthorityApiTest {
                                 AutoConfigurations.of(
                                         CommerceInternalAutoConfiguration.class,
                                         CommerceWebAutoConfiguration.class))
-                        .withBean(ChannelCatalogAuthorityService.class, () -> original);
+                        .withBean(ChannelCatalogAuthorityService.class, () -> original)
+                        // CommerceCoreAutoConfiguration 用同一个开关一并提供这两个
+                        .withBean(SourceNoticeService.class, () -> mock(SourceNoticeService.class))
+                        .withBean(
+                                ChannelOrderSourceEvidencePort.class,
+                                () -> mock(ChannelOrderSourceEvidencePort.class));
         contexts.run(
                 c ->
                         assertThat(c)
@@ -188,7 +196,7 @@ class InternalChannelCatalogAuthorityApiTest {
                             assertThat(c).hasNotFailed();
                             assertThat(c)
                                     .hasSingleBean(InternalChannelCatalogAuthorityController.class);
-                            assertThat(c).doesNotHaveBean("bizChannelProviderController");
+                            assertThat(c).doesNotHaveBean(BizChannelProviderController.class);
                         });
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(CommerceInternalAutoConfiguration.class))
