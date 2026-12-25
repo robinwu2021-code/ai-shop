@@ -312,6 +312,74 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 报损与重做一次做完：各记一条，一张重做单；同键重放不多记，换了内容或被拒绝的什么都不留 */
+    @Test
+    void lossAndRemakeAreRecordedTogetherOnce() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1"); f.line("L1", "B1", "SEAT1", null);
+            f.task("ORIGINAL", "TICKET", "L1", "MAKE", "MAKING", "3", "3", "2", "1");
+            for (var refused : List.of(new LossRemakeReq("ORIGINAL", 1L, BigDecimal.ONE, "stale"),
+                    new LossRemakeReq("ORIGINAL", 0L, new BigDecimal("3"), "more than left"),
+                    new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, " ")))
+                assertThatThrownBy(() -> f.service.lossRemake("E", "S", "A", refused, "refused"))
+                        .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> f.service.lossRemake("E", "FOREIGN", "A",
+                    new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, "foreign"), "foreign"))
+                    .isInstanceOf(BizException.class);
+            assertThat(f.count("fnb_kitchen_event")).isZero();
+            assertThat(f.count("fnb_kitchen_ticket")).isEqualTo(1);
+            assertThat(f.count("kitchen_acceptance_outbox")).isZero();
+
+            var req = new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, "打翻了");
+            var made = f.service.lossRemake("E", "S", "A", req, "K1");
+            assertThat(made.kind()).isEqualTo("REMAKE");
+            assertThat(made.originalTicketNo()).isEqualTo("TICKET");
+            assertThat(made.tasks()).singleElement().satisfies(t -> {
+                assertThat(t.qty()).isEqualByComparingTo("1");
+                assertThat(t.status()).isEqualTo("QUEUED");
+            });
+            assertThat(f.service.lossRemake("E", "S", "A", req, "K1")).isEqualTo(made);
+            for (String key : List.of("K1", "K2"))
+                assertThatThrownBy(() -> f.service.lossRemake("E", "S", "A",
+                        new LossRemakeReq("ORIGINAL", 0L, BigDecimal.ONE, "做坏了"), key))
+                        .isInstanceOf(BizException.class);
+            assertThat(f.sql.queryForList("SELECT CONCAT(event_type,':',reason) FROM fnb_kitchen_event"
+                    + " WHERE task_no='ORIGINAL' AND qty=1 ORDER BY id", String.class))
+                    .containsExactly("LOSS:打翻了", "REMAKE:打翻了");
+            assertThat(f.sql.queryForList("SELECT action FROM kitchen_acceptance_outbox", String.class))
+                    .containsExactlyInAnyOrder("LOSS", "REMAKE");
+            assertThat(f.count("fnb_kitchen_ticket")).isEqualTo(2);
+            assertThat(f.count("fnb_kitchen_task")).isEqualTo(2);
+        });
+    }
+
+    /** 同一把键先后用在报损与报损并重做上：后一个被拒绝、什么都不留，不会把前一个的结果当成自己的 */
+    @Test
+    void oneKeyIsNotSharedBetweenLossAndLossRemake() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
+            f.line("L1", "B1", "SEAT1", null); f.line("L2", "B1", "SEAT1", null);
+            // 与正式库同名的唯一键
+            f.sql.execute("CREATE UNIQUE INDEX uk_kitchen_event_operation ON fnb_kitchen_event(operation_key)");
+            f.task("FIRST", "TICKET", "L1", "MAKE", "MAKING", "3", "3", "0", "0");
+            f.task("SECOND", "TICKET", "L2", "MAKE", "MAKING", "3", "3", "0", "0");
+            var loss = new TaskActionReq(0L, "LOSS", BigDecimal.ONE, "打翻了");
+            f.service.act("E", "S", "A", "FIRST", loss, "K1");
+            assertThatThrownBy(() -> f.service.lossRemake("E", "S", "A",
+                    new LossRemakeReq("FIRST", 1L, BigDecimal.ONE, "打翻了"), "K1")).isInstanceOf(BizException.class);
+            assertThat(f.count("fnb_kitchen_event")).isEqualTo(1);
+            assertThat(f.count("fnb_kitchen_ticket")).isEqualTo(1);
+
+            f.service.lossRemake("E", "S", "A", new LossRemakeReq("SECOND", 0L, BigDecimal.ONE, "打翻了"), "K2");
+            assertThatThrownBy(() -> f.service.act("E", "S", "A", "SECOND",
+                    new TaskActionReq(1L, "LOSS", BigDecimal.ONE, "打翻了"), "K2")).isInstanceOf(BizException.class);
+            assertThat(f.sql.queryForList("SELECT CONCAT(task_no,':',event_type) FROM fnb_kitchen_event ORDER BY id",
+                    String.class)).containsExactly("FIRST:LOSS", "SECOND:LOSS", "SECOND:REMAKE");
+        });
+    }
+
     @Test
     void remakeRejectsStaleVersionMissingLossForeignStoreAndNonpositiveQuantityWithoutFacts() {
         runner().withUserConfiguration(Mappers.class).run(c -> {

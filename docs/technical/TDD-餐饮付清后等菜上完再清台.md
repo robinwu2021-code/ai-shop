@@ -1,6 +1,6 @@
 # TDD-餐饮付清后等菜上完再清台（任务清单 2.2）
 
-状态：§0–§6 已实现，测试见 §5；§7「报损并重做」是方案，待确认，未写代码
+状态：已实现，测试见 §5、§7.6
 档位：1（行为改变，跨桌台、厨房、预点单三块；接口、库表、错误码、权限码、配置都不变）
 关联需求：[餐饮任务清单](餐饮-任务清单.md) 2.2、§6 第 36 项；付清关单见 [TDD-订单改造V2V3-餐饮结帐与先付](TDD-订单改造V2V3-餐饮结帐与先付.md)
 创建：2026-12-23
@@ -74,10 +74,10 @@
 
 结帐时也不检查菜有没有上完，没上完照样能付清（用户 12-24：「不拦，照现在」）。
 
-## §7 报损并重做（方案，待确认）
+## §7 报损并重做（任务清单 2.35）
 
 档位：1（加一个接口；库表、权限码、错误码、词条、配置都不变）
-创建：2026-12-25
+创建：2026-12-25；同日用户确认「照方案写」，厨房票出两张
 
 ### §7.1 现象与原因
 
@@ -107,10 +107,10 @@
 | 库存 | 报损不动库存：坏掉那份的原料在开始做时已经扣了，不退也不再扣。重做的那份点「开始」时再扣一次，用途记 `REMAKE`。都是现有规则 |
 | 重复请求 | 同一把键、同样内容：返回第一次的重做单，不会多报损、多开单。同一把键、不同内容：回冲突。两台手机同时按：先到的成功，后到的版本过期，回冲突 |
 | 中途失败 | 两步一起回滚，不会再出现「已报损、没重做」 |
-| 厨房票 | 报损单、重做单各一张，与现在相同；两种单各看门店自己的自动出单设置，没设就不出。只想出一张的店，关掉报损单即可。见 §7.7 |
+| 厨房票 | 报损单、重做单各一张，与现在相同；两种单各看门店自己的自动出单设置，没设就不出。只想出一张的店，关掉报损单即可。用户已定出两张 |
 | 提醒 | 报损、重做两条照旧各发一次 |
 
-防重键：重做沿用请求的键；报损的事件键由请求的键另外派生。都写进现有的唯一键，不加栏位。
+防重键：重做沿用请求的键；报损的事件键由请求的键另外派生。都写进现有的唯一键，不加栏位。同一把键先后用在 `task/loss` 与新接口上（顺序不论），后一个回冲突、什么都不留，不会把前一个的结果当成自己的（`KitchenLifecycleAcceptanceTest#oneKeyIsNotSharedBetweenLossAndLossRemake`）。
 
 ### §7.4 哪些单走它
 
@@ -128,24 +128,24 @@
 | 文件 | 改动 |
 |---|---|
 | `KitchenContracts` | 加请求体 |
-| `KitchenTaskService`、`KitchenTaskServiceImpl` | 加 `lossRemake`；把 `remake` 里开单的那段抽成方法，两边共用；报损复用 `perform` |
+| `KitchenTaskService`、`KitchenTaskServiceImpl` | 加 `lossRemake`；`remake` 里开单的那段抽成 `openRemake`，两边共用；报损复用 `perform` |
 | `KitchenInternalApi`、`InternalKitchenController`、`RemoteKitchenTaskService` | 独立部署的内部接口 |
 | `BizKitchenTaskController` | 加接口 |
 | 网关接口清单、API 清单 | 重新生成 |
 
 不动 `PaidCheckTables`、`UnfinishedDishes`、打印与扣料的代码。不动零售代码。
 
-### §7.6 验收与测试（写代码时先写）
+### §7.6 验收与测试
 
 | AC | 需求 | 测试 |
 |---|---|---|
-| AC7 | 付清的桌只剩一道，报损并重做后仍是用餐中，扫描也不放；重做的上完才转待清。对照：只报损的照旧马上放 | `PaidCheckTablesTest` |
-| AC8 | 两条记录、一张重做单、一条排队任务；同键重放不多记，同键不同内容回冲突；份数超过、版本过期时什么都不留 | `KitchenLifecycleAcceptanceTest` |
-| AC9 | 缺库存或缺售后任一个都拒绝，两个都有才行 | `FoodRolePermissionTest` |
-| AC10 | 整链：付清 → 报损并重做 → 桌还在、重做单看得到 → 开始做时原料再扣一次 → 上完 → 待清 | `FoodPostpayCompletionNativeIT` |
-| AC11 | 外带：另一道已做好、这道报损并重做时不叫号，重做的好了才叫 | `FoodPickupCallTest` |
+| AC7 | 付清的桌只剩一道，报损并重做后仍是用餐中，扫描也不放；重做的上完才转待清。对照：只报损的照旧马上放 | `PaidCheckTablesTest#theLastDishLostAndRemadeKeepsThePaidTable` |
+| AC8 | 两条记录、一张重做单、一条排队任务；同键重放不多记，同键不同内容回冲突；份数超过、版本过期时什么都不留 | `KitchenLifecycleAcceptanceTest#lossAndRemakeAreRecordedTogetherOnce` |
+| AC9 | 缺库存或缺售后任一个都拒绝，两个都有才行 | `FoodRolePermissionTest#lossRemakeNeedsStockAndAfterSale` |
+| AC10 | 整链：付清 → 报损并重做 → 桌还在、重做单看得到 → 开始做时原料再扣一次 → 上完 → 待清 | `FoodPostpayCompletionNativeIT#theLastDishOfAPaidTableIsLostAndRemade` |
+| AC11 | 外带：另一道已做好、这道报损并重做时不叫号，重做的好了才叫 | 沿用原有的 `FoodPickupCallTest#spoiledDishesWaitForTheRemake`：记录与分两步时相同，没有另写 |
 
-### §7.7 要确认的
+### §7.7 已定
 
-1. 厨房票出两张还是一张。建议两张，与现在相同，不用改打印。若要固定只出重做单，得在事件里标明这次报损带着重做，打印一侧据此跳过。
-2. Pocket 改用新接口后，去掉「這桌付清了，只剩這道沒上」那条拦截。服务端要先上线，否则手机会找不到接口。
+1. 厨房票出两张（报损单、重做单），与原来相同。
+2. 上线顺序：服务端先上线，Pocket 再改用新接口，并去掉「這桌付清了，只剩這道沒上」那条拦截。

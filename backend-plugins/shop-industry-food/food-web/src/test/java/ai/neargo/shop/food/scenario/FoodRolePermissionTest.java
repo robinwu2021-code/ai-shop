@@ -101,6 +101,8 @@ class FoodRolePermissionTest {
     private static final Call SERVE = post("/biz/x/food/tasks/TASK1:serve", "{\"version\":0,\"qty\":1}");
     private static final Call BATCH_FIRE = post("/biz/x/food/task/batch/fire",
             "{\"tasks\":[{\"taskNo\":\"T1\",\"version\":0},{\"taskNo\":\"T2\",\"version\":3}]}");
+    private static final Call LOSS_REMAKE = post("/biz/x/food/task/loss-remake/create",
+            "{\"taskNo\":\"T1\",\"version\":0,\"qty\":1,\"reason\":\"打翻了\"}");
     private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
             "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
     private static final Call APPROVE_RETURN = post("/biz/x/food/return/approve", "{\"returnNo\":\"R1\",\"version\":0}");
@@ -263,6 +265,20 @@ class FoodRolePermissionTest {
                 post("/biz/x/food/task/batch/fire", "{\"tasks\":[]}"),
                 post("/biz/x/food/task/batch/fire", "{\"tasks\":[{\"version\":0}]}"),
                 post("/biz/x/food/task/batch/fire", "{\"tasks\":[{\"taskNo\":\"T1\"}]}")), BAD_REQUEST);
+    }
+
+    @Test
+    @DisplayName("报损并重做：库存与售后两样都要有，店长有；缺任务号、版本、份数或原因的按契约拒绝")
+    void lossRemakeNeedsStockAndAfterSale() {
+        verify("FNB_MANAGER", List.of(LOSS_REMAKE), OK);
+        for (String lacking : List.of(BizPerms.STOCK, BizPerms.AFTERSALE, "FNB_WAITER", "FNB_CASHIER"))
+            verify(lacking, List.of(LOSS_REMAKE), NO_PERMISSION);
+        verify("FNB_MANAGER", List.of(
+                post("/biz/x/food/task/loss-remake/create", "{\"version\":0,\"qty\":1,\"reason\":\"x\"}"),
+                post("/biz/x/food/task/loss-remake/create", "{\"taskNo\":\"T1\",\"qty\":1,\"reason\":\"x\"}"),
+                post("/biz/x/food/task/loss-remake/create", "{\"taskNo\":\"T1\",\"version\":0,\"reason\":\"x\"}"),
+                post("/biz/x/food/task/loss-remake/create", "{\"taskNo\":\"T1\",\"version\":0,\"qty\":1}")),
+                BAD_REQUEST);
     }
 
     @Test

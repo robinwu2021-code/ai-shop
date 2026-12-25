@@ -55,6 +55,10 @@ public class InternalKitchenController {
     public TicketVO remake(@Valid @RequestBody KitchenInternalApi.RemakeCommand c) {
         return service.remake(c.entityNo(),c.storeNo(),c.actorNo(),c.taskNo(),c.definition(),c.idempotencyKey());
     }
+    @PostMapping(KitchenInternalApi.LOSS_REMAKE_PATH)
+    public TicketVO lossRemake(@Valid @RequestBody KitchenInternalApi.LossRemakeCommand c) {
+        return service.lossRemake(c.entityNo(),c.storeNo(),c.actorNo(),c.definition(),c.idempotencyKey());
+    }
     @PostMapping(KitchenInternalApi.EVENTS_PATH)
     public List<EventVO> events(@Valid @RequestBody KitchenInternalApi.TaskQuery c) {
         return service.events(c.entityNo(),c.storeNo(),c.taskNo());
