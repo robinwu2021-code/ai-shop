@@ -18,7 +18,7 @@
 | AC8 | 过期的不显示；别的门店、别的主体看不到也拒绝不了 | 查询与更新都带主体、门店条件 |
 | AC9 | 推送信号带会话号，不带个资 | `SESSION:<会话号>` 放进桌面信号的 `refs` |
 | AC10 | 餐饮店长能做服务员与收银员的全部，另加退菜审核、作废未收、折扣与赠菜授权、门店设定、日结、看他人交班 | 模板 `FNB_MANAGER` |
-| AC11 | 店长能关账；服务员、收银员不能；更正与结转仍只给财务 | `BizBusinessCloseController` 三个接口认 `biz:finance` 或 `biz:store` |
+| AC11 | 店长能关账、能提出与同意结转（要两个人）；服务员、收银员不能；更正仍只给财务 | `BizBusinessCloseController` 五个接口认 `biz:finance` 或 `biz:store` |
 | AC13 | 三个角色都打得出预结单；看打印任务、补打只给收银员与店长 | 模板加 `biz:print:submit`；后两个另加 `biz:print:read`、`biz:print:reprint` |
 | AC14 | 店长能标停售、改菜单、报损、扣料；服务员、收银员不能 | `FNB_MANAGER` 加 `biz:goods`、`biz:stock` |
 | AC15 | 店长能处理打印异常，能设打印主机、换手机接手、加打印机、改地址；服务员、收银员不能 | `FNB_MANAGER` 加 `biz:print:resolve`、`biz:print:device` |
@@ -48,10 +48,10 @@
 | GET `/biz/x/food/stores/{storeNo}/sales-restrictions` | `biz:goods` | 同上 |
 | POST `/biz/x/food/store-policy/get`、GET `/biz/x/food/stores/{storeNo}/policy` | `biz:store` | `biz:store` 或 `biz:order:view` |
 | POST `/biz/x/food/batches/{batchNo}/business-returns` | `biz:aftersale` | `biz:aftersale` 或 `biz:verify` |
-| POST `/biz/x/food/business-day/open`、`close/preview`、`close/confirm` | `biz:finance` | `biz:finance` 或 `biz:store` |
+| POST `/biz/x/food/business-day/open`、`close/preview`、`close/confirm`、`carry/create`、`carry/approve` | `biz:finance` | `biz:finance` 或 `biz:store` |
 | POST `/biz/x/food/table/occupancy/list`，不带 `tableNo` 或传空 | `biz:order:view` | 另要 `biz:store`，没有回 70006；带桌号照旧 |
 
-日结的更正 `close/adjust`、结转 `carry/create` 与 `carry/approve` 不放宽：动的是已经签过的账，或要两个人。
+日结的更正 `close/adjust` 不放宽：动的是已经签过的账。结转 12-25 由用户定放宽，仍要两个不同的人（《TDD-餐饮日结收尾》§8）。
 功能矩阵的 `FNB_REPORT` 管理权限跟着改成 `biz:finance` 或 `biz:store`。独立部署的内部接口不判权限，权限都在对外这一层判，两种部署一致。
 
 旧路径 `stores/{storeNo}/policy` 与 `store-policy/get` 同义，Pocket 仍在调用，一起放宽。
@@ -116,7 +116,7 @@
 | 改打印模板、路由（哪种票出到哪台）、场景开关 | `biz:print:config`；要找老板 |
 | 在订单中心直接退现金、退场外收的钱（退菜审核后的退款不用） | 现金 `mch:pay:cash:refund`，场外收的 `mch:pay:external:refund`。一张单混着收时，每一种都要有权限，缺一种整笔不退 |
 | 发票设置、跨税别开票 | `biz:invoice:setup`、`biz:invoice:tax-override`；用户 12-24 定只给老板 |
-| 日结的更正、结转 | `biz:finance` |
+| 日结的更正 | `biz:finance` |
 
 现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把三个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`、`SYS_FNB_MANAGER`，餐饮门店的角色列表直接出现，分给员工即可。
 
@@ -144,7 +144,7 @@ i18n、配置项：无。
 | 修改 | `food-web/…/RemoteDiningSessionService`、`food-server/…/InternalDiningSessionController` | 独立部署的远程调用 |
 | 修改 | `food-web/…/FoodTableSyncConsumer` | 信号带会话号 |
 | 新增 | `db/n_base/V8__food_role_templates.sql` | 三个模板（店长 12-23 加，处理打印异常 12-24 加，都在 V8 没在正式库执行过的时候） |
-| 修改 | `food-web/…/api/biz/{BizBusinessCloseController,BizTableController}`、`shop-gateway/…/StoreFeature` | 日结三个接口放宽；全店用桌记录收紧；功能矩阵 |
+| 修改 | `food-web/…/api/biz/{BizBusinessCloseController,BizTableController}`、`shop-gateway/…/StoreFeature` | 日结五个接口放宽；全店用桌记录收紧；功能矩阵 |
 
 列表只看最近一天更新过的会话（会话最长 30 分钟），让 `(entity_no, store_no, updated_at)` 索引用得上。
 

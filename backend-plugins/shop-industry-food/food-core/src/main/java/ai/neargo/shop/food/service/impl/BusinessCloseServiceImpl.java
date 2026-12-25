@@ -595,9 +595,9 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         return exception(row);
                     if (!"SYNC".equals(row.getKind())
                             || !"ASSIGNED".equals(row.getStatus())
-                            || blank(row.getProposedBy())
-                            || actor.equals(row.getProposedBy())
-                            || !req.version().equals(row.getVersion())) conflict();
+                            || blank(row.getProposedBy())) conflict();
+                    if (actor.equals(row.getProposedBy())) throw BizException.of(ErrorCode.FOOD_CARRY_SAME_PERSON);
+                    if (!req.version().equals(row.getVersion())) conflict();
                     row.setStatus("CARRIED");
                     row.setApprovedBy(actor);
                     row.setApprovedAt(now());

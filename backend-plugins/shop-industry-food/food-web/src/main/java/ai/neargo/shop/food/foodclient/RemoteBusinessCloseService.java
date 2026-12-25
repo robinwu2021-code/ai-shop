@@ -84,6 +84,7 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
                 case 412 -> ErrorCode.FOOD_DAY_CHANGED;
                 case 422 -> ErrorCode.FOOD_ADJUST_ORDER_MISSING;
                 case 423 -> ErrorCode.FOOD_DAY_UNRESOLVED;
+                case 424 -> ErrorCode.FOOD_CARRY_SAME_PERSON;
                 case 425 -> ErrorCode.FOOD_DAY_NOT_ENDED;
                 case 428 -> ErrorCode.FOOD_DAY_UNCOLLECTED;
                 default -> null;

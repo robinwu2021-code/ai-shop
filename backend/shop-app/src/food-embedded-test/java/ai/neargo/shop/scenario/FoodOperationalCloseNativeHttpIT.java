@@ -220,7 +220,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                         call("POST", approvePath, approve, owner, key())
                                 .path("code")
                                 .asInt())
-                .isEqualTo(10409);
+                .isEqualTo(80149);
         String approvalKey = key();
         var carried = post(approvePath, approve, reviewer, approvalKey);
         assertThat(carried.path("status").asString()).isEqualTo("CARRIED");
