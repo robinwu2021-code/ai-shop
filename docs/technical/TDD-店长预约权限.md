@@ -1,6 +1,6 @@
 # TDD-店长预约权限
 
-状态：脚本与代码已写好并在本机验证，**已合入 v2（`f786f5fb3c`），没有在任何环境执行、未部署**
+状态：脚本与代码已写好并在本机验证，**已合入 v2（`f786f5fb3c`），没有在任何环境执行、未部署**；排班入口与 Pocket 角色码（§2.1、§2.2）已实现，待合入
 档位：1（预置角色的权限）
 关联：[TDD-商家角色模板与自主授权](TDD-商家角色模板与自主授权.md) · [TDD-餐饮角色权限与待授权入桌](TDD-餐饮角色权限与待授权入桌.md)（同一种做法）· [美业-任务清单](美业-任务清单.md)
 创建：2026-12-25 · 最后更新：2026-12-25
@@ -17,6 +17,8 @@
 | AC4 | 换成新角色后，原来有的权限和美业通知不少 | 含店长模板（V10 后）的全部四项；`BeautyNotices` 收件角色加 `SYS_BEAUTY_MANAGER` |
 | AC5 | 重跑不变；运营端改过、关闭过的不覆盖；中途报错全部退回 | `V12` 一个事务，只写自己建的行 |
 | AC6 | 角色名按语言显示 | `role.platform.beauty_manager` 四种语言 |
+| AC7 | 美业店长看得到「技師、房間與排班」，进去只看到做得了的；老板不变，别的角色和行业能不能分配也不变 | §2.1：`SVC_SCHEDULE` 的使用码加 `biz:store`；Pocket 技师页按权限收起按钮 |
+| AC8 | Pocket 认得 `BEAUTY_MANAGER`：身份是店长，四种语言有名称，和「店長」并存时两个都显示 | §2.2 |
 
 ## §1 为什么不直接加给「店长」
 
@@ -57,6 +59,41 @@
 | 修改 | `MerchantStaffPort`、`BeautyNotices`：美业通知也发给美业店长 |
 | 修改 | `messages*.properties` 四份 |
 
+### §2.1 排班入口（2026-12-25）
+
+功能表原来只认 `biz:store:admin`，是按「技师名单」那条接口定的。逐条核对 Pocket 四页实际调用的接口，要的码并不一样：
+
+| 页面 | 接口 | 要什么 | 美业店长 |
+|---|---|---|---|
+| B15 技师名单（B16 的技师名字、B33 也读它） | `GET /biz/personnel` | `biz:store:admin`（`@apiActionGuard`，登记在 `biz-p0-legacy.tsv`） | ✗ |
+| B15 新增技师 | `POST /biz/personnel` | `biz:store:admin` | ✗ |
+| B15 停用、恢复 | `POST /biz/personnel/status-changes` | `biz:store:admin`，服务层再要求是店主 | ✗ |
+| B33 绑、换、解登录账号 | `POST /biz/personnel/account-links` | `biz:store:admin`，服务层再要求是店主 | ✗ |
+| B15、B33 员工账号 | `GET /biz/staff` | `biz:store:admin` | ✗ |
+| B15 房间 | `GET resource/list`、`POST resource/create`、`resource/update` | `biz:store` | ✓ |
+| B17 班次与项目 | `GET schedule/get`、`skill/list`，`POST schedule/update`、`skill/update` | `biz:store`；服务层只查这个人在本店任职 | ✓ |
+| B17 可选项目 | `GET service-definition/list` | `biz:store` | ✓ |
+| B16 停约、请假 | `GET schedule-exception/list`，`POST …/create`、`…/cancel` | `biz:store` | ✓ |
+| B16 受影响的预约 | `GET affected-appointment/list` | 登录即可进；服务层要 `biz:booking:view` 或 `biz:booking:manage` | ✓ |
+| 看板已经在用的技师名单 | `GET staff/list` | 同上一行 | ✓ |
+
+没写前缀的都在 `/biz/x/beauty/` 下。以上是读代码核对的，没有用真实账号逐条打过。
+
+**做法**：不放宽任何接口，也不给角色加码。
+
+| 位置 | 改动 |
+|---|---|
+| 功能表 `SVC_SCHEDULE` | 使用：`biz:store` 或 `biz:store:admin`；管理仍是 `biz:store:admin`。保留后者，是让现在只勾了它的自订角色照样进得去 |
+| Pocket 首页 | 读不到方案时用同样两个码 |
+| Pocket 读名单 | 没有 `biz:store:admin` 的改读 `staff/list`，不去打一定会被拒的 `/biz/personnel` |
+| Pocket 技师页 | 没有 `biz:store:admin`：不显示新增、登录账号，说明由老板处理。停用、恢复只给老板（后端本来就只认店主）。排班与项目、请假、房间照常 |
+
+**做不到的一件事**：新技师的第一次排班要老板来做。`staff/list` 取自排班资源，那一行是第一次存班次或项目时才建的；没排过班的人只在 `/biz/personnel` 里。老板存过一次之后，店长就看得到、改得了。页面上写明这一点。
+
+### §2.2 Pocket 角色码
+
+照 `FNB_MANAGER`：身份按店长；同时有「店長」和「美業店長」时，登录身份取「店長」，当前角色两个名字都列。名册缓存的规则版本加一，否则旧缓存里的岗位名不会更正。
+
 ## §3 审查单
 
 **改什么**：n_base 新增一个角色模板，触发器再投影出一个共享角色。不改任何现有角色、授权和员工。
@@ -95,8 +132,8 @@
 ## §4 已知缺口
 
 - **没开通收款的美业门店选不到**：`mch:pay:collect` 要先开通收款才可用。餐饮店长也一样。
-- **Pocket 还不认识这个角色码**：登录身份按最小的处理（服务员），角色名显示「員工」或服务器给的名字；按权限码判断的功能不受影响。要在 `loginRole`、`RemoteStaffRoster.role`、`RoleNames` 加 `BEAUTY_MANAGER`，照 `FNB_MANAGER` 的写法。
-- **排班、房间入口美业店长看不到**：接口只要 `biz:store`，但功能表的 `SVC_SCHEDULE` 和 Pocket 首页的入口都只认 `biz:store:admin`。要改成认 `biz:store`，建技师那一步仍只给老板。
+- **新技师的第一次排班要老板来做**，原因见 §2.1。要让店长也能做，得让 `staff/list` 带上还没排过班的在职技师，那是改接口，没有做。
+- **Pocket 要先更新，老板再改分配**：旧版 Pocket 配新后端，店长会看到「技師」入口，点进去名单被拒。新版 Pocket 配旧后端只是看不到入口。
 - **商城来单、售后、打印异常不通知美业店长**：这几处只认 `MANAGER` 和餐饮角色。这个角色能处理售后，但有新的线上售后申请时没有提醒，要自己去看。投影出来的 `SYS_MANAGER` 现在也收不到，不是这次新增的问题。美业自己的通知同样漏了 `SYS_MANAGER`，这次没改。
 
 ## §5 对账三 · 实现 → 需求（测试）
@@ -107,8 +144,10 @@
 |---|---|
 | AC1、AC3、AC4、AC5 | `scripts/test-role-catalog.sh` 的 `beauty manager template` 一段：重名时整份退回、重跑、关闭后不覆盖、其他角色逐行比对不变、25 号后装 |
 | AC1、AC3 | 整库基线 V1 起逐份跑：全新到 V12；停在 V9 的先 12 后 10、先 10 后 12，结果一样 |
-| AC2、AC3 | `RoleTemplatePolicyTest`（4 条），码与行业直接读迁移；含打印功能没开时选不到 |
+| AC2、AC3 | `RoleTemplatePolicyTest`（5 条），码与行业直接读迁移；含打印功能没开时选不到 |
 | AC4 | `BeautyNoticesTest` |
 | AC6 | `BackendI18nParityTest` |
+| AC7 | 后端 `StoreFeatureMatrixTest`（有 `biz:store` 能用不能管、没开通和餐饮门店不多出入口）、`RoleTemplatePolicyTest`（美业店长、共用店长、餐饮店长各行业能不能选）、`BizPermsTest`；Pocket `BeautyHomePlanUnreadTest`、`RemoteBeautyTest`、`ReceptionUiTest` |
+| AC8 | Pocket `RosterEtagTest`、`RoleNamesTest`、`RemoteStaffTest`、`AccountSessionsTest`、`StaffIdentityTest` |
 
-**没验证**：线上库的任何现状；美业店长账号登录后的真实页面；从预约到收款完整走一遍。
+**没验证**：线上库的任何现状；美业店长账号登录后的真实页面（§2.1 的判权表是读代码核对的，界面是用示范数据测的）；从预约到收款完整走一遍。
