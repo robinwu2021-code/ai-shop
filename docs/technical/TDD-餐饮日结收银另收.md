@@ -1,6 +1,6 @@
 # TDD · 餐饮日结里的「收銀另收」
 
-> 状态：**方案，未写代码**（等用户看 Pocket 原型） · 2026-12-25 · 主清单 2.48
+> 状态：**方案，未写代码**；返回形状已照 Pocket 定案，等零售开 §2.2 的查询 · 2026-12-25 · 主清单 2.48
 > 只进 v2，开业后做。依据：用户 12-25「全部照建議」第 93 项。
 
 档位：2（三个查询的返回加字段，零售多开一个只读查询；不改库表、权限、配置，不加对外接口）
@@ -27,18 +27,24 @@
 
 ### 2.1 返回什么
 
-`ReportVO`、`CloseVO` 各加一个 `counterSales`，三个接口同一个形状：
+`ReportVO` 加一个 `posSales`，和 `gifts` 同一层。`report/get`、`close/preview`、`close/confirm`、`close/get` 的 `report` 都带：
+
+```json
+"posSales": { "count": 2, "collectedMinor": 6000, "refundedMinor": 0 }
+```
 
 | 字段 | 说明 |
 |---|---|
-| `status` | `OK` 读到了；`UNAVAILABLE` 这次没读到；`NOT_RECORDED` 这天关帐时没存下 |
-| `orderCount` | 这天收过钱的单有几张；一张单分几次付算一张 |
+| `count` | 这天收过钱的单有几张；一张单分几次付算一张 |
 | `collectedMinor` | 这天实收，最小货币单位，不减退款 |
 | `refundedMinor` | 这天退出去的，正数 |
 
-`status` 不是 `OK` 时三个数都不带，页面写「暂时读不到」，不写 0。没有卖过是 `OK` 加三个 0。
+- 没有这种收款：三个 0。
+- **读不到：明确回 `"posSales": null`，不省略这一栏**，页面写「暂时读不到」，不写 0。
+- 关帐时没存下的日子（上线前已关的，或关帐那刻读不到的）也回 null，不补。
 
-`CloseVO.report` 里不带它，只放在 `CloseVO` 外层，签核快照因此不变。
+`posSales` 在返回前才补到 `report` 上，算摘要、存签核快照时都不含它（和 `closing` 同一种做法）。
+摘要里连 `null` 也不能出现，否则升级前预览好的那份会变成「日结内容变了」。
 
 ### 2.2 要零售开的查询
 
@@ -66,8 +72,8 @@
 ### 2.3 关帐时存下
 
 - 点「关帐」时先读一次，再进关帐的事务。营业日没结束本来就不能关，所以这时读到的是整天的。
-- 存在 `fnb_close_balance`，三行：`COUNTER_ORDER_COUNT`、`COUNTER_COLLECTED`、`COUNTER_REFUNDED`，与签核同一个事务。
-- 读不到照样能关帐，不存这三行；以后看这天是 `NOT_RECORDED`。不事后补，免得和关帐时看到的对不上。
+- 存在 `fnb_close_balance`，三行：`POS_ORDER_COUNT`、`POS_COLLECTED`、`POS_REFUNDED`，与签核同一个事务。
+- 读不到照样能关帐，不存这三行；以后看这天是 `null`。不事后补，免得和关帐时看到的对不上。
 - 这三个数不进 `ReportVO` 的签核快照和 `sourceHash`，所以变了不挡、不用重新预览。
 - 没关的日子每次现读；关了的只读存下的，之后再收再退都不改它。
 - 一天有几个币种时，各币种的日结各存各的。
@@ -77,7 +83,7 @@
 | 谁 | 文件 | 改什么 |
 |---|---|---|
 | 零售 | `shop-base` 端口与内部接口、`shop-core` 实现 | §2.2 |
-| 餐饮 | `BusinessCloseContracts` | 加 `CounterSales` |
+| 餐饮 | `BusinessCloseContracts` | 加 `PosSales`，`ReportVO` 带上 |
 | 餐饮 | `BusinessCloseServiceImpl` | 现读、签核时存、读存下的 |
 | 餐饮 | 独立部署的零售客户端 | 接上 |
 | 餐饮 | Pocket 契约快照 | 重出 |
