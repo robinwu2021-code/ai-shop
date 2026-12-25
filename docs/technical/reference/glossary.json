@@ -51559,6 +51559,16 @@
       {
         "name": "Outcome",
         "values": [
+          "COMMITTED",
+          "ROLLED_BACK",
+          "UNKNOWN"
+        ],
+        "zh": "事务怎么结束的。",
+        "module": "shop-base"
+      },
+      {
+        "name": "Outcome",
+        "values": [
           "REJECTED",
           "WITHDRAWN",
           "CANCELLED"
