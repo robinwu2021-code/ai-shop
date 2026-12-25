@@ -483,9 +483,25 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "与后端 MktGroupBuy 的常量逐字一致（此前端上是 RUNNING/SUCCESS，只存在于 mock 里）——"
       + "这两个词不能改成 L1 的说法，改了接真后端那天每一行都渲染成「未知」",
     words: ["OPEN", "FORMED"] },
-  { decl: "ops-web:DemandStatus", dom: "group", shape: "STATUS", verdict: "MERGE",
-    note: "见 shared:GroupRequestStatus —— 同一件事两套说法",
-    words: ["OPEN", "QUOTING", "CHOSEN"] },
+  { decl: "ops-web:DemandStatus", dom: "group", shape: "STATUS", verdict: "OK",
+    note: "与库 mkt_request.status 及 shared:GroupRequestStatus 逐字一致。2026-12-24 前是 OPEN/QUOTING/CHOSEN，"
+      + "接真后端时每一行都认不出（运营端任务清单 B1）",
+    words: ["COLLECTING", "QUOTED", "LOCKED", "CONFIRMED"] },
+  { decl: "ops-web:StoreOrderPayState", dom: "order", shape: "STATUS", verdict: "OK",
+    note: "门店订单页的收款筛选，取后端 OrderPageQueryService 的 payState；与订单状态分开看，PLATFORM_PAID 是钱由外部平台收",
+    words: ["UNPAID", "PAID", "PARTIAL_REFUNDED", "REFUNDED", "PLATFORM_PAID"] },
+  { decl: "ops-web:StoreOrderKind", dom: "order", shape: "CLASS", verdict: "OK",
+    note: "门店订单种类：NORMAL 普通 / QUICK_PAY 快速收款 / DINE_BATCH 堂食批次" },
+  { decl: "ops-web:TerminalExceptionStatus", dom: "finance", shape: "STATUS", verdict: "OK",
+    note: "终端收款异常列表的两档筛选：核对不过没记进订单 / 已退回顾客",
+    words: ["EXCEPTION", "RETURNED"] },
+  { decl: "ops-web:AbnormalPaymentStatus", dom: "finance", shape: "STATUS", verdict: "OK",
+    note: "异常收款列表的两档筛选：待退回 / 已退回；异常种类另见 reason",
+    words: ["RETURNED"] },
+  { decl: "ops-web:LoginStep", dom: "platform", shape: "CLASS", verdict: "OK", words: ["login", "verify"],
+    note: "登录报错发生在哪一步：密码 / 第二因子。只用来选文案，不发给后端" },
+  { decl: "ops-web:CancellationBlockedCode", dom: "order", shape: "CLASS", verdict: "OK",
+    note: "不能取消订单的原因，取后端错误码的名字，与真去取消时拒绝的是同一个码" },
   { decl: "ops-web:AttrSource", dom: "growth", shape: "CLASS", verdict: "MERGE",
     note: "见 TrafficSource" },
   { decl: "ops-web:ConflictPolicy", dom: "growth", shape: "CLASS", verdict: "PLANNED",
@@ -688,9 +704,9 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "与库 mkt_group_buy.status 逐字一致。此前契约里没有这个字段，端上只能拿 reached 推 —— "
       + "而被平台中止的团人数可能已经够了，推出来是「已成团」，页面把作废的团当正常团显示",
     words: ["OPEN", "FORMED"] },   // FAILED 是 L1 状态词，不必申报
-  { decl: "shared:GroupRequestStatus", dom: "group", shape: "STATUS", verdict: "MERGE",
+  { decl: "shared:GroupRequestStatus", dom: "group", shape: "STATUS", verdict: "OK",
     note: "取值已改为库里存的那套（mkt_request.status）—— 原先的 OPEN/QUOTING/MATCHED/EXPIRED 与后端一个都对不上，"
-      + "页面上 status==='MATCHED' 恒 false。与 ops-web 的 DemandStatus 仍是同一件事的两套说法（CHOSEN↔LOCKED），待合并。"
+      + "页面上 status==='MATCHED' 恒 false。ops-web 的 DemandStatus 2026-12-24 起取值相同。"
       + "COLLECTING 是「开放接受报价」这个状态本身，不是「等某人处理」，与 L1 的 PENDING 语义不同，已申报",
     words: ["COLLECTING", "QUOTED", "LOCKED", "CONFIRMED"] },
   { decl: "ops-web:ViolationType", dom: "merchant", shape: "CLASS", verdict: "OK" },
