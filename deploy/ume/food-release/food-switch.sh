@@ -68,7 +68,8 @@ if [ "$ACT" != off ]; then
   fi
 fi
 sh -n "$W/new" || stop '改完的 run.sh 语法不对'
-diff <(tr -s ' ' '\n' < "$W/old") <(tr -s ' ' '\n' < "$W/new") | grep '^[<>]' | grep -v '^[<>] *$' || echo '参数没有变化'
+CHANGED=$(diff <(tr -s ' ' '\n' < "$W/old") <(tr -s ' ' '\n' < "$W/new") | grep '^[<>]' | grep -v '^[<>] *$' || true)
+echo "${CHANGED:-参数没有变化}"
 [ "$ACT" = check ] && { echo '前提齐了，没有改任何东西'; exit 0; }
 
 T=$(date -u +%Y%m%dT%H%M%SZ); K=$HOME/backup/$N-food-$ACT-$T
