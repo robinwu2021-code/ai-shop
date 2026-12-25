@@ -3,7 +3,7 @@
 # 闸门：ArchitectureTest.requestIdSurvivesThreadHops。格式：<相对仓库根的路径> <处数>。新代码用
 # ai.neargo.shop.observability.MdcTasks（shop-base）：交任务用 wrap，消息消费入口用 wrapRequest / requestScope。
 #
-# 分四类，处理方式不同：
+# 分三类，处理方式不同：
 #   1. 定时器、轮询，不属于某一次请求，**长期保留**。包了会把启动它的那个请求的号一直挂在后台日志上：
 #      StoreSyncPublisher、LoginCodeBackfillTimer、StoreTerminalPaymentReconcileJob、EntityRegistrationProjectionTimer、
 #      PaymentCollectionDiagnosticJob、OpsStreamController、NacosRegistrar、DbSessionConfig、InProcessJobConfig、
@@ -13,8 +13,8 @@
 #      CosIdSequences            号段是全进程共用的，补号不属于触发它的那次请求
 #      AgentMain、AgentExecutionLoop、WindowsAgentCredentialStore   门店电脑上的打印程序，不收请求
 #      CommerceMockApplication、MockCommercePlatform                渠道模拟平台，不进正式环境
-#   3. AuditLogPortImpl：该换，等第 4 批那边让出文件。
-#   4. backend-plugins 下的餐饮、美业由各自会话处理：餐饮两处是定时器，保留；美业四处读 MDC，随手写日志一起换。
+#   3. backend-plugins 下的餐饮、美业由各自会话处理：餐饮两处是定时器，保留；美业四处是带业务单号的日志，
+#      不能换成 @OperationLog，只把 "requestId" 换成 MdcTasks.REQUEST_ID。
 #
 backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/mock/CommerceMockApplication.java 1
 backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/mock/MockCommercePlatform.java 1
@@ -33,7 +33,6 @@ backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/WindowsAgentC
 backend/shop-app/src/main/java/ai/neargo/shop/config/DbSessionConfig.java 2
 backend/shop-app/src/main/java/ai/neargo/shop/config/InProcessJobConfig.java 1
 backend/shop-auth-store/src/main/java/ai/neargo/auth/store/LoginLogWriter.java 1
-backend/shop-core/src/main/java/ai/neargo/shop/platform/port/AuditLogPortImpl.java 2
 backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/core/discovery/NacosRegistrar.java 2
 backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/EntityRegistrationProjectionTimer.java 2
 backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/PaymentCollectionDiagnosticJob.java 2
