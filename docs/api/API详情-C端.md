@@ -4176,8 +4176,8 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 枚举取值：
 
 - `CNY`
-- `USD`
 - `AED`
+- `USD`
 
 ### DiscountKind
 

@@ -19888,7 +19888,7 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 ### StoreBusinessState
 
-营业 / 停业
+营业：营业 / 停业
 
 枚举取值：
 
@@ -19996,7 +19996,7 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 ### StoreLifecycle
 
-门店状态三维（TDD-门店状态三维拆分；09-API设计 §0.4）。 拆分之后 `status` = 生命周期（待开业 / 在用 / 商家停用 / 已关店）， 运营停业、强制下线、套餐只读各是一维，「能不能接单」由后端生成列给出，端上不自己算。 上面 `READONLY` / `SUSPENDED` 是拆分前的旧值，老后端还会发，保留一版。
+门店生命周期：待开业 / 在用 / 商家停用 / 已关店（终态）
 
 枚举取值：
 
@@ -20106,6 +20106,8 @@ REJECTED 不是终态：商家改完可以重新提审。
 
 ### StoreState
 
+门店状态三维（09-API设计 §0.4）。凡返回门店的接口都带这一块
+
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `lifecycle` | [`StoreLifecycle`](#storelifecycle) | 是 | 生命周期 |
@@ -20113,7 +20115,7 @@ REJECTED 不是终态：商家改完可以重新提审。
 | `pauseReason` | [`StorePauseReason`](#storepausereason) \| `null` | 否 | 停业原因；营业时为空 |
 | `offline` | `boolean` | 是 | 是否被运营强制下线 |
 | `planSuspended` | `boolean` | 是 | 是否被套餐降级压成只读 |
-| `acceptingOrders` | `boolean` | 是 | 能否接新单（后端 accepting_orders，唯一口径） |
+| `acceptingOrders` | `boolean` | 是 | 能否接新单（读 mch_store.accepting_orders，唯一口径） |
 
 ### StoreStats
 
