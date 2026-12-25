@@ -560,17 +560,16 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /**
      * 门店销售单的交易流水一行。{@code receivedAt} 是 UTC，旧行可能没有，这时用 {@code createdAt}（服务端本地时间）。{@code note} 区分退款方式（RETURN = 退回异常收款）；{@code attemptStatus} 是收款行
-     * 对应终端收款尝试的状态（EXCEPTION / RETURNED 的收款是挂上但核对不过的异常收款，不显示成收款成功）。
+     * 对应终端收款尝试的状态（EXCEPTION / RETURNED 的收款是挂上但核对不过的异常收款，不显示成收款成功），{@code startedBy} 是发起那次尝试的人。
      */
     record SaleEvent(String purpose, long amountMinor, LocalDateTime receivedAt, LocalDateTime createdAt, String actor,
-            String note, String attemptStatus) {}
+            String note, String attemptStatus, String startedBy) {}
 
     @Select("SELECT p.purpose, p.amount_minor, p.received_at, p.created_at,"
             + " p.recorded_by AS actor, p.note,"
-            + " (SELECT t.status FROM ord_terminal_payment t WHERE p.pay_order_no IS NOT NULL"
-            + " AND t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no ORDER BY t.id DESC LIMIT 1)"
-            + " AS attempt_status"
+            + " t.status AS attempt_status, t.operator_no AS started_by"
             + " FROM ord_payment p"
+            + " LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no"
             + " WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}"
             + " AND p.store_order_no=#{sub} AND p.deleted=0 AND p.status=" + CONFIRMED
             + " AND p.purpose IN (" + PAY + "," + REFUND + ")"

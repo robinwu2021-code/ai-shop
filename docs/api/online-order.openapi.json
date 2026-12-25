@@ -402,7 +402,7 @@
                           "operatorNo": {
                             "type": "string",
                             "nullable": true,
-                            "description": "操作人的号，按 operatorType 解释；柜台单的行没有 operatorType，都是店里的人"
+                            "description": "操作人的号，按 operatorType 解释；柜台单的行没有 operatorType，都是店里的人。柜台单「收款成功」：现金等线下收款是记账的店员，终端刷卡、收款码、付款链接是发起收款的店员；顾客扫立牌自己付、没有店员在场的付款链接为空"
                           },
                           "operatorName": {
                             "type": "string",

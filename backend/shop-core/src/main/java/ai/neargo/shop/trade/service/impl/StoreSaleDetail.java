@@ -9,6 +9,7 @@ import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
+import ai.neargo.shop.trade.service.CollectionEntry;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -61,6 +62,7 @@ public class StoreSaleDetail {
             boolean refund = Purpose.REFUND.equals(line.purpose()) || line.amountMinor() < 0;
             String event;
             OrderLogAction action;
+            String operatorNo = line.actor();
             if (refund && RefundKind.RETURN.equals(line.note())) {
                 event = EXCEPTION_RETURNED;
                 action = OrderLogAction.SALE_EXCEPTION_RETURNED;
@@ -73,8 +75,9 @@ public class StoreSaleDetail {
             } else {
                 event = "PAYMENT_SUCCEEDED";
                 action = OrderLogAction.SALE_PAID;
+                if (operatorNo == null) operatorNo = CollectionEntry.staffOf(line.startedBy());
             }
-            result.add(operation(moment(line.receivedAt(), line.createdAt()), event, null, action, line.actor()));
+            result.add(operation(moment(line.receivedAt(), line.createdAt()), event, null, action, operatorNo));
         }
         // 核对不过、没挂进流水的异常收款：钱不在订单上，也要列出来（B5 退回后再列一笔退回）
         for (var x : journal.storeSaleExceptions(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(),
