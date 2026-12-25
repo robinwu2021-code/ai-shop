@@ -1,10 +1,13 @@
 package ai.neargo.shop.merchant.service.impl;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchLogin;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper;
 import ai.neargo.shop.merchant.service.MerchantLoginService;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -32,7 +35,13 @@ class PasswordTargetTest {
         when(logins.view("L")).thenReturn(new MerchantLoginService.View("L","ACTIVE",null,false,null,false,true,false));
         var clerk = new StoreRoleGrants.StoreRole("A","S","CLERK");
         when(grants.ofAccounts(List.of("A"))).thenReturn(List.of(clerk));
-        assertEquals("王***", service.passwordTarget("E", "S", "M", "1007").maskedName());
+        assertEquals("王小明", service.passwordTarget("E", "S", "M", "1007").maskedName());
+        Masks.install(EnumSet.allOf(MaskScope.class));
+        try {
+            assertEquals("王**", service.passwordTarget("E", "S", "M", "1007").maskedName());
+        } finally {
+            Masks.install(Masks.defaults());
+        }
         assertThrows(BizException.class, () -> service.passwordTarget("E", "S", "A", "1007"));
         assertThrows(BizException.class, () -> service.passwordTarget("E", "S2", "M", "1007"));
         assertThrows(BizException.class, () -> service.passwordTarget("E", "S", "M", "1008"));

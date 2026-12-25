@@ -2,6 +2,8 @@ package ai.neargo.shop.user.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.user.entity.UsrTestIdentity;
 import ai.neargo.shop.user.mapper.UserMappers.TestIdentityMapper;
@@ -160,17 +162,9 @@ public class TestIdentityServiceImpl implements TestIdentityService {
 
     private void after(String action, String type, String value) {
         cache.set(null);
-        auditLog.record(action, type + ":" + mask(type, value), "测试身份白名单", true);
-        log.warn("[test-identity] {} {}", action, mask(type, value));
-    }
-
-    private static String mask(String type, String v) {
-        if (v == null) return "***";
-        if (EMAIL.equals(type)) {
-            int at = v.indexOf('@');
-            return at <= 1 ? "***" + v.substring(Math.max(at, 0)) : v.charAt(0) + "***" + v.substring(at);
-        }
-        return v.length() <= 4 ? "***" : "***" + v.substring(v.length() - 4);
+        String masked = EMAIL.equals(type) ? Masks.email(value, MaskScope.LOG) : Masks.tail(value, MaskScope.LOG);
+        auditLog.record(action, type + ":" + masked, "测试身份白名单", true);
+        log.warn("[test-identity] {} {}", action, masked);
     }
 
     private static String blankToNull(String s) {

@@ -84,8 +84,8 @@ class OpsPasswordDeliveryFlowTest {
         assertThat(data.get("initialPassword").isNull())
                 .as("mail 模式下明文不该出现在响应体里 —— 出现了就等于这次改造没做")
                 .isTrue();
-        // 界面要显示「已发送至 xxx」，所以掩码后的收件人仍然返回
-        assertThat(data.get("deliveredTo").asString()).contains("***").contains("@neargo.ai");
+        // 界面要显示「已发送至 xxx」；显示类默认不遮
+        assertThat(data.get("deliveredTo").asString()).isEqualTo("mail-deliver-1@neargo.ai");
     }
 
     @Test

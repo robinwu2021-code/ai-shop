@@ -2,6 +2,8 @@ package ai.neargo.shop.user.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.user.StaffLoginPhonePort;
 import ai.neargo.shop.user.IdentityType;
@@ -235,14 +237,8 @@ public class OtpTestPhoneServiceImpl implements OtpTestPhoneService {
     private void after(String action, String phone, String detail) {
         invalidate();
         auditLog.record(action, phone, detail, true);
-        log.warn("[otp-test-phone] {} {}", action, mask(phone));
-    }
-
-    /** 日志里的手机号一律打码：日志会被收集、被转发，它不该成为一份号码库 */
-    private static String mask(String phone) {
-        return phone == null || phone.length() < 11
-                ? "***"
-                : phone.substring(0, 3) + "****" + phone.substring(7);
+        // 日志里的手机号一律打码：日志会被收集、被转发，它不该成为一份号码库
+        log.warn("[otp-test-phone] {} {}", action, Masks.phone(phone, MaskScope.LOG));
     }
 
     private static String blankToNull(String s) {

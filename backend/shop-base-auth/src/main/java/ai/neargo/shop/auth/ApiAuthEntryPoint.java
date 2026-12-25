@@ -3,6 +3,7 @@ package ai.neargo.shop.auth;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.RequestLogContext;
+import ai.neargo.shop.common.codec.JsonText;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -74,12 +75,7 @@ public class ApiAuthEntryPoint implements AuthenticationEntryPoint {
          */
         resp.getWriter().write(
                 "{\"code\":" + code.code()
-                        + ",\"msg\":\"" + escape(Messages.get(code.msgKey()))
+                        + ",\"msg\":\"" + JsonText.escape(Messages.get(code.msgKey()))
                         + "\",\"data\":null}");
-    }
-
-    /** 文案里出现引号或反斜杠会把这段 JSON 撕坏 —— 三语文案是可改的，不能假设它们干净 */
-    private static String escape(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

@@ -1,4 +1,6 @@
 package ai.neargo.shop.trade.order.printing;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.mapper.*;
@@ -24,4 +26,13 @@ class OrderPrintFactRecorderTest {
   for(var fact:List.of(recorder.capturePicking("O1","SO1",Instant.EPOCH),recorder.captureDeliveryHandover("O1","SO1",null,Instant.EPOCH))){
    assertTrue(fact.getSnapshot().contains("\"quantity\":\"2\""));assertFalse(fact.getSnapshot().contains("Refunded away"));}
   assertTrue(capture(new ConfirmedPayment("WECHAT","PAY1")).getSnapshot().contains("Refunded away"));}
+ @Test void handoverFollowsDisplaySetting(){var recorder=new OrderPrintFactRecorder(orders,subs,items,JsonMapper.builder().build());
+  sub.setReceiverName("𠮷野家");sub.setReceiverPhone("13800138000");
+  String shown=recorder.captureDeliveryHandover("O1","SO1",null,Instant.EPOCH).getSnapshot();
+  assertTrue(shown.contains("\"recipientDisplay\":\"𠮷野家\""));assertTrue(shown.contains("\"maskedPhone\":\"13800138000\""));
+  Masks.install(EnumSet.allOf(MaskScope.class));
+  try{String masked=recorder.captureDeliveryHandover("O1","SO1",null,Instant.EPOCH).getSnapshot();
+   assertTrue(masked.contains("\"recipientDisplay\":\"𠮷**\""));assertTrue(masked.contains("\"maskedPhone\":\"138****8000\""));
+  }finally{Masks.install(Masks.defaults());}
+  sub.setReceiverName(null);assertTrue(recorder.captureDeliveryHandover("O1","SO1",null,Instant.EPOCH).getSnapshot().contains("\"recipientDisplay\":\"\""));}
 }

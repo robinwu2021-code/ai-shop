@@ -1,5 +1,7 @@
 package ai.neargo.shop.message.notify.impl;
 
+import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -110,6 +112,8 @@ public class NotifyLogServiceImpl implements NotifyLogService {
      * 排查直接走错方向。
      *
      * <p>片段输入（尾四位、域名）原样模糊匹配即可：掩码保留了头尾，片段本来就能命中。
+     *
+     * <p>用途必须与 {@code NotifyLogWriter} 一致；改过开关后，只搜得到按当前设置写入的记录。
      */
     private String maskedNeedle(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -117,11 +121,11 @@ public class NotifyLogServiceImpl implements NotifyLogService {
         }
         String s = raw.trim();
         if (s.indexOf('@') > 0) {
-            return ai.neargo.shop.common.Masks.email(s);
+            return Masks.email(s, MaskScope.LOG);
         }
         // 纯数字且够长 = 完整手机号；否则当片段
         return s.length() >= 8 && s.chars().allMatch(Character::isDigit)
-                ? ai.neargo.shop.common.Masks.phone(s) : s;
+                ? Masks.phone(s, MaskScope.LOG) : s;
     }
 
     /** 空 = 不筛。返回 null 而不是抛，调用方按 null 决定加不加条件。 */

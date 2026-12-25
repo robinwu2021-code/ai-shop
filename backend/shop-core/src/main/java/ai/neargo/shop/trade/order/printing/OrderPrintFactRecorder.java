@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing;
 
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.trade.entity.*;
@@ -234,7 +235,7 @@ public class OrderPrintFactRecorder {
         return finish(c, "PICKING", "PICKING_RELEASED", "PICKING:" + subNo, occurred, fields, c.workLines, null);
     }
 
-    /** 商家自配送（MERCHANT_DELIVERY）发货时的配送交接单（G3）：收件人与电话打码，地址只留前 40 字。 */
+    /** 商家自配送（MERCHANT_DELIVERY）发货时的配送交接单（G3）：收件人与电话遮不遮看 {@code MaskScope.DISPLAY}，地址只留前 40 字。 */
     public BizPrintFact captureDeliveryHandover(String orderNo, String subNo, String deliveryNo, Instant occurred) {
         var c = load(orderNo, subNo);
         if (c.sub.getReceiverName() == null || c.sub.getReceiverPhone() == null || c.sub.getReceiverAddress() == null)
@@ -243,26 +244,13 @@ public class OrderPrintFactRecorder {
         fields.put("orderNo", orderNo);
         fields.put("deliveryNo", deliveryNo == null || deliveryNo.isBlank() ? subNo : deliveryNo);
         fields.put("packageCount", "1");
-        fields.put("recipientDisplay", maskName(c.sub.getReceiverName()));
-        fields.put("maskedPhone", maskPhone(c.sub.getReceiverPhone()));
+        fields.put("recipientDisplay", Objects.requireNonNullElse(Masks.name(c.sub.getReceiverName()), ""));
+        fields.put("maskedPhone", Objects.requireNonNullElse(Masks.phone(c.sub.getReceiverPhone()), ""));
         String address = c.sub.getReceiverAddress() == null ? "" : c.sub.getReceiverAddress();
         fields.put("addressSummary", address.length() > 40 ? address.substring(0, 40) : address);
         fields.put("orderRemark", c.sub.getRemark());
         return finish(c, "DELIVERY_HANDOVER", "DELIVERY_HANDOVER_RELEASED", "DELIVERY:" + subNo, occurred,
                 fields, c.workLines, null);
-    }
-
-    private static String maskName(String name) {
-        if (name == null || name.isBlank()) return "";
-        int first = name.codePointAt(0);
-        return new String(Character.toChars(first)) + "**";
-    }
-
-    private static String maskPhone(String phone) {
-        if (phone == null || phone.isBlank()) return "";
-        String p = phone.trim();
-        if (p.length() <= 4) return "****";
-        return p.substring(0, Math.min(3, p.length() - 4)) + "****" + p.substring(p.length() - 4);
     }
 
     private static final class Source {

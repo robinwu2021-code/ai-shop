@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.notify.port;
 
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.message.MessageService;
@@ -156,7 +157,7 @@ public class OpsAlertAdapter implements OpsAlertPort {
                         .append(nvl(apply.category(), "未填"))
                         .append('\n')
                         .append("> 手机：")
-                        .append(nvl(Masks.phone(apply.contactPhone()), "未填"));
+                        .append(nvl(Masks.phone(apply.contactPhone(), MaskScope.UNVERIFIED), "未填"));
         if (reviewLink != null && !reviewLink.isBlank()) {
             md.append('\n').append("[去运营端审核](").append(reviewLink).append(')');
         }

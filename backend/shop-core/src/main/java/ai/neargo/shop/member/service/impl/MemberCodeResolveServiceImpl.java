@@ -1,5 +1,6 @@
 package ai.neargo.shop.member.service.impl;
 
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.member.service.MemberCodeResolveService;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -30,6 +31,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -298,7 +300,7 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
     }
 
     private static String mask(String name) {
-        return name == null || name.isBlank() ? "顾客" : name.substring(0, name.offsetByCodePoints(0, 1)) + "**";
+        return Objects.requireNonNullElse(Masks.name(name), "顾客");
     }
 
     private static void requireId(String value, int max) {
