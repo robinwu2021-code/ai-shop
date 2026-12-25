@@ -1,8 +1,11 @@
 package ai.neargo.shop.beauty.config;
 
+import ai.neargo.shop.beauty.service.impl.CustomerCheckout;
 import ai.neargo.shop.beauty.service.impl.DisplayNames;
 import ai.neargo.shop.beauty.service.impl.RedoAppointments;
 import ai.neargo.shop.beauty.service.impl.StaffDirectoryServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StoreCapabilities;
+import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -377,6 +380,17 @@ public class BeautySourceConfiguration {
                 pricedCheckout,
                 new CheckoutBenefits(db, policies, access),
                 redos);
+    }
+
+    /** 顾客看自己的服务单账单、自己付（TDD-美业顾客自助付款与加项确认 §2.2）。 */
+    @Bean
+    CustomerCheckout customerCheckout(AppointmentPersistence db, WorkOrderVisitors visitors,
+            ServiceSubmissionQuery query, BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.TradeBindingMapper bindings, ServiceSubmissionServiceImpl checkout,
+            StoreSaleCheckout storeSales, PricedCheckout priced, StoreCapabilities capabilities, StorePrices prices,
+            RedoAppointments redos, DisplayNames names, ObjectProvider<IndustryOrderRefundPort> refunds) {
+        return new CustomerCheckout(db, visitors, query, submissions, bindings, checkout, storeSales, priced,
+                capabilities, prices, redos, names, refunds);
     }
 
     /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。轻量审批、素材存储只有嵌入部署有。 */

@@ -29,6 +29,7 @@ import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq.Policy;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
@@ -49,6 +50,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,13 +68,16 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private final WorkOrderCoordinator workOrders;
     private final AppointmentBoardReader board;
     private final RedoAppointments redos;
+    private final StoreCapabilities capabilities;
     public AppointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access, AppointmentMatching matching,
             AppointmentPreparation preparations, AppointmentCoordinator coordinator,
                     ReceptionAccess receptionAccess,
-            WorkOrderCoordinator workOrders, AppointmentBoardReader board, RedoAppointments redos) {
+            WorkOrderCoordinator workOrders, AppointmentBoardReader board, RedoAppointments redos,
+            StoreCapabilities capabilities) {
         this.db = db; this.access = access; this.matching = matching;
         this.preparations = preparations; this.coordinator = coordinator; this.receptionAccess = receptionAccess;
         this.workOrders = workOrders; this.board = board; this.redos = redos;
+        this.capabilities = capabilities;
     }
     /** 预约线上付（TDD-美业结账改走零售门店订单 S10）：零售门店订单可用时才有；没有时预约只能到店付。 */
     private StoreSaleCheckout storeSales;
@@ -155,7 +160,15 @@ public final class AppointmentServiceImpl implements AppointmentService {
             throw BeautyReasons.conflict(BeautyReasons.REDO_FREE);
         }
         if (storeSales == null) { throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE); }
+        if (!capabilities.enabled(root.getEntityNo(), root.getStoreNo(), Policy.CUSTOMER_PAY)) {
+            throw BeautyReasons.conflict(BeautyReasons.CUSTOMER_PAY_OFF);
+        }
         return storeSales.link(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(), user, key);
+    }
+    /** 这些预约里，顾客能自己线上付的门店：（主体，门店）。 */
+    private Set<List<String>> payable(List<BtyAppointment> roots) {
+        return storeSales == null ? Set.of() : capabilities.enabledAmong(roots.stream()
+                .map(root -> List.of(root.getEntityNo(), root.getStoreNo())).toList(), Policy.CUSTOMER_PAY);
     }
     /** 只读：预约挂着的门店订单（最近一代线上付送审行）；没有为 null。 */
     private AppointmentPaymentVO payment(BtyAppointment root) {
@@ -345,7 +358,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
         access.consumer(user); var root = owned(number, false);
         var detail = detail(root, summary(root), null);
-        var booking = board.mine(List.of(root), storeSales != null).get(number);
+        var booking = board.mine(List.of(root), payable(List.of(root))).get(number);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
                 booking.availableActions(), detail.payment(), booking);
     }
@@ -401,7 +414,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 q.page(),
                 q.size());
         var payments = payments(page.getRecords());
-        var bookings = board.mine(page.getRecords(), storeSales != null);
+        var bookings = board.mine(page.getRecords(), payable(page.getRecords()));
         return new PageData<>(page.getRecords().stream().map(root -> new MyAppointmentVO(root.getAppointmentNo(),
                 root.getVersion(), root.getStatus(), null, null, payments.get(root.getAppointmentNo()),
                 bookings.get(root.getAppointmentNo()), null)).toList(),

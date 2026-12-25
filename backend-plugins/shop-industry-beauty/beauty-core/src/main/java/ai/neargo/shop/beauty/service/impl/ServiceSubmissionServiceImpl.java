@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.Action;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
@@ -124,6 +125,32 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         // 请求体与幂等键的形状已在接入边界校验（公开端点注解、内部协议记录），这里不再重复
         // 送审即建零售门店销售单（TDD-美业结账改走零售门店订单 AC1）：选定与锁定在这里，建单与绑定交给 StoreSaleCheckout
         var user = access.authorize(entity, store, actor, true, true);
+        return submit(user, "BAPI-056", actor, entity, store, workOrder, req, key);
+    }
+
+    /**
+     * 顾客自己付时建单（TDD-美业顾客自助付款与加项确认 §2.2）：与柜台走同一条路、抢同一把服务单锁，送审行记顾客本人，
+     * 向零售建单没有店员，操作人记 {@code SYSTEM}。能不能看这张服务单由调用者先核对。必须在事务外调用。
+     */
+    ServiceSubmissionVO submitForCustomer(LoginUser customer, BtyWorkOrder order, SubmitServicesReq req, String key) {
+        return submit(customer, "CUSTOMER_PAY", StoreSaleCheckout.SYSTEM, order.getEntityNo(), order.getStoreNo(),
+                order.getWorkOrderNo(), req, key);
+    }
+
+    /** 顾客自己结这些要收多少：没有活动和券，会员价照零售的规则。必须在事务外调用。 */
+    long customerTotal(BtyWorkOrder order, List<BtyServiceTask> selected, List<WorkOrderGoods.Line> goods) {
+        var quantities = new TreeMap<String, Integer>();
+        selected.forEach(task -> quantities.merge(task.getSkuNo(), task.getQty().intValueExact(), Math::addExact));
+        return storeSaleCheckout.quote(order.getEntityNo(), order.getStoreNo(), StoreSaleCheckout.SYSTEM,
+                order.getWorkOrderNo(), quantities, goods,
+                new SubmitServicesReq.SourceSelection(SubmitServicesReq.SourceSelection.STORE_SALE, null, null, null),
+                buyer(access.customer(order)), false).totalMinor();
+    }
+
+    /** @param operator 向零售建单时的操作人 */
+    private ServiceSubmissionVO submit(LoginUser user, String operation, String operator, String entity, String store,
+            String workOrder, SubmitServicesReq req, String key) {
+        String actor = user.userNo();
         var root = query.root(entity, store, workOrder);
         String keyHash = IdempotencyScope.requestHash(key);
         String namespace =
@@ -135,14 +162,14 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         user.realm().name(),
                         user.subjectKind().name(),
                         actor,
-                        "BAPI-056",
+                        operation,
                         keyHash);
         String payloadHash =
                 IdempotencyScope.requestHash(workOrder, db.json.writeValueAsString(req));
         var previous = acceptedSubmission(entity, store, namespace, payloadHash, workOrder);
         if (previous != null) {
             AppointmentPersistence.require(payloadHash.equals(previous.getPayloadHash()));
-            return storeSaleCheckout.place(previous, actor);
+            return storeSaleCheckout.place(previous, operator);
         }
         // 现加的项目没有技师和时段，收了钱也开不了工：先用加项接口排好（TDD-美业加项撤单与排班维护 AC4）
         if (!req.additions().isEmpty()) throw BeautyReasons.conflict(ADD_ITEM_FIRST);
@@ -298,7 +325,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                 throw BizException.of(ErrorCode.CONFLICT);
             }
         }
-        return storeSaleCheckout.place(accepted, actor);
+        return storeSaleCheckout.place(accepted, operator);
     }
 
     @Override

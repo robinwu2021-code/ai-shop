@@ -1,10 +1,10 @@
 # TDD-美业顾客自助付款与加项确认
 
-状态：已确认（2026-12-24，§3 八项都按建议），未实现
+状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）后端已实现，其余未做
 档位：2（新表、跨端、牵涉零售与支付）· 需求见 §0 的 AC，没有现成 PRD，不另建
 关联：[美业-任务清单](美业-任务清单.md) 1.21、1.26、1.30、2.16、2.18；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)；[TDD-美业加项撤单与排班维护](TDD-美业加项撤单与排班维护.md)；[TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md)
 代码基线：ai-shop `e05eec9e54`；near-pay `da62a166`；ai-shop-fnb-h5 `40f9f87`（后两个只读）
-创建：2026-12-24 · 最后更新：2026-12-24
+创建：2026-12-24 · 最后更新：2026-12-25
 
 本篇是顾客网页**第二版**的后端：预约线上付完能跳回网页；到店后的服务单由顾客自己付（2.18）；中途加项由顾客本人确认（2.16）。首版网页（看项目、预约、改约、取消、到店付）由另一篇设计，这里只写需要它提供什么（§2.8）。
 
@@ -328,7 +328,7 @@
 | 1 | near-pay 付款链接支持跳回，名单加 `BIZ` | 支付 | 已批准，可以开始 |
 | 2 | 商城一条线加可空的跳回地址 | 零售 | 可与 1 同时；上线在 1 之后 |
 | 3 | `ReturnOrigins` 抽成通用；`appointment/pay` 收跳回地址；单笔查预约时主动问零售 | 美业 | 2 |
-| 4 | 开关 `CUSTOMER_PAY`；`work-order/bill`、`/pay`（会员） | 美业 | 不等 1、2 |
+| 4 | 开关 `CUSTOMER_PAY`；`work-order/bill`、`/pay`（会员，含已认领的散客）。**后端已实现**，见 §6 | 美业 | 不等 1、2 |
 | 5 | 服务单码：建表、出码、兑换、收回 | 美业 | 4 |
 | 6 | 待确认加项：建表、发起、确认、拒绝、代确认；开关 `ITEM_CONFIRM` | 美业 | 顾客端要 4；散客要 5 |
 | 7 | Pocket：出示付款码、发起与代确认加项、两个开关 | Pocket | 5、6 |
@@ -385,7 +385,7 @@
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-还没实现，以下是计划。只跑相关的类。
+`CustomerPayIT` 除跳回地址外都已实现；其余是计划。只跑相关的类。
 
 | AC | 测试 |
 |---|---|
@@ -402,7 +402,27 @@
 
 ## §6 对账二 · 设计 → 实现
 
-实现后填写。
+第 4 项（2026-12-25）。不改库表、不加权限码。入参暂时没有 `returnUrl`，返回暂时没有待确认的加项，分别等第 3、6 项。
+
+| 设计 | 实现 |
+|---|---|
+| §2.2 两个接口 | `MpWorkOrderController`；`CustomerCheckoutService` / `CustomerCheckout`；`MyWorkOrderBillVO`、`PayMyWorkOrderReq`、`WorkOrderPaymentLinkVO` |
+| §2.2 顾客建单 | `ServiceSubmissionServiceImpl#submitForCustomer`，与柜台共用选任务、写送审行；向零售建单的操作人是 `SYSTEM` |
+| §2.4 查单主动问零售 | `CustomerCheckout#catchUp`；单笔的 `appointment/get` 还没做，归第 3 项 |
+| §2.5 谁能看 | `WorkOrderVisitors`：本人、认领的散客。扫码的归第 5 项 |
+| §2.7 开关 | `Policy.CUSTOMER_PAY`、`StoreCapabilities`；也管 `appointment/pay` 和 `availableActions` 的 `PAY` |
+| §2.10 限流、原因码 | `application.yml`（`SHOP_RATE_LIMIT_BEAUTY_WORK_ORDER_PAY`，默认 20）；`DUE_CHANGED`、`ZERO_AMOUNT`、`CUSTOMER_PAY_OFF` 已同步仓内四处，Pocket 还没加 |
+
+设计里没写明、实现时定下的：
+
+- 走试算结账的门店、没结的项目超过 10 个的，顾客不能自己建单，`blockReason` 是 `CUSTOMER_PAY_OFF`，应付为空；柜台建好的单照样能付。
+- 已有未付的单、另外还有要柜台结的项目时，仍是 `PAYABLE`，`dueMinor` 只算能付的，`blockReason` 说明剩下的为什么不能付。
+- 零售暂时查不到时是 `PROCESSING`，`blockReason` 是 `DEPENDENCY_UNAVAILABLE`。
+- `blockReason` 之外的原因码：都付清了再付回 `ALREADY_PAID`；没有要付的、版本或金额对不上回 `DUE_CHANGED`。
+- **账单看不到零售「正在收款」的占用**（端口没给）。柜台或刷卡机正在收时账单仍是 `PAYABLE`，点了付款才回 `PAYMENT_IN_PROGRESS`。§2.3、§2.4 说的「网页显示处理中」要由网页按这个原因码处理。
+- 预约时选线上付仍会建单，不看开关；开关关着只是要不到付款链接，到店由柜台收。
+- 美业单独部署时这两个接口回 `BEAUTY_DEPENDENCY_UNAVAILABLE`，与预约线上付一样（§4「没查清」第 3 条：没有实现）。
+- 上线后没开 `CUSTOMER_PAY` 的门店，预约线上付也会停。已经在用的门店，要在换包后马上开。
 
 ## §7 变更记录
 
@@ -410,3 +430,4 @@
 |---|---|---|
 | 2026-12-24 | 建档 | 任务 2.16、2.18 与预约付完跳回 |
 | 2026-12-24 | §3 八项都按建议定，状态改为已确认 | 用户确认 |
+| 2026-12-25 | §2.12 第 4 项后端实现，补 §6 | 用户要求先做这块 |

@@ -1,5 +1,12 @@
 package ai.neargo.shop.beauty.scenario;
 
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
+import ai.neargo.shop.beauty.service.WorkOrderService;
+import ai.neargo.shop.beauty.dto.MyWorkOrderBillVO;
+import ai.neargo.shop.beauty.dto.PayMyWorkOrderReq;
+import ai.neargo.shop.beauty.dto.WorkOrderPaymentLinkVO;
+import ai.neargo.shop.beauty.api.mp.MpWorkOrderController;
+import ai.neargo.shop.common.ErrorCode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -97,6 +104,56 @@ class BeautyBookingIngressTest {
                     .header("Idempotency-Key", "K1")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.storeOrderNo").value("SO1"))
                     .andExpect(jsonPath("$.payUrl").value("https://pay/x")); }
+            catch (Exception e) { throw new RuntimeException(e); }
+            return null;
+        });
+    }
+    /** 顾客账单与付款：只认登录的顾客，编号不在路径上，缺版本、缺金额、缺幂等键都到不了业务。 */
+    @Test void workOrderBillAndPaymentUseOnlyTheCurrentCustomer() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        var checkout = mock(CustomerCheckoutService.class);
+        when(checkout.bill("C", "BTWO1")).thenReturn(new MyWorkOrderBillVO("BTWO1", 3, "TWD", List.of(), 1000L, 0, 0,
+                MyWorkOrderBillVO.PAYABLE, null));
+        when(checkout.pay("C", new PayMyWorkOrderReq("BTWO1", 3L, 1000L), "K1")).thenReturn(
+                new WorkOrderPaymentLinkVO("SO1", "https://pay/x", null, 1000, 0));
+        var mvc = MockMvcBuilders.standaloneSetup(new MpWorkOrderController(
+                beans.getBeanProvider(WorkOrderService.class), beans.getBeanProvider(CustomerCheckoutService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        String body = "{\"workOrderNo\":\"BTWO1\",\"expectedRevision\":3,\"expectedDueMinor\":1000}";
+        var bill = get("/mp/x/beauty/work-order/bill").param("workOrderNo", "BTWO1");
+        mvc.perform(bill).andExpect(status().isUnauthorized());
+        as(LoginUser.consumer("C", "c"), () -> mvc.perform(bill)
+                .andExpect(jsonPath("$.code").value(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE.code())));
+        beans.registerSingleton("checkout", checkout);
+        as(LoginUser.merchant("M", "m"), () -> {
+            mvc.perform(bill).andExpect(jsonPath("$.code").value(10403));
+            mvc.perform(payment(body).header("Idempotency-Key", "K1")).andExpect(jsonPath("$.code").value(10403));
+        });
+        as(LoginUser.consumer("C", "c"), () -> {
+            for (String broken : List.of("{\"workOrderNo\":\"BTWO1\",\"expectedRevision\":3}",
+                    "{\"workOrderNo\":\"BTWO1\",\"expectedDueMinor\":1000}",
+                    "{\"expectedRevision\":3,\"expectedDueMinor\":1000}",
+                    "{\"workOrderNo\":\"BTWO1\",\"expectedRevision\":3,\"expectedDueMinor\":-1}")) {
+                mvc.perform(payment(broken).header("Idempotency-Key", "K1"))
+                        .andExpect(jsonPath("$.code").value(10400));
+            }
+            mvc.perform(payment(body)).andExpect(jsonPath("$.code").value(10400));
+        });
+        verifyNoInteractions(checkout);
+        as(LoginUser.consumer("C", "c"), () -> {
+            mvc.perform(bill).andExpect(jsonPath("$.dueMinor").value(1000))
+                    .andExpect(jsonPath("$.blockReason").doesNotExist());
+            mvc.perform(payment(body).header("Idempotency-Key", "K1"))
+                    .andExpect(jsonPath("$.storeOrderNo").value("SO1")).andExpect(jsonPath("$.payMinor").value(1000));
+        });
+    }
+    private interface Steps { void run() throws Exception; }
+    private static MockHttpServletRequestBuilder payment(String body) {
+        return post("/mp/x/beauty/work-order/pay").contentType("application/json").content(body);
+    }
+    private void as(LoginUser user, Steps steps) {
+        DelegatedIdentityContext.call(identity(user), () -> {
+            try { steps.run(); }
             catch (Exception e) { throw new RuntimeException(e); }
             return null;
         });
