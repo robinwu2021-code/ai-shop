@@ -103,7 +103,7 @@ class MemberCodeResolveFlowTest {
     }
 
     @Test
-    void issuesUnifiedCodeAndResolvesDurableReferenceWithOnlyMaskedIdentity() {
+    void issuesUnifiedCodeAndResolvesDurableReference() {
         Instant before = Instant.now();
         var code = service.issue("MAIN", user);
         var ref = service.resolve(scope, code.memberCode());
@@ -111,7 +111,7 @@ class MemberCodeResolveFlowTest {
         assertThat(ref.customerRef()).matches("cr1_[A-Za-z0-9_-]{43}");
         assertThat(Duration.between(before, code.expiresAt()).getSeconds()).isBetween(59L, 61L);
         assertThat(Duration.between(before, ref.expiresAt()).getSeconds()).isBetween(119L, 121L);
-        assertThat(ref.maskedName()).isEqualTo("李**");
+        assertThat(ref.maskedName()).as("显示类默认不遮").isEqualTo("李小美");
         assertThat(service.requireReference(scope, ref.customerRef()).userNo()).isEqualTo(user);
         var ctx = new EntitlementContext("MAIN", "B-ACTOR", "query-1", "a".repeat(64));
         assertThat(identity.resolveReference(ctx, new ReferenceQuery(entity, store, ref.customerRef())).userNo())

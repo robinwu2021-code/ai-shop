@@ -167,8 +167,7 @@ class PaymentInvoicePrintEndToEndTest {
         assertPrinted(owner, online + "-SUB", "DELIVERY_HANDOVER", printer);
         String handover = jdbc.queryForObject("select snapshot from biz_print_fact where store_order_no=? and scene=?",
                 String.class, online + "-SUB", "DELIVERY_HANDOVER");
-        assertTrue(handover.contains("\"maskedPhone\":\"138****5678\""), handover);
-        assertFalse(handover.contains("13812345678"), handover);
+        assertTrue(handover.contains("\"maskedPhone\":\"13812345678\""), handover);
 
         // 3. POS 门店零售单：现金付清 → 柜台收银小票
         var sale = storeOrders.create(new StoreOrderService.Scope(owner.entity(), owner.store(), "E2E-CLERK", false, false),
