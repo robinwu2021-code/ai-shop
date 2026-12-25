@@ -1248,6 +1248,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
 
             assertThat(c.returns().customerCancel(TABLE, applied.returnNo(), "x1").status()).isEqualTo("CANCELLED");
             assertThat(c.returns().customerCancel(TABLE, applied.returnNo(), "x1").status()).isEqualTo("CANCELLED");
+            // 撤回后不再显示等批准：顾客和店员两边都没有退款这一项
+            assertThat(c.returns().customerGet(TABLE, applied.returnNo()).refund()).isNull();
+            assertThat(c.returns().get("E", "S", applied.returnNo()).refund()).isNull();
 
             // 店员建的、顾客撤不掉；顾客申请的，店员批准后才退钱
             var staff = c.request("k1", "1");
@@ -1291,6 +1294,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(code(() -> c.returns().create("E", "S2", "CLERK", "B", new CreateReq(0L,
                     List.of(new Line("L", BigDecimal.ONE, null)), "太咸"), "k9"))).isEqualTo(ErrorCode.NOT_FOUND);
             c.returns().reject("E", "S", "BOSS", new RejectReq(asked.returnNo(), asked.version(), "不退"), "j1");
+            assertThat(c.returns().get("E", "S", asked.returnNo()).refund()).as("驳回后不再等批准").isNull();
             assertThat(c.ledger().executed).isEmpty();
             assertThat(c.approve(c.request("k2", "3"), "a2").refund().amountMinor()).isEqualTo(3600);
         });
