@@ -33,6 +33,7 @@ import ai.neargo.shop.spi.marketing.GroupJoinPort.GroupQuote;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.PayOrderNumbers;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -2939,7 +2940,7 @@ public class OrderServiceImpl implements OrderService {
         long[] shares = shares(order.getPayAmount(), subs.stream()
                 .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
         var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now());
-        String method = ai.neargo.shop.spi.pay.PaymentMethods.known(paymentMethod) ? paymentMethod : null;
+        String method = PaymentMethods.known(paymentMethod) ? paymentMethod : null;
         for (int i = 0; i < subs.size(); i++) {
             var sub = subs.get(i);
             if (shares[i] <= 0) continue;
