@@ -24,13 +24,14 @@
 | A | 只读核对 `.61` 的库和 `.81` 的配置，备份 | 不影响 | 不用退 |
 | B | 核对库存服务版本（已并进 A 的配置核对）。**12-24 已换好，不用再换** | 不影响 | 不用退 |
 | C | 跑 13 份库脚本，餐饮仍关着 | 两份会让下单等一下，见 §3 | 12 份能退，`V8` 只能停用 |
+| C+ | 会员营销库 `n_member` 跑 `V13`，旧包照常营业 | 不停服 | 见 §3 末的 C+ |
 | D | 后端换包并核对配置，餐饮仍关着 | 中断约 1 分钟 | 换回旧包，库不用退 |
 | E | 发布餐饮默认定价模板，餐饮仍关着 | 不影响 | 不能取消，只能改版；做完后 `55` 不能再退 |
 | F | 用 `food-switch.sh` 改启动参数，打开餐饮，重启 | 再中断约 1 分钟 | 起不来自动退回；起来后用 `food-switch.sh off` 关 |
 | G | 装新版 App；给首店通过、开通入口、设好 | 只影响首店 | 收回入口 |
 | H | 真机验收 | 只影响首店 | — |
 
-**先后不能换的**：C 整步（尤其 `55`）要在 D 之前；E 要在 D 之后；G 的开通入口放最后，免得店员看得到却用不了。
+**先后不能换的**：C 整步（尤其 `55`）和 C+ 都要在 D 之前；E 要在 D 之后；G 的开通入口放最后，免得店员看得到却用不了。
 
 ## 2 A：执行前
 
@@ -147,6 +148,17 @@ bash db.sh verify
 
 应看到 13 行 `ok`。行数对比里 `mch_role` 多 3、`mch_role_point` 多 42、`mch_role_template` 多 3、`mch_role_template_rev` 多 3、`mch_role_template_point` 多 42，都来自 `V8`；其他表有变化，看是不是新业务。
 
+### C+：换包前跑会员营销库 `V13`
+
+**不在上面 13 份里，容易漏。** 首店包带 `V13`、不带 `V14`–`V16`；`V13` 要在旧包照常营业时跑完，再换包。它和 13 份谁先谁后都行。
+
+脚本、核对和退回都在[美业换包单](../beauty-next-release/README.md)的「再下一次换包」：`pack.sh <目录> A` 只打 `V13` 这一份，传到 `.61` 后依次 `member-db.sh check`、`backup V13`、`apply V13`、`verify`。执行要用户另行批准。
+
+### 主库 `n_base` 的 `V9`、`V10`：这次都不用跑
+
+- `V9`（前台接待的角色模板，美业）：**12-23 已执行**，不要再跑。
+- `V10`：属于零售，不在首店范围，首店包里也没有它。不是漏了。
+
 ### 做完 C、还没换包：旧包照常能跑
 
 `.81` 现在是 `66755bacf-beauty`（源码 `66755bacf1`）。13 份脚本只改了 4 张原有的表，加上角色模板那几张，逐张对过旧包的代码：
@@ -197,6 +209,18 @@ HOLD=1 bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
    - 停旧包前的这一会儿冒出了别的类型：现在没有批准过的办法能让服务起来，立即联系用户和零售会话。所以第 2 步与第 3 步要紧挨着做。
 5. 在 `.81` 的窗口里敲 `0`，新包开始启动。敲别的它会继续等。
 
+**换包前必查：`run.sh` 找的包名和 `swap.sh` 放的包名要一样。** `swap.sh` 把新包放到 `releases/shop-app-v2-<新标签>.jar`；仓库里的 `run.sh` 副本找的是 `shop-app-v2-<标签>-beauty.jar`，多一个 `-beauty`。现场若也这样写，旧包停了以后新包会因为找不到文件起不来。在 `.81` 看：
+
+```bash
+grep '^JAR=' /data0/app/ai-shop-v2-beauty/run.sh
+```
+
+```bash
+ls -l /data0/app/ai-shop-v2-beauty/releases/ && cat /data0/app/ai-shop-v2-beauty/release-ref
+```
+
+把新标签代进 `JAR=` 那一行，得到的文件名要正好是 `shop-app-v2-<新标签>.jar`。对不上就停，先定怎么改，不要在换包当中改。
+
 **不加 `HOLD` 会怎样**：有旧格式行时新包起不来，120 秒后自动退回旧包，旧包也起不来，要一直断到有人去归档。
 
 **以后只重启旧包也一样要查**：手工 `run.sh restart` 之前，先 `run.sh stop`，查完再 `run.sh start`。
@@ -220,6 +244,7 @@ HOLD=1 bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
 | `SHOP_MODULES_RISK_DATASOURCE`、`SHOP_RISK_BANNED_WORD_TABLE` † | 服务库的数据源名、`risk_banned_word` | 商品提交不了审核 |
 | `SHOP_PAY_ENTITY_PROFILES_ENABLED` | `true` | 主体审核的结果传不过来，主体一直不是 `ACTIVE` |
 | `COMMERCE_ENABLED`、`COMMERCE_STORE_CREATION_ENABLED` | `true` | 新店不是新模型（`STORE_V1`），餐饮入口开不了 |
+| `SHOP_PRINT_AGENT_TRUSTED_PROXIES`（`site-check.sh` 不查这一项，要人工看） | `192.168.3.166`，写在 `ai-shop-all-v2.env`，和换包一起重启。只写网关这一台 | 默认一个都不认：店里的打印代理配不了对，全回 401，厨房票打不出来。做法与原因见[首店打印安装](../food-job/首店打印安装.md) §5.2 |
 | `shop.inventory.remote-stock-sync.enabled` | **保持关**，不设就是关 | 打开会读写正式库没有的 `prd_store_stock_sync`，改门店库存报 500 |
 
 起来以后：健康检查正常，日志没有 `Unknown column`、`doesn't exist`；零售、美业各走一单。餐饮接口此时应回 404。
