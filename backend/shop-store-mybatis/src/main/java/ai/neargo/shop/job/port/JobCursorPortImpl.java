@@ -1,5 +1,6 @@
 package ai.neargo.shop.job.port;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.job.cursor.JobCursor;
 import ai.neargo.shop.job.cursor.JobCursorMapper;
 
@@ -36,11 +37,11 @@ public class JobCursorPortImpl implements JobCursorPort {
         return row == null
                 ? Optional.empty()
                 : Optional.of(new Watermark(
-                        instant(row.getWatermarkAt()),
+                        UtcTime.instant(row.getWatermarkAt()),
                         row.getWatermarkNo(),
                         row.getWatermarkSeq(),
                         row.getOverlapSeconds() == null ? 0 : row.getOverlapSeconds(),
-                        instant(row.getLastSuccessAt()),
+                        UtcTime.instant(row.getLastSuccessAt()),
                         row.getVersion() == null ? 0 : row.getVersion()));
     }
 
@@ -55,7 +56,7 @@ public class JobCursorPortImpl implements JobCursorPort {
             row.setScopeNo(key.scopeNo());
             row.setEntityNo(next.entityNo());
             row.setStoreNo(next.storeNo());
-            row.setWatermarkAt(local(next.at()));
+            row.setWatermarkAt(UtcTime.of(next.at()));
             row.setWatermarkNo(next.no());
             row.setWatermarkSeq(next.seq());
             row.setOverlapSeconds(next.overlapSeconds());
@@ -80,7 +81,7 @@ public class JobCursorPortImpl implements JobCursorPort {
                                 .eq("scope_type", key.scopeType())
                                 .eq("scope_no", key.scopeNo())
                                 .eq("version", expectedVersion)
-                                .set("watermark_at", local(next.at()))
+                                .set("watermark_at", UtcTime.of(next.at()))
                                 .set("watermark_no", next.no())
                                 .set("watermark_seq", next.seq())
                                 .set("overlap_seconds", next.overlapSeconds())
@@ -106,7 +107,7 @@ public class JobCursorPortImpl implements JobCursorPort {
                                 .eq("job_name", jobName)
                                 .eq("scope_type", scopeType)
                                 .in("scope_no", scopeNos)))
-            if (row.getLastSuccessAt() != null) out.put(row.getScopeNo(), instant(row.getLastSuccessAt()));
+            if (row.getLastSuccessAt() != null) out.put(row.getScopeNo(), UtcTime.instant(row.getLastSuccessAt()));
         return out;
     }
 
@@ -116,13 +117,5 @@ public class JobCursorPortImpl implements JobCursorPort {
                 .eq("job_name", key.jobName())
                 .eq("scope_type", key.scopeType())
                 .eq("scope_no", key.scopeNo());
-    }
-
-    private static Instant instant(LocalDateTime t) {
-        return t == null ? null : t.toInstant(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime local(Instant t) {
-        return t == null ? null : LocalDateTime.ofInstant(t, ZoneOffset.UTC);
     }
 }
