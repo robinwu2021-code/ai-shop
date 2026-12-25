@@ -131,10 +131,12 @@ public class DiningSessionServiceImpl implements DiningSessionService {
             return new Seating(null,false,false);
         }
     }
+    private List<FnbTableOccupancy> seatedAt(String entity,String table) {
+        return occupancies==null ? List.of():occupancies.activeForTable(entity,table);
+    }
     /** 这张桌上开着的预点单；拼桌时一张桌可以有几张，那就没法替顾客选，交给店员确认。 */
-    private List<String> openChecksAt(String entity,String store,String table) {
-        if(occupancies==null) return List.of();
-        var numbers=occupancies.activeForTable(entity,table).stream().map(FnbTableOccupancy::getCheckNo)
+    private List<String> openChecksAt(String entity,String store,List<FnbTableOccupancy> seated) {
+        var numbers=seated.stream().map(FnbTableOccupancy::getCheckNo)
                 .filter(Objects::nonNull).distinct().toList();
         if(numbers.isEmpty()) return numbers;
         return checks.selectList(Wrappers.<FnbCheck>lambdaQuery().eq(FnbCheck::getEntityNo,entity)
@@ -267,8 +269,10 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     if(seating.prepay()) session.setScope("[\"TABLE_MENU\",\"TABLE_CART\"]");
                     if(seating.postpay()) {
                         // 只读不锁：读完后预点单被关，挂上去的会话使用时会被拒，关单事件也会撤它。
-                        var open=openChecksAt(entity,store,target.tableNo());
-                        if(open.isEmpty()) result0.set("NO_CHECK");
+                        var seated=seatedAt(entity,target.tableNo());
+                        var open=openChecksAt(entity,store,seated);
+                        // 占着桌却没有开着的单：正在结账，或付清了人还没走。这时开台必定被占台挡下，不能说是空桌。
+                        if(open.isEmpty()) result0.set(seated.isEmpty() ? "NO_CHECK":"TABLE_BUSY");
                         else if(seating.autoJoin() && open.size()==1) {
                             session.setCheckNo(open.getFirst());session.setScope("[\"TABLE_MENU\",\"CHECK_CART\"]");
                             joined.set(open.getFirst());result0.set("JOINED");

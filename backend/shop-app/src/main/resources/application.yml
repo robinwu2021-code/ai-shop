@@ -131,6 +131,9 @@ shop:
   modules:
     invoice:
       datasource: service
+    # 图片记账 file_media_asset 在平台服务库（TDD-图片记账换到服务库）；绑到没有这张表的库，启动失败
+    media:
+      datasource: service
   trade:
     channel:
       # New external receivable admission is opt-in; this does not enable a supplier or local cash acknowledgement.

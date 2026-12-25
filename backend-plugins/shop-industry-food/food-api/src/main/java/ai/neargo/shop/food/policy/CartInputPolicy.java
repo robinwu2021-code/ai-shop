@@ -21,6 +21,9 @@ public final class CartInputPolicy {
     /** This is per line and per selection kind, not a separate allowance for each bound group. */
     public static final int MAX_SELECTIONS = 100;
 
+    /** 新加进购物车的行号最多多长：试算把它写进 ord_price_quote_line.source_line_no，正式库是 32 位。以前加进来的长行号仍可读、可删 */
+    public static final int MAX_LINE_REF = 32;
+
     /** 一道菜的备注最多多少字；印在厨房单上，太长看不清 */
     public static final int MAX_NOTE = 100;
 

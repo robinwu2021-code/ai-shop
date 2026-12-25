@@ -1284,12 +1284,13 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 admission.requireFulfillmentAllowed(identity.entityNo(), fulfillment, null);
         // 买家确认、自动收货都认库存回执；服务单没有回执，收下来就永远完成不了
         if (buyerConfirm && !stocked(fulfillment)) throw unsupported();
-        if (mode == Mode.PREPAY) {
+        // 店员代下的当面收，现金不需要通道，也不问支付服务：它连不上时照样能下（用户 2026-12-25 定）
+        if (mode == Mode.PREPAY && !staff) {
             var pay = merchants.payCapabilityOf(identity.entityNo(), identity.storeNo());
             if (pay == null) throw unsupported();
-            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款。
-            // 店员代下的当面收，现金不需要通道；顾客自己下的付不了，不收
-            if (!staff && (pay.payMethods() == null || pay.payMethods().isEmpty())
+            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款，
+            // 顾客自己下的付不了，不收
+            if ((pay.payMethods() == null || pay.payMethods().isEmpty())
                     && merchants.activeChannelsOf(identity.entityNo(), identity.storeNo()).isEmpty())
                 throw BizException.of(ErrorCode.STORE_ONLINE_PAY_NOT_OPEN);
             if (pay.wouldExceed(quote.totals().receivableMinor()))

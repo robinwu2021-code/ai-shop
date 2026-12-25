@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.media.port.MediaPublicSourcePortImpl;
 import ai.neargo.shop.spi.media.MediaPublicSourceFacts;
 import ai.neargo.shop.spi.media.MediaPublicSourcePort;
@@ -56,7 +57,7 @@ class MediaPublicSourcePortTest {
                         c -> {
                             var sql = new JdbcTemplate(c.getBean(DataSource.class));
                             sql.execute(
-                                    "CREATE TABLE sys_media_asset(id BIGINT PRIMARY KEY,asset_key"
+                                    "CREATE TABLE file_media_asset(id BIGINT PRIMARY KEY,asset_key"
                                             + " VARCHAR(512),entity_no VARCHAR(32),store_no"
                                             + " VARCHAR(32),biz_type VARCHAR(32),status"
                                             + " VARCHAR(32),purge_batch_no VARCHAR(32),bytes"
@@ -64,7 +65,7 @@ class MediaPublicSourcePortTest {
                                             + " VARCHAR(128),created_at DATETIME(3),updated_at"
                                             + " DATETIME(3))");
                             sql.update(
-                                    "INSERT INTO sys_media_asset"
+                                    "INSERT INTO file_media_asset"
                                         + " VALUES(1,?,'E','S','GOODS','ACTIVE',NULL,1234,"
                                         + "640,480,'image/jpeg','2026-10-01"
                                         + " 00:00:00','2026-10-01 00:00:00')",
@@ -129,7 +130,7 @@ class MediaPublicSourcePortTest {
                     assertThat(
                                     f.sql()
                                             .queryForObject(
-                                                    "SELECT count(*) FROM sys_media_asset",
+                                                    "SELECT count(*) FROM file_media_asset",
                                                     Integer.class))
                             .isOne();
                 });
@@ -139,13 +140,13 @@ class MediaPublicSourcePortTest {
     void everyRequestedAssetMustBeOwnedActiveGoodsAndNotInPurge() {
         for (var mutation :
                 List.of(
-                        "UPDATE sys_media_asset SET entity_no='OTHER'",
-                        "UPDATE sys_media_asset SET store_no='OTHER'",
-                        "UPDATE sys_media_asset SET biz_type='QUAL'",
-                        "UPDATE sys_media_asset SET status='PENDING'",
-                        "UPDATE sys_media_asset SET status='RECLAIMABLE'",
-                        "UPDATE sys_media_asset SET status='PURGED'",
-                        "UPDATE sys_media_asset SET purge_batch_no='PURGE'")) {
+                        "UPDATE file_media_asset SET entity_no='OTHER'",
+                        "UPDATE file_media_asset SET store_no='OTHER'",
+                        "UPDATE file_media_asset SET biz_type='QUAL'",
+                        "UPDATE file_media_asset SET status='PENDING'",
+                        "UPDATE file_media_asset SET status='RECLAIM'",
+                        "UPDATE file_media_asset SET status='PURGED'",
+                        "UPDATE file_media_asset SET purge_batch_no='PURGE'")) {
             run(
                     f -> {
                         f.sql().update(mutation);
@@ -194,7 +195,7 @@ class MediaPublicSourcePortTest {
                                 .as(url)
                                 .isInstanceOf(BizException.class);
                     }
-                    f.sql().update("UPDATE sys_media_asset SET asset_key='E/S/qual/private.jpg'");
+                    f.sql().update("UPDATE file_media_asset SET asset_key='E/S/qual/private.jpg'");
                     var store = store();
                     assertThatThrownBy(
                                     () ->
@@ -214,11 +215,11 @@ class MediaPublicSourcePortTest {
     void changesWhileResolvingOriginalStorageAreRejected() {
         for (var mutation :
                 List.of(
-                        "UPDATE sys_media_asset SET bytes=4321",
-                        "UPDATE sys_media_asset SET width=800",
-                        "UPDATE sys_media_asset SET entity_no='OTHER'",
-                        "UPDATE sys_media_asset SET status='RECLAIMABLE'",
-                        "UPDATE sys_media_asset SET purge_batch_no='PENDING_PURGE'"))
+                        "UPDATE file_media_asset SET bytes=4321",
+                        "UPDATE file_media_asset SET width=800",
+                        "UPDATE file_media_asset SET entity_no='OTHER'",
+                        "UPDATE file_media_asset SET status='RECLAIM'",
+                        "UPDATE file_media_asset SET purge_batch_no='PENDING_PURGE'"))
             run(
                     f -> {
                         var store = store();
@@ -239,13 +240,13 @@ class MediaPublicSourcePortTest {
         run(
                 f -> {
                     var first = port(f, store()).capture(REQUEST);
-                    f.sql().update("UPDATE sys_media_asset SET updated_at='2026-10-02 00:00:00'");
+                    f.sql().update("UPDATE file_media_asset SET updated_at='2026-10-02 00:00:00'");
                     var refreshed = port(f, store()).capture(REQUEST);
                     assertThat(refreshed.assets().getFirst().sourceRevision())
                             .isEqualTo(first.assets().getFirst().sourceRevision());
                     f.sql()
                             .update(
-                                    "UPDATE sys_media_asset SET"
+                                    "UPDATE file_media_asset SET"
                                             + " width=NULL,height=NULL,content_type=NULL");
                     var unknown = port(f, store()).capture(REQUEST).assets().getFirst();
                     assertThat(unknown.width()).isNull();
@@ -255,11 +256,11 @@ class MediaPublicSourcePortTest {
                             .isNotEqualTo(first.assets().getFirst().sourceRevision());
                     f.sql()
                             .update(
-                                    "INSERT INTO sys_media_asset SELECT"
+                                    "INSERT INTO file_media_asset SELECT"
                                         + " 2,'E/S/goods/b.jpg',entity_no,store_no,"
                                         + "biz_type,status,purge_batch_no,bytes,width,"
                                         + "height,content_type,created_at,updated_at"
-                                        + " FROM sys_media_asset WHERE id=1");
+                                        + " FROM file_media_asset WHERE id=1");
                     var ordered = new Request("E", "S", List.of("E/S/goods/b.jpg", KEY));
                     assertThat(port(f, store()).capture(ordered).assets())
                             .extracting(a -> a.assetKey())
@@ -297,7 +298,7 @@ class MediaPublicSourcePortTest {
                                             MediaPublicSourceFacts.validate(
                                                     REQUEST, facts, NOW.plusSeconds(30)))
                             .isInstanceOf(IllegalStateException.class);
-                    f.sql().update("UPDATE sys_media_asset SET bytes=0");
+                    f.sql().update("UPDATE file_media_asset SET bytes=0");
                     assertThatThrownBy(() -> port(f, store()).capture(REQUEST))
                             .isInstanceOf(BizException.class);
                 });
@@ -335,6 +336,8 @@ class MediaPublicSourcePortTest {
                 .withUserConfiguration(
                         MediaAssetQueryPortTest.Fixture.class, MediaPublicSourcePortImpl.class)
                 .withBean(MediaStore.class, this::store)
+                .withInitializer(c -> c.getBeanFactory().registerAlias(
+                        "transactionManager", ModuleDataSources.MEDIA_TX_MANAGER))
                 .withPropertyValues(
                         "spring.datasource.url=jdbc:h2:mem:media_component_"
                                 + UUID.randomUUID()
