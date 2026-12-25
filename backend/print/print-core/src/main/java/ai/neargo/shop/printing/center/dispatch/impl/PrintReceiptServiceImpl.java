@@ -1,6 +1,8 @@
 package ai.neargo.shop.printing.center.dispatch.impl;
 
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 
@@ -184,16 +186,11 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                                 .eq("status", "PENDING")
                                 .orderByAsc("id")
                                 .last("LIMIT " + budget.maxItems()));
-        int done = 0, failed = 0;
-        for (var item : ids) {
-            try {
-                tx.executeWithoutResult(status -> apply(item.getId()));
-                done++;
-            } catch (Exception e) {
-                failed++;
-            }
-        }
-        return new PrintWorkReport(ids.size(), done, failed, ids.size() == budget.maxItems());
+        var round = RecoveryBatch.run(ids, item -> {
+            tx.executeWithoutResult(status -> apply(item.getId()));
+            return Outcome.DONE;
+        }, (item, e) -> { });
+        return new PrintWorkReport(ids.size(), round.done(), round.failed(), ids.size() == budget.maxItems());
     }
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
