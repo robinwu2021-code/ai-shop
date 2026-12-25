@@ -21,8 +21,7 @@ import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.PmtEnrollment;
@@ -476,7 +475,7 @@ final class OnlineCheckout {
                 || a.getArgument(1).equals(a.getArgument(2)));
         var recovery = mock(OrderCreationRecoveryService.class);
         when(recovery.register(any(), any(), any(), any(), any())).thenAnswer(a -> a.getArgument(0));
-        Map.of("documentNumbers", numbers(), "createRequestHasher",
+        Map.of("numbers", numbers(), "createRequestHasher",
                 new OrderCreateRequestHasher(JsonMapper.builder().build()), "creationRecovery", recovery, "stockAllocator",
                 stock, "saleRestrictions", mock(SaleRestrictionPort.class), "paymentResolutions",
                 mock(PaymentResolutionService.class), "storeQueries", mock(StoreOrderQueryService.class), "freightPort", freight())
@@ -518,15 +517,13 @@ final class OnlineCheckout {
         return port;
     }
 
-    private static DocumentNumberCoordinator numbers() {
-        var numbers = mock(DocumentNumberCoordinator.class);
+    private static SequenceNumbers numbers() {
+        var numbers = mock(SequenceNumbers.class);
         var sequence = new AtomicLong();
-        when(numbers.takeReserved(any())).thenAnswer(a -> {
-            DocumentType type = a.getArgument(0);
-            return new ReservedDocumentNumber(type, LocalDate.now(),
-                    DocumentNumberFormatter.format(type, LocalDate.now(), sequence.incrementAndGet()));
-        });
-        when(numbers.bindReserved(any(), any())).thenAnswer(a -> a.<ReservedDocumentNumber>getArgument(1).value());
+        when(numbers.next("OD")).thenAnswer(a -> DocumentNumberFormatter.format(DocumentType.TRADE_ORDER,
+                LocalDate.now(), sequence.incrementAndGet()));
+        when(numbers.next("OS")).thenAnswer(a -> DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,
+                LocalDate.now(), sequence.incrementAndGet()));
         return numbers;
     }
 

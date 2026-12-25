@@ -29,8 +29,7 @@ import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
@@ -137,7 +136,7 @@ class IndustryOrderServiceTest {
     @Mock PricingSourceService sources;
     @Mock OutboxEventBus events;
     @Mock ObjectProvider<InventoryReservationPort> inventoryProviders;
-    @Mock DocumentNumberCoordinator numbers;
+    @Mock SequenceNumbers numbers;
     @Mock GoodsQueryPort goods;
     @Mock MerchantScopeFactsPort ownerScopes;
     @Mock StoreDirectoryPort stores;
@@ -619,12 +618,12 @@ class IndustryOrderServiceTest {
         var date = LocalDate.of(2026, 10, 23);
         String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
         String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-        when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
-        when(numbers.transaction(any(), any()))
-                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+        when(numbers.next("OD"))
+                .thenReturn(orderNo);
+        when(numbers.next("OS"))
+                .thenReturn(subNo);
+        when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(3)).get());
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         var intent = new AtomicReference<OrdCreateIntent>();
         var binding = new AtomicReference<OrdIndustryOrderSource>();
@@ -916,12 +915,12 @@ class IndustryOrderServiceTest {
         var date = LocalDate.of(2026, 10, 23);
         String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 21);
         String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 21);
-        when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
-        when(numbers.transaction(any(), any()))
-                .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+        when(numbers.next("OD"))
+                .thenReturn(orderNo);
+        when(numbers.next("OS"))
+                .thenReturn(subNo);
+        when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
         when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
         var intent = new AtomicReference<OrdCreateIntent>();
         var binding = new AtomicReference<OrdIndustryOrderSource>();
@@ -1591,12 +1590,12 @@ class IndustryOrderServiceTest {
         var date = LocalDate.of(2026, 10, 24);
         String order = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
         String child = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-        when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, order));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, child));
-        when(numbers.transaction(any(), any()))
-                .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+        when(numbers.next("OD"))
+                .thenReturn(order);
+        when(numbers.next("OS"))
+                .thenReturn(child);
+        when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
         var storedIntent = new AtomicReference<OrdCreateIntent>();
         var storedBinding = new AtomicReference<OrdIndustryOrderSource>();
         when(intents.selectOne(any())).thenAnswer(call -> storedIntent.get());
@@ -1963,12 +1962,12 @@ class IndustryOrderServiceTest {
             var date = LocalDate.of(2026, 12, 22);
             String orderNo = DocumentNumberFormatter.format(DocumentType.TRADE_ORDER, date, 1);
             String subNo = DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, date, 1);
-            lenient().when(numbers.takeReserved(DocumentType.TRADE_ORDER))
-                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_ORDER, date, orderNo));
-            lenient().when(numbers.takeReserved(DocumentType.TRADE_SUBORDER))
-                    .thenReturn(new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, date, subNo));
-            lenient().when(numbers.transaction(any(), any()))
-                    .thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
+            lenient().when(numbers.next("OD"))
+                    .thenReturn(orderNo);
+            lenient().when(numbers.next("OS"))
+                    .thenReturn(subNo);
+            lenient().when(ownershipWrites.withStoreLock(any(), any(), any(), any()))
+                    .thenAnswer(call -> ((Supplier<?>) call.getArgument(3)).get());
             lenient().when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
             lenient().when(intents.insert(any(OrdCreateIntent.class))).thenAnswer(call -> keep(intent, call.getArgument(0)));
             lenient().when(intents.lock(orderNo)).thenAnswer(call -> intent.get());

@@ -21,8 +21,7 @@ import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -163,7 +162,7 @@ class StoreOrderOneQuoteTest {
 
     @BeforeEach
     void wire() {
-        var numbers = mock(DocumentNumberCoordinator.class);
+        var numbers = mock(SequenceNumbers.class);
         var ownership = mock(StoreOwnershipWritePort.class);
         var json = JsonMapper.builder().build();
         var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS, grades);
@@ -182,10 +181,8 @@ class StoreOrderOneQuoteTest {
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();
-        when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER)).thenAnswer(a -> new ReservedDocumentNumber(
-                DocumentType.TRADE_SUBORDER, LocalDate.now(), DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER,
-                        LocalDate.now(), sequence.incrementAndGet())));
+        when(numbers.next("OS")).thenAnswer(a ->
+                DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, LocalDate.now(), sequence.incrementAndGet()));
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(3)).get());
         when(stock.lock(anyString(), anyList())).thenReturn(List.of());
         when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");

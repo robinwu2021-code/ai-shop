@@ -18,8 +18,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.numbering.DocumentType;
-import ai.neargo.shop.numbering.ReservedDocumentNumber;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -87,7 +86,7 @@ class StoreOrderServiceImplIndustryCallerTest {
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
     private final GoodsPricingPolicyPort pricing = mock(GoodsPricingPolicyPort.class);
     private final StoreOwnershipWritePort ownership = mock(StoreOwnershipWritePort.class);
-    private final DocumentNumberCoordinator numbers = mock(DocumentNumberCoordinator.class);
+    private final SequenceNumbers numbers = mock(SequenceNumbers.class);
     private final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
     private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
@@ -108,11 +107,9 @@ class StoreOrderServiceImplIndustryCallerTest {
         ReflectionTestUtils.setField(service, "lineDelivery", mock(OrderLineDelivery.class));
         ReflectionTestUtils.setField(service, "benefits", mock(OrderBenefitPort.class));
         ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
-        when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
         var today = LocalDate.now();
-        var reserved = new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, today,
+        when(numbers.next("OS")).thenReturn(
                 ai.neargo.shop.numbering.DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, today, 1));
-        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER)).thenReturn(reserved);
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(3)).get());
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(pricing.taxClasses(any(), any())).thenReturn(Map.of());

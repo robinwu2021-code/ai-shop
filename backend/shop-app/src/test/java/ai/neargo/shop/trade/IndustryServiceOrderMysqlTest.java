@@ -124,7 +124,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -1558,17 +1557,13 @@ class IndustryServiceOrderMysqlTest {
 
     private static final AtomicLong SEQUENCE = new AtomicLong(700_000);
 
-    private ai.neargo.shop.numbering.store.DocumentNumberCoordinator numbers() {
-        var generator = mock(ai.neargo.shop.numbering.DocumentNumberGenerator.class);
-        when(generator.reserve(any(), any(Instant.class))).thenAnswer(call -> {
-            ai.neargo.shop.numbering.DocumentType type = call.getArgument(0);
-            var today = LocalDate.now();
-            return new ai.neargo.shop.numbering.ReservedDocumentNumber(type, today,
-                    ai.neargo.shop.numbering.DocumentNumberFormatter.format(type, today, SEQUENCE.incrementAndGet()));
-        });
-        return new ai.neargo.shop.numbering.store.DocumentNumberCoordinator(
-                new ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository(
-                        ai.neargo.shop.numbering.DocumentOwner.CORE, (DataSourceTransactionManager) tx), generator, tx);
+    private ai.neargo.shop.numbering.SequenceNumbers numbers() {
+        var numbers = mock(ai.neargo.shop.numbering.SequenceNumbers.class);
+        when(numbers.next(any())).thenAnswer(call -> ai.neargo.shop.numbering.DocumentNumberFormatter.format(
+                "OD".equals(call.getArgument(0)) ? ai.neargo.shop.numbering.DocumentType.TRADE_ORDER
+                        : ai.neargo.shop.numbering.DocumentType.TRADE_SUBORDER,
+                LocalDate.now(), SEQUENCE.incrementAndGet()));
+        return numbers;
     }
 
     private IndustryOrderAmendmentMapper amendmentRows() {

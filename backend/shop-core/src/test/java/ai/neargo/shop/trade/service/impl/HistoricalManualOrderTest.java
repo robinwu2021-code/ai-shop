@@ -16,7 +16,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.EventPublisher;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -173,7 +173,7 @@ class HistoricalManualOrderTest {
     private StoreOrderServiceImpl service() {
         var service = new StoreOrderServiceImpl(orders, subOrders, items, mock(InvoiceDataFillMapper.class),
                 mock(GoodsQueryPort.class), mock(GoodsPricingPolicyPort.class), mock(StoreOwnershipWritePort.class),
-                mock(DocumentNumberCoordinator.class), none(InvoicePort.class), tx, collected);
+                mock(SequenceNumbers.class), none(InvoicePort.class), tx, collected);
         service.setStatusWriter(writer);
         var steps = mock(CashSteps.class);
         when(steps.of("TWD")).thenReturn(100L);

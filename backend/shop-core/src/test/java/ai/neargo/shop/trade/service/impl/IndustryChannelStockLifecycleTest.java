@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch;
@@ -97,6 +97,8 @@ class IndustryChannelStockLifecycleTest {
     final JsonMapper json = JsonMapper.builder().findAndAddModules().build();
     final InventoryDemandPlanPort inventory = mock(InventoryDemandPlanPort.class);
     final IndustryChannelOrderSourcePort source = mock(IndustryChannelOrderSourcePort.class);
+    final SequenceNumbers numbers = mock(SequenceNumbers.class);
+    Data originalData;
     IndustryChannelOrderStore store;
     ChannelFundingHistoryMapper histories;
     IndustryChannelStockPreparation service;
@@ -146,10 +148,13 @@ class IndustryChannelStockLifecycleTest {
                         session.getMapper(ChannelPolicyMapper.class),
                         session.getMapper(ChannelPreparationMapper.class),
                         json,
-                        mock(DocumentNumberCoordinator.class),
+                        numbers,
                         new DataSourceTransactionManager(dataSource),
                         Clock.fixed(now, ZoneOffset.UTC));
-        store.setOwnershipWrites(mock(StoreOwnershipWritePort.class));
+        var ownership = mock(StoreOwnershipWritePort.class);
+        when(ownership.withStoreLock(any(), any(), any(), any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(3)).get());
+        store.setOwnershipWrites(ownership);
         histories = session.getMapper(ChannelFundingHistoryMapper.class);
         store.fundingHistory(histories);
         var beans = new DefaultListableBeanFactory();
@@ -199,6 +204,7 @@ class IndustryChannelStockLifecycleTest {
                         List.of(new InvoiceLine("LINE", quantity, "KG", 100, 0, 0, 100)),
                         List.of(component),
                         new Totals(100, 0, 0, 0, 100, 0, 0, 0, 100));
+        originalData = data;
         ref = new Reference(scope, "FOOD", "SOURCE", 1, PricingSnapshotHash.of(data), "IMPORT");
         store.atomic(
                 () -> {
@@ -353,6 +359,32 @@ class IndustryChannelStockLifecycleTest {
                                 null,
                                 null,
                                 "UNKNOWN")));
+    }
+
+    /** 导入行与报价同一个交易库事务：报价写不进去，导入行也不留 */
+    @Test
+    void anImportIsNotLeftBehindWhenItsQuoteCannotBeWritten() {
+        when(numbers.next("OD")).thenReturn("OD-1");
+        when(numbers.next("OS")).thenReturn("OS-1");
+        var d = originalData;
+        var data = new Data(d.scope(), d.sourceSystem(), "SOURCE-2", 1, "IMPORT-2", d.channel(), "EXTERNAL-2",
+                d.externalDocumentHash(), d.externalReadReceiptRef(), d.externalFinancialHash(), d.currency(),
+                d.collection(), d.collectionRef(), d.fulfillment(), d.party(), d.delivery(), d.orderedAt(),
+                d.invoiceLines(), d.components(), d.totals());
+        var other = new Reference(scope, "FOOD", "SOURCE-2", 1, PricingSnapshotHash.of(data), "IMPORT-2");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.create(new IndustryChannelOrderSourcePort.Facts(other, data, now,
+                now.plusSeconds(25), "R".repeat(300)))).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThat(store.imports.selectCount(null)).as("只有原来那一行").isEqualTo(1);
+
+        var created = store.create(new IndustryChannelOrderSourcePort.Facts(other, data, now, now.plusSeconds(25), "SOURCE_READ"));
+        assertThat(created.getOrderNo()).isEqualTo("OD-1");
+        assertThat(created.getSubOrderNo()).isEqualTo("OS-1");
+        // 同一来源再来一次：回原单，不再取号
+        org.mockito.Mockito.clearInvocations(numbers);
+        assertThat(store.create(new IndustryChannelOrderSourcePort.Facts(other, data, now, now.plusSeconds(25), "SOURCE_READ")).getOrderNo())
+                .isEqualTo("OD-1");
+        org.mockito.Mockito.verifyNoInteractions(numbers);
     }
 
     @Test
