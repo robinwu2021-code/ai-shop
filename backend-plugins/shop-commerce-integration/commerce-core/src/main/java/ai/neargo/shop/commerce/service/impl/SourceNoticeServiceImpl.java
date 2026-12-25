@@ -14,6 +14,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Kind;
 import ai.neargo.shop.spi.commerce.ChannelSourceValidationPort.Owner;
@@ -127,160 +129,156 @@ public final class SourceNoticeServiceImpl implements SourceNoticeService, Chann
                                                 .le("effective_at", UtcTime.now())
                                                 .orderByAsc("next_check_at", "id")
                                                 .last("LIMIT " + limit)));
-        int processed = 0;
-        for (var row : due) {
-            try {
-                var scopes =
-                        db.commands.query(
-                                () ->
-                                        db.scopes.selectList(
-                                                Wrappers.<CimCatalogScope>query()
-                                                        .eq("tenant_no", "MAIN")
-                                                        .eq("entity_no", row.getEntityNo())
-                                                        .eq(
-                                                                row.getStoreNo() != null,
-                                                                "store_no",
-                                                                row.getStoreNo())
-                                                        .eq("status", "ACTIVE")
-                                                        .gt("id", row.getScopeCursor())
-                                                        .orderByAsc("id")
-                                                        .last("LIMIT 101")));
-                long cursor = row.getScopeCursor();
-                int size = Math.min(scopes.size(), 100);
-                for (int i = 0; i < size; i++) {
-                    var scope = scopes.get(i);
-                    var policy = db.commands.query(() -> db.policy(scope.getScopeNo()));
-                    if (!policy.getEnabled() || !policy.getOnPublish()) {
-                        cursor = scope.getId();
-                        continue;
-                    }
-                    var sources = db.commands.query(() -> db.sourceRows(scope.getScopeNo()));
-                    for (var source : sources) {
-                        if (!source.sourceOwner().name().equals(row.getSourceOwner())
-                                || row.getSourceRef() != null
-                                        && !source.sourceRef().equals(row.getSourceRef())) continue;
-                        var owner = source.sourceOwner();
-                        var nativeQuery =
-                                new ChannelSourceWithdrawalProvider.Query(
-                                        scope.getEntityNo(),
-                                        scope.getStoreNo(),
-                                        owner,
-                                        source.sourceRef(),
-                                        source.selectionRevision());
-                        ChannelSourceWithdrawalProvider.Disposition originalState = null;
-                        boolean recorded =
-                                !db.knownWithdrawals(
-                                                scope.getEntityNo(),
-                                                scope.getStoreNo(),
-                                                List.of(source))
-                                        .isEmpty();
-                        if (db.withdrawalsEnabled()
-                                && ("WITHDRAWAL".equals(row.getNoticeKind()) || recorded)) {
-                            originalState = db.withdrawalOwner(owner).disposition(nativeQuery);
-                            SourceWithdrawalPolicy.disposition(
-                                    nativeQuery, originalState, Clock.systemUTC());
-                            if (originalState.state()
-                                    == ChannelSourceWithdrawalProvider.State.WITHDRAWN) {
-                                db.recordWithdrawal(originalState.withdrawal(), row.getNoticeNo());
-                                String event =
-                                        "SW:"
-                                                + PricingSnapshotHash.of(
-                                                        List.of(
-                                                                row.getNoticeNo(),
-                                                                scope.getScopeNo(),
-                                                                originalState.withdrawal().data()));
-                                recovery.get()
-                                        .onWithdrawnScope(
-                                                scope.getEntityNo(),
-                                                scope.getStoreNo(),
-                                                scope.getScopeNo(),
-                                                owner,
-                                                source.sourceRef(),
-                                                source.selectionRevision(),
-                                                event);
-                                continue;
-                            }
-                        }
-                        // Ordinary positive errors still block. No catch converts them into an
-                        // empty catalog.
-                        var current =
-                                db.authority
-                                        .get()
-                                        .current(
-                                                new Source(
-                                                        scope.getEntityNo(),
-                                                        scope.getStoreNo(),
-                                                        owner,
-                                                        owner == Owner.FOOD
-                                                                ? Kind.MENU
-                                                                : Kind.SELECTION,
-                                                        source.sourceRef(),
-                                                        source.selectionRevision()));
-                        if (current == null || current.status() != Status.VALID)
-                            throw new IllegalStateException(
-                                    "Original current revision unavailable");
-                        if (originalState != null) db.activeDisposition(originalState, current);
-                        String event =
-                                "SN:"
-                                        + PricingSnapshotHash.of(
-                                                List.of(
-                                                        row.getNoticeNo(),
-                                                        scope.getScopeNo(),
-                                                        source.sourceRef(),
-                                                        current.canonicalRevision()));
-                        recovery.get()
-                                .onPublishedScope(
-                                        scope.getEntityNo(),
-                                        scope.getStoreNo(),
-                                        scope.getScopeNo(),
-                                        owner,
-                                        source.sourceRef(),
-                                        current.canonicalRevision(),
-                                        event);
-                    }
+        return RecoveryBatch.run(due, row -> {
+            var scopes =
+                    db.commands.query(
+                            () ->
+                                    db.scopes.selectList(
+                                            Wrappers.<CimCatalogScope>query()
+                                                    .eq("tenant_no", "MAIN")
+                                                    .eq("entity_no", row.getEntityNo())
+                                                    .eq(
+                                                            row.getStoreNo() != null,
+                                                            "store_no",
+                                                            row.getStoreNo())
+                                                    .eq("status", "ACTIVE")
+                                                    .gt("id", row.getScopeCursor())
+                                                    .orderByAsc("id")
+                                                    .last("LIMIT 101")));
+            long cursor = row.getScopeCursor();
+            int size = Math.min(scopes.size(), 100);
+            for (int i = 0; i < size; i++) {
+                var scope = scopes.get(i);
+                var policy = db.commands.query(() -> db.policy(scope.getScopeNo()));
+                if (!policy.getEnabled() || !policy.getOnPublish()) {
                     cursor = scope.getId();
+                    continue;
                 }
-                long next = cursor;
-                db.commands.atomic(
-                        () ->
-                                notices.update(
-                                        Wrappers.<CimSourceNotice>update()
-                                                .eq("tenant_no", "MAIN")
-                                                .eq("id", row.getId())
-                                                .eq("version", row.getVersion())
-                                                .eq("status", "PENDING")
-                                                .set("scope_cursor", next)
-                                                .set("error_code", null)
-                                                .set(
-                                                        "status",
-                                                        scopes.size() > 100
-                                                                ? "PENDING"
-                                                                : "COMPLETE")
-                                                .set("next_check_at", UtcTime.now())
-                                                .set("version", row.getVersion() + 1)));
-                processed++;
-            } catch (RuntimeException failure) {
-                db.commands.atomic(
-                        () ->
-                                notices.update(
-                                        Wrappers.<CimSourceNotice>update()
-                                                .eq("tenant_no", "MAIN")
-                                                .eq("id", row.getId())
-                                                .eq("version", row.getVersion())
-                                                .eq("status", "PENDING")
-                                                .set(
-                                                        "next_check_at",
-                                                        UtcTime.now().plusMinutes(1))
-                                                .set(
-                                                        "attempts",
-                                                        Math.min(
-                                                                        Integer.MAX_VALUE - 1,
-                                                                        row.getAttempts())
-                                                                + 1)
-                                                .set("error_code", "ORIGINAL_SOURCE_NOT_READY")
-                                                .set("version", row.getVersion() + 1)));
+                var sources = db.commands.query(() -> db.sourceRows(scope.getScopeNo()));
+                for (var source : sources) {
+                    if (!source.sourceOwner().name().equals(row.getSourceOwner())
+                            || row.getSourceRef() != null
+                                    && !source.sourceRef().equals(row.getSourceRef())) continue;
+                    var owner = source.sourceOwner();
+                    var nativeQuery =
+                            new ChannelSourceWithdrawalProvider.Query(
+                                    scope.getEntityNo(),
+                                    scope.getStoreNo(),
+                                    owner,
+                                    source.sourceRef(),
+                                    source.selectionRevision());
+                    ChannelSourceWithdrawalProvider.Disposition originalState = null;
+                    boolean recorded =
+                            !db.knownWithdrawals(
+                                            scope.getEntityNo(),
+                                            scope.getStoreNo(),
+                                            List.of(source))
+                                    .isEmpty();
+                    if (db.withdrawalsEnabled()
+                            && ("WITHDRAWAL".equals(row.getNoticeKind()) || recorded)) {
+                        originalState = db.withdrawalOwner(owner).disposition(nativeQuery);
+                        SourceWithdrawalPolicy.disposition(
+                                nativeQuery, originalState, Clock.systemUTC());
+                        if (originalState.state()
+                                == ChannelSourceWithdrawalProvider.State.WITHDRAWN) {
+                            db.recordWithdrawal(originalState.withdrawal(), row.getNoticeNo());
+                            String event =
+                                    "SW:"
+                                            + PricingSnapshotHash.of(
+                                                    List.of(
+                                                            row.getNoticeNo(),
+                                                            scope.getScopeNo(),
+                                                            originalState.withdrawal().data()));
+                            recovery.get()
+                                    .onWithdrawnScope(
+                                            scope.getEntityNo(),
+                                            scope.getStoreNo(),
+                                            scope.getScopeNo(),
+                                            owner,
+                                            source.sourceRef(),
+                                            source.selectionRevision(),
+                                            event);
+                            continue;
+                        }
+                    }
+                    // Ordinary positive errors still block. No catch converts them into an
+                    // empty catalog.
+                    var current =
+                            db.authority
+                                    .get()
+                                    .current(
+                                            new Source(
+                                                    scope.getEntityNo(),
+                                                    scope.getStoreNo(),
+                                                    owner,
+                                                    owner == Owner.FOOD
+                                                            ? Kind.MENU
+                                                            : Kind.SELECTION,
+                                                    source.sourceRef(),
+                                                    source.selectionRevision()));
+                    if (current == null || current.status() != Status.VALID)
+                        throw new IllegalStateException(
+                                "Original current revision unavailable");
+                    if (originalState != null) db.activeDisposition(originalState, current);
+                    String event =
+                            "SN:"
+                                    + PricingSnapshotHash.of(
+                                            List.of(
+                                                    row.getNoticeNo(),
+                                                    scope.getScopeNo(),
+                                                    source.sourceRef(),
+                                                    current.canonicalRevision()));
+                    recovery.get()
+                            .onPublishedScope(
+                                    scope.getEntityNo(),
+                                    scope.getStoreNo(),
+                                    scope.getScopeNo(),
+                                    owner,
+                                    source.sourceRef(),
+                                    current.canonicalRevision(),
+                                    event);
+                }
+                cursor = scope.getId();
             }
-        }
-        return processed;
+            long next = cursor;
+            db.commands.atomic(
+                    () ->
+                            notices.update(
+                                    Wrappers.<CimSourceNotice>update()
+                                            .eq("tenant_no", "MAIN")
+                                            .eq("id", row.getId())
+                                            .eq("version", row.getVersion())
+                                            .eq("status", "PENDING")
+                                            .set("scope_cursor", next)
+                                            .set("error_code", null)
+                                            .set(
+                                                    "status",
+                                                    scopes.size() > 100
+                                                            ? "PENDING"
+                                                            : "COMPLETE")
+                                            .set("next_check_at", UtcTime.now())
+                                            .set("version", row.getVersion() + 1)));
+            return Outcome.DONE;
+        }, (row, failure) -> {
+            db.commands.atomic(
+                    () ->
+                            notices.update(
+                                    Wrappers.<CimSourceNotice>update()
+                                            .eq("tenant_no", "MAIN")
+                                            .eq("id", row.getId())
+                                            .eq("version", row.getVersion())
+                                            .eq("status", "PENDING")
+                                            .set(
+                                                    "next_check_at",
+                                                    UtcTime.now().plusMinutes(1))
+                                            .set(
+                                                    "attempts",
+                                                    Math.min(
+                                                                    Integer.MAX_VALUE - 1,
+                                                                    row.getAttempts())
+                                                            + 1)
+                                            .set("error_code", "ORIGINAL_SOURCE_NOT_READY")
+                                            .set("version", row.getVersion() + 1)));
+        }).done();
     }
 }
