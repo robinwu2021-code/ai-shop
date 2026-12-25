@@ -3,10 +3,10 @@ package ai.neargo.shop.merchant.port;
 import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelPositionMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.PersonnelStoreMapper;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -76,14 +76,10 @@ public class PersonnelFactsPortImpl implements PersonnelFactsPort {
         List<PersonnelFact> result = new ArrayList<>();
         for (var row : assignments) {
             result.add(new PersonnelFact(row.personnelNo(), row.assignmentNo(), query.storeNo(), row.displayName(),
-                    row.levelCode(), row.publicVisible(), PersonnelFactsPortImpl.utc(row.validFrom()),
-                    PersonnelFactsPortImpl.utc(row.validTo()),
+                    row.levelCode(), row.publicVisible(), UtcTime.instant(row.validFrom()),
+                    UtcTime.instant(row.validTo()),
                     new ArrayList<>(positionCodes.getOrDefault(row.assignmentNo(), new TreeSet<>()))));
         }
         return List.copyOf(result);
-    }
-
-    private static Instant utc(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 }
