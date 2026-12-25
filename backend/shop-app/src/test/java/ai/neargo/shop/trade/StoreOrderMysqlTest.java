@@ -813,7 +813,7 @@ class StoreOrderMysqlTest {
     void lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush() {
         var view = sale("POS-LR-ONORD");
         pay(view, 1000);
-        jdbc.update("UPDATE ord_payment SET source='ONLINE',method=NULL,pay_channel='LINEPAY',pay_order_no='PYO-LR-ONORD',"
+        jdbc.update("UPDATE ord_payment SET source='ONLINE',method='LINE_PAY',pay_channel='LINEPAY',pay_order_no='PYO-LR-ONORD',"
                 + "offline_request_hash=NULL WHERE store_order_no=?", view.storeOrderNo());
         collectionRefunds.status = "FAILED";
         var plan = refund(view, 400L, "LR-ONORD-0001");
@@ -828,6 +828,8 @@ class StoreOrderMysqlTest {
         assertEquals("COLLECT|SUCCEEDED", legState(plan.refundNo()));
         assertEquals("COMPLETED|400", orderState(view));
         assertEquals(List.of(refundNo + "|REFUND"), refundRows(view));
+        assertEquals("LINE_PAY", jdbc.queryForObject("SELECT method FROM ord_payment WHERE purpose='REFUND'"
+                + " AND store_order_no=?", String.class, view.storeOrderNo()), "退款跟原收款同一种方式");
         assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 700L, "LR-ONORD-0002"));
     }
 
@@ -1170,6 +1172,28 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("CASH|200|CASH_TO_RETURN"), last.legs().stream()
                 .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
         assertEquals("REFUNDED|1000", orderState(view));
+    }
+
+    /** 收款码收的、又退掉的：汇总里收和退在同一种方式那一行；退回重复款也一样 */
+    @Test
+    void refundsOfACollectionStayOnTheLineOfItsPaymentMethod() {
+        var before = money();
+        var view = sale("POS-RFM-1");
+        for (String no : List.of("PYO-RFM-1", "PYO-RFM-2")) {
+            assertTrue(settlements.attachCollection(new PaidCollection(no, "S1", view.storeOrderNo(), "TWD", 1000,
+                    "LINEPAY", "LINE_PAY", "SHOW_QR")));
+        }
+        var at = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        var r = refund(view, 400L, "RFM-0001");
+        assertTrue(settlements.recordCollectionRefund("PYO-RFM-1", r.legs().getFirst().refundNo(), 400, at, "U1"));
+        assertTrue(settlements.recordCollectionReturn("PYO-RFM-2", "PRF-RFM-2", 1000, at, "U1"));
+
+        assertEquals(List.of("REFUND|LINE_PAY", "RETURN|LINE_PAY"), jdbc.queryForList("SELECT CONCAT_WS('|',note,method)"
+                + " FROM ord_payment WHERE purpose='REFUND' AND store_order_no=? ORDER BY id", String.class,
+                view.storeOrderNo()));
+        var after = money();
+        assertEquals(List.of(2000L, 400L, 1000L), delta(before, after, "NORMAL|LINE_PAY"));
+        assertEquals(List.of(0L, 0L, 0L), delta(before, after, "NORMAL|OTHER"));
     }
 
     /** 清单 A4：付清后又到的重复款等人工退回，普通退款不能动它，退完正常那笔就算退完 */

@@ -349,8 +349,20 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 商家详情 `payments[].paymentMethod`（线上付的） | 空 | 取流水上的，如 `LINE_PAY`、`CARD_WEB` |
 | 订单列表 `paymentMethods`、运营端门店订单详情、餐饮与美业看到的付款方式 | 空，或显示渠道产品码 | 跟着流水显示同一套词 |
 
-不变的：接口没有新增栏位，只是原来为空的有值；按日汇总、交班汇总里线上收款仍归 `ONLINE` 一行（线上退款行没有方式，拆开会收在一行、退在另一行）。
+不变的：接口没有新增栏位，只是原来为空的有值；按日汇总、交班汇总里线上收款仍归 `ONLINE` 一行（旧的线上收款没有记方式，走旧售后退的也只能归这一行，拆开会收在一行、退在另一行）。
 2026-12-25 之前付的单没有记，仍为空，不回填。先付款、后来才记成晚到异常的那一笔也不记方式。
+
+**退款照原收款的方式记（2026-12-25 补）**：收款码、付款链接收的钱原路退时，退款行没有写方式，汇总里收款在 `LINE_PAY` 等那一行，退款却落在 `OTHER`。现在退款行抄原收款那一行的 `method`，原行没记过的仍为空。
+
+| 哪里 | 以前 | 现在 |
+|---|---|---|
+| 按日汇总 `/biz/order/money-summary` 的 `money[]` | 这类退款、退回的重复款与多收款都在 `OTHER` | 在原收款的方式那一行；总额不变 |
+| 交班汇总的各方式明细 | 同上（用同一条取方式的规则） | 同上；哪些退款算进哪个班不变 |
+| 日结单、交班的现金数 | 只算现金 | 不变 |
+| 运营端门店订单详情、退款列表里单独的退款流水 | 方式为空 | 有值 |
+| 线上收款的退款行 | 方式为空 | 同样抄原收款的方式；两张汇总仍归 `ONLINE` 一行，数字不变 |
+
+终端刷卡、扫码的退款以前就抄原行，不受影响。已经记下的退款行不回填，查以前的日子仍会看到它们在 `OTHER`。不改表，接口没有新增栏位。
 
 ### 2.14 台湾店看到繁体（X42，2026-12-24）
 
@@ -443,6 +455,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | §2.13 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
 | §2.13 顾客端与运营端 | `FoodPrepayCounterCollectionTest#customerAndPlatformSeeTheSameDue`，修之前是红的 | ✅ H2 |
 | §2.14 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
+| §2.13 退款的方式 | `StoreOrderMysqlTest#refundsOfACollectionStayOnTheLineOfItsPaymentMethod`、`#lateSuccessOfAnOnlineOrderRefundIsBookedFromThePush`，修之前都是红的 | ✅ MySQL 9.7 |
 | §2.13 运营端两张详情 | `FoodPrepayCounterCollectionTest#bothOpsDetailsShowTheFeeTheDishAndHowItWasPaid`，没有改代码，钉住现状 | ✅ |
 | §2.14 补 | `StoreEmployeeLoginFlowTest#platformRoleNamesFollowTheLanguage`，修之前是红的 | ✅ |
 
