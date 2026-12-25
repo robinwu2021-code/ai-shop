@@ -2,17 +2,15 @@ package ai.neargo.shop.beauty.policy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.AesGcm;
+import ai.neargo.shop.common.codec.Digests;
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
-import javax.crypto.Cipher;
-import javax.crypto.Mac;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
@@ -23,6 +21,7 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class GuestCredentialCrypto {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String AAD_PREFIX = "member-guest-v1";
     private final byte[] key;
     public GuestCredentialCrypto(String configured) {
         byte[] decoded;
@@ -38,8 +37,8 @@ public final class GuestCredentialCrypto {
         if (value == null) { return null; }
         byte[] iv = new byte[12]; RANDOM.nextBytes(iv);
         try {
-            var cipher = cipher(Cipher.ENCRYPT_MODE, iv, tenant, entity, store, guest, purpose);
-            byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+            byte[] encrypted = AesGcm.seal(new SecretKeySpec(key, "AES"), iv, value.getBytes(StandardCharsets.UTF_8),
+                    frame(AAD_PREFIX, tenant, entity, store, guest, purpose));
             return "v1." + Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length + encrypted.length)
                     .put(iv).put(encrypted).array());
         } catch (GeneralSecurityException unavailable) { throw BizException.of(ErrorCode.MEMBER_GUEST_UNAVAILABLE); }
@@ -53,36 +52,26 @@ public final class GuestCredentialCrypto {
             if (bytes.remaining() < 28) { throw new GeneralSecurityException(); }
             byte[] iv = new byte[12]; bytes.get(iv);
             byte[] encrypted = new byte[bytes.remaining()]; bytes.get(encrypted);
-            return new String(cipher(Cipher.DECRYPT_MODE, iv, tenant, entity, store, guest, purpose)
-                    .doFinal(encrypted), StandardCharsets.UTF_8);
+            return new String(AesGcm.open(new SecretKeySpec(key, "AES"), iv, encrypted,
+                    frame(AAD_PREFIX, tenant, entity, store, guest, purpose)), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException unavailable) {
             throw BizException.of(ErrorCode.MEMBER_GUEST_UNAVAILABLE);
         }
     }
-    private Cipher cipher(int mode, byte[] iv, String tenant, String entity, String store, String guest, String purpose)
-            throws GeneralSecurityException {
-        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
-        cipher.updateAAD(frame("member-guest-v1", tenant, entity, store, guest, purpose));
-        return cipher;
-    }
     /** Low-entropy contact values must never become an offline guessing oracle through an unkeyed digest. */
     public String requestFingerprint(String... values) {
         requireAvailable();
-        try {
-            var mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            mac.update(frame("member-guest-registration-request-v1"));
-            return HexFormat.of().formatHex(mac.doFinal(frame(values)));
-        } catch (GeneralSecurityException unavailable) { throw BizException.of(ErrorCode.MEMBER_GUEST_UNAVAILABLE); }
+        var signed = new ByteArrayOutputStream();
+        signed.writeBytes(frame("member-guest-registration-request-v1"));
+        signed.writeBytes(frame(values));
+        return HexFormat.of().formatHex(Digests.hmacSha256(key, signed.toByteArray()));
     }
     public static String token() {
         byte[] bytes = new byte[32]; RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
     public static String hash(String... values) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(frame(values))); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        return Digests.sha256Hex(frame(values));
     }
     private static byte[] frame(String... values) {
         int length = 0;
