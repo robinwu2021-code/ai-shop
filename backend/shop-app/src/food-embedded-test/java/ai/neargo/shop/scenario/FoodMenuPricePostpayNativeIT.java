@@ -59,6 +59,26 @@ class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
                 settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
     }
 
+    /** 只带一位没有顾客帐号的会员去结帐：说清原因、不留结帐单，这桌能接着加菜，不带会员重新结帐 */
+    @Test
+    void aMemberWithoutAnAccountDoesNotLeaveTheTableStuckInCheckout() throws Exception {
+        String member = host.post("/biz/members", Map.of("phone", "09" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "storeNo", STORE), staff, host.key()).path("memberNo").asString();
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(host.table(staff)), staff,
+                host.key()).path("check").path("checkNo").asString();
+        toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
+
+        var refused = host.request("POST", "/biz/x/food/checks/checkout", Map.of("checkNo", check, "memberNo", member),
+                staff, host.key());
+        assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(40050);
+        assertThat(sql.queryForList("SELECT status FROM fnb_settlement WHERE quote_ref=?", String.class,
+                "CHECK:" + check)).allMatch("CANCELLED"::equals);
+
+        toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", check), staff, host.key());
+        assertThat(settlement.path("dueMinor").asLong()).isEqualTo(16_000);
+    }
+
     /** 立减 5.00、再用 85 折券：80.00 → 75.00 → 减 11.25 取整成 11.00 → 64.00 */
     @Test
     void memberActivityAndCouponMatchTheRetailCounterItemByItem() throws Exception {

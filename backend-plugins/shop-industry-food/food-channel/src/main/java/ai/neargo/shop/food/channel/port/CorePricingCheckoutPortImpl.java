@@ -2,6 +2,7 @@ package ai.neargo.shop.food.channel.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutInternalApi;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Credentials;
@@ -54,6 +55,9 @@ public class CorePricingCheckoutPortImpl implements PricingCheckoutPort {
             }
             return result;
         } catch (ServiceCallException failure) {
+            // 说得出名字的拒绝原样带回：会员没有顾客账号，不能变成「数据不存在」
+            var refused = IndustryStoreOrderPort.refusal(failure.remoteErrorCode());
+            if (refused.isPresent()) throw BizException.of(refused.get());
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST;
                 case 403 -> ErrorCode.FORBIDDEN;

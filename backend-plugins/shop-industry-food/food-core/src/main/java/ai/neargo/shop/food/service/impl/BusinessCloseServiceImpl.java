@@ -60,6 +60,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -277,7 +278,13 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     }
 
     @Override
-    public CloseVO preview(String entity, String store, String actor, PreviewReq req, String key) {
+    public CloseVO preview(
+            String entity,
+            String store,
+            String actor,
+            PreviewReq req,
+            Collection<String> carryOwners,
+            String key) {
         scope(entity, store, actor);
         validate(req);
         var prior =
@@ -296,6 +303,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         var done = transaction(() -> signed(opened, req.currency()));
         if (done != null) return close(done);
         var report = read(entity, store, actor, req);
+        // 结转要去的那几天也要看，与提出、同意按同一个次序锁，免得互相等
+        var involved = transaction(() -> targetDays(entity, opened.getDayNo(), req.currency()));
         return write(
                 entity,
                 store,
@@ -305,6 +314,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 json.writeValueAsString(req),
                 CloseVO.class,
                 () -> {
+                    involved.forEach(dayNo -> findDayNo(entity, store, dayNo));
                     var day = findDay(entity, store, req.businessDate());
                     var concurrent = signed(day, req.currency());
                     if (concurrent != null) return close(concurrent);
@@ -318,11 +328,16 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                             .orderByDesc(FnbCloseRun::getRevision)
                                             .last("FOR UPDATE"));
                     String snapshotHash = snapshotHash(day.getDayNo(), req.currency(), report);
-                    // 内容没变就沿用最新那份：结转要两个人，后一个人得找得到前一个人提的那条
-                    if (!history.isEmpty()
-                            && "REVIEW".equals(history.getFirst().getStatus())
-                            && snapshotHash.equals(history.getFirst().getSnapshotHash()))
-                        return close(history.getFirst());
+                    // 只看最新那份：更早的上面已经不算数的提案，不能又带回来
+                    var latest = history.isEmpty() ? null : history.getFirst();
+                    var proposals = latest == null ? List.<FnbCloseException>of() : proposals(entity, latest);
+                    var standing = proposals.stream()
+                            .filter(row -> stands(entity, store, row, req.currency(), carryOwners)).toList();
+                    // 内容没变、提案都还算数就沿用：结转要两个人，后一个人得找得到前一个人提的那条
+                    if (latest != null
+                            && "REVIEW".equals(latest.getStatus())
+                            && snapshotHash.equals(latest.getSnapshotHash())
+                            && standing.size() == proposals.size()) return close(latest);
                     int revision =
                             history.isEmpty()
                                     ? 1
@@ -390,6 +405,10 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         row.setCreatedBy(actor);
                         row.setUpdatedBy(actor);
                         row.setStatus("OPEN");
+                        standing.stream()
+                                .filter(old -> old.getKind().equals(issue.kind())
+                                        && old.getSourceRef().equals(issue.sourceRef()))
+                                .findFirst().ifPresent(old -> keepProposal(row, old));
                         exceptions.insert(row);
                     }
                     return close(run);
@@ -546,6 +565,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 () -> {
                     var run = lockCarryDays(entity, store, closeNo, req.nextDayNo());
                     if (!"REVIEW".equals(run.getStatus())) conflict();
+                    onlyLatest(entity, run);
                     var row = findException(entity, closeNo, exceptionNo);
                     if (!"SYNC".equals(row.getKind())) conflict();
                     if (!"OPEN".equals(row.getStatus())) {
@@ -596,6 +616,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (blank(pending.getNextDayNo())) conflict();
                     var run = lockCarryDays(entity, store, closeNo, pending.getNextDayNo());
                     if (!"REVIEW".equals(run.getStatus())) conflict();
+                    onlyLatest(entity, run);
                     var row = findException(entity, closeNo, exceptionNo);
                     if (BusinessDayFacts.approvedCarry(row) && actor.equals(row.getApprovedBy()))
                         return exception(row);
@@ -612,6 +633,63 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     if (exceptions.updateById(row) != 1) conflict();
                     return exception(row);
                 });
+    }
+
+    /** 这一天、这个币种最新那份上，提过结转的各件要去的营业日，连同这一天自己，按编号排好。 */
+    private TreeSet<String> targetDays(String entity, String dayNo, String currency) {
+        var result = new TreeSet<String>(List.of(dayNo));
+        var latest = latest(entity, dayNo, currency);
+        if (latest != null) proposals(entity, latest).forEach(row -> result.add(row.getNextDayNo()));
+        return result;
+    }
+
+    private FnbCloseRun latest(String entity, String dayNo, String currency) {
+        return runs.selectOne(
+                Wrappers.<FnbCloseRun>lambdaQuery()
+                        .eq(FnbCloseRun::getEntityNo, entity)
+                        .eq(FnbCloseRun::getDayNo, dayNo)
+                        .eq(FnbCloseRun::getCurrency, currency)
+                        .orderByDesc(FnbCloseRun::getRevision)
+                        .last("LIMIT 1"));
+    }
+
+    /** 这份上已经提出、已经同意的结转。 */
+    private List<FnbCloseException> proposals(String entity, FnbCloseRun run) {
+        return exceptions.selectList(
+                Wrappers.<FnbCloseException>lambdaQuery()
+                        .eq(FnbCloseException::getEntityNo, entity)
+                        .eq(FnbCloseException::getCloseNo, run.getCloseNo())
+                        .eq(FnbCloseException::getKind, "SYNC")
+                        .in(FnbCloseException::getStatus, "ASSIGNED", "CARRIED")
+                        .isNotNull(FnbCloseException::getNextDayNo));
+    }
+
+    /** 提案现在还算不算数：负责人还能跟，要去的那天这个币种还没签；同意过的还得真是两个不同的人。 */
+    private boolean stands(
+            String entity, String store, FnbCloseException row, String currency, Collection<String> carryOwners) {
+        if (row.getOwnerNo() == null || !carryOwners.contains(row.getOwnerNo()) || blank(row.getProposedBy()))
+            return false;
+        if ("CARRIED".equals(row.getStatus()) && !BusinessDayFacts.approvedCarry(row)) return false;
+        var target = findDayNo(entity, store, row.getNextDayNo());
+        return !"CLOSED".equals(target.getStatus())
+                && !json.readTree(target.getCurrentCloseRefs()).has(currency);
+    }
+
+    private static void keepProposal(FnbCloseException row, FnbCloseException old) {
+        row.setStatus(old.getStatus());
+        row.setOwnerNo(old.getOwnerNo());
+        row.setNextDayNo(old.getNextDayNo());
+        row.setDispositionReason(old.getDispositionReason());
+        row.setProposedBy(old.getProposedBy());
+        row.setApprovedBy(old.getApprovedBy());
+        row.setApprovedAt(old.getApprovedAt());
+        row.setApprovalRef(old.getApprovalRef());
+    }
+
+    /** 已经有新的一份，就不能再写旧的：写了也没人看得到。营业日锁着，看完到写完之间不会又多一份。 */
+    private void onlyLatest(String entity, FnbCloseRun run) {
+        if (!run.getCloseNo().equals(latest(entity, run.getDayNo(), run.getCurrency()).getCloseNo()))
+            throw BizException.of(ErrorCode.FOOD_DAY_CHANGED);
     }
 
     /** 只有要跟进的事项能结转，而且要两个人都确认过 */

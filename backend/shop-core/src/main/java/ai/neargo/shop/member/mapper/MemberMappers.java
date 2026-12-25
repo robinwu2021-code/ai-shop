@@ -20,15 +20,22 @@ public final class MemberMappers {
     }
 
     public interface MemberMapper extends MemberMarketingTableMapper<MbrMember> {
+        default String posMemberPerson(String tenant, String entity, String store, String member) {
+            return posMemberInStatus(tenant, entity, store, member, MbrMember.ACTIVE);
+        }
+
+        /** 这个状态的会员的人档号；首店是本店，或在本店有档案，才算本店的 */
         @org.apache.ibatis.annotations.Select("""
                 SELECT m.person_no FROM mbr_member m
                 WHERE m.""" + MemberRows.ENTITY_SQL + """
                  AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
-                AND m.deleted=0 AND m.status='ACTIVE' AND (m.first_store_no=#{store} OR EXISTS (
+                AND m.deleted=0 AND m.status=#{status} AND (m.first_store_no=#{store} OR EXISTS (
                     SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
                     AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
                 """)
-        String posMemberPerson(String tenant,String entity,String store,String member);
+        String posMemberInStatus(@Param("tenant") String tenant, @Param("entity") String entity,
+                                 @Param("store") String store, @Param("member") String member,
+                                 @Param("status") String status);
 
         /** 门店离线快照的一行（范围同 {@link #posMemberPerson}：首店是本店或在本店有档案）。 */
         record SnapshotRow(String memberNo, String personNo, String remark, String level, String status,

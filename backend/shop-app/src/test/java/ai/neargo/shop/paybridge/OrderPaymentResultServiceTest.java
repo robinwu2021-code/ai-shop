@@ -121,6 +121,29 @@ class OrderPaymentResultServiceTest {
         verify(repair, never()).markPaid(any(), any(), any());
     }
 
+    /** 读订单时还待付、确认付款前店员刚好收齐：第一笔算数，这笔线上付款记晚到、自动退；没人抢先的照旧只确认一次 */
+    @Test
+    void onlinePaymentOvertakenByTheCounterIsRecordedAsLate() {
+        var settlements = mock(ai.neargo.shop.trade.service.StoreOrderSettlementService.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair);
+        routed.useStoreOrderCollections(null, settlements);
+        String raw = RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"PAY_GROUP\"");
+        var counter = order(OrdOrder.PAID);
+        counter.setPayTradeNo("COUNTER:SO1");
+        var online = order(OrdOrder.PAID);
+        online.setPayTradeNo("RQ1");
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.WAIT_PAY), counter, order(OrdOrder.WAIT_PAY), online);
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000));
+        when(settlements.recordLateOnline("O1", "PO1", "PAY_GROUP", 10000, "TWD", "NEWEBPAY_CARD_ONETIME"))
+                .thenReturn(true);
+
+        assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
+        verify(settlements).recordLateOnline("O1", "PO1", "PAY_GROUP", 10000, "TWD", "NEWEBPAY_CARD_ONETIME");
+
+        assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
+        verify(settlements, times(1)).recordLateOnline(any(), any(), any(), anyLong(), any(), any());
+    }
+
     /** 订单改造 C7 / G4：线上单关了以后才付成功，回查确认后记晚到（自动退回），不转订单状态；回查不符让 near-pay 再推 */
     @Test
     void paymentAfterTheOrderClosedIsRecordedAsLate() {
