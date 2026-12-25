@@ -114,6 +114,7 @@ class GroupOrderFlowTest {
 
         String orderA = order(a, groupNo, false);
         Map<String, Object> subA = subOf(orderA);
+        assertThat(groupNo).matches("GB\\d{12}");
         assertThat(subA.get("group_no")).as("★ 子单没挂团号 —— 到期退款找不到这张单").isEqualTo(groupNo);
         assertThat(((Number) subA.get("goods_amount")).longValue())
                 .as("★ 没按团价收：参团单要按活动里的成团价").isEqualTo(GROUP_PRICE);
@@ -177,7 +178,7 @@ class GroupOrderFlowTest {
         String a = login(phone());
         String orderNo = order(a, null, true);
         String groupNo = (String) subOf(orderNo).get("group_no");
-        assertThat(groupNo).as("★ 开团单没建出团").isNotNull();
+        assertThat(groupNo).as("★ 开团单没建出团").matches("GB\\d{12}");
 
         Map<String, Object> g = mm.queryForMap(
                 "select activity_no, initiator_user_no, end_at, created_at from pmt_group where group_no=?", groupNo);

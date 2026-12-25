@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 
 import ai.neargo.shop.common.AuditMetaObjectHandler;
+import ai.neargo.shop.numbering.CountingNumbers;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.storedvalue.entity.SvPlan;
 import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.AccountMapper;
@@ -97,12 +98,14 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
         memberTx = new DataSourceTransactionManager(memberDs);
         ledger = new StoredValueLedger(mapper(AccountMapper.class), mapper(LotMapper.class),
                 mapper(VoucherMapper.class), mapper(EntryMapper.class));
-        tender = new StoredValueTenderPortImpl(session(tradeDs, StoredValueTenderMapper.class)
+        var receipts = new StoredValueTenderPortImpl(session(tradeDs, StoredValueTenderMapper.class)
                 .getMapper(StoredValueTenderMapper.class), mock(StoreOwnershipWritePort.class),
                 mock(TerminalPaymentMapper.class), mock(SubOrderMapper.class), mock(StoreOrderSettlementService.class),
                 mock(CollectionAttempts.class), mock(StoreOrderSplitService.class),
                 mock(StoreOrderRefundService.class),
                 mock(BusinessPrintFactService.class), new DataSourceTransactionManager(tradeDs));
+        receipts.setSequenceNumbers(new CountingNumbers());
+        tender = receipts;
     }
 
     public <T> T mapper(Class<T> type) {
