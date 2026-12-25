@@ -7,7 +7,7 @@ import { db, delay, nextNo, persist } from "@shared/mock/db";
 import { ApiError } from "@shared/net/http-client";
 import type { ReachScene } from "@shared/types";
 import type { ActivityConflict, BatchPeriod, BatchPeriodDetail, CouponIssueBatch, MerchantCoupon, StoreActivity } from "@shared/types";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 import {
   allMockMembers,
   belongsToMerchant,

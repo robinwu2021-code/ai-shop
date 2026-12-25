@@ -5,7 +5,7 @@
 
 import { allCommunitySeeds, db, delay, nextNo, persist } from "@shared/mock/db";
 import { POINTS } from "@shared/utils/constants";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 import {
   buildAccount,
 } from "./_shared";

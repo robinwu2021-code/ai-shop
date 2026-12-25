@@ -28,7 +28,7 @@ function reachOf(scope: string, communityNos?: string[]): number {
 
 import { fail, notFound } from "@/lib/biz-error";
 import { wait } from "./_wait";
-import { storeStateOf } from "@/lib/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 
 /**
  * 进件看板一行由商家派生（mock 没有独立的进件表）：

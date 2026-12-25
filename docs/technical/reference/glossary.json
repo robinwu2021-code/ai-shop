@@ -56612,16 +56612,7 @@
       },
       {
         "name": "StoreBusinessState",
-        "client": "ops-web",
-        "values": [
-          "OPEN",
-          "PAUSED"
-        ],
-        "zh": "营业 / 停业"
-      },
-      {
-        "name": "StoreBusinessState",
-        "client": "shared",
+        "client": "core",
         "values": [
           "OPEN",
           "PAUSED"
@@ -56643,18 +56634,7 @@
       },
       {
         "name": "StoreLifecycle",
-        "client": "ops-web",
-        "values": [
-          "PENDING_OPEN",
-          "ACTIVE",
-          "DISABLED",
-          "CLOSED"
-        ],
-        "zh": "门店状态三维（TDD-门店状态三维拆分。"
-      },
-      {
-        "name": "StoreLifecycle",
-        "client": "shared",
+        "client": "core",
         "values": [
           "PENDING_OPEN",
           "ACTIVE",
@@ -56708,16 +56688,7 @@
       },
       {
         "name": "StorePauseReason",
-        "client": "ops-web",
-        "values": [
-          "OPS",
-          "ENTITY_FROZEN"
-        ],
-        "zh": "停业原因：运营 / 主体冻结"
-      },
-      {
-        "name": "StorePauseReason",
-        "client": "shared",
+        "client": "core",
         "values": [
           "OPS",
           "ENTITY_FROZEN"
@@ -56746,21 +56717,7 @@
       },
       {
         "name": "StoreStateLabel",
-        "client": "ops-web",
-        "values": [
-          "CLOSED",
-          "OFFLINE",
-          "DISABLED",
-          "PENDING_OPEN",
-          "PAUSED",
-          "PLAN_SUSPENDED",
-          "OPEN"
-        ],
-        "zh": "门店展示标签，按优先级取第一个命中的"
-      },
-      {
-        "name": "StoreStateLabel",
-        "client": "shared",
+        "client": "core",
         "values": [
           "CLOSED",
           "OFFLINE",

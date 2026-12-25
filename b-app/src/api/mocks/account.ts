@@ -4,7 +4,7 @@
 // 合并在 `mocks/index.ts`，那里的类型标注保证**一个接口都不能少**。
 
 import { db, delay, nextNo, persist } from "@shared/mock/db";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 import {
   mockState,
 } from "./_shared";

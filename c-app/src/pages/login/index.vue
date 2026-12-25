@@ -13,7 +13,7 @@ import { useUserStore } from "@/stores/user";
 import { loginMethods, type LoginMethod } from "@shared/ports/auth";
 import type { GrantType } from "@shared/types";
 import { api } from "@/api";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 
 const { t } = useI18n();
 const user = useUserStore();

@@ -16,7 +16,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { datetime } from "@shared/utils/datetime";
 import type { MerchantRole, MerchantStaff, StaffLog } from "@shared/types";
-import { isPhone } from "@shared/utils/validate";
+import { isPhone } from "@ai-shop/core/validate";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();

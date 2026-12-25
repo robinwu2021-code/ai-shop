@@ -75,6 +75,7 @@ function declaredEnums(): { decl: string; values: string[] }[] {
     ),
     "shared",
   );
+  scan(walk(join(ROOT, "packages/core/src"), ".ts"), "core");
   scan(
     walk(join(ROOT, "ops-web/lib"), ".ts").filter(
       (f) => !f.endsWith(".test.ts") && !f.includes("/mock/"),
@@ -193,6 +194,7 @@ describe("枚举登记表", () => {
       }
     };
     scan(walk(join(ROOT, "packages/shared/src"), ".ts").filter((f) => !f.includes("/mock/")), "shared");
+    scan(walk(join(ROOT, "packages/core/src"), ".ts"), "core");
     scan(
       walk(join(ROOT, "ops-web/lib"), ".ts").filter(
         (f) => !f.endsWith(".test.ts") && !f.includes("/mock/"),

@@ -8,7 +8,7 @@ import { ApiError } from "@shared/net/http-client";
 import type { ScopeParseResult, Store } from "@shared/types";
 import { STORAGE } from "@shared/utils/constants";
 import { money } from "@shared/utils/money";
-import { storeStateOf } from "@shared/utils/store-state";
+import { storeStateOf } from "@ai-shop/core/store-state";
 import {
   MOCK_TIERS,
   SENSITIVE_WORDS,

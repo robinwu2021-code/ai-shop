@@ -8,7 +8,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { distance, isoDate } from "@shared/utils/format";
 import type { StoreCard } from "@shared/types";
-import { storeStateLabel } from "@shared/utils/store-state";
+import { storeStateLabel } from "@ai-shop/core/store-state";
 
 const props = defineProps<{ store: StoreCard }>();
 defineEmits<{ (e: "tap"): void }>();
