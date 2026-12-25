@@ -25,6 +25,7 @@ import { ROUTES } from "@/shared/nav";
 import { money, toMajor, toMinor } from "@shared/utils/money";
 import { couponKind, couponQuantity, couponRule, couponThreshold, couponValidity } from "@/shared/coupon-text";
 import type { MerchantCoupon, MerchantCouponDraft } from "@shared/types";
+import { isoDate, localTimestamp } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const tt = (k: string, a?: Record<string, unknown>) => String(t(k, a ?? {}));
@@ -42,8 +43,7 @@ const saving = ref(false);
 const showKind = ref(false);
 
 function today(offsetDays = 0): string {
-  const d = new Date(Date.now() + offsetDays * 86_400_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return isoDate(Date.now() + offsetDays * 86_400_000);
 }
 
 const form = ref({
@@ -98,7 +98,7 @@ async function loadExisting(no: string) {
     gift: c.benefitRef ?? "",
     validityMode: c.validityMode === "ABSOLUTE" ? "ABSOLUTE" : "RELATIVE",
     validDays: String(c.validDays ?? 7),
-    endDay: c.endAt ? today(Math.round((c.endAt - Date.now()) / 86_400_000)) : today(30),
+    endDay: c.endAt ? isoDate(c.endAt) : today(30),
     totalCount: c.totalCount == null ? "" : String(c.totalCount),
     perUserLimit: String(c.perUserLimit),
     issueMode: c.issueMode === "CENTER" ? "CENTER" : "TARGETED",
@@ -115,7 +115,7 @@ const draft = computed<MerchantCouponDraft>(() => {
    */
   const benefitValue = kind === "PERCENT" ? Math.round(Number(f.value || 0) * 1000)
     : kind === "GOODS" ? 0 : toMinor(f.value);
-  const endAt = f.validityMode === "ABSOLUTE" ? new Date(`${f.endDay}T23:59:59`).getTime() : null;
+  const endAt = f.validityMode === "ABSOLUTE" ? localTimestamp(f.endDay, "23:59:59") : null;
   return {
     couponNo: couponNo.value || undefined,
     title: f.title.trim(),
@@ -210,7 +210,10 @@ function cancel() {
   else uni.navigateBack();
 }
 
-onLoad((q) => {
+onLoad(async (q) => {
+  const initial = form.value.endDay;
+  await merchant.ensureStoreTimeZone().catch(() => null);
+  if (form.value.endDay === initial) form.value.endDay = today(30);
   if (q?.couponNo) void loadExisting(q.couponNo as string);
 });
 </script>

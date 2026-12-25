@@ -16,6 +16,7 @@
  */
 import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { countdown as countdownText } from "@ai-shop/core/datetime";
 import { onLoad, onShareAppMessage, onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
 import { useUserStore } from "@/stores/user";
@@ -69,9 +70,7 @@ const canJoin = computed(() => open.value && !group.value?.joined);
 
 const countdown = computed(() => {
   if (!group.value) return "";
-  const s = Math.max(0, Math.floor((group.value.expireAt - now.value) / 1000));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  return countdownText(group.value.expireAt - now.value);
 });
 
 /** 人头：已付款的成员 + 空位；我还没参时，第一个空位写「你」 */

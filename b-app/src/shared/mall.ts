@@ -1,6 +1,7 @@
 // 平台商城页面共用的小工具：金额展示、时间展示、按字节认图片类型、读本地图片字节、错误原因码转文案。
 import { groupedMajorOfMinorText, minorUnitsOf } from "@ai-shop/core/money";
 import type { MallCollectionMethod, MallMoney, MallReadiness } from "@/api/mall";
+import { datetime } from "@shared/utils/datetime";
 
 export function isMallCollectionMethod(value: string): value is MallCollectionMethod {
   return value === "BANK_TRANSFER" || value === "SALES_COLLECTION";
@@ -23,13 +24,11 @@ export function mallMoney(m?: MallMoney | null): string {
   return `${m.currency} ${groupedMajorOfMinorText(m.minor, minorUnitsOf(m.currency))}`;
 }
 
-/** ISO 时间 → 本机「YYYY-MM-DD HH:mm」 */
+/** ISO 时间 → 门店当地「YYYY-MM-DD HH:mm」 */
 export function mallTime(iso?: string | number | null): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const ts = new Date(iso).getTime();
+  return Number.isNaN(ts) ? "—" : datetime(ts);
 }
 
 /**

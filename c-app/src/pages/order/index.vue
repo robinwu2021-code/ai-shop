@@ -12,7 +12,8 @@ import { onShow, onLoad, onShareAppMessage, onPullDownRefresh } from "@dcloudio/
 import { buildShareMessage, canNativeShare } from "@shared/ports/share";
 import { api } from "@/api";
 import { CATEGORY_TYPE, ROUTES } from "@shared/utils/constants";
-import { countdown, datetime, money } from "@shared/utils/format";
+import { countdown } from "@ai-shop/core/datetime";
+import { datetime, money } from "@shared/utils/format";
 import type { GroupBuy, InvoiceRequest, Order, OrderStatus } from "@shared/types";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import { orderNoOf } from "@/shared/order-no";

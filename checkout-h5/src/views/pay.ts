@@ -1,3 +1,4 @@
+import { zoneOfMarket } from "@ai-shop/core/datetime";
 import { api, ApiError, type SessionView } from "../api";
 import type { Ctx } from "../app";
 import { launch } from "../channel";
@@ -64,7 +65,7 @@ export async function renderPay(ctx: Ctx, token: string): Promise<void> {
     button.disabled = false;
   });
 
-  const until = new Intl.DateTimeFormat(ctx.lang, { hour: "2-digit", minute: "2-digit" }).format(new Date(s.expireAt));
+  const until = new Intl.DateTimeFormat(ctx.lang, { hour: "2-digit", minute: "2-digit", timeZone: zoneOfMarket(s.market) ?? undefined }).format(new Date(s.expireAt));
   const countdown = h("p", { class: "muted small", "data-testid": "countdown", role: "timer" });
   ctx.root.replaceChildren(h("section", { class: "card", "data-view": "pay" },
     header,

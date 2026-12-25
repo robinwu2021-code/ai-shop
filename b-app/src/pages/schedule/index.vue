@@ -13,7 +13,7 @@ import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
-import { datetime } from "@shared/utils/datetime";
+import { datetime, todayAtLocal } from "@shared/utils/datetime";
 import type { AppointmentSlot } from "@shared/types";
 
 const { t } = useI18n();
@@ -50,10 +50,7 @@ async function load() {
 }
 
 function startAtOf(): number {
-  const d = new Date();
-  d.setDate(d.getDate() + form.value.dayOffset);
-  d.setHours(form.value.hour, 0, 0, 0);
-  return d.getTime();
+  return todayAtLocal(`${form.value.hour}:00`, form.value.dayOffset);
 }
 
 async function open() {

@@ -11,6 +11,7 @@
 import { computed, onUnmounted, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { countdown } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
@@ -65,12 +66,6 @@ function metaOf(g: GroupBuy): string {
   return g.pickupName ? `${who} · ${g.pickupName}` : who;
 }
 
-function left(g: GroupBuy): string {
-  const s = Math.max(0, Math.floor((g.expireAt - now.value) / 1000));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
-}
-
 function pct(g: GroupBuy): number {
   return g.minCount ? Math.min(100, Math.round((g.joinedCount / g.minCount) * 100)) : 0;
 }
@@ -98,7 +93,7 @@ onShow(() => {
         <view class="bar sh-fill"><view class="bar__in" :style="{ width: pct(g) + '%' }"></view></view>
         <text class="txt-caption sh-muted sh-num">
           {{ $t("groups.joinedOf", { n: g.joinedCount, m: g.minCount }) }}
-          <template v-if="g.status === 'OPEN'"> · {{ $t("groups.left", { t: left(g) }) }}</template>
+          <template v-if="g.status === 'OPEN'"> · {{ $t("groups.left", { t: countdown(g.expireAt - now) }) }}</template>
         </text>
       </view>
     </view>
