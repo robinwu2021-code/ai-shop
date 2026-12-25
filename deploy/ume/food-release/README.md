@@ -15,7 +15,7 @@
 | 5 | **厨房没有纸票**（R17）。店里没有 Windows 电脑（用户 12-24），电脑代理装不了；改由固定一台 Pocket 当打印代理，已开工。**顺序不能反**：先换商城的包，再给店里装带列印主机的 Pocket；反过来，会回话的打印机回报会被拒收，票会占住打印机 | 已定（用户 12-24）：等第一版做好、真打印机连打通过再开业 |
 | 6 | **按 IP 限流要认得出真实来源**（原提交 `72bec1f66e`，在包里是 `2f6c7ef66a`，内容一致）：换包前核对反向代理会用真实来源覆写 `X-Real-IP`，不接受外面带进来的值；否则所有人会被算成同一个来源，或被伪造绕过 | 换包前只读核对 |
 | 7 | **新包启动时要读 `n_service.file_media_asset`**（X66 图片记账），读不到就起不来，会自动退回旧包。不用加配置、不用建表 | 12-25 已查过，不挡；换包当天再看连接地址和帐号，见 §2「核对图片记账表」 |
-| 8 | **行业库的连接只有 4 条，几台设备同时开工、做好、上菜会卡住 30 秒**。`.81` 的 `run.sh` 里 `ds()` 写死 `max-pool-size=4`；卡住时别的店、美业也一起等，见 §8「第二次演练」 | 开业前要调大。调到几条要看 `.61` 还剩多少连接，改 `run.sh` 另行批准 |
+| 8 | **行业库的连接只有 4 条，几台设备同时开工、做好、上菜会卡住 30 秒**。`.81` 的 `run.sh` 里 `ds()` 写死 `max-pool-size=4`；卡住时别的店、美业也一起等，见 §8「第二次演练」 | 打开餐饮前调到 12，步骤见 §5「行业库连接调到 12」，执行另行批准 |
 | 9 | **同一批菜几台设备同时上，零售单会漏记履约**，付清了仍停在「待履约」，这个包里没有任务补。调大连接只能减少，不能根治，见 §8「第二次演练」 | `v2` 已有每 2 分钟的自动补报（X55，`e8510d3889`、`b8c556379a`），当时定了不进首店包。是补进来重打包，还是首店先带着，待定 |
 
 ### 用哪个包
@@ -328,6 +328,56 @@ ls -l /data0/app/ai-shop-v2-beauty/releases/ && cat /data0/app/ai-shop-v2-beauty
 - **新包不会再写出这种行**：D33 的修复（`16253b2113`）已在 `v2` 里，在 `unified` 下凡是要写旧格式行的地方都改成了报错。所以换包时是 0，之后应当一直是 0，跑着的时候查一次就够，不用先停服务。
 - **查出不是 0，就说明有别的程序在写**：换包后又换回过旧包，或者另有连着 `n_base` 的旧版 ai-shop 在跑（`.80` 的 `ai-shop-v2` 用同一个库，记录里它已停机，没有再核实）。先找出是谁，再照 §4 的第 4 步处理。
 - 用 `food-switch.sh off` 关餐饮、手工退回启动参数，都会重启，同样先查。
+
+### 行业库连接调到 12（X73，要批准）
+
+**在 F1 之前改，不单独重启**：F1 的 `food-switch.sh on` 本来就要重启，一起生效。只调行业库；同一个 `ds()` 还管会员库，它不动，仍是 4。
+`.61` 够用：上限 250，现用 92，最高到过 108（12-25 只读查过），这次最多多占 8 条，空闲时会放掉。
+
+改的是 `/data0/app/ai-shop-v2-beauty/run.sh` 的两处：`ds()` 那一行末尾的 `max-pool-size=4`，和 `ARGS` 里的 `$(ds industry81 n_industry)`。
+
+1. 先看，要各是一处；不是就停，现场和仓库副本不一样：
+
+   ```bash
+   sudo grep -c 'max-pool-size=4 ' /data0/app/ai-shop-v2-beauty/run.sh; sudo grep -c '$(ds industry81 n_industry)' /data0/app/ai-shop-v2-beauty/run.sh
+   ```
+
+2. 备份，再改：
+
+   ```bash
+   sudo cp -p /data0/app/ai-shop-v2-beauty/run.sh /data0/app/ai-shop-v2-beauty/run.sh.before-pool12
+   ```
+
+   ```bash
+   sudo sed -i -e 's/max-pool-size=4/max-pool-size=${3:-4}/' -e 's/[$](ds industry81 n_industry)/$(ds industry81 n_industry 12)/' /data0/app/ai-shop-v2-beauty/run.sh
+   ```
+
+3. 语法没有输出、差异正好两行，才往下做 F1：
+
+   ```bash
+   sudo sh -n /data0/app/ai-shop-v2-beauty/run.sh && sudo diff /data0/app/ai-shop-v2-beauty/run.sh.before-pool12 /data0/app/ai-shop-v2-beauty/run.sh | grep -c '^>'
+   ```
+
+4. **确认生效**，F1 重启以后看，应当是 `industry81` 12、`member81` 4：
+
+   ```bash
+   docker inspect -f '{{json .Args}}' ai-shop-v2-beauty | grep -oE '(industry81|member81)\.max-pool-size=[0-9]+'
+   ```
+
+   开业头几天每天看一次，应当是 0；不是 0 就是连接又不够了：
+
+   ```bash
+   docker logs ai-shop-v2-beauty 2>&1 | grep -c 'Connection is not available'
+   ```
+
+**退回**：下面这条会重启，先查发件箱。只把 12 改回 4，不会动到 F1 改过的餐饮开关；**不要拿第 2 步的备份盖回去**，那会把餐饮一起关掉。
+
+```bash
+sudo sed -i 's/ds industry81 n_industry 12)/ds industry81 n_industry 4)/' /data0/app/ai-shop-v2-beauty/run.sh && sudo /data0/app/ai-shop-v2-beauty/run.sh restart
+```
+
+F1 不成自动退回时，退回的是 F1 之前的 `run.sh`，仍带着 12，不用处理。
+两处替换在本机对仓库里的 `run.sh` 副本试过：算出来的启动参数只有行业库那一项变了。没有在 `.81` 试。
 
 ### F1：打开餐饮
 
