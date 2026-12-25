@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,6 +94,40 @@ class BrokerSubscriptionsTest {
         broker.publish(new BrokerMessage("EV-1", "SKU", "S-1", "SKU_UPSERTED", "{}"));
         broker.publish(new BrokerMessage("EV-2", "SKU", "S-1", "SKU_RETIRED", "{}"));
         assertThat(seen).containsExactly("inv-item:SKU_UPSERTED@EV-1", "inv-retire:SKU_RETIRED@EV-2");
+    }
+
+    @Test
+    @DisplayName("经中间件的旧投递：消费者拿到的就是入库时刻")
+    void theRecordedTimeSurvivesTheBroker() {
+        var row = new SysOutbox();
+        row.setEventNo("EV-1");
+        row.setAggregateId("O-1");
+        row.setEventType("ORDER_PAID");
+        row.setPayload("{}");
+        row.setCreatedAt(LocalDateTime.of(2026, 12, 25, 10, 0));
+        assertThat(timesSeenFor(BrokerMessage.of(row))).containsExactly(row.recordedInstant());
+    }
+
+    @Test
+    @DisplayName("加时刻之前发出的旧消息两个时刻都没有：照样消费，用收到的时刻")
+    void aMessageWithoutATimeIsStillConsumed() {
+        var before = Instant.now();
+        assertThat(timesSeenFor(new BrokerMessage("EV-1", "ORDER", "O-1", "ORDER_PAID", "{}")))
+                .singleElement().satisfies(at -> assertThat(at).isBetween(before, Instant.now()));
+    }
+
+    private List<Instant> timesSeenFor(BrokerMessage message) {
+        List<Instant> times = new ArrayList<>();
+        var broker = new FakeBroker();
+        var props = new BrokerProperties();
+        props.setOutboxEventTypes(Set.of("ORDER_PAID"));
+        orchestration(broker, props, new MockEnvironment(), new OutboxConsumer.TimedPayloadConsumer() {
+            @Override public String handlerId() { return "timed"; }
+            @Override public boolean supports(String t) { return "ORDER_PAID".equals(t); }
+            @Override public void consumePayload(String no, String payload, Instant recordedAt) { times.add(recordedAt); }
+        }).start();
+        broker.publish(message);
+        return times;
     }
 
     private OutboxConsumer grouped(String id, String group, String type) {

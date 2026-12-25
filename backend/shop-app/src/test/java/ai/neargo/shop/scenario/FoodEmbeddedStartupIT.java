@@ -122,13 +122,12 @@ class FoodEmbeddedStartupIT {
                             new org.springframework.core.io.ClassPathResource("schema-mysql-test.sql"),
                             java.nio.charset.StandardCharsets.UTF_8),
                     false, false, "--", "$$", "/*", "*/");
-            ai.neargo.shop.support.CounterCampaignFenceSchema.install(source);
             // 建表脚本带着旧迁移链的这几张，正式库从来没有；代码谁还在用，当场报缺表
             for (String table : List.of("ord_industry_amendment", "ord_industry_amendment_line",
                     "ord_industry_fee_line_adjustment", "ord_industry_fulfillment", "ord_industry_fulfillment_progress",
                     "ord_industry_receivable_adjustment"))
                 sql.execute("DROP TABLE `" + table + "`");
-        } catch (java.sql.SQLException | java.io.IOException e) {
+        } catch (java.sql.SQLException e) {
             throw new IllegalStateException("主库建表失败：" + e.getMessage(), e);
         } finally {
             source.destroy();
@@ -210,7 +209,6 @@ class FoodEmbeddedStartupIT {
                                 Class.forName(
                                         "ai.neargo.shop.food.service.DiningOrderAuthorityService")))
                 .hasSize(1);
-        context.getBean(ai.neargo.shop.marketing.campaign.CounterCampaignFence.class).validateSchema();
         assertThat(context.getBean(IndustryOrderAmendmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
         assertThat(
                         sql.queryForObject(

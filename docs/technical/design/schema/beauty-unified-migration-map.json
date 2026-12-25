@@ -101,7 +101,7 @@
       "integratedSqlSha256": "7151507414413188096b2bed9cebbea21bfb46e5ab5eab9636b5458b432f39bf",
       "sqlBytesUnchanged": true,
       "flywayChecksum": 67443195,
-      "descriptorPath": "backend/shop-core/src/main/resources/schema/counter-campaign-owner-fence-descriptor.json",
+      "descriptorPath": "backend/scripts/h2-retired-schema/counter-campaign-owner-fence-descriptor.json",
       "descriptorSha256": "194d705c2b44d3ff0dde762df970d0a1216a8a9b00de263091fd07490901228d"
     },
     {

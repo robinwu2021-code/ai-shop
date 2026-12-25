@@ -30,7 +30,7 @@ class StatusLogStoreTest {
         var row = row(OrderLogAction.ORDER_CANCELLED_BY_MERCHANT.note("卖\"完\"了 $1"));
         assertThat(row.getLabel()).isEqualTo("商家取消：卖\"完\"了 $1");
         assertThat(row.getActionCode()).isEqualTo("ORDER_CANCELLED_BY_MERCHANT");
-        assertThat(StatusLogStore.params(row)).containsExactly(java.util.Map.entry("reason", "卖\"完\"了 $1"));
+        assertThat(StatusLogStore.params(row.getActionParams())).containsExactly(java.util.Map.entry("reason", "卖\"完\"了 $1"));
         assertThat(row.getTenantNo()).isEqualTo("MAIN");
         assertThat(row.getAt()).isNotNull();
     }
@@ -40,10 +40,10 @@ class StatusLogStoreTest {
         var buyer = row(OrderLogAction.ORDER_CANCELLED_BY_BUYER.note((Object) null));
         assertThat(buyer.getLabel()).isEqualTo("订单已取消");
         assertThat(buyer.getActionParams()).isNull();
-        assertThat(StatusLogStore.params(buyer)).isEmpty();
+        assertThat(StatusLogStore.params(buyer.getActionParams())).isEmpty();
         // 原因缺着的时候原文一直是这个样子，不顺手改
         assertThat(OrderLogAction.ORDER_CANCELLED_BY_PLATFORM.note((Object) null).label()).isEqualTo("平台代客取消：null");
-        assertThat(StatusLogStore.params(new OrdStatusLog())).isEmpty();
+        assertThat(StatusLogStore.params(new OrdStatusLog().getActionParams())).isEmpty();
     }
 
     /** 列只有 64 宽：文字截断，参数留全文 */

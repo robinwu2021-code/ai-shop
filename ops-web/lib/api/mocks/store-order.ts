@@ -44,7 +44,7 @@ function detail(r: StoreOrderOpsRow): StoreOrderDetail {
       amount: o.payAmount, refundedQty: o.refundedItemCount, refundedMinor: o.refundedMinor }] : [],
     attempts: o.payOrderNo ? [{ attemptNo: `CA-${o.storeOrderNo}`, entry: o.entry ?? "COLLECT_QR", status: paid ? "SUCCEEDED" : "EXPIRED",
       amountMinor: o.payAmount, paidMinor: paid ? o.payAmount : null, refundedMinor: o.refundedMinor, currency: o.currency,
-      payOrderNo: o.payOrderNo, terminalNo: o.cardLast4 ? "TM-DEMO-01" : null, payChannel: "DEMO", paymentMethod: o.paymentMethods[0] ?? null,
+      payOrderNo: o.payOrderNo, terminalNo: o.cardLast4 ? "TM-DEMO-01" : null, payChannel: o.cardLast4 ? "NEWEBPAY_POS_CARD_ONETIME" : "LINEPAY", paymentMethod: o.paymentMethods[0] ?? null,
       channelTradeNo: null, cardBrand: o.cardLast4 ? "VISA" : null, cardLast4: o.cardLast4, failCode: null, operatorNo: o.operatorNo,
       createdAt: o.createdAt, paidAt: o.paidAt, settledAt: o.paidAt, expireAt: null }] : [],
     payments: paid ? [
@@ -52,7 +52,7 @@ function detail(r: StoreOrderOpsRow): StoreOrderDetail {
         entry: o.payOrderNo ? o.entry : null, amountMinor: o.payAmount, currency: o.currency, status: "CONFIRMED", payOrderNo: o.payOrderNo, payChannel: null,
         exceptionReason: null, correctsRecordNo: null, refundNo: null, note: null, recordedBy: o.operatorNo, receivedAt: o.paidAt },
       ...(o.storeOrderNo === ORDERS[0].order.storeOrderNo ? [{ recordNo: `PR-${o.storeOrderNo}-2`, purpose: "PAY", source: "STORE_COLLECT", method: "LINE_PAY",
-        entry: "COLLECT_QR", amountMinor: o.payAmount, currency: o.currency, status: "CONFIRMED", payOrderNo: "PYO-DEMO-0001-D", payChannel: "DEMO",
+        entry: "COLLECT_QR", amountMinor: o.payAmount, currency: o.currency, status: "CONFIRMED", payOrderNo: "PYO-DEMO-0001-D", payChannel: "LINEPAY",
         exceptionReason: "DUPLICATE", correctsRecordNo: null, refundNo: null, note: null, recordedBy: null, receivedAt: (o.paidAt ?? 0) + 60_000 }] : []),
       ...(o.refundedMinor ? [{ recordNo: `PR-${o.storeOrderNo}-R`, purpose: "REFUND", source: "STORE_COLLECT", method: "CARD", entry: o.entry,
         amountMinor: -o.refundedMinor, currency: o.currency, status: "CONFIRMED", payOrderNo: o.payOrderNo, payChannel: null, exceptionReason: null,
@@ -62,8 +62,11 @@ function detail(r: StoreOrderOpsRow): StoreOrderDetail {
       reason: "顾客退一件", payOrderNo: o.payOrderNo, refundNo: "RF-DEMO-0002", operatorNo: "SF0002", approverNo: null, failCode: null,
       createdAt: (o.paidAt ?? 0) + DAY - 60_000, settledAt: (o.paidAt ?? 0) + DAY }] : [],
     timeline: [
-      { event: "PLACE", fromStatus: null, status: "WAIT_PAY", label: "建单", operatorType: "MERCHANT", operatorNo: o.operatorNo, at: o.createdAt },
+      { event: "PLACE", fromStatus: null, status: "WAIT_PAY", label: "已下单，待付款", action: "ORDER_PLACED", params: {}, operatorType: "MERCHANT", operatorNo: o.operatorNo, at: o.createdAt },
       ...(paid ? [{ event: "PAID", fromStatus: "WAIT_PAY", status: "COMPLETED", label: "付清", operatorType: "SYSTEM", operatorNo: null, at: o.paidAt }] : []),
+      // 上一行没有代号，是加代号之前的旧行
+      ...(o.refundedMinor ? [{ event: "REFUND_SUCCEEDED", fromStatus: "COMPLETED", status: "COMPLETED", label: "TERMINAL_REFUND",
+        action: "STORE_TERMINAL_REFUNDED", params: { kind: "REFUND" }, operatorType: "MERCHANT", operatorNo: "SF0002", at: (o.paidAt ?? 0) + DAY }] : []),
     ],
     deliveries: o.fulfillment === "STORE_VERIFY" ? [{ orderLineNo: "LN-DEMO-1", skuNo: "SK-DEMO-1", title: o.itemSummary ?? "", spec: "60 min",
       dueQty: 2, doneQty: 1, units: [
@@ -79,7 +82,7 @@ function detail(r: StoreOrderOpsRow): StoreOrderDetail {
 
 const TERMINAL: TerminalPaymentException[] = [
   { attemptNo: "TP-DEMO-0009", entityNo: "M0001", storeNo: "ST-M0001", storeOrderNo: ORDERS[3].order.storeOrderNo, payOrderNo: "PYO-DEMO-0009",
-    terminalNo: "TM-DEMO-01", paidMinor: 128000, currency: "TWD", status: "EXCEPTION", failCode: "ORDER_CANCELLED", cardBrand: "VISA",
+    terminalNo: "TM-DEMO-01", paidMinor: 128000, currency: "TWD", status: "EXCEPTION", failCode: "LATE_PAYMENT", cardBrand: "VISA",
     cardLast4: "1881", paidAt: new Date(T0 + 5 * 3_600_000).toISOString(), settledAt: null, returnAttemptNo: null, returnStatus: null },
   { attemptNo: "TP-DEMO-0005", entityNo: "M0001", storeNo: "ST-M0001", storeOrderNo: ORDERS[1].order.storeOrderNo, payOrderNo: "PYO-DEMO-0005",
     terminalNo: "TM-DEMO-01", paidMinor: 5000, currency: "TWD", status: "RETURNED", failCode: "AMOUNT_MISMATCH", cardBrand: "MASTERCARD",
@@ -89,10 +92,10 @@ const TERMINAL: TerminalPaymentException[] = [
 
 const ABNORMAL: AbnormalPayment[] = [
   { merchantNo: "M0001", storeNo: "ST-M0001", storeOrderNo: ORDERS[0].order.storeOrderNo, payOrderNo: "PYO-DEMO-0001-D", reason: "DUPLICATE",
-    paidMinor: 128000, returnMinor: 128000, currency: "TWD", payChannel: "DEMO", receivedAt: T0 + 3_660_000, refundNo: null, returnedAt: null,
+    paidMinor: 128000, returnMinor: 128000, currency: "TWD", payChannel: "LINEPAY", receivedAt: T0 + 3_660_000, refundNo: null, returnedAt: null,
     returnedBy: null },
   { merchantNo: "M0001", storeNo: "ST-M0001", storeOrderNo: ORDERS[1].order.storeOrderNo, payOrderNo: "PYO-DEMO-0006", reason: "AMOUNT_MISMATCH",
-    paidMinor: 130000, returnMinor: 2000, currency: "TWD", payChannel: "DEMO", receivedAt: T0 - DAY, refundNo: "RF-DEMO-0006",
+    paidMinor: 130000, returnMinor: 2000, currency: "TWD", payChannel: "LINEPAY", receivedAt: T0 - DAY, refundNo: "RF-DEMO-0006",
     returnedAt: T0 - DAY + 600_000, returnedBy: "SF0002" },
 ];
 

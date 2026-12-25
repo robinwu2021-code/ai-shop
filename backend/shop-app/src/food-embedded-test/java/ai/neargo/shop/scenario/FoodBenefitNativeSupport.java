@@ -34,14 +34,10 @@ abstract class FoodBenefitNativeSupport extends FoodPayFlowNativeSupport {
         // 不标 @Test，本类不跑
     }
 
-    /** 本机库由旧迁移链建，把活动与报价改成正式库的样子 */
+    /** 本机库由旧迁移链建，把报价改成正式库的样子 */
     @BeforeEach
     void matchTheRealTradeSchema() {
         dropLegacyPartyChecks();
-        // 活动表在会员营销库，没有要求主库另有一份活动父行的触发器
-        for (String trigger : sql.queryForList("SELECT trigger_name FROM information_schema.triggers"
-                + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_ccf_pmt_%'", String.class))
-            sql.execute("DROP TRIGGER " + trigger);
         // 报价表的这些列可空、没有检查约束
         var trade = tradeSql();
         for (String table : List.of("ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation")) {

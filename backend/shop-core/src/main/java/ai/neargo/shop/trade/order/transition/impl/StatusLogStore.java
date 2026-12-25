@@ -59,9 +59,9 @@ public class StatusLogStore implements TransitionLog {
         return row;
     }
 
-    /** 读回参数；没有参数的、加代号之前的旧行都是空的 */
-    public static Map<String, String> params(OrdStatusLog row) {
-        return row.getActionParams() == null ? Map.of() : JSON.readValue(row.getActionParams(), PARAMS);
+    /** 读回 {@code action_params}；没有参数的、加代号之前的旧行都是空的 */
+    public static Map<String, String> params(String actionParams) {
+        return actionParams == null ? Map.of() : JSON.readValue(actionParams, PARAMS);
     }
 
     /** 沿用老流水的执行者取值：买家记 USER，通道回调记 SYSTEM（老数据没有 CHANNEL） */
