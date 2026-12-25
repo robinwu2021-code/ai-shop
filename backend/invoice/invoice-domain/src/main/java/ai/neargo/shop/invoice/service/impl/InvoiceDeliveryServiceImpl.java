@@ -10,6 +10,7 @@ import ai.neargo.secret.api.SecretVault;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.otp.OtpEntries;
@@ -143,7 +144,7 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
             var subject = subject(scope, invoiceNo);
             if (deliveries.count(subject, Set.of(), true) != 0) throw badState();
             var template = attachmentTemplate(InvoiceDocumentServiceImpl.sourceType(invoice));
-            var row = create(scope, invoice, exportNo, template, null, Masks.email(address), reason);
+            var row = create(scope, invoice, exportNo, template, null, Masks.email(address, MaskScope.STORED), reason);
             sealRecipient(row.id(), address.getBytes(StandardCharsets.UTF_8));
             return view(deliveries.find(subject, row.notifyNo()).orElseThrow());
         });

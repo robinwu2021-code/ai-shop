@@ -111,7 +111,7 @@ class CoreFlowIT extends StoreSaleFixture {
                     null, guest, List.of(new AppointmentItemReq("SKU", 1)), List.of(), start), "WALKIN").workOrder();
             assertThat(board(context, null)).singleElement().satisfies(row -> {
                 assertThat(row.customer().name()).isEqualTo("林小姐");
-                assertThat(row.customer().phoneMasked()).endsWith("5678").doesNotContain("912345");
+                assertThat(row.customer().phoneMasked()).isEqualTo("+886912345678");
                 assertThat(row.customer().member()).isFalse();
             });
 

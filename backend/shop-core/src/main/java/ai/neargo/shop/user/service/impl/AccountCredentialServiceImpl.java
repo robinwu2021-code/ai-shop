@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpScenes;
@@ -120,7 +121,7 @@ public class AccountCredentialServiceImpl implements AccountCredentialService {
             if (taken.errorCode() == ErrorCode.PERSON_PHONE_TAKEN) throw BizException.of(ErrorCode.CONFLICT);
             throw taken;
         }
-        log(userNo, PHONE_CHANGE, maskPhone(before.phone()), maskPhone(newPhone), clientIp);
+        log(userNo, PHONE_CHANGE, Masks.phone(before.phone(), MaskScope.LOG), Masks.phone(newPhone, MaskScope.LOG), clientIp);
         return before.phone();
     }
 
@@ -144,7 +145,7 @@ public class AccountCredentialServiceImpl implements AccountCredentialService {
 
         upsertIdentity(userNo, IdentityType.EMAIL, normalized);
         log(userNo, before.email() == null ? EMAIL_BIND : EMAIL_CHANGE,
-                before.email() == null ? null : Masks.email(before.email()), Masks.email(normalized), clientIp);
+                before.email() == null ? null : Masks.email(before.email(), MaskScope.LOG), Masks.email(normalized, MaskScope.LOG), clientIp);
         return before.email();
     }
 
@@ -224,10 +225,6 @@ public class AccountCredentialServiceImpl implements AccountCredentialService {
         jdbc.update("INSERT INTO usr_account_change_log (user_no, action, before_masked, after_masked, actor_kind,"
                         + " client_ip, created_at, updated_at, version, deleted) VALUES (?,?,?,?,?,?,?,?,0,0)",
                 userNo, action, before, after, "SELF", clientIp, LocalDateTime.now(), LocalDateTime.now());
-    }
-
-    private static String maskPhone(String phone) {
-        return phone == null ? null : Masks.phone(phone);
     }
 
     private static boolean blank(String s) {

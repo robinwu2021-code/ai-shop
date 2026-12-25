@@ -1,5 +1,8 @@
 package ai.neargo.shop.auth;
 
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
+
 /**
  * 登录审计入口：**成功与失败都从这里走**。
  *
@@ -73,7 +76,7 @@ public interface LoginAuditor {
             return "***@***";
         }
         return p.length() == 11 && p.chars().allMatch(Character::isDigit)
-                ? p.substring(0, 3) + "****" + p.substring(7)
+                ? Masks.phone(p, MaskScope.LOG)
                 : p;
     }
 }

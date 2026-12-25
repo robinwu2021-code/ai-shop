@@ -3,6 +3,7 @@ package ai.neargo.shop.message.notify;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.message.entity.SysNotifyLog;
 import ai.neargo.shop.message.mapper.MessageMappers.NotifyLogMapper;
@@ -83,8 +84,9 @@ public class NotifyLogWriter {
             row.setChannel(channel);
             row.setProvider(provider);
             row.setBizType(bizType);
-            row.setTarget(SysNotifyLog.MAIL.equals(channel)
-                    ? Masks.email(targetPlain) : Masks.phone(targetPlain));
+            // 列宽 64：关掉遮盖后长邮箱放不下，截断好过整条记录写不进去
+            row.setTarget(truncate(SysNotifyLog.MAIL.equals(channel)
+                    ? Masks.email(targetPlain, MaskScope.LOG) : Masks.phone(targetPlain, MaskScope.LOG), 64));
             row.setTemplateCode(truncate(templateCode, 64));
             row.setTemplateNo(truncate(templateNo, 64));
             row.setStatus(status);

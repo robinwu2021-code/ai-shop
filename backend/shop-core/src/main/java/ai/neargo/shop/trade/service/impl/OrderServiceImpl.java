@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
@@ -3789,7 +3791,7 @@ public class OrderServiceImpl implements OrderService {
                 sub.getFulfillment(),
                 store == null ? null : store.storeName(),
                 sub.getReceiverName(),
-                ai.neargo.shop.common.Masks.phone(sub.getReceiverPhone()),
+                Masks.phone(sub.getReceiverPhone(), MaskScope.UNVERIFIED),
                 sub.getReceiverAddress(),
                 sub.getExpressCompany(),
                 sub.getExpressNo(),

@@ -2,6 +2,8 @@ package ai.neargo.shop.merchant.service;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
+import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPayoutAccount;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
@@ -13,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -77,6 +80,21 @@ class PayoutAccountServiceTest {
         assertThat(saved.getAccountName()).isNotEqualTo(CARD);
         assertThat(saved.getBankName()).isNotEqualTo(CARD);
         assertThat(saved.getStatus()).isEqualTo(MchPayoutAccount.PENDING);
+    }
+
+    @Test
+    @DisplayName("入库遮盖被关掉时，已遮列存的是完整账号")
+    void maskedColumnFollowsStoredSetting() {
+        Masks.install(Set.of(MaskScope.LOG));
+        try {
+            service.submit(ENTITY, new PayoutAccountService.SubmitCommand(
+                    MchPayoutAccount.CORPORATE, NAME, CARD, "浦发银行", null));
+        } finally {
+            Masks.install(Masks.defaults());
+        }
+        ArgumentCaptor<MchPayoutAccount> cap = ArgumentCaptor.forClass(MchPayoutAccount.class);
+        verify(accounts).insert(cap.capture());
+        assertThat(cap.getValue().getAccountMasked()).isEqualTo(CARD);
     }
 
     @Test

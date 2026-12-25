@@ -3,6 +3,7 @@ package ai.neargo.shop.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,7 @@ import ai.neargo.shop.user.service.impl.TestIdentityServiceImpl;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class TestIdentityServiceTest {
 
@@ -71,5 +73,38 @@ class TestIdentityServiceTest {
         assertThat(TestIdentityService.normalize("EMAIL", "A@B.co")).isEqualTo("a@b.co");
         assertThat(TestIdentityService.normalize("EMAIL", "nope")).isNull();
         assertThat(TestIdentityService.normalize("WX", "x")).isNull();
+    }
+
+    @Test
+    @DisplayName("审计里的测试身份打码，短值也不留原文")
+    void auditTargetIsMasked() {
+        assertThat(auditTarget("PHONE", "+886900000102")).isEqualTo("PHONE:****0102");
+        assertThat(auditTarget("EMAIL", "robin@neargo.ai")).isEqualTo("EMAIL:r***n@neargo.ai");
+        assertThat(auditTarget("EMAIL", "ab@neargo.ai")).isEqualTo("EMAIL:**@neargo.ai");
+    }
+
+    @Test
+    @DisplayName("日志审计遮盖可以单独关掉")
+    void auditTargetFollowsLogSetting() {
+        ai.neargo.shop.common.Masks.install(java.util.Set.of());
+        try {
+            assertThat(auditTarget("PHONE", "+886900000102")).isEqualTo("PHONE:+886900000102");
+        } finally {
+            ai.neargo.shop.common.Masks.install(ai.neargo.shop.common.Masks.defaults());
+        }
+    }
+
+    private static String auditTarget(String type, String value) {
+        var row = new UsrTestIdentity();
+        row.setIdentityType(type);
+        row.setIdentityValue(value);
+        row.setDeleted(0);
+        var m = mock(TestIdentityMapper.class);
+        when(m.selectById(1L)).thenReturn(row);
+        var audit = mock(AuditLogPort.class);
+        new TestIdentityServiceImpl(m, audit, true, "1234", "123456").remove(1L);
+        var target = ArgumentCaptor.forClass(String.class);
+        verify(audit).record(eq("TEST_IDENTITY_REMOVE"), target.capture(), any(), eq(true));
+        return target.getValue();
     }
 }
