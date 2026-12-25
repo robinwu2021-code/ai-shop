@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
+import ai.neargo.shop.food.dto.KitchenContracts.LossRemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
@@ -49,6 +50,10 @@ public interface KitchenInternalApi {
             @NotBlank String idempotencyKey,@Valid @NotNull BatchFireReq definition) { }
     String REMAKE_PATH="/internal/food/kitchen/remake";
     @PostExchange(REMAKE_PATH) TicketVO remake(@RequestBody RemakeCommand command);
+    String LOSS_REMAKE_PATH="/internal/food/kitchen/loss-remake";
+    @PostExchange(LOSS_REMAKE_PATH) TicketVO lossRemake(@RequestBody LossRemakeCommand command);
+    record LossRemakeCommand(@NotBlank String entityNo,@NotBlank String storeNo,@NotBlank String actorNo,
+            @NotBlank String idempotencyKey,@Valid @NotNull LossRemakeReq definition) { }
     String EVENTS_PATH="/internal/food/kitchen/events";
     @PostExchange(EVENTS_PATH) List<EventVO> events(@RequestBody TaskQuery command);
     String CREATECOURSE_PATH="/internal/food/kitchen/create-course";

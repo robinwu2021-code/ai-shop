@@ -45,6 +45,13 @@ public final class KitchenContracts {
             @NotBlank @Size(max=255) String reason) {
         @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException(name); }
     }
+    /** 报损几份就重做几份；{@code reason} 两条记录都写它 */
+    public record LossRemakeReq(@NotBlank @Size(max=32) String taskNo,
+            @JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version,
+            @JsonDeserialize(using=SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull BigDecimal qty,
+            @NotBlank @Size(max=255) String reason) {
+        @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException(name); }
+    }
     public record HandoverLine(@NotBlank String foodLineNo,
             @JsonDeserialize(using=SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull BigDecimal qty) { }
     public record HandoverReq(@NotBlank String kind, @NotNull List<HandoverLine> lines,

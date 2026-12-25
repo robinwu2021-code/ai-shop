@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 /** 先吃后付：每批的点菜单随上菜完成，结帐单付清即完成（TDD-餐饮先付换桌与完成 §1） */
@@ -130,6 +132,40 @@ class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
         assertThat(sql.queryForObject("SELECT o.ended_at>c.closed_at FROM " + ind("fnb_table_occupancy") + " o JOIN "
                 + ind("fnb_check") + " c ON c.check_no=o.check_no WHERE o.check_no=?", Boolean.class, seated.check()))
                 .as("离开的时间在付清之后").isTrue();
+    }
+
+    /** 付清后最后一道打翻，报损并重做：桌子还在用餐中，重做单看得到；开始做再扣一次料，上完才转待清 */
+    @Test
+    void theLastDishOfAPaidTableIsLostAndRemade() throws Exception {
+        var seated = seat();
+        String batch = place(seated);
+        payBill(seated);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+        String first = foodLines(batch).getFirst(), last = foodLines(batch).getLast();
+        cook(first, batch);
+        serve(batch, first);
+        cook(last, batch);
+        var stock = ledgerOnHand();
+        String task = sql.queryForObject("SELECT task_no FROM " + ind("fnb_kitchen_task") + " WHERE food_line_no=?"
+                + " AND task_role='MAKE'", String.class, last);
+        var body = Map.of("taskNo", task, "version", host.taskVersion(task), "qty", 1, "reason", "打翻了");
+        String key = host.key();
+        var ticket = host.post("/biz/x/food/task/loss-remake/create", body, staff, key);
+        assertThat(host.post("/biz/x/food/task/loss-remake/create", body, staff, key).path("ticketNo"))
+                .isEqualTo(ticket.path("ticketNo"));
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(seated)).isEqualTo("IN_USE");
+        assertThat(ledgerOnHand()).as("报损不退也不再扣").isEqualByComparingTo(stock);
+
+        String remade = ticket.path("tasks").get(0).path("taskNo").asString();
+        for (String step : List.of("start", "ready"))
+            host.post("/biz/x/food/tasks/" + remade + ":" + step, Map.of("version", host.taskVersion(remade), "qty", 1,
+                    "reason", "native " + step), staff, host.key());
+        assertThat(ledgerOnHand()).isEqualByComparingTo(stock.subtract(BigDecimal.ONE));
+        serve(batch, last);
+        assertThat(turnover(seated)).isEqualTo("TO_CLEAN");
+        assertThat(retailOrder(batch)).isEqualTo("COMPLETED");
     }
 
     /** 付清后菜没上完，店员照样能清台：桌子空闲，记录里是店员清的；厨房的任务原样留着 */
