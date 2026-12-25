@@ -185,7 +185,7 @@ public class StoreOrderCollectionService {
     }
 
     /** 没有店员在场时记在收款尝试发起人上（行业代顾客要链接） */
-    static final String UNATTENDED = "SYSTEM";
+    static final String UNATTENDED = ai.neargo.shop.trade.service.CollectionEntry.UNATTENDED;
 
     /**
      * 没有店员在场的付款链接（行业代顾客要，如美业 H5 预约线上付；TDD-美业结账改走零售门店订单 R4）：能不能收、收多少、

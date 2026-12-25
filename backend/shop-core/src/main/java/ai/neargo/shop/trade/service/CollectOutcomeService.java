@@ -27,5 +27,10 @@ public interface CollectOutcomeService {
 
     /** 单现在的样子，状态的取值与门店订单详情相同 */
     record OrderNow(String storeOrderNo, String status, String currency, long totalMinor, long paidMinor,
-            long refundedMinor) {}
+            long refundedMinor) {
+        public static OrderNow of(StoreOrderService.SaleAmounts o) {
+            return new OrderNow(o.storeOrderNo(), o.status(), o.currency(), o.totalMinor(), o.paidMinor(),
+                    o.refundedMinor());
+        }
+    }
 }
