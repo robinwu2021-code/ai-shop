@@ -104,6 +104,8 @@ class StoreSplitOrderFlowTest {
                 .containsExactlyInAnyOrder(storeA, storeB);
         assertThat(subs.stream().map(OrdSubOrder::getEntityNo).distinct().toList())
                 .as("主体不变：结算、分账仍按它").hasSize(1);
+        assertThat(subs.stream().map(OrdSubOrder::getCurrency).distinct().toList())
+                .as("门店订单与主单同一种币，不落成数据库默认的台币（P10）").containsExactly("CNY");
         assertThat(subs.stream().map(OrdSubOrder::getStoreOrderNo).distinct().count())
                 .as("子单号按主体发会撞 uk_sub_order_no，整单失败").isEqualTo(2);
     }

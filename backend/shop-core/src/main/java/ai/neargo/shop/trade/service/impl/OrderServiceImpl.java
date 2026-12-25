@@ -2212,6 +2212,8 @@ public class OrderServiceImpl implements OrderService {
             sub.setPayGroupNo(orderNo);
             sub.setUserNo(userNo);
             sub.setEntityNo(g.merchantNo);
+            // 与主单同一种币：投影也会从主单抄，这里写明才不靠数据库默认的台币
+            sub.setCurrency(order.getCurrency());
             /*
              * 社区冗余进子单（V137）：数据域的锚点只能是**本表上的一列**，
              * 而社区在主单上。不写这一句，接上数据域之后配了社区域的运营
