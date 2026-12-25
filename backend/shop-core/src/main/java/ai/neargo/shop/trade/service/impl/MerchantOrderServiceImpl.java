@@ -342,7 +342,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                             offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null));
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null));
+                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null, null,
+                    storeSaleDetail == null ? null : storeSaleDetail.onlineMethod(sub), null, null));
         } else if (main == null && sub.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", null, nz(sub.getPayAmount()),
                     sub.getPaidAt(), null, sub.getStoreOrderNo(), null));

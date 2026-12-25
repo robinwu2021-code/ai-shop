@@ -44,7 +44,7 @@ public class StandaloneSettlePort implements SettlePort {
         var p = found == null || !found.found() ? null : found.payment();
         return p == null || p.amountMinor() == null ? null : new PaymentReceipt(p.paymentNo(), p.orderNo(),
                 p.userNo(), p.payChannel(), p.tradeNo(), p.amountMinor(), p.currency(), p.status(),
-                p.documentNo(), p.outTradeNo());
+                p.documentNo(), p.outTradeNo(), p.paymentMethod());
     }
 
     @Override

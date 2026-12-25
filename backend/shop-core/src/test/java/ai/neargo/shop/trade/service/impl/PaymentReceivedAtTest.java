@@ -135,9 +135,9 @@ class PaymentReceivedAtTest {
         group.setCurrency("TWD");
         group.setPayAmount(1000L);
 
-        ReflectionTestUtils.invokeMethod(service, "recordPayGroupShares", group, "PO1", "ECPAY");
+        ReflectionTestUtils.invokeMethod(service, "recordPayGroupShares", group, "PO1", "ECPAY", "LINE_PAY");
 
-        verify(payments).insertPayGroupShare(any(), any(), any(), anyLong(), any(), any(), any(), any(), any(),
+        verify(payments).insertPayGroupShare(any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(),
                 written.capture());
         assertNow(written.getValue());
     }

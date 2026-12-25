@@ -24,6 +24,7 @@ import ai.neargo.shop.support.TestStoreCategory;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.service.MerchantOrderService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +35,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -74,6 +76,8 @@ class MallAcquiringPayFlowTest {
     @Autowired private TradeMappers.OrderMapper orders;
     @Autowired private TradeMappers.SubOrderMapper subOrders;
     @Autowired private InMemoryAcquiring nearPay;
+    @Autowired private MerchantOrderService merchantOrders;
+    @Autowired private JdbcTemplate jdbc;
     @MockitoBean private PaySourceLinkApi links;
 
     @BeforeEach
@@ -121,6 +125,42 @@ class MallAcquiringPayFlowTest {
         nearPay.pay(orderNo);
         payResult(buyer, orderNo);
         assertThat(order(orders, orderNo).getStatus()).isEqualTo(OrdOrder.PAID);
+    }
+
+    @Test
+    @DisplayName("★★ 顾客线上付的单：商家详情与收款流水都有付款方式；near-pay 没给或给了不认识的就留空，不拿渠道码顶替")
+    void onlinePaymentKeepsHowItWasPaid() throws Exception {
+        String biz = merchant("19600350030", "收单v2·方式");
+        String store = defaultStoreNo(biz);
+        String buyer = TestLogin.consumer(mvc(), json, otpStore, "13000350030");
+        String goods = listedGoods(biz, store, "收单v2·方式货");
+
+        assertThat(methodsAfterPaying(buyer, goods, "acq-m1", "LINE_PAY")).containsExactly("LINE_PAY", "LINE_PAY");
+        assertThat(methodsAfterPaying(buyer, goods, "acq-m2", null)).containsExactly(null, null);
+        assertThat(methodsAfterPaying(buyer, goods, "acq-m3", "NO_SUCH_METHOD")).containsExactly(null, null);
+    }
+
+    /** 下单、付款、回查，返回 {商家详情, 收款流水} 上的付款方式 */
+    private String[] methodsAfterPaying(String buyer, String goods, String idem, String method) throws Exception {
+        cartAdd(buyer, goods);
+        String orderNo = data(call(buyer, "/mp/order", idem).andExpect(jsonPath("$.code").value(0))
+                .andReturn().getResponse().getContentAsString()).get("payOrderNo").asString();
+        pay(buyer, orderNo);
+        nearPay.pay(orderNo, method);
+        payResult(buyer, orderNo);
+        assertThat(order(orders, orderNo).getStatus()).isEqualTo(OrdOrder.PAID);
+        return DataScopeContext.executeWithoutScope(() -> {
+            var sub = subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, orderNo));
+            var shown = merchantOrders.full(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo()).payments();
+            assertThat(shown).singleElement().satisfies(p -> {
+                assertThat(p.kind()).isEqualTo("ONLINE");
+                assertThat(p.amountMinor()).isEqualTo(sub.getPayAmount());
+                assertThat(p.channel()).as("渠道仍是支付单上的").isEqualTo(order(orders, orderNo).getPayChannel());
+            });
+            String recorded = jdbc.queryForObject("SELECT method FROM ord_payment WHERE store_order_no = ?",
+                    String.class, sub.getStoreOrderNo());
+            return new String[] {shown.getFirst().paymentMethod(), recorded};
+        });
     }
 
     @Test

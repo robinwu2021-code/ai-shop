@@ -124,6 +124,19 @@ class MoneySummaryDayBoundaryTest {
         });
     }
 
+    /** 线上收款记下实际付款方式之后，汇总仍归在「线上」一行：退款行没有方式，拆开就会收在一行、退在另一行 */
+    @Test
+    void onlinePaymentsStayOnOneLineWhateverTheMethod() {
+        open("UTC");
+        payment(Source.ONLINE, Purpose.PAY, "LINE_PAY", null, 500, utc(LATE));
+        payment(Source.ONLINE, Purpose.PAY, null, null, 300, utc(LATE));
+        payment(Source.ONLINE, Purpose.REFUND, null, null, -200, utc(LATE));
+
+        assertThat(summary(null, null).money())
+                .extracting(Money::method, Money::collectedMinor, Money::refundedMinor, Money::refundedCount)
+                .containsExactly(row("ONLINE", 800, 200, 1));
+    }
+
     /** 退回多收的钱不是订单退款，不算进退款笔数 */
     @Test
     void givingBackAnExtraPaymentIsNotARefund() {

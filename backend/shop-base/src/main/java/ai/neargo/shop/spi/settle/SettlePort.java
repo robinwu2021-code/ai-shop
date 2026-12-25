@@ -162,9 +162,16 @@ public interface SettlePort {
     default String paymentBusiness(String paymentNoOrOutTradeNo) { return "CONSUMER"; }
     default boolean reconcilePlatformPayment(String paymentNoOrOutTradeNo) { return false; }
 
+    /** @param paymentMethod 实际付款方式（{@link ai.neargo.shop.spi.pay.PaymentMethods}），支付侧没给为空 */
     record PaymentReceipt(String paymentNo, String orderNo, String userNo, String payChannel,
                           String tradeNo, long amountMinor, String currency, String status,
-                          String documentNo, String outTradeNo) {
+                          String documentNo, String outTradeNo, String paymentMethod) {
+        public PaymentReceipt(String paymentNo, String orderNo, String userNo, String payChannel,
+                              String tradeNo, long amountMinor, String currency, String status, String documentNo,
+                              String outTradeNo) {
+            this(paymentNo, orderNo, userNo, payChannel, tradeNo, amountMinor, currency, status, documentNo,
+                    outTradeNo, null);
+        }
         public PaymentReceipt(String paymentNo, String orderNo, String userNo, String payChannel,
                               String tradeNo, long amountMinor, String currency, String status) {
             this(paymentNo, orderNo, userNo, payChannel, tradeNo, amountMinor, currency, status, null, null);
@@ -175,7 +182,7 @@ public interface SettlePort {
         }
         public PaymentReceipt withDocumentNo(String documentNo) {
             return new PaymentReceipt(paymentNo, orderNo, userNo, payChannel, tradeNo, amountMinor,
-                    currency, status, documentNo, outTradeNo);
+                    currency, status, documentNo, outTradeNo, paymentMethod);
         }
     }
 
