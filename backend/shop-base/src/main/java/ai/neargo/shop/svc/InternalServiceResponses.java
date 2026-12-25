@@ -69,6 +69,11 @@ public final class InternalServiceResponses {
         }
     }
 
+    /** {@link #invoke} 对业务拒绝用的状态码；异常由框架统一转换的内部接口共用同一张表。 */
+    public static int statusOf(ErrorCode code) {
+        return status(code, false);
+    }
+
     private static int status(ErrorCode code, boolean bound) {
         return switch (code) {
             case BAD_REQUEST, MEMBER_CODE_INVALID -> 400;

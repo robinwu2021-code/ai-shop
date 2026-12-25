@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -1269,6 +1270,47 @@ class ArchitectureTest {
     }
 
     private static final Path DIRECT_TX_SYNC_BASELINE = Path.of("..", "known-direct-tx-sync.txt");
+
+    /**
+     * 独立服务的骨架只有一份：安全链走 {@code InternalServerSecurity}，访问日志走 {@code ApiAccessLogFilter.registration}，
+     * 范围签名走 {@code SystemScopeSigningInterceptor} / {@code SystemScopedInternalCalls}，内部接口的异常转换走
+     * {@code TokenFirstInternalEndpoint} 或 {@code @InternalFailureStatus}（TDD-独立服务公共骨架）。
+     * 各写一份的后果是某个服务漏掉一条放行规则或少验一次令牌，而别的服务都是对的，看不出来。
+     */
+    @Test
+    @DisplayName("独立服务的安全链、访问日志、范围签名、内部接口异常转换不得各写一份（存量只减不增）")
+    void serviceSkeletonIsNotCopied() throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Pattern copied = Pattern.compile("new\\s+ApiAccessLogFilter\\(|requestMatchers\\(\\s*\"/internal/"
+                + "|FoodScopeCredentials\\s*\\.\\s*(?:sign|verify)\\(");
+        Pattern handler = Pattern.compile("(?m)^\\s*@ExceptionHandler\\b");
+        Set<String> shared = Set.of("ApiAccessLogFilter.java", "InternalServerSecurity.java",
+                "SystemScopeSigningInterceptor.java", "SystemScopedInternalCalls.java", "InternalFailureAdvice.java");
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, List<String>> hits = new HashMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        .filter(x -> !shared.contains(x.getFileName().toString())).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    String key = repo.relativize(f).toString();
+                    // 对外接口的本地处理器不归这条管，只看内部接口的 Controller
+                    var found = f.getFileName().toString().startsWith("Internal")
+                            ? Stream.concat(copied.matcher(text).results(), handler.matcher(text).results())
+                            : copied.matcher(text).results();
+                    found.forEach(m -> {
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>()).add(m.group().trim());
+                    });
+                }
+            }
+        }
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, SERVICE_SKELETON_BASELINE,
+                "改用公共件，换法见 docs/technical/TDD-独立服务公共骨架.md");
+    }
+
+    private static final Path SERVICE_SKELETON_BASELINE = Path.of("..", "known-service-skeleton-copies.txt");
 
     @Test
     @DisplayName("顶层包必须登记：新开一个域，要同时登记进 DOMAINS 名单")

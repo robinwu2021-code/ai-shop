@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.food.scope.FoodScopeCredentials;
+import ai.neargo.shop.svc.SystemScopeSigningInterceptor;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -21,11 +22,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
-class RetailOrderScopeInterceptorTest {
+class ScopeSignedRoutesTest {
     final Instant now = Instant.parse("2026-10-29T04:00:00Z");
     final String key = "retail-original-owner-key-12345678901234567890";
-    final RetailOrderScopeInterceptor interceptor =
-            new RetailOrderScopeInterceptor(key, Clock.fixed(now, ZoneOffset.UTC));
+    final SystemScopeSigningInterceptor interceptor =
+            new SystemScopeSigningInterceptor(
+                    key, Clock.fixed(now, ZoneOffset.UTC), ScopeSignedRoutes.RETAIL);
     final byte[] body =
             "{\"reference\":{\"entityNo\":\"E\",\"storeNo\":\"S\"}}"
                     .getBytes(StandardCharsets.UTF_8);
