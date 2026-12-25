@@ -11,7 +11,7 @@
 
 | AC | 要求 | 落点 |
 |---|---|---|
-| AC1 | 美业店长能看和管理预约、开服务单、结账收款 | `V12` 的 11 个码 |
+| AC1 | 美业店长能看和管理预约、开服务单、结账收款、批退款、改价、管门店设置与服务项目 | `V12` 的 15 个码 |
 | AC2 | 只有服务业门店选得到 | `applicability.industry = SERVICE` |
 | AC3 | 共用的「店长」和其他角色不变，零售、餐饮照常能分配 | `V12` 只新增模板 |
 | AC4 | 换成新角色后，原来有的权限和美业通知不少 | 含店长模板（V10 后）的全部四项；`BeautyNotices` 收件角色加 `SYS_BEAUTY_MANAGER` |
@@ -30,18 +30,14 @@
 |---|---|
 | 前台接待的全部（V9） | `biz:booking:view`、`biz:booking:manage`、`biz:customer`、`biz:order:view`、`trade:checkout:prepare`、`mch:pay:collect`、`pay:cash:receive`、`pos:shift:own` |
 | 店长原有的（V7、V10） | `pos:shift:others`、`biz:stock`、`biz:stock:align`（另有 `biz:order:view`，上面已列） |
+| 和餐饮店长一致的四项（用户 12-25 定） | `biz:aftersale` 批服务退款与补做；`biz:order:reprice` 结账改价；`biz:store` 预约规则、服务定义、停约请假、房间、排班与技能；`biz:goods` 服务项目建立、改价、上下架 |
 
-**没给的**，和现在的店长一样归老板：
+**没给的**：`biz:store:admin`。建技师要它，但它还管员工和收款号，归老板。
 
-| 码 | 店长因此做不了 |
-|---|---|
-| `biz:aftersale` | 批服务退款、补做（B32） |
-| `biz:order:reprice` | 结账改价 |
-| `biz:store` | 改预约规则、发布服务定义、设停约与请假 |
-| `biz:goods` | 建服务项目、改价、上下架 |
-| `biz:store:admin` | 建技师和房间、排班 |
+**要知道的两点**
 
-场景清单里 S01、S02、S36、S28 写的是「店长」做，和这份不一致。前四个要给的话，执行前直接加进 `V12`；最后一个能管员工和收款号，不建议给。
+- **店长自己提的服务退款当场生效，不用第二个人批。** 有 `biz:aftersale` 的人提出即自动批准，金额上限是这项还能退的钱，没有另设限额。每一步都记在操作记录里。这是现有规则，这次没改。
+- `biz:aftersale`、`biz:goods` 不只管服务：同一家店的零售商品和线上售后也能处理。
 
 **行业填 `SERVICE`，不是 `BEAUTY`。** `mch_store.business_type_code` 里美发、美甲都归 `SERVICE`，`BeautyStoreAdmission` 也按它判断。`BEAUTY` 是交易来源的写法，填了没有门店选得到。
 
@@ -82,7 +78,7 @@
 
 | 项 | 应当看到 | 不是的话 |
 |---|---|---|
-| 1 功能点 | 11 个码都是 `IMPLEMENTED` 或 `DONE`，`f_ok` = 1 | 少一个就选不到；缺 `biz:stock:align` 是 `28` 号没跑 |
+| 1 功能点 | 15 个码都是 `IMPLEMENTED` 或 `DONE`，`f_ok` = 1 | 少一个就选不到；缺 `biz:stock:align` 是 `28` 号没跑 |
 | 2 经营类型 | 美业门店都在 `SERVICE` | 填了别的或没填的，选不到 |
 | 3 模板与同名角色 | 执行前都没有 | 有同码模板 V12 不会动它；有同名的共享角色会整份退回 |
 | 4 触发器 | 有 `mch_system_role_publish` | 先跑 `25` 号 |
@@ -92,7 +88,8 @@
 
 - **没开通收款的美业门店选不到**：`mch:pay:collect` 要先开通收款才可用。餐饮店长也一样。
 - **Pocket 还不认识这个角色码**：登录身份按最小的处理（服务员），角色名显示「員工」或服务器给的名字；按权限码判断的功能不受影响。要在 `loginRole`、`RemoteStaffRoster.role`、`RoleNames` 加 `BEAUTY_MANAGER`，照 `FNB_MANAGER` 的写法。
-- **商城来单、售后、打印异常不通知美业店长**：这几处只认 `MANAGER` 和餐饮角色。投影出来的 `SYS_MANAGER` 现在也收不到，不是这次新增的问题。美业自己的通知同样漏了 `SYS_MANAGER`，这次没改。
+- **排班、房间入口美业店长看不到**：接口只要 `biz:store`，但功能表的 `SVC_SCHEDULE` 和 Pocket 首页的入口都只认 `biz:store:admin`。要改成认 `biz:store`，建技师那一步仍只给老板。
+- **商城来单、售后、打印异常不通知美业店长**：这几处只认 `MANAGER` 和餐饮角色。这个角色能处理售后，但有新的线上售后申请时没有提醒，要自己去看。投影出来的 `SYS_MANAGER` 现在也收不到，不是这次新增的问题。美业自己的通知同样漏了 `SYS_MANAGER`，这次没改。
 
 ## §5 对账三 · 实现 → 需求（测试）
 

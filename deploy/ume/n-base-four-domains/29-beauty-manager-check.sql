@@ -1,11 +1,12 @@
 -- n_base · 「美业店长」（V12）执行前后的只读检查（TDD-店长预约权限 §3）。只有 SELECT；只出计数，不出商家和员工。须用户批准后才在线上跑。
 START TRANSACTION READ ONLY;
--- 1 模板要的 11 个码：都应是 IMPLEMENTED 或 DONE、f_ok=1。少一个，门店就选不到「美业店长」；缺 biz:stock:align 是 28 号没跑
+-- 1 模板要的 15 个码：都应是 IMPLEMENTED 或 DONE、f_ok=1。少一个，门店就选不到「美业店长」；缺 biz:stock:align 是 28 号没跑
 SELECT '1 功能点' AS item,v.perm,p.backend_status,f.function_code IS NOT NULL AS f_ok
 FROM (SELECT 'biz:booking:view' AS perm UNION ALL SELECT 'biz:booking:manage' UNION ALL SELECT 'biz:customer'
       UNION ALL SELECT 'biz:order:view' UNION ALL SELECT 'trade:checkout:prepare' UNION ALL SELECT 'mch:pay:collect'
       UNION ALL SELECT 'pay:cash:receive' UNION ALL SELECT 'pos:shift:own' UNION ALL SELECT 'pos:shift:others'
-      UNION ALL SELECT 'biz:stock' UNION ALL SELECT 'biz:stock:align') v
+      UNION ALL SELECT 'biz:stock' UNION ALL SELECT 'biz:stock:align'
+      UNION ALL SELECT 'biz:aftersale' UNION ALL SELECT 'biz:order:reprice' UNION ALL SELECT 'biz:store' UNION ALL SELECT 'biz:goods') v
 LEFT JOIN sys_function_point p ON p.perm_code=v.perm AND p.deleted=0
 LEFT JOIN sys_function f ON f.function_code=p.function_code AND f.end_code='BIZ' AND f.enabled=1 AND f.deleted=0;
 -- 2 门店的经营类型：美业门店应是 SERVICE。填了别的或没填的，选不到「美业店长」

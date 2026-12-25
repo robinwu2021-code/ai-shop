@@ -84,7 +84,7 @@ class RoleTemplatePolicyTest {
         String sql = Files.readString(Path.of("src/main/resources/db/n_base/V12__beauty_manager_template.sql"));
         var points = Pattern.compile("'BEAUTY_MANAGER' AS code,'([a-z:]+)'").matcher(sql).results()
                 .map(m -> m.group(1)).toList();
-        assertThat(points).hasSize(11).doesNotHaveDuplicates().containsAll(MANAGER);
+        assertThat(points).hasSize(15).doesNotHaveDuplicates().containsAll(MANAGER);
         var industry = Pattern.compile("'industry','(\\w+)'").matcher(sql);
         assertThat(industry.find()).isTrue();
         return accepts(businessType, pay, new RoleCatalog.Meta("BUSINESS", 88, "", industry.group(1), ""), points,
