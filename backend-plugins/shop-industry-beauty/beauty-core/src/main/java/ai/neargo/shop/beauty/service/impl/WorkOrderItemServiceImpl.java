@@ -6,12 +6,14 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
+import ai.neargo.shop.beauty.dto.PublishStorePolicyVersionReq.Policy;
 import ai.neargo.shop.beauty.dto.UpdateWorkOrderGoodsReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderGoodsVO;
 import ai.neargo.shop.beauty.dto.WorkOrderTaskSnapshotVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
+import ai.neargo.shop.beauty.entity.BtyItemProposal;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
@@ -33,6 +35,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -59,6 +62,9 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     static final String ITEM_ADDED = "BEAUTY_WORK_ORDER_ITEM_ADDED";
     static final String GOODS_CHANGED = "BEAUTY_WORK_ORDER_GOODS_CHANGED";
     private static final int MAX_ITEMS = 10;
+    /** 代确认的原因在操作纪录里怎么写。 */
+    private static final Map<String, String> CONFIRM_REASONS = Map.of(AddWorkOrderItemReq.VERBAL, "口頭同意",
+            AddWorkOrderItemReq.NO_PHONE, "不方便用手機", AddWorkOrderItemReq.OTHER, "其他");
     /** 一张工单最多这么多行商品。 */
     private static final int MAX_GOODS = 50;
     private static final String ASSIGNED = "ASSIGNED";
@@ -77,13 +83,15 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     private final WorkOrderQuery query;
     private final StorePrices prices;
     private final BeautyNotices notices;
+    private final ItemProposals proposals;
+    private final StoreCapabilities capabilities;
     private final Clock clock;
 
     public WorkOrderItemServiceImpl(AppointmentPersistence db, AppointmentAccess access, AppointmentMatching matching,
             AppointmentCoordinator coordinator, WorkOrderPreparation preparation, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
             StoreSaleCheckout checkout, WorkOrderQuery query, StorePrices prices, BeautyNotices notices,
-            Clock clock) {
+            ItemProposals proposals, StoreCapabilities capabilities, Clock clock) {
         this.db = db;
         this.access = access;
         this.matching = matching;
@@ -96,6 +104,8 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         this.query = query;
         this.prices = prices;
         this.notices = notices;
+        this.proposals = proposals;
+        this.capabilities = capabilities;
         this.clock = clock;
     }
 
@@ -105,43 +115,134 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         access.merchant(entity, store, actor, true);
         String keyHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_ADD_KEY_V1", entity, store, actor,
                 requestKey);
-        String requestHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_ADD_V1", workOrder,
+        String requestHash = requestHash(workOrder, request);
+        var order = find(entity, store, workOrder);
+        if (db.accepted(entity, store, ADD_ITEM, keyHash, requestHash) != null) return query.detail(order);
+        var proposal = request.proposalNo() == null ? null : proposal(order, request);
+        if (proposal != null && BtyItemProposal.CONFIRMED.equals(proposal.getStatus())) return query.detail(order);
+        AppointmentPersistence.require(order.getVersion() == request.expectedRevision());
+        if (request.confirmReason() == null
+                && (proposal != null || capabilities.enabled(entity, store, Policy.ITEM_CONFIRM))) {
+            throw BeautyReasons.conflict(BeautyReasons.ITEM_CONFIRM_REQUIRED);
+        }
+        if (proposal == null) {
+            var match = plan(order, new Addition(request.skuNo(), request.personnelNo(),
+                    request.requestedPersonnelNo(), request.startAt()));
+            place(order, match, request.requestedPersonnelNo(), actor, keyHash, requestHash,
+                    () -> record(order, request, match.snapshot().items().getFirst().priceMinor()));
+        } else {
+            confirm(order, proposal, new ItemProposals.Decision(BtyItemProposal.CONFIRMED, BtyItemProposal.STAFF,
+                    actor, request.confirmReason(), request.confirmNote()), keyHash, requestHash,
+                    () -> record(order, request, proposal.getPriceMinor()));
+        }
+        return query.detail(find(entity, store, workOrder));
+    }
+
+    /** 没有代确认的请求，摘要与以前一样：换包前后重送的认得出来。 */
+    private static String requestHash(String workOrder, AddWorkOrderItemReq request) {
+        String added = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_ADD_V1", workOrder,
                 String.valueOf(request.expectedRevision()), request.skuNo(), Objects.toString(request.personnelNo(), ""),
                 request.startAt() == null ? "" : request.startAt().toInstant().toString(),
                 Objects.toString(request.requestedPersonnelNo(), ""));
-        var order = find(entity, store, workOrder);
-        if (db.accepted(entity, store, ADD_ITEM, keyHash, requestHash) != null) return query.detail(order);
-        AppointmentPersistence.require(order.getVersion() == request.expectedRevision());
+        return request.confirmReason() == null && request.proposalNo() == null ? added
+                : IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_ADD_CONFIRMED_V1", added,
+                        Objects.toString(request.confirmReason(), ""), Objects.toString(request.confirmNote(), ""),
+                        Objects.toString(request.proposalNo(), ""));
+    }
+
+    private BtyItemProposal proposal(BtyWorkOrder order, AddWorkOrderItemReq request) {
+        var row = proposals.find(request.proposalNo());
+        if (row == null || !row.getWorkOrderNo().equals(order.getWorkOrderNo())) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        AppointmentPersistence.require(row.getSkuNo().equals(request.skuNo()));
+        return row;
+    }
+
+    /** 店员加的都记一条；代顾客确认的另用一个动作，带原因。 */
+    private void record(BtyWorkOrder order, AddWorkOrderItemReq request, long priceMinor) {
+        String reason = request.confirmReason() == null ? null : CONFIRM_REASONS.get(request.confirmReason())
+                + (request.confirmNote() == null || request.confirmNote().isBlank() ? ""
+                        : "，" + request.confirmNote().strip());
+        db.audit.record(reason == null ? BeautyAudit.Action.WORK_ORDER_ADD_ITEM
+                        : BeautyAudit.Action.WORK_ORDER_ITEM_CONFIRM, order.getEntityNo(), order.getStoreNo(),
+                order.getWorkOrderNo(), reason, BeautyAudit.facts("workOrderNo", order.getWorkOrderNo(),
+                        "appointmentNo", order.getAppointmentNo(), "skuNo", request.skuNo(), "priceMinor", priceMinor,
+                        "confirmReason", request.confirmReason(), "proposalNo", request.proposalNo()));
+    }
+
+    /** 要加的一项：没指定的技师、时间为空。 */
+    record Addition(String skuNo, String personnelNo, String requestedPersonnelNo, OffsetDateTime startAt) { }
+
+    /** 现在加这一项会排在什么时候、谁做、多少钱；只试排，不占时段。必须在事务外调用。 */
+    AppointmentMatching.Matched plan(BtyWorkOrder order, Addition addition) {
         requireWorking(order);
         if (order.getAppointmentNo() == null) throw BeautyReasons.conflict(RESOURCE_PLAN_REQUIRED);
-        var existing = db.read(() -> tasks.selectForWorkOrder(entity, store, workOrder));
+        var existing = db.read(() -> tasks.selectForWorkOrder(order.getEntityNo(), order.getStoreNo(),
+                order.getWorkOrderNo()));
         if (existing.stream().filter(task -> !voided(task)).count() >= MAX_ITEMS) throw BeautyReasons.conflict(TOO_MANY_ITEMS);
-
         var at = clock.instant();
-        var match = matching.matchAddition(matching.scope(store), request.skuNo(),
-                request.personnelNo() == null ? request.requestedPersonnelNo() : request.personnelNo(),
-                request.startAt(), busyUntil(order, existing, at), at);
+        return matching.matchAddition(matching.scope(order.getStoreNo()), addition.skuNo(),
+                addition.personnelNo() == null ? addition.requestedPersonnelNo() : addition.personnelNo(),
+                addition.startAt(), busyUntil(order, existing, at), at);
+    }
+
+    /**
+     * 照待确认的那条加上去，顾客同意与店员代确认共用；谁能确认由调用者先核。按现在的价格和排班再算一次，价格变了、时间变长、
+     * 指定的时间过了都不加。另一边抢先加好的当作成功，只加一次。必须在事务外调用。
+     *
+     * @param decided 加上去的那个事务里跑，记纪录、发通知
+     */
+    void confirm(BtyWorkOrder order, BtyItemProposal row, ItemProposals.Decision decision, String keyHash,
+            String requestHash, Runnable decided) {
+        try {
+            if (!proposals.open(row, order)) throw BeautyReasons.conflict(BeautyReasons.PROPOSAL_CLOSED);
+            var startAt = ItemProposals.utc(row.getStartAt());
+            if (startAt != null && !startAt.toInstant().isAfter(clock.instant())) {
+                throw BeautyReasons.conflict(BeautyReasons.PLAN_START_IN_PAST);
+            }
+            var match = plan(order, new Addition(row.getSkuNo(), row.getPersonnelNo(), row.getRequestedPersonnelNo(),
+                    startAt));
+            var item = match.snapshot().items().getFirst();
+            if (item.priceMinor() != row.getPriceMinor() || item.durationMin() > row.getAddedMinutes()) {
+                throw BeautyReasons.conflict(BeautyReasons.ITEM_TERMS_CHANGED);
+            }
+            place(order, match, row.getRequestedPersonnelNo(), decision.by(), keyHash, requestHash, () -> {
+                if (!proposals.decide(row.getProposalNo(), decision)) {
+                    throw BeautyReasons.conflict(BeautyReasons.PROPOSAL_CLOSED);
+                }
+                decided.run();
+            });
+        } catch (BizException refused) {
+            if (!BtyItemProposal.CONFIRMED.equals(proposals.find(row.getProposalNo()).getStatus())) throw refused;
+        }
+    }
+
+    /** 加上去：先取消还没付的单，再在一个事务里占时段、排人、加项目。 */
+    private void place(BtyWorkOrder order, AppointmentMatching.Matched match, String requestedPersonnelNo,
+            String actor, String keyHash, String requestHash, Runnable decided) {
+        String entity = order.getEntityNo(), store = order.getStoreNo();
         var definition = preparation.taskSnapshot(match.scope(), match.snapshot().items().getFirst());
-        checkout.reverseWorkOrder(entity, store, workOrder, null, ITEM_ADDED);
+        checkout.reverseWorkOrder(entity, store, order.getWorkOrderNo(), null, ITEM_ADDED);
         try {
             db.industryTx(() -> {
-                append(order, match, definition, request.requestedPersonnelNo(), actor, keyHash, requestHash);
+                append(order, match, definition, requestedPersonnelNo, actor, keyHash, requestHash, decided);
                 return null;
             });
         } catch (DuplicateKeyException race) {
             // 同键并发：另一次已经加上；不是它就照常抛
             if (db.accepted(entity, store, ADD_ITEM, keyHash, requestHash) == null) throw race;
         }
-        return query.detail(find(entity, store, workOrder));
     }
 
     /** 新项目计入现有占用，写成预约的新一版安排，再建好带技师时段的任务。 */
     private void append(BtyWorkOrder observed, AppointmentMatching.Matched match, WorkOrderTaskSnapshotVO definition,
-            String requestedPersonnelNo, String actor, String keyHash, String requestHash) {
+            String requestedPersonnelNo, String actor, String keyHash, String requestHash, Runnable decided) {
         String entity = observed.getEntityNo(), store = observed.getStoreNo();
         var root = lockAppointment(observed);
         var order = orders.selectScopedForUpdate(entity, store, observed.getWorkOrderNo());
         requireWorking(order);
+        decided.run();
         AppointmentPersistence.require(BtyAppointment.ARRIVED.equals(root.getStatus())
                 || BtyAppointment.IN_SERVICE.equals(root.getStatus()));
         var current = db.currentArrangement(root);
@@ -170,9 +271,6 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
                 order.getScopeRevision() + 1, added, ASSIGNED, definition, match.snapshot().assignments());
         AppointmentPersistence.require(tasks.insert(task) == 1);
         notices.tasksOpened(store, root.getAppointmentNo(), List.of(task));
-        db.audit.record(BeautyAudit.Action.WORK_ORDER_ADD_ITEM, entity, store, order.getWorkOrderNo(), null,
-                BeautyAudit.facts("workOrderNo", order.getWorkOrderNo(), "appointmentNo", root.getAppointmentNo(),
-                        "skuNo", added.skuNo(), "priceMinor", added.priceMinor()));
     }
 
     @Override
@@ -344,7 +442,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         return BtyServiceTask.VOIDED.equals(task.getStatus());
     }
 
-    private static void requireWorking(BtyWorkOrder order) {
+    static void requireWorking(BtyWorkOrder order) {
         AppointmentPersistence.require(order != null && !order.getScopeFrozen()
                 && (BtyWorkOrder.OPEN.equals(order.getStatus()) || BtyWorkOrder.IN_SERVICE.equals(order.getStatus())));
     }

@@ -88,6 +88,30 @@ const REASONS: Record<string, Copy> = {
     "en": "The amount due has changed. Please review the bill again",
     "ar": "تغيّر المبلغ المستحق، يرجى مراجعة الفاتورة مرة أخرى",
   },
+  PROPOSAL_CLOSED: {
+    "zh-CN": "这项加项已经失效，请联系店员",
+    "zh-TW": "這項加項已經失效，請聯絡店員",
+    "en": "This added service is no longer available to confirm. Please ask the staff",
+    "ar": "لم تعد هذه الخدمة الإضافية متاحة للتأكيد، يرجى سؤال الموظفين",
+  },
+  ITEM_TERMS_CHANGED: {
+    "zh-CN": "价格或时间有变动，这一项没有加上，请联系店员",
+    "zh-TW": "價格或時間有變動，這一項沒有加上，請聯絡店員",
+    "en": "The price or duration has changed, so this service was not added. Please ask the staff",
+    "ar": "تغيّر السعر أو المدة، لذلك لم تُضف هذه الخدمة، يرجى سؤال الموظفين",
+  },
+  TOO_MANY_ITEMS: {
+    "zh-CN": "这张服务单的项目已经到上限，请联系店员",
+    "zh-TW": "這張服務單的項目已達上限，請聯絡店員",
+    "en": "This service order has reached its item limit. Please ask the staff",
+    "ar": "بلغ طلب الخدمة هذا الحد الأقصى من العناصر، يرجى سؤال الموظفين",
+  },
+  CHECKOUT_UNCONFIRMED: {
+    "zh-CN": "上一次结账还没有结果，请稍后再试",
+    "zh-TW": "上一次結帳還沒有結果，請稍後再試",
+    "en": "The previous checkout is still being confirmed. Please try again shortly",
+    "ar": "لا يزال الدفع السابق قيد التأكيد، يرجى المحاولة بعد قليل",
+  },
   ZERO_AMOUNT: {
     "zh-CN": "这张单合计 0 元，不用线上付款，请到柜台处理",
     "zh-TW": "這張單合計 0 元，不用線上付款，請到櫃檯處理",

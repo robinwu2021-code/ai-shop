@@ -11,10 +11,13 @@ import java.util.List;
  * @param dueMinor 顾客现在能付的，付款时原样带回
  * @param paidMinor 收进来的合计，退款不减
  * @param blockReason 要到柜台付、或暂时查不到的原因；{@code PAYABLE} 时有值，是另有项目要到柜台结
+ * @param proposal 等这位顾客确认的加项；没有、或这个账号只能帮忙付款时为空
+ * @param dueWithProposalMinor 加了以后一共要付多少；{@code dueMinor} 不知道时为空
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MyWorkOrderBillVO(String workOrderNo, long revision, String currency, List<Item> items, Long dueMinor,
-        long paidMinor, long refundedMinor, String payState, String blockReason) {
+        long paidMinor, long refundedMinor, String payState, String blockReason,
+        ItemProposalVO proposal, Long dueWithProposalMinor) {
     /** 能付。 */
     public static final String PAYABLE = "PAYABLE";
     /** 正在建单、取消，或结果还不明：继续查，不要再付。 */
@@ -25,6 +28,12 @@ public record MyWorkOrderBillVO(String workOrderNo, long revision, String curren
     public static final String NONE = "NONE";
     /** 要到柜台付。 */
     public static final String STAFF_ONLY = "STAFF_ONLY";
+
+    public MyWorkOrderBillVO(String workOrderNo, long revision, String currency, List<Item> items, Long dueMinor,
+            long paidMinor, long refundedMinor, String payState, String blockReason) {
+        this(workOrderNo, revision, currency, items, dueMinor, paidMinor, refundedMinor, payState, blockReason, null,
+                null);
+    }
 
     public MyWorkOrderBillVO {
         items = List.copyOf(items);

@@ -56,13 +56,14 @@ public final class CustomerCheckout implements CustomerCheckoutService {
     private final StorePrices prices;
     private final RedoAppointments redos;
     private final DisplayNames names;
+    private final ItemProposals proposals;
     private final ObjectProvider<IndustryOrderRefundPort> refunds;
 
     public CustomerCheckout(AppointmentPersistence db, WorkOrderVisitors visitors, ServiceSubmissionQuery query,
             BeautyMappers.ServiceSubmissionMapper submissions, BeautyMappers.TradeBindingMapper bindings,
             ServiceSubmissionServiceImpl checkout, StoreSaleCheckout storeSales, PricedCheckout priced,
             StoreCapabilities capabilities, StorePrices prices, RedoAppointments redos, DisplayNames names,
-            ObjectProvider<IndustryOrderRefundPort> refunds) {
+            ItemProposals proposals, ObjectProvider<IndustryOrderRefundPort> refunds) {
         this.db = db;
         this.visitors = visitors;
         this.query = query;
@@ -75,12 +76,14 @@ public final class CustomerCheckout implements CustomerCheckoutService {
         this.prices = prices;
         this.redos = redos;
         this.names = names;
+        this.proposals = proposals;
         this.refunds = refunds;
     }
 
     @Override
     public MyWorkOrderBillVO bill(String user, String number) {
-        var order = visitors.require(user, number);
+        var visit = visitors.visit(user, number);
+        var order = visit.order();
         catchUp(order, false);
         var books = books(order);
         var account = account(books);
@@ -93,8 +96,11 @@ public final class CustomerCheckout implements CustomerCheckoutService {
             paid += received;
             refunded += all ? received : view == null ? 0 : view.refundedMinor();
         }
+        var proposal = visit.consents() ? proposals.waiting(books.root().order()) : null;
         return new MyWorkOrderBillVO(number, books.root().order().getVersion(), prices.currency(order.getEntityNo()),
-                items(books, account), account.due(), paid, refunded, account.state(), account.reason());
+                items(books, account), account.due(), paid, refunded, account.state(), account.reason(), proposal,
+                proposal == null || account.due() == null ? null
+                        : Long.valueOf(Math.addExact(account.due(), proposal.priceMinor())));
     }
 
     @Override

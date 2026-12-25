@@ -106,6 +106,16 @@ public final class BeautyReasons {
     public static final String TASK_STARTED = "TASK_STARTED";
     /** 项目数超过一张单的上限。 */
     public static final String TOO_MANY_ITEMS = "TOO_MANY_ITEMS";
+    /** 门店要顾客确认加项：先请顾客确认，或选代确认的原因。 */
+    public static final String ITEM_CONFIRM_REQUIRED = "ITEM_CONFIRM_REQUIRED";
+    /** 门店没开加项确认，不用请顾客确认。 */
+    public static final String ITEM_CONFIRM_OFF = "ITEM_CONFIRM_OFF";
+    /** 这张单已经有一条加项在等顾客确认：先收回。 */
+    public static final String PROPOSAL_PENDING = "PROPOSAL_PENDING";
+    /** 这条加项已经过期、收回或拒绝。 */
+    public static final String PROPOSAL_CLOSED = "PROPOSAL_CLOSED";
+    /** 加项的价格或时间与顾客看到的不一样了：重新发起。 */
+    public static final String ITEM_TERMS_CHANGED = "ITEM_TERMS_CHANGED";
     /** 结账时临时加项目：要先加到服务单上。 */
     public static final String ADD_ITEM_FIRST = "ADD_ITEM_FIRST";
 
@@ -171,6 +181,7 @@ public final class BeautyReasons {
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
             DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, SELF_CANCEL_CLOSED,
             OUTSIDE_SALE_HOURS, SERVICE_CHANGED, CUSTOMER_PAY_OFF, DUE_CHANGED, ZERO_AMOUNT,
+            PROPOSAL_CLOSED, ITEM_TERMS_CHANGED, TOO_MANY_ITEMS, CHECKOUT_UNCONFIRMED,
             ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
             ErrorCode.GOODS_SALE_LIMIT_SHORT.name());
 
