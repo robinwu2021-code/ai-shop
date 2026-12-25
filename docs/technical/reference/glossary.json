@@ -51161,6 +51161,17 @@
         "module": "shop-merchant"
       },
       {
+        "name": "MaskScope",
+        "values": [
+          "DISPLAY",
+          "LOG",
+          "STORED",
+          "UNVERIFIED"
+        ],
+        "zh": "脱敏按用途分四类，各有一个开关。",
+        "module": "shop-base"
+      },
+      {
         "name": "Method",
         "values": [
           "PER_QUANTITY",
