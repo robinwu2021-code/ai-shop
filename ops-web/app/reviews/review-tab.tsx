@@ -2,7 +2,8 @@
 
 // 评价审核。详情抽屉只读；通过与下架各是一个确认框（下架要写原因，通过不用）。
 //
-// 刷评识别（P-13.1.5）**不单独成页**：它是评价行上的风险标 + 一个筛选开关。
+// 刷评识别（P-13.1.5）**不单独成页**：它是评价行上的风险标。
+// 「只看有风险」的筛选先不放：后端还没有任何地方写 riskFlags，筛出来永远是空，会被读成「没有风险」。
 // 单独一页会变成"看得见但没法处置"的孤岛 —— 发现刷评后要做的动作（下架）就在审核队列里。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -46,10 +47,9 @@ export function ReviewTab({ c, canAudit }: { c: ReviewsCopy; canAudit: boolean }
    * 敏感词入队做出来之后，把这里改回 PENDING，并同步改 emptyAudit 的文案。
    */
   const [status, setStatus] = useState("");
-  const [risky, setRisky] = useState("");
   const [current, setCurrent] = useState<Review | null>(null);
 
-  const q = { keyword, status, risky, page, size };
+  const q = { keyword, status, page, size };
   const list = useQuery({ queryKey: ["reviews", q], queryFn: () => api.listReviews(q) });
 
   const invalidate = () => {
@@ -72,7 +72,9 @@ export function ReviewTab({ c, canAudit }: { c: ReviewsCopy; canAudit: boolean }
     requireReason: true, reasonHint: c.takeDownPlaceholder,
     action: (reason) => decide.mutateAsync({ reviewNo: r.reviewNo, pass: false, reason }),
   });
-  const canDecide = (r: Review) => r.status === "PENDING" && canAudit;
+  // 先发后审：新评价直接是 PASSED，所以「下架」对所有还没下架的都要给；下架过的可以再通过，等于恢复展示
+  const canTakeDown = (r: Review) => canAudit && r.status !== "REJECTED";
+  const canPass = (r: Review) => canAudit && r.status !== "PASSED";
 
   const columns: Column<Review>[] = [
     { header: c.colReviewNo, cell: (r) => <IdCell value={r.reviewNo} />, numeric: true, align: "start" },
@@ -94,8 +96,8 @@ export function ReviewTab({ c, canAudit }: { c: ReviewsCopy; canAudit: boolean }
       cell: (r) => (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={() => setCurrent(r)}>{c.actionView}</Button>
-          {canDecide(r) && <Button size="sm" variant="ghost" onClick={() => void askPass(r)}>{c.btnPass}</Button>}
-          <RowActions actions={[canDecide(r) && { label: c.btnTakeDown, danger: true, onSelect: () => void askTakeDown(r) }]} />
+          {canPass(r) && <Button size="sm" variant="ghost" onClick={() => void askPass(r)}>{c.btnPass}</Button>}
+          <RowActions actions={[canTakeDown(r) && { label: c.btnTakeDown, danger: true, onSelect: () => void askTakeDown(r) }]} />
         </div>
       ),
     },
@@ -106,8 +108,6 @@ export function ReviewTab({ c, canAudit }: { c: ReviewsCopy; canAudit: boolean }
       <Notice className="mb-3">{c.notice}</Notice>
       <Toolbar search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchAudit}>
         <FilterSelect aria-label={c.filterStatus} value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={statusMap} allLabel={c.filterStatusAll} />
-        <FilterSelect aria-label={c.filterRisky} value={risky} onChange={(v) => { setRisky(v); setPage(1); }}
-          options={[{ value: "1", label: c.riskyOnly }]} allLabel={c.filterRiskyAll} />
       </Toolbar>
       <PagedTable
         query={list} page={page} size={size} onPage={setPage} onSize={setSize}
@@ -120,10 +120,10 @@ export function ReviewTab({ c, canAudit }: { c: ReviewsCopy; canAudit: boolean }
         title={current ? `${current.merchantName} · ${fill(c.drawerScore, { n: current.score })}` : ""}
         desc={current?.reviewNo}
         width="w-[560px]"
-        footer={current && canDecide(current) ? (
+        footer={current && canAudit ? (
           <>
-            <Button variant="destructive" onClick={() => void askTakeDown(current)}>{c.btnTakeDown}</Button>
-            <Button onClick={() => void askPass(current)}>{c.btnPass}</Button>
+            {canTakeDown(current) && <Button variant="destructive" onClick={() => void askTakeDown(current)}>{c.btnTakeDown}</Button>}
+            {canPass(current) && <Button onClick={() => void askPass(current)}>{c.btnPass}</Button>}
           </>
         ) : null}
       >

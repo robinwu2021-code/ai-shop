@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryOrderInternalApi;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutInternalApi;
@@ -21,6 +22,17 @@ import org.springframework.http.ResponseEntity;
 class InternalPrepaidBenefitEndpointTest {
     private final PricingCheckoutPort pricing = mock(PricingCheckoutPort.class);
     private final IndustryOrderPort orders = mock(IndustryOrderPort.class);
+
+    /** 柜台已收过钱、不能再线上付：行业应用要能告诉顾客原因，状态码与原来的冲突一样 */
+    @Test
+    void paymentSaysTheCounterAlreadyTookMoney() {
+        var checkout = mock(IndustryCheckoutPort.class);
+        when(checkout.pay(any())).thenThrow(BizException.of(ErrorCode.ORDER_PAY_AT_COUNTER));
+        var response = new InternalIndustryCheckoutEndpoint(checkout, "wire").pay(null, "wire");
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getHeaders().getFirst(InternalServiceResponses.ERROR_CODE_HEADER))
+                .isEqualTo("ORDER_PAY_AT_COUNTER");
+    }
 
     @Test
     void quotesRevalidationsAndPlacementsSayWhyTheyRefused() {

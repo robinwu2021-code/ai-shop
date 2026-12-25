@@ -122,7 +122,7 @@ export function QrcodeTab({ c, canExport }: { c: Copy; canExport: boolean }) {
           ? <span className="text-muted-foreground">{c.printedUnset}</span>
           : r.printed,
     },
-    { header: c.colScanCount, cell: (r) => r.scanCount, numeric: true },
+    { header: fill(c.colScanCount, { n: SCAN_WINDOW_DAYS }), cell: (r) => r.scanCount, numeric: true },
     {
       header: c.colActions,
       cell: (r) =>

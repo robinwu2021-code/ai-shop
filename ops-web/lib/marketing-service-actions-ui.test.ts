@@ -295,7 +295,7 @@ it("团审核：详情只读，通过与驳回分开确认", async () => {
   await click(top(), gr.btnReject);
   expect(api.auditGroupCampaign).toHaveBeenLastCalledWith("G1", false, "价格虚高");
 });
-it("平台改价要理由；记毁约要确认", async () => {
+it("平台改价要理由；记毁约要写事实", async () => {
   api.listQuotes.mockResolvedValue(paged({ quoteNo: "Q1", demandTitle: "米", merchantName: "店", price: 1000, minQty: 1, priceChanges: 0, validTo: "2026-12-30T00:00:00Z", breached: false }));
   api.changeQuotePrice.mockResolvedValue({ priceChanges: 1 }); api.markQuoteBreached.mockResolvedValue({});
   await render(h(QuotesTab, { c: gr, canManage: true }));
@@ -307,8 +307,11 @@ it("平台改价要理由；记毁约要确认", async () => {
   expect(api.changeQuotePrice).toHaveBeenCalledExactlyOnceWith("Q1", 888, "协商降价");
   await menu(gr.actionBreach);
   expect(api.markQuoteBreached).not.toHaveBeenCalled();
+  // 后端要求写事实，空着不给提交
+  expect(find(top(), gr.confirmBreachOk).disabled).toBe(true);
+  await type(top().querySelector("input,textarea")!, "接单后不发货");
   await click(top(), gr.confirmBreachOk);
-  expect(api.markQuoteBreached).toHaveBeenCalledExactlyOnceWith("Q1");
+  expect(api.markQuoteBreached).toHaveBeenCalledExactlyOnceWith("Q1", "接单后不发货");
 });
 
 it("名单点会员带着人档号进人档；看完整号要四个字以上的理由", async () => {

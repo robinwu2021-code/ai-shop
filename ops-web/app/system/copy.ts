@@ -205,6 +205,7 @@ const zh = {
   festivalRange: "生效区间：{from} ~ {to}",
 
   cardTexts: "规则文案（C 端展示）",
+  textsReadOnlyWhat: "规则文案",
   textsNotice: "这三条会原样出现在 C 端的退款页、取货页和生鲜商详页。留空的话用户看到的是空白，所以服务端不允许保存空文案。",
   textRefund: "退款规则",
   textPickup: "自提规则",
@@ -570,6 +571,7 @@ const en: typeof zh = {
   festivalRange: "Active window: {from} ~ {to}",
 
   cardTexts: "Policy copy (shown on the C-end)",
+  textsReadOnlyWhat: "policy copy",
   textsNotice:
     "These three appear verbatim on the C-end refund page, pickup page and fresh-produce detail page. Left blank the user sees nothing, so the server rejects empty copy.",
   textRefund: "Refund policy",

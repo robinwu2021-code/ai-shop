@@ -56,7 +56,9 @@ export function ApplyApproveDialog({ c, apply, onClose, onDone }: DecideProps) {
 
   return (
     <FormDialog open wide title={c.applyApproveTitle} desc={`${apply.name} · ${apply.merchantName}`} onClose={onClose}
-      submitText={c.applyApproveConfirm} submitting={approve.isPending} onSubmit={() => approve.mutate()}>
+      submitText={c.applyApproveConfirm} submitting={approve.isPending}
+      // 后端要求挂到街道（9 位码）；留空时它会改用商家自己填的区划，等于没按这里选的来，所以没选到街道不给通过
+      disabled={regionCode.length !== 9} onSubmit={() => approve.mutate()}>
       {/* 从列表直接点通过的人没看过详情，地址与查重提醒在这里也要有 */}
       <Field className="mb-0" label={c.colApplyAddress}>
         {apply.address || c.applyNoValue}
@@ -72,7 +74,7 @@ export function ApplyApproveDialog({ c, apply, onClose, onDone }: DecideProps) {
           <RegionSuggest c={c} address={apply.address} latE6={latE6} lngE6={lngE6} onPick={setRegionCode} />
           {/* 逐级选而不是手敲国标码：330106003 与 330106004 只差一位，
               而填错的后果是这个社区在任何「按区覆盖」里都出不来。联调时我自己就填错过一次 */}
-          <RegionChooser c={c} value={regionCode || apply.regionCode} onChange={(r) => setRegionCode(r?.regionCode ?? "")} />
+          <RegionChooser c={c} value={regionCode} onChange={(r) => setRegionCode(r?.regionCode ?? "")} />
           {/* 不挂区划，这个新社区在任何「按区覆盖」里都出不来，而界面上它看起来完全正常 */}
           <p className="mt-1 txt-caption text-muted-foreground">{c.applyRegionHint}</p>
         </div>

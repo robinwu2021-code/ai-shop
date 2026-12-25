@@ -13,8 +13,8 @@ import type { ActionSpec } from "@/components/ui/action-host";
 import type { Column } from "@/components/ui/data-table";
 import { PayListPage, PayRefCell, useDraftOperator } from "@/app/payment-center/_kit/pay-kit";
 import { REFUND_RULE_SCOPE_TYPES, type RefundReviewRuleRow } from "@/app/payment-center/_api/types";
-import { fmtTime, money } from "@/lib/utils";
-import { fromMinor, options, reasonField, toMinor, useRun, useTabList, usePc } from "./shared";
+import { fmtTime } from "@/lib/utils";
+import { amt, fromMinor, options, reasonField, slicePage, toMinor, useInstanceCurrency, useRun, useTabList, usePc } from "./shared";
 import { P13_COPY, type P13Copy } from "./p13-copy";
 
 const NAME = "refund-rules";
@@ -40,6 +40,7 @@ export function RefundRulesTab({ header }: { header: React.ReactNode }) {
   const m = useCopy(P13_COPY);
   const operator = useDraftOperator();
   const run = useRun(NAME);
+  const currency = useInstanceCurrency();
   const scopeMap = React.useMemo<StatusMap<string>>(() => Object.fromEntries(REFUND_RULE_SCOPE_TYPES.map((v) => [v, { label: label(m, "st_scope", v), tone: "muted" as const }])), [m]);
   const ruleMap = React.useMemo<StatusMap<string>>(() => ({ ACTIVE: { label: label(m, "st_rule", "ACTIVE"), tone: "success" }, RETIRED: { label: label(m, "st_rule", "RETIRED"), tone: "muted" } }), [m]);
   const historyMap = React.useMemo<StatusMap<string>>(() => ({ true: { label: m.ruHistory, tone: "muted" } }), [m]);
@@ -47,13 +48,12 @@ export function RefundRulesTab({ header }: { header: React.ReactNode }) {
     const all = await api.refundRules.list({ history: q.history === "true" });
     const kw = String(q.keyword ?? "").trim().toLowerCase();
     const hit = kw ? all.filter((r) => r.ruleNo.toLowerCase().includes(kw) || r.scopeNo.toLowerCase().includes(kw)) : all;
-    const page = Number(q.page), size = Number(q.size);
-    return { records: hit.slice((page - 1) * size, page * size), total: hit.length };
+    return slicePage(hit, q);
   });
   const { api } = list;
   const draft = (action: string, id?: string) => (operator ? { operator, page: "pay-refund-rules", action, id } : null);
   const active = (r: RefundReviewRuleRow | null) => !!r && r.status === "ACTIVE";
-  const money0 = (v: number | null) => (v == null ? m.ruNone : money(v, "TWD"));
+  const money0 = (v: number | null) => (v == null ? m.ruNone : amt(v, currency));
   const pct = (v: number | null) => (v == null ? m.ruNone : `${v / 10000}%`);
   const days = (v: number | null) => (v == null ? m.ruNone : String(v));
   const rowKey = (r: RefundReviewRuleRow) => `${r.ruleNo}#${r.revision}`;

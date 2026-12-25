@@ -568,6 +568,26 @@ class M6cGroupFlowTest {
     }
 
     @Test
+    @DisplayName("运营端需求单与报价按关键字筛：命中只出那一条，不命中为空")
+    void opsListsFilterByKeyword() throws Exception {
+        String owner = login("13700137121");
+        String requestNo = createRequest(owner, "关键字甲乙丙");
+        String biz = loginAsOwnerOf("M0001", "13700137122");
+        String quoteNo = quote(biz, requestNo, 9900L, 1, 7);
+        String bd = opsLogin("bd", "bd123");
+
+        for (String path : java.util.List.of("/ops/demands", "/ops/quotes")) {
+            mvc().perform(get(path).param("keyword", "关键字甲乙丙").header("Authorization", "Bearer " + bd))
+                    .andExpect(jsonPath("$.code").value(0))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.records[0]." + (path.endsWith("quotes") ? "quoteNo" : "requestNo"))
+                            .value(path.endsWith("quotes") ? quoteNo : requestNo));
+            mvc().perform(get(path).param("keyword", "不存在的字样").header("Authorization", "Bearer " + bd))
+                    .andExpect(jsonPath("$.data.total").value(0));
+        }
+    }
+
+    @Test
     @DisplayName("平台改价与商家改价进同一份价格历史")
     void opsPriceGoesToSameHistory() throws Exception {
         String owner = login("13700137107");

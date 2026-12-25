@@ -31,7 +31,7 @@ import { useI18n } from "@/lib/i18n";
 import { fmtTime } from "@/lib/utils";
 import { notify } from "@/lib/notify";
 import { ONBOARDING_WS_COPY, type OnboardingWsCopy } from "./onboarding-workspace-copy";
-import { DetailLoader, MiniTable, reasonField, usePc, yesNo, type C } from "./shared";
+import { DetailLoader, LoadError, MiniTable, isNotFound, reasonField, usePc, yesNo, type C } from "./shared";
 import {
   blockedByEntity, canConfirmPrefill, canRestart, channelMaterialChanges, channelMaterialCode, conditionHolds, draftStorePhotos, manualResultError,
   materialValueKeys, otherChannelDraft, parseMaterialSchema, prefillStuck,
@@ -101,11 +101,11 @@ function CreateOnboarding({ api, run, ctx }: { api: PayCenterApi; run: Run; ctx:
         </span>
       </label>
       {merchant.isFetching && <Skeleton className="h-6 w-1/2" />}
-      {merchant.error && <Notice tone="warning">{o.merchantNotFound}</Notice>}
+      {merchant.error && (isNotFound(merchant.error) ? <Notice tone="warning">{o.merchantNotFound}</Notice> : <LoadError q={merchant} />)}
       {m && (m.status !== "ACTIVE" ? <Notice tone="warning">{o.merchantInactive}</Notice> : (
         <>
           <p className="txt-body">{m.displayName} · {m.market ?? "—"}</p>
-          {channels.isPending ? <Skeleton className="h-6 w-1/2" /> : usable.length === 0 ? <Notice tone="info">{o.noChannels}</Notice> : (
+          {channels.isPending ? <Skeleton className="h-6 w-1/2" /> : channels.error ? <LoadError q={channels} /> : usable.length === 0 ? <Notice tone="info">{o.noChannels}</Notice> : (
             <label className="block txt-body">
               <span className="mb-1 block txt-label text-muted-foreground">{o.channelPick}</span>
               <select className="h-[var(--ctl-h)] focus-ring w-full rounded-control bg-muted px-2" value={channel} onChange={(e) => setChannel(e.target.value)}>
@@ -460,7 +460,7 @@ function AttachmentsPanel({ api, row, run, canEdit }: { api: PayCenterApi; row: 
     } catch (e) { notify.error(e instanceof Error ? e.message : String(e)); }
   };
   if (files.isPending) return <Skeleton className="h-24 w-full" />;
-  if (files.error) return <Notice tone="danger">{String((files.error as Error).message)}</Notice>;
+  if (files.error) return <LoadError q={files} />;
   const state = (f?: OnboardingFile) => !f ? o.fileEmpty : f.legacy ? o.fileLegacy : f.expired ? o.fileExpired : fill(o.fileReady, { size: `${Math.max(1, Math.round((f.byteLength ?? 0) / 1024))} KB` });
   return (
     <div className="space-y-4">
@@ -522,6 +522,7 @@ function RecognizePanel({ api, row, run, onDone }: { api: PayCenterApi; row: Onb
   return (
     <div className="space-y-4">
       <Notice tone="info">{o.recognizeNote}</Notice>
+      {draft.error && <LoadError q={draft} />}
       {!draft.data?.fields.LEGAL_FORM && draft.data && <Notice tone="warning">{o.needLegalForm}</Notice>}
       <label className="block txt-body">
         <span className="mb-1 block txt-label text-muted-foreground">{o.docType}</span>
@@ -591,7 +592,8 @@ function ModificationsPanel({ api, row, run, onNew }: { api: PayCenterApi; row: 
   const q = useQuery({ queryKey: ["pay-center", NAME, "modifications", api.source, row.onboardingNo], queryFn: () => api.onboardings.modifications(row.onboardingNo), retry: false });
   const statusMap = Object.fromEntries(MODIFICATION_STATUSES.map((s) => [s, { label: tr(o, `st_mod_${s}`, s), tone: s === "ACCEPTED" ? "success" as const : s === "REJECTED" ? "danger" as const : s === "UNKNOWN" ? "warning" as const : "muted" as const }]));
   if (q.isPending) return <Skeleton className="h-24 w-full" />;
-  if (q.error) return <Notice tone="info">{o.modificationsUnavailable}</Notice>;
+  // 蓝新生产网关关着时 near-pay 不注册这组接口，回 404；别的失败不是「不支持」
+  if (q.error) return isNotFound(q.error) ? <Notice tone="info">{o.modificationsUnavailable}</Notice> : <LoadError q={q} />;
   const busy = q.data!.requests.some((r) => ["PENDING", "APPROVED", "SENDING", "UNKNOWN"].includes(r.status));
   const act = (title: string, fn: (reason: string) => Promise<unknown>) => void confirm({ title, requireReason: true, reasonHint: c.reasonHint, action: async (reason) => { await run(() => fn(reason)); await q.refetch(); } });
   return (
@@ -698,6 +700,7 @@ function ChannelMaterialsPanel({ api, row, run, canEdit, draftRef, onDone }: { a
   const o = useOws();
   const channel = useQuery({ queryKey: ["pay-center", NAME, "channel-schema", api.source, row.payChannel], queryFn: () => api.channels.detail(row.payChannel), retry: false, staleTime: 60_000 });
   if (channel.isPending) return <Skeleton className="h-24 w-full" />;
+  if (channel.error) return <LoadError q={channel} />;
   const profile = channel.data?.record.onboarding;
   const parsed = parseMaterialSchema(profile?.materialSchema ?? null);
   const fields = parsed.ok ? parsed.fields : [];

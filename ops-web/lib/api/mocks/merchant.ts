@@ -660,7 +660,9 @@ export const merchantMock: MerchantApi = {
   // 与后端同形：返分页包。mock 返裸数组正是上一版把真后端崩溃藏了一路的原因
   listViolations: async (q = {}) =>
     wait(db.paginate(db.violations, q.page, q.size,
-      (v) => db.eqHit(q.merchantNo, v.merchantNo))),
+      (v) => db.eqHit(q.merchantNo, v.merchantNo) &&
+        db.eqHit(q.type, v.type) &&
+        db.kwHit(q.keyword, v.violationNo, v.merchantNo, v.merchantName, v.detail))),
 
   recordViolation: async ({ merchantNo, type, action, detail, storeNo }) => {
     const m = find(merchantNo);

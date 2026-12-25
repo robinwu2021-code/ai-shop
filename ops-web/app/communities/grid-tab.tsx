@@ -151,13 +151,14 @@ export function GridTab({ c: cp, canEdit }: { c: Copy; canEdit: boolean }) {
   });
 
   const buildingMut = useMutation({
-    mutationFn: (draft: { name: string; address?: string; parentNo: string }) => api.createBuilding(draft),
+    mutationFn: ({ name, address, parentNo }: { name: string; address?: string; parentNo: string; parentName: string }) =>
+      api.createBuilding({ name, address, parentNo }),
     onSuccess: (x, draft) => {
       invalidate();
       setBuildingOpen(false);
       notify.success(fill(cp.toastBuildingCreated, {
         name: x.name,
-        parent: communities.data?.records.find((r) => r.communityNo === draft.parentNo)?.name ?? draft.parentNo,
+        parent: draft.parentName,
       }));
     },
   });
@@ -319,9 +320,6 @@ export function GridTab({ c: cp, canEdit }: { c: Copy; canEdit: boolean }) {
       {buildingOpen && (
         <BuildingDialog
           c={cp}
-          // **只列顶层聚落**：归属只做两层，楼底下不再挂楼。
-          // 让已经是楼栋的出现在下拉里，运营挑了才被后端拒 —— 那是把规则藏到报错里。
-          candidates={(communities.data?.records ?? []).filter((r) => !r.parentNo)}
           saving={buildingMut.isPending}
           onSave={(draft) => buildingMut.mutate(draft)}
           onClose={() => setBuildingOpen(false)}

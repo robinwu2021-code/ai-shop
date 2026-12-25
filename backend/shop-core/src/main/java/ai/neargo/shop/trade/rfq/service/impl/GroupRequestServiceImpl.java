@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Keywords;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.trade.rfq.service.GroupRequestService;
@@ -370,7 +371,7 @@ public class GroupRequestServiceImpl implements GroupRequestService {
 
 
     @Override
-    public List<RequestVO> opsDemands(String status) {
+    public List<RequestVO> opsDemands(String status, String keyword) {
         /*
          * 不带 userNo 条件 —— 这是平台视角，运营要看到所有邻居的需求单。
          * requestList() 按当前登录者过滤，两者的区别就在这一行。
@@ -380,11 +381,13 @@ public class GroupRequestServiceImpl implements GroupRequestService {
         return scoped(() -> requestMapper.selectList(Wrappers.<MktRequest>lambdaQuery()
                         .eq(status != null && !status.isBlank(), MktRequest::getStatus, status)
                         .orderByDesc(MktRequest::getId)))
-                .stream().map(r -> toRequestVO(r, false)).toList();
+                .stream().map(r -> toRequestVO(r, false))
+                .filter(v -> Keywords.hit(keyword, v.requestNo(), v.title(), v.initiatorNickname()))
+                .toList();
     }
 
     @Override
-    public List<OpsQuoteVO> opsQuotes(String status) {
+    public List<OpsQuoteVO> opsQuotes(String status, String keyword) {
         // 不用 scoped()：运营端的全量报价队列，走数据域：配了商家域的运营只看得到那一家
         var rows = quoteMapper.selectList(Wrappers.<MktQuote>lambdaQuery()
                 .eq(status != null && !status.isBlank(), MktQuote::getStatus, status)
@@ -394,7 +397,9 @@ public class GroupRequestServiceImpl implements GroupRequestService {
          * 逐条查会对同一个 request_no 查很多遍。
          */
         var titles = requestTitles(rows.stream().map(MktQuote::getRequestNo).toList());
-        return rows.stream().map(q -> toOpsQuoteVO(q, titles)).toList();
+        return rows.stream().map(q -> toOpsQuoteVO(q, titles))
+                .filter(v -> Keywords.hit(keyword, v.quoteNo(), v.demandTitle(), v.merchantName()))
+                .toList();
     }
 
     /** 需求单号 → 标题。取不到的不放进 map，让调用方落到空串 */

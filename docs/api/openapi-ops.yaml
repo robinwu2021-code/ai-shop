@@ -5120,10 +5120,12 @@ components:
     DemandStatus:
       type: "string"
       enum:
-        - "OPEN"
-        - "QUOTING"
-        - "CHOSEN"
+        - "COLLECTING"
+        - "QUOTED"
+        - "LOCKED"
+        - "CONFIRMED"
         - "CLOSED"
+      description: "求团需求状态。**与后端 `MktRequest` 的常量逐字一致**： `COLLECTING` 征集中 · `QUOTED` 已有报价 · `LOCKED` 已选定报价（锁价）· `CONFIRMED` 已确认成团 · `CLOSED` 已关闭。 前两种还收报价，可以指派。"
     DemandOrder:
       type: "object"
       properties:
@@ -5136,12 +5138,12 @@ components:
         initiatorNickname:
           type: "string"
           description: "发起人昵称。**是 C 端用户，不是商家**"
-        communityNo:
+        pickupNo:
           type: "string"
-          description: "归属社区"
-        communityName:
+          description: "需求挂的自提点 / 小区"
+        pickupName:
           type: "string"
-          description: "社区名快照"
+          description: "自提点 / 小区名"
         plusOneCount:
           type: "number"
           description: "+1 人数（想要的人有多少）"
@@ -5152,14 +5154,14 @@ components:
           type: "number"
           description: "已收到的报价数"
         createdAt:
-          type: "string"
-          description: "发起时间"
+          type: "number"
+          description: "发起时间（毫秒时间戳）"
       required:
         - "demandNo"
         - "title"
         - "initiatorNickname"
-        - "communityNo"
-        - "communityName"
+        - "pickupNo"
+        - "pickupName"
         - "plusOneCount"
         - "status"
         - "quoteCount"
@@ -26316,7 +26318,8 @@ paths:
                   msg:
                     type: "string"
                   data:
-                    "$ref": "#/components/schemas/Quote"
+                    type: "object"
+                    nullable: true
                 required:
                   - "code"
                   - "msg"

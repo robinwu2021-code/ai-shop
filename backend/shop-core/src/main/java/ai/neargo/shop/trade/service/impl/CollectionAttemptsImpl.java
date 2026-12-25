@@ -89,12 +89,17 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     @Autowired(required = false)
     private ai.neargo.shop.trade.service.StoreCollectionReceipts receipts;
 
+    /** 按份收之前关掉顾客打开着的线上付款；单测装配可为空 */
+    @Autowired(required = false)
+    private OnlineCheckoutGate onlineCheckout;
+
     // ------------------------------------------------------------------ 建
 
     @Override
     public Begun begin(String entityNo, String storeNo, String storeOrderNo, String presentAs, String attemptNo,
                        long amountMinor, String currency, Instant expireAt, String operatorNo, String shareNo) {
         String entry = CollectionEntry.ofPresentAs(presentAs);
+        if (onlineCheckout != null) onlineCheckout.closeBeforePartial(storeOrderNo, amountMinor);
         return unscoped(() -> writes.execute(tx -> {
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                     .eq("store_no", storeNo).eq("store_order_no", storeOrderNo).last("FOR UPDATE"));
@@ -112,10 +117,12 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             // 锁内再核一次：等锁期间可能已收清（记现金）或取消，按旧金额出码会让顾客多付一次
             if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             if (!currency.equals(sub.getCurrency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
-            long due = sub.getPayAmount() - settlements.paidMinor(entityNo, storeNo, storeOrderNo, currency);
+            long paid = settlements.paidMinor(entityNo, storeNo, storeOrderNo, currency);
+            long due = sub.getPayAmount() - paid;
             if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             if (shareNo != null) due = Math.min(due, splits().shareDue(entityNo, storeNo, storeOrderNo, shareNo));
             if (amountMinor != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+            if (onlineCheckout != null) onlineCheckout.requireClosed(sub, paid + amountMinor);
             OrdTerminalPayment active = activeOf(storeOrderNo);
             if (active != null && CollectionEntry.STORED_VALUE.equals(active.getEntry())
                     && revokeStoredValue(active)) active = null;

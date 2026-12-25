@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { useI18n } from "@/lib/i18n";
 import { useCan } from "@/lib/use-can";
+import { MAX_MERCHANT_BREACH } from "@/lib/constants";
 import { fill } from "@/lib/use-copy";
 import { usePaging } from "@/lib/use-paging";
 import { fmtTime } from "@/lib/utils";
@@ -83,6 +84,8 @@ export function MerchantListTab({ c }: { c: Copy }) {
   });
 
   const canToggleVerify = (m: Merchant) => canVerify && m.status === "ACTIVE";
+  /** 毁约达上限的不能授予（与「认证标」页同一口径）；已有标的仍可撤销 */
+  const grantBlocked = (m: Merchant) => !m.verified && m.breachCount >= MAX_MERCHANT_BREACH;
   const askVerify = (m: Merchant) => void confirm({
     title: m.verified ? c.confirmRevokeTitle : c.confirmGrantTitle,
     desc: fill(m.verified ? c.confirmRevokeDesc : c.confirmGrantDesc, { name: m.name }),
@@ -159,7 +162,8 @@ export function MerchantListTab({ c }: { c: Copy }) {
             { label: c.fieldStaff, onSelect: () => setDrawer({ mode: "staff", merchant: m }) },
             canPay && { label: c.payServiceField, onSelect: () => setDrawer({ mode: "payment", merchant: m }) },
             canToggleVerify(m) && {
-              label: m.verified ? c.actionRevokeVerify : c.actionGrantVerify, danger: m.verified, onSelect: () => askVerify(m),
+              label: m.verified ? c.actionRevokeVerify : grantBlocked(m) ? fill(c.grantBlocked, { n: m.breachCount }) : c.actionGrantVerify,
+              danger: m.verified, disabled: grantBlocked(m), onSelect: () => askVerify(m),
             },
             canArchive && {
               label: t(m.archivedAt ? UNARCHIVE_LABEL_KEY : ARCHIVE_LABEL_KEY), danger: !m.archivedAt, onSelect: () => askArchive(m),
@@ -215,8 +219,8 @@ export function MerchantListTab({ c }: { c: Copy }) {
         footer={
           // 只在真有动作时出底栏：空底栏是一条什么都点不了的灰带
           current && canToggleVerify(current) ? (
-            <Button variant="outline" onClick={() => askVerify(current)}>
-              {current.verified ? c.actionRevokeVerify : c.actionGrantVerify}
+            <Button variant="outline" disabled={grantBlocked(current)} onClick={() => askVerify(current)}>
+              {current.verified ? c.actionRevokeVerify : grantBlocked(current) ? fill(c.grantBlocked, { n: current.breachCount }) : c.actionGrantVerify}
             </Button>
           ) : null
         }

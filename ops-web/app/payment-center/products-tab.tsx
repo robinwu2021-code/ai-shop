@@ -1,7 +1,7 @@
 "use client";
 
 // 支付产品（OP04）。行操作：查看（方式、接入、限额、退款规则）· 编辑基本信息（抽屉）· 启用 / 停用（理由弹框）。
-// 页面级：新增产品（抽屉，一个接入方式 + 一条币种限额起步，账户模式默认平台子商户；多条与账户模式的调整暂在支付端工作区
+// 页面级：新增产品（抽屉，一个接入方式 + 一条币种限额起步；多条的调整暂在支付端工作区
 // —— 再加字段就超过一个抽屉的量，要拆成多个操作，P2 再做）。
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -14,9 +14,11 @@ import type { ActionSpec } from "@/components/ui/action-host";
 import type { Column } from "@/components/ui/data-table";
 import { PayListPage, useDraftOperator } from "@/app/payment-center/_kit/pay-kit";
 import type { ProductSave } from "@/app/payment-center/_api/api";
-import { ACCESS_METHODS, PAYMENT_METHODS, REFUND_MODES, TRADE_MODES, type CurrencyLimit, type ProductAccess, type ProductRow } from "@/app/payment-center/_api/types";
+import { ACCESS_METHODS, ACCOUNT_MODES, PAYMENT_METHODS, REFUND_MODES, TRADE_MODES, type CurrencyLimit, type ProductAccess, type ProductRow } from "@/app/payment-center/_api/types";
+import { useCopy } from "@/lib/use-copy";
 import { fmtTime, money } from "@/lib/utils";
-import { DetailLoader, MiniTable, options, reasonField, toMinor, useRun, useStatusMap, useTabList, usePc, yesNo } from "./shared";
+import { P9_COPY } from "./p9-copy";
+import { DetailLoader, MiniTable, options, reasonField, toMinor, useInstanceCurrency, useRun, useStatusMap, useTabList, usePc, yesNo } from "./shared";
 
 const NAME = "products";
 const plain = (v: string) => v;
@@ -31,6 +33,9 @@ export function ProductsTab({ header }: { header: React.ReactNode }) {
   const c = usePc();
   const operator = useDraftOperator();
   const run = useRun(NAME);
+  const p9 = useCopy(P9_COPY);
+  const currency = useInstanceCurrency();
+  const modeLabel = (v: string) => (p9 as unknown as Record<string, string>)[`mode_${v}`] ?? v;
   const statusMap = useStatusMap("enabled", ["ENABLED", "DISABLED"], { ENABLED: "success" });
   const refundMap = useStatusMap("refund", REFUND_MODES);
   const list = useTabList<ProductRow, { status: string; paymentMethod: string }>(NAME, { status: "", paymentMethod: "" }, (api, q) => api.products.list(q));
@@ -58,7 +63,7 @@ export function ProductsTab({ header }: { header: React.ReactNode }) {
                     { label: c.colChannel, value: r.channelCode },
                     { label: c.tradeMode, value: r.tradeMode },
                     { label: c.paymentMethods, value: r.paymentMethods.join(", ") },
-                    { label: c.accountModes, value: r.accountModes.join(", ") },
+                    { label: c.accountModes, value: r.accountModes.map(modeLabel).join(", ") },
                     { label: c.refundRule, value: refundMap[r.refundRule.refundMode]?.label ?? r.refundRule.refundMode },
                     { label: c.twoPhase, value: yesNo(r.twoPhase, c) },
                     { label: c.protocolProductCode, value: r.protocolProductCode },
@@ -131,6 +136,7 @@ export function ProductsTab({ header }: { header: React.ReactNode }) {
           { key: "displayName", label: c.displayName, required: true, maxLength: 128 },
           { key: "tradeMode", label: c.tradeMode, type: "select", required: true, options: [{ value: "", label: "—" }, ...options(TRADE_MODES, plain)] },
           { key: "paymentMethods", label: c.paymentMethods, type: "multiselect", required: true, options: methodOptions },
+          { key: "accountModes", label: c.accountModes, type: "multiselect", required: true, options: options(ACCOUNT_MODES, modeLabel) },
           { key: "accessMethod", label: c.accessMethod, type: "select", required: true, options: [{ value: "", label: "—" }, ...options(ACCESS_METHODS, plain)] },
           { key: "channelMethod", label: c.channelMethod, required: true, maxLength: 32 },
           { key: "currency", label: c.currency, required: true, pattern: { re: "^[A-Z]{3}$", msg: "TWD" } },
@@ -139,11 +145,11 @@ export function ProductsTab({ header }: { header: React.ReactNode }) {
           { key: "refundMode", label: c.refundMode, type: "select", required: true, options: options(REFUND_MODES, (v) => refundMap[v]?.label ?? v) },
           reasonField(c),
         ]}
-        initial={{ productCode: "", channelCode: "", displayName: "", tradeMode: "", paymentMethods: [], accessMethod: "", channelMethod: "", currency: "TWD", minAmount: 1, maxAmount: 0, refundMode: "PARTIAL", reason: "" }}
+        initial={{ productCode: "", channelCode: "", displayName: "", tradeMode: "", paymentMethods: [], accountModes: [], accessMethod: "", channelMethod: "", currency: currency ?? "", minAmount: 1, maxAmount: 0, refundMode: "PARTIAL", reason: "" }}
         draft={draft("create")}
         onSubmit={(v) => run(() => api.products.create({
           expectedVersion: 0, productCode: String(v.productCode).trim(), channelCode: String(v.channelCode).trim(), displayName: String(v.displayName).trim(),
-          tradeMode: String(v.tradeMode), paymentMethods: v.paymentMethods as string[], accountModes: ["PLATFORM_SUB"],
+          tradeMode: String(v.tradeMode), paymentMethods: v.paymentMethods as string[], accountModes: v.accountModes as string[],
           accessMethods: [{ accessMethod: String(v.accessMethod), channelMethod: String(v.channelMethod).trim(), enabled: true }],
           currencyLimits: [{ currency: String(v.currency), amountScale: 2, minMinor: toMinor(v.minAmount), maxMinor: toMinor(v.maxAmount), enabled: true }],
           refundRule: { refundMode: String(v.refundMode) }, twoPhase: false, sortNo: 0, protocolProductCode: null, reason: String(v.reason),

@@ -281,7 +281,7 @@ export const en: Messages = {
     REJECTED: "Merchant rejected", REFUNDED: "Refunded", CLOSED: "Closed",
   },
   groupStatus: { PENDING: "Pending review", OPEN: "Open", FORMED: "Formed", FAILED: "Not formed", CLOSED: "Closed" },
-  demandStatus: { OPEN: "Collecting", QUOTING: "Quoting", CHOSEN: "Supplier chosen", CLOSED: "Closed" },
+  demandStatus: { COLLECTING: "Collecting", QUOTED: "Quoted", LOCKED: "Quote chosen", CONFIRMED: "Confirmed", CLOSED: "Closed" },
   categoryTemplate: { STANDARD: "Standard goods", FRESH: "Fresh produce", SERVICE: "Service", VIRTUAL: "Virtual", VOUCHER: "Voucher" },
   skuStatus: { DRAFT: "Draft", PENDING: "Pending review", ON_SALE: "On sale", OFF_SALE: "Off sale", REJECTED: "Rejected" },
   settleStatus: {

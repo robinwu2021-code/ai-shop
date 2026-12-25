@@ -162,10 +162,12 @@ public class OpsMerchantAuthController {
     @PreAuthorize("@perm.can('" + Perms.MERCHANT_READ + "')")
     public ai.neargo.shop.common.PageData<MerchantGovernService.ViolationVO> violations(
             @RequestParam(required = false) String merchantNo,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return ai.neargo.shop.common.PageData.ofAll(governService.violations(merchantNo), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(governService.violations(merchantNo, type, keyword), page, size);
     }
 
     /**
