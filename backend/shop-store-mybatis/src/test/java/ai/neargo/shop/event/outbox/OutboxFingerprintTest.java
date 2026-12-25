@@ -1,6 +1,7 @@
 package ai.neargo.shop.event.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.outbox.runtime.OutboxFingerprint;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class OutboxFingerprintTest {
         mutations.forEach(mutation -> assertThat(OutboxFingerprint.fingerprint(json, mutation)).isNotEqualTo(hash));
         String legacy = OutboxFingerprint.legacyChecksum(json, "INVENTORY", "ORDER", "RESERVE", original.payload(),
                 java.sql.Timestamp.from(time).toInstant());
-        assertThat(legacy).isNotEqualTo(hash).isNotEqualTo(OutboxFingerprint.sha256(original.payload()));
+        assertThat(legacy).isNotEqualTo(hash).isNotEqualTo(Digests.sha256Hex(original.payload()));
     }
 
     @Test

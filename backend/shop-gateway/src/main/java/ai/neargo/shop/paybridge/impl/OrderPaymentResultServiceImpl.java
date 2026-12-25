@@ -1,6 +1,7 @@
 package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.paybridge.OrderPaymentResultService;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaymentPort;
@@ -13,10 +14,6 @@ import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -117,9 +114,9 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         // 三端契约 §3.2：关单与退款事件与成功事件同一入口（HTTP 与 MQ 都到这里），按 eventType 分流
         return switch (fact.path("eventType").asString()) {
             case EVENT_TYPE -> succeeded(fact, raw);
-            case CLOSED_EVENT -> closed(fact, sha256(raw));
-            case REFUND_EVENT -> refunded(fact, sha256(raw));
-            case EXCEPTION_EVENT, EXCEPTION_CLOSED_EVENT -> paymentException(fact, sha256(raw));
+            case CLOSED_EVENT -> closed(fact, Digests.sha256Hex(raw));
+            case REFUND_EVENT -> refunded(fact, Digests.sha256Hex(raw));
+            case EXCEPTION_EVENT, EXCEPTION_CLOSED_EVENT -> paymentException(fact, Digests.sha256Hex(raw));
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result type not supported");
         };
     }
@@ -231,7 +228,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 || !eventId.equals(EVENT_TYPE + "|" + payOrderNo + "|2")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
-        String sha = sha256(raw);
+        String sha = Digests.sha256Hex(raw);
         // 门店销售单的指定终端收款：outOrderNo 是尝试号，不是订单号。必须在查 ord_order 之前分流 ——
         // 查不到订单会回 IGNORED（200），near-pay 就不再重推，这笔钱只能靠补偿任务捞回（TDD-门店销售单指定终端收款 §1）
         if (terminalResult(fact, orderNo)) {
@@ -404,15 +401,6 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             return JSON.readTree(raw);
         } catch (RuntimeException malformed) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
-        }
-    }
-
-    private static String sha256(String raw) {
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
         }
     }
 }

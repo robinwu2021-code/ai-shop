@@ -3,6 +3,7 @@ package ai.neargo.shop.merchant.chain.impl;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.impl.ChainAdmissionPolicy;
@@ -82,8 +83,8 @@ public class ChainDefaultServiceImpl implements ChainDefaultService {
             designation.put("acceptance", db.encode(Map.of("acceptedBy", owner.actorKey(), "acceptedAt", at.toInstant().toString(), "source", "CHAIN_PLAN_OPEN")));
             designation.put("effective_at", at);
             db.insert("mch_settlement_designation", designation);
-            db.emit(owner, ManagementRepository.hash(owner.tenantNo() + "|CHAIN_DEFAULT|" + m), chainNo, "CHAIN_DEFAULT_CREATE",
-                    ManagementRepository.hash(entityNo), db.view(chain));
+            db.emit(owner, Digests.sha256Hex(owner.tenantNo() + "|CHAIN_DEFAULT|" + m), chainNo, "CHAIN_DEFAULT_CREATE",
+                    Digests.sha256Hex(entityNo), db.view(chain));
             return new Created(owner, chainNo, true);
         });
         if (created.fresh()) {

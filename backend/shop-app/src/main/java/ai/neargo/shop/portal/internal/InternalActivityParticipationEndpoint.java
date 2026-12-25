@@ -7,8 +7,7 @@ import ai.neargo.shop.spi.promotion.ActivityParticipationInternal.ConfirmRequest
 import ai.neargo.shop.spi.promotion.ActivityParticipationInternal.ReleaseRequest;
 import ai.neargo.shop.spi.promotion.ActivityParticipationInternal.QueryRequest;
 import ai.neargo.shop.svc.InternalHttp;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import ai.neargo.shop.svc.InternalTokens;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,7 +47,6 @@ public class InternalActivityParticipationEndpoint {
         return ResponseEntity.ok(participation.query(req.context(),req.source()));
     }
     private boolean authorized(String given) {
-        return token!=null && !token.isBlank() && given!=null
-                && MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),given.getBytes(StandardCharsets.UTF_8));
+        return InternalTokens.matches(token,given);
     }
 }

@@ -1,10 +1,7 @@
 package ai.neargo.shop.pay.client;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.settle.SettlePort;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Objects;
 import tools.jackson.databind.ObjectMapper;
 
@@ -31,11 +28,6 @@ public final class PayOrdinaryPaymentRequests {
     }
 
     public static String hash(SettlePort.PaymentOpen request) {
-        try {
-            byte[] canonical = new ObjectMapper().writeValueAsString(request).getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(new ObjectMapper().writeValueAsString(request));
     }
 }

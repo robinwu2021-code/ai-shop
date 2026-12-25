@@ -1,9 +1,9 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 
-import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.hash;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.operationNo;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.snapshot;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -132,7 +132,7 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
                 view.fact().items(), auth.getAuthorizationNo(), null,
                 c.expectedAssetRevision(), c.previewRef(), null);
         var original = new EntitlementContext(ctx.tenantNo(), ctx.actorNo(), row.getOperationNo(),
-                hash(json.writeValueAsString(use)));
+                Digests.sha256Hex(json.writeValueAsString(use)));
         row.setContextSnapshot(json.writeValueAsString(original)); row.setCommandSnapshot(json.writeValueAsString(use));
         row.setStatus("PENDING"); update(row, ctx.actorNo());
         events.publish(new UsePrepared(ctx.tenantNo(), entity, row.getOperationNo()));

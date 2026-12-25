@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.trade.entitlement.config.EntitlementAuthorizationProperties;
@@ -22,14 +23,10 @@ import ai.neargo.shop.trade.service.EntitlementAuthorizationService;
 import ai.neargo.shop.trade.service.EntitlementServiceAuthorizationService;
 import org.springframework.beans.factory.ObjectProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,7 +87,7 @@ public class EntitlementAuthorizationServiceImpl implements EntitlementAuthoriza
             throw BizException.of(ErrorCode.CONFLICT);
         }
         String snapshotHash = snapshotHash(order, orderSubOrders, loadItems(tenantNo, orderNo));
-        String payloadHash = digest(String.join("|", tenantNo, orderNo, source.useIntentKey(), quoteRef,
+        String payloadHash = Digests.sha256Hex(String.join("|", tenantNo, orderNo, source.useIntentKey(), quoteRef,
                 selectionDigest, snapshotHash, Long.toString(amountMinor), currency));
         var existing = DataScopeContext.executeWithoutScope(() -> authorizations.selectOne(
                 Wrappers.<OrdEntAuthorization>lambdaQuery().eq(OrdEntAuthorization::getTenantNo, tenantNo)
@@ -220,14 +217,6 @@ public class EntitlementAuthorizationServiceImpl implements EntitlementAuthoriza
     private static void validateId(String value) {
         if (value == null || value.isBlank() || value.length() > 64 || !value.equals(value.strip())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-    }
-    private static String digest(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
         }
     }
 }

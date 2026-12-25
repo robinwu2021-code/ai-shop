@@ -1,4 +1,5 @@
 package ai.neargo.shop.merchant.service.impl;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -35,7 +36,7 @@ public class StoreSettingsServiceImpl implements StoreSettingsService {
         // Length framing distinguishes null, empty and concatenation boundaries.
         StringBuilder value=new StringBuilder();
         for(String field:fields) value.append(field==null ? "-1:" : field.length()+":"+field);
-        return StoreContentVersion.hash(value.toString());
+        return Digests.sha256Hex(value.toString());
     }
     /** A settings write must hit exactly the selected store; anything else is reported, never a silent 200. */
     private static void updated(int rows) {

@@ -4,6 +4,7 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.inventory.client.InventoryStockApi;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.integration.InventoryErrors;
 import ai.neargo.shop.spi.product.StockPort.ReturnLine;
 import ai.neargo.shop.spi.product.StockPort.SkuQty;
@@ -129,13 +130,7 @@ class ServiceStockRoute {
      * 同一自然键永远得到同一个键。
      */
     static String key(String kind, String... parts) {
-        try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(String.join("|", parts).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return kind + ":" + java.util.HexFormat.of().formatHex(digest).substring(0, 48);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return kind + ":" + Digests.sha256Hex(String.join("|", parts)).substring(0, 48);
     }
 
     private static InventoryReservationApi.Line line(SkuQty q) {

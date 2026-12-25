@@ -1,5 +1,6 @@
 package ai.neargo.shop.print.channel.port.storage;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.storage.LocalObjectPaths;
 import ai.neargo.shop.spi.printing.*;
 
@@ -14,9 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 @Component
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
@@ -114,12 +112,10 @@ public final class PrivateLocalArtifactStore
         try {
             byte[] secret = Base64.getDecoder().decode(signingKey);
             if (secret.length < 32) throw new IllegalArgumentException();
-            var mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret, "HmacSHA256"));
             return Base64.getUrlEncoder()
                     .withoutPadding()
                     .encodeToString(
-                            mac.doFinal((key + "\n" + expires).getBytes(StandardCharsets.UTF_8)));
+                            Digests.hmacSha256(secret, (key + "\n" + expires).getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             throw new PrintFailure("print.artifactSigningNotConfigured");
         }

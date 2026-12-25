@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.pricing.RuleDefinition.BenefitKind;
 import ai.neargo.shop.common.pricing.EffectivePricingConfig.CouponMode;
 import ai.neargo.shop.common.pricing.EffectivePricingConfig.Definition;
@@ -107,7 +108,7 @@ public final class PricingConfigCompiler {
             String canonical = PricingJson.canonical(merged);
             int schema = definition.schemaVersion();
             String namespace = schema == 2 ? "PRICING_CONFIG_V4" : "PRICING_CONFIG_V5";
-            String hash = PricingJson.hash(namespace + "\n" + constraints.semanticHash(schema) + "\n" + canonical);
+            String hash = Digests.sha256Hex(namespace + "\n" + constraints.semanticHash(schema) + "\n" + canonical);
             return new CompilationResult(new EffectivePricingConfig(
                     definition, constraints.rules(schema), canonical, hash),
                     List.of());

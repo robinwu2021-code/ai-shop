@@ -1,11 +1,9 @@
 package ai.neargo.shop.event.outbox.runtime;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -21,7 +19,7 @@ public final class OutboxFingerprint {
             String content = json.writeValueAsString(List.of(e.sourceSystem(), e.sourceEventNo(), e.eventType(),
                     e.schemaVersion(), e.aggregateType(), e.aggregateId(), e.streamKey(),
                             e.occurredAt().toString(), value));
-            return sha256(content);
+            return Digests.sha256Hex(content);
         } catch (Exception failure) {
             throw new IllegalArgumentException("Invalid outbox JSON", failure);
         }
@@ -40,16 +38,7 @@ public final class OutboxFingerprint {
 
     public static String legacyChecksum(ObjectMapper json, String aggregateType, String aggregateId, String eventType,
             String payload, Instant createdAt) {
-        return sha256(json.writeValueAsString(List.of(aggregateType, aggregateId, eventType,
+        return Digests.sha256Hex(json.writeValueAsString(List.of(aggregateType, aggregateId, eventType,
                 canonical(json.readValue(payload, Object.class)), createdAt.toString())));
-    }
-
-    public static String sha256(String content) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(content.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException failure) {
-            throw new IllegalStateException(failure);
-        }
     }
 }

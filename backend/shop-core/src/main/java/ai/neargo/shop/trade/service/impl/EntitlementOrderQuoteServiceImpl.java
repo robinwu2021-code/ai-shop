@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.AssetKind;
@@ -10,7 +11,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseCommand;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.trade.dto.AuthorizationCommand;
 import ai.neargo.shop.trade.dto.OrderCouponSelection;
-import ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntAuthorization;
 import ai.neargo.shop.trade.mapper.TradeMappers.EntitlementAuthorizationMapper;
 import ai.neargo.shop.trade.service.EntitlementAuthorizationService;
@@ -51,12 +51,12 @@ public class EntitlementOrderQuoteServiceImpl implements EntitlementOrderQuoteSe
         var selection = selection(ctx.tenantNo(), ctx.actorNo(), order, c.quoteRef());
         if (selection == null) conflict();
         var source = selection.source(); var quote = selection.quote();
-        String operation = "CU" + EntitlementServiceSnapshotPolicy.hash(quote.quoteRef()).substring(0, 60);
+        String operation = "CU" + Digests.sha256Hex(quote.quoteRef()).substring(0, 60);
         var command = new UseCommand(operation, source.source(), source.userNo(), source.entityNo(), source.storeNo(),
                 source.currency(), AssetKind.ORDER_COUPON, selection.instanceNo(), null, null, 1, quote.discountMinor(),
                 source.items(), authorization.authorizationRef(), null, 0, null, quote.quoteRef());
         var original = new EntitlementContext(ctx.tenantNo(), ctx.actorNo(), operation,
-                EntitlementServiceSnapshotPolicy.hash(json.writeValueAsString(command)));
+                Digests.sha256Hex(json.writeValueAsString(command)));
         return new Prepared(authorization, uses.stage(original, command));
     }
     private SourceRef readSource(OrdEntAuthorization row) {

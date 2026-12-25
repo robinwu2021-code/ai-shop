@@ -5,6 +5,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -320,7 +321,7 @@ class PaymentCollectionHttpMysqlTest {
             var ack = f.json.readTree(applied.body());
             assertEquals("APPLIED", ack.path("status").asString());
             assertEquals(f.fact(801).eventId(), ack.path("eventId").asString());
-            assertEquals(PaymentCollectionSecurity.hash(raw), ack.path("payloadSha256").asString());
+            assertEquals(Digests.sha256Hex(raw), ack.path("payloadSha256").asString());
             assertFalse(ack.has("code"));
             assertFalse(ack.has("data"));
             assertEquals(409, post(host, raw.replace("\"paidMinor\":100", "\"paidMinor\":99"), "SANDBOX").statusCode());
@@ -361,7 +362,7 @@ class PaymentCollectionHttpMysqlTest {
                 assertEquals("APPLIED", ack.path("status").asString());
                 assertFalse(ack.has("code"));
                 assertEquals(
-                        PaymentCollectionSecurity.hash(raw), ack.path("payloadSha256").asString());
+                        Digests.sha256Hex(raw), ack.path("payloadSha256").asString());
                 Frame live = frame(reader);
                 assertEquals("payment.succeeded", live.event());
                 var event = f.json.readTree(live.data());

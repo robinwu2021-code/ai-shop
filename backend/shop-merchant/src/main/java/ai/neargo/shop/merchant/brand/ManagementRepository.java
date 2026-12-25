@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.brand;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.common.*;
@@ -10,7 +11,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -98,8 +98,7 @@ public class ManagementRepository {
   if(parsed instanceof String text)parsed=json.readValue(text,Object.class); // H2 JSON stores bound strings as JSON strings.
   return (Map<String,Object>)parsed;
  }
- public static String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
- public String commandId(ManagementModels.Actor a,String target,String action,String key){return hash(a.tenantNo()+"|"+a.actorKey()+"|"+target+"|"+action+"|"+ManagementModels.text(key,64));}
+ public String commandId(ManagementModels.Actor a,String target,String action,String key){return Digests.sha256Hex(a.tenantNo()+"|"+a.actorKey()+"|"+target+"|"+action+"|"+ManagementModels.text(key,64));}
  public Map<String,Object> replay(String id,String commandHash){
   @SuppressWarnings("unchecked") Map<String,Object> payload=idempotency.findCompleted(id,JOURNAL_ENDPOINT,null,null,Map.class).orElse(null);
   if(payload==null)return null;

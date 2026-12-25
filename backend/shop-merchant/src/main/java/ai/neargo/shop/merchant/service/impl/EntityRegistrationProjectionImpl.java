@@ -1,6 +1,7 @@
 package ai.neargo.shop.merchant.service.impl;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
@@ -205,7 +206,7 @@ public class EntityRegistrationProjectionImpl implements EntityRegistrationProje
         projected.orElseGet(
             () ->
                 PROJECTED_QUAL_PREFIX
-                    + StoreContentVersion.hash(facts.entityNo()).substring(0, 28));
+                    + Digests.sha256Hex(facts.entityNo()).substring(0, 28));
     if (projected.isPresent())
       jdbc.update(
           "UPDATE mch_qualification SET"

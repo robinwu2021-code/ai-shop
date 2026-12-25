@@ -7,8 +7,8 @@ import ai.neargo.inventory.client.CircuitBreaker;
 import ai.neargo.inventory.client.InventoryProjectionApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.port.FoodStockProjectionPortImpl;
-import ai.neargo.shop.spi.food.FoodStockFingerprint;
 import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort.*;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -28,7 +28,7 @@ class FoodStockProjectionRemoteTest {
         var service=new FoodStockProjectionPortImpl(new FoodStockProjectionServiceImpl(beans.getBeanProvider(InventoryReservationClient.class),json));
         var s=new Scope("E","S");var p=new Snapshot("I","KG","TRACKED","ACTIVE",new BigDecimal("10.000000"),
                 new BigDecimal("2.000000"),1,LocalDateTime.of(2026,10,30,8,0),null,null,null);
-        String h=FoodStockFingerprint.sha256(json.writeValueAsString(new Object[]{s,1L,p}));
+        String h=Digests.sha256Hex(json.writeValueAsString(new Object[]{s,1L,p}));
         var independent=json.convertValue(p,StockProjectionContracts.Snapshot.class);
         var scope=new StockProjectionContracts.Scope("E","S");
         assertThat(json.writeValueAsString(new Object[]{scope,1L,independent}))

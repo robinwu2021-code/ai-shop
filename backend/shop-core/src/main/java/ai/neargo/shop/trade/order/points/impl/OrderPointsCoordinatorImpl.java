@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.points.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.points.*;
 import ai.neargo.shop.trade.order.mapper.OrderPointsBindingMapper;
 import ai.neargo.shop.trade.order.points.*;
@@ -123,9 +124,7 @@ public class OrderPointsCoordinatorImpl
                 require(proof!=null&&a.subOrderNo().equals(proof.subOrderNo()),"POINTS_REFUND_SOURCE_CONFLICT");
                 business=proof.afterSaleNo();
             }
-            String digest;
-            try {digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(event.eventNo().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
-            catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+            String digest = Digests.sha256Hex(event.eventNo());
             var context=new PointsOperationsPort.Context("TRADE:FACT:"+digest,
                 new PointsOperationsPort.Operation(PointsOperationsPort.Source.TRADE,business,"FACT:"+digest.substring(0,32),a.typeCode()),a.currency());
             if(f.lifecycle()!=null)unified.acceptLifecycle(context,f.lifecycle());

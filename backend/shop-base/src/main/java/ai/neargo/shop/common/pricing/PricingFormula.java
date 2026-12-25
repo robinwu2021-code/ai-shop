@@ -2,6 +2,7 @@ package ai.neargo.shop.common.pricing;
 
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ProportionalShares;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -168,7 +169,7 @@ public interface PricingFormula {
                 facts.previousCoupons(), List.of(access.actorNo(), access.storeNo(), access.scopeNo(),
                         access.calculationBasis(), access.evaluatedAt().toString()), config.configHash(),
                 order, position, terms, algorithm.name(), bases);
-        return PricingJson.hash(PricingJson.canonical(PricingJson.JSON.valueToTree(identity)));
+        return Digests.sha256Hex(PricingJson.canonical(PricingJson.JSON.valueToTree(identity)));
     }
 
     private static void nonNegative(long minor) {

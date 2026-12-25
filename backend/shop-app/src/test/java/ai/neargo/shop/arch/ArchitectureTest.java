@@ -6,8 +6,10 @@ import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -1201,6 +1203,40 @@ class ArchitectureTest {
                         + "拿它存新密码等于把密码明文放进库")
                 .isEmpty();
     }
+
+    /**
+     * SHA-256 只从 {@code Digests} 走。摘要落库后用于幂等与快照比对，各写一份的后果是某一份悄悄换了编码或大小写，
+     * 旧请求重放对不上。收口时后端有 86 个主代码文件各写各的（TDD-公共组件提取 T1）。
+     *
+     * <p>扫 {@code backend} 与 {@code backend-plugins} 的全部主代码。存量按文件计数，只减不增。
+     */
+    @Test
+    @DisplayName("SHA-256 只走 Digests，不得自行调用 MessageDigest（存量只减不增）")
+    void sha256GoesThroughDigests() throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Pattern direct = Pattern.compile("MessageDigest\\s*\\.\\s*getInstance\\(\\s*\"SHA-?256\"");
+        Map<String, Integer> counts = new HashMap<>();
+        Map<String, List<String>> hits = new HashMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        .filter(x -> !x.endsWith("ai/neargo/shop/common/codec/Digests.java")).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    String key = repo.relativize(f).toString();
+                    direct.matcher(text).results().forEach(m -> {
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>())
+                                .add("第 " + (text.substring(0, m.start()).lines().count()) + " 行");
+                    });
+                }
+            }
+        }
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, DIRECT_SHA256_BASELINE,
+                "改用 ai.neargo.shop.common.codec.Digests；前缀、截断、分隔符留在调用方");
+    }
+
+    private static final Path DIRECT_SHA256_BASELINE = Path.of("..", "known-direct-sha256.txt");
 
     @Test
     @DisplayName("顶层包必须登记：新开一个域，要同时登记进 DOMAINS 名单")

@@ -1,13 +1,12 @@
 package ai.neargo.shop.user.service;
 
+import ai.neargo.shop.common.codec.AesGcm;
+import ai.neargo.shop.common.codec.Digests;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Cipher;
-import javax.crypto.Mac;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -38,9 +37,6 @@ public class PhoneCrypto {
     private static final Logger log = LoggerFactory.getLogger(PhoneCrypto.class);
 
     private static final int IV_LEN = 12;
-    private static final int TAG_BITS = 128;
-    private static final String TRANSFORM = "AES/GCM/NoPadding";
-    private static final String HMAC = "HmacSHA256";
     /** 只在没配 pepper 时使用。**生产必须配**，否则库被读走等于手机号被读走 */
     private static final String DEV_PEPPER = "ai-shop-dev-pepper-do-not-use-in-prod";
 
@@ -80,13 +76,7 @@ public class PhoneCrypto {
         if (p == null) {
             return null;
         }
-        try {
-            Mac mac = Mac.getInstance(HMAC);
-            mac.init(new SecretKeySpec(pepper, HMAC));
-            return HexFormat.of().formatHex(mac.doFinal(p.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.GeneralSecurityException e) {
-            throw new IllegalStateException("手机号哈希失败", e);
-        }
+        return HexFormat.of().formatHex(Digests.hmacSha256(pepper, p.getBytes(StandardCharsets.UTF_8)));
     }
 
     /** 后四位。位数不够时原样返回 —— 测试号与境外号不该在这里抛 */
@@ -107,9 +97,7 @@ public class PhoneCrypto {
         try {
             byte[] iv = new byte[IV_LEN];
             random.nextBytes(iv);
-            Cipher c = Cipher.getInstance(TRANSFORM);
-            c.init(Cipher.ENCRYPT_MODE, encKey, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] out = c.doFinal(p.getBytes(StandardCharsets.UTF_8));
+            byte[] out = AesGcm.seal(encKey, iv, p.getBytes(StandardCharsets.UTF_8));
             byte[] all = new byte[iv.length + out.length];
             System.arraycopy(iv, 0, all, 0, iv.length);
             System.arraycopy(out, 0, all, iv.length, out.length);
@@ -132,9 +120,7 @@ public class PhoneCrypto {
             byte[] all = Base64.getDecoder().decode(cipherText);
             byte[] iv = java.util.Arrays.copyOfRange(all, 0, IV_LEN);
             byte[] body = java.util.Arrays.copyOfRange(all, IV_LEN, all.length);
-            Cipher c = Cipher.getInstance(TRANSFORM);
-            c.init(Cipher.DECRYPT_MODE, encKey, new GCMParameterSpec(TAG_BITS, iv));
-            return new String(c.doFinal(body), StandardCharsets.UTF_8);
+            return new String(AesGcm.open(encKey, iv, body), StandardCharsets.UTF_8);
         } catch (java.security.GeneralSecurityException | IllegalArgumentException e) {
             throw new IllegalStateException("手机号解密失败", e);
         }

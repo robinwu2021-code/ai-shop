@@ -17,6 +17,7 @@ import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
@@ -52,7 +53,6 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
-import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.statemachine.Fired;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
@@ -205,7 +205,7 @@ class StoreOrderOneQuoteTest {
     private PosHoldMapper.Row heldCart() {
         return new PosHoldMapper.Row(HOLD, "digest", currency, 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2400},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", Digests.sha256Hex(TOKEN), null, null, 1, 1,
                 0, 0L, "U1", 0);
     }
 

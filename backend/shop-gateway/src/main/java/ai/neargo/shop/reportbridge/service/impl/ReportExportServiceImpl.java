@@ -1,4 +1,5 @@
 package ai.neargo.shop.reportbridge.service.impl;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.report.ReportExportPort.Create;
 import ai.neargo.shop.spi.report.ReportExportPort.Reference;
 import ai.neargo.shop.spi.report.ReportExportPort.Task;
@@ -81,7 +82,7 @@ public final class ReportExportServiceImpl implements ReportExportService {
         if (view(row).status()!=Status.SUCCEEDED || row.objectRef()==null) conflict("REPORT_EXPORT_NOT_DOWNLOADABLE");
         key(row,row.objectRef());
         byte[] bytes=files.read(row.objectRef());
-        if (!ReportCsvWriter.checksum(bytes).equals(row.checksum())) conflict("REPORT_EXPORT_CHECKSUM_MISMATCH");
+        if (!Digests.sha256Hex(bytes).equals(row.checksum())) conflict("REPORT_EXPORT_CHECKSUM_MISMATCH");
         return new Download(ref.exportNo()+".csv","text/csv; charset=UTF-8",row.checksum(),bytes);
     }
     @Override public void execute(Reference reference) {
@@ -100,7 +101,7 @@ public final class ReportExportServiceImpl implements ReportExportService {
         try {
             byte[] bytes=ReportCsvWriter.write(snapshot(owned));
             key(owned,owned.objectRef());files.put(owned.objectRef(),bytes);
-            write.executeWithoutResult(status->tasks.succeeded(owned,ReportCsvWriter.checksum(bytes),fixed.result().rows().size()));
+            write.executeWithoutResult(status->tasks.succeeded(owned,Digests.sha256Hex(bytes),fixed.result().rows().size()));
         } catch (RuntimeException failure) {
             try { write.executeWithoutResult(status->tasks.failed(owned)); } catch (RuntimeException stale) { failure.addSuppressed(stale); }
             throw failure;

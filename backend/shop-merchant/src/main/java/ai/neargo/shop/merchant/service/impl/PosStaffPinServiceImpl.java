@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -10,8 +11,6 @@ import ai.neargo.shop.merchant.service.PosStaffPinService;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Base64;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,7 +24,7 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
     private static final String KEY = " WHERE tenant_no=? AND entity_no=? AND store_no=? AND subject_kind=? AND actor_no=?";
     private final JdbcTemplate db;
     private final PasswordHasher hasher;
-    private final SecretKeySpec pepper;
+    private final byte[] pepper;
 
     public PosStaffPinServiceImpl(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate db, PasswordHasher hasher,
                               @Value("${shop.pos-pin.pepper:}") String configuredPepper) {
@@ -36,7 +35,7 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
         } else {
             byte[] key = Base64.getDecoder().decode(configuredPepper.trim());
             if (key.length < 32) throw new IllegalArgumentException("shop.pos-pin.pepper needs at least 32 bytes");
-            this.pepper = new SecretKeySpec(key, "HmacSHA256");
+            this.pepper = key;
         }
     }
 
@@ -217,14 +216,8 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
     }
 
     private String keyed(Scope scope, String pin) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(pepper);
-            String value = String.join(":", scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor(), pin);
-            return Base64.getEncoder().encodeToString(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("POS PIN hashing failed", e);
-        }
+        String value = String.join(":", scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor(), pin);
+        return Base64.getEncoder().encodeToString(Digests.hmacSha256(pepper, value.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static Object[] scopeArgs(Scope scope) {

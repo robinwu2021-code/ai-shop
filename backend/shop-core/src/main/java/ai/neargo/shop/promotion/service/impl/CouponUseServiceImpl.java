@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.promotion.entity.EntInstance;
@@ -17,7 +18,6 @@ import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
 import ai.neargo.shop.promotion.mapper.EntLedgerMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.EntUseIntentMapper;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -337,7 +337,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         String operation = BizKey.next(BizKey.PROMO_USE);
         if (c.requestKey() != null) {
             // 使用意图号由请求键算出：同一个键第二次来，查得到就是扣过了
-            operation = BizKey.PROMO_USE + ActivityCommandDeduplicator.hash(
+            operation = BizKey.PROMO_USE + Digests.sha256Hex(
                     json.writeValueAsString(List.of(i.getInstanceNo(), c.requestKey()))).substring(0, 29);
             if (intents.exists(Wrappers.<EntUseIntent>lambdaQuery()
                     .eq(EntUseIntent::getTenantNo, TENANT).eq(EntUseIntent::getOperationNo, operation))) {

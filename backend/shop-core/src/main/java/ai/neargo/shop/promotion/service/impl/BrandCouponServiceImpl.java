@@ -6,6 +6,7 @@ import static ai.neargo.shop.common.jdbc.JdbcTransactionStore.s;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.jdbc.JdbcTransactionStore;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
@@ -15,7 +16,6 @@ import ai.neargo.shop.promotion.dto.BrandCouponModels.Intent;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.SaveCoupon;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.Source;
 import ai.neargo.shop.promotion.dto.BrandCouponModels.SourceSnapshot;
-import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.BrandCouponService;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
@@ -188,7 +188,7 @@ public class BrandCouponServiceImpl implements BrandCouponService {
         row.put("entity_no", actor.entityNo());
         row.put("actor_no", actor.actorNo());
         row.put("status", "DRAFT");
-        row.put("definition_hash", ActivityCommandDeduplicator.hash(db.encode(definition)));
+        row.put("definition_hash", Digests.sha256Hex(db.encode(definition)));
         row.put("source_json", db.encode(new SourceSnapshot(terms, definition, stores)));
         db.insert("pmt_brand_coupon_source", row);
         return source(row);
@@ -339,16 +339,16 @@ public class BrandCouponServiceImpl implements BrandCouponService {
     }
 
     private String requestHash(Map<String, Object> request) {
-        return ActivityCommandDeduplicator.hash(db.encode(new TreeMap<>(request)));
+        return Digests.sha256Hex(db.encode(new TreeMap<>(request)));
     }
 
     private String namespace(ActivityActor actor, String action, String key) {
-        return ActivityCommandDeduplicator.hash(db.encode(List.of(actor.tenantNo(), actor.actorNo(),
+        return Digests.sha256Hex(db.encode(List.of(actor.tenantNo(), actor.actorNo(),
                 actor.managementNo(), actor.brandNo(), action, key)));
     }
 
     private String operationHash(ActivityActor actor, String key) {
-        return ActivityCommandDeduplicator.hash(db.encode(List.of(actor.tenantNo(), actor.actorNo(),
+        return Digests.sha256Hex(db.encode(List.of(actor.tenantNo(), actor.actorNo(),
                 actor.managementNo(), actor.brandNo(), key)));
     }
 

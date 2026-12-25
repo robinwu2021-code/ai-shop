@@ -1,6 +1,5 @@
 package ai.neargo.shop.unit;
 
-import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.hash;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.reference;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.snapshot;
 import static ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.sourceHash;
@@ -8,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
 import ai.neargo.shop.trade.entitlement.EntitlementServiceSnapshotPolicy.FrozenSource;
@@ -47,7 +47,7 @@ class EntitlementServiceSnapshotJsonTest {
     }
 
     @Test void exactLegacyTextSnapshotRemainsReadable() {
-        var row = row(); row.setSourceHash(hash(row.getSourceSnapshot()));
+        var row = row(); row.setSourceHash(Digests.sha256Hex(row.getSourceSnapshot()));
         assertThat(snapshot(row, json).fact().userNo()).isEqualTo("BUYER");
     }
 

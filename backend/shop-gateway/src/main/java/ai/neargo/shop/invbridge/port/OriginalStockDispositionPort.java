@@ -1,8 +1,8 @@
 package ai.neargo.shop.invbridge.port;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.service.ReservationDispositionService;
 import ai.neargo.shop.product.service.StockDispositionService;
-import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -90,7 +90,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
                 request.reservationOperationNo(),
                 "UNKNOWN",
                 List.of(),
-                StockDispositionContract.hash(
+                Digests.sha256Hex(
                         "STOCK_RESERVATION_RELEASE_V1:UNAVAILABLE:"
                                 + request.reservationOperationNo()),
                 Instant.now(),
@@ -126,7 +126,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
                 operation,
                 "UNKNOWN",
                 List.of(),
-                StockDispositionContract.hash("STOCK_RESERVATION_UNAVAILABLE" + operation),
+                Digests.sha256Hex("STOCK_RESERVATION_UNAVAILABLE" + operation),
                 Instant.now(),
                 "STOCK_OWNER_UNAVAILABLE");
     }
@@ -187,7 +187,7 @@ public class OriginalStockDispositionPort implements StockDispositionPort {
                 Outcome.UNKNOWN,
                 CurrentState.MISSING,
                 List.of(),
-                StockDispositionContract.hash("UNAVAILABLE" + operation),
+                Digests.sha256Hex("UNAVAILABLE" + operation),
                 Instant.now(),
                 "STOCK_OWNER_UNAVAILABLE");
     }

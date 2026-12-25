@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
@@ -2557,14 +2558,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private static String pointsRequestHash(String userNo, CreateOrderCommand cmd) {
-        try {
-            byte[] body = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
-                    java.util.List.of(userNo, cmd));
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(body);
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Hex(new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
+                java.util.List.of(userNo, cmd)));
     }
 
     // ---------------------------------------------------------------- 支付

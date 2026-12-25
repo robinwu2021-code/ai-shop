@@ -1,12 +1,12 @@
 package ai.neargo.shop.merchant.chain.impl;
 
-import static ai.neargo.shop.merchant.brand.ManagementRepository.hash;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.num;
 import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.merchant.brand.ManagementModels.Actor;
 import ai.neargo.shop.merchant.brand.ManagementRepository;
 import ai.neargo.shop.merchant.brand.ManagementScopeService;
@@ -74,7 +74,7 @@ public class StoreGroupServiceImpl implements StoreGroupService {
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> replace(Actor a, String chainNo, List<StoreGroupItem> groups, String key) {
         String m = access.group(a, chainNo);
-        var digest = hash(db.encode(groups));
+        var digest = Digests.sha256Hex(db.encode(groups));
         var result = db.write(() -> {
             scopes.lock(a, m);
             access.require(a, m, chainNo, "chain.manage");

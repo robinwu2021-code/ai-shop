@@ -2,6 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.DocumentSource;
@@ -16,13 +17,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -109,7 +106,7 @@ public class StockAlignmentService {
             preparedLines.add(new Object[]{batchNo, ++lineNo, row.goodsNo(), row.skuNo(), null, row.title(), row.spec(),
                     row.onHand(), row.reserved(), physical == null ? null : physical.safety(), physical == null ? 0 : physical.version(),
                     row.mallStock(), row.mallLocked(), mall.version(), after, row.note(), lineStatus, opNo,
-                    "SYNC-" + hash(batchNo + "\n" + row.skuNo()).substring(0, 60), now, now});
+                    "SYNC-" + Digests.sha256Hex(batchNo + "\n" + row.skuNo()).substring(0, 60), now, now});
         }
         return numbers.transaction(Map.of(DocumentType.INVENTORY_ALIGNMENT,1),()-> {
             jdbc.update("INSERT INTO prd_stock_alignment_batch(batch_no,entity_no,store_no,mode,snapshot_version,context_version,expires_at,status,operator,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'PREVIEW',?,?,?)",
@@ -206,7 +203,7 @@ public class StockAlignmentService {
             var mall = stockSync.sellableOf(storeNo, row.skuNo());
             values.add(new SnapshotLine(row, stock == null ? 0 : stock.version(), stock == null ? 0 : stock.safety(), mall.version()));
         }
-        return hash(writeJson(List.of(context(entityNo, storeNo), values)));
+        return Digests.sha256Hex(writeJson(List.of(context(entityNo, storeNo), values)));
     }
 
     private String context(String entityNo, String storeNo) {
@@ -214,7 +211,7 @@ public class StockAlignmentService {
                 .sorted(Comparator.comparing(PrdSellableRule::getScopeType).thenComparing(PrdSellableRule::getScopeRef))
                 .map(r -> new RuleSnapshot(r.getScopeType(), r.getScopeRef(), r.getRuleType(),
                         r.getParam() == null ? 0 : r.getParam(), r.getVersion() == null ? 0 : r.getVersion())).toList();
-        return hash(writeJson(new ContextSnapshot(facts.stockLocationOf(entityNo, storeNo), rules)));
+        return Digests.sha256Hex(writeJson(new ContextSnapshot(facts.stockLocationOf(entityNo, storeNo), rules)));
     }
 
     private Batch batch(String batchNo, String entityNo, String storeNo) {
@@ -261,7 +258,7 @@ public class StockAlignmentService {
                 status, error, result, LocalDateTime.now(), id);
     }
 
-    private String lineOperation(String batchNo, String skuNo) { return "ALIGN-" + hash(batchNo + "\n" + skuNo).substring(0, 60); }
+    private String lineOperation(String batchNo, String skuNo) { return "ALIGN-" + Digests.sha256Hex(batchNo + "\n" + skuNo).substring(0, 60); }
     private String writeResult(StockSyncService.Result value) { return writeJson(value); }
     private String writeJson(Object value) {
         try { return json.writeValueAsString(value); }
@@ -274,9 +271,5 @@ public class StockAlignmentService {
         if (failure instanceof IllegalStateException && failure.getMessage() != null) return failure.getMessage();
         if (failure instanceof BizException biz) return biz.errorCode().name();
         return failure.getClass().getSimpleName();
-    }
-    private static String hash(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 }
