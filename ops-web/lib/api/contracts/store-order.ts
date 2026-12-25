@@ -139,7 +139,11 @@ export interface StoreOrderEvent {
   event: string;
   fromStatus?: string | null;
   status?: string | null;
+  /** 后端存的简体原文；`action` 为空时显示它 */
   label?: string | null;
+  /** 操作代号（后端 OrderLogAction）与参数；加代号之前的旧行没有 */
+  action?: string | null;
+  params?: Record<string, string> | null;
   operatorType?: string | null;
   operatorNo?: string | null;
   at?: number | null;
