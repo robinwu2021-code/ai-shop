@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.BusinessCalendar;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,12 +15,11 @@ record StoreDay(LocalDate date, String zoneId, Instant from, Instant to, Instant
 
     /** {@code date} 为空就是今天。 */
     static StoreDay of(LocalDate date, String zoneId, Instant now) {
-        var zone = ZoneId.of(zoneId);
-        var today = LocalDate.ofInstant(now, zone);
+        var calendar = BusinessCalendar.current().in(ZoneId.of(zoneId));
+        var today = calendar.dateOf(now);
         var wanted = date == null ? today : date;
         if (Math.abs(ChronoUnit.DAYS.between(today, wanted)) > DAYS) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return new StoreDay(wanted, zoneId, wanted.atStartOfDay(zone).toInstant(),
-                wanted.plusDays(1).atStartOfDay(zone).toInstant(), now);
+        return new StoreDay(wanted, zoneId, calendar.startOf(wanted), calendar.startOf(wanted.plusDays(1)), now);
     }
 
     boolean touches(Instant startAt, Instant endAt) {

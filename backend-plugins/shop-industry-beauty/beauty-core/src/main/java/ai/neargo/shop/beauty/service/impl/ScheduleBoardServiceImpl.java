@@ -16,6 +16,7 @@ import ai.neargo.shop.beauty.dto.ScheduleBoardVO.Span;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
+import ai.neargo.shop.common.time.TimeSpan;
 import ai.neargo.shop.common.time.UtcTime;
 
 import java.time.Clock;
@@ -161,17 +162,16 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
         var open = db.booking.windows(scope, numbers, from, day.to()).stream()
                 .collect(Collectors.groupingBy(BeautyBooking.Window::resourceNo));
         if (open.isEmpty()) return Map.of();
-        Map<String, List<Span>> result = new HashMap<>();
+        Map<String, List<TimeSpan>> free = new HashMap<>();
         for (var slot : db.booking.capacity(scope, open.keySet(), from, day.to(), null)) {
             if (slot.used() >= slot.capacity() || open.get(slot.resourceNo()).stream().noneMatch(window ->
                     !window.startAt().isAfter(slot.from()) && !window.endAt().isBefore(slot.to()))) continue;
-            var spans = result.computeIfAbsent(slot.resourceNo(), key -> new ArrayList<>());
-            if (!spans.isEmpty() && spans.getLast().endAt().equals(slot.from())) {
-                spans.set(spans.size() - 1, new Span(spans.getLast().startAt(), slot.to()));
-            } else {
-                spans.add(new Span(slot.from(), slot.to()));
-            }
+            free.computeIfAbsent(slot.resourceNo(), key -> new ArrayList<>())
+                    .add(new TimeSpan(slot.from(), slot.to()));
         }
+        Map<String, List<Span>> result = new HashMap<>();
+        free.forEach((resource, slots) -> result.put(resource, TimeSpan.union(slots).stream()
+                .map(span -> new Span(span.from(), span.to())).toList()));
         return result;
     }
 }
