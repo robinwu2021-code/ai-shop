@@ -53,11 +53,10 @@ public class GroupViewAssembler {
         String me = SecurityUtils.currentUserNoOrNull();
         String initiator = g.getInitiatorUserNo();
         boolean owner = initiator != null && initiator.equals(me);
+        MktGroupMember mine = me == null ? null : memberOf(g.getGroupNo(), me);
         var neighbor = groupPickupPort.findByGroup(g.getGroupNo())
                 .map(np -> new GroupVOs.NeighborPickupVO(np.pickupNo(), np.groupNo(), np.name(),
-                        // 成团前只到楼栋，成团后才给完整门牌（B13）——
-                        // 未成团的团不该暴露发起人住址，哪怕参团者已经付了钱；发起人看自己填的不遮
-                        owner || MktGroupBuy.FORMED.equals(g.getStatus()) ? np.address() : maskAddress(np.address()),
+                        owner ? np.address() : addressFor(g, mine != null, np.address()),
                         np.timeSlot(), np.receivedAt()))
                 .orElse(null);
         int minCount = nz(g.getMinCount());
@@ -85,28 +84,37 @@ public class GroupViewAssembler {
                 joined, owner, g.getStatus(), neighbor,
                 g.getActivityNo(),
                 groupRulePort.activityName(g.getActivityNo()).orElse(null),
-                me == null ? null : myOrderNo(g.getGroupNo(), me));
+                mine == null ? null : mine.getSubOrderNo());
     }
 
-    /** 我在这个团里的那一单。没参团为 null */
-    private String myOrderNo(String groupNo, String userNo) {
-        MktGroupMember mb = scoped(() -> memberMapper.selectOne(Wrappers.<MktGroupMember>lambdaQuery()
+    /** 我的参团行（付款成功才有）。没参团为 null */
+    private MktGroupMember memberOf(String groupNo, String userNo) {
+        return scoped(() -> memberMapper.selectOne(Wrappers.<MktGroupMember>lambdaQuery()
                 .eq(MktGroupMember::getGroupNo, groupNo)
                 .eq(MktGroupMember::getUserNo, userNo)
                 .last("limit 1")));
-        return mb == null ? null : mb.getSubOrderNo();
+    }
+
+    /**
+     * 发起人以外的人看到的取货地址（B13）。成团前谁都只到楼栋；成团后买家要参了团才给完整门牌 ——
+     * 团列表与团详情免登录，只看成团状态等于把发起人住址公开。商家端、平台端要送货与处理纠纷，成团后照给。
+     */
+    private static String addressFor(MktGroupBuy g, boolean member, String address) {
+        if (!MktGroupBuy.FORMED.equals(g.getStatus())) return maskAddress(address, "成团");
+        boolean staff = SecurityUtils.currentUser().filter(u -> !u.isConsumer()).isPresent();
+        return member || staff ? address : maskAddress(address, "参团");
     }
 
     /**
      * 「阳光里小区 3 幢 101」→「阳光里小区 3 幢（成团后显示门牌）」。
      * 地址是发起人手填的，写法不定：<b>认不出楼栋就整段不给</b>，不能原样返回。
      */
-    private static String maskAddress(String address) {
+    private static String maskAddress(String address, String until) {
         if (address == null || address.isBlank()) {
             return "";
         }
         var building = BUILDING.matcher(address);
-        return building.find() ? address.substring(0, building.end()) + "（成团后显示门牌）" : "成团后显示地址";
+        return building.find() ? address.substring(0, building.end()) + "（" + until + "后显示门牌）" : until + "后显示地址";
     }
 
     /** 参团的邻居（展示用）。人数不多，一次查完即可 —— 团本来就是几十人的量级。 */
