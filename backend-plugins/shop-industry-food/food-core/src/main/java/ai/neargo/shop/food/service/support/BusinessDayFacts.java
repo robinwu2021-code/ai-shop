@@ -264,7 +264,7 @@ public final class BusinessDayFacts {
         if (day != null) {
             followUps(entity, store, day).forEach((ref, reason) ->
                     r.issue("SYNC", ref, reason, reason, r.date, null, null, null, null));
-            incoming(r, day);
+            incoming(r, actor, day);
         }
         return report(r, dayBatches, dayReturns, bound, core);
     }
@@ -465,7 +465,7 @@ public final class BusinessDayFacts {
 
     /**
      * 上次日结列为未收的，现在怎样了：外带还没收的再列一次（没放台、放了台的桌在 {@link #openChecks} 已经列了）；
-     * 收回来的单独列在收到钱的那天，不并进实收。
+     * 收回来的单独列在收到钱的那天，不并进实收。关帐时还没落定、留到后面才成单的，也走这里。
      */
     private void earlierUnpaid(Reading r, String actor, List<FnbOrderBatch> dayBatches, List<LocalDateTime> bounds) {
         var last = days.selectOne(Wrappers.<FnbBusinessDay>lambdaQuery()
@@ -478,7 +478,11 @@ public final class BusinessDayFacts {
         if (last == null) return;
         var run = signedRun(r, json.readTree(last.getCurrentCloseRefs()).path(r.currency).asString());
         if (run == null) return;
-        var listed = uncollectedAtClose(r, run);
+        var carried = carriedOrders(r);
+        var due = new TreeMap<String, Issue>();
+        carried.forEach((ref, order) -> due.put(ref, order.issue()));
+        uncollectedAtClose(r, run).forEach(i -> due.put(i.sourceRef(), i));
+        var listed = due.values();
         var tableNos = listed.stream().filter(i -> "RELEASED_UNPAID".equals(i.reason())).map(Issue::sourceRef).toList();
         var settled = in(tableNos, part -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
                         .eq(FnbSettlement::getTenantNo, MAIN)
@@ -490,32 +494,47 @@ public final class BusinessDayFacts {
         var bills = settled.stream()
                 .collect(Collectors.toMap(s -> s.getQuoteRef().substring(DiningPostpayCheckout.QUOTE_PREFIX.length()),
                         FnbSettlement::getCoreCashierRef, (a, b) -> b));
-        var pickups = batches(r, listed.stream().filter(i -> "PICKUP_UNPAID".equals(i.reason()))
+        var pickups = batches(r, listed.stream().filter(i -> Set.of("PICKUP_UNPAID", "PREPAY_UNPAID").contains(i.reason()))
                 .map(Issue::sourceRef).toList());
-        var states = pickups(r, pickups.values(), coreOrders(r.entity, r.store, actor,
-                bound(r, pickups.values()).values()));
-        var views = views(r, bills.values());
+        var placed = bound(r, pickups.values());
+        var states = pickups(r, pickups.values(), coreOrders(r.entity, r.store, actor, placed.values()));
+        // 先付的钱收在自己那张门店订单上
+        var own = placed.values().stream().filter(b -> prepaid(pickups.get(b.getBatchNo())))
+                .collect(Collectors.toMap(FnbCoreOrderBinding::getBatchNo, FnbCoreOrderBinding::getStoreOrderNo));
+        var views = views(r, Stream.concat(bills.values().stream(), own.values().stream()).toList());
         var items = tableItems(r, bills.values());
         var today = dayBatches.stream().map(FnbOrderBatch::getBatchNo).collect(Collectors.toSet());
         var paidAt = paidAt(r, tableNos, settled, pickups.keySet());
+        // 先付的付清才受理，受理时刻就当收到钱的时刻
+        pickups.values().stream().filter(b -> prepaid(b) && b.getAcceptedAt() != null)
+                .forEach(b -> paidAt.put(b.getBatchNo(), b.getAcceptedAt()));
         var open = openEnds(r, listed, bounds);
         for (var issue : listed) {
             String order = bills.get(issue.sourceRef());
             var state = states.get(issue.sourceRef());
-            var view = state != null ? pickup(r, state) : order == null ? null : views.get(order);
+            var view = state != null ? pickup(r, state)
+                    : views.get(order != null ? order : own.getOrDefault(issue.sourceRef(), ""));
             var batch = pickups.get(issue.sourceRef());
-            if (state == null && batch != null && PLACED.contains(batch.getStatus())) notAccepted(r, batch);
+            // 先付还没付的，由结转那条继续列
+            if (state == null && batch != null && !prepaid(batch) && PLACED.contains(batch.getStatus()))
+                notAccepted(r, batch);
             if (view != null && Set.of(View.PAID, View.REFUNDED).contains(view.status())) {
                 if (!r.currency.equals(view.currency())) continue;
                 var at = paidAt.get(issue.sourceRef());
                 if (at != null && bounds != null && !at.isBefore(bounds.getLast())) {
                     // 这天结束时还没收到；留在这天的快照里，收到的那天才找得到它
                     r.unpaid(issue.sourceRef(), issue.reason(), issue.handleAt(), issue.businessDate(),
-                            issue.batchNo(), issue.checkNo(), issue.tableNo(), issue.amountMinor(), r.currency);
+                            issue.batchNo(), issue.checkNo(), issue.tableNo(),
+                            issue.amountMinor() != null ? issue.amountMinor() : Long.valueOf(view.totalMinor()),
+                            r.currency);
                     continue;
                 }
+                // 说不出时间的结转单算在留到的那天，不算在它之前的日子
+                var target = at == null ? carried.get(issue.sourceRef()) : null;
+                if (target != null && !target.signed() && r.date.isBefore(target.to())) continue;
                 // 收到钱的那天还没关，或者之后有更早的一天没关：由那天列
                 if (open.stream().anyMatch(d -> d.date().isAfter(issue.businessDate())
+                        && (target == null || !d.date().isBefore(target.to()))
                         && (at == null || at.isBefore(d.endsAt())))) continue;
                 // 这桌坐过切日时，这天的那几批已经算在这天的实收里
                 long amount = paid(view) - (order == null ? 0 : share(paid(view), items.getOrDefault(order, List.of()), today));
@@ -716,6 +735,75 @@ public final class BusinessDayFacts {
         return listed.values();
     }
 
+    /**
+     * 关帐时没落定、留到后面才成单的一批。
+     *
+     * @param to     最后留到哪个营业日
+     * @param signed 那天签了没有
+     */
+    private record CarriedOrder(Issue issue, LocalDate to, boolean signed) { }
+
+    /**
+     * 早先几天结转出来、现在已经成单的批次。原来那天签的时候既不算实收也没列未收，要由后面的日子补上。
+     * 留到的那天签过以后，还没收的已经列在它的未收里，不用再找；别的日子补收过的也不再列。整桌的看帐单，不在里面。
+     */
+    private Map<String, CarriedOrder> carriedOrders(Reading r) {
+        var rows = carries.selectList(Wrappers.<FnbCloseException>lambdaQuery()
+                        .eq(FnbCloseException::getEntityNo, r.entity)
+                        .eq(FnbCloseException::getKind, "SYNC")
+                        .eq(FnbCloseException::getStatus, "CARRIED")
+                        .orderByAsc(FnbCloseException::getExceptionNo)).stream()
+                .filter(BusinessDayFacts::approvedCarry).toList();
+        var targets = in(rows.stream().map(FnbCloseException::getNextDayNo).toList(),
+                part -> days.selectList(Wrappers.<FnbBusinessDay>lambdaQuery()
+                        .eq(FnbBusinessDay::getEntityNo, r.entity)
+                        .eq(FnbBusinessDay::getStoreNo, r.store)
+                        .in(FnbBusinessDay::getDayNo, part))).stream()
+                .collect(Collectors.toMap(FnbBusinessDay::getDayNo, Function.identity()));
+        var origins = new TreeMap<String, Origin>();
+        var latest = new HashMap<String, FnbBusinessDay>();
+        for (var row : rows) {
+            var to = targets.get(row.getNextDayNo());
+            if (to == null || signed(to, r.currency) && r.date.isAfter(to.getBusinessDate())) continue;
+            var origin = origin(r, row);
+            if (origin == null) continue;
+            origins.put(origin.ref(), origin);
+            latest.merge(origin.ref(), to, (a, b) -> a.getBusinessDate().isAfter(b.getBusinessDate()) ? a : b);
+        }
+        var result = new TreeMap<String, CarriedOrder>();
+        for (var batch : batches(r, origins.keySet()).values()) {
+            String no = batch.getBatchNo();
+            if (!PLACED.contains(batch.getStatus()) || paidAtTable(batch) || !batch.getBusinessDate().isBefore(r.date)
+                    || countedLate(r, no, origins.get(no).run())) continue;
+            var to = latest.get(no);
+            result.put(no, new CarriedOrder(new Issue("AR", no, prepaid(batch) ? "PREPAY_UNPAID" : "PICKUP_UNPAID",
+                    "ORDER", batch.getBusinessDate(), no, batch.getCheckNo(), batch.getTableNo(), null, null),
+                    to.getBusinessDate(), signed(to, r.currency)));
+        }
+        return result;
+    }
+
+    private boolean signed(FnbBusinessDay day, String currency) {
+        return day.getCurrentCloseRefs() != null && json.readTree(day.getCurrentCloseRefs()).has(currency);
+    }
+
+    private static boolean prepaid(FnbOrderBatch batch) {
+        return batch != null && "PREPAY".equals(batch.getPayMode());
+    }
+
+    /** 别的日子签的时候已经把这一批列进补收 */
+    private boolean countedLate(Reading r, String batchNo, FnbCloseRun from) {
+        return runs.selectList(Wrappers.<FnbCloseRun>lambdaQuery()
+                        .eq(FnbCloseRun::getEntityNo, r.entity)
+                        .eq(FnbCloseRun::getCurrency, r.currency)
+                        .eq(FnbCloseRun::getStatus, "SIGNED")
+                        .ge(FnbCloseRun::getSignedAt, from.getSignedAt())
+                        .like(FnbCloseRun::getSourceWatermark, '"' + batchNo + '"')).stream()
+                .map(run -> json.readValue(run.getSourceWatermark(), ReportVO.class))
+                .filter(report -> !r.date.equals(report.businessDate()))
+                .anyMatch(report -> report.lateCollected().stream().anyMatch(i -> batchNo.equals(i.sourceRef())));
+    }
+
     private record Unpaid(long unpaidMinor, String currency) { }
 
     /** 这天的帐单、后付外带作废时没收的钱，记在作废那次的操作记录里。 */
@@ -806,25 +894,30 @@ public final class BusinessDayFacts {
     }
 
     /** 前几天结转过来的：原来那件事办完了就不再列。 */
-    private void incoming(Reading r, FnbBusinessDay day) {
+    private void incoming(Reading r, String actor, FnbBusinessDay day) {
         for (var row : carries.selectList(Wrappers.<FnbCloseException>lambdaQuery()
                 .eq(FnbCloseException::getEntityNo, r.entity)
                 .eq(FnbCloseException::getNextDayNo, day.getDayNo())
                 .eq(FnbCloseException::getStatus, "CARRIED")
                 .orderByAsc(FnbCloseException::getExceptionNo))) {
             if (!approvedCarry(row)) continue;
-            var from = signedRun(r, row.getCloseNo());
-            if (from == null) continue;
-            // 结转过不止一次的，一路找回最早那一件
-            var origin = row;
-            for (var earlier = carry(r, origin.getSourceRef()); earlier != null;
-                    earlier = carry(r, origin.getSourceRef())) {
-                origin = earlier;
-                from = signedRun(r, origin.getCloseNo());
-            }
-            if (from != null && unresolved(r, origin.getSourceRef(), from.getDayNo()))
+            var origin = origin(r, row);
+            if (origin != null && unresolved(r, actor, origin.ref(), origin.run().getDayNo()))
                 r.issue("SYNC", row.getExceptionNo(), "CARRIED", "ORDER", r.date, null, null, null, null);
         }
+    }
+
+    /** 最早那一件的编号，和它那天签的日结 */
+    private record Origin(String ref, FnbCloseRun run) { }
+
+    /** 结转过不止一次的，一路找回最早那一件；这条或最早那天的日结没签就是空。 */
+    private Origin origin(Reading r, FnbCloseException row) {
+        if (signedRun(r, row.getCloseNo()) == null) return null;
+        var origin = row;
+        for (var earlier = carry(r, origin.getSourceRef()); earlier != null; earlier = carry(r, origin.getSourceRef()))
+            origin = earlier;
+        var from = signedRun(r, origin.getCloseNo());
+        return from == null ? null : new Origin(origin.getSourceRef(), from);
     }
 
     private FnbCloseRun signedRun(Reading r, String closeNo) {
@@ -841,13 +934,25 @@ public final class BusinessDayFacts {
                 .eq(FnbCloseException::getExceptionNo, exceptionNo));
     }
 
-    private boolean unresolved(Reading r, String ref, String dayNo) {
-        if (!pending(List.copyOf(batches(r, List.of(ref)).values())).isEmpty()) return true;
+    private boolean unresolved(Reading r, String actor, String ref, String dayNo) {
+        var batch = batches(r, List.of(ref)).get(ref);
+        if (batch != null && (!pending(List.of(batch)).isEmpty() || awaitingPrepay(r, actor, batch))) return true;
         var day = days.selectOne(Wrappers.<FnbBusinessDay>lambdaQuery()
                 .eq(FnbBusinessDay::getEntityNo, r.entity)
                 .eq(FnbBusinessDay::getStoreNo, r.store)
                 .eq(FnbBusinessDay::getDayNo, dayNo));
         return day != null && followUps(r.entity, r.store, day).containsKey(ref);
+    }
+
+    /** 先付的建成单了，还没付或说不出付了没有 */
+    private boolean awaitingPrepay(Reading r, String actor, FnbOrderBatch batch) {
+        if (!prepaid(batch) || !"BOUND".equals(batch.getStatus())) return false;
+        var bound = bound(r, List.of(batch));
+        var view = views(r, bound.values().stream().map(FnbCoreOrderBinding::getStoreOrderNo).toList()).values()
+                .stream().findFirst().orElse(null);
+        if (view != null) return View.AWAITING_PAYMENT.equals(view.status());
+        var source = coreOrders(r.entity, r.store, actor, bound.values()).get(batch.getBatchNo());
+        return source == null || !"PAID".equals(source.status());
     }
 
     private ReportVO report(Reading r, List<FnbOrderBatch> dayBatches, List<FnbReturn> dayReturns,

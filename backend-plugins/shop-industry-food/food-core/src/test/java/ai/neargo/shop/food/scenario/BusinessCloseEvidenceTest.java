@@ -54,6 +54,8 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -78,6 +80,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * 餐饮日结（TDD-餐饮日结收尾）：哪些事拦住关帐、钱怎么算、签完怎么关。餐饮的表是真的（日结五张表按行业库脚本建），
@@ -687,6 +690,157 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 送单没落定、留到隔天才查清成单，这时才收的钱：先付单、后付外带、整桌后付，三天的日结加起来都要正好算一次 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "PICKUP", "TABLE"})
+    void moneyOfAnOrderSettledAfterItWasCarriedIsCountedOnce(String way) {
+        run(c -> {
+            c.pendingOrder(way);
+            var first = c.carryOver(0, 1);
+            // 隔天查清成单，客人 12 点付清
+            c.settledLater(way, c.at(DAY.plusDays(1), 12));
+            assertThat(c.on(1).lateCollected()).extracting(Issue::sourceRef, Issue::businessDate, Issue::amountMinor)
+                    .containsExactly(tuple("TABLE".equals(way) ? "C1" : "B1", DAY, 1200L));
+            assertThat(c.on(1).issues()).as("查清了就不再列结转").isEmpty();
+            assertThat(c.late(2)).as("收到钱那天还没关，由它列").isEmpty();
+            var second = c.accept(c.preview(1));
+            assertThat(c.on(1).withClosing(null)).as("签了再看不变").isEqualTo(second.report());
+            var third = c.accept(c.preview(2));
+            assertThat(Stream.of(first, second, third).map(close -> close.report().money())
+                    .mapToLong(m -> m.collectedMinor() + m.lateCollectedMinor()).sum()).isEqualTo(1200);
+            assertThat(c.report().withClosing(null)).as("原来那天不改").isEqualTo(first.report());
+        });
+    }
+
+    /** 收到钱的那天已经签了、又往后留了一天才查清：算在之后第一个没签的日子 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "PICKUP"})
+    void carriedMoneyOfASignedDayGoesToTheNextOpenDay(String way) {
+        run(c -> {
+            c.pendingOrder(way);
+            c.carryOver(0, 1);
+            c.carryOver(1, 2);
+            c.settledLater(way, c.at(DAY.plusDays(1), 12));
+            assertThat(c.late(1)).as("签了的那天不改").isEmpty();
+            assertThat(c.late(2)).containsExactly("B1");
+            assertThat(c.late(3)).isEmpty();
+            c.sign(c.preview(2));
+            assertThat(c.late(3)).isEmpty();
+        });
+    }
+
+    /** 付清了但说不出时间：算在留到的那天，不算在它之前还没关的日子 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "PICKUP"})
+    void carriedMoneyWithoutATimeGoesToTheDayItWasLeftFor(String way) {
+        run(c -> {
+            c.pendingOrder(way);
+            c.carryOver(0, 2);
+            c.settledLater(way, null);
+            assertThat(c.late(1)).isEmpty();
+            assertThat(c.late(2)).containsExactly("B1");
+            assertThat(c.late(3)).isEmpty();
+            c.sign(c.preview(2));
+            assertThat(c.late(1)).isEmpty();
+            assertThat(c.late(3)).isEmpty();
+        });
+    }
+
+    /** 收到钱的那天先签、留到的那天后补签：只算一次 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "PICKUP"})
+    void carriedMoneyIsCountedOnceWhenDaysAreSignedOutOfOrder(String way) {
+        run(c -> {
+            c.pendingOrder(way);
+            c.carryOver(0, 1);
+            c.settledLater(way, c.at(DAY.plusDays(2), 12));
+            assertThat(c.late(1)).as("那天结束时还没收到").isEmpty();
+            assertThat(c.on(1).uncollected()).extracting(Issue::sourceRef, Issue::amountMinor)
+                    .containsExactly(tuple("B1", 1200L));
+            assertThat(c.sign(c.preview(2)).report().money().lateCollectedMinor()).isEqualTo(1200);
+            assertThat(c.late(1)).isEmpty();
+            assertThat(c.on(1).uncollected()).as("后天已经算过").isEmpty();
+            c.sign(c.preview(1));
+            assertThat(c.late(3)).isEmpty();
+        });
+    }
+
+    /** 按顺序签、隔两天才付：留到的那天列未收，付的那天列补收 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "PICKUP"})
+    void carriedMoneyPaidAfterTheDayItWasLeftForIsFoundThroughItsUncollectedList(String way) {
+        run(c -> {
+            c.pendingOrder(way);
+            c.carryOver(0, 1);
+            c.settledLater(way, c.at(DAY.plusDays(2), 12));
+            c.accept(c.preview(1));
+            assertThat(c.late(2)).containsExactly("B1");
+            c.sign(c.preview(2));
+            assertThat(c.late(3)).isEmpty();
+        });
+    }
+
+    /** 查清成单了还没付：先付单留在结转里、不能签；后付外带列未收，可以签，收了再列补收 */
+    @Test
+    void aCarriedOrderThatIsStillUnpaidStaysListed() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            c.sql.update("UPDATE fnb_order_batch SET status='BOUND' WHERE batch_no='B1'");
+            c.bound("B1", View.AWAITING_PAYMENT, 1200, 0, 0);
+            assertThat(c.on(1).issues()).extracting(Issue::reason).containsExactly("CARRIED");
+            assertThat(c.on(1).uncollected()).isEmpty();
+            c.sql.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B1'");
+            assertThat(c.on(1).issues()).as("超时关掉就消掉").isEmpty();
+            assertThat(c.late(1)).isEmpty();
+        });
+        run(c -> {
+            c.pendingOrder("PICKUP");
+            c.carryOver(0, 1);
+            c.sql.update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
+            c.bound("B1", View.AWAITING_PAYMENT, 1200, 0, 0);
+            var next = c.accept(c.preview(1));
+            assertThat(next.report().issues()).isEmpty();
+            assertThat(next.report().uncollected()).extracting(Issue::sourceRef, Issue::reason, Issue::businessDate,
+                    Issue::amountMinor).containsExactly(tuple("B1", "PICKUP_UNPAID", DAY, 1200L));
+            assertThat(next.report().money().uncollectedMinor()).as("早先的不算进这天").isZero();
+            c.paidPickup("B1", c.at(DAY.plusDays(2), 12));
+            assertThat(c.late(2)).containsExactly("B1");
+        });
+    }
+
+    /** 补收之后再退款：退的算在退的那天，几天加起来正好是净收 */
+    @Test
+    void refundOfCarriedMoneyBalances() {
+        run(c -> {
+            c.pendingOrder("PREPAY");
+            c.carryOver(0, 1);
+            c.sql.update("UPDATE fnb_close_run SET signed_at=?", LocalDateTime.ofInstant(c.at(DAY.plusDays(1), 5),
+                    ZoneOffset.UTC));
+            c.settledLater("PREPAY", c.at(DAY.plusDays(1), 12));
+            c.sign(c.preview(1));
+            c.prepaid("B1", 300);
+            c.returned("R1", "B1", "APPROVED", "NOT_REQUESTED");
+            c.refunded("R1", "SO-B1", 300, c.at(DAY.plusDays(2), 12));
+            assertThat(c.on(1).money()).isEqualTo(new Money(0, 0, 0, 0, 0, 1200, 0));
+            assertThat(c.on(2).money()).isEqualTo(new Money(0, 300, -300, 0, 0, 0, 300));
+        });
+    }
+
+    /** 没有结转的店，日结内容和摘要跟以前一模一样；摘要取自改动前的实现 */
+    @Test
+    void theDigestOfAnOrdinaryDayDoesNotChange() {
+        run(c -> {
+            c.prepaid("B1", "PAID", 1200, 1200, 0);
+            c.pickup("B2");
+            c.pickup("B3");
+            var first = c.accept(c.preview());
+            c.paidPickup("B2", c.at(DAY.plusDays(1), 12));
+            assertThat(List.of(first.report().sourceHash(), c.on(1).sourceHash())).containsExactly("29011e397e2b4861f2a747e4e4c4aa4d137972b15a390484ad9dabe307a7a2cd",
+                    "0c8c9309e2c61a07ee568505cdf86875f9fdca8a762dab7953201472ab898a6d");
+        });
+    }
+
     /** 两位主管各用自己的手机：内容没变，后一个人预览到的就是有提案的那份，同意后能直接签 */
     @Test
     void theOtherManagerPreviewsTheSameCloseAndFindsTheProposal() {
@@ -1226,6 +1380,46 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         CloseVO preview(int later) {
             return service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(later), "CNY"), owners,
                     "KEY" + ++keys);
+        }
+
+        /** 送单没落定的一张：先付单、后付外带，或人走了帐单还开着的一桌 */
+        void pendingOrder(String way) {
+            boolean table = "TABLE".equals(way);
+            batch("B1", table ? "C1" : null, "UNKNOWN", "PREPAY".equals(way) ? "PREPAY" : "POSTPAY");
+            if (table) check("C1", DAY, "OPEN", "RELEASED");
+            else sql.update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B1'");
+        }
+
+        /** 第 {@code from} 天没落定的那件，两个人同意留到第 {@code to} 天，然后签掉 */
+        CloseVO carryOver(int from, int to) {
+            var next = service.open("E", "S", "MAKER", DAY.plusDays(to), "OPEN" + ++keys);
+            var preview = preview(from);
+            var row = service.exceptions("E", "S", "A", preview.closeNo()).getFirst();
+            var proposed = service.proposeCarry("E", "S", "MAKER", preview.closeNo(), row.exceptionNo(),
+                    new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查"), "KEY" + ++keys);
+            service.approveCarry("E", "S", "CHECKER", preview.closeNo(), row.exceptionNo(),
+                    new ApproveCarryReq(proposed.version()), "KEY" + ++keys);
+            return accept(preview);
+        }
+
+        /** {@link #pendingOrder} 那张查清成单、付清 1200；{@code at} 为空就是没有收款时刻 */
+        void settledLater(String way, Instant at) {
+            sql.update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
+            switch (way) {
+                case "PREPAY" -> {
+                    bound("B1", "PAID", 1200, 1200, 0);
+                    if (at != null) sql.update("UPDATE fnb_order_batch SET accepted_at=? WHERE batch_no='B1'", utc(at));
+                }
+                case "PICKUP" -> {
+                    bound("B1", View.AWAITING_PAYMENT, 1200, 0, 0);
+                    if (at == null) paidPickup("B1");
+                    else paidPickup("B1", at);
+                }
+                default -> {
+                    closed("C1", at);
+                    bill("SET1", "C1", "PAID", 1200, 1200, 0, Map.of("B1", 1200L));
+                }
+            }
         }
 
         /** 按批次结帐的那张单，和批次原来的零售订单不是同一张 */
