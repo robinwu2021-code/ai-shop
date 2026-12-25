@@ -37173,6 +37173,12 @@
           "ar": "كشف نقاط المتجر بانتظار التأكيد"
         },
         {
+          "key": "role.platform.beauty_manager",
+          "zh-CN": "美业店长",
+          "en": "Salon manager",
+          "ar": "مدير الصالون"
+        },
+        {
           "key": "role.platform.clerk",
           "zh-CN": "收银员",
           "en": "Cashier",

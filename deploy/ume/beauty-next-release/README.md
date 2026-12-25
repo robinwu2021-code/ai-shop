@@ -202,6 +202,15 @@ MySQL 9.7.4，按 V1–V12 建库，50 张表都有数据，其中一张 20 万�
 
 **提前跑第 2、3 份会让店长从可分配角色里消失**。不跑不影响美业，只是店长用不了对齐。`db.sh`、`pack.sh` 还没收这三份，执行前要补；步骤以[零售清单](../../../docs/technical/零售-任务清单.md) §65 为准。
 
+**「美业店长」角色**（12-25 写好，没有执行；审查单见 [TDD-店长预约权限](../../../docs/technical/TDD-店长预约权限.md) §3）：
+
+| 序 | 库 | 脚本 | 何时跑 |
+|---|---|---|---|
+| 0 | `n_base` | [`29-beauty-manager-check.sql`](../n-base-four-domains/29-beauty-manager-check.sql) | 只读，要批准 |
+| 1 | `n_base` | [`V12__beauty_manager_template.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql) | 含这次代码的包换上、V787 与 `28` 号跑过，并核对过 `SHOP_PRINT_ENABLED` 是 `true`（12-24 在 `.81` 看过是，执行前再看一次）。早跑不会出错，只是门店看不到这个角色 |
+
+只新增一个角色，现有角色和员工都不变；店主自己给店长换上才生效。和 V10、V11 谁先谁后都行。先备份五张表（清单见审查单）；退回是在运营端关闭模板。`db.sh`、`pack.sh` 没收这两份。
+
 ## 配置
 
 **没有必须新增的，也没有改名或删除的**。新增的三项都有默认值，保持不配：
