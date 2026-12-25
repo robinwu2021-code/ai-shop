@@ -2,6 +2,8 @@ package ai.neargo.shop.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,7 @@ class TraditionalChineseTest {
             "zh-Hant|zh-TW", "zh-Hant-TW|zh-TW", "zh-TW|zh-TW", "zh-HK|zh-TW", "zh-MO|zh-TW", "zh-Hant-HK|zh-TW",
             "zh-TW,zh;q=0.9,en;q=0.8|zh-TW",
             "zh-CN|zh-CN", "zh-Hans|zh-CN", "zh-Hans-HK|zh-CN", "zh|zh-CN", "zh-CN,zh-TW;q=0.5|zh-CN",
-            "en|en", "en-US|en", "ar-EG|ar", "fr,en;q=0.5|en", "fr|zh-CN"})
+            "*|zh-CN", "zh_TW;;|zh-CN", "en|en", "en-US|en", "ar-EG|ar", "fr,en;q=0.5|en", "fr|zh-CN"})
     @DisplayName("请求头 → 用哪种文案")
     void localeOfTheRequest(String header, String expected) {
         assertThat(resolve(header).toLanguageTag()).isEqualTo(expected);
@@ -52,7 +54,14 @@ class TraditionalChineseTest {
     }
 
     private Locale resolve(String header) {
-        var request = new MockHttpServletRequest();
+        // Tomcat 的 getLocales() 只留语言和地区，Hant / Hans 会丢；模拟请求不丢，所以这里照 Tomcat 来
+        var request = new MockHttpServletRequest() {
+            @Override
+            public Enumeration<Locale> getLocales() {
+                return Collections.enumeration(Collections.list(super.getLocales()).stream()
+                        .map(l -> Locale.of(l.getLanguage(), l.getCountry())).toList());
+            }
+        };
         request.addHeader("Accept-Language", header);
         return config.localeResolver().resolveLocale(request);
     }

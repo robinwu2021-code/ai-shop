@@ -411,7 +411,8 @@ class StoreEmployeeLoginFlowTest {
         Shop s = shop("1870033012");
         jdbc.update("UPDATE mch_store SET login_code=NULL WHERE store_no IN (?, ?)", s.store(), s.second());
         // 应用写的 created_at 带毫秒、MySQL 存秒时会进位，测试里直接 INSERT 的第二家店可能「早」于第一家：明确拉开一秒
-        jdbc.update("UPDATE mch_store SET created_at=(SELECT t.c FROM (SELECT created_at + INTERVAL 1 SECOND AS c"
+        // TIMESTAMPADD 在 MySQL 与测试用的 H2 上都认；「+ INTERVAL 1 SECOND」H2 解析不了
+        jdbc.update("UPDATE mch_store SET created_at=(SELECT t.c FROM (SELECT TIMESTAMPADD(SECOND, 1, created_at) AS c"
                 + " FROM mch_store WHERE store_no=?) t) WHERE store_no=?", s.store(), s.second());
         // 顺序看待发清单本身：游标是全库共用的（别的用例、别的门店随时在领号），号的大小说明不了先后
         List<String> pending = storeMapper.storesWithoutLoginCode(10_000);

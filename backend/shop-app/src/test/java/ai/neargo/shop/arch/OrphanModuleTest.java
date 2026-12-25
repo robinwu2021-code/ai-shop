@@ -62,6 +62,8 @@ class OrphanModuleTest {
             Path.of("deploy/ume/mitake/RuntimeSmoke.java"),
             // 发票 PDF 归档保留任务由部署说明指定的 javac 和宿主机脚本执行。
             Path.of("deploy/tencent/invoice-pdf-retention/InvoicePdfRetention.java"),
+            // 首店演练的接口核对：api_check.py 用 java 直接跑这一个文件，读打好的包。
+            Path.of("deploy/ume/food-release/api-check/Shapes.java"),
             Path.of("scripts/captcha/GenerateSliderImages.java"),
             Path.of("scripts/local-platform-runtime/LocalMysqlHistoricalSmoke.java"));
 

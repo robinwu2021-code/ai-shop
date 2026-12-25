@@ -90,6 +90,7 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
         if (binding == null || !storeNo.equals(binding.storeNo()) || !sn.equals(binding.sn())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
+        auditLogPort.record("BIZ_PAY_VIEW", storeNo + "/" + sn, "刷卡机激活资料");
         return new TerminalProfile(sn, binding.terminalNo(), binding.merchantNo(), storeNo, binding.readerKit(),
                 terminalEndpoint, P3Proof.issue(activationKey, binding, Instant.now().getEpochSecond()));
     }

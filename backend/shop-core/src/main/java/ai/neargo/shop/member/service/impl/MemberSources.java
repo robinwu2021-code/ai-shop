@@ -9,6 +9,7 @@ import ai.neargo.shop.member.mapper.MemberMappers.MemberSourceMapper;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.marketing.AttributionPort.Acquisition;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -97,6 +98,17 @@ class MemberSources {
                 .eq(MbrMemberSource::getEntityNo, entityNo)
                 .eq(MbrMemberSource::getRefNo, subOrderNo)
                 .eq(MbrMemberSource::getSourceType, MbrMember.SOURCE_ORDER));
+    }
+
+    /** 计进这位会员的门店订单号，最近的在前，最多 {@code limit} 个 */
+    List<String> recentOrderNos(String memberNo, int limit) {
+        return sourceMapper.selectList(Page.of(1, limit, false), Wrappers.<MbrMemberSource>lambdaQuery()
+                        .select(MbrMemberSource::getRefNo)
+                        .eq(MbrMemberSource::getMemberNo, memberNo)
+                        .eq(MbrMemberSource::getSourceType, MbrMember.SOURCE_ORDER)
+                        .isNotNull(MbrMemberSource::getRefNo)
+                        .orderByDesc(MbrMemberSource::getOccurredAt)).stream()
+                .map(MbrMemberSource::getRefNo).toList();
     }
 
     /** 详情页的来源列表，新的在前；退款冲减记在同一本台账里，但不是来源 */

@@ -55,7 +55,7 @@ public class GoodsDetailReader {
         List<PrdSku> skus = stock.homeOnly(allMarkets);
         Map<String, Integer> available = stock.defaultAvailable(byNo, skus);
         Map<String, List<PrdSku>> skusByGoods = skus.stream().collect(Collectors.groupingBy(PrdSku::getGoodsNo));
-        Map<String, Long> flash = campaigns.catalogFlashPrices(byNo.keySet(), rows.stream().map(PrdGoods::getEntityNo).toList());
+        Map<String, Long> flash = campaigns.flashPrices(byNo.keySet());
         Map<String, GoodsVO.MerchantBriefVO> briefs = new HashMap<>();
         Map<String, GoodsVO> bases = new LinkedHashMap<>();
         rows.forEach(g -> bases.putIfAbsent(g.getGoodsNo(), assembler.base(g,
