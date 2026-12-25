@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.notify.SendResult;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
@@ -481,11 +482,11 @@ public class WxSubscribeGateway implements WxSubscribePort {
 
     private SendResult send(String openId, String templateId, String page, Map<String, String> data) {
         StringBuilder body = new StringBuilder()
-                .append("{\"touser\":\"").append(esc(openId))
-                .append("\",\"template_id\":\"").append(esc(templateId))
-                .append("\",\"miniprogram_state\":\"").append(esc(mpState)).append('"');
+                .append("{\"touser\":\"").append(JsonText.escape(openId))
+                .append("\",\"template_id\":\"").append(JsonText.escape(templateId))
+                .append("\",\"miniprogram_state\":\"").append(JsonText.escape(mpState)).append('"');
         if (page != null && !page.isBlank()) {
-            body.append(",\"page\":\"").append(esc(page)).append('"');
+            body.append(",\"page\":\"").append(JsonText.escape(page)).append('"');
         }
         body.append(",\"data\":{");
         boolean first = true;
@@ -494,8 +495,8 @@ public class WxSubscribeGateway implements WxSubscribePort {
                 body.append(',');
             }
             first = false;
-            body.append('"').append(esc(e.getKey())).append("\":{\"value\":\"")
-                    .append(esc(e.getValue())).append("\"}");
+            body.append('"').append(JsonText.escape(e.getKey())).append("\":{\"value\":\"")
+                    .append(JsonText.escape(e.getValue())).append("\"}");
         }
         body.append("}}");
 
@@ -553,8 +554,8 @@ public class WxSubscribeGateway implements WxSubscribePort {
                 return token;
             }
             String resp = post("/cgi-bin/stable_token",
-                    "{\"grant_type\":\"client_credential\",\"appid\":\"" + esc(appid)
-                            + "\",\"secret\":\"" + esc(secret) + "\""
+                    "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
+                            + "\",\"secret\":\"" + JsonText.escape(secret) + "\""
                             + (forceRefresh ? ",\"force_refresh\":true" : "") + "}");
             String t = strField(resp, "access_token");
             if (t == null || t.isBlank()) {
@@ -592,11 +593,6 @@ public class WxSubscribeGateway implements WxSubscribePort {
     /** 微信 {@code thing} 字段限 20 字。超长整条被拒，所以宁可少几个字。 */
     private static String clamp(String s, int max) {
         return s.length() <= max ? s : s.substring(0, max);
-    }
-
-    /** 只处理 JSON 字符串里必须转义的两个字符；换行等控制字符不会出现在这些字段里。 */
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String strField(String json, String name) {

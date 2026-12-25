@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.spi.notify.PushGateway;
 import ai.neargo.shop.spi.notify.PushProvider;
 import ai.neargo.shop.spi.notify.SendResult;
@@ -94,9 +95,10 @@ public class ApnsPushGateway implements PushGateway {
          * RING → apns-priority 10（立即送达）+ sound，把人叫回来；
          * NORMAL → priority 5（省电、可被系统择时），不响声。link 放顶层，端上读它路由。
          */
-        String payload = "{\"aps\":{\"alert\":{\"title\":\"" + esc(title) + "\",\"body\":\"" + esc(body) + "\"}"
+        String payload = "{\"aps\":{\"alert\":{\"title\":\"" + JsonText.escape(title)
+                + "\",\"body\":\"" + JsonText.escape(body) + "\"}"
                 + (ring ? ",\"sound\":\"default\"" : "")
-                + "},\"link\":\"" + esc(link) + "\"}";
+                + "},\"link\":\"" + JsonText.escape(link) + "\"}";
 
         HttpResponse<String> resp = send(clientId, payload, ring, token(false));
         if (resp.statusCode() == 403) {
@@ -158,10 +160,6 @@ public class ApnsPushGateway implements PushGateway {
             tokenRefreshAt = System.currentTimeMillis() + 50 * 60_000L;
             return providerToken;
         }
-    }
-
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static String strField(String json, String name) {
