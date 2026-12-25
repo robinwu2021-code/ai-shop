@@ -4,9 +4,11 @@ import ai.neargo.shop.food.event.FoodPrintConsumer;
 import ai.neargo.shop.food.foodclient.RemoteFoodPrintService;
 import ai.neargo.shop.food.port.RemoteFoodPrintSourceFactsPort;
 import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.spi.FoodPrintFactsInternalApi;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -59,7 +61,8 @@ public class FoodPrintWebAutoConfiguration {
     @Bean
     @ConditionalOnBean(FoodPrintService.class)
     @ConditionalOnMissingBean(FoodPrintConsumer.class)
-    FoodPrintConsumer foodPrintConsumer(FoodPrintService prints, ObjectMapper json) {
-        return new FoodPrintConsumer(prints, json);
+    FoodPrintConsumer foodPrintConsumer(FoodPrintService prints, ObjectProvider<KitchenTaskService> kitchen,
+            ObjectMapper json) {
+        return new FoodPrintConsumer(prints, kitchen::getIfAvailable, json);
     }
 }
