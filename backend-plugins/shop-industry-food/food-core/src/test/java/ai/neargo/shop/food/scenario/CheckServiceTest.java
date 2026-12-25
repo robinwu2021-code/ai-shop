@@ -1019,7 +1019,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                 +"batch_no VARCHAR(32),check_no VARCHAR(32),detached_at DATETIME(3),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_order_line (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),food_line_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),goods_no VARCHAR(32),sku_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),seat_no VARCHAR(32),"
-                +"course_no VARCHAR(32),display_snapshot VARCHAR(2000),deleted INT DEFAULT 0)");
+                +"course_no VARCHAR(32),display_snapshot VARCHAR(2000),unit_amount BIGINT,deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_line_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),task_no VARCHAR(32),"
@@ -1121,7 +1121,7 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","3");line(f,"L2","B1","G1","1");
             var portions=org.mockito.Mockito.mock(LinePortions.class);
             org.mockito.Mockito.when(portions.load(any(),any())).thenReturn(new LinePortions.Loaded(List.of(
-                    portion("P1",check.checkNo(),"G9"),portion("P2",check.checkNo(),null),portion("P3","OTHER",null))));
+                    portion("P1",check.checkNo(),"G9"),returnedPortion("P2",check.checkNo()),returnedPortion("P3","OTHER"))));
             ((CheckServiceImpl)org.springframework.test.util.AopTestUtils.getTargetObject(s)).setPortions(portions);
             var lines=s.listLines("E","A",check.checkNo()).lines();
             assertThat(lines.getFirst().qty()).as("第三份在别桌").isEqualByComparingTo("2");
@@ -1129,10 +1129,32 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                     .containsExactly(org.assertj.core.groups.Tuple.tuple("P1","G9"),org.assertj.core.groups.Tuple.tuple("P2",null));
             assertThat(lines.get(1).qty()).isEqualByComparingTo("1");
             assertThat(lines.get(1).portions()).isEmpty();
+            assertThat(lines.getFirst().returnedQty()).as("只算这桌退的").isEqualByComparingTo("1");
         });
     }
     private static LinePortions.Portion portion(String no,String check,String gift) {
         return new LinePortions.Portion(1,no,"B1","L1",check,BigDecimal.ONE,1000,"CNY",BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,gift);
+    }
+    private static LinePortions.Portion returnedPortion(String no,String check) {
+        return new LinePortions.Portion(1,no,"B1","L1",check,BigDecimal.ONE,1000,"CNY",BigDecimal.ONE,BigDecimal.ZERO,BigDecimal.ZERO,null);
+    }
+    /** AC-7：带点菜时的单价与已核准的退菜份数；没记到单价的行不带，退菜一次查完 */
+    @Test void linesCarryTheOrderedPriceAndReturnedQuantity() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","3");line(f,"L2","B1","G2","1");
+            f.sql().update("UPDATE fnb_order_line SET unit_amount=15500 WHERE food_line_no='L1'");
+            var returns=org.mockito.Mockito.mock(ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper.class);
+            org.mockito.Mockito.when(returns.returnedMainQtys("E",List.of("L1","L2"))).thenReturn(List.of(
+                    new ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper.Cancelled("L1",BigDecimal.TWO)));
+            ((CheckServiceImpl)org.springframework.test.util.AopTestUtils.getTargetObject(s)).setReturnItems(returns);
+            var lines=s.listLines("E","A",check.checkNo()).lines();
+            assertThat(lines).extracting(l -> l.unitPriceMinor()).containsExactly(15500L,null);
+            assertThat(lines.getFirst().returnedQty()).isEqualByComparingTo("2");
+            assertThat(lines.getLast().returnedQty()).isZero();
+            org.mockito.Mockito.verify(returns).returnedMainQtys(any(),any());
+        });
     }
     /** AC-2：按当前归属——转走的行不在原帐单，整批转入的批次算在新帐单。 */
     @Test void linesFollowCurrentMembership() {

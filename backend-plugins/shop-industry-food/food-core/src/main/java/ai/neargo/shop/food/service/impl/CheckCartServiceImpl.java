@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -74,7 +75,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -1234,7 +1234,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         } else {
             if (access.accessToken() == null
                     || guest.getTokenHash() == null
-                    || !MessageDigest.isEqual(guest.getTokenHash(), digest(access.accessToken()))
+                    || !MessageDigest.isEqual(guest.getTokenHash(),
+                            Digests.sha256(access.accessToken().getBytes(StandardCharsets.UTF_8)))
                     || guest.getBuyerNo() != null && !guest.getBuyerNo().equals(access.buyerNo()))
                 missing();
         }
@@ -1491,15 +1492,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
 
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
-
-    private static byte[] digest(String raw) {
-        try {
-            return MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private static void bad() {

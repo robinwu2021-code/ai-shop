@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -53,8 +54,6 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -200,7 +199,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     revoke(entity,store,table,now,"ROTATED",actor);
                     String raw=randomToken("ft_");
                     var token=new FnbTableToken();token.setEntityNo(entity);token.setTokenNo(BizKey.next("FTOK"));
-                    token.setTableNo(table);token.setTokenHash(hash(raw));token.setExpiresAt(local(expiry));token.setActiveSlot(1);
+                    token.setTableNo(table);token.setTokenHash(Digests.sha256(raw.getBytes(StandardCharsets.UTF_8)));
+                    token.setExpiresAt(local(expiry));token.setActiveSlot(1);
                     token.setVersion(0L);tokens.insert(token);
                     String op=tableEvent(row,actor,"ROTATE_TABLE_TOKEN",null,before,key);
                     secret.set(raw);
@@ -263,7 +263,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     if(end.isAfter(target.expiresAt())) end=target.expiresAt();
                     var session=new FnbGuestSession();session.setEntityNo(entity);session.setStoreNo(store);
                     session.setTableNo(target.tableNo());session.setSessionNo(BizKey.next("FGSS"));session.setBuyerNo(buyer);
-                    String access=randomToken("fs_");session.setTokenHash(hash(access));session.setExpiresAt(local(end));
+                    String access=randomToken("fs_");
+                    session.setTokenHash(Digests.sha256(access.getBytes(StandardCharsets.UTF_8)));session.setExpiresAt(local(end));
                     session.setScope("[\"TABLE_MENU\"]");session.setVersion(0L);
                     // 先付后吃不建预点单：同桌扫码的人共用一辆挂在桌上的车（TDD-餐饮先付堂食 §2.1）。
                     if(seating.prepay()) session.setScope("[\"TABLE_MENU\",\"TABLE_CART\"]");
@@ -402,7 +403,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
      */
     private CartSessionGrantVO openGuestCheck(String session,String access,String buyer,int partySize,String key) {
         var row=sessions.selectOne(Wrappers.<FnbGuestSession>lambdaQuery().eq(FnbGuestSession::getSessionNo,session)
-                .eq(FnbGuestSession::getTokenHash,hash(access)));
+                .eq(FnbGuestSession::getTokenHash,Digests.sha256(access.getBytes(StandardCharsets.UTF_8))));
         if(row==null || row.getBuyerNo()!=null && !Objects.equals(row.getBuyerNo(),buyer) || row.getTableNo()==null
                 || row.getRevokedAt()!=null || !row.getExpiresAt().isAfter(now())) throw BizException.of(ErrorCode.NOT_FOUND);
         if(renewal!=null) renewal.renew(row);
@@ -441,7 +442,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     var session=new FnbGuestSession();session.setEntityNo(entity);session.setStoreNo(store);
                     session.setSessionNo(BizKey.next("FGST"));session.setBuyerNo(buyer);
                     // 凭证是随机数的摘要、原文不外发：这条会话只认登录买家，凭证这一栏只是不留空。
-                    session.setTokenHash(hash(randomToken("fs_")));session.setScope("[\"CART_H5\"]");
+                    session.setTokenHash(Digests.sha256(randomToken("fs_").getBytes(StandardCharsets.UTF_8)));
+                    session.setScope("[\"CART_H5\"]");
                     session.setExpiresAt(now().plusMinutes(30));
                     session.setVersion(0L);
                     sessions.insert(session);
@@ -508,14 +510,15 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private OperationResultVO endCredentialSession(String session,String access,String buyer,String key) {
         id(session);text(access,128);
         var rows=sessions.selectList(Wrappers.<FnbGuestSession>lambdaQuery().eq(FnbGuestSession::getSessionNo,session)
-                .eq(FnbGuestSession::getTokenHash,hash(access)).last("LIMIT 1"));
+                .eq(FnbGuestSession::getTokenHash,Digests.sha256(access.getBytes(StandardCharsets.UTF_8))).last("LIMIT 1"));
         if(rows.isEmpty() || rows.getFirst().getBuyerNo()!=null && !Objects.equals(rows.getFirst().getBuyerNo(),buyer)) throw BizException.of(ErrorCode.NOT_FOUND);
         var snapshot=rows.getFirst();String actor=buyer==null ? session:buyer;
         return command("END_DINING_SESSION",snapshot.getEntityNo(),snapshot.getStoreNo(),actor,key,
                 FoodCommandFingerprint.hash(session,access), () -> {
                     var row=sessions.selectList(Wrappers.<FnbGuestSession>lambdaQuery()
                             .eq(FnbGuestSession::getEntityNo,snapshot.getEntityNo())
-                            .eq(FnbGuestSession::getSessionNo,session).eq(FnbGuestSession::getTokenHash,hash(access))
+                            .eq(FnbGuestSession::getSessionNo,session)
+                            .eq(FnbGuestSession::getTokenHash,Digests.sha256(access.getBytes(StandardCharsets.UTF_8)))
                             .last("LIMIT 1 FOR UPDATE")).getFirst();
                     if(row.getRevokedAt()!=null || !row.getExpiresAt().isAfter(now()))
                         throw BizException.of(ErrorCode.NOT_FOUND);
@@ -530,7 +533,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     }
     private FnbTableToken validToken(String raw,boolean lock) {
         text(raw,128);
-        var rows=tokens.selectList(Wrappers.<FnbTableToken>lambdaQuery().eq(FnbTableToken::getTokenHash,hash(raw))
+        var rows=tokens.selectList(Wrappers.<FnbTableToken>lambdaQuery()
+                .eq(FnbTableToken::getTokenHash,Digests.sha256(raw.getBytes(StandardCharsets.UTF_8)))
                 .last(lock ? "LIMIT 1 FOR UPDATE":"LIMIT 1"));
         if(rows.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
         var token=rows.getFirst();
@@ -609,10 +613,6 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private static String randomToken(String prefix) {
         byte[] bytes=new byte[32];RANDOM.nextBytes(bytes);
         return prefix+Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-    private static byte[] hash(String value) {
-        try { return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)); }
-        catch(NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA-256 unavailable",impossible); }
     }
     private static LocalDateTime local(Instant at) { return LocalDateTime.ofInstant(at,ZoneOffset.UTC); }
     private static LocalDateTime now() { return local(Instant.now().truncatedTo(ChronoUnit.MILLIS)); }

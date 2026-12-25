@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.common.codec.Digests;
 import java.time.ZoneOffset;
 import java.time.Clock;
 import ai.neargo.shop.food.service.support.LinePortions;
@@ -44,7 +45,6 @@ import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactCursor;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
-import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
@@ -90,7 +90,7 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
 
         JsonNode document(PrintFactRef ref) {
             var fact = port.snapshot(ref);
-            assertThat(PrintHashes.sha256(fact.immutablePayload().canonicalJson())).isEqualTo(ref.snapshotHash());
+            assertThat(Digests.sha256Hex(fact.immutablePayload().canonicalJson())).isEqualTo(ref.snapshotHash());
             return JSON.readTree(fact.immutablePayload().canonicalJson());
         }
     }

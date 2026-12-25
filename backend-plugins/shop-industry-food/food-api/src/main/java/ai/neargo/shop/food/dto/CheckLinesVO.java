@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * 帐单下当前归属的菜品行（TDD-餐饮帐单菜品行）。菜名取商品标题，查不到为空；出品状态按该行全部制作任务汇总。
- * 只读视图，不含金额。每行带全部制作任务（G-1b），手持对菜做动作时按 taskNo、version 调任务端点。
+ * 只读视图。每行带全部制作任务（G-1b），手持对菜做动作时按 taskNo、version 调任务端点。
  */
 public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> lines) {
     public CheckLinesVO {
@@ -36,7 +36,11 @@ public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> 
             /** 所在批次的整单备注。 */
             String orderNote,
             /** 分过份的菜在这桌的几份；没分过为空数组。分到几桌时 {@code qty} 只算这桌的。 */
-            List<PortionVO> portions) {
+            List<PortionVO> portions,
+            /** 点菜时的单价，含口味、加料加价，不含赠送与优惠；最小货币单位。取不到不带。 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long unitPriceMinor,
+            /** 已核准退掉的份数，没退过是 0；分到几桌时只算这桌的。 */
+            BigDecimal returnedQty) {
         public CheckLineVO {
             portions = portions == null ? List.of() : List.copyOf(portions);
             options = options == null ? List.of() : List.copyOf(options);
