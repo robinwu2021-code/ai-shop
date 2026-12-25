@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.spi.pay.PayApplymentGateway;
 import ai.neargo.shop.spi.dict.DictType;
@@ -202,7 +203,7 @@ public class MerchantPaymentServiceImpl implements MerchantPaymentService {
          * **只存掩码**。明文账号在 gateway.submit 里用完就没了 ——
          * 落库的话，一次库泄露就是一批人的银行账号（ADR-002 §5）。
          */
-        row.setSettleAccountMasked(mask(cmd.settleAccount()));
+        row.setSettleAccountMasked(Masks.tail(cmd.settleAccount(), MaskScope.STORED));
         row.setApplyStatus(MchPaymentMerchant.APPLYING);
         row.setAppliedAt(submittedAt);
         DataScopeContext.executeWithoutScope(() -> paymentMapper.updateById(row));
@@ -529,7 +530,7 @@ public class MerchantPaymentServiceImpl implements MerchantPaymentService {
                 row.getApplyStatus(),
                 active,
                 row.getPayMerchantNo(),
-                mask(row.getSubMchid()),
+                Masks.tail(row.getSubMchid()),
                 row.getSettleAccountType(),
                 row.getSettleAccountMasked(),
                 row.getRejectReason(),
@@ -545,11 +546,6 @@ public class MerchantPaymentServiceImpl implements MerchantPaymentService {
                 row.getActivatedAt(),
                 // 空串是库里的表示，端上用 null 更直白：「没有门店」而不是「门店叫空字符串」
                 row.getStoreNo() == null || row.getStoreNo().isBlank() ? null : row.getStoreNo());
-    }
-
-    /** 只留尾四位。口径与手机号/地址共用 {@link Masks} —— 三份实现就是三种口径。 */
-    private String mask(String raw) {
-        return Masks.tail(raw);
     }
 
     /**
