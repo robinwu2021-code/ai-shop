@@ -24,23 +24,26 @@ import ai.neargo.shop.platform.perm.PermConfigService.MenuFunctionVO;
 import ai.neargo.shop.platform.perm.PermConfigService.MenuPointVO;
 import ai.neargo.shop.portal.biz.feature.StoreFeatureMatrix;
 import ai.neargo.shop.portal.biz.feature.StoreFeatureMatrix.PayActivation;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
-/** 店长模板带上某个码之后，哪些门店还能分配「店长」（TDD-店长预约权限 §1）。功能矩阵走真实计算。 */
+/** 「美业店长」（V12）哪些门店选得到，以及共用的「店长」为什么不带预约权限（TDD-店长预约权限）。功能矩阵走真实计算。 */
 class RoleTemplatePolicyTest {
 
     private static final String STORE = "ST-A";
     private static final String BIZ = "END_BIZ_APP";
     private static final RoleCatalog.Meta ANY_INDUSTRY = new RoleCatalog.Meta("CORE", 20, "", "", "");
-    private static final List<String> WITH_STOCK = List.of(BizPerms.ORDER_VIEW, BizPerms.POS_SHIFT_OTHERS,
-            BizPerms.STOCK, BizPerms.STOCK_ALIGN);
-    private static final List<String> WITH_BOOKING = List.copyOf(BizPerms.of(Set.of(BizPerms.MANAGER)));
+    private static final List<String> MANAGER = BizPerms.of(Set.of(BizPerms.MANAGER)).stream().toList();
 
     @AfterEach
     void clear() {
@@ -48,28 +51,48 @@ class RoleTemplatePolicyTest {
     }
 
     @Test
-    @DisplayName("开通了预约功能的门店：带预约两项的店长模板可以分配")
-    void bookingStoreCanAssignManager() {
-        assertThat(accepts("SERVICE", WITH_BOOKING, BIZ, "END_SERVICE")).isTrue();
+    @DisplayName("开通了预约和收款的服务业门店选得到美业店长")
+    void beautyStoreCanAssignBeautyManager() throws IOException {
+        assertThat(beautyManager("SERVICE", PayActivation.ACTIVE, BIZ, "END_SERVICE")).isTrue();
     }
 
     @Test
-    @DisplayName("V10 的库存两项不挡任何行业")
-    void stockCodesDoNotHideManager() {
-        assertThat(accepts("SERVICE", WITH_STOCK, BIZ, "END_SERVICE")).isTrue();
-        assertThat(accepts("RETAIL", WITH_STOCK, BIZ, "END_RETAIL")).isTrue();
-        assertThat(accepts("FNB", WITH_STOCK, BIZ, "END_FNB")).isTrue();
+    @DisplayName("别的行业、没开通预约、没开通收款的门店都选不到美业店长")
+    void othersCannotAssignBeautyManager() throws IOException {
+        assertThat(beautyManager("RETAIL", PayActivation.ACTIVE, BIZ, "END_RETAIL")).as("零售").isFalse();
+        assertThat(beautyManager("FOOD", PayActivation.ACTIVE, BIZ, "END_FNB")).as("餐饮").isFalse();
+        assertThat(beautyManager("RETAIL", PayActivation.ACTIVE, BIZ, "END_SERVICE")).as("行业不对").isFalse();
+        assertThat(beautyManager("SERVICE", PayActivation.ACTIVE, BIZ)).as("美业免费版").isFalse();
+        assertThat(beautyManager("SERVICE", PayActivation.NOT_ACTIVE, BIZ, "END_SERVICE")).as("没开通收款").isFalse();
     }
 
     @Test
-    @DisplayName("★★★ 现状：没有预约功能的门店会选不到带预约两项的店长 —— 这条没改之前 V12 不能执行")
-    void bookingCodesHideManagerWhereBookingIsNotEnabled() {
-        assertThat(accepts("RETAIL", WITH_BOOKING, BIZ, "END_RETAIL")).as("零售").isFalse();
-        assertThat(accepts("FNB", WITH_BOOKING, BIZ, "END_FNB")).as("餐饮").isFalse();
-        assertThat(accepts("SERVICE", WITH_BOOKING, BIZ)).as("美业免费版").isFalse();
+    @DisplayName("★ 共用的店长各行业都选得到；带上预约权限，没有预约功能的门店就选不到了")
+    void sharedManagerStaysWithoutBooking() {
+        var withBooking = new ArrayList<>(MANAGER);
+        withBooking.add(BizPerms.BOOKING_VIEW);
+        for (var store : Map.of("SERVICE", "END_SERVICE", "RETAIL", "END_RETAIL", "FOOD", "END_FNB").entrySet()) {
+            assertThat(accepts(store.getKey(), PayActivation.ACTIVE, ANY_INDUSTRY, MANAGER, BIZ, store.getValue()))
+                    .as(store.getKey()).isTrue();
+        }
+        assertThat(accepts("RETAIL", PayActivation.ACTIVE, ANY_INDUSTRY, withBooking, BIZ, "END_RETAIL")).isFalse();
     }
 
-    private static boolean accepts(String businessType, List<String> template, String... entitlements) {
+    /** 码与行业直接读迁移，不另抄一份。 */
+    private static boolean beautyManager(String businessType, PayActivation pay, String... entitlements)
+            throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/n_base/V12__beauty_manager_template.sql"));
+        var points = Pattern.compile("'BEAUTY_MANAGER' AS code,'([a-z:]+)'").matcher(sql).results()
+                .map(m -> m.group(1)).toList();
+        assertThat(points).hasSize(11).doesNotHaveDuplicates().containsAll(MANAGER);
+        var industry = Pattern.compile("'industry','(\\w+)'").matcher(sql);
+        assertThat(industry.find()).isTrue();
+        return accepts(businessType, pay, new RoleCatalog.Meta("BUSINESS", 88, "", industry.group(1), ""), points,
+                entitlements);
+    }
+
+    private static boolean accepts(String businessType, PayActivation pay, RoleCatalog.Meta meta,
+            List<String> template, String... entitlements) {
         BizContext.set(new BizContext("E1", Set.of(), Set.of(), Set.of(STORE), STORE, true, Map.of(), Map.of()));
         var points = BizPerms.assignableCodes().stream().map(code -> new MenuPointVO(code, code, null, null, null,
                 code, "IMPLEMENTED", true, null, "ACTION", 0)).toList();
@@ -87,10 +110,10 @@ class RoleTemplatePolicyTest {
                 List.of(entitlements), "ON_SALE", List.of(), "INCLUDED", true)));
         var features = mock(BizStoreFeatureController.class);
         when(features.features(STORE)).thenReturn(
-                StoreFeatureMatrix.forStore(store, catalog, Set.of("*"), PayActivation.ACTIVE));
+                StoreFeatureMatrix.forStore(store, catalog, Set.of("*"), pay));
         @SuppressWarnings("unchecked")
         ObjectProvider<BizStoreFeatureController> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(features);
-        return new RoleTemplatePolicy(config, registry, provider).current().accepts(ANY_INDUSTRY, template);
+        return new RoleTemplatePolicy(config, registry, provider).current().accepts(meta, template);
     }
 }

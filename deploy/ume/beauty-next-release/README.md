@@ -202,15 +202,14 @@ MySQL 9.7.4，按 V1–V12 建库，50 张表都有数据，其中一张 20 万�
 
 **提前跑第 2、3 份会让店长从可分配角色里消失**。不跑不影响美业，只是店长用不了对齐。`db.sh`、`pack.sh` 还没收这三份，执行前要补；步骤以[零售清单](../../../docs/technical/零售-任务清单.md) §65 为准。
 
-**店长的预约权限**（12-25 写好，等用户选做法，都没有执行；审查单见 [TDD-店长预约权限](../../../docs/technical/TDD-店长预约权限.md) §3）：
+**「美业店长」角色**（12-25 写好，没有执行；审查单见 [TDD-店长预约权限](../../../docs/technical/TDD-店长预约权限.md) §3）：
 
 | 序 | 库 | 脚本 | 何时跑 |
 |---|---|---|---|
-| 0 | `n_base` | [`29-…-check.sql`](../n-base-four-domains/29-manager-booking-perm-check.sql) | 只读，先看店长实际用哪一份角色；要批准 |
-| 1 | `n_base` | [`29-manager-booking-perm.sql`](../n-base-four-domains/29-manager-booking-perm.sql) | 不用等换包。只对用旧预置的店长有用 |
-| 2 | `n_base` | [`V12__manager_booking_perms.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__manager_booking_perms.sql) | **现在不能跑**：零售、餐饮、美业免费版门店会选不到「店长」。要先换上改过分配校验的包 |
+| 0 | `n_base` | [`29-beauty-manager-check.sql`](../n-base-four-domains/29-beauty-manager-check.sql) | 只读，要批准 |
+| 1 | `n_base` | [`V12__beauty_manager_template.sql`](../../../backend/shop-app/src/main/resources/db/n_base/V12__beauty_manager_template.sql) | 含这次代码的包换上、V787 与 `28` 号跑过之后。早跑不会出错，只是门店看不到这个角色 |
 
-和 V787、`28` 号、V10、V11 谁先谁后都行，结果一样。先备份六张表（清单见审查单），退回用 [`29-…-rollback.sql`](../n-base-four-domains/29-manager-booking-perm-rollback.sql)。`db.sh`、`pack.sh` 没收这几份。
+只新增一个角色，现有角色和员工都不变；店主自己给店长换上才生效。和 V10、V11 谁先谁后都行。先备份五张表（清单见审查单）；退回是在运营端关闭模板。`db.sh`、`pack.sh` 没收这两份。
 
 ## 配置
 

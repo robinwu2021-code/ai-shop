@@ -139,7 +139,7 @@ class BeautyNoticesTest {
         assertThat(titles()).containsExactly("預約已確認", "顧客新預約", "有新的預約派給你");
         assertThat(sent.get(0).customerUserNo()).isEqualTo("U1");
         assertThat(sent.get(0).body()).isEqualTo("12月24日 14:00 的 剪髮、染髮 已約好。");
-        assertThat(sent.get(1).staffRoles()).containsExactly("MANAGER", "CLERK");
+        assertThat(sent.get(1).staffRoles()).containsExactly("MANAGER", "SYS_BEAUTY_MANAGER", "CLERK");
         assertThat(sent.get(2).personnelNos()).containsExactly("P1");
     }
 
