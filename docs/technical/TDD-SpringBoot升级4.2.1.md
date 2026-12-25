@@ -74,7 +74,7 @@
 
 | 仓库 | 要改什么 |
 |---|---|
-| neargo-framework | 由独立会话负责。源码在 Codeup `ai-neargo/ai-neargo` 的 `4.0.0` 分支（提交 56cde6b），**4.0.0-SNAPSHOT 已发布到 Nexus**（快照 `20261225.083906-1`）。`EnvironmentPostProcessor` 换了包名，它的 `neargo-common-config` 2.0.0 不能配 Boot 4.2 用 |
+| neargo-framework | 由独立会话负责。源码在 Codeup `ai-neargo/ai-neargo` 的 `4.0.0` 分支（提交 6d91d66），**4.0.0-SNAPSHOT 已发布到 Nexus**（最新快照 `20261225.091110-2`）。`EnvironmentPostProcessor` 换了包名，它的 `neargo-common-config` 2.0.0 不能配 Boot 4.2 用 |
 | inventory | 父 POM；ShedLock；主代码 `InventorySecretConfig`、`InventoryDataSourceConfig` 换 MyBatis-Plus 包名 |
 | NearPay | 父 POM；enforcer 写死的 `2.0.0-SNAPSHOT`；ShedLock；`EnvironmentMysqlTest` 换包名；`checker-qual` 大概率也要钉。另见下面的先后关系 |
 | platstore | 父 POM；没有发现用到换包名的类 |
@@ -125,6 +125,16 @@
 
 分支上的最终代码另外跑过：全部模块加插件、`commerce` 的干净编译，餐饮守门类，`CoreIndustryNeutralTest`，都通过。`NoSecretDefaultInConfigTest` 失败，原因是 `application.yml` 里员工默认密码写了默认值，`v2` 上同样失败。
 
+**快照重发后的复验（`20261225.091110-2`）。** 和上一个快照相比，ai-shop 用到的三个包只变了 3 个类，ai-shop 都没有引用：
+
+| 变化 | 对 ai-shop 的影响 |
+|---|---|
+| `BaseRepository.save()` 版本冲突时抛异常 | 没有类用它，不用改 |
+| `OpaqueTokenAuthFilter` 去掉没带令牌的请求自带的 `X-Merchant-Id` 等头 | 没有注册这个过滤器，框架也不会自动注册。`AiDataEndpoint` 靠这个头取商户号，测试与启动后实际请求都正常 |
+| `PageResult` 加无参构造 | 没有用框架的这个类 |
+
+全部模块加插件的干净编译、数据源、密钥、数据权限、架构、定时任务、AI 取数接口、打包启动都通过。订单、发票、真实 RabbitMQ 碰不到这三个类，没有重跑。`InProcessJobFlowTest` 中途失败过两次：它查表不限定库名，会扫到同一 MySQL 上别的会话正在用的测试库；没有那些库时，4.0.7 和 4.2.1 都通过。
+
 `ArchitectureTest` 4 条、`OpsLinkHealthFlowTest` 3 条在带全部插件时失败，**4.0.7 上同样失败**，与升级无关。不带插件时 `ArchitectureTest` 全过。
 
 **没有验证的**：Redis 会话、Nacos 注册、带行业插件启动、上表没跑到的测试类、全量测试、并发与长时间运行。
@@ -158,4 +168,4 @@
 - 事件传输（`shop.events.transport`）默认是 `local`，切到 `rabbitmq` 的环境才受影响。
 - 代码明确判为永久失败的消息直接转死信，不受影响。
 
-**建议。** 不等升级，先在 `backend/pom.xml` 用 BOM 自己的属性名钉 `spring-amqp.version` 为 4.0.6 或更新的 4.0.x，写明原因；升到 4.2.1 时删掉这一行，否则会把新版本拉回来。
+**已修。** `v2` 已合入修复（2026-12-25，`dee268ddae`、`6c2f94b4ba`）：固定 `spring-amqp.version` 4.0.6，并给支付结果加了重试间隔。**本分支合并 `v2` 时必须删掉 `backend/pom.xml` 里的 `spring-amqp.version` 这一行**，否则会把 4.2.1 自带的版本拉回 4.0.6；删后重跑 `RabbitInboundQueuesIT` 和 `RabbitMessageBrokerIT`。
