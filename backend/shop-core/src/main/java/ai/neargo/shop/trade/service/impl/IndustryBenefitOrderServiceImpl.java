@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.LeastDue;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -49,6 +50,8 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderService {
     private static final String TENANT = StoreOrderServiceImpl.TENANT;
+    /** 行业单（现在是美业）用了优惠后至少收多少 */
+    private static final LeastDue LEAST = LeastDue.ABOVE_ZERO;
 
     /**
      * @param userNo 买家：柜台会员，或行业代 H5 顾客下单给的；没有为空
@@ -156,9 +159,9 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
                 StoreOrderBenefitPricing.choice(benefit.activityMode(), benefit.activityNos(), benefit.couponNo()),
                 (base, step) -> manual(order.adjustments(), benefit.manual(), base, step));
         // 优惠把一张有价的单减到 0：门店订单没有 0 元结清的入口，建出来付不清，先拒绝
-        if (priced.receivableMinor() == 0 && !priced.discounts().isEmpty()
+        if (!priced.discounts().isEmpty()
                 && (benefit.manual() != null || priced.activityMinor() + priced.couponMinor() > 0))
-            throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+            LEAST.require(priced.receivableMinor(), order.currency());
         var lines = new ArrayList<LineView>();
         for (int i = 0; i < cart.size(); i++) {
             var line = sold.get(i);
@@ -193,10 +196,8 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
     private static List<DiscountView> manual(List<AdjustmentCmd> adjustments, Manual manual, long base, long step) {
         if (manual != null) {
             if (!adjustments.isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
-            var off = StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
-                    manual.reason(), base, step);
-            if (off.amountMinor() > base) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
-            return List.of(off);
+            return List.of(StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(),
+                    manual.payableRateBp(), manual.reason(), base, step));
         }
         return adjustments.stream().map(a -> new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, a.name(),
                 Math.negateExact(a.amountMinor()))).toList();
