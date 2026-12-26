@@ -70,10 +70,12 @@ public class OpsCouponServiceImpl implements OpsCouponService {
     }
 
     @Override
-    public List<OpsCouponVO> list(String status, boolean showArchived) {
+    public List<OpsCouponVO> list(String status, String keyword, boolean showArchived) {
         // 不绕开数据域：配了商家域的运营该只看到自己那几家的券
+        String kw = keyword == null ? "" : keyword.trim();
         List<EntTemplate> rows = templates.selectList(governed()
                 .isNull(!showArchived, EntTemplate::getArchivedAt)
+                .and(!kw.isEmpty(), w -> w.like(EntTemplate::getTitle, kw).or().eq(EntTemplate::getTemplateNo, kw))
                 .orderByDesc(EntTemplate::getCreatedAt, EntTemplate::getId));
         return views(rows.stream().filter(t -> status == null || status.isBlank()
                 || status.equals(t.couponStatus())).toList());

@@ -13,8 +13,11 @@ import java.util.List;
  */
 public interface OpsCouponService {
 
-    /** @param status ACTIVE / PAUSED / ENDED；为空取全部 */
-    List<OpsCouponVO> list(String status, boolean showArchived);
+    /**
+     * @param status  ACTIVE / PAUSED / ENDED；为空取全部
+     * @param keyword 券名包含，或券号完全相同；为空不筛
+     */
+    List<OpsCouponVO> list(String status, String keyword, boolean showArchived);
 
     /** 建、改平台券 */
     OpsCouponVO save(CouponSaveCmd cmd, String operatorNo);
