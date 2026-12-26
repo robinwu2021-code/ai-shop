@@ -410,7 +410,6 @@ describe("公共核心包：日期时间不再各写一份", () => {
     "c-app/src/pages/order/index.vue": 4,
     "checkout-h5/src/views/pay.ts": 1,
     "ops-web/app/finance/channel-message-tab.tsx": 1,
-    "ops-web/app/finance/settle-stats-tab.tsx": 1,
     "ops-web/app/mall/platform-cash-report.tsx": 3,
     "ops-web/app/mall/platform-order-list.tsx": 3,
     "ops-web/app/mall/shared.tsx": 1,
