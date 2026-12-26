@@ -1741,9 +1741,9 @@
 | POST | `/biz/x/food/check/gift/create` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckGiftController |
 | POST | `/biz/x/food/check/gift/revoke` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckGiftController |
 | POST | `/biz/x/food/check/line/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
-| POST | `/biz/x/food/check/line/split` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckRegroupController |
+| POST | `/biz/x/food/check/line/split` | `@perm.canBiz('pos:dine:merge')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckRegroupController |
 | POST | `/biz/x/food/check/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
-| POST | `/biz/x/food/check/merge` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckRegroupController |
+| POST | `/biz/x/food/check/merge` | `@perm.canBiz('pos:dine:merge')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckRegroupController |
 | POST | `/biz/x/food/check/open` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/print` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckPrintController |
 | POST | `/biz/x/food/check/quote` | `@perm.canAnyBiz('biz:order:create','biz:verify') and @perm.canAnyBiz('biz:order:create','mch:pay:collect')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSettlementController |
