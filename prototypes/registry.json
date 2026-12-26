@@ -3785,11 +3785,15 @@
    ],
    "status": "在建",
    "date": "2026-12-24",
-   "summary": "27 屏：门店与项目、选技师和时间、手机号登录、到店付预约、我的预约、改时间、取消，以及约满、没查全、被约走、停售等情况。页面在另一个仓库，首版待用户确认。",
+   "summary": "44 屏。首版 01–27：门店与项目、选技师和时间、手机号登录、到店付预约、我的预约、改时间、取消，以及约满、没查全、被约走、停售等情况。第二版 28–44（待用户确认）：服务单账单与付款、扫服务单码、确认加项；其中 /workOrder、/workOrder/item、/pass 是建议的路由名。页面在另一个仓库。",
    "docs": [
     {
      "label": "TDD",
      "path": "docs/technical/TDD-美业顾客网页预约.md"
+    },
+    {
+     "label": "TDD 付款与加项",
+     "path": "docs/technical/TDD-美业顾客自助付款与加项确认.md"
     }
    ],
    "screens": [
@@ -3954,6 +3958,108 @@
      "title": "结果不明",
      "client": "H5-beautiy",
      "route": "/booking/confirm"
+    },
+    {
+     "id": "s28",
+     "title": "预约详情 · 看账单",
+     "client": "H5-beautiy",
+     "route": "/recordDetail"
+    },
+    {
+     "id": "s29",
+     "title": "账单 · 待付款",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s30",
+     "title": "等付款结果",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s31",
+     "title": "付好了",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s32",
+     "title": "扫码后登录",
+     "client": "H5-beautiy",
+     "route": "/pass"
+    },
+    {
+     "id": "s33",
+     "title": "扫码看到的账单",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s34",
+     "title": "账单 · 有加项等确认",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s35",
+     "title": "加项内容",
+     "client": "H5-beautiy",
+     "route": "/workOrder/item"
+    },
+    {
+     "id": "s36",
+     "title": "同意后回到账单",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s37",
+     "title": "还没收到付款",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s38",
+     "title": "正在收款",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s39",
+     "title": "金额变了",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s40",
+     "title": "请到柜台付",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s41",
+     "title": "账单还不完整",
+     "client": "H5-beautiy",
+     "route": "/workOrder"
+    },
+    {
+     "id": "s42",
+     "title": "码不能用",
+     "client": "H5-beautiy",
+     "route": "/pass"
+    },
+    {
+     "id": "s43",
+     "title": "加项已失效",
+     "client": "H5-beautiy",
+     "route": "/workOrder/item"
+    },
+    {
+     "id": "s44",
+     "title": "加项内容变了",
+     "client": "H5-beautiy",
+     "route": "/workOrder/item"
     }
    ]
   }
