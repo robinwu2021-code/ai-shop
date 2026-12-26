@@ -5986,6 +5986,12 @@ class StoreOrderMysqlTest {
                     usedBy.startsWith(BizKey.TERMINAL_REFUND_ATTEMPT) ? "TRA" : usedBy));
             return new Approval(grantNo, approver);
         }
+
+        @Override
+        public Approval consumeFor(String merchantNo, String storeNo, String grantNo, String perm, String requesterNo,
+                String usedBy, String orderNo, long amountMinor) {
+            throw new AssertionError("零售退款不走打折授权");
+        }
     }
 
     @Configuration

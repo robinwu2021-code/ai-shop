@@ -842,6 +842,7 @@ CREATE TABLE IF NOT EXISTS mch_manager_grant (
   method varchar(16) NOT NULL,
   grant_local_id varchar(64) DEFAULT NULL,
   order_no varchar(64) DEFAULT NULL,
+  amount_minor bigint DEFAULT NULL,
   approver_had_perm tinyint NOT NULL DEFAULT 1,
   approved_at_ms bigint NOT NULL,
   expires_at_ms bigint NOT NULL,

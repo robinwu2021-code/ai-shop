@@ -3487,7 +3487,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         doReturn(quote).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
         var used = new AtomicReference<String>();
         var grants = mock(ManagerGrantPort.class);
-        when(grants.consume(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        when(grants.consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong())).thenAnswer(call -> {
             outside();
             String by = call.getArgument(5);
             if (!"G1".equals(call.getArgument(2)) || !used.compareAndSet(null, by) && !by.equals(used.get()))
@@ -3518,7 +3518,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             refusedBeforeAnyBatch(c, ErrorCode.BIZ_ROLE_FORBIDDEN,
                     () -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-1", null));
             assertThat(ManualDiscounts.PERM_LABEL).isEqualTo("收银时改成交价");
-            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, never()).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
             refusedBeforeAnyBatch(c, ErrorCode.MANAGER_GRANT_INVALID, () -> c.service.staffPlace("E", "A", "STAFF",
                     staffPrepay(null), "OFF-1", new DiningPlaceAuthority(false, "G2", "CLERK")));
             refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
@@ -3535,7 +3535,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
 
             assertThat(placed.status()).isEqualTo("BOUND");
             verify(c.core).placeForStore(argThat(command -> "BOSS".equals(command.manualApprovedBy())), anyString());
-            verify(grants).consume(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString());
+            verify(grants).consumeFor(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString(),
+                    eq("C"), eq(300L));
             var log = c.fixture.sql().queryForMap("SELECT * FROM fnb_operation_receipt");
             assertThat(log).containsEntry("OBJECT_TYPE", "ORDER_BATCH").containsEntry("OBJECT_NO", placed.batchNo())
                     .containsEntry("ACTION", ManualDiscounts.ACTION).containsEntry("REASON", "等太久")
@@ -3564,7 +3565,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             doAnswer(call -> {
                 seen.add(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class));
                 throw BizException.of(ErrorCode.MANAGER_GRANT_INVALID);
-            }).when(grants).consume(any(), any(), any(), any(), any(), any());
+            }).when(grants).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
             refusedBeforeAnyBatch(c, ErrorCode.MANAGER_GRANT_INVALID, () -> c.service.staffPlace("E", "A", "STAFF",
                     staffPrepay(null), "OFF-4", new DiningPlaceAuthority(false, "G1", "CLERK")));
             assertThat(seen).containsExactly("SUBMITTING");
@@ -3588,14 +3589,14 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             }).when(c.facts).staff("E", "A", "C", 0);
             refusedBeforeAnyBatch(c, ErrorCode.PRICING_OWNER_UNSUPPORTED, () -> c.service.staffPlace("E", "A",
                     "STAFF", staffPrepay(null), "OFF-9", granted));
-            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, never()).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
             assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
                     .isEqualTo("OPEN");
 
             refused.set(false);
             assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-10", granted).status())
                     .isEqualTo("BOUND");
-            verify(grants, times(1)).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, times(1)).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
         });
     }
 
@@ -3606,7 +3607,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-3",
                     DiningPlaceAuthority.reprice("SELF")).status()).isEqualTo("BOUND");
             verify(c.core).placeForStore(argThat(command -> "SELF".equals(command.manualApprovedBy())), anyString());
-            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, never()).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
             var result = new ObjectMapper().readTree(c.fixture.sql().queryForObject(
                     "SELECT result_json FROM fnb_operation_receipt", String.class));
             assertThat(result.has("approverNo")).isFalse();
@@ -3658,7 +3659,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             doReturn(almostFree).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
             refusedBeforeAnyBatch(c, ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> c.service.staffPlace("E", "A",
                     "STAFF", staffPrepay(null), "OFF-5", new DiningPlaceAuthority(false, "G1", "CLERK")));
-            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, never()).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
         });
     }
 

@@ -183,11 +183,17 @@ ALTER TABLE `fnb_reservation`
 | 文件 | 改什么 |
 |---|---|
 | `ManagerGrantPort`、`ManagerGrantPortImpl` | 加 `consumeFor(…, orderNo, amountMinor)`，原来的不动 |
-| `ManagerGrantService`、`BizManagerGrantController` | 签发多两个栏位；原核销多一个条件 `amount_minor IS NULL` |
+| `ManagerGrantService`、`BizManagerGrantController` | 签发多两个栏位；核销改成先查对不对得上、再用一条 UPDATE 用掉；原核销遇到绑过的回 `MISMATCH` |
 | `ManualDiscounts` 与两个调用处 | 三处打折改用新核销，带上单号与减额；先付取减额的写法与 `recordPlacement` 共用 |
 | 测试里自己实现 `ManagerGrantPort` 的 1 处（`StoreOrderMysqlTest`） | 补方法，断言不改 |
 
 **会红的测试**：`BizManagerGrantFlowTest` 加上表每一格，再加「被拒后仍可用」「只带一个栏位回 10400」；`DiningPostpayCheckoutTest`、`DiningOrderServiceTest` 断言三处送出去的单号与减额，后付外带是批次号；先付带抹零的单，减额不含抹零。赠菜、终端退款、储值退款原有的测试一行不改。
+
+**已实现（2026-12-26）**：`BizManagerGrantFlowTest` 10 条在 H2 与真 MySQL 9.7.4 各过一次，含「两个请求同时核销同一张，只成一个」跑 10 轮；真 MySQL 上的 `FoodMenuPricePostpayNativeIT` 10 条过，三处打折送出的单号与减额由 `DiningPostpayCheckoutTest`、`DiningOrderServiceTest` 断言。终端退款、储值退款的测试没有改，照过。
+与原设计不同：
+- 单号不放进 UPDATE 的条件。库的排序规则不分大小写，会出现「用掉了却回拒绝」，所以先查再用。
+- 先查再用带来一个新问题：调用方在事务里、授权单又刚好在中途被用掉时，普通读看到的是旧样子，会把「已用过」说成「过期」，同一请求重送也被拒。用掉失败后改成带锁读，测试在真 MySQL 上先红后绿。
+- 平台库脚本是 `V13__manager_grant_amount.sql` 与执行稿 `deploy/ume/n-base-four-domains/31-manager-grant-amount.sql`，只在本机跑过，**正式库没有执行**。
 
 ## §7 给 Pocket 的
 

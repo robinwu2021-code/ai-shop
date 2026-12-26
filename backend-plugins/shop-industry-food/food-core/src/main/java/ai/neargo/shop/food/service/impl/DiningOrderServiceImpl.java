@@ -601,7 +601,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     staged(cart, req.version(), actor, key, () -> {
                         // 授权单用过就没了，所以锁住车再核销：车被别人动过就先被挡下
                         var approval = quote.manual() == null ? null
-                                : discounts.approvePlacement(entity, store, quote, authority, requestKey);
+                                : discounts.approvePlacement(entity, store, req.cartNo(), quote, authority,
+                                        requestKey);
                         // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
                         return new Placing(approval, anonymous
                                 ? tableParty(entity, store, actor, cart.getCheckNo(), req.partyName(), requestKey)
