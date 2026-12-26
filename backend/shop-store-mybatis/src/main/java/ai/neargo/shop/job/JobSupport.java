@@ -1,6 +1,9 @@
 package ai.neargo.shop.job;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.job.api.JobHandler;
+import ai.neargo.job.api.JobResult;
+import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.spi.pay.CallSources;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -59,7 +62,17 @@ public class JobSupport {
     }
 
     /**
-     * 跑一轮，并把结果记下来。
+     * 跑一轮任务系统的任务，按它报的结果记：报失败就记失败，说明与错误都留下。
+     *
+     * <p>{@code @Scheduled} 入口一律用这个。自己取 {@code run(null).detail()} 交给下面那个入口的话，
+     * 失败状态就丢了 —— 记录是成功、连续失败次数被清零，任务坏了多久都没人知道。
+     */
+    public void run(JobHandler handler) {
+        runRecorded(handler.name(), () -> handler.run(null));
+    }
+
+    /**
+     * 跑一轮，并把结果记下来。任务体不抛异常就算成功；会报失败的任务用 {@link #run(JobHandler)}。
      *
      * @param jobName 与 {@code @SchedulerLock} 的 name 一致 —— 两处不一致时，
      *                运行记录查不到锁、锁也对不上记录，排查要在两套名字之间猜
@@ -67,14 +80,28 @@ public class JobSupport {
      *                （没有待处理的数据是常态，不值得记一句「成功」）
      */
     public void run(String jobName, Supplier<String> body) {
+        runRecorded(jobName, () -> JobResult.ok(body.get()));
+    }
+
+    private void runRecorded(String jobName, Supplier<JobResult> body) {
         long started = System.nanoTime();
         LocalDateTime at = LocalDateTime.now();
         try {
             // 任务体里调支付，来源记成这个任务（CallSources.JOB，开发计划 M2.7）
-            String detail = CallSources.asJob(jobName, body);
-            record(jobName, at, ms(started), SysJobRun.OK, detail, null);
-            if (detail != null) {
-                log.info("[job] {} —— {}", jobName, detail);
+            JobResult result = CallSources.asJob(jobName, body);
+            if (result.status() == JobStatus.FAILED) {
+                int fails = record(jobName, at, ms(started), SysJobRun.FAILED, result.detail(), result.error());
+                if (fails >= ALERT_AFTER) {
+                    log.error("[job] {} 已连续失败 {} 次 —— 这不再是抖动，去看：{}（{}）",
+                            jobName, fails, result.detail(), result.error());
+                } else {
+                    log.warn("[job] {} 失败（第 {} 次）：{}（{}）", jobName, fails, result.detail(), result.error());
+                }
+                return;
+            }
+            record(jobName, at, ms(started), SysJobRun.OK, result.detail(), null);
+            if (result.detail() != null) {
+                log.info("[job] {} —— {}", jobName, result.detail());
             }
         } catch (RuntimeException e) {
             /*

@@ -36,7 +36,7 @@ public class NotifyPushTaskJob implements JobHandler {
     @SchedulerLock(name = "notify-push-task", lockAtLeastFor = "PT10S", lockAtMostFor = "PT10M")
     public void dispatch() {
         // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("notify-push-task", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

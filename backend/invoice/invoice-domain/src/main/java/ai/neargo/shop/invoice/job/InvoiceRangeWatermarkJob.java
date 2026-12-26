@@ -39,7 +39,7 @@ public class InvoiceRangeWatermarkJob implements JobHandler {
     @Scheduled(cron = "${shop.invoice.range-watch.cron:20 5/30 * * * *}")
     @SchedulerLock(name = "invoice-range-watermark", lockAtLeastFor = "PT10S", lockAtMostFor = "PT10M")
     public void scan() {
-        jobs.run(name(), () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

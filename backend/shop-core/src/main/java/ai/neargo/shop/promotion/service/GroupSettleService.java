@@ -1,12 +1,17 @@
 package ai.neargo.shop.promotion.service;
 
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
 
 /** 拼团的状态收口：审核、到期未成团、平台中止与改状态、商家散团。 */
 public interface GroupSettleService {
 
-    /** 到期未成团的团置为 FAILED 并退款，返回改了几个。由 {@code GroupExpireJob} 每分钟调 */
-    int expireOverdue(long now);
+    /**
+     * 到期未成团的团置为 FAILED 并退款，近几天失败的团再补退一遍。由 {@code GroupExpireJob} 每分钟调。
+     *
+     * @return 完成 = 这一轮置失败的团数，失败 = 状态没改成或钱没退完的团数（下一轮再试）
+     */
+    Tally expireOverdue(long now);
 
     /**
      * 平台中止拼团（P-8.1.2）。团置 {@code FAILED}，参团的人按流团处理。

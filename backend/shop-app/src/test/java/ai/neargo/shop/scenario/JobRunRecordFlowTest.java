@@ -1,7 +1,10 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.invbridge.InventoryWritebackService;
+import ai.neargo.shop.invbridge.StockSyncSweepJob;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.job.SysJobRun;
+import ai.neargo.shop.product.service.StockSyncService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -9,7 +12,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 定时任务运行记录。
@@ -99,5 +108,47 @@ class JobRunRecordFlowTest {
                 .eq(SysJobRun::getJobName, "test-repeat"));
         assertThat(rows).isEqualTo(1);
         assertThat(row("test-repeat").getRunCount()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("★★★ 每轮都按本次结果覆盖说明与错误：恢复后不留旧错误，失败后不留上一轮的说明")
+    void eachRunReplacesDetailAndError() {
+        jobs.run("test-replace", () -> "投出 12 条");
+        jobs.run("test-replace", () -> {
+            throw new IllegalStateException("通道挂了");
+        });
+        assertThat(row("test-replace").getDetail()).as("这一轮没做成，不能还写着「投出 12 条」").isNull();
+        assertThat(row("test-replace").getError()).contains("通道挂了");
+
+        jobs.run("test-replace", () -> null);
+        assertThat(row("test-replace").getStatus()).isEqualTo(SysJobRun.OK);
+        assertThat(row("test-replace").getError()).as("已经恢复，旧错误还挂着会让人以为没好").isNull();
+    }
+
+    @Test
+    @DisplayName("★★★ 定时入口：任务自己报失败就记失败，留住说明与错误，连续失败次数照加；恢复后清零")
+    void aFailureReportedByTheJobIsRecordedAsFailure() {
+        StockSyncService stock = mock(StockSyncService.class);
+        InventoryWritebackService writeback = mock(InventoryWritebackService.class);
+        when(stock.enabledStores()).thenReturn(List.of(new StockSyncService.EnabledStore("E1", "S1")));
+        when(writeback.syncStore(any(), any(), any(), anyBoolean())).thenThrow(new IllegalStateException("镜像没追平"));
+        StockSyncSweepJob job = new StockSyncSweepJob(writeback, stock, jobs);
+
+        for (int round = 1; round <= 3; round++) {
+            job.scan();
+            SysJobRun r = row("stock-sync-sweep");
+            assertThat(r.getStatus()).isEqualTo(SysJobRun.FAILED);
+            assertThat(r.getDetail()).isEqualTo("stores=1 skus=0 failed=1");
+            assertThat(r.getError()).isEqualTo("STORE_FAILED");
+            assertThat(r.getConsecutiveFailures()).isEqualTo(round);
+        }
+
+        when(stock.enabledStores()).thenReturn(List.of());
+        job.scan();
+        SysJobRun r = row("stock-sync-sweep");
+        assertThat(r.getStatus()).isEqualTo(SysJobRun.OK);
+        assertThat(r.getDetail()).isEqualTo("stores=0 skus=0 failed=0");
+        assertThat(r.getError()).isNull();
+        assertThat(r.getConsecutiveFailures()).isZero();
     }
 }

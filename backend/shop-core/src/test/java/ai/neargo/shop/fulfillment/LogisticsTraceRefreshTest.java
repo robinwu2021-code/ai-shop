@@ -13,7 +13,12 @@ import ai.neargo.shop.spi.logistics.TraceResult;
 import ai.neargo.shop.spi.logistics.TraceResult.TraceNode;
 import ai.neargo.shop.spi.logistics.TraceStatus;
 import ai.neargo.shop.spi.trade.FulfillmentStatsPort;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
@@ -37,6 +42,12 @@ import static org.mockito.Mockito.when;
  */
 class LogisticsTraceRefreshTest {
 
+    /** 认领用的条件更新按实体列名拼 SQL，没有 Spring 时要自己登记表信息 */
+    @BeforeAll
+    static void registerTable() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), FulShipment.class);
+    }
+
     private final ShipmentMapper shipmentMapper = mock(ShipmentMapper.class);
     private final ShipmentTraceMapper traceMapper = mock(ShipmentTraceMapper.class);
     private final FulfillmentStatsPort statsPort = mock(FulfillmentStatsPort.class);
@@ -47,9 +58,11 @@ class LogisticsTraceRefreshTest {
 
     /** @param ttlMinutes 查询缓存时长。显式给值——构造注入的理由就是别让测试用一个与生产不同的默认 */
     private LogisticsServiceImpl svc(LogisticsTracePort port, int ttlMinutes) {
+        when(shipmentMapper.update(any(), any())).thenReturn(1);   // 认领查询间隔
         return new LogisticsServiceImpl(shipmentMapper, traceMapper,
                 mock(FreightTemplateMapper.class), mock(CarrierMapper.class),
-                statsPort, port, new ObjectMapper(), ttlMinutes);
+                statsPort, port, new ObjectMapper(), ttlMinutes,
+                mock(PlatformTransactionManager.class));
     }
 
     private static FulShipment shipment(String no, String sub, String carrier, String waybill, String status) {

@@ -60,7 +60,7 @@ public class PlanExpiryJob implements JobHandler {
     @SchedulerLock(name = "plan-expiry", lockAtLeastFor = "PT4M", lockAtMostFor = "PT30M")
     public void scan() {
         // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("plan-expiry", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override
