@@ -5,13 +5,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, IS_MOCK } from "@/lib/api";
-import { money } from "@/lib/utils";
+import { compactAmount, money } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { StatRow, PageTitle, Skeleton, StatCard } from "@/components/ui/misc";
 import type { MerchantRankRow, StoreRankRow } from "@/lib/types";
-import { fill, useCopy } from "@/lib/use-copy";
+import { useCopy } from "@/lib/use-copy";
 import { HOME_COPY } from "./copy";
 
 export default function DashboardPage() {
@@ -124,7 +124,7 @@ export default function DashboardPage() {
                   {/* 图表颜色走 CSS 变量：换肤与明暗切换时图表要跟着变，写死 hex 就会在暗色下发飘 */}
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="date" stroke="var(--muted-foreground)" fontSize={12} />
-                  <YAxis stroke="var(--muted-foreground)" fontSize={12} tickFormatter={(v) => fill(c.axisWan, { n: Math.round(v / 100_00) })} />
+                  <YAxis stroke="var(--muted-foreground)" fontSize={12} tickFormatter={(v: number) => compactAmount(v)} />
                   <Tooltip
                     contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}
                     formatter={(v: number, name) => (name === "gmv" ? money(v) : v)}
