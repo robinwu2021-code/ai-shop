@@ -141,6 +141,7 @@ B05	結帳	GET	/biz/order/delivery-tasks	/biz/order/delivery-tasks	GET	/biz/orde
 B05	結帳	GET	/biz/personnel	/biz/personnel	GET	/biz/personnel		预约与排班	否
 B05	結帳	GET	/biz/pickup/picking	/biz/pickup/picking	GET	/biz/pickup/picking		履约与物流	否
 B05	結帳	GET	/biz/review	/biz/review	GET	/biz/review		评价与客服	否
+B05	結帳	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 B05	結帳	GET	/biz/store/context	/biz/store/context	GET	/biz/store/context		门店	否
 B05	結帳	GET	/biz/store/entitlements	（后端没有）	GET	/biz/store/entitlements（建议）		权益与卡	后端缺
 B05	結帳	GET	/biz/stores/mine	/biz/stores/mine	GET	/biz/stores/mine		门店	否
@@ -1994,6 +1995,7 @@ H05	收銀・掃碼	GET	/biz/review	/biz/review	GET	/biz/review		评价与客服
 H05	收銀・掃碼	GET	/biz/sale-restriction/list	/biz/sale-restriction/list	GET	/biz/sale-restriction/list		其他	否
 H05	收銀・掃碼	GET	/biz/sku-identity/lookup	/biz/sku-identity/lookup	GET	/biz/sku-identity/lookup		规格与类目	否
 H05	收銀・掃碼	GET	/biz/store-order	（后端没有）	GET	/biz/store-order（建议）		订单	后端缺
+H05	收銀・掃碼	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 H05	收銀・掃碼	GET	/biz/store/categories	/biz/store/categories	GET	/biz/store/categories		规格与类目	否
 H05	收銀・掃碼	GET	/biz/store/entitlements	（后端没有）	GET	/biz/store/entitlements（建议）		权益与卡	后端缺
 H05	收銀・掃碼	GET	/biz/x/beauty/appointment/get	/biz/x/beauty/appointment/get	GET	/biz/x/beauty/appointment/get		美业	否
@@ -2055,6 +2057,7 @@ H05b	收銀・快速收款	GET	/biz/review	/biz/review	GET	/biz/review		评价�
 H05b	收銀・快速收款	GET	/biz/sale-restriction/list	/biz/sale-restriction/list	GET	/biz/sale-restriction/list		其他	否
 H05b	收銀・快速收款	GET	/biz/sku-identity/lookup	/biz/sku-identity/lookup	GET	/biz/sku-identity/lookup		规格与类目	否
 H05b	收銀・快速收款	GET	/biz/store-order	（后端没有）	GET	/biz/store-order（建议）		订单	后端缺
+H05b	收銀・快速收款	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 H05b	收銀・快速收款	GET	/biz/store/categories	/biz/store/categories	GET	/biz/store/categories		规格与类目	否
 H05b	收銀・快速收款	GET	/biz/store/entitlements	（后端没有）	GET	/biz/store/entitlements（建议）		权益与卡	后端缺
 H05b	收銀・快速收款	GET	/biz/x/beauty/appointment/get	/biz/x/beauty/appointment/get	GET	/biz/x/beauty/appointment/get		美业	否
@@ -2107,6 +2110,7 @@ H06	選付款方式	GET	/biz/register/products	/biz/register/products	GET	/biz/r
 H06	選付款方式	GET	/biz/review	/biz/review	GET	/biz/review		评价与客服	否
 H06	選付款方式	GET	/biz/sale-restriction/list	/biz/sale-restriction/list	GET	/biz/sale-restriction/list		其他	否
 H06	選付款方式	GET	/biz/store-order	（后端没有）	GET	/biz/store-order（建议）		订单	后端缺
+H06	選付款方式	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 H06	選付款方式	GET	/biz/store-order/quote/get	/biz/store-order/quote/get	GET	/biz/store-order/quote/get		订单	否
 H06	選付款方式	GET	/biz/store/categories	/biz/store/categories	GET	/biz/store/categories		规格与类目	否
 H06	選付款方式	GET	/biz/store/entitlements	（后端没有）	GET	/biz/store/entitlements（建议）		权益与卡	后端缺
@@ -2142,6 +2146,7 @@ H08b	顯示收款碼	GET	/biz/payment/order	（后端没有）	GET	/biz/payment/
 H08b	顯示收款碼	GET	/biz/pickup/picking	/biz/pickup/picking	GET	/biz/pickup/picking		履约与物流	否
 H08b	顯示收款碼	GET	/biz/review	/biz/review	GET	/biz/review		评价与客服	否
 H08b	顯示收款碼	GET	/biz/store-order	（后端没有）	GET	/biz/store-order（建议）		订单	后端缺
+H08b	顯示收款碼	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 H08b	顯示收款碼	POST	/biz/order/delivery-completions	/biz/order/delivery-completions	POST	/biz/order/delivery-completions		履约与物流	否
 H08b	顯示收款碼	POST	/biz/order/delivery-task/start	/biz/order/delivery-task/start	POST	/biz/order/delivery-task/start		履约与物流	否
 H08b	顯示收款碼	POST	/biz/payment/collection	/biz/payment/collection	POST	/biz/payment/collection		收款支付	否
@@ -2155,6 +2160,7 @@ H08c	付款連結	GET	/biz/payment/order	（后端没有）	GET	/biz/payment/ord
 H08c	付款連結	GET	/biz/pickup/picking	/biz/pickup/picking	GET	/biz/pickup/picking		履约与物流	否
 H08c	付款連結	GET	/biz/review	/biz/review	GET	/biz/review		评价与客服	否
 H08c	付款連結	GET	/biz/store-order	（后端没有）	GET	/biz/store-order（建议）		订单	后端缺
+H08c	付款連結	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 H08c	付款連結	POST	/biz/payment/collection	/biz/payment/collection	POST	/biz/payment/collection		收款支付	否
 H08c	付款連結	POST	/biz/payment/link/void	（后端没有）	POST	/biz/payment/link/void（建议）		收款支付	后端缺
 H08c	付款連結	POST	/biz/store-orders	/biz/store-orders	POST	/biz/store-orders		订单	否
@@ -2170,6 +2176,7 @@ H09	現金	GET	/biz/pickup/picking	/biz/pickup/picking	GET	/biz/pickup/picking		
 H09	現金	GET	/biz/register/products	/biz/register/products	GET	/biz/register/products		商品	否
 H09	現金	GET	/biz/review	/biz/review	GET	/biz/review		评价与客服	否
 H09	現金	GET	/biz/store-order	（后端没有）	GET	/biz/store-order（建议）		订单	后端缺
+H09	現金	GET	/biz/store-order/outcome	/biz/store-order/outcome	GET	/biz/store-order/outcome		订单	否
 H09	現金	GET	/biz/store/categories	/biz/store/categories	GET	/biz/store/categories		规格与类目	否
 H09	現金	GET	/biz/store/entitlements	（后端没有）	GET	/biz/store/entitlements（建议）		权益与卡	后端缺
 H09	現金	POST	/biz/payment/offline-records	/biz/payment/offline-records	POST	/biz/payment/offline-records		收款支付	否

@@ -4,7 +4,7 @@
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B45309"/></marker></defs>
 <rect width="1340" height="720" fill="#fff"/>
 <text x="30" y="34" font-size="17" font-weight="600" fill="#1F2933">门店订单、收款、退款与操作纪录的关键字段</text>
-<text x="30" y="56" font-size="12" fill="#52606D">只列认单、防重、操作人与代号；手画，按 2026-12-25 的代码（v2@e4204373dc）。操作人姓名都不存库，读的时候现取</text>
+<text x="30" y="56" font-size="12" fill="#52606D">只列认单、防重、操作人与代号；手画，按 2026-12-26 的代码（v2@098f780c5a）。操作人姓名都不存库，读的时候现取</text>
 <rect x="30" y="70" width="38" height="18" rx="4" fill="#FEF3E2"/><text x="49.0" y="83" font-size="11" fill="#B45309" text-anchor="middle">防重</text>
 <rect x="80" y="70" width="50" height="18" rx="4" fill="#E3F4F1"/><text x="105.0" y="83" font-size="11" fill="#0F766E" text-anchor="middle">操作人</text>
 <rect x="142" y="70" width="38" height="18" rx="4" fill="#EFEAFB"/><text x="161.0" y="83" font-size="11" fill="#6D4FC4" text-anchor="middle">代号</text>
@@ -40,7 +40,7 @@
 <rect x="36" y="306" width="348" height="22" rx="4" fill="#E3F4F1"/>
 <text x="42" y="321" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_type</text><text x="378" y="321" font-size="11.5" fill="#364152" text-anchor="end">顾客、商家、平台、系统</text>
 <rect x="36" y="331" width="348" height="22" rx="4" fill="#E3F4F1"/>
-<text x="42" y="346" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_no</text><text x="378" y="346" font-size="11.5" fill="#364152" text-anchor="end">操作人编号</text>
+<text x="42" y="346" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#0F766E">operator_no</text><text x="378" y="346" font-size="11.5" fill="#364152" text-anchor="end">店里的人记员工号</text>
 <rect x="490" y="110" width="360" height="179" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
 <path d="M490 148V118a8 8 0 0 1 8 -8H842a8 8 0 0 1 8 8V148z" fill="#EEF2F6"/>
 <text x="502" y="134" font-size="14" font-weight="600" fill="#1F2933">门店订单</text><text x="838" y="134" font-size="11" fill="#52606D" text-anchor="end">ord_store_order · GO-O09</text>

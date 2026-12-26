@@ -615,6 +615,10 @@ GN-O42	接口	POST /biz/store-orders/offline-import	对上	已实现	GS-13
 GN-O42	表	ord_store_order	对上	已实现	GS-13
 GN-O42	表	ord_item	对上	已实现	GS-13
 GN-O42	方法	StoreOrderService#importOffline	对上	已实现	GS-13
+GN-O182	接口	GET /biz/store-order/outcome	对上	已实现	
+GN-O182	表	ord_store_order	对上	已实现	
+GN-O182	方法	BizStoreOrderController#outcome	对上	已实现	
+GN-O182	方法	StoreOrderService#byClientOrderNo	对上	已实现	
 GN-O43	接口	POST /internal/trade/industry-amendment/amend	对上	部分	
 GN-O43	接口	POST /internal/trade/industry-amendment/fee	对上	部分	
 GN-O43	接口	POST /internal/trade/industry-amendment/query	对上	部分	
@@ -1148,6 +1152,7 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /biz/activities	没有节点写到	商品域 /biz	BizVersionedActivityController#save
 —	接口（反向）	POST /biz/activities/{activityNo}/publish	没有节点写到	商品域 /biz	BizVersionedActivityController#publish
 —	接口（反向）	PUT /biz/activities/{activityNo}/status	没有节点写到	商品域 /biz	BizVersionedActivityController#status
+—	接口（反向）	GET /biz/appointment-slot/entry	没有节点写到	商品域 /biz	BizStoreFulfillmentController#appointmentEntry
 —	接口（反向）	GET /biz/business-types	没有节点写到	商品域 /biz	BizFoundationController#types
 —	接口（反向）	GET /biz/business-types/{typeCode}/feature-matrix	没有节点写到	商品域 /biz	BizStoreFeatureController#matrix
 —	接口（反向）	GET /biz/business-types/{typeCode}/plans	没有节点写到	商品域 /biz	BizFoundationController#plans
@@ -1437,7 +1442,6 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /biz/pricing/fee-rules/{ruleNo}	没有节点写到	订单域 /biz	BizPricingFeeRuleController#save
 —	接口（反向）	GET /biz/print/orders/{orderNo}/summary	没有节点写到	订单域 /biz	BizPrintJobQueryController#getOrderSummary
 —	接口（反向）	POST /biz/quote/{quoteNo}/revise	没有节点写到	订单域 /biz	BizQuoteController#revise
-—	接口（反向）	GET /biz/report/daily	没有节点写到	订单域 /biz	BizReportController#daily
 —	接口（反向）	GET /biz/store/{storeNo}/freight-template	没有节点写到	订单域 /biz	BizExpressController#freightTemplate
 —	接口（反向）	POST /biz/stored-value/payment/cancel	没有节点写到	订单域 /biz	BizStoredValuePaymentController#cancel
 —	接口（反向）	POST /biz/stored-value/payment/create	没有节点写到	订单域 /biz	BizStoredValuePaymentController#create

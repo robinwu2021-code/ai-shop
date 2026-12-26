@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 640" width="1240" height="640" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
+<title id="t">建单没收到回应：先查原单，再决定另建</title>
+<desc id="d">Pocket 送出建单前先把端上单号存在本机。收到答复就删掉记录；没收到回应时，购物车没改就用同一个单号重送，改了就先按单号查原单，按查到的五种结果决定能不能另建一张。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+<rect width="1240" height="640" fill="#fff"/>
+<text x="30" y="36" font-size="17" font-weight="600" fill="#1F2933">建单没收到回应：先查原单，再决定另建</text>
+<text x="30" y="60" font-size="12" fill="#52606D">手画，按 2026-12-26 的代码（后端 v2@098f780c5a，Pocket@d5486adb）</text>
+<rect x="30" y="90" width="240" height="70" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="150.0" y="120.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">送出前先存本机</text>
+<text x="150.0" y="138.5" font-size="11.5" fill="#364152" text-anchor="middle">端上单号、门店、时刻，留 7 天</text>
+<rect x="350" y="90" width="240" height="70" rx="8" fill="#fff" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="470.0" y="120.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">送出建单</text>
+<text x="470.0" y="138.5" font-size="11.5" fill="#364152" text-anchor="middle">带端上单号</text>
+<rect x="890" y="90" width="320" height="70" rx="8" fill="#E3F4F1" stroke="#0F766E" stroke-width="1.2"/>
+<text x="1050.0" y="120.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">有答复：删掉本机记录</text>
+<text x="1050.0" y="138.5" font-size="11.5" fill="#364152" text-anchor="middle">建成就去收款；被拒就按原因提示</text>
+<path d="M270 125H342" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M590 125H882" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="736" y="117" font-size="11.5" fill="#475569" text-anchor="middle">收到答复</text>
+<rect x="350" y="230" width="240" height="70" rx="8" fill="#FEF3E2" stroke="#B45309" stroke-width="1.2"/>
+<text x="470.0" y="260.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">没收到回应</text>
+<text x="470.0" y="278.5" font-size="11.5" fill="#364152" text-anchor="middle">记录留在本机，重开 App 还在</text>
+<path d="M470 160V222" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="480" y="195" font-size="11.5" fill="#475569" text-anchor="start">断线或超时</text>
+<rect x="30" y="230" width="240" height="70" rx="8" fill="#E3F4F1" stroke="#0F766E" stroke-width="1.2"/>
+<text x="150.0" y="260.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">同一车再送</text>
+<text x="150.0" y="278.5" font-size="11.5" fill="#364152" text-anchor="middle">单号不变，拿回同一张</text>
+<path d="M350 265H278" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="310" y="257" font-size="11.5" fill="#475569" text-anchor="middle">没改</text>
+<rect x="670" y="230" width="540" height="70" rx="8" fill="#EFEAFB" stroke="#6D4FC4" stroke-width="1.2"/>
+<text x="940.0" y="260.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">另建之前，按端上单号查原单（GN-O182）</text>
+<text x="940.0" y="278.5" font-size="11.5" fill="#364152" text-anchor="middle">GET /biz/store-order/outcome</text>
+<path d="M590 265H662" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="626" y="257" font-size="11.5" fill="#475569" text-anchor="middle">改了</text>
+<path d="M940 300V350M140 350H1100" fill="none" stroke="#475569" stroke-width="1.6"/>
+<path d="M140.0 350V382" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="390" width="220" height="60" rx="8" fill="#EEF2F6" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="140.0" y="415.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">查不到</text>
+<text x="140.0" y="433.5" font-size="11.5" fill="#364152" text-anchor="middle">断线或超时</text>
+<path d="M140.0 450V492" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="30" y="500" width="220" height="70" rx="8" fill="#FDECEC" stroke="#B42318" stroke-width="1.2"/>
+<text x="140.0" y="530.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">不能另建</text>
+<text x="140.0" y="548.5" font-size="11.5" fill="#364152" text-anchor="middle">等连上再查</text>
+<path d="M380.0 350V382" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="270" y="390" width="220" height="60" rx="8" fill="#EEF2F6" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="380.0" y="415.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">还没建成</text>
+<text x="380.0" y="433.5" font-size="11.5" fill="#364152" text-anchor="middle">迟到的请求可能到</text>
+<path d="M380.0 450V492" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="270" y="500" width="220" height="70" rx="8" fill="#E3F4F1" stroke="#0F766E" stroke-width="1.2"/>
+<text x="380.0" y="530.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">可以另建</text>
+<text x="380.0" y="548.5" font-size="11.5" fill="#364152" text-anchor="middle">10 分钟内留着再查，过了就清</text>
+<path d="M620.0 350V382" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="510" y="390" width="220" height="60" rx="8" fill="#EEF2F6" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="620.0" y="424.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">建成了，没人付过款</text>
+<path d="M620.0 450V492" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="510" y="500" width="220" height="70" rx="8" fill="#E3F4F1" stroke="#0F766E" stroke-width="1.2"/>
+<text x="620.0" y="530.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">先取消原单，再另建</text>
+<text x="620.0" y="548.5" font-size="11.5" fill="#364152" text-anchor="middle">取消不掉就提示去订单页</text>
+<path d="M860.0 350V382" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="750" y="390" width="220" height="60" rx="8" fill="#EEF2F6" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="860.0" y="424.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">建成了，付过款或已取消</text>
+<path d="M860.0 450V492" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="750" y="500" width="220" height="70" rx="8" fill="#E3F4F1" stroke="#0F766E" stroke-width="1.2"/>
+<text x="860.0" y="530.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">原单不动，可以另建</text>
+<text x="860.0" y="548.5" font-size="11.5" fill="#364152" text-anchor="middle">清掉本机记录</text>
+<path d="M1100.0 350V382" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="990" y="390" width="220" height="60" rx="8" fill="#EEF2F6" stroke="#9AA5B1" stroke-width="1.2"/>
+<text x="1100.0" y="415.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">后端答不了</text>
+<text x="1100.0" y="433.5" font-size="11.5" fill="#364152" text-anchor="middle">没权限、旧版后端、出错</text>
+<path d="M1100.0 450V492" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="990" y="500" width="220" height="70" rx="8" fill="#E3F4F1" stroke="#0F766E" stroke-width="1.2"/>
+<text x="1100.0" y="530.5" font-size="13" font-weight="600" fill="#1F2933" text-anchor="middle">不挡，可以另建</text>
+<text x="1100.0" y="548.5" font-size="11.5" fill="#364152" text-anchor="middle">留着以后再查</text>
+<text x="30" y="608" font-size="12" fill="#52606D">断网要改成离线单时也先查：原单已经建成就不转，接着收那一张</text>
+</svg>
