@@ -114,8 +114,8 @@ public class ReservationPreorderAcceptanceTest {
         assertThat(service.get("E", "S", "RES", preorder).cartNo()).isEqualTo("CART");
         assertThat(orders.placed).isEmpty();
         assertThat(service.prepareCart("E", "S", "actor", "RES", preorder, 0, "retry")).isEqualTo(cart);
-        assertThat(carts.createKeys).containsExactly("RSP_CART_" + preorder, "RSP_CART_" + preorder);
-        assertThat(carts.lineKeys).containsExactly("RSP_LINE_" + preorder + "_L1");
+        assertThat(carts.createKeys).containsExactly("RSP_CART_" + preorder + "_CHECK", "RSP_CART_" + preorder + "_CHECK");
+        assertThat(carts.lineKeys).containsExactly("RSP_LINE_CART_L1");
         assertThat(carts.createdCount).isOne();
     }
 
@@ -205,7 +205,7 @@ public class ReservationPreorderAcceptanceTest {
                 case "createCart" -> {
                     scope(args, true); assertThat(status()).isIn("PREPARING", "READY");
                     assertThat(args[3]).isEqualTo(new CreateCartReq("CHECK", null, null, "WAITER", "DINE_IN", null));
-                    assertThat(args[4]).isEqualTo("RSP_CART_" + preorder); createKeys.add((String) args[4]);
+                    assertThat(args[4]).isEqualTo("RSP_CART_" + preorder + "_CHECK"); createKeys.add((String) args[4]);
                     if (current == null) { current = cart("CHECK", 0L, List.of()); createdCount++; }
                     yield new CartResultVO(current);
                 }
@@ -214,7 +214,7 @@ public class ReservationPreorderAcceptanceTest {
                 }
                 case "replaceLine" -> {
                     scope(args, false); assertThat(args[2]).isEqualTo("CART"); assertThat(args[3]).isEqualTo("L1");
-                    assertThat(args[4]).isEqualTo("actor"); assertThat(args[6]).isEqualTo("RSP_LINE_" + preorder + "_L1");
+                    assertThat(args[4]).isEqualTo("actor"); assertThat(args[6]).isEqualTo("RSP_LINE_CART_L1");
                     var request = (ReplaceCartLineReq) args[5]; assertThat(request.line()).isEqualTo(LINE);
                     assertThat(request.version()).isEqualTo(current.version());
                     assertThat(status()).isEqualTo("PREPARING"); lineKeys.add((String) args[6]);

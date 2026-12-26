@@ -23,6 +23,7 @@
 | `17-n_industry-fee-source-binding.sql` | `n_industry` | 建 1 张：收哪些附加费 `fnb_fee_source_binding`（12-24 新增，方案已定、代码已写，[方案](../../../docs/technical/TDD-餐饮附加费开关与两张表.md)） | 打开 `fees` 之前；不开就不用建 |
 | `18-n_industry-fee-contract-claim.sql` | `n_industry` | 建 1 张：购物车挂的附加费 `fnb_fee_contract_claim`（12-24 新增，**不建、不执行**，同上 §4） | 不执行 |
 | `20-n_industry-reservation-phone.sql` | `n_industry` | `fnb_reservation` 加 1 列：预订人电话 `contact_phone`（12-26 新增，本机 9.7.4 带 `INSTANT` 执行、重复执行、有数据回退都试过，[方案](../../../docs/technical/TDD-餐饮开业后五项规则.md) §5） | 换包之前；启动校验要求有这一列 |
+| `21-n_industry-reservation-note.sql` | `n_industry` | `fnb_reservation` 加 1 列：预订备注 `note`（12-26 新增，本机 9.7.4 带 `INSTANT` 执行、重复执行、有数据回退都试过，[方案](../../../docs/technical/TDD-餐饮开业后五项规则.md) §10.3） | 换包之前，20 之后；启动校验要求有这一列 |
 
 **还没有脚本的一张**：`fnb_menu_channel_binding`（菜单绑定外卖平台的店）。接外卖平台之前要补，放哪个库先定，见 [02-food-trade.sql](../industry-release/02-food-trade.sql) 开头；不接平台用不到，服务照常启动。
 

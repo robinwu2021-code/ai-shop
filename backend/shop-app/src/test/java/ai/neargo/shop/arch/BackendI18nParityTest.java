@@ -193,14 +193,16 @@ class BackendI18nParityTest {
         assertThat(keysOf(BASE)).containsAll(blockerKeys);
         referenced.addAll(blockerKeys);
 
-        // 餐饮整桌附加费在门店订单上的行名
-        Set<String> feeKeys = new LinkedHashSet<>();
-        var feeMatcher = Pattern.compile("Messages\\.get\\(\"(food\\.fee\\.[a-z]+)\"").matcher(java.nio.file.Files.readString(
-                java.nio.file.Path.of("../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/"
-                        + "service/support/TableFees.java")));
-        while (feeMatcher.find()) feeKeys.add(feeMatcher.group(1));
-        assertThat(keysOf(BASE)).containsAll(feeKeys);
-        referenced.addAll(feeKeys);
+        // 餐饮存进单据的字：整桌附加费在门店订单上的行名、没送到厨房的整单退菜的默认原因
+        Set<String> foodKeys = new LinkedHashSet<>();
+        for (String source : List.of("support/TableFees", "impl/OrderExceptionServiceImpl")) {
+            var foodMatcher = Pattern.compile("Messages\\.get\\(\"(food\\.[a-z_.]+)\"").matcher(java.nio.file.Files.readString(
+                    java.nio.file.Path.of("../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/"
+                            + "service/" + source + ".java")));
+            while (foodMatcher.find()) foodKeys.add(foodMatcher.group(1));
+        }
+        assertThat(keysOf(BASE)).containsAll(foodKeys);
+        referenced.addAll(foodKeys);
 
         // 平台内置岗位：键由岗位模板码拼出来；简体与模板名一致才会翻译（PlatformRoleNames），两边要对得上
         var roleNames = new java.util.TreeMap<String, String>();

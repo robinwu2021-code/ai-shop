@@ -78,7 +78,7 @@ class ReservationPreorderDispatchTest {
                 + "convert_actor VARCHAR(64),conversion_hash CHAR(64),conversion_request VARCHAR(4000),"
                 + "send_attempts INT DEFAULT 0 NOT NULL,send_next_at TIMESTAMP(3),send_error VARCHAR(64))");
         db.execute("CREATE TABLE fnb_reservation(" + common + "request_key VARCHAR(64),request_hash VARCHAR(64),"
-                + "reservation_no VARCHAR(64),resource_hold_no VARCHAR(64),buyer_no VARCHAR(32),contact_ref VARCHAR(64),contact_phone VARCHAR(32),"
+                + "reservation_no VARCHAR(64),resource_hold_no VARCHAR(64),buyer_no VARCHAR(32),contact_ref VARCHAR(64),contact_phone VARCHAR(32),note VARCHAR(200),"
                 + "party_size INT,start_at TIMESTAMP,end_at TIMESTAMP,deposit_ref VARCHAR(64),check_no VARCHAR(64))");
         db.execute("CREATE TABLE fnb_check(" + common + "check_no VARCHAR(64),pay_mode VARCHAR(16))");
         db.execute("CREATE TABLE fnb_order_batch(" + common + "cart_no VARCHAR(64),batch_no VARCHAR(64))");

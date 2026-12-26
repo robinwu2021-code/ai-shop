@@ -125,7 +125,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 if (prepayTransfers.get() != null) moves += prepayTransfers.get().recover(TRANSFER_GRACE, limit);
                 var prepaid = prepayTables.get();
                 int dining = prepaid == null ? 0 : prepaid.recover(limit);
-                yield new Report(dining + local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings + settling, 0);
+                yield new Report(dining + local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit)
+                        + local.recoverUnseated(limit) + arrivals + seatings + settling, 0);
             }
         };
     }

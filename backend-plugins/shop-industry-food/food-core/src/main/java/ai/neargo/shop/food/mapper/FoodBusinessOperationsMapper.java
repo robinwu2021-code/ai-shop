@@ -994,6 +994,19 @@ public class FoodBusinessOperationsMapper {
                 preorder);
     }
 
+    /** 送过几次不清零：报价的请求键带着它。 */
+    public int redraftReservationPreorder(String entity, String preorder, String actor) {
+        return db.update(
+                "UPDATE fnb_reservation_preorder SET"
+                    + " status='DRAFT',cart_no=NULL,prepare_actor=NULL,convert_actor=NULL,conversion_hash=NULL,"
+                    + "conversion_request=NULL,send_next_at=NULL,send_error=NULL,version=version+1,"
+                    + "updated_at=UTC_TIMESTAMP(3),updated_by=?"
+                    + " WHERE entity_no=? AND preorder_no=? AND batch_no IS NULL",
+                actor,
+                entity,
+                preorder);
+    }
+
     public List<FoodBusinessOperationRow> closeOperationCases(
             String entity, String store, LocalDateTime from, LocalDateTime until) {
         if (!features.operationCases()) return List.of();

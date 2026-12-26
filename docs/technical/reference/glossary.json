@@ -37377,6 +37377,12 @@
           "ar": "رسوم الجلوس"
         },
         {
+          "key": "food.return.not_sent",
+          "zh-CN": "没有送到厨房",
+          "en": "Not sent to the kitchen",
+          "ar": "لم يُرسل إلى المطبخ"
+        },
+        {
           "key": "invoice.attention.body",
           "zh-CN": "主体 {0}；对象 {1}；{2}。请到运营端发票页处理。",
           "en": "Entity {0}; subject {1}; {2}. Please review on the ops invoice page.",

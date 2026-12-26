@@ -19,14 +19,16 @@ public final class ReservationContracts {
     /**
      * @param contactRef   预订人姓名
      * @param contactPhone 可空。改预订时不带表示不动；空的不进请求摘要，不带这一项的旧请求换包前后算出来一样
+     * @param note         预订备注，可空；不带、清掉都同电话
      */
     public record CreateReq(@NotNull @Min(1) Integer partySize, @NotNull Instant startAt,
             @NotNull Instant endAt, @NotBlank @Size(max=64) String contactRef,
             @NotNull @Size(min=1,max=100) List<@Valid TableVersionReq> tables,
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp=PHONE) String contactPhone) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp=PHONE) String contactPhone,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=200) String note) {
         public CreateReq { tables=tables==null?null:List.copyOf(tables); }
         public CreateReq(Integer partySize,Instant startAt,Instant endAt,String contactRef,List<TableVersionReq> tables) {
-            this(partySize,startAt,endAt,contactRef,tables,null);
+            this(partySize,startAt,endAt,contactRef,tables,null,null);
         }
         @JsonAnySetter public void rejectUnknown(String name,Object value) {
             throw new IllegalArgumentException("Unknown reservation parameter");

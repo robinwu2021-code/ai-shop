@@ -19,6 +19,7 @@ import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.HandleReq;
@@ -481,7 +482,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
                 if (ticket.ticketNo() == null) throw conflict();
             }
             case RETURN -> returnNo = returns.get().returnUncooked(entity, store, actor, row.getBatchNo(),
-                    row.getExceptionNo(), reason == null ? "没有送到厨房" : reason);
+                    row.getExceptionNo(), reason == null ? Messages.get("food.return.not_sent") : reason);
             case RETRY -> {
                 if (PREORDER_NOT_SENT.equals(row.getKind())) preorders().retry(entity, store, row.getSourceNo());
                 else returns.get().retryShortage(records.detail(row).fact());
