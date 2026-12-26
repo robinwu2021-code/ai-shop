@@ -62,6 +62,12 @@ public final class DisplayNames {
         return inBatches(storeNos, batch -> stores.getObject().cards(batch));
     }
 
+    /** 一家门店的名字；查不到为空。 */
+    String storeName(String storeNo) {
+        var card = stores(List.of(storeNo)).get(storeNo);
+        return card == null ? null : card.storeName();
+    }
+
     /** 商品号 → 项目名。 */
     Map<String, String> services(String entity, String store, Collection<String> goodsNos) {
         return inBatches(goodsNos, batch -> goods.getObject().getGoodsBatch(entity, store, batch).stream()

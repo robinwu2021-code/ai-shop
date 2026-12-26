@@ -36,15 +36,20 @@ public final class WorkOrderPasses implements WorkOrderPassService {
     private final BeautyMappers.WorkOrderMapper orders;
     private final BeautyMappers.WorkOrderPassMapper passes;
     private final StoreCapabilities capabilities;
+    private final DisplayNames names;
+    private final StorePrices market;
     private final Clock clock;
 
     public WorkOrderPasses(AppointmentPersistence db, AppointmentAccess access, BeautyMappers.WorkOrderMapper orders,
-            BeautyMappers.WorkOrderPassMapper passes, StoreCapabilities capabilities, Clock clock) {
+            BeautyMappers.WorkOrderPassMapper passes, StoreCapabilities capabilities, DisplayNames names,
+            StorePrices market, Clock clock) {
         this.db = db;
         this.access = access;
         this.orders = orders;
         this.passes = passes;
         this.capabilities = capabilities;
+        this.names = names;
+        this.market = market;
         this.clock = clock;
     }
 
@@ -94,7 +99,9 @@ public final class WorkOrderPasses implements WorkOrderPassService {
     @Override
     public RedeemedWorkOrderVO redeem(String user, String code) {
         access.consumer(user);
-        return db.industryTx(() -> {
+        // 事务里只兑换；门店资料要问平台，提交后再查，查不到不影响已经兑换的
+        record Admission(BtyWorkOrder order, LocalDateTime until) { }
+        var admission = db.industryTx(() -> {
             var pass = found(passes.lock(GuestCredentialCrypto.hash(code)));
             var now = UtcTime.nowTruncatedToMillis(clock);
             if (pass.getRedeemedBy() == null && pass.getExpiresAt().isAfter(now)) {
@@ -103,9 +110,12 @@ public final class WorkOrderPasses implements WorkOrderPassService {
                 pass.setAccessUntil(now.plus(ACCESS));
                 if (order(pass, user, now) != null) passes.updateById(pass);
             }
-            var order = found(order(pass, user, now));
-            return new RedeemedWorkOrderVO(order.getWorkOrderNo(), pass.getAccessUntil().atOffset(ZoneOffset.UTC));
+            return new Admission(found(order(pass, user, now)), pass.getAccessUntil());
         });
+        var order = admission.order();
+        return new RedeemedWorkOrderVO(order.getWorkOrderNo(), admission.until().atOffset(ZoneOffset.UTC),
+                names.storeName(order.getStoreNo()),
+                DisplayNames.quietly("门店时区", null, () -> market.timeZone(order.getEntityNo())));
     }
 
     /** 这个账号扫过码、现在还能看的那张服务单；不能看为空。 */
