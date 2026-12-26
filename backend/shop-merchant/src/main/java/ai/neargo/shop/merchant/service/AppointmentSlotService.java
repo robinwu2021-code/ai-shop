@@ -42,6 +42,17 @@ public interface AppointmentSlotService {
      */
     List<SlotVO> list(String storeNo, long fromAt, long toAt, boolean onlyBookable);
 
+    /** 买家可约的时段。没开排期与都约满了，时段都是空的，靠 {@code scheduled} 区分 */
+    BookableSlotsVO bookable(String storeNo, long fromAt, long toAt);
+
+    /**
+     * @param scheduled 这家店用不用排期，与下单同一个判断。
+     *                  false 时买家自己选时间；true 时必须从 {@code slots} 里挑一个
+     * @param slots     还约得上的，按开始时间升序
+     */
+    record BookableSlotsVO(boolean scheduled, List<SlotVO> slots) {
+    }
+
     /**
      * @param remaining 剩余名额 = capacity - booked。<b>派生值，不落库</b> ——
      *                  落库就成了第三个可能与前两列对不上的数

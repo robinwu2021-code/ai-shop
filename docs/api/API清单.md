@@ -8,13 +8,13 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1272 个接口**：后端已实现 931（73%）· 前端在调 1127
+**合计 1273 个接口**：后端已实现 932（73%）· 前端在调 1128
 
 ---
 
 ## C 端 `/mp/**` · c-app（消费者）
 
-共 **136** 个接口 ｜ 后端已实现 **125**（92%）｜ 前端在调 **136**
+共 **137** 个接口 ｜ 后端已实现 **126**（92%）｜ 前端在调 **137**
 
 ### after-sale（5）
 
@@ -264,7 +264,7 @@
 | GET | `/mp/sales-invoice/{invoiceNo}` | 我的发票详情 | — | `BuyerInvoice` | 🔒 | ✅ | ✅ |
 | PUT | `/mp/sales-invoice/choice` | 给自己的订单选发票开法 | `InvoiceChoiceReq` | `数组` | 🔒 | ✅ | ✅ |
 
-### store（8）
+### store（9）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -273,6 +273,7 @@
 | POST | `/mp/store/{no}/enter` | 进店 | `StoreEnterReq` | `object` | 🔒 | ✅ | ✅ |
 | GET | `/mp/store/{no}/frequent` | 常买清单 | — | `数组` | 🔒 | ✅ | ✅ |
 | GET | `/mp/store/{no}/goods` | 门户商品（本店在售） | — | `object` | — | ✅ | ✅ |
+| GET | `/mp/store/appointment-slots` | 门店可约时段 | — | `StoreSchedule` | — | ✅ | ✅ |
 | GET | `/mp/store/by-code` | 扫码进店 | — | `StoreHome` | — | ✅ | ✅ |
 | GET | `/mp/store/mine` | 我的店：买过的 + 近期逛过的门店 | — | `数组` | — | ✅ | ✅ |
 | GET | `/mp/store/nearby` | 附近的门店（去掉我的店） | — | `object` | — | ✅ | ✅ |

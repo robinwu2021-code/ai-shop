@@ -1,5 +1,6 @@
 package ai.neargo.shop.channel.notify.port;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,8 @@ class WxUrlLinkGatewayTest {
         server.start();
         try {
             WxUrlLinkGateway gateway = new WxUrlLinkGateway(
-                    "http://127.0.0.1:" + server.getAddress().getPort(), "appid", "secret", 5, "trial");
+                    "http://127.0.0.1:" + server.getAddress().getPort(), "appid", "secret", 5, "trial",
+                    new WxAccessTokens());
             assertThat(gateway.generate("pages/home/index", "trackToken=abc.def"))
                     .contains("https://wxaurl.cn/test");
             var sent = new ObjectMapper().readTree(body.get());

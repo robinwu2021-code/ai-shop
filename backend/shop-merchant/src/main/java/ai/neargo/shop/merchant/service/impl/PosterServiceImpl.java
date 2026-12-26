@@ -20,11 +20,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -63,15 +58,18 @@ public class PosterServiceImpl implements PosterService {
     private final ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper;
     private final GoodsQueryPort goodsQueryPort;
     private final StoreCodeService storeCodeService;
+    private final PosterCoverSource coverSource;
 
     public PosterServiceImpl(MchEntityMapper merchantMapper,
                              ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper,
                              GoodsQueryPort goodsQueryPort,
-                             StoreCodeService storeCodeService) {
+                             StoreCodeService storeCodeService,
+                             PosterCoverSource coverSource) {
         this.merchantMapper = merchantMapper;
         this.storeMapper = storeMapper;
         this.goodsQueryPort = goodsQueryPort;
         this.storeCodeService = storeCodeService;
+        this.coverSource = coverSource;
         this.titleFont = loadFont("/fonts/NotoSansSC-Bold.otf");
         this.bodyFont = loadFont("/fonts/NotoSansSC-Regular.otf");
     }
@@ -128,7 +126,7 @@ public class PosterServiceImpl implements PosterService {
 
     /** 上半部：商品封面图（center-crop 铺满）；没有封面（店铺海报/下载失败）时用品牌色块兜底 */
     private void drawCover(Graphics2D g, String coverUrl, String fallbackText) {
-        BufferedImage cover = coverUrl == null || coverUrl.isBlank() ? null : downloadImage(coverUrl);
+        BufferedImage cover = coverSource.load(coverUrl);
         if (cover == null) {
             g.setColor(BRAND_TINT);
             g.fillRect(0, 0, W, COVER_H);
@@ -249,24 +247,6 @@ public class PosterServiceImpl implements PosterService {
         } catch (RuntimeException e) {
             // 码生成失败不该让整张海报也生成不出来——降级成占位块，海报其余部分照常
             LOG.log(Level.WARNING, "海报取小程序码失败：" + merchantNo, e);
-            return null;
-        }
-    }
-
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-
-    /** 下载商品封面图。**失败静默返回 null**——图裂了/超时不该让整个海报接口跟着报错 */
-    private BufferedImage downloadImage(String url) {
-        try {
-            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(5)).GET().build();
-            HttpResponse<byte[]> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
-            if (resp.statusCode() != 200) {
-                return null;
-            }
-            return ImageIO.read(new java.io.ByteArrayInputStream(resp.body()));
-        } catch (Exception e) {
-            LOG.log(Level.WARNING, "海报封面图下载失败：" + url, e);
             return null;
         }
     }

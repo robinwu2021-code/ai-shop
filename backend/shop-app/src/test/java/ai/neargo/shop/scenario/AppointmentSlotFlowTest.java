@@ -17,15 +17,19 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.user.entity.UsrAddress;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import jakarta.servlet.Filter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -35,6 +39,9 @@ import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * 预约名额：<b>并发下不许超约</b>，停约的档约不上，取消要把名额还回去。
@@ -84,6 +91,12 @@ class AppointmentSlotFlowTest {
     private StoreOrderMapper subOrderMapper;
     @Autowired
     private ai.neargo.shop.user.mapper.UserMappers.AddressMapper addressMapper;
+
+    @Autowired
+    private WebApplicationContext context;
+    @Autowired
+    @Qualifier("noIdPathAliasFilter")
+    private Filter noIdPathAliasFilter;
 
     private String storeNo;
     private String addressId;
@@ -279,6 +292,65 @@ class AppointmentSlotFlowTest {
         asBuyer();
 
         assertThatThrownBy(() -> orderService.create(appointmentOrder(null), key("noslot")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode())
+                .isEqualTo(ErrorCode.APPOINTMENT_SLOT_UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("★★★ 给买家的时段：没开排期与约满了都没有可选的，靠 scheduled 分开")
+    void bookableTellsUnscheduledFromFull() {
+        long now = System.currentTimeMillis();
+        assertThat(slotService.bookable(storeNo, now, now + 48 * HOUR))
+                .isEqualTo(new AppointmentSlotService.BookableSlotsVO(false, List.of()));
+
+        String slotNo = openSlot(1);
+        assertThat(slotService.bookable(storeNo, now, now + 48 * HOUR).slots())
+                .extracting(AppointmentSlotService.SlotVO::slotNo).containsExactly(slotNo);
+
+        slotPort.tryBook(slotNo, storeNo);
+        assertThat(slotService.bookable(storeNo, now, now + 48 * HOUR))
+                .isEqualTo(new AppointmentSlotService.BookableSlotsVO(true, List.of()));
+    }
+
+    @Test
+    @DisplayName("★★ 小程序走固定 URL，没登录也能查")
+    void guestReadsScheduleByFixedUrl() throws Exception {
+        String slotNo = openSlot(1);
+        SecurityContextHolder.clearContext();
+        long now = System.currentTimeMillis();
+        // webAppContextSetup 不装 FilterRegistrationBean 的过滤器，别名过滤器要显式排在安全链前面
+        MockMvcBuilders.webAppContextSetup(context).addFilters(noIdPathAliasFilter).apply(springSecurity()).build()
+                .perform(get("/mp/store/appointment-slots").param("storeNo", storeNo)
+                        .param("from", String.valueOf(now)).param("to", String.valueOf(now + 48 * HOUR)))
+                .andExpect(jsonPath("$.data.scheduled").value(true))
+                .andExpect(jsonPath("$.data.slots.length()").value(1))
+                .andExpect(jsonPath("$.data.slots[0].slotNo").value(slotNo));
+    }
+
+    @Test
+    @DisplayName("★★★ 已经开始的时段约不上，报「重新挑一个」")
+    void startedSlotCannotBeBooked() {
+        String slotNo = openSlot(1);
+        jdbc.update("UPDATE mch_appointment_slot SET start_at = ? WHERE slot_no = ?",
+                System.currentTimeMillis() - 1, slotNo);
+        asBuyer();
+
+        assertThatThrownBy(() -> orderService.create(appointmentOrder(slotNo), key("started")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode())
+                .isEqualTo(ErrorCode.APPOINTMENT_SLOT_UNAVAILABLE);
+        assertThat(slot(slotNo).getBooked()).isZero();
+    }
+
+    @Test
+    @DisplayName("★★★ 选好之后门店把最后一个时段停了：要拒，不能当成「没开排期」放行")
+    void closingTheLastSlotStillRejectsTheChosenOne() {
+        String slotNo = openSlot(1);
+        slotService.close(MERCHANT, slotNo);
+        asBuyer();
+
+        assertThatThrownBy(() -> orderService.create(appointmentOrder(slotNo), key("closed")))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode())
                 .isEqualTo(ErrorCode.APPOINTMENT_SLOT_UNAVAILABLE);

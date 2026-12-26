@@ -129,6 +129,12 @@ public class LocalDiskMediaStore implements MediaStore {
     }
 
     @Override
+    public InputStream openPublic(String key) throws IOException {
+        if (!MediaKeys.isPublicKey(key)) throw new IllegalArgumentException("PUBLIC_KEY_REQUIRED");
+        return Files.newInputStream(objectPath(key), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    @Override
     public boolean exists(String key) {
         return Files.isRegularFile(objectPath(key), LinkOption.NOFOLLOW_LINKS);
     }

@@ -345,6 +345,7 @@ export const ENDPOINTS: Record<keyof ShopApi, EndpointDef> = {
   storeHome: { method: "GET", path: "/mp/store/:no", auth: false, summary: "门店门户" },
   storeGoods: { method: "GET", path: "/mp/store/:no/goods", auth: false, summary: "门户商品（本店在售）" },
   storeAcode: { method: "GET", path: "/mp/store/:no/acode", auth: false, summary: "门店小程序码（海报用）" },
+  appointmentSlots: { method: "GET", path: "/mp/store/appointment-slots", auth: false, summary: "门店可约时段" },
   // 扫码落地。**游客可访问** —— 扫贴纸的人多数还没登录，要求登录的话
   // 漏斗最宽的那一层永远是空的，而那一层正是「这批贴纸有没有用」的答案
   storeByCode: { method: "GET", path: "/mp/store/by-code", auth: false, summary: "扫码进店" },

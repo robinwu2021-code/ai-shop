@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "app-known-missing-endpoints.txt"
+ALIASES = ROOT / "backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv"
 
 
 def norm(p: str) -> str:
@@ -57,9 +58,19 @@ def backend(source_root=ROOT / "backend") -> set[tuple[str, str]]:
     return out
 
 
+def aliases() -> dict[tuple[str, str], tuple[str, str]]:
+    """固定 URL → 控制器端点（网关按这张表改写；与 lib/noid-paths.mjs 同一口径）。"""
+    rows = [l.split("\t") for l in ALIASES.read_text(encoding="utf-8").splitlines()
+            if l.strip() and not l.startswith("#")]
+    assert len(rows) >= 100, f"固定 URL 映射表只读到 {len(rows)} 行 —— 表挪了位置或换了格式"
+    return {(r[0], r[1]): (r[3] if len(r) > 3 and r[3] else r[0], r[2]) for r in rows}
+
+
 def contract(app: str) -> list[tuple[str, str, str]]:
+    """端上登记的端点；调固定 URL 的换回控制器端点再去对账。"""
     src = (ROOT / app / "src/api/endpoints.ts").read_text(encoding="utf-8")
-    return [(n, m.upper(), p) for n, m, p in
+    real = aliases()
+    return [(n, *real.get((m.upper(), p), (m.upper(), p))) for n, m, p in
             re.findall(r'(\w+):\s*\{\s*method:\s*"(\w+)",\s*path:\s*"([^"]+)"', src)]
 
 

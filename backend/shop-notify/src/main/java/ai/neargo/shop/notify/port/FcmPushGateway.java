@@ -146,7 +146,7 @@ public class FcmPushGateway implements PushGateway {
             String t = strField(resp.body(), "access_token");
             if (resp.statusCode() / 100 != 2 || t == null || t.isBlank()) {
                 throw new PushException("FCM 取 token 失败：" + resp.statusCode()
-                        + " " + resp.body(), resp.statusCode() / 100 == 5);
+                        + " " + strField(resp.body(), "error"), resp.statusCode() / 100 == 5);
             }
             int expiresIn = intField(resp.body(), "expires_in");
             accessToken = t;

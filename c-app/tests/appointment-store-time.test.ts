@@ -7,8 +7,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { FULFILLMENT } from "@shared/utils/constants";
 
-const h = vi.hoisted(() => ({ query: {} as Record<string, string>, api: {} as Record<string, (...a: unknown[]) => unknown>,
-  picked: "", labels: [] as string[] }));
+const h = vi.hoisted(() => ({ query: {} as Record<string, string>, api: {} as Record<string, (...a: unknown[]) => unknown> }));
 vi.mock("@dcloudio/uni-app", () => {
   const run = (cb: (q: Record<string, string>) => unknown) => void cb(h.query);
   return { onLoad: run, onShow: run, onHide: vi.fn(), onUnload: vi.fn(), onPullDownRefresh: vi.fn(), onReachBottom: vi.fn(),
@@ -19,9 +18,9 @@ vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (k: string, p?: { t?: string }
 vi.mock("@/ports/phone-login", () => ({ nativePhoneAuthorization: true }));
 vi.mock("@/shared/fly", () => ({ flyToCart: vi.fn(), tapPoint: () => ({ x: 0, y: 0 }), setCartAnchor: vi.fn(),
   clearCartAnchor: vi.fn(), registerCartAnchor: vi.fn(), flyState: { visible: false } }));
-vi.mock("@ai-shop/ui/prompt", () => ({ confirm: async () => true, prompt: vi.fn(),
-  pick: async (o: { items: string[] }) => { h.labels = o.items; const i = o.items.indexOf(h.picked); return i < 0 ? null : i; } }));
+vi.mock("@ai-shop/ui/prompt", () => ({ confirm: async () => true, prompt: vi.fn() }));
 
+import AppointmentPicker from "@/components/biz/biz-appointment-picker.vue";
 import ConfirmPage from "@/pages/order-confirm/index.vue";
 import GoodsPage from "@/pages/goods/index.vue";
 import OrderPage from "@/pages/order/index.vue";
@@ -39,7 +38,7 @@ const preview = (...zones: (string | null | undefined)[]) => async () => ({ amou
 
 async function open(page: object, query: Record<string, string> = {}) {
   h.query = query;
-  const w = mount(page, { global: { mocks: { $t: (k: string, p?: { t?: string }) => (p?.t ? `${k} ${p.t}` : k) },
+  const w = mount(page, { global: { components: { "biz-appointment-picker": AppointmentPicker }, mocks: { $t: (k: string, p?: { t?: string }) => (p?.t ? `${k} ${p.t}` : k) },
     stubs: { "sh-scaffold": { template: "<main><slot/></main>" }, "sh-actionbar": { template: "<div><slot/></div>" },
       "biz-sku-row": { template: "<div><slot/><slot name='right'/></div>" }, "sh-tabs": true, "biz-merchant-bar": true, "biz-review": true } } });
   await flushPromises();
@@ -54,10 +53,18 @@ async function checkout(query: Record<string, string> = {}) {
   return open(ConfirmPage, { fulfillment: FULFILLMENT.APPOINTMENT, ...query });
 }
 const slotCard = (w: Page) => w.findAll(".recv").find((x) => x.text().includes("confirm.appointmentSlot"))!;
-async function choose(w: Page, label: string) {
-  h.picked = label;
+const texts = (w: Page, css: string) => w.findAll(css).map((x) => x.text());
+async function openPanel(w: Page) {
   await slotCard(w).trigger("tap");
   await flushPromises();
+}
+async function choose(w: Page, day: string, time: string) {
+  await openPanel(w);
+  await pickTime(w, day, time);
+}
+async function pickTime(w: Page, day: string, time: string) {
+  await w.findAll(".date").find((x) => x.text() === day)!.trigger("tap");
+  await w.findAll(".time").find((x) => x.text().startsWith(time))!.trigger("tap");
 }
 async function submit(w: Page) {
   await w.findComponent({ name: "biz-phone-login-button" }).vm.$emit("ready", { userChanged: false });
@@ -71,8 +78,7 @@ beforeEach(() => {
   useUserStore().token = "tok";
   useUserStore().user = { userNo: "U1", phone: "0912345678" } as never;
   Object.assign(uni, { redirectTo: vi.fn(), navigateTo: vi.fn() });
-  h.labels = [];
-  h.api = { addressList: async () => [ADDRESS], createOrder: vi.fn(async () => ({ orderNo: "O1" })), cartList: async () => [], goodsGroup: async () => null, goodsBatch: async () => null,
+  h.api = { appointmentSlots: vi.fn(async () => ({ scheduled: false, slots: [] })), addressList: async () => [ADDRESS], createOrder: vi.fn(async () => ({ orderNo: "O1" })), cartList: async () => [], goodsGroup: async () => null, goodsBatch: async () => null,
     couponBest: async () => ({ discountMinor: 0, usable: [], unusable: [] }),
     orderCapability: async () => ({ merchants: [], usablePayMethods: null, usablePayModes: ["ONLINE"] }) };
 });
@@ -84,7 +90,7 @@ describe("确认订单", () => {
   it.each([["Asia/Taipei", TAIPEI_9], ["Asia/Dubai", DUBAI_9]])("★★★ %s 的店选 9 点，提交与显示都是门店的 9 点", async (zone, want) => {
     h.api.orderPreview = preview(zone);
     const w = await checkout();
-    await choose(w, "2027-01-01 09:00");
+    await choose(w, "01-01", "09:00");
     expect(slotCard(w).text()).toContain("2027-01-01 09:00");
     await submit(w);
     expect(h.api.createOrder).toHaveBeenCalledWith(expect.objectContaining({ appointmentAt: want }));
@@ -94,16 +100,17 @@ describe("确认订单", () => {
     h.api.orderPreview = preview("Asia/Taipei");
     const w = await checkout();
     vi.setSystemTime(TAIPEI_9);
-    await choose(w, "");
-    expect(h.labels.slice(0, 5)).toEqual(["2027-01-01 11:00", "2027-01-01 14:00", "2027-01-01 16:00", "2027-01-01 18:00", "2027-01-02 09:00"]);
+    await openPanel(w);
+    expect(texts(w, ".date")).toEqual(["01-01", "01-02", "01-03", "01-04", "01-05", "01-06", "01-07"]);
+    expect(texts(w, ".time")).toEqual(["11:00", "14:00", "16:00", "18:00"]);
   });
 
   it.each([["旧后端没给时区", preview(undefined)], ["不认识的时区", preview("America/New_York")],
     ["试算失败", async () => { throw new Error("x"); }]])("★★★ %s：不能选、不能提交，说明原因；点一下重试", async (_, answer) => {
     h.api.orderPreview = answer;
     const w = await checkout({ appointmentAt: String(TAIPEI_9) });
-    await choose(w, "");
-    expect(h.labels).toEqual([]);
+    await openPanel(w);
+    expect(texts(w, ".date")).toEqual([]);
     expect(slotCard(w).text()).toContain("confirm.whyNoStoreTime");
     await submit(w);
     expect(h.api.createOrder).not.toHaveBeenCalled();
@@ -116,8 +123,9 @@ describe("确认订单", () => {
 
   it("★★★ 两家店时区相同照常；不同就不能提交", async () => {
     h.api.orderPreview = preview("Asia/Taipei", "Asia/Shanghai");
-    await choose(await checkout(), "2027-01-01 09:00");
-    expect(h.labels[0]).toBe("2027-01-01 09:00");
+    const same = await checkout();
+    await choose(same, "01-01", "09:00");
+    expect(slotCard(same).text()).toContain("2027-01-01 09:00");
 
     h.api.orderPreview = preview("Asia/Taipei", "Asia/Dubai");
     const w = await checkout({ appointmentAt: String(TAIPEI_9) });
@@ -128,14 +136,11 @@ describe("确认订单", () => {
 });
 
 describe("商品详情", () => {
-  const slots = ["2026-12-31", "2027-01-01"].map((date) => ({ date, times: [{ time: "09:00", left: 2 }, { time: "21:00", left: 2 }] }));
   const goods = (timeZone?: string) => async () => ({ goodsNo: "G1", title: "清洗", cover: "🧹", type: "SERVICE", price: 100, onSale: true,
     fulfillments: [FULFILLMENT.APPOINTMENT], specGroups: [], skus: [{ skuNo: "S1", optionValues: [], spec: "", price: 100, stock: 3 }],
-    merchant: { merchantNo: "M1", name: "店" }, store: { storeNo: "ST1", storeName: "店", timeZone }, promotions: [], params: [], slots });
-  const texts = (w: Page, css: string) => w.findAll(css).map((x) => x.text());
+    merchant: { merchantNo: "M1", name: "店" }, store: { storeNo: "ST1", storeName: "店", timeZone }, promotions: [], params: [] });
   async function buyAt(w: Page, day: string, time: string) {
-    await w.findAll(".date").find((x) => x.text() === day)!.trigger("tap");
-    await w.findAll(".time").find((x) => x.text().startsWith(time))!.trigger("tap");
+    await pickTime(w, day, time);
     await w.find(".actionbar__buy").trigger("tap");
     await flushPromises();
   }
@@ -148,11 +153,12 @@ describe("商品详情", () => {
 
   it("★★★ 已过的日期与时段按门店时区去掉", async () => {
     h.api.goodsDetail = goods("Asia/Taipei");
-    expect(texts(await open(GoodsPage, { goodsNo: "G1" }), ".date")).toEqual(["01-01"]);
+    expect(texts(await open(GoodsPage, { goodsNo: "G1" }), ".date")[0]).toBe("01-01");
+    // 迪拜是 12-31 20:30，当天几个整点都过了
     h.api.goodsDetail = goods("Asia/Dubai");
     const w = await open(GoodsPage, { goodsNo: "G1" });
-    expect(texts(w, ".date")).toEqual(["12-31", "01-01"]);
-    expect(texts(w, ".time__t")).toEqual(["21:00"]);
+    expect(texts(w, ".date")).toEqual(["01-01", "01-02", "01-03", "01-04", "01-05", "01-06"]);
+    expect(texts(w, ".time__t")).toEqual(["09:00", "11:00", "14:00", "16:00", "18:00"]);
   });
 
   it("★★★ 没有门店时区：不给选，也买不了，说明原因", async () => {
@@ -163,6 +169,108 @@ describe("商品详情", () => {
     await w.find(".actionbar__buy").trigger("tap");
     await flushPromises();
     expect(uni.navigateTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("门店开了排期", () => {
+  const H = 3_600_000;
+  /** 台北 01-01 09:00、01-01 14:00、01-07 09:00 */
+  const slot = (slotNo: string, startAt: number, remaining = 2) => ({ slotNo, storeNo: "ST0", startAt, endAt: startAt + H,
+    capacity: 3, booked: 3 - remaining, remaining, status: "OPEN" });
+  const ALL = [slot("S1", TAIPEI_9), slot("S2", TAIPEI_9 + 5 * H, 1), slot("S3", TAIPEI_9 + 6 * 24 * H)];
+  const scheduled = (...slots: object[]) => vi.fn(async () => ({ scheduled: true, slots }));
+  const carried = { appointmentAt: String(TAIPEI_9), appointmentSlotNo: "S1" };
+  const goodsOf = async () => ({ goodsNo: "G1", title: "清洗", cover: "🧹", type: "SERVICE", price: 100, onSale: true,
+    fulfillments: [FULFILLMENT.APPOINTMENT], specGroups: [], skus: [{ skuNo: "S1", optionValues: [], spec: "", price: 100, stock: 3 }],
+    merchant: { merchantNo: "M0", name: "店" }, store: { storeNo: "ST0", storeName: "店", timeZone: "Asia/Taipei" }, promotions: [], params: [] });
+  beforeEach(() => {
+    h.api.orderPreview = preview("Asia/Taipei");
+    h.api.appointmentSlots = scheduled(...ALL);
+    h.api.goodsDetail = goodsOf;
+  });
+
+  it("★★★ 确认订单：问的是门店今天起 7 天，只列门店的时段，按天分开，带时段号提交", async () => {
+    const w = await checkout();
+    // 台北 01-01 00:00 起第 7 天结束 = 01-08 00:00
+    expect(h.api.appointmentSlots).toHaveBeenCalledWith("ST0", NOW, Date.UTC(2027, 0, 7, 16));
+    await openPanel(w);
+    expect(texts(w, ".date")).toEqual(["01-01", "01-07"]);
+    expect(texts(w, ".time__t")).toEqual(["09:00–10:00", "14:00–15:00"]);
+    await pickTime(w, "01-01", "14:00");
+    await submit(w);
+    expect(h.api.createOrder).toHaveBeenCalledWith(expect.objectContaining({ appointmentAt: TAIPEI_9 + 5 * H, appointmentSlotNo: "S2" }));
+  });
+
+  it("★★★ 商品详情：选了门店的时段才能买，时段号带到确认订单", async () => {
+    const w = await open(GoodsPage, { goodsNo: "G1" });
+    await w.find(".actionbar__buy").trigger("tap");
+    expect(uni.navigateTo).not.toHaveBeenCalled();
+    await pickTime(w, "01-07", "09:00");
+    await w.find(".actionbar__buy").trigger("tap");
+    await flushPromises();
+    expect(uni.navigateTo).toHaveBeenCalledWith({ url: expect.stringContaining(`&appointmentAt=${TAIPEI_9 + 6 * 24 * H}&appointmentSlotNo=S3`) });
+  });
+
+  it("★★★ 都约满了：两页都说明原因，不退回整点", async () => {
+    h.api.appointmentSlots = scheduled();
+    const g = await open(GoodsPage, { goodsNo: "G1" });
+    expect(g.text()).toContain("goods.whyNoOpenSlot");
+    expect(texts(g, ".time")).toEqual([]);
+    const w = await checkout();
+    await openPanel(w);
+    expect(slotCard(w).text()).toContain("confirm.whyNoOpenSlot");
+    expect(texts(w, ".time")).toEqual([]);
+  });
+
+  it("★★★ 时段取不到：不当成没开排期，点一下重试", async () => {
+    h.api.appointmentSlots = async () => { throw new Error("x"); };
+    const g = await open(GoodsPage, { goodsNo: "G1" });
+    expect(g.text()).toContain("goods.whyNoSchedule");
+    expect(texts(g, ".time")).toEqual([]);
+    const w = await checkout(carried);
+    expect(slotCard(w).text()).toContain("confirm.whyNoSchedule");
+    await submit(w);
+    expect(h.api.createOrder).not.toHaveBeenCalled();
+    h.api.appointmentSlots = scheduled(...ALL);
+    await openPanel(w);
+    expect(slotCard(w).text()).toContain("2027-01-01 09:00");
+  });
+
+  it.each([["被抢完或停约", { appointmentAt: String(TAIPEI_9), appointmentSlotNo: "GONE" }],
+    ["门店刚开排期，带来的是整点", { appointmentAt: String(TAIPEI_9) }]])("★★★ 进页时带来的时段不在了（%s）：清掉并提示重选", async (_, query) => {
+    const w = await checkout(query as unknown as Record<string, string>);
+    expect(slotCard(w).text()).toContain("confirm.failSlot");
+    await submit(w);
+    expect(h.api.createOrder).not.toHaveBeenCalled();
+  });
+
+  it.each([[80014], [80015]])("★★★ 提交时后端回 %i：提示重选、刷新时段，备注与地址还在，重选后能提交", async (code) => {
+    const w = await checkout(carried);
+    await w.find("input").setValue("门口有狗");
+    const { ApiError } = await import("@shared/net/http-client");
+    h.api.createOrder = vi.fn(async () => { throw new ApiError(code, "x"); });
+    h.api.appointmentSlots = scheduled(ALL[1]!);
+    await submit(w);
+    expect(uni.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "confirm.failSlot" }));
+    expect(slotCard(w).text()).toContain("confirm.failSlot");
+    h.api.createOrder = vi.fn(async () => ({ orderNo: "O1" }));
+    await choose(w, "01-01", "14:00");
+    await submit(w);
+    expect(h.api.createOrder).toHaveBeenCalledWith(expect.objectContaining({ appointmentSlotNo: "S2", remark: "门口有狗", addressId: "A1" }));
+  });
+
+  it("★★★ 页面放着时时段开始了：不提交，提示重选", async () => {
+    const w = await checkout(carried);
+    vi.setSystemTime(TAIPEI_9);
+    await submit(w);
+    expect(h.api.createOrder).not.toHaveBeenCalled();
+    expect(slotCard(w).text()).toContain("confirm.failSlot");
+  });
+
+  it("★★★ 几家店一起结算、有店开了排期：提示分开下单", async () => {
+    h.api.orderPreview = preview("Asia/Taipei", "Asia/Taipei");
+    const w = await checkout();
+    expect(slotCard(w).text()).toContain("confirm.whySlotSeparate");
   });
 });
 

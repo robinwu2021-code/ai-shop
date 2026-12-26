@@ -318,7 +318,7 @@ export interface CreateOrderReqBody {
   payMode?: string;
   /**
    * APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 ——
-   * 没开则忽略，走 `appointmentAt` 那条旧路（兼容期）。
+   * 没开则不传，走 `appointmentAt` 那条旧路；传了就一定按时段判。
    */
   appointmentSlotNo?: string;
   /** 幂等 key，防重复提交 */

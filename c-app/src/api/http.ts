@@ -81,6 +81,7 @@ import type {
   StoreHome,
   StoreCard,
   StoreCodeImage,
+  StoreSchedule,
   Message,
   Order,
   ShipmentTrace,
@@ -300,6 +301,7 @@ export const httpApi: ShopApi = {
   storeGoods: (no, q) =>
     call<PageResult<Goods>>("storeGoods", { no }, { ...q } satisfies StoreGoodsQuery),
   storeAcode: (no) => call<StoreCodeImage>("storeAcode", { no }),
+  appointmentSlots: (storeNo, from, to) => call<StoreSchedule>("appointmentSlots", {}, { storeNo, from, to }),
   storeByCode: (storeCode, deviceId) =>
     http.get<StoreHome>(ENDPOINTS.storeByCode.path, { storeCode, deviceId }),
   frequentItems: (no) =>

@@ -21,6 +21,7 @@ import {
 } from "./text-parse";
 import { useMerchantStore } from "@/stores/merchant";
 import { emptyPrices, usePriceRows } from "./price-rows";
+import { cutoffField } from "./cutoff";
 import { useGoodsPhotos } from "./photos";
 import { useCategoryPicker } from "./category";
 import { useGoodsParams } from "./params";
@@ -352,6 +353,7 @@ function toggleRestricted(code: string) {
  * 商家建出来的生鲜没有截单时间、不按实称，「按标称预扣、多退少补」这条链
  * 在真实数据上跑不起来。
  */
+const cutoff = cutoffField();
 const fresh = ref({ cutoffAt: "", arrivalDesc: "", weighed: false, origin: "" });
 const service = ref({ durationMin: "", storeName: "" });
 /** 时长归服务定义管：只读，保存也不带时长（后端同样不写，TDD-美业域迁移新库 §2.8 P8） */
@@ -1613,6 +1615,8 @@ onLoad(async (q) => {
     loadTemplates(),
     loadCategories(),
     loadStoreChannels(),
+    // 截单时间按门店时区回填，得等时区到了再换算
+    SHOW_FRESH_FIELDS ? merchant.ensureStoreTimeZone().catch(() => null) : null,
   ]).finally(() => { hydrating.value = false; });
   void loadInvMode(q.goodsNo);
   void loadPayMode(q.goodsNo);
@@ -1679,7 +1683,7 @@ onLoad(async (q) => {
   restrictedRegions.value = g.restrictedRegions ? [...g.restrictedRegions] : [];
   freightTemplateNo.value = g.freightTemplateNo ?? "";
   fresh.value = {
-    cutoffAt: g.cutoffAt ? new Date(g.cutoffAt).toISOString().slice(0, 16) : "",
+    cutoffAt: cutoff.show(g.cutoffAt),
     arrivalDesc: g.arrivalDesc ?? "",
     weighed: !!g.weighed,
     origin: g.origin ?? "",
@@ -1774,7 +1778,7 @@ function applyDraft(d: NonNullable<Awaited<ReturnType<typeof api.mGoodsDraft>>>,
   }
   if (d.fresh) {
     fresh.value = {
-      cutoffAt: d.fresh.cutoffAt ? new Date(d.fresh.cutoffAt).toISOString().slice(0, 16) : fresh.value.cutoffAt,
+      cutoffAt: d.fresh.cutoffAt ? cutoff.show(d.fresh.cutoffAt) : fresh.value.cutoffAt,
       arrivalDesc: d.fresh.arrivalDesc ?? fresh.value.arrivalDesc,
       weighed: d.fresh.weighed ?? fresh.value.weighed,
       origin: d.fresh.origin ?? fresh.value.origin,
@@ -1910,7 +1914,7 @@ async function save(thenSubmit = false) {
        */
       fresh: SHOW_FRESH_FIELDS && isFresh.value
         ? {
-            cutoffAt: fresh.value.cutoffAt ? new Date(fresh.value.cutoffAt).getTime() : undefined,
+            cutoffAt: cutoff.read(fresh.value.cutoffAt),
             arrivalDesc: fresh.value.arrivalDesc.trim(),
             weighed: fresh.value.weighed,
             origin: fresh.value.origin.trim(),

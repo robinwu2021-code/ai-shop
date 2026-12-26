@@ -1,6 +1,8 @@
 package ai.neargo.shop.channel.notify.port;
 
 import ai.neargo.shop.common.codec.JsonText;
+import ai.neargo.shop.common.wx.WxAccessToken;
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import ai.neargo.shop.spi.user.WxAcodePort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,10 +35,7 @@ import java.util.regex.Pattern;
  *       否则微信会校验 {@code page} 是否存在于已发布版本并直接拒绝</li>
  * </ol>
  *
- * <p><b>access_token 自己管一份</b>：{@link ai.neargo.shop.spi.notify.WxSubscribePort}
- * 那边也有一份，但它只在订阅消息开启时才存在（要模板号），而本通道不该被它的前置卡住。
- * 用的同样是 {@code stable_token} —— 老的 {@code cgi-bin/token} 每次签发都会挤掉上一个，
- * 多实例部署时两个实例互踢，表现为「随机的 40001」。两份缓存拿到的是同一个 token，无害。
+ * <p>令牌取自公共的 {@link WxAccessTokens}：本通道仍然不依赖订阅消息是否开启（那边要模板号）。
  */
 @Component("wxAcodeGateway")
 @ConditionalOnProperty(name = "shop.wx.acode.stub", havingValue = "false")
@@ -50,26 +49,22 @@ public class WxAcodeGateway implements WxAcodePort {
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private final String host;
-    private final String appid;
-    private final String secret;
+    private final WxAccessToken accessToken;
     /** 小程序还没发布时必须为 false，否则微信校验 page 是否存在于已发布版本 */
     private final boolean checkPath;
-
-    private volatile String token;
-    private volatile long tokenExpireAt;
 
     public WxAcodeGateway(@Value("${shop.wx.host:https://api.weixin.qq.com}") String host,
                           @Value("${shop.wx.appid:}") String appid,
                           @Value("${shop.wx.secret:}") String secret,
-                          @Value("${shop.wx.acode.check-path:false}") boolean checkPath) {
+                          @Value("${shop.wx.acode.check-path:false}") boolean checkPath,
+                          WxAccessTokens accessTokens) {
         this.host = host;
-        this.appid = appid;
-        this.secret = secret;
         this.checkPath = checkPath;
         if (appid == null || appid.isBlank() || secret == null || secret.isBlank()) {
             throw new IllegalStateException(
                     "小程序码已开启（shop.wx.acode.stub=false）但缺少 WX_APPID / WX_SECRET");
         }
+        this.accessToken = accessTokens.of(host, appid, secret);
         log.info("[wxacode] 小程序码通道已启用 appid={} checkPath={}", appid, checkPath);
     }
 
@@ -88,28 +83,23 @@ public class WxAcodeGateway implements WxAcodePort {
          * 它会被截断，于是扫出来的码带着半截店铺码，落地页找不到店。
          */
         String s = scene.length() > 32 ? scene.substring(0, 32) : scene;
-        byte[] png = request(s, page, accessToken(false));
-        if (png == null) {
-            // 40001 = token 失效（另一个实例刷过）。强制刷一次再试，只重试一次
-            png = request(s, page, accessToken(true));
-        }
-        return png;
+        return request(s, page);
     }
 
     /** @return PNG 字节；微信回的是 JSON（错误）时返回 null */
-    private byte[] request(String scene, String page, String accessToken) {
+    private byte[] request(String scene, String page) {
         String body = "{\"scene\":\"" + JsonText.escape(scene) + "\""
                 + (page == null || page.isBlank() ? "" : ",\"page\":\"" + JsonText.escape(page) + "\"")
                 + ",\"check_path\":" + checkPath
                 + ",\"env_version\":\"release\"}";
         try {
-            HttpResponse<byte[]> resp = http.send(
-                    HttpRequest.newBuilder(URI.create(host + "/wxa/getwxacodeunlimit?access_token=" + accessToken))
+            HttpResponse<byte[]> resp = accessToken.call(token -> http.send(
+                    HttpRequest.newBuilder(URI.create(host + "/wxa/getwxacodeunlimit?access_token=" + token))
                             .timeout(Duration.ofSeconds(10))
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                             .build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
+                    HttpResponse.BodyHandlers.ofByteArray()));
             byte[] out = resp.body();
             /*
              * **成功回的是图片字节，失败回的是 JSON** —— 同一个 200。
@@ -128,46 +118,6 @@ public class WxAcodeGateway implements WxAcodePort {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
-        }
-    }
-
-    private String accessToken(boolean forceRefresh) {
-        if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
-            return token;
-        }
-        synchronized (this) {
-            if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
-                return token;
-            }
-            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
-                    + "\",\"secret\":\"" + JsonText.escape(secret) + "\""
-                    // 常规刷新**不要传 force_refresh** —— 传了就退化成老 token 接口的互踢行为
-                    + (forceRefresh ? ",\"force_refresh\":true" : "") + "}";
-            String resp = postJson("/cgi-bin/stable_token", body);
-            String t = strOf(resp, "access_token");
-            if (t == null || t.isBlank()) {
-                throw new IllegalStateException("取 access_token 失败：" + resp);
-            }
-            token = t;
-            // 到期前 5 分钟就换新，避免拿着一个正好过期的 token 去请求
-            tokenExpireAt = System.currentTimeMillis() + (intOf(resp, "expires_in") - 300) * 1000L;
-            return token;
-        }
-    }
-
-    private String postJson(String path, String body) {
-        try {
-            return http.send(HttpRequest.newBuilder(URI.create(host + path))
-                            .timeout(Duration.ofSeconds(10))
-                            .header("Content-Type", "application/json")
-                            .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                            .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).body();
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException("微信接口网络失败：" + e.getMessage(), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("微信接口调用被中断", e);
         }
     }
 

@@ -1492,6 +1492,12 @@
           "ar": "العنوان خارج نطاق التوصيل — غيّره أو غيّر طريقة التسليم"
         },
         {
+          "key": "confirm.failSlot",
+          "zh-CN": "刚才选的时段约不上了，请重新选一个",
+          "en": "The slot you picked is no longer available. Please choose another",
+          "ar": "لم يعد الموعد الذي اخترته متاحًا. يرجى اختيار موعد آخر"
+        },
+        {
           "key": "confirm.failStock",
           "zh-CN": "库存不够了，调一下数量再试",
           "en": "Not enough stock — adjust the quantity",
@@ -1804,10 +1810,22 @@
           "ar": "اختر عنوان التوصيل للمتابعة"
         },
         {
+          "key": "confirm.whyNoOpenSlot",
+          "zh-CN": "这家店近 {n} 天没有可约的时段",
+          "en": "This store has no open slots in the next {n} days",
+          "ar": "لا توجد مواعيد متاحة لدى هذا المتجر خلال {n} أيام"
+        },
+        {
           "key": "confirm.whyNoPayMethod",
           "zh-CN": "这一车商品没有共同支持的支付方式，分开下单即可",
           "en": "No payment method works for all of these items — order them separately",
           "ar": "لا توجد طريقة دفع مشتركة لهذه المنتجات — اطلبها بشكل منفصل"
+        },
+        {
+          "key": "confirm.whyNoSchedule",
+          "zh-CN": "暂时取不到可约时段，点「上门时段」重试",
+          "en": "Couldn't load available slots. Tap \"Appointment slot\" to retry",
+          "ar": "تعذّر تحميل المواعيد المتاحة. اضغط على «موعد الزيارة» لإعادة المحاولة"
         },
         {
           "key": "confirm.whyNoSlot",
@@ -1832,6 +1850,12 @@
           "zh-CN": "有商家本期收款额度不足，暂时下不了单",
           "en": "A shop has used up its collection quota for this period",
           "ar": "نفد حدّ التحصيل لأحد المتاجر هذه الفترة"
+        },
+        {
+          "key": "confirm.whySlotSeparate",
+          "zh-CN": "这几家店要分开预约，请分开下单",
+          "en": "These stores take bookings separately. Please order separately",
+          "ar": "يجب حجز موعد كل متجر على حدة. يرجى الطلب بشكل منفصل"
         },
         {
           "key": "confirm.whyStoreTimeMixed",
@@ -2540,6 +2564,18 @@
           "zh-CN": "该商品仅在活动期间销售",
           "en": "Only sold during promotions",
           "ar": "يُباع هذا المنتج خلال العروض فقط"
+        },
+        {
+          "key": "goods.whyNoOpenSlot",
+          "zh-CN": "这家店近 {n} 天没有可约的时段",
+          "en": "This store has no open slots in the next {n} days",
+          "ar": "لا توجد مواعيد متاحة لدى هذا المتجر خلال {n} أيام"
+        },
+        {
+          "key": "goods.whyNoSchedule",
+          "zh-CN": "暂时取不到可约时段，请稍后再试",
+          "en": "Couldn't load available slots. Please try again later",
+          "ar": "تعذّر تحميل المواعيد المتاحة. يرجى المحاولة لاحقًا"
         },
         {
           "key": "goods.whyNoSku",
@@ -9164,6 +9200,12 @@
           "ar": "عرض السعر صالح حتى {time}"
         },
         {
+          "key": "bizMall.checkout.notSaved",
+          "zh-CN": "手机存不下这次下单的编号，没有提交。请清理存储空间后再试。",
+          "en": "This phone could not save the order number, so nothing was submitted. Free up storage and try again.",
+          "ar": "تعذّر على الهاتف حفظ رقم هذا الطلب، فلم يُرسل شيء. أفرغ مساحة ثم أعد المحاولة."
+        },
+        {
           "key": "bizMall.checkout.offlineHint",
           "zh-CN": "提交后会给出平台收款账户。请在截止时间前转账，再回到订单上传转账凭证；平台核对到账后开通权益、安排发货。",
           "en": "After you submit, we'll show the platform's bank account. Transfer before the deadline, then upload the transfer receipt on the order. Access and shipping start once the platform confirms the payment.",
@@ -9176,10 +9218,22 @@
           "ar": "المبلغ المستحق"
         },
         {
+          "key": "bizMall.checkout.pendingHint",
+          "zh-CN": "上次提交没有收到结果。再点「提交订单」会沿用上次的报价，不会重复下单。",
+          "en": "No result came back for your last submission. Submitting again reuses the same quote and won’t create a second order.",
+          "ar": "لم تصل نتيجة الإرسال السابق. إعادة الإرسال تستخدم عرض السعر نفسه ولن تنشئ طلبًا ثانيًا."
+        },
+        {
           "key": "bizMall.checkout.quoting",
           "zh-CN": "正在报价…",
           "en": "Getting a quote…",
           "ar": "جارٍ إعداد عرض السعر…"
+        },
+        {
+          "key": "bizMall.checkout.recovered",
+          "zh-CN": "上次提交的订单已经生成",
+          "en": "Your last submission went through",
+          "ar": "تم إنشاء الطلب من الإرسال السابق"
         },
         {
           "key": "bizMall.checkout.submit",
@@ -9198,6 +9252,12 @@
           "zh-CN": "商品总额",
           "en": "Total",
           "ar": "الإجمالي"
+        },
+        {
+          "key": "bizMall.checkout.unknown",
+          "zh-CN": "没有收到结果，订单可能已经生成。请再点一次「提交订单」确认，不会重复下单。",
+          "en": "No result came back; the order may exist. Submit again to check. It won’t create a second order.",
+          "ar": "لم تصل النتيجة وربما أُنشئ الطلب. أعد الإرسال للتحقق، ولن يُنشأ طلب ثانٍ."
         },
         {
           "key": "bizMall.checkout.upgradeCredit",
@@ -11042,6 +11102,12 @@
           "ar": "الجمهور"
         },
         {
+          "key": "couponSend.check",
+          "zh-CN": "确认结果",
+          "en": "Check result",
+          "ar": "التحقق من النتيجة"
+        },
+        {
           "key": "couponSend.confirmBody",
           "zh-CN": "向 {n} 人各发放一张「{title}」，发出后不可撤回",
           "en": "Each of {n} people gets one “{title}”. This can't be recalled",
@@ -11082,6 +11148,30 @@
           "zh-CN": "最多支出",
           "en": "Max spend",
           "ar": "أقصى مصروف"
+        },
+        {
+          "key": "couponSend.notSaved",
+          "zh-CN": "手机存不下这次发放的编号，没有发出。请清理存储空间后再试。",
+          "en": "This phone could not save the send number, so nothing was sent. Free up storage and try again.",
+          "ar": "تعذّر على الهاتف حفظ رقم هذا الإرسال، فلم يُرسل شيء. أفرغ مساحة ثم أعد المحاولة."
+        },
+        {
+          "key": "couponSend.pendingHint",
+          "zh-CN": "发放请求已发出，但没有收到结果。点「确认结果」查清楚，不会重复发。查清之前，不要另选包含同一批人的人群再发。",
+          "en": "The send went out but no result came back. Tap “Check result” to find out; nobody gets it twice. Until then, don’t send to another audience that includes the same people.",
+          "ar": "أُرسل الطلب لكن لم تصل نتيجته. اضغط «التحقق من النتيجة» لمعرفتها، ولن يتكرر الإرسال. قبل ذلك لا ترسل إلى جمهور آخر يضم الأشخاص أنفسهم."
+        },
+        {
+          "key": "couponSend.pendingRow",
+          "zh-CN": "{n} 人 · {at}",
+          "en": "{n} people · {at}",
+          "ar": "{n} شخصًا · {at}"
+        },
+        {
+          "key": "couponSend.pendingTitle",
+          "zh-CN": "这次发放的结果待确认",
+          "en": "Send result not confirmed",
+          "ar": "نتيجة الإرسال غير مؤكدة"
         },
         {
           "key": "couponSend.preset.ALL",
@@ -11136,6 +11226,12 @@
           "zh-CN": "发给",
           "en": "Send to",
           "ar": "إرسال إلى"
+        },
+        {
+          "key": "couponSend.unknown",
+          "zh-CN": "没有收到结果，可能已经发出。请点「确认结果」查清楚。",
+          "en": "No result came back; it may have been sent. Tap “Check result” to find out.",
+          "ar": "لم تصل النتيجة وربما تم الإرسال. اضغط «التحقق من النتيجة» لمعرفتها."
         },
         {
           "key": "couponSend.unlimited",
