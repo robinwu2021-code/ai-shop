@@ -42,6 +42,7 @@ import ai.neargo.shop.food.dto.WeekScheduleInput;
 import ai.neargo.shop.food.dto.ExceptionInput;
 import ai.neargo.shop.food.policy.MenuScheduleDefinitions;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -50,6 +51,7 @@ import ai.neargo.shop.food.policy.MenuDrafts;
 import ai.neargo.shop.food.service.MenuService;
 import ai.neargo.shop.food.policy.MenuWorkingDefinitionAccess;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.MenuChanged;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
@@ -108,7 +110,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         this.composition = composition;
         this.port = port; this.menus = new MenuDrafts(port, json);
         this.policies = policies; this.actions = actions;
-        this.idem = idem; this.publisher = publisher; this.json = json; this.clock = clock;
+        this.idem = ReleasingIdempotency.wrap(idem); this.publisher = publisher; this.json = json; this.clock = clock;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         read = new TransactionTemplate(manager);
@@ -129,16 +131,23 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         String hash = FoodCommandFingerprint.hash("create-menu:v1", json.writeValueAsString(req));
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, CreateMenuResultVO.class));
         if (replay.isPresent()) return replay.get();
+        String number = CommandBusinessKey.derive("FMNU", "CREATE_MENU", entity, store, actor, key);
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, CreateMenuResultVO.class, () -> {
-                timezone(entity, store, req.timezone());
-                var row = new MenuDrafts.Menu(entity, store, BizKey.next("FMNU"), req.name(), req.menuType(),
-                        req.timezone(), null, null, req.priority(), req.exclusiveGroup(), StoreMenuPort.DRAFT, 0,
-                        List.of(), Map.of(), null, 0);
-                menus.insert(row);
-                record(entity, store, actor, key, "CREATE_MENU", null, row.view());
-                return new CreateMenuResultVO(row.menuNo(), 0L, "DRAFT");
-            }));
+            return idem.execute(key, scope, actor, hash, CreateMenuResultVO.class, () -> {
+                // 草稿没有版本号，表上的唯一键挡不住第二张同号草稿；上一次其实写成了就在这里回冲突
+                if (read.execute(tx -> menus.find(entity, store, number, false)) != null) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                return write.execute(tx -> {
+                    timezone(entity, store, req.timezone());
+                    var row = new MenuDrafts.Menu(entity, store, number, req.name(), req.menuType(),
+                            req.timezone(), null, null, req.priority(), req.exclusiveGroup(), StoreMenuPort.DRAFT, 0,
+                            List.of(), Map.of(), null, 0);
+                    menus.insert(row);
+                    record(entity, store, actor, key, "CREATE_MENU", null, row.view());
+                    return new CreateMenuResultVO(row.menuNo(), 0L, "DRAFT");
+                });
+            });
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -153,7 +162,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuResultVO.class));
         if (replay.isPresent()) return replay.get();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> write.execute(tx -> {
                 var row = head(entity, store, number, true);
                 editable(row, req.version());
                 timezone(entity, store, req.timezone());
@@ -180,7 +189,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuScheduleResultVO.class));
         if (replay.isPresent()) return replay.get();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuScheduleResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, MenuScheduleResultVO.class, () -> write.execute(tx -> {
                 var row = head(entity, store, number, true);
                 editable(row, req.version());
                 var before = row.view();
@@ -217,7 +226,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var facts = composition.facts(entity, store, definition, currency);
         currency.refresh();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuCompositionResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, MenuCompositionResultVO.class, () -> write.execute(tx -> {
                 currency.guardTransaction();
                 var row = head(entity, store, number, true);
                 editable(row, req.version()); timezone(entity, store, row.timezone());
@@ -289,7 +298,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
             }
         }
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuContextsResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, MenuContextsResultVO.class, () -> write.execute(tx -> {
                 var row = head(entity, store, number, true);
                 editable(row, req.version());
                 var before = row.contextInputs();
@@ -331,7 +340,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuResultVO.class));
         if (replay.isPresent()) return replay.get();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> write.execute(tx -> {
                 var row = head(entity, store, number, true);
                 editable(row, req.version());
                 var before = row.view();
@@ -355,7 +364,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuResultVO.class));
         if (replay.isPresent()) return replay.get();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> write.execute(tx -> {
                 var row = head(entity, store, req.configNo(), true);
                 if (row.version() != req.version() || !row.disabled() || row.configVersion() == Long.MAX_VALUE) {
                     throw BizException.of(ErrorCode.CONFLICT);

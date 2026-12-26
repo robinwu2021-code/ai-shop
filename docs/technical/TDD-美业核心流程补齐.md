@@ -3,7 +3,7 @@
 状态：已实现（未部署）
 关联：[美业-任务清单](美业-任务清单.md) §1.0 的 5.2、5.4、5.7、5.11、5.13、5.16、5.20、5.24、5.27、5.31；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)；[TDD-美业收退款异常待办](TDD-美业收退款异常待办.md)
 代码基线：ai-shop `fcea012b53`
-创建：2026-12-23 · 最后更新：2026-12-23
+创建：2026-12-23 · 最后更新：2026-12-26（补 5.55 顾客名）
 
 预约、到店、服务、结账四步里，有些事只有「建预约的那台机器」或店主才做得成。这一批把判断移到后端：结账按服务单认顾客，签到按店员的权限，名单和清单由后端一次给齐。只改后端；App 怎么接见 §3。
 
@@ -26,6 +26,7 @@
 | AC13 | 5.16 技师任务带项目名、预约时间、顾客称呼；没有顾客资料权限的只给遮罩称呼 | `MyTask` |
 | AC14 | 5.24 工单账单的每张门店订单带单号和付款方式 | `IndustryStoreOrderPort.View#paymentMethods`、`SourceBillVO` |
 | AC15 | 5.31 三处测试守卫与现状一致 | §2「测试守卫」 |
+| AC17 | 5.55 店员看的页面与单据上，会员显示的是本店登记的名字，不是账号默认的「微信用户」；会员查不到时照旧显示昵称，清单与打印都不失败。顾客看得到的地方不出现这个名字 | `MemberQueryPort#membersAmong`、`DisplayNames`、`BeautyPrintSourceFactsPortImpl`，见 §2「顾客名」 |
 | AC16 | 旧版 App 照常能用：不改已有字段的含义，默认排序不变，旧请求的重放摘要不变 | 只加可空字段 |
 
 **孤立项**：没有落点的 AC 无；设计里没有挂不上 AC 的条目。
@@ -101,6 +102,33 @@
 7. **技师任务（5.16）**。遮罩称呼＝首字加 `**`，与配送单同一写法；任何情况都不给电话。
 8. **付款方式（5.24）**。零售按收款流水给去重后的方式，用零售订单页同一套词（`CASH`、`CARD`、`EXTERNAL_POS` 外接刷卡机、`BANK_TRANSFER` 等；没记方式的线上付给支付渠道）。退款行不算。
 
+### 顾客名（5.55，2026-12-26）
+
+**原来**：有账号的顾客只取账号昵称，没改过的就是「微信用户」。会员端口只回答是不是会员，不带名字。
+
+**名字在哪**：会员没有单独的姓名列。商家给会员登记的名字存在主体会员的 `mbr_member.remark`，Pocket 新增会员时填的「姓名」、会员名单上显示的名字都是它。
+
+**端口**：`MemberQueryPort#membersAmong(entityNo, userNos)` 由返回账号集合改成返回 `账号 → MemberBrief(name)`。是不是会员与名字一次查出，不多一次查询。口径不变：只给本主体的有效会员，线索与拉黑的不在里面。这个方法只有美业在用；美业不直接读会员表。
+
+**先后**：
+
+| 顾客 | 显示 |
+|---|---|
+| 散客，这次登记了称呼 | 登记的称呼 |
+| 有账号（含认领过、没留称呼的散客），是本店会员且登记了名字 | 会员名 |
+| 其余有账号的 | 账号昵称 |
+
+散客的称呼排在最前：那是店员为这一次来访登记的，原来就排在账号资料前面。
+
+- 用到的地方：预约清单与详情、我的任务、服务单与任务单。Pocket 的服务单、结账、会员优惠标题用的都是预约清单这个名字。
+- **顾客看得到的地方不用会员名**：它是店员随手写的备注（两端 App 都标成「备注」，例「三樓陳小姐」）。
+  - 消费凭条（`SERVICE_COMPLETE`）照旧印账号昵称：打印目录写明它「交給顧客」。
+  - 服务单（`SERVICE_ORDER`）、任务单（`SERVICE_START`）印会员名：任务单给技师；服务单写的是要做哪些、谁来做，带「施作前請看手機上的過敏提醒」这类给店员的提示，打印目录、模板设计与 Pocket 都没有说它交给顾客。店里若改成给顾客，要一起改回昵称。
+  - 顾客端接口（`/mp/x/beauty`）都不带：`DisplayNames#customers` 只有商家的预约清单、详情、过时没处理的预约与技师任务在用；顾客自己的详情里 `customer` 固定为空。
+- 会员查不到：清单与任务退回昵称，是不是会员留空；打印也退回昵称。都记日志。
+- 遮罩不变：没有顾客资料权限的，任务上只给「首字＋**」，清单不给顾客。
+- 打印单据的单号含内容摘要，名字变了就是新的一张；已经打过的那张不受影响。
+
 ### 测试守卫（5.31）
 
 - 设计表清单补 `bty_service_aftersale`，它是现行表。
@@ -159,6 +187,7 @@
 | AC13 | `CoreFlowIT#myTasksSayWhatWhenAndForWhom`、`DisplayNamesTest#maskedNameKeepsOneWholeCharacter` |
 | AC14 | `CoreFlowIT#billNamesOrdersAndPaymentMethods`、`IndustryStoreOrderPortImplTest#singleReadNamesThePaymentMethods`、`StoreOrderMysqlTest#industryReadsManyOrdersInAFixedNumberOfQueries` |
 | AC15 | `RetiredBeautyMigrationRefTest`；`DesignTableNameTest` 里已没有美业的表，但还有别的模块没登记，这条测试仍是红的 |
+| AC17 | `MemberAudienceFlowTest#manyUsersAtOnce`、`DisplayNamesTest#membersGoByTheNameTheStoreGaveThem`、`#memberNameSurvivesAMissingAccount`、`#unreachableMemberServiceLeavesMembershipOpen`、`BeautyPrintSourceFactsPortImplTest#membersArePrintedByTheNameTheStoreGaveThem`、`#receiptHandedToTheCustomerDoesNotShowTheStoresNote`；顾客端：`CoreFlowIT#customersNeverSeeTheStoresNote`；清单与任务：`CoreFlowIT` |
 | AC16 | 原有的 `StoreSaleCheckoutIT`、`PricedCheckoutIT`、`AppointmentBusinessIT`（旧请求与重放） |
 
 ## §6 偏差与没做的
@@ -169,3 +198,4 @@
 - 预置角色「前台接待」只有看和管理预约，没有「顾客资料」。5.11 之后能签到，但开单会回 403。用户 12-23 定：加上，并能结账和收款。迁移 `db/n_base/V9__receptionist_front_desk_perms.sql`（主库 `n_base`，由 root 执行）补 `biz:customer`、`biz:order:view`、`trade:checkout:prepare`、`mch:pay:collect`、`pay:cash:receive`、`pos:shift:own`；不给退款和改价。模板在正式库仍是未发布的草稿，没有门店在用；迁移只改草稿，不发布。
 - 会员号只加在预约上，现场直接开单（`walk-in/create`）没有加。
 - 只按金额退、没分到行上的，仍列为没处理；要让它消失得在零售按行退。
+- 5.55：b-app 新增会员时这一栏叫「备注」，店家可能写的不是名字；写了什么，店员的清单、服务单和任务单上就显示什么。交给顾客的消费凭条与顾客端接口不带。

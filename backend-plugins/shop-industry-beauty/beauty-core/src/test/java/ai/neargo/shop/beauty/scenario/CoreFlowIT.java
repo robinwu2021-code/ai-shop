@@ -15,6 +15,7 @@ import ai.neargo.shop.beauty.dto.SubmitServicesReq.BenefitChoice;
 import ai.neargo.shop.beauty.dto.CheckInReq;
 import ai.neargo.shop.beauty.dto.CreateAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.MyAppointmentQuery;
 import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
@@ -27,6 +28,7 @@ import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
@@ -40,7 +42,6 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -57,9 +58,10 @@ class CoreFlowIT extends StoreSaleFixture {
     ApplicationContextRunner business() {
         when(users.findAll(any())).thenAnswer(call -> {
             outside();
-            return Map.of("USR1", new UserQueryPort.UserBrief("USR1", "王小明", "5678", null));
+            return Map.of("USR1", new UserQueryPort.UserBrief("USR1", "微信用户", "5678", null));
         });
-        when(members.membersAmong(any(), any())).thenReturn(Set.of("USR1"));
+        when(members.membersAmong(any(), any())).thenReturn(
+                Map.of("USR1", new MemberQueryPort.MemberBrief("王小明")));
         when(goods.getGoodsBatch(any(), any(), any())).thenAnswer(call -> {
             outside();
             return List.of(new GoodsCatalogQueryPort.GoodsSummary("G", "E", "S", "剪髮", null, true, "APPROVED", 1));
@@ -308,6 +310,24 @@ class CoreFlowIT extends StoreSaleFixture {
                     new RegisterGuestReq("+886912345678", "林小姐", true), "GUEST").guestNo();
             assertReason(ErrorCode.CONFLICT, BeautyReasons.APPOINTMENT_CUSTOMER_SET,
                     () -> register(context, booked, revision + 1, null, guest));
+        });
+    }
+
+    /** 5.55：会员名是店员写的备注，顾客自己的预约清单、详情、服务单账单里都不出现。 */
+    @Test
+    void customersNeverSeeTheStoresNote() {
+        withTechnician().run(context -> {
+            String number = book(context, 1, CreateMyAppointmentReq.AT_STORE, "BOOK", start, "P1").appointmentNo();
+            assertThat(row(context, number).customer().name()).isEqualTo("王小明");
+            String order = arrive(context, number).workOrderNo();
+            login(LoginUser.consumer("USR1", "customer"));
+            var service = context.getBean(AppointmentService.class);
+            var detail = service.getMyAppointment("USR1", number);
+            assertThat(detail.appointment().customer()).isNull();
+            assertThat(json.writeValueAsString(List.of(detail,
+                    service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20, null)),
+                    context.getBean(CustomerCheckoutService.class).bill("USR1", order))))
+                    .contains(number, order).doesNotContain("王小明");
         });
     }
 

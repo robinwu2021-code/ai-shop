@@ -122,7 +122,8 @@ sql < "$food"
 assert_sql "SELECT GROUP_CONCAT(name ORDER BY role_code) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%'" 餐饮收银员,餐饮店长,餐饮服务员
 assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_WAITER'" biz:order:view,biz:print:submit,biz:receive,biz:verify,mch:pay:collect
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_CASHIER'" 13
-assert_sql "SELECT COUNT(*) FROM mch_role_point m WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER'" 24
+assert_sql "SELECT COUNT(*) FROM mch_role_point m WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER'" 25
+assert_sql "SELECT GROUP_CONCAT(role_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND perm_code='pos:dine:merge' AND role_code LIKE 'SYS_FNB_%'" SYS_FNB_MANAGER
 assert_sql "SELECT COUNT(*) FROM mch_role_point p WHERE entity_no='@SYSTEM' AND role_code IN ('SYS_FNB_WAITER','SYS_FNB_CASHIER') AND NOT EXISTS (SELECT 1 FROM mch_role_point m WHERE m.entity_no='@SYSTEM' AND m.role_code='SYS_FNB_MANAGER' AND m.perm_code=p.perm_code)" 0
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER' AND perm_code='biz:finance'" 0
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%' AND perm_code='biz:print:submit'" 3
@@ -135,7 +136,7 @@ assert_sql "SELECT COUNT(*) FROM mch_role_template t JOIN mch_role_template_rev 
 sql -e "UPDATE mch_role_template SET availability='CLOSED',updated_by='ops' WHERE template_code='FNB_WAITER'"
 sql < "$food"
 assert_sql "SELECT availability FROM mch_role_template WHERE template_code='FNB_WAITER'" CLOSED
-assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 42
+assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 43
 echo 'PASS: food role templates'
 # 店长模板加对齐权限：投影到共享店长，重跑不再发版，有草稿时不动，不改主体副本
 align=backend/shop-app/src/main/resources/db/n_base/V10__manager_stock_align.sql

@@ -1,6 +1,7 @@
 package ai.neargo.shop.spi.member;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -112,10 +113,14 @@ public interface MemberQueryPort {
     record GradeDiscount(String gradeCode, String gradeName, int payableRateBp, String versionNo) {
     }
 
-    /** 这些账号里哪些是这家主体的会员（口径同 {@link #judge} 的 {@code member}）；清单页用，免得逐人问。 */
-    default Set<String> membersAmong(String entityNo, Set<String> userNos) {
-        return userNos.stream().filter(no -> judge(entityNo, no).member())
-                .collect(java.util.stream.Collectors.toSet());
+    /**
+     * 这些账号里哪些是这家主体的会员（口径同 {@link #judge} 的 {@code member}），按账号给，不是会员的不在里面。
+     * 清单页用，免得逐人问。
+     */
+    Map<String, MemberBrief> membersAmong(String entityNo, Set<String> userNos);
+
+    /** @param name 商家给他登记的名字，就是会员名单上显示的那个（会员备注）；没登记为空 */
+    record MemberBrief(String name) {
     }
 
     /**

@@ -136,6 +136,7 @@
 | `service/list` 10404 | 「這家店還沒有開放網上預約」 | 16 |
 | `service/get` 或试排 10404 | 项目已下架，去看其他项目 | 21 |
 | 查时段空表带 `reason=OUTSIDE_SALE_HOURS`，或试排回 `OUTSIDE_SALE_HOURS` | 「這天不提供這個項目，請選其他日期」 | 17 |
+| 查时段空表带 `reason=SERVICE_PRICE_ZERO`，或试排回 `SERVICE_PRICE_ZERO` | 用词条原文，去看其他项目；不当作没查全 | 21 |
 | `GOODS_SALE_LIMIT_SHORT` | 「選的項目今天已經售完，請換一個項目或聯絡門店」 | 21 |
 | 查时段回空表，`complete=true`，没有 `reason` | 约满 | 17 |
 | 查时段 `complete=false` | 列出查到的，提示没查全，不说约满 | 18 |

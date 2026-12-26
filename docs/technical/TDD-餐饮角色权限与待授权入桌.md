@@ -26,6 +26,7 @@
 
 | AC16 | 收银员能查、能开发票，能看本店收款记录；店长另能作废发票、发起原路退款、更正与作废场外收款；服务员都不能 | `FNB_CASHIER` 加 `biz:invoice:read`、`biz:invoice:issue`、`mch:pay:order:view`；`FNB_MANAGER` 再加 `biz:invoice:void`、`mch:pay:refund`、`mch:pay:offline:manage` |
 | AC17 | 发票设置、跨税别开票只归老板 | 三个模板都不带 `biz:invoice:setup`、`biz:invoice:tax-override` |
+| AC18 | 店长能并台、拆单；服务员、收银员不能 | `FNB_MANAGER` 加 `pos:dine:merge`；只在 App 上挡 |
 
 **孤立项**：无。
 
@@ -98,6 +99,7 @@
 | `FNB_MANAGER` 餐饮店长 | 上面两个的全部 | 服务员、收银员能做的都能做 |
 | | `biz:aftersale` | 退菜审核、重试退款、撤回；作废未收的单；外带没付款时取消 |
 | | `biz:order:reprice` | 结账直接打折、直接赠菜；给店员签发店长授权单（PIN 认的也是这个码） |
+| | `pos:dine:merge` | 并台、拆单（用户 12-26 定只给店长）。App 按它决定能不能按；**后端两个接口现在只认 `biz:verify`** |
 | | `biz:store` | 桌台、区域、桌码、点餐设定、营业日历；日结；全店用桌记录 |
 | | `pos:shift:others` | 看他人交班 |
 | | `biz:goods` | 标停售、设限量；改菜单、口味、加料、套餐、工位、配方。它是整块的商品权限，**也能改价格、上下架**；商品资料按主体保存，连锁时会影响其他门店 |

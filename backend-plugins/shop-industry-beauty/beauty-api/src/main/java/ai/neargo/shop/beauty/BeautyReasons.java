@@ -43,6 +43,8 @@ public final class BeautyReasons {
     public static final String PLAN_START_IN_PAST = "PLAN_START_IN_PAST";
     /** 选的到店时间不在这个项目的售卖时段内。 */
     public static final String OUTSIDE_SALE_HOURS = "OUTSIDE_SALE_HOURS";
+    /** 项目标价 0 元（多半是还没定价），不能约也不能开单。合计 0 元付不了款的是 {@link #ZERO_AMOUNT}。 */
+    public static final String SERVICE_PRICE_ZERO = "SERVICE_PRICE_ZERO";
     /** 看好时间之后，项目的价格、时长或内容改过：重新选时间。 */
     public static final String SERVICE_CHANGED = "SERVICE_CHANGED";
     /** 同一来源已经占着一段时间。 */
@@ -180,7 +182,7 @@ public final class BeautyReasons {
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
             DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, SELF_CANCEL_CLOSED,
-            OUTSIDE_SALE_HOURS, SERVICE_CHANGED, CUSTOMER_PAY_OFF, DUE_CHANGED, ZERO_AMOUNT,
+            OUTSIDE_SALE_HOURS, SERVICE_PRICE_ZERO, SERVICE_CHANGED, CUSTOMER_PAY_OFF, DUE_CHANGED, ZERO_AMOUNT,
             PROPOSAL_CLOSED, ITEM_TERMS_CHANGED, TOO_MANY_ITEMS, CHECKOUT_UNCONFIRMED,
             ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
             ErrorCode.GOODS_SALE_LIMIT_SHORT.name());

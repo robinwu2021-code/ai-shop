@@ -8,6 +8,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceTaskTicketServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.print.api.PrintTicketService;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -33,11 +34,13 @@ public class BeautyPrintAutoConfiguration {
             BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceParticipationMapper participations, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<UserQueryPort> users, ObjectProvider<PersonnelFactsPort> personnel,
-            ObjectProvider<GoodsCatalogQueryPort> goods, StorePrices market, ObjectMapper json,
+            ObjectProvider<GoodsCatalogQueryPort> goods,
+            ObjectProvider<MemberQueryPort> members, StorePrices market, ObjectMapper json,
             @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) ObjectProvider<PlatformTransactionManager> printing,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new BeautyPrintSourceFactsPortImpl(db, orders, tasks, participations,
-                new BeautyPrintSourceFactsPortImpl.Lookups(stores, users, personnel, goods, market), json,
+                new BeautyPrintSourceFactsPortImpl.Lookups(stores, users, personnel, goods, members,
+                        market), json,
                 printing::getObject, clock);
     }
 

@@ -27,6 +27,7 @@ import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.DishService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DishChanged;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -84,7 +85,7 @@ public class DishServiceImpl implements DishService {
         this.media = media;
         this.dishes = dishes;
         this.actions = actions;
-        this.idempotency = idempotency;
+        this.idempotency = ReleasingIdempotency.wrap(idempotency);
         this.publisher = publisher;
         this.json = json;
         this.catalog = catalog;
@@ -193,8 +194,8 @@ public class DishServiceImpl implements DishService {
         String scope = FoodCommandFingerprint.scope("SAVE_DISH", entity, store);
         String hash = FoodCommandFingerprint.hash("save-dish:v1", goods, json.writeValueAsString(normalized));
         try {
-            return transaction.execute(status -> idempotency.execute(key, scope, actor, hash, DishResultVO.class,
-                    () -> {
+            return idempotency.execute(key, scope, actor, hash, DishResultVO.class,
+                    () -> transaction.execute(status -> {
                         currency.guardTransaction();
                         return save(entity, store, goods, actor, key, normalized);
                     }));

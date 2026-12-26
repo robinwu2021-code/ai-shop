@@ -25,6 +25,7 @@ import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort.PersonnelFact;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -41,6 +42,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -65,6 +67,7 @@ class BeautyPrintSourceFactsPortImplTest {
     private static final String REMINDER = "施作前請看手機上的過敏提醒，並再向顧客確認";
     private final BtyServiceTask cut = task("BTST1", "G1", "P1", "染劑過敏\t先試敏");
     private final BtyServiceTask dye = task("BTST2", "G2", "P2", null);
+    private final MemberQueryPort members = mock(MemberQueryPort.class);
     private BeautyPrintSourceFactsPortImpl port;
 
     @BeforeEach
@@ -103,7 +106,7 @@ class BeautyPrintSourceFactsPortImplTest {
                 mock(BeautyMappers.AppointmentItemMapper.class), mock(BeautyBooking.class), json, null, tx);
         port = new BeautyPrintSourceFactsPortImpl(db, orders, tasks, participations,
                 new BeautyPrintSourceFactsPortImpl.Lookups(provider(stores), provider(users), provider(people),
-                        provider(goods), TaipeiMarket.prices()), json, () -> tx,
+                        provider(goods), provider(members), TaipeiMarket.prices()), json, () -> tx,
                 Clock.fixed(Instant.parse("2026-12-24T08:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -177,6 +180,40 @@ class BeautyPrintSourceFactsPortImplTest {
         assertThat(second.path("fields").path("personnelDisplay").asString()).isEqualTo("阿哲");
         assertThat(second.path("fields").path("safetyNotice").asString()).isEqualTo(REMINDER);
         assertThat(second.path("lines")).hasSize(1);
+    }
+
+    /** 5.55：会员印本店登记的名字；会员那边查不到就照旧印账号昵称，不让整张印不出来。 */
+    @Test
+    void membersArePrintedByTheNameTheStoreGaveThem() {
+        when(members.membersAmong("E", Set.of("U1")))
+                .thenReturn(Map.of("U1", new MemberQueryPort.MemberBrief("Carl")));
+        assertThat(customer()).isEqualTo("Carl（尾號 5678）");
+        when(members.membersAmong("E", Set.of("U1"))).thenReturn(Map.of("U1", new MemberQueryPort.MemberBrief(null)));
+        assertThat(customer()).isEqualTo("林小姐（尾號 5678）");
+        when(members.membersAmong("E", Set.of("U1"))).thenThrow(new IllegalStateException("down"));
+        assertThat(customer()).isEqualTo("林小姐（尾號 5678）");
+    }
+
+    /** 会员名是店员写的备注，不能让顾客看到：交给顾客的消费凭条印账号昵称，店员用的两种印会员名。 */
+    @Test
+    void receiptHandedToTheCustomerDoesNotShowTheStoresNote() {
+        when(members.membersAmong("E", Set.of("U1")))
+                .thenReturn(Map.of("U1", new MemberQueryPort.MemberBrief("三樓陳小姐")));
+        cut.setStatus(BtyServiceTask.DONE);
+        cut.setDoneQty(BigDecimal.ONE);
+        order.setStatus(BtyWorkOrder.SERVICE_FINISHED);
+        order.setFinishedAt(LocalDateTime.parse("2026-12-24T07:30:00"));
+        assertThat(customer("SERVICE_COMPLETE")).isEqualTo("林小姐（尾號 5678）");
+        assertThat(customer("SERVICE_ORDER")).isEqualTo("三樓陳小姐（尾號 5678）");
+        assertThat(customer("SERVICE_START")).isEqualTo("三樓陳小姐（尾號 5678）");
+    }
+
+    private String customer() {
+        return customer("SERVICE_ORDER");
+    }
+
+    private String customer(String scene) {
+        return content(refs(scene).getFirst()).path("fields").path("customerDisplay").asString();
     }
 
     @Test

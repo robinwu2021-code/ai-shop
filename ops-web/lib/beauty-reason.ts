@@ -18,6 +18,7 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   RESOURCE_UNAVAILABLE: ["这个时段技师或房间不可用，请换一个时间", "The technician or room is not available then. Please choose another time"],
   PLAN_START_IN_PAST: ["选的时间已经过了，请重新选时间", "That time has already passed. Please choose another time"],
   OUTSIDE_SALE_HOURS: ["这个时间不提供选的项目，请换一个时间", "A selected service is not offered at that time. Please choose another time"],
+  SERVICE_PRICE_ZERO: ["这个项目标价 0 元，不能预约或开单，请先设置价格", "This service is priced at 0, so it cannot be booked or started. Please set its price first"],
   SERVICE_CHANGED: ["项目的价格或内容刚改过，请重新选时间", "The service was just updated. Please choose the time again"],
   CURRENT_HOLD_EXISTS: ["这笔预约已经占着一个时段，请刷新后再试", "This booking already holds a time. Please refresh and try again"],
   NEXT_BOOKING_OVERLAP: ["延长会和后面的预约重叠", "The extra time overlaps the next booking"],

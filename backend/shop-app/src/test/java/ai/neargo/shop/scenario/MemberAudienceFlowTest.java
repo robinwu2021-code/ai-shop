@@ -118,7 +118,11 @@ class MemberAudienceFlowTest {
         var mine = buyer(e);
         var other = buyer(entity());
         var asked = java.util.Set.of(mine.userNo(), other.userNo(), "U-NOBODY");
-        assertThat(memberPort.membersAmong(e, asked)).containsExactly(mine.userNo());
+        assertThat(memberPort.membersAmong(e, asked))
+                .isEqualTo(java.util.Map.of(mine.userNo(), new MemberQueryPort.MemberBrief(null)));
+        memberService.patch(e, mine.memberNo(), " Carl ", null);
+        assertThat(memberPort.membersAmong(e, asked))
+                .isEqualTo(java.util.Map.of(mine.userNo(), new MemberQueryPort.MemberBrief("Carl")));
         assertThat(asked).filteredOn(no -> memberPort.judge(e, no).member()).containsExactly(mine.userNo());
         assertThat(memberPort.membersAmong(e, java.util.Set.of())).isEmpty();
         jdbc.update("INSERT INTO usr_account(user_no,nickname,status,tenant_no,created_at,updated_at) "

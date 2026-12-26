@@ -12,6 +12,7 @@ import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.MyAppointmentQuery;
 import ai.neargo.shop.beauty.dto.MyAppointmentVO;
@@ -339,6 +340,52 @@ class CustomerBookingIT extends StoreSaleFixture {
             fails(ErrorCode.CONFLICT, BeautyReasons.SERVICE_CHANGED, () -> service.createMyAppointment("USR1",
                     new CreateMyAppointmentReq(seen.previewNo(), List.of(), null), "CHANGED"));
             assertThat(count("SELECT COUNT(*) FROM bty_appointment")).isZero();
+        });
+    }
+
+    /** 5.56：标价 0 元的约不了、改不了、开不了单，什么都没留下；早先约好的照样看得到、能取消、能到店，已付的能改时间。 */
+    @Test
+    void zeroPricedServiceCannotBeBookedButOldBookingsStayUsable() {
+        business().run(context -> {
+            customersMayPay();
+            var unpaid = book(context, 1, CreateMyAppointmentReq.AT_STORE, "UNPAID", start);
+            var paid = book(context, 1, CreateMyAppointmentReq.ONLINE, "PAID", start.plusHours(1));
+            paid(context, paid.payment().storeOrderNo(), 1000);
+            var old = book(context, 1, CreateMyAppointmentReq.AT_STORE, "OLD", start.plusHours(3));
+            int before = reserved();
+            quotePrice = 0;
+            var service = context.getBean(AppointmentService.class);
+            customer("USR1");
+            fails(ErrorCode.CONFLICT, BeautyReasons.SERVICE_PRICE_ZERO, () -> service.previewMyAppointment("USR1",
+                    new PreviewMyAppointmentReq("S", List.of(SKU), start.plusHours(2), "P1")));
+            fails(ErrorCode.CONFLICT, BeautyReasons.SERVICE_PRICE_ZERO, () -> service.previewMyAppointmentChange("USR1",
+                    unpaid.appointmentNo(), new PreviewMyAppointmentChangeReq(appointmentRevision(unpaid.appointmentNo()),
+                            start.plusHours(2), List.of(SKU), "P1")));
+            var found = context.getBean(AppointmentAvailabilityService.class)
+                    .queryPublicAvailability(times("P1", null, SKU));
+            assertThat(found.candidates()).isEmpty();
+            assertThat(found.reason()).isEqualTo(BeautyReasons.SERVICE_PRICE_ZERO);
+            login(LoginUser.merchant("A", "operator"));
+            fails(ErrorCode.CONFLICT, BeautyReasons.SERVICE_PRICE_ZERO, () -> context.getBean(ReceptionService.class)
+                    .receiveWalkIn("E", "S", "A", walkIn("M1", null), "WALKIN"));
+            assertThat(reserved()).isEqualTo(before);
+            assertThat(count("SELECT COUNT(*) FROM bty_work_order")).isZero();
+
+            customer("USR1");
+            assertThat(service.getMyAppointment("USR1", unpaid.appointmentNo()).booking().priceMinor()).isEqualTo(1000);
+            long revision = appointmentRevision(paid.appointmentNo());
+            var moved = service.previewMyAppointmentChange("USR1", paid.appointmentNo(),
+                    new PreviewMyAppointmentChangeReq(revision, start.plusHours(2), List.of(SKU), "P1"));
+            assertThat(service.changeMyAppointment("USR1", paid.appointmentNo(),
+                    new ChangeAppointmentReq(moved.previewNo(), revision, null, null), "MOVE").operationState())
+                    .isEqualTo("SUCCEEDED");
+            fails(ErrorCode.CONFLICT, BeautyReasons.SERVICE_PRICE_ZERO, () -> service.previewMyAppointmentChange("USR1",
+                    paid.appointmentNo(), new PreviewMyAppointmentChangeReq(appointmentRevision(paid.appointmentNo()),
+                            start.plusHours(2), List.of(SKU, SKU), "P1")));
+            assertThat(service.cancelMyAppointment("USR1", unpaid.appointmentNo(),
+                    new CancelAppointmentReq(appointmentRevision(unpaid.appointmentNo()), "改天"), "CANCEL").status())
+                    .isEqualTo("CANCELLED");
+            assertThat(arrive(context, old.appointmentNo()).workOrderNo()).isNotNull();
         });
     }
 

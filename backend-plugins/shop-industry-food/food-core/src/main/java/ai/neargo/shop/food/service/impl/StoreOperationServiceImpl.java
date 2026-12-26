@@ -28,6 +28,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.ServiceCalendarSaved;
 import ai.neargo.shop.spi.food.StorePolicyPublished;
@@ -90,7 +91,7 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         this.policies = policies;
         this.calendars = calendars;
         this.actions = actions;
-        this.idempotency = idempotency;
+        this.idempotency = ReleasingIdempotency.wrap(idempotency);
         this.publisher = publisher;
         this.json = json;
         this.clock = clock;
@@ -112,8 +113,9 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         String scope = FoodCommandFingerprint.scope("CREATE_POLICY", entityNo, storeNo);
         String hash = FoodCommandFingerprint.policy(req);
         try {
-            return transaction.execute(status -> idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
-                    () -> publish(entityNo, storeNo, actorNo, req, FoodCommandFingerprint.hash(scope, key))));
+            return idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
+                    () -> transaction.execute(status -> publish(entityNo, storeNo, actorNo, req,
+                            FoodCommandFingerprint.hash(scope, key))));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -137,8 +139,9 @@ public class StoreOperationServiceImpl implements StoreOperationService {
                 req.prepayDiningMinutes().toString(), req.postpayDeferRetailOrder().toString(),
                 req.version().toString());
         try {
-            return transaction.execute(status -> idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
-                    () -> switchTrading(entityNo, storeNo, actorNo, req, FoodCommandFingerprint.hash(scope, key))));
+            return idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
+                    () -> transaction.execute(status -> switchTrading(entityNo, storeNo, actorNo, req,
+                            FoodCommandFingerprint.hash(scope, key))));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -186,8 +189,8 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         String scope = FoodCommandFingerprint.scope("SAVE_CALENDAR", entityNo, storeNo);
         String hash = FoodCommandFingerprint.calendar(date, req, intervals);
         try {
-            return transaction.execute(status -> idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
-                    () -> saveDay(entityNo, storeNo, date, actorNo, req, intervals,
+            return idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
+                    () -> transaction.execute(status -> saveDay(entityNo, storeNo, date, actorNo, req, intervals,
                             FoodCommandFingerprint.hash(scope, key))));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -226,8 +229,8 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         String scope = FoodCommandFingerprint.scope("REMOVE_CALENDAR", entityNo, storeNo);
         String hash = FoodCommandFingerprint.hash("calendar-remove:v1", date.toString(), version.toString());
         try {
-            return transaction.execute(status -> idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
-                    () -> removeDay(entityNo, storeNo, date, actorNo, version,
+            return idempotency.execute(key, scope, actorNo, hash, OperationVO.class,
+                    () -> transaction.execute(status -> removeDay(entityNo, storeNo, date, actorNo, version,
                             FoodCommandFingerprint.hash(scope, key))));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);

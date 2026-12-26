@@ -175,6 +175,14 @@ class PublicCatalogIT extends BeautyExecutionFixture {
         });
     }
 
+    /** 5.56：标价 0 元的约不了，不列。 */
+    @Test
+    void zeroPricedServicesAreNotListed() {
+        items = List.of(item("G", "SKU", 0), item("G", "PAID", 1));
+        catalog().run(context -> assertThat(context.getBean(ServiceCatalogQueryService.class)
+                .listPublicServices("S").services()).extracting(PublicServiceBriefVO::skuNo).containsExactly("PAID"));
+    }
+
     /** 同一件商品的规格各有各的时长：有自己那一行用自己的，没有用商品默认的。 */
     @Test
     void eachVariantShowsItsOwnDuration() {
