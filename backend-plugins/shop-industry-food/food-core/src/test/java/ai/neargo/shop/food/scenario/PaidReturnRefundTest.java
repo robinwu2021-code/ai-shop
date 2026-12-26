@@ -1407,6 +1407,33 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             });
     }
 
+    /** 店员没写原因：默认原因照操作人 App 的语言，词条就是正式包里那四份；写了的照写的存 */
+    @Test
+    void theDefaultReturnReasonFollowsTheStaffLanguage() {
+        var words = new org.springframework.context.support.ReloadableResourceBundleMessageSource();
+        words.setBasename("file:../../../backend/shop-app/src/main/resources/i18n/messages");
+        words.setDefaultEncoding("UTF-8");
+        words.setFallbackToSystemLocale(false);
+        new ai.neargo.shop.common.Messages(words);
+        try {
+            Map.of("zh-CN", "没有送到厨房", "zh-TW", "沒有送到廚房", "en", "Not sent to the kitchen",
+                    "ar", "لم يُرسل إلى المطبخ").forEach((language, expected) -> {
+                org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag(language));
+                uncooked(c -> {
+                    c.handle(c.open().getFirst(), "RETURN", null);
+                    assertThat(c.db().queryForObject("SELECT reason FROM fnb_return", String.class)).isEqualTo(expected);
+                });
+            });
+            uncooked(c -> {
+                c.handle(c.open().getFirst(), "RETURN", "客人不等了");
+                assertThat(c.db().queryForObject("SELECT reason FROM fnb_return", String.class)).isEqualTo("客人不等了");
+            });
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+            new ai.neargo.shop.common.Messages(null);
+        }
+    }
+
     @Test
     void batchThatNeverReachedTheKitchenIsReturnedWhole() {
         uncooked(c -> {
