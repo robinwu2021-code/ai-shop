@@ -880,7 +880,8 @@ public class FoodAutoConfiguration {
             ObjectProvider<StoreCardQueryPort> stores, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager tradeManager) {
         return new ReservationServiceImpl(mapper, reservationTables, areas, tables, occupancy, actions,
-                checks, policies, ReleasingIdempotency.wrap(idem), json, numbers -> stores.getObject().cards(numbers), manager, tradeManager);
+                checks, policies, ReleasingIdempotency.wrap(idem), json, numbers -> stores.getObject().cards(numbers), manager, tradeManager,
+                Clock.systemUTC());
     }
 
     @Bean

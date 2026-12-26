@@ -112,6 +112,41 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
         checkOf(arrive(booking));
     }
 
+    /** 桌上有客人：3 小时内开始的预约不收，更晚的照收；到时桌子还没空，换一张桌就能入座 */
+    @Test
+    void aSeatedTableTakesLaterBookingsAndTheStaffMovesThemIfItIsStillBusy() throws Exception {
+        String busy = host.table(staff).path("tableNo").asString();
+        assertThat(open(busy).path("code").asInt()).isZero();
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        refused(host.request("POST", "/biz/x/food/reservation/create", booked(busy, now.plus(2, ChronoUnit.HOURS)),
+                staff, host.key()), "TABLE_IN_USE");
+        var start = now.plus(4, ChronoUnit.HOURS);
+        var booking = reserve(busy, start, start.plus(1, ChronoUnit.HOURS));
+
+        guestsAreDue(booking);
+        refused(arrive(booking), "TABLE_IN_USE");
+        assertThat(reservationStatus(booking)).isEqualTo("CONFIRMED");
+        String free = host.table(staff).path("tableNo").asString();
+        var seen = host.post("/biz/x/food/reservation/get", Map.of("reservationNo", booking.number()), staff, null)
+                .path("reservation");
+        host.post("/biz/x/food/reservation/update", Map.of("reservationNo", booking.number(), "version",
+                version(booking), "appointment", Map.of("partySize", 2, "startAt", seen.path("startAt").asString(),
+                        "endAt", seen.path("endAt").asString(), "contactRef", "guest",
+                        "tables", List.of(tableVersion(free))), "reason", "换桌"), staff, host.key());
+        checkOf(arrive(new Booking(booking.number(), free, null)));
+    }
+
+    private Map<String, Object> booked(String table, Instant start) {
+        var body = new java.util.HashMap<>(appointment(table, start));
+        body.put("storeNo", STORE);
+        return body;
+    }
+
+    private static void refused(JsonNode result, String reason) {
+        assertThat(result.path("code").asInt()).as(result.toString()).isEqualTo(10409);
+        assertThat(result.path("data").path("reason").asString()).as(result.toString()).isEqualTo(reason);
+    }
+
     /** 离预约不到 2 小时：散客开台、排队入座都不行，店员看得到是几点的预约；排队的号退回已叫号 */
     @Test
     void walkInsCannotTakeATableReservedWithinTwoHours() throws Exception {

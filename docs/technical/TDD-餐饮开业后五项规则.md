@@ -229,7 +229,7 @@ ALTER TABLE `fnb_reservation`
 
 ## §10 丙26：预订与订单异常的收尾（X94～X97）
 
-规则用户 2026-12-26 已定（清单第 117、118 项）。四件都只动餐饮，只进 `v2`；分支 `claude/coupon-missing-table-a393a3`，每件一个提交。
+规则用户 2026-12-26 已定（清单第 117、118 项）。四件都只动餐饮，只进 `v2`；分支 `claude/food-reservation-wrap-aacce0`，每件一个提交。
 
 | AC | 需求 | 落点 |
 |---|---|---|
@@ -260,6 +260,8 @@ ALTER TABLE `fnb_reservation`
 | `TABLE_TO_CLEAN` | 桌子待清 | 入座 |
 
 别的 10409 没有 `reason`，照旧。
+
+**已实现（2026-12-26）**：先红后绿。`Reservation*Test` 41 条、`CatalogOperationsAcceptanceTest` 9 条过；真 MySQL 整链 `FoodReservationPreorderNativeIT` 12 条过，含「2 小时后的不收、4 小时后的收下、到时没空换桌再入座」。
 
 ### §10.2 取消开桌后预订回到待到店（X97）
 

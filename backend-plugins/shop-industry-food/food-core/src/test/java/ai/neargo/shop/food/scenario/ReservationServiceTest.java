@@ -116,7 +116,7 @@ class ReservationServiceTest extends FoodWriteGuardFixture {
                     Mockito.mock(RequestIdempotencyPort.class),new ObjectMapper(),
                     Mockito.mock(StoreCardQueryPort.class),
                     Mockito.mock(PlatformTransactionManager.class),
-                    Mockito.mock(PlatformTransactionManager.class));
+                    Mockito.mock(PlatformTransactionManager.class),java.time.Clock.systemUTC());
         }
     }
 }

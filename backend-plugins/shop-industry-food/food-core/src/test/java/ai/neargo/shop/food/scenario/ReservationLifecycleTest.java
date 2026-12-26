@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
@@ -22,6 +23,7 @@ import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.ReservationContracts.ArriveReq;
+import ai.neargo.shop.food.dto.ReservationContracts.ChangeReq;
 import ai.neargo.shop.food.dto.ReservationContracts.CreateReq;
 import ai.neargo.shop.food.dto.ReservationContracts.DetailVO;
 import ai.neargo.shop.food.dto.ReservationContracts.TransitionReq;
@@ -42,6 +44,8 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.ReservationServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -100,7 +104,7 @@ class ReservationLifecycleTest {
             var row=new FnbReservationTable(); row.setTableNo("T"); return List.of(row);
         });
         service=new ReservationServiceImpl(rows,memberships,areas,tables,occupancies,actions,checks,policies,idem,
-                new ObjectMapper(),stores,manager,manager);
+                new ObjectMapper(),stores,manager,manager,Clock.systemUTC());
     }
     CreateReq request() {
         Instant start=Instant.now().plusSeconds(600).truncatedTo(ChronoUnit.MILLIS);
@@ -120,6 +124,75 @@ class ReservationLifecycleTest {
         when(occupancies.selectCount(any())).thenReturn(1L);
         code(this::create,ErrorCode.CONFLICT);
         verify(rows,never()).insert(any(FnbReservation.class));
+    }
+    ReservationServiceImpl at(Instant now) {
+        return new ReservationServiceImpl(rows,memberships,areas,tables,occupancies,actions,checks,policies,idem,
+                new ObjectMapper(),stores,manager,manager,Clock.fixed(now,ZoneOffset.UTC));
+    }
+    static CreateReq from(Instant start) {
+        return new CreateReq(2,start,start.plusSeconds(3600),"guest",List.of(new TableVersionReq("T",3L)));
+    }
+    static void refused(Runnable action,String reason) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BizDetailedException.class, failure -> {
+            assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(failure.details()).isEqualTo(Map.of("reason",reason));
+        });
+    }
+    /** 桌上有客人：只挡从现在起 3 小时内开始的；整 3 小时、更晚、隔天、跨午夜都照这个差算 */
+    @Test void seatedTableOnlyRefusesReservationsStartingWithinThreeHours() {
+        when(occupancies.selectCount(any())).thenReturn(1L);
+        for(var now:List.of(Instant.parse("2026-12-26T04:00:00Z"),Instant.parse("2026-12-26T22:30:00Z"),
+                Instant.parse("2026-12-26T15:59:59.500Z"))) {
+            var service=at(now);
+            for(var soon:List.of(Duration.ofMinutes(1),Duration.ofHours(2),Duration.ofHours(3).minusMillis(1))) {
+                saved.set(null);
+                refused(() -> service.create("E","S","staff",from(now.plus(soon)),"soon"),"TABLE_IN_USE");
+                assertThat(saved.get()).isNull();
+            }
+            for(var later:List.of(Duration.ofHours(3),Duration.ofHours(5),Duration.ofDays(1))) {
+                saved.set(null);
+                assertThat(service.create("E","S","staff",from(now.plus(later)),"later").reservation().status())
+                        .isEqualTo("CONFIRMED");
+            }
+        }
+    }
+    /** 改期照同一条规则；时间、桌都没动的（只改备注、人数）不再问桌上有没有人，也不被自己那笔挡 */
+    @Test void changingFollowsTheSameRuleButNeverRefusesWhatTheReservationAlreadyHolds() {
+        var now=Instant.parse("2026-12-26T04:00:00Z"); var evening=now.plus(Duration.ofHours(6));
+        when(occupancies.selectCount(any())).thenReturn(1L);
+        at(now).create("E","S","staff",from(evening),"create-key"); String number=saved.get().getReservationNo();
+        refused(() -> at(now).change("E","S","staff",number,new ChangeReq(0L,from(now.plus(Duration.ofHours(2))),"提前"),"early"),
+                "TABLE_IN_USE");
+        assertThat(saved.get().getStartAt().toInstant(ZoneOffset.UTC)).isEqualTo(evening);
+        at(now).change("E","S","staff",number,new ChangeReq(0L,from(now.plus(Duration.ofHours(4))),"提前一点"),"moved");
+        var close=now.plus(Duration.ofHours(3));
+        var kept=from(now.plus(Duration.ofHours(4)));
+        at(close).change("E","S","staff",number,new ChangeReq(1L,
+                new CreateReq(4,kept.startAt(),kept.endAt(),"guest",kept.tables()),"多两人"),"party");
+        assertThat(saved.get().getPartySize()).isEqualTo(4);
+        verify(memberships,times(2)).overlaps("E","S","T",saved.get().getStartAt(),saved.get().getEndAt(),number);
+    }
+    /** 过了预约时间桌子还没空：时间不动就还能换桌；时段已经结束、或改到另一个过去的时间不行 */
+    @Test void aLateReservationCanStillChangeTableUntilItEnds() {
+        var now=Instant.parse("2026-12-26T04:00:00Z"); var start=now.plus(Duration.ofMinutes(10));
+        at(now).create("E","S","staff",from(start),"create-key"); String number=saved.get().getReservationNo();
+        var late=start.plus(Duration.ofMinutes(20));
+        code(() -> at(late).change("E","S","staff",number,new ChangeReq(0L,from(start.plusSeconds(60)),"x"),"past"),
+                ErrorCode.BAD_REQUEST);
+        code(() -> at(start.plusSeconds(3600)).change("E","S","staff",number,new ChangeReq(0L,from(start),"x"),"over"),
+                ErrorCode.BAD_REQUEST);
+        assertThat(at(late).change("E","S","staff",number,new ChangeReq(0L,from(start),"换桌"),"table")
+                .reservation().version()).isEqualTo(1L);
+    }
+    @Test void everyRefusalSaysWhy() {
+        when(memberships.overlaps(any(),any(),any(),any(),any(),isNull())).thenReturn(1L);
+        refused(this::create,"TABLE_RESERVED");
+        var asked=request();
+        when(memberships.overlaps(any(),any(),any(),any(),any(),isNull())).thenReturn(0L);
+        refused(() -> service.create("E","S","staff",new CreateReq(9,asked.startAt(),asked.endAt(),"guest",asked.tables()),
+                "big"),"TABLE_TOO_SMALL");
+        refused(() -> service.create("E","S","staff",new CreateReq(2,asked.startAt(),asked.endAt(),"guest",
+                List.of(new TableVersionReq("T",2L))),"stale"),"TABLE_CHANGED");
     }
     @Test void changedCreateKeyPayloadRemainsRejectedAfterIdempotencyRetention() {
         var request=request(); service.create("E","S","staff",request,"create-key");
@@ -228,7 +301,7 @@ class ReservationLifecycleTest {
     final ReservationPreorderLifecycle preorders=mock(ReservationPreorderLifecycle.class);
     final ReservationServiceImpl split=new ReservationServiceImpl(rows,memberships,areas,tables,occupancies,actions,
             checks,policies,idem,new ObjectMapper(),stores,new DataSourceTransactionManager(industryDb),
-            new DataSourceTransactionManager(tradeDb));
+            new DataSourceTransactionManager(tradeDb),Clock.systemUTC());
     { split.setPreorderLifecycle(preorders); }
     static DataSource h2(String name) {
         return new DriverManagerDataSource("jdbc:h2:mem:"+name+"_"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1","sa","");
