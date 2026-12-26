@@ -3,6 +3,7 @@ package ai.neargo.shop.product.port;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -198,6 +199,14 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                 .stream().map(PrdSku::getSkuNo).toList();
         Map<String, Integer> available = storeStockReader.available(skuNos, storeNo);
         return skuNos.stream().filter(no -> available.getOrDefault(no, 0) <= threshold).count();
+    }
+
+    @Override
+    public boolean hasAppointmentGoods(String entityNo, String storeNo) {
+        return DataScopeContext.executeWithoutScope(() -> goodsMapper.exists(Wrappers.<PrdGoods>lambdaQuery()
+                .eq(PrdGoods::getEntityNo, entityNo)
+                .and(x -> x.eq(PrdGoods::getStoreNo, storeNo).or().isNull(PrdGoods::getStoreNo))
+                .like(PrdGoods::getFulfillments, '"' + Fulfillments.APPOINTMENT + '"')));
     }
 
     /**

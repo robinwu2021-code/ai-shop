@@ -367,6 +367,7 @@ export const ENDPOINTS: Record<keyof MerchantApi, EndpointDef> = {
   mDeliveryRule: { method: "GET", path: "/biz/delivery/rule", auth: true, summary: "自送规则" },
   mSaveDeliveryRule: { method: "POST", path: "/biz/delivery/rule", auth: true, summary: "保存自送规则" },
 
+  mAppointmentEntry: { method: "GET", path: "/biz/appointment-slot/entry", auth: true, summary: "工作台要不要显示预约排期入口" },
   mAppointmentSlots: { method: "GET", path: "/biz/stores/:storeNo/appointment-slots", auth: true, summary: "预约时段列表" },
   mOpenAppointmentSlot: { method: "POST", path: "/biz/stores/:storeNo/appointment-slots", auth: true, summary: "开预约时段" },
   mCloseAppointmentSlot: { method: "POST", path: "/biz/appointment-slots/:slotNo/close", auth: true, summary: "停约" },

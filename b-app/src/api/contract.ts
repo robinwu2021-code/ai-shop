@@ -34,6 +34,7 @@ import type {
   ShipPrecheck,
   ActivityConflict,
   AfterSale,
+  AppointmentEntry,
   AppointmentSlot,
   ArrivalIssueKind,
   AudienceItem,
@@ -1687,6 +1688,8 @@ export interface MerchantApi extends SalesInvoiceApi,ManagementApi,IssuerApi,Sto
   mSaveShipSetting(storeNo: string, body: SaveShipSettingReq): Promise<ShipSetting>;
 
   // ---- 预约排期（B-11.5）
+  /** 工作台要不要显示「预约排期」：本店有没有上门服务商品、开没开过时段 */
+  mAppointmentEntry(storeNo: string): Promise<AppointmentEntry>;
   /** 本店时段。**连约满的和停掉的一起列** —— 只给「还能约的」，商家看不出为什么没人约 */
   mAppointmentSlots(storeNo: string, from: number, to: number): Promise<AppointmentSlot[]>;
   mOpenAppointmentSlot(

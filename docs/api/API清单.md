@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1273 个接口**：后端已实现 932（73%）· 前端在调 1128
+**合计 1274 个接口**：后端已实现 933（73%）· 前端在调 1129
 
 ---
 
@@ -330,7 +330,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **511** 个接口 ｜ 后端已实现 **350**（68%）｜ 前端在调 **509**
+共 **512** 个接口 ｜ 后端已实现 **351**（69%）｜ 前端在调 **510**
 
 ### activities（4）
 
@@ -359,6 +359,12 @@
 | POST | `/biz/after-sale/{afterSaleNo}/reject` | 驳回售后 | `HandleAfterSaleReq` | `AfterSale` | 🔒 | ✅ | ✅ |
 | GET | `/biz/after-sale/by-order/{orderNo}` | 订单的当前售后 | — | `AfterSale` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/after-sale/worklist` | 分页售后待办 | — | `object` | 🔒 | ✅ | ✅ |
+
+### appointment-slot（1）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/appointment-slot/entry` | 工作台要不要显示预约排期入口 | — | `AppointmentEntry` | 🔒 | ✅ | ✅ |
 
 ### appointment-slots（1）
 

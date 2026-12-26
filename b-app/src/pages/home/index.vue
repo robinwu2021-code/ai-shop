@@ -265,6 +265,18 @@ const cells = computed(() => {
   return base.filter((c) => merchant.can(c.perm));
 });
 
+/** 已确认要显示「预约排期」的门店号。记门店号而不是 true / false：换店后上一家的结果自动作废 */
+const scheduleStore = ref("");
+
+/** 单独取，不进 load() 那一批：它慢或失败都不影响工作台其他内容。失败时保留这家店上次的结果 */
+async function loadScheduleEntry() {
+  const storeNo = merchant.storeNo;
+  if (!storeNo || !merchant.can("biz:store")) return;
+  const entry = await api.mAppointmentEntry(storeNo).catch(() => null);
+  if (!entry || storeNo !== merchant.storeNo) return;
+  scheduleStore.value = entry.hasAppointmentGoods || entry.hasSlots ? storeNo : "";
+}
+
 /**
  * 功能入口：两列小格，标题四字以内（2026-09-28 店主：入口太多，字小一号、两列排）。
  *
@@ -283,6 +295,9 @@ const entries = computed(() =>
     { key: "store", label: t("store.title"), route: ROUTES.store, perm: "biz:store" },
     // 发货设置：寄件人、地址、默认快递与重量，一次填好，发货时自动带出（TDD-快递100商家寄件 §7）
     { key: "ship", label: t("shipSetting.title"), route: ROUTES.shipSettings, perm: "biz:store" },
+    // 预约排期：只给用得上的店（TDD-顾客端按门店时段预约 §7.1）
+    ...(scheduleStore.value && scheduleStore.value === merchant.storeNo
+      ? [{ key: "schedule", label: t("schedule.title"), route: ROUTES.schedule, perm: "biz:store" }] : []),
     // 通知设置：来单 / 售后 / 评价各四条通道的开关 + 本店的企微群（TDD-来单四渠道与商家通知设置）
     { key: "notify", label: t("notifySetting.title"), route: ROUTES.notifySettings, perm: "biz:store" },
     { key: "catalog", label: t("storeCategories.title"), route: ROUTES.storeCategories, perm: "biz:store:admin" },
@@ -331,6 +346,7 @@ async function load() {
    * 输了的表现是：老板的经营数据/进件状态这一屏静悄悄地少几块，刷新一下又有了。
    */
   await merchant.ensureScope();
+  void loadScheduleEntry();
   /*
    * 三段状态与待办一起取：分开取的话「能不能收钱」会晚一拍出现，
    * 而那一拍里工作台看着是全绿的。

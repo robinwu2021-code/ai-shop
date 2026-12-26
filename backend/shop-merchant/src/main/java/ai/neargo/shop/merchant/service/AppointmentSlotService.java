@@ -45,6 +45,16 @@ public interface AppointmentSlotService {
     /** 买家可约的时段。没开排期与都约满了，时段都是空的，靠 {@code scheduled} 区分 */
     BookableSlotsVO bookable(String storeNo, long fromAt, long toAt);
 
+    /** 商家工作台要不要给「预约排期」入口：两项任一为真就给 */
+    EntryVO entry(String merchantNo, String storeNo);
+
+    /**
+     * @param hasAppointmentGoods 本店有没有上门服务商品。没上架的、草稿也算
+     * @param hasSlots            本店有没有开过时段。停约的、过期的也算，商家要找得回自己开过的
+     */
+    record EntryVO(boolean hasAppointmentGoods, boolean hasSlots) {
+    }
+
     /**
      * @param scheduled 这家店用不用排期，与下单同一个判断。
      *                  false 时买家自己选时间；true 时必须从 {@code slots} 里挑一个
