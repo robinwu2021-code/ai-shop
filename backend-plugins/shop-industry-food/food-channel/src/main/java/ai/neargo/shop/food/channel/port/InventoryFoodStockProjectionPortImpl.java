@@ -11,11 +11,14 @@ import ai.neargo.shop.spi.inventory.InventoryFoodStockProjectionPort;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /** FOOD edge translation only. Native transport, signing and breaker remain in inventory-client. */
 public final class InventoryFoodStockProjectionPortImpl implements InventoryFoodStockProjectionPort {
+    private static final Logger log=LoggerFactory.getLogger(InventoryFoodStockProjectionPortImpl.class);
     private final Supplier<InventoryReservationClient> client;
     private final ObjectMapper json;
     public InventoryFoodStockProjectionPortImpl(Supplier<InventoryReservationClient> client,ObjectMapper json){this.client=client;this.json=json;}
@@ -39,9 +42,13 @@ public final class InventoryFoodStockProjectionPortImpl implements InventoryFood
             if(source==null)throw InventoryException.of(InventoryError.UNAVAILABLE,"projection_client_not_configured");
             return operation.apply(source.projection(scope.entityNo(),"FOOD_SYNC"));
         }catch(InventoryException failure){
+            if(failure.error()==InventoryError.UNAUTHORIZED){
+                log.error("库存服务不认商城的系统凭证，请核对 shop.inventory.service.app-key / app-secret");
+            }
             var error=switch(failure.error()){
                 case BAD_REQUEST, PROFILE_INVALID, GATE_REF_MISSING -> ErrorCode.BAD_REQUEST;
-                case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
+                // 服务不认的是商城的系统凭证，不是登录的人；回 10401 的话 App 会把店员登出
+                case UNAUTHORIZED -> ErrorCode.INTERNAL_ERROR;
                 case FORBIDDEN, SYSTEM_NOT_SERVED, CAPABILITY_DISABLED -> ErrorCode.FORBIDDEN;
                 case NOT_FOUND -> ErrorCode.NOT_FOUND;
                 case CONFLICT, IDEMPOTENCY_CONFLICT, NOT_WRITER -> ErrorCode.CONFLICT;

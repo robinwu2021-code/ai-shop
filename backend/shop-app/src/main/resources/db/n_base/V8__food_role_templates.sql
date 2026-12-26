@@ -5,7 +5,8 @@
 -- 设打印主机、换手机接手、加打印机、改地址（biz:print:device）给店长（用户 12-24 定），收银员、服务员不给；打印模板与路由（biz:print:config）仍归老板。
 -- 收银员能查与开发票、看本店收款记录；店长另能作废发票、发起原路退款、更正与作废场外收款（用户 12-24 定，照零售补）。
 -- 发票设置（biz:invoice:setup）、跨税别开票（biz:invoice:tax-override）归老板，三个角色都不给；退现金（mch:pay:cash:refund）也不给。
--- 店长 = 前两个的全部，加退菜审核、改价与赠菜授权、门店经营、看他人交班、商品（停售、菜单、改价）、库存（报损、扣料）、打印设备与打印异常、
+-- 并台、拆单（pos:dine:merge）只给店长（用户 12-26 定），收银员、服务员不给。
+-- 店长 = 前两个的全部，加退菜审核、改价与赠菜授权、并台拆单、门店经营、看他人交班、商品（停售、菜单、改价）、库存（报损、扣料）、打印设备与打印异常、
 -- 作废发票、原路退款、更正场外收款；
 -- 不给 biz:finance（它还管结算与收款进件）。
 -- 打印的码由打印功能提供：SHOP_PRINT_ENABLED 没开时，三个角色都不会出现在门店的角色列表里。
@@ -24,7 +25,7 @@ INSERT INTO mch_role_template_rev(tenant_no,template_code,rev,display_name,descr
 SELECT 'MAIN',v.code,1,v.name,v.description,JSON_OBJECT('industry','FOOD'),NOW(3),'SYS:V8'
 FROM (SELECT 'FNB_WAITER' AS code,'餐饮服务员' AS name,'开台、点菜、上菜、确认入桌、申请退菜、收刷卡与扫码、打印预结单' AS description
       UNION ALL SELECT 'FNB_CASHIER' AS code,'餐饮收银员' AS name,'开单、结账、收款、交班、开发票、查看收款记录、打印预结单、查看打印任务与补打' AS description
-      UNION ALL SELECT 'FNB_MANAGER' AS code,'餐饮店长' AS name,'服务员与收银员的全部，加退菜审核、折扣与赠菜授权、门店设定、日结、看他人交班、菜单与停售、改价、库存与报损、打印设备与打印异常、作废发票、原路退款、更正场外收款' AS description) v
+      UNION ALL SELECT 'FNB_MANAGER' AS code,'餐饮店长' AS name,'服务员与收银员的全部，加退菜审核、折扣与赠菜授权、并台与拆单、门店设定、日结、看他人交班、菜单与停售、改价、库存与报损、打印设备与打印异常、作废发票、原路退款、更正场外收款' AS description) v
 JOIN mch_role_template t ON t.tenant_no='MAIN' AND t.template_code=v.code
 WHERE t.updated_by='SYS:V8' AND t.published_rev IS NULL;
 
@@ -61,6 +62,7 @@ FROM (SELECT 'FNB_WAITER' AS code,'biz:order:view' AS perm
       UNION ALL SELECT 'FNB_MANAGER' AS code,'biz:print:resolve' AS perm
       UNION ALL SELECT 'FNB_MANAGER' AS code,'biz:aftersale' AS perm
       UNION ALL SELECT 'FNB_MANAGER' AS code,'biz:order:reprice' AS perm
+      UNION ALL SELECT 'FNB_MANAGER' AS code,'pos:dine:merge' AS perm
       UNION ALL SELECT 'FNB_MANAGER' AS code,'biz:store' AS perm
       UNION ALL SELECT 'FNB_MANAGER' AS code,'pos:shift:others' AS perm
       UNION ALL SELECT 'FNB_MANAGER' AS code,'biz:goods' AS perm

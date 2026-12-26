@@ -228,6 +228,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/personnel(?:/.*)?"),
             // 预约时段与停约（BizStoreFulfillmentController，@PreAuthorize biz:store）：App 服务业 15-13 停约要用
             HostRoute.of("GET,POST", "/biz/stores/[A-Za-z0-9_-]{1,64}/appointment-slots"),
+            HostRoute.of("GET", "/biz/appointment-slot/entry"),
             HostRoute.of("POST", "/biz/appointment-slots/[A-Za-z0-9_-]{1,64}/close"),
             // 会员、标签、分群、设置、触达
             HostRoute.of("GET,POST,PUT", "/biz/(?:members|member-tags|member-segments|member-reach)(?:/.*)?"),

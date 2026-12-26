@@ -32,6 +32,7 @@ import ai.neargo.shop.food.policy.BusinessSharePolicy;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.BusinessShareService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
@@ -132,7 +133,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
         this.lines = lines;
         this.bindings = bindings;
         this.allocations = allocations;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -871,7 +872,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
             String action,
             Object request,
             Supplier<PlanReference> body) {
-        return transaction(
+        return guarded(
                 () ->
                         idem.execute(
                                 key,
@@ -883,13 +884,20 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                                         check,
                                         json.writeValueAsString(request)),
                                 PlanReference.class,
-                                body));
+                                () -> locked(body)));
     }
 
     private <T> T transaction(Supplier<T> body) {
+        return guarded(() -> locked(body));
+    }
+
+    private <T> T locked(Supplier<T> body) {
+        return orderLock.execute(order -> write.execute(status -> body.get()));
+    }
+
+    private static <T> T guarded(Supplier<T> work) {
         try {
-            return DataScopeContext.executeWithoutScope(
-                    () -> orderLock.execute(locked -> write.execute(status -> body.get())));
+            return DataScopeContext.executeWithoutScope(work);
         } catch (ConcurrencyFailureException
                 | DuplicateKeyException
                 | ArithmeticException invalid) {

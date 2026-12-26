@@ -125,6 +125,13 @@ public class BizStoreFulfillmentController {
         return appointmentSlotService.list(BizContext.requireStoreAccess(storeNo), from, to, false);
     }
 
+    /** 工作台要不要显示「预约排期」入口。{@code storeNo} 不传 = 所选门店（X-Store-No）。 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    @GetMapping("/biz/appointment-slot/entry")
+    public AppointmentSlotService.EntryVO appointmentEntry(@RequestParam(required = false) String storeNo) {
+        return appointmentSlotService.entry(BizContext.requireMerchantNo(), BizContext.requestedStore(storeNo));
+    }
+
     /** 开一个时段。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
     @PostMapping("/biz/stores/{storeNo}/appointment-slots")

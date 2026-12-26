@@ -81,7 +81,7 @@ public class BundleServiceImpl implements BundleService {
         sku(entity, store, req.skuNo(), currency);
         currency.refresh();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, CreateBundleResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, CreateBundleResultVO.class, () -> write.execute(tx -> {
                 currency.guardTransaction();
                 bundles.insertHead(new BundlePort.Head(entity, req.skuNo(), 0L, "DRAFT", null, 0L));
                 if (bundles.usedAsMember(entity, req.skuNo())) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -111,7 +111,7 @@ public class BundleServiceImpl implements BundleService {
         for (var sku : skus.stream().sorted().toList()) sku(entity, store, sku, currency);
         currency.refresh();
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, BundleMutationVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, BundleMutationVO.class, () -> write.execute(tx -> {
                 currency.guardTransaction();
                 var row = head(entity, number, true);
                 if (req.version() != row.version() || row.version() == Long.MAX_VALUE

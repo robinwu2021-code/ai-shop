@@ -49,6 +49,7 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.support.GuestSessionRenewal;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -154,7 +155,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
             GuestSessionMapper sessions,OperationReceiptMapper actions,RequestIdempotencyPort idem,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         this.tables=tables;this.tokens=tokens;this.sessions=sessions;this.actions=actions;
-        this.idem=idem;this.areas=areas;
+        this.idem=ReleasingIdempotency.wrap(idem);this.areas=areas;
         this.tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     // 桌台、令牌与会话同在行业库。先动桌台行再动令牌行；开会话只读桌台、锁令牌行。
@@ -470,17 +471,31 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         for(var node:tree) if(code.equals(node.asString())) return true;
         return false;
     }
+    private static final String MOVE_SESSIONS="MOVE_PREPAY_SESSIONS";
     @Override public void moveUnseatedSessions(String entity,String store,String from,String to,String actor,
             String operationNo) {
         id(from);id(to);
-        DataScopeContext.executeWithoutScope(() -> command("MOVE_PREPAY_SESSIONS",entity,store,actor,operationNo,
+        DataScopeContext.executeWithoutScope(() -> command(MOVE_SESSIONS,entity,store,actor,operationNo,
                 FoodCommandFingerprint.hash(from,to),() -> {
+                    // 上次其实搬成了、只是没等到结果：再撤一次会把刚搬过去的客人踢掉
+                    if(sessionsMoved(entity,store,to,operationNo)) return moved(operationNo,to);
                     // 新桌原来扫了码的人不是这一桌的，不能看到换过来的单
                     sessions.update(null,unseated(entity,store,to,actor).set(FnbGuestSession::getRevokedAt,UtcTime.nowTruncatedToMillis()));
                     sessions.update(null,unseated(entity,store,from,actor).set(FnbGuestSession::getTableNo,to));
+                    audit(entity,store,"TABLE",to,actor,MOVE_SESSIONS,null,operationNo);
                     publishSession(entity,store,null,to,null,"MOVED");
-                    return new OperationResultVO(new OperationVO(operationNo,"SUCCEEDED",0L,to));
+                    return moved(operationNo,to);
                 }));
+    }
+    private boolean sessionsMoved(String entity,String store,String to,String operationNo) {
+        return actions.selectCount(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getEntityNo,entity).eq(FnbOperationReceipt::getStoreNo,store)
+                .eq(FnbOperationReceipt::getObjectType,"TABLE").eq(FnbOperationReceipt::getObjectNo,to)
+                .eq(FnbOperationReceipt::getAction,MOVE_SESSIONS)
+                .eq(FnbOperationReceipt::getRequestNo,requestNo(MOVE_SESSIONS,entity,store,operationNo)))>0;
+    }
+    private static OperationResultVO moved(String operationNo,String to) {
+        return new OperationResultVO(new OperationVO(operationNo,"SUCCEEDED",0L,to));
     }
     private static LambdaUpdateWrapper<FnbGuestSession> unseated(String entity,String store,String table,String actor) {
         return Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
@@ -563,8 +578,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         id(entity);id(store);id(actor);text(key,128);
         if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Dining command cannot join transaction");
         try {
-            return tx.execute(status -> idem.execute(key,FoodCommandFingerprint.scope(action,entity,store),actor,hash,
-                    type,work));
+            return idem.execute(key,FoodCommandFingerprint.scope(action,entity,store),actor,hash,
+                    type,() -> tx.execute(status -> work.get()));
         } catch(ConcurrencyFailureException | DuplicateKeyException conflict) { throw BizException.of(ErrorCode.CONFLICT); }
     }
     private String tableEvent(FnbTable row,String actor,String action,String reason,TableVO before,String key) {
@@ -604,8 +619,11 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private String audit(String entity,String store,String type,String object,String actor,String action,String reason,String key) {
         var row=new FnbOperationReceipt();row.setEntityNo(entity);row.setStoreNo(store);row.setOperationNo(BizKey.next("FACT"));
         row.setObjectType(type);row.setObjectNo(object);row.setOperatorNo(actor);row.setAction(action);row.setReason(reason);
-        row.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action,entity,store),key));
+        row.setRequestNo(requestNo(action,entity,store,key));
         actions.insert(row);return row.getOperationNo();
+    }
+    private static String requestNo(String action,String entity,String store,String key) {
+        return FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action,entity,store),key);
     }
     private static TableVO view(FnbTable row) {
         return new TableVO(row.getTableNo(),row.getStoreNo(),row.getAreaNo(),row.getCode(),row.getName(),row.getCapacity(),

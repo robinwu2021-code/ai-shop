@@ -89,6 +89,12 @@ public interface GoodsQueryPort {
     long lowStockCount(String entityNo, String storeNo, int threshold);
 
     /**
+     * 这家店有没有上门服务商品（履约方式含 {@code APPOINTMENT}）。没上架的、待审的、草稿都算，删掉的不算。
+     * 与商品列表同一口径：没有归属门店的商品，主体的每家店都算有。
+     */
+    boolean hasAppointmentGoods(String entityNo, String storeNo);
+
+    /**
      * 按**商品**取一份快照（取它的首个 SKU）。
      *
      * <p>为什么需要它：开团给的是 goodsNo（用户是在商品页点「开团」的），

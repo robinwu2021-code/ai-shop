@@ -48,6 +48,7 @@ import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.food.service.support.CarriedItems;
 import ai.neargo.shop.food.service.support.CarryRecheck;
 import ai.neargo.shop.food.service.support.PosSalesFacts;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.StoreMoneyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -124,7 +125,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         this.operationSources = operationSources;
         this.posSales = new PosSalesFacts(balances, storeMoney);
         this.stores = stores;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json;
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
@@ -1161,8 +1162,12 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     private <T> T transaction(Supplier<T> work) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Closing requires its own serializable transaction");
+        return guarded(() -> tx.execute(status -> work.get()));
+    }
+
+    private static <T> T guarded(Supplier<T> work) {
         try {
-            return tx.execute(status -> work.get());
+            return work.get();
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -1179,7 +1184,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
             Supplier<T> work) {
         key(key, 128);
         var scope = FoodCommandFingerprint.scope(action, entity, store);
-        return transaction(
+        return guarded(
                 () ->
                         idem.execute(
                                 key,
@@ -1187,6 +1192,6 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                 actor,
                                 FoodCommandFingerprint.hash(payload),
                                 type,
-                                work));
+                                () -> transaction(work)));
     }
 }

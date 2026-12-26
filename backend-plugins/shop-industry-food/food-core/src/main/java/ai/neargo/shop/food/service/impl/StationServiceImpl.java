@@ -24,6 +24,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.StationService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.product.InventoryProductPort;
@@ -71,7 +72,7 @@ public class StationServiceImpl implements StationService {
             RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, PlatformTransactionManager productManager,
             GoodsCatalogQueryPort catalog) {
-        this.heads=heads; this.routes=routes; this.actions=actions; this.idem=idem;
+        this.heads=heads; this.routes=routes; this.actions=actions; this.idem = ReleasingIdempotency.wrap(idem);
         this.json=json; this.catalog=catalog;
         write=new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
@@ -275,7 +276,7 @@ public class StationServiceImpl implements StationService {
         var replay=completed(key,scope,actor,hash,type);
         if(replay.isPresent()) return replay.get();
         try { return DataScopeContext.executeWithoutScope(() ->
-                write.execute(tx -> idem.execute(key,scope,actor,hash,type,action))); }
+                idem.execute(key,scope,actor,hash,type,() -> write.execute(tx -> action.get()))); }
         catch(ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

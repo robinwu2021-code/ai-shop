@@ -118,6 +118,31 @@ H5 连本机真后端走过（手机时区迪拜，门店台北）：选时段 �
 跟随改动：mock 的 `mMyStores` 补 `timeZone`（后端本来就给）；`b-app/vitest.config.mts` 内联 pinia，
 否则测试里 pinia 与组件各用一份 Vue，换店后页面不刷新，测不出 M1、M3。
 
+### §7.1 工作台入口（2026-12-26 补）
+
+用户口径（2026-12-26）：入口放工作台「发货设置」紧后面，本店有上门服务商品时才显示；同意为此新增一个只读接口。
+
+现有接口判断不了：商品列表不能按履约方式筛，也没有这个计数，权限还是 `biz:stock`；
+`/biz/stores/{storeNo}/fulfillment/{channel}/impact` 只认自提、配送、快递四种，传 `APPOINTMENT` 恒为空。
+
+**契约变更**：新增 `GET /biz/appointment-slot/entry?storeNo=`，权限 `biz:store`，`storeNo` 不传取所选门店。
+返回 `{ hasAppointmentGoods, hasSlots }`，任一为真就显示。库表、权限码、配置项、词条都不动（标题复用 `schedule.title`）。
+
+| AC | 要求 | 落点 | 测试 |
+|---|---|---|---|
+| E1 | 本店有上门服务商品（履约方式含 `APPOINTMENT`）才显示。没上架的、待审的、草稿也算，因为通常先开好时段再上架；删掉的、只能到店核销的不算 | `GoodsQueryPort.hasAppointmentGoods` | `StoreLevelAccessFlowTest.appointmentEntryIsStoreScoped` |
+| E2 | 开过时段的店照样显示，停约、过期的也算，否则找不回自己开的时段 | `AppointmentSlotService.entry` | `appointmentEntryRemembersClosedAndExpiredSlots` |
+| E3 | 紧跟在发货设置后面，点了进排期页；没有 `biz:store` 权限不显示、不发请求 | `home/index.vue` 的 `entries` | `b-app/tests/home-schedule-entry.test.ts` |
+| E4 | 换店后按新店重新判断，上一家的结果不留 | `scheduleStore` 记的是门店号 | 同上「换店」 |
+| E5 | 查询慢或失败不挡工作台其他内容；同一家店已经显示的不撤 | `loadScheduleEntry` 单独取 | 同上「查询失败」 |
+| E6 | 新模型门店能调这个接口，不被 70006 拦 | `ShopStoreMemberRoutes` 登记 | `StoreScopedDailyRoutesFlowTest.appointmentEntryPassesAdmission` |
+
+已上架商品改了履约方式但还没发布的，以线上版本为准。没有归属门店的老商品，主体的每家店都算有，与商品列表同一口径。
+
+上线顺序：先后端、后商家端。后端没有这个接口时按查询失败处理，不显示入口。
+
+跟随改动：`known-orphan-pages.txt` 删掉排期页那一条；`ui-catalog.json` 等生成物。
+
 ## §8 待定
 
 1. ~~门店开过的时段全部过期、又没新开时，要不要退回整点~~ **已定（用户 2026-12-26）**：维持不能约，不改代码，等门店开新时段才能约。

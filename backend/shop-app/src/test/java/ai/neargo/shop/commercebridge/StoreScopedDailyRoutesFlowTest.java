@@ -702,6 +702,15 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
+    @DisplayName("★★ 工作台的排期入口判断在新模型门店上能读（不是 70006）")
+    void appointmentEntryPassesAdmission() throws Exception {
+        String[] o = newModelOwner("15965020191");
+        JsonNode r = call(o[0], o[1], "/biz/appointment-slot/entry");
+        assertEquals(0, r.path("code").asInt(), r.toString());
+        assertFalse(r.path("data").path("hasSlots").asBoolean(), r.toString());
+    }
+
+    @Test
     @DisplayName("★★★ 门店级配送方式（App W05 多选）在新模型门店上能读能存；没配过的店如实回「沿用商户设置」那一路")
     void storeFulfillmentWorksOnNewModelStores() throws Exception {
         String[] o = newModelOwner("15965020115");

@@ -28,9 +28,11 @@ import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.OptionGroupResultVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OptionGroupService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import java.math.BigDecimal;
 import java.util.List;
@@ -78,7 +80,7 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         this.specs = specs;
         this.options = options;
         this.actions = actions;
-        this.idempotency = idempotency;
+        this.idempotency = ReleasingIdempotency.wrap(idempotency);
         this.json = json;
         this.writeTransaction = new TransactionTemplate(manager);
         this.writeTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -137,8 +139,8 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         String scope = FoodCommandFingerprint.scope("REPLACE_OPTION_ITEMS", entity, store);
         String hash = FoodCommandFingerprint.hash("replace-options:v1", group, json.writeValueAsString(req));
         try {
-            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
-                    OptionGroupMutationVO.class, () -> {
+            return idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> writeTransaction.execute(status -> {
                         currency.guardTransaction();
                         return replace(entity, store, group, actor, key, req, permitted);
                     }));
@@ -233,8 +235,8 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         String scope = FoodCommandFingerprint.scope("UPDATE_OPTION_GROUP", entity, store);
         String hash = FoodCommandFingerprint.hash("update-option-group:v1", json.writeValueAsString(normalized));
         try {
-            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
-                    OptionGroupMutationVO.class, () -> {
+            return idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> writeTransaction.execute(status -> {
                         var row = editable(entity, normalized.configNo(), normalized.version());
                         var before = views(entity, List.of(row)).getFirst();
                         fits(before.data().items(), normalized.maxQty());
@@ -256,8 +258,8 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         String scope = FoodCommandFingerprint.scope("DISABLE_OPTION_GROUP", entity, store);
         String hash = FoodCommandFingerprint.hash("disable-option-group:v1", json.writeValueAsString(req));
         try {
-            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
-                    OptionGroupMutationVO.class, () -> {
+            return idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> writeTransaction.execute(status -> {
                         var row = editable(entity, req.configNo(), req.version());
                         return save(store, actor, key, "DISABLE_OPTION_GROUP", req.reason(),
                                 views(entity, List.of(row)).getFirst(),
@@ -345,8 +347,8 @@ public class OptionGroupServiceImpl implements OptionGroupService {
         String scope = FoodCommandFingerprint.scope("CREATE_OPTION_GROUP", entity, store);
         String hash = FoodCommandFingerprint.hash("create-option-group:v1", json.writeValueAsString(normalized));
         try {
-            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
-                    CreateOptionGroupResultVO.class, () -> {
+            return idempotency.execute(key, scope, actor, hash,
+                    CreateOptionGroupResultVO.class, () -> writeTransaction.execute(status -> {
                         currency.guardTransaction();
                         return create(entity, store, actor, key, normalized);
                     }));
@@ -357,8 +359,9 @@ public class OptionGroupServiceImpl implements OptionGroupService {
 
     private CreateOptionGroupResultVO create(String entity, String store, String actor, String key,
             CreateOptionGroupReq req) {
-        var row = new OptionSpecPort.Group(entity, BizKey.next("FOG"), req.name(), req.minQty(), req.maxQty(),
-                "DRAFT", "{}", null, 0);
+        var row = new OptionSpecPort.Group(entity,
+                CommandBusinessKey.derive("FOG", "CREATE_OPTION_GROUP", entity, store, actor, key),
+                req.name(), req.minQty(), req.maxQty(), "DRAFT", "{}", null, 0);
         options.insertGroup(row);
         var after = views(entity, List.of(row)).getFirst();
         var audit = new FnbOperationReceipt();

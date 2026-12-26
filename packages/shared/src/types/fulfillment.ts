@@ -151,6 +151,13 @@ export interface AppointmentSlot {
   /** OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** */
   status: SlotStatus;
 }
+/** 商家工作台要不要给「预约排期」入口：两项任一为真就给（`/biz/appointment-slot/entry`） */
+export interface AppointmentEntry {
+  /** 本店有没有上门服务商品。没上架的、草稿也算，删掉的不算 */
+  hasAppointmentGoods: boolean;
+  /** 本店有没有开过时段。停约的、过期的也算 */
+  hasSlots: boolean;
+}
 /** 一家店的排期，给买家看的（`/mp/store/appointment-slots`） */
 export interface StoreSchedule {
   /** 用不用排期。false = 买家自己选时间；true = 必须从 `slots` 里挑，空的就是约满了 */

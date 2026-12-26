@@ -90,6 +90,7 @@ import type {
 import type {
   ActivityConflict,
   AfterSale,
+  AppointmentEntry,
   AppointmentSlot,
   AudiencePreview,
   BatchPeriod,
@@ -586,6 +587,8 @@ export const httpApi: MerchantApi = {
   mFreightTemplates: () => http.get<StoreFreightTemplate[]>(E.mFreightTemplates.path),
   mSaveShipSetting: (storeNo, body) =>
     http.put<ShipSetting>(E.mSaveShipSetting.path, { storeNo, ...(body satisfies SaveShipSettingReq) }),
+  mAppointmentEntry: (storeNo) =>
+    http.get<AppointmentEntry>(E.mAppointmentEntry.path, { storeNo } satisfies StoreScopeQuery),
   mAppointmentSlots: (storeNo, from, to) =>
     http.get<AppointmentSlot[]>(buildPath(E.mAppointmentSlots.path, { storeNo }), { from, to }),
   mOpenAppointmentSlot: (storeNo, slot) =>

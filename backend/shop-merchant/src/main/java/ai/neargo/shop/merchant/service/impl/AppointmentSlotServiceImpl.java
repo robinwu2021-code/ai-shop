@@ -9,6 +9,7 @@ import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.AppointmentSlotMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.service.AppointmentSlotService;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.user.AppointmentSlotPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
@@ -22,12 +23,14 @@ public class AppointmentSlotServiceImpl implements AppointmentSlotService {
     private final AppointmentSlotMapper slotMapper;
     private final MchStoreMapper storeMapper;
     private final AppointmentSlotPort slotPort;
+    private final GoodsQueryPort goodsPort;
 
     public AppointmentSlotServiceImpl(AppointmentSlotMapper slotMapper, MchStoreMapper storeMapper,
-                                      AppointmentSlotPort slotPort) {
+                                      AppointmentSlotPort slotPort, GoodsQueryPort goodsPort) {
         this.slotMapper = slotMapper;
         this.storeMapper = storeMapper;
         this.slotPort = slotPort;
+        this.goodsPort = goodsPort;
     }
 
     @Override
@@ -109,6 +112,13 @@ public class AppointmentSlotServiceImpl implements AppointmentSlotService {
     @Override
     public BookableSlotsVO bookable(String storeNo, long fromAt, long toAt) {
         return new BookableSlotsVO(slotPort.hasOpenSlots(storeNo), list(storeNo, fromAt, toAt, true));
+    }
+
+    @Override
+    public EntryVO entry(String merchantNo, String storeNo) {
+        boolean hasSlots = DataScopeContext.executeWithoutScope(() -> slotMapper.exists(
+                Wrappers.<MchAppointmentSlot>lambdaQuery().eq(MchAppointmentSlot::getStoreNo, storeNo)));
+        return new EntryVO(goodsPort.hasAppointmentGoods(merchantNo, storeNo), hasSlots);
     }
 
     /** 归属闸：只能给自己的店开时段。 */
