@@ -14,7 +14,7 @@ public interface AppointmentSlotPort {
         BOOKED,
         /** 这个时段满了 —— 让他换一个**时间** */
         FULL,
-        /** 时段不存在 / 已停约 / 不属于这家店 —— 让他重新**挑一个** */
+        /** 时段不存在 / 已停约 / 已经开始 / 不属于这家店 —— 让他重新**挑一个** */
         UNAVAILABLE
     }
 

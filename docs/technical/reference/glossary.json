@@ -1492,6 +1492,12 @@
           "ar": "العنوان خارج نطاق التوصيل — غيّره أو غيّر طريقة التسليم"
         },
         {
+          "key": "confirm.failSlot",
+          "zh-CN": "刚才选的时段约不上了，请重新选一个",
+          "en": "The slot you picked is no longer available. Please choose another",
+          "ar": "لم يعد الموعد الذي اخترته متاحًا. يرجى اختيار موعد آخر"
+        },
+        {
           "key": "confirm.failStock",
           "zh-CN": "库存不够了，调一下数量再试",
           "en": "Not enough stock — adjust the quantity",
@@ -1804,10 +1810,22 @@
           "ar": "اختر عنوان التوصيل للمتابعة"
         },
         {
+          "key": "confirm.whyNoOpenSlot",
+          "zh-CN": "这家店近 {n} 天没有可约的时段",
+          "en": "This store has no open slots in the next {n} days",
+          "ar": "لا توجد مواعيد متاحة لدى هذا المتجر خلال {n} أيام"
+        },
+        {
           "key": "confirm.whyNoPayMethod",
           "zh-CN": "这一车商品没有共同支持的支付方式，分开下单即可",
           "en": "No payment method works for all of these items — order them separately",
           "ar": "لا توجد طريقة دفع مشتركة لهذه المنتجات — اطلبها بشكل منفصل"
+        },
+        {
+          "key": "confirm.whyNoSchedule",
+          "zh-CN": "暂时取不到可约时段，点「上门时段」重试",
+          "en": "Couldn't load available slots. Tap \"Appointment slot\" to retry",
+          "ar": "تعذّر تحميل المواعيد المتاحة. اضغط على «موعد الزيارة» لإعادة المحاولة"
         },
         {
           "key": "confirm.whyNoSlot",
@@ -1832,6 +1850,12 @@
           "zh-CN": "有商家本期收款额度不足，暂时下不了单",
           "en": "A shop has used up its collection quota for this period",
           "ar": "نفد حدّ التحصيل لأحد المتاجر هذه الفترة"
+        },
+        {
+          "key": "confirm.whySlotSeparate",
+          "zh-CN": "这几家店要分开预约，请分开下单",
+          "en": "These stores take bookings separately. Please order separately",
+          "ar": "يجب حجز موعد كل متجر على حدة. يرجى الطلب بشكل منفصل"
         },
         {
           "key": "confirm.whyStoreTimeMixed",
@@ -2540,6 +2564,18 @@
           "zh-CN": "该商品仅在活动期间销售",
           "en": "Only sold during promotions",
           "ar": "يُباع هذا المنتج خلال العروض فقط"
+        },
+        {
+          "key": "goods.whyNoOpenSlot",
+          "zh-CN": "这家店近 {n} 天没有可约的时段",
+          "en": "This store has no open slots in the next {n} days",
+          "ar": "لا توجد مواعيد متاحة لدى هذا المتجر خلال {n} أيام"
+        },
+        {
+          "key": "goods.whyNoSchedule",
+          "zh-CN": "暂时取不到可约时段，请稍后再试",
+          "en": "Couldn't load available slots. Please try again later",
+          "ar": "تعذّر تحميل المواعيد المتاحة. يرجى المحاولة لاحقًا"
         },
         {
           "key": "goods.whyNoSku",

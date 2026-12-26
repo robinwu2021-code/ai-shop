@@ -9,6 +9,7 @@ import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.mapper.AppointmentSlotMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.service.AppointmentSlotService;
+import ai.neargo.shop.spi.user.AppointmentSlotPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,10 +21,13 @@ public class AppointmentSlotServiceImpl implements AppointmentSlotService {
 
     private final AppointmentSlotMapper slotMapper;
     private final MchStoreMapper storeMapper;
+    private final AppointmentSlotPort slotPort;
 
-    public AppointmentSlotServiceImpl(AppointmentSlotMapper slotMapper, MchStoreMapper storeMapper) {
+    public AppointmentSlotServiceImpl(AppointmentSlotMapper slotMapper, MchStoreMapper storeMapper,
+                                      AppointmentSlotPort slotPort) {
         this.slotMapper = slotMapper;
         this.storeMapper = storeMapper;
+        this.slotPort = slotPort;
     }
 
     @Override
@@ -100,6 +104,11 @@ public class AppointmentSlotServiceImpl implements AppointmentSlotService {
                             && r.getBooked() < r.getCapacity()))
                 .map(this::toVO)
                 .toList();
+    }
+
+    @Override
+    public BookableSlotsVO bookable(String storeNo, long fromAt, long toAt) {
+        return new BookableSlotsVO(slotPort.hasOpenSlots(storeNo), list(storeNo, fromAt, toAt, true));
     }
 
     /** 归属闸：只能给自己的店开时段。 */

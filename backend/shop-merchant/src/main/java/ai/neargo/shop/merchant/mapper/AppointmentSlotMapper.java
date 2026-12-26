@@ -16,12 +16,12 @@ public interface AppointmentSlotMapper
     /**
      * 抢一个名额。
      *
-     * <p>条件全写在 WHERE 里：<b>时段属于这家店</b>、还没约满、可约、没被逻辑删。
+     * <p>条件全写在 WHERE 里：<b>时段属于这家店</b>、还没开始、还没约满、可约、没被逻辑删。
      *
      * <p>{@code store_no} 这一条是**越权闸不是筛选**：时段编号由端上传，
      * 不比对归属的话，买家可以拿别家店的时段号来下单 ——
      * 占的是别人的名额，而那家店的师傅那天根本不知道有这一单。
-     * <b>返回 0 不等于「满了」</b> —— 也可能是停约或这一行压根不存在，
+     * <b>返回 0 不等于「满了」</b> —— 也可能是停约、已经开始或这一行压根不存在，
      * 所以调用方要区分「行不存在/已停约」（80015）与「已约满」（80014）：
      * 前者要让买家换一个时段，后者要让他换一个时间，两句话不一样。
      *
@@ -30,9 +30,9 @@ public interface AppointmentSlotMapper
     @Update("""
             UPDATE mch_appointment_slot SET booked = booked + 1, version = version + 1
             WHERE slot_no = #{slotNo} AND store_no = #{storeNo} AND deleted = 0
-              AND status = 'OPEN' AND booked < capacity
+              AND status = 'OPEN' AND booked < capacity AND start_at > #{now}
             """)
-    int tryBook(@Param("slotNo") String slotNo, @Param("storeNo") String storeNo);
+    int tryBook(@Param("slotNo") String slotNo, @Param("storeNo") String storeNo, @Param("now") long now);
 
     /**
      * 还一个名额。

@@ -24,6 +24,7 @@ vi.mock("@/api", () => ({
   api: {
     goodsDetail: (...a: unknown[]) => goodsDetail(...a),
     cartList: vi.fn(() => Promise.resolve([])),
+    appointmentSlots: vi.fn(() => Promise.resolve({ scheduled: false, slots: [] })),
     cartAdd: (...a: unknown[]) => cartAdd(...a),
     reviewList: vi.fn(() => Promise.resolve({ records: [], total: 0 })),
     toggleReviewLike: vi.fn(),
@@ -187,7 +188,8 @@ describe("商品详情页", () => {
 
   it("★★★ 预约类没选时段 → 页面上要说是为什么", async () => {
     goodsDetail.mockResolvedValue(
-      goods({ type: "SERVICE", fulfillments: [FULFILLMENT.APPOINTMENT] } as never),
+      goods({ type: "SERVICE", fulfillments: [FULFILLMENT.APPOINTMENT],
+        store: { storeNo: "ST1", storeName: "店", timeZone: "Asia/Shanghai" } } as never),
     );
     const w = await render();
     expect(w.text(), "两个按钮双双变灰而一个字都没有，是此前的样子").toContain("goods.whyNoSlot");

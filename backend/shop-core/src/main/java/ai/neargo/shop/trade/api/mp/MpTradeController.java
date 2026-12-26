@@ -272,8 +272,8 @@ public class MpTradeController {
                                   */
                                  String payMode,
                                  /*
-                                  * 预约时段编号。这家店开了时段就必填 —— 没开则忽略，
-                                  * 走 appointmentAt 那条旧路（存量端上没有这个字段）。
+                                  * 预约时段编号。这家店开了时段就必填 —— 没开则不传，
+                                  * 走 appointmentAt 那条旧路；传了就一定按时段判。
                                   */
                                  String appointmentSlotNo,
                                  /*
