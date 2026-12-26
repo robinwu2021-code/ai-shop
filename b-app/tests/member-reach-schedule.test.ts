@@ -6,12 +6,12 @@ import Page from "@/pages/member-reach/index.vue";
 import { setPendingAudience } from "@/shared/audience";
 
 const mock = vi.hoisted(() => ({
-  show: () => {}, ensureStores: vi.fn(), schedule: vi.fn(), send: vi.fn(),
+  show: () => {}, ensureStoreTimeZone: vi.fn(), confirm: vi.fn(async (_o: { hint?: string }) => true), schedule: vi.fn(), send: vi.fn(),
 }));
 vi.mock("@dcloudio/uni-app", () => ({ onShow: (fn: () => void) => { mock.show = fn; } }));
-vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({ can: () => true, ensureStores: mock.ensureStores, currentStore: { timeZone: "Asia/Shanghai" } }) }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock("@ai-shop/ui/prompt", () => ({ confirm: async () => true }));
+vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({ can: () => true, ensureStoreTimeZone: mock.ensureStoreTimeZone, storeTimeZone: "Asia/Taipei" }) }));
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string, values?: { zone?: string }) => (values?.zone ? `${key} ${values.zone}` : key) }) }));
+vi.mock("@ai-shop/ui/prompt", () => ({ confirm: mock.confirm }));
 vi.mock("@/api", () => ({ api: {
   mPlanReach: async () => ({ matched: 0, reachable: 0, pushable: 0, skips: [] }),
   mScheduleReach: mock.schedule, mSendReach: mock.send,
@@ -28,14 +28,16 @@ it("schedules the chosen store-local time with the audience rule even when the c
     stubs: { "sh-scaffold": { template: "<main><slot/></main>" }, "biz-audience-picker": true, "sh-stat": true },
   } });
   mock.show();
-  expect(mock.ensureStores).toHaveBeenCalledOnce();
+  expect(mock.ensureStoreTimeZone).toHaveBeenCalledOnce();
   await flushPromises();
   await page.get("input").setValue("Hello");
   await page.get("switch").trigger("change");
   await page.get('picker[mode="date"]').trigger("change", { detail: { value: "2030-08-03" } });
   await page.get('picker[mode="time"]').trigger("change", { detail: { value: "18:45" } });
+  expect(page.text()).toContain("Asia/Taipei");
   await page.get(".send").trigger("tap");
   await flushPromises();
+  expect(mock.confirm).toHaveBeenCalledWith(expect.objectContaining({ hint: expect.stringContaining("Asia/Taipei") }));
   expect(mock.send).not.toHaveBeenCalled();
   expect(mock.schedule).toHaveBeenCalledWith({ audiences, scene: "NOTICE", title: "Hello", body: "",
     audienceDesc: "Segment", localTime: "2030-08-03T18:45:00" }, expect.any(String));

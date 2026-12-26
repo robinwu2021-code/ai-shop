@@ -86,6 +86,7 @@ const pick = async (text: string) => click((await menu()).find((i) => i.textCont
 
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear();
   for (const v of Object.values(s)) if (typeof v === "function") v.mockReset().mockResolvedValue({});
   s.merchants = [{ merchantNo: "M1", name: "甲商家", status: "ACTIVE", verified: true, createdAt: 0, communityNos: [], categoryCodes: [], breachCount: 0 }];
   s.stores = [{ storeNo: "S1", name: "一店", merchantNo: "M1", merchantName: "甲商家", status: "ACTIVE", lifecycle: "ACTIVE", businessState: "OPEN", offline: false, acceptingOrders: true }];

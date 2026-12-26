@@ -91,7 +91,7 @@ async function send() {
   if (!p || !canSend.value) return;
   const ok = await confirm({
     title: later.value ? tt("reach.schedule") : String(t("reach.confirmTitle", { n: p.reachable })),
-    hint: later.value ? String(t("reach.scheduleHint", { when: date.value + " " + time.value, zone: merchant.currentStore?.timeZone ?? "" }))
+    hint: later.value ? String(t("reach.scheduleHint", { when: date.value + " " + time.value, zone: merchant.storeTimeZone ?? "" }))
       : tt("reach.confirmBody"),
     confirmText: tt(later.value ? "reach.schedule" : "reach.confirmBtn"),
   });
@@ -126,7 +126,7 @@ async function send() {
 }
 
 onShow(() => {
-  void merchant.ensureStores();
+  void merchant.ensureStoreTimeZone();
   const pending = takePendingAudience();
   if (pending) {
     items.value = pending.items;
@@ -209,7 +209,7 @@ onShow(() => {
         <picker mode="time" :value="time" @change="time = String($event.detail.value)">
           <text class="sh-chip">{{ time }}</text>
         </picker>
-        <text class="sh-muted">{{ merchant.currentStore?.timeZone }}</text>
+        <text class="sh-muted">{{ merchant.storeTimeZone }}</text>
       </view>
     </view>
 
