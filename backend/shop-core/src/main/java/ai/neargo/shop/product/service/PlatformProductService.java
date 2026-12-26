@@ -22,13 +22,14 @@ public interface PlatformProductService {
     /**
      * SKU 粒度全量查询（{@code GET /ops/skus}）。过滤维度与商品池一致，都作用在父商品上。
      *
+     * @param skuNo       规格号，精确匹配；为空不筛
      * @param presaleOnly 只看开了预售的（{@code presale_quota > 0}）。
      *                    <b>必须做在后端</b>：交给前端拉一页再自己过滤的话，
      *                    真实库里预售 SKU 大概率不在第一页，那个 tab 会长期显示为空 ——
      *                    而接口 200、数据也是真的，没有任何东西提示出错
      */
     PageData<OpsSkuDetailVO> listSkus(String merchantNo, String categoryNo, String keyword,
-                                      String status, boolean presaleOnly, long page, long size);
+                                      String status, String skuNo, boolean presaleOnly, long page, long size);
 
     /**
      * 超卖告警（P-3.3.3）：{@code sold_count > presale_quota}。
