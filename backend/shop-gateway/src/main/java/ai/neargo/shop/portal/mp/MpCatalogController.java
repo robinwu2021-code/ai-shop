@@ -286,14 +286,14 @@ public class MpCatalogController {
                                        @RequestParam(required = false) Integer size,
                                        @RequestParam(required = false) Integer latE6,
                                        @RequestParam(required = false) Integer lngE6) {
-        return goodsService.promoted(communityNo, regionCode, size, latE6, lngE6);
+        return goodsService.promoted(communityNo, regionCode, size == null ? null : Math.min(size, 50), latE6, lngE6);
     }
 
     /** 推荐门店（运营位）。用途是新店冷启动，刻意不看历史成绩 */
     @GetMapping("/mp/merchant/promoted")
     public List<MerchantVO> promotedMerchants(@RequestParam(required = false) String communityNo,
                                               @RequestParam(required = false) Integer size) {
-        return merchantService.promoted(communityNo, size);
+        return merchantService.promoted(communityNo, size == null ? null : Math.min(size, 50));
     }
 
     @GetMapping("/mp/merchant/{merchantNo}/score")

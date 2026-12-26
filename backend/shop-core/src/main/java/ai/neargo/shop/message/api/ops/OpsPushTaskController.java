@@ -43,7 +43,7 @@ public class OpsPushTaskController {
     public PageData<NotifyPushTask> list(@RequestParam(required = false) String status,
                                          @RequestParam(defaultValue = "1") long page,
                                          @RequestParam(defaultValue = "20") long size) {
-        return service.list(status, page, size);
+        return service.list(status, page, Math.min(size, 100));
     }
 
     /**

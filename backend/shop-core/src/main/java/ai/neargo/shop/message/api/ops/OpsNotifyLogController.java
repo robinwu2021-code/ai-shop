@@ -153,7 +153,7 @@ public class OpsNotifyLogController {
                                        @RequestParam(defaultValue = "1") long page,
                                        @RequestParam(defaultValue = "20") long size) {
         // provider 筛选（N3）：终于能只看 FCM / 只看 APNs 的记录，不再混在 PUSH 一格里
-        return notifyLogService.list(channel, provider, status, bizType, from, to, target, page, size);
+        return notifyLogService.list(channel, provider, status, bizType, from, to, target, page, Math.min(size, 100));
     }
 
     /**
@@ -175,7 +175,7 @@ public class OpsNotifyLogController {
             @RequestParam(required = false) String to,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return messageService.opsInAppMessages(receiverType, receiverNo, from, to, page, size);
+        return messageService.opsInAppMessages(receiverType, receiverNo, from, to, page, Math.min(size, 100));
     }
 
     /**

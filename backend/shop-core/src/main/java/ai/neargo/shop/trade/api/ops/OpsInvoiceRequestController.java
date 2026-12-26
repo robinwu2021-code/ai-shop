@@ -55,7 +55,7 @@ public class OpsInvoiceRequestController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return service.list(status, page, size);
+        return service.list(status, page, Math.min(size, 100));
     }
 
     @PostMapping("/ops/invoice-requests/{requestNo}/issued")
