@@ -3,7 +3,7 @@
 状态：已实现，未部署（用户 2026-12-24「都照建议做，补预约接口，不部署」）
 档位：1（改接口返回与预约判断；不动库表、权限、配置）
 关联：[TDD-美业顾客网页预约](TDD-美业顾客网页预约.md) §4 的 G3–G7、G9、G11 · [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md)（G1、G2、G8） · [TDD-限量与临时停售](TDD-限量与临时停售.md)
-创建：2026-12-24 · 最后更新：2026-12-24
+创建：2026-12-24 · 最后更新：2026-12-26（补 5.56 标价 0 元，见 §2.3）
 
 顾客约不上、不能取消时，接口要说得出原因；售卖时段按到店时间判断，不按下单那一刻。
 
@@ -19,6 +19,8 @@
 | AC6 | 我的预约带门店地址、自己取消的截止时间、不能取消的原因（G5） | `MyBookingVO` 加三个字段 |
 | AC7 | 我的预约能按时间正序（G11） | `MyAppointmentQuery.sort=START_ASC` |
 | AC8 | 新原因码三端都有词条 | `ops-web`、`checkout-h5`、Pocket |
+| AC9 | 标价 0 元的项目不能约、不能改约、不能现场开单、不能加项，并说明原因（5.56） | `AppointmentMatching#loadInputs`，原因 `SERVICE_PRICE_ZERO`，见 §2.3 |
+| AC10 | 不误拦：免费补做、打折、随单商品、已约好或已开单的旧数据（5.56） | §2.3 |
 
 不做：门店电话（G6，另见 [TDD-门店对外电话](TDD-门店对外电话.md)）、付完跳回（G10）、顾客网页页面。
 
@@ -68,6 +70,30 @@
 
 计划：先加原因码与字段，再改判断，最后补词条与测试。独立部署时宿主与美业两边一起发。
 
+### 2.3 标价 0 元的项目（5.56，2026-12-26）
+
+**原来**：标价 0 元（多半是还没定价）的项目能约、能开单，到结账才发现结不了：零售没有 0 元结清的办法，单付不清，也就开不了工。
+
+**改成**：从源头拦，10409 `SERVICE_PRICE_ZERO`。不沿用 `ZERO_AMOUNT`：那个说的是整张账单合计 0 元、请到柜台，顾客付款时才有；这个说的是项目本身，要做的是去设价格。
+
+**判断只有一处**：`AppointmentMatching#loadInputs`，读到项目的现价时判。
+
+| 动作 | 拦不拦 |
+|---|---|
+| 顾客约、店员代约、改约、现场开单、店员加项、请顾客确认加项（发起与同意都算） | 拦。逐项判，同一单里别的项目有价也不放行 |
+| 顾客查新约的时段 | 拦：空表，带 `reason=SERVICE_PRICE_ZERO`，`complete=false`（与 `SERVICE_CHANGED` 同一个出口） |
+| 店员查时段、改约时查时段 | 不拦。查询里分不出是不是补做或已付，试算时再拦 |
+| 免费补做：排、改时间 | 不拦，本来就不收钱 |
+| 已付的预约只改时间或技师（项目与数量没变） | 不拦，钱已经收过。换了项目照拦 |
+| 到店后重排 | 不拦。走 `matchFrozen`，用约好时的内容 |
+| 早先约好或已开单的：看、取消、到店开单、撤单、关单 | 不拦，不经过这里 |
+| 有价格、用优惠或改价打到 0 元 | 不拦。判的是标价，优惠在结账时才算 |
+| 随单商品 | 不拦，走商品报价，不经过这里 |
+
+**顾客可约清单**：`GET /mp/x/beauty/service/list` 不列标价 0 元的。清单说的就是「可约」，不列比加一个「不可约」字段小，网页也不用改。单查 `service/get` 照旧查得到。
+
+没做：0 元免收结清、零售收款的改动。
+
 ## §3 查到但没有做的
 
 **G6 门店电话**：没有能直接对外的字段。
@@ -90,6 +116,8 @@
 | AC6 | `CustomerBookingIT#listTellsWhatWasBookedAndWhatCanBeDone`、`#lateCancellationAndArrival` |
 | AC7 | `CustomerBookingIT#listTellsWhatWasBookedAndWhatCanBeDone` |
 | AC8 | `BeautyReasonsTest`；Pocket `BeautyReasonTextTest` |
+| AC9 | `AppointmentMatchingSearchTest#zeroPricedServiceCannotBeArranged`、`CustomerBookingIT#zeroPricedServiceCannotBeBookedButOldBookingsStayUsable`、`ItemProposalIT#zeroPricedServiceIsNotAdded`、`PublicCatalogIT#zeroPricedServicesAreNotListed` |
+| AC10 | `AppointmentMatchingSearchTest#zeroPriceDoesNotStopWhatIsAlreadySettled`、`RedoAppointmentIT#redoIgnoresAZeroPrice`、`CustomerBookingIT#zeroPricedServiceCannotBeBookedButOldBookingsStayUsable` |
 
 2026-12-24 本机，一次性 MySQL，都通过：`AppointmentMatchingSearchTest` 16、`CustomerBookingIT` 10、`AppointmentBusinessIT` 24、`ReceptionBusinessIT` 22、`StoreSaleCheckoutIT` 49、`WorkOrderItemIT` 19、`WorkOrderGoodsIT` 8、`WorkOrderScopeIT` 23、`RedoAppointmentIT` 4、`PublicCatalogIT` 9、`GuestClaimReceiptIT` 8、`DayOverviewIT` 4、`BeautyReasonsTest` 5，另有传输、控制器、架构与装配的类；Pocket `BeautyReasonTextTest` 5。
 
@@ -99,3 +127,4 @@
 
 - G9 原建议给取消的返回加 `failureCode`。实现时查明：占用引擎对取消只有做成或直接报错，不会回「被拒」，加了永远是空的。改成在真正拒绝的地方带原因。
 - Pocket 词条在 Pocket 仓库分支 `claude/beauty-booking-reasons`，没有推送。Pocket 查时段的页面还没有用 `reason`，仍显示没有可约时间。
+- `SERVICE_PRICE_ZERO` 的 Pocket 词条还没加，Pocket 目前显示通用提示。

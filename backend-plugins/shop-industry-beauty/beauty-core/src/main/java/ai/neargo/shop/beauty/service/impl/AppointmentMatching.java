@@ -79,14 +79,26 @@ public final class AppointmentMatching {
     public Matched match(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement) {
-        try { return matchComplete(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement); }
+        return match(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement, false);
+    }
+    /** @param zeroPriceAllowed 标价 0 元的也排：这次本来就不收钱，或已经收过了 */
+    public Matched match(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
+            List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
+            BeautyBooking.Target replacement, boolean zeroPriceAllowed) {
+        try {
+            return matchComplete(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement,
+                    zeroPriceAllowed);
+        }
         catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
-    /** 同一批服务连着试多个开始时间（可约查询）：门店规则与服务资料只读一次，占用逐个时段算。 */
+    /**
+     * 同一批服务连着试多个开始时间（可约查询）：门店规则与服务资料只读一次，占用逐个时段算。
+     * 标价 0 元的只拦顾客的新约；店员查、改约查分不出是不是免费补做或已付的，由试算拦。
+     */
     public Search search(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, BeautyBooking.Target replacement) {
-        return new Search(scope, publicOnly, loadInputs(scope, requested), explicit(specified), requestedPerson,
-                replacement,
+        return new Search(scope, publicOnly, loadInputs(scope, requested, !publicOnly || replacement != null),
+                explicit(specified), requestedPerson, replacement,
                 catalog.getPublicStore(scope.storeNo()));
     }
 
@@ -144,18 +156,19 @@ public final class AppointmentMatching {
 
     private Matched matchComplete(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
-            BeautyBooking.Target replacement) {
+            BeautyBooking.Target replacement, boolean zeroPriceAllowed) {
         if (requested == null || requested.isEmpty() || requested.size() > 10 || startAt == null
                 || !onGrid(startAt)) { bad(); }
         if (!startAt.toInstant().isAfter(Instant.now())) { past(); }
         specified = explicit(specified);
         var store = catalog.getPublicStore(scope.storeNo());
         if (tooFar(startAt, store)) { bad(); }
-        var inputs = loadInputs(scope, requested);
+        var inputs = loadInputs(scope, requested, zeroPriceAllowed);
         return allocatePlan(scope, publicOnly, inputs, specified, requestedPerson, startAt, replacement,
                 store.policyVersionNo(), store.policy().cancelRule(), false, false);
     }
-    private List<MatchItem> loadInputs(Scope scope, List<AppointmentItemReq> requested) {
+    /** 新约、改约、现场开单、加项都从这里取项目，标价 0 元的在这里拦（5.56）；到店后重排用约好时的内容，不走这里。 */
+    private List<MatchItem> loadInputs(Scope scope, List<AppointmentItemReq> requested, boolean zeroPriceAllowed) {
         List<MatchItem> inputs = new ArrayList<>();
         int count = 0;
         for (var item : requested) {
@@ -168,6 +181,9 @@ public final class AppointmentMatching {
                     && scope.storeNo().equals(observed.store().storeNo()) && item.skuNo().equals(observed.skuNo())
                     && product.goodsNo().equals(observed.goodsNo()) && product.priceMinor() == observed.priceMinor()
                     && product.duration().minutes() == observed.durationMin());
+            if (product.priceMinor() == 0 && !zeroPriceAllowed) {
+                throw BeautyReasons.conflict(BeautyReasons.SERVICE_PRICE_ZERO);
+            }
             var definition = definitions.byVersion(scope.entityNo(), scope.storeNo(), item.skuNo(),
                     product.definitionVersionNo());
             requireUnchanged(definition != null);
@@ -184,7 +200,7 @@ public final class AppointmentMatching {
     public Matched matchWalkIn(Scope scope, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime requestedStart, Instant at) {
         var store = catalog.getPublicStore(scope.storeNo());
-        var inputs = loadInputs(scope, requested);
+        var inputs = loadInputs(scope, requested, false);
         var selected = requestedStart == null ? firstStart(inputs, at)
                 : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
         requireStart(selected, at, store);
@@ -199,7 +215,7 @@ public final class AppointmentMatching {
     public Matched matchAddition(Scope scope, String skuNo, String personnelNo, OffsetDateTime requestedStart,
             Instant notBefore, Instant at) {
         var store = catalog.getPublicStore(scope.storeNo());
-        var inputs = loadInputs(scope, List.of(new AppointmentItemReq(skuNo, 1)));
+        var inputs = loadInputs(scope, List.of(new AppointmentItemReq(skuNo, 1)), false);
         // firstStart 要求严格晚于给定时刻；这里正好接上前一项也可以
         var selected = requestedStart == null ? firstStart(inputs, notBefore.minusSeconds(1))
                 : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);

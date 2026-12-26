@@ -277,6 +277,26 @@ class ItemProposalIT extends StoreSaleFixture {
         });
     }
 
+    /** 5.56：标价 0 元的不能加：发起、顾客同意、店员直接加都说明原因，原来的单不变。 */
+    @Test
+    void zeroPricedServiceIsNotAdded() {
+        store().run(context -> {
+            capabilities("CUSTOMER_PAY", "ITEM_CONFIRM");
+            var opened = memberOrder(context);
+            var asked = propose(context, opened, "P1", null, "ASK");
+            int before = reserved();
+            quotePrice = 0;
+            conflict(() -> confirm(context, "USR1", asked), BeautyReasons.SERVICE_PRICE_ZERO);
+            staff();
+            proposals(context).withdraw("E", "S", "A", asked.proposalNo());
+            conflict(() -> propose(context, opened, "P1", null, "AGAIN"), BeautyReasons.SERVICE_PRICE_ZERO);
+            conflict(() -> addDirectly(context, opened, "VERBAL", null, null, "ADD"), BeautyReasons.SERVICE_PRICE_ZERO);
+            assertThat(tasks()).isOne();
+            assertThat(reserved()).isEqualTo(before);
+            assertThat(count("SELECT COUNT(*) FROM bty_item_proposal")).isOne();
+        });
+    }
+
     /** AC11：开了确认，直接加要选原因；代确认写操作纪录，带原因；照那一条加的，那一条也标成已加。 */
     @Test
     void staffConfirmOnBehalfWithAReason() {

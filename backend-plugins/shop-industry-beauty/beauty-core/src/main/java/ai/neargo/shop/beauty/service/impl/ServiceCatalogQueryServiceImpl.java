@@ -93,6 +93,8 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
         }
         var rows = new ArrayList<PublicServiceBriefVO>();
         for (var item : found.services()) {
+            // 标价 0 元的约不了，见 BeautyReasons.SERVICE_PRICE_ZERO
+            if (item.priceMinor() == 0) { continue; }
             var definition = published.getOrDefault(List.of(item.goodsNo(), item.skuNo()),
                     published.get(List.of(item.goodsNo(), ServiceDefinitionPort.DEFAULT_SKU)));
             if (definition == null || !definition.active()) { continue; }

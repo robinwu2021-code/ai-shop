@@ -255,6 +255,24 @@ class RedoAppointmentIT extends StoreSaleFixture {
         });
     }
 
+    /** 5.56：原项目后来标成 0 元，补做照样能排、能改时间。 */
+    @Test
+    void redoIgnoresAZeroPrice() {
+        redo().run(context -> {
+            var row = approved(context);
+            quotePrice = 0;
+            storePrice = 0;
+            var booked = schedule(context, row.aftersaleNo(), "REDO");
+            var appointments = context.getBean(AppointmentService.class);
+            var moved = appointments.previewAppointmentChange("E", "S", "A", booked.appointmentNo(),
+                    new PreviewAppointmentChangeReq(booked.revision(), List.of(new AppointmentItemReq("SKU", 1)),
+                            start.plusMinutes(LATER + 60), List.of()));
+            assertThat(appointments.changeAppointment("E", "S", "A", booked.appointmentNo(),
+                    new ChangeAppointmentReq(moved.previewNo(), booked.revision(), null, null), "MOVE")
+                    .operationState()).isEqualTo("SUCCEEDED");
+        });
+    }
+
     private String schedule(ApplicationContext context, String aftersaleNo, String key, AppointmentVO booked) {
         String preview = sql.queryForObject("SELECT preview_no FROM bty_appointment_revision WHERE appointment_no=?",
                 String.class, booked.appointmentNo());

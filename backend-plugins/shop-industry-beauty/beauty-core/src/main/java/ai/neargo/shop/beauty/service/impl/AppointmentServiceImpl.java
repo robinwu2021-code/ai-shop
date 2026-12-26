@@ -47,6 +47,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -99,7 +100,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
             redo.requireOnly(req.items().stream().map(AppointmentItemReq::skuNo).toList(),
                     req.items().stream().mapToInt(AppointmentItemReq::qty).sum());
             return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
-                    req.requestedPersonnelNo(), req.startAt()), redo.customer());
+                    req.requestedPersonnelNo(), req.startAt(), null, true), redo.customer());
         }
         return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
                 req.requestedPersonnelNo(), req.startAt()), req.customerRef(), req.guestNo(), req.memberNo(), null, 0);
@@ -187,6 +188,14 @@ public final class AppointmentServiceImpl implements AppointmentService {
         var next = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
         return current == null || !items(current).equals(items(next));
     }
+    /** 已经付过款、这次只改时间或技师：后来标成 0 元也照改。 */
+    private boolean paidFor(BtyAppointment root, List<AppointmentItemReq> next) {
+        var asked = next.stream().flatMap(item -> Collections.nCopies(item.qty(), item.skuNo() + ":1").stream())
+                .sorted().toList();
+        if (!items(snapshot(root)).equals(asked)) { return false; }
+        var prepay = prepay(root);
+        return prepay != null && prepay.paid();
+    }
     private static List<String> items(AppointmentMatching.Snapshot snapshot) {
         return snapshot.items().stream().map(item -> item.skuNo() + ":" + item.qty()).sorted().toList();
     }
@@ -228,12 +237,13 @@ public final class AppointmentServiceImpl implements AppointmentService {
             boolean designationStated) {
         revision(root, expected);
         AppointmentPersistence.require(db.currentRevision(root) != null && BtyAppointment.CONFIRMED.equals(root.getStatus()));
-        if (redos.aftersaleOf(root.getEntityNo(), root.getAppointmentNo()) != null && !items(snapshot(root)).equals(
+        boolean redo = redos.aftersaleOf(root.getEntityNo(), root.getAppointmentNo()) != null;
+        if (redo && !items(snapshot(root)).equals(
                 items.stream().map(item -> item.skuNo() + ":" + item.qty()).toList())) {
             throw BeautyReasons.conflict(BeautyReasons.REDO_ITEMS_FIXED);
         }
         var match = matching.match(matching.scope(root.getStoreNo()), publicOnly, items, assignments, person, start,
-                coordinator.replacement(root));
+                coordinator.replacement(root), redo || paidFor(root, items));
         var preview = preparations.save(designationStated ? match.designationStated() : match, root.getCustomerRef(),
                 root, expected);
         return new AppointmentChangePreviewVO(preview.previewNo(), expected, preview);

@@ -54,6 +54,7 @@ class AppointmentMatchingSearchTest {
     private final BeautyBooking.Scope scope = new BeautyBooking.Scope("MAIN", "E", "S");
     private final AtomicInteger reads = new AtomicInteger();
     private ServiceSalesVO sales = sales();
+    private long price = 1000;
 
     @Test
     void flexibleShortRoleIsReassignedSoAutomaticPreviewAndPublicSlotRemainAvailable() {
@@ -298,6 +299,47 @@ class AppointmentMatchingSearchTest {
         assertThat(full.reason()).isNull();
     }
 
+    /** 标价 0 元的项目：新约、改约、现场开单、加项都拒绝并说明原因，不必再去查技师；顾客查时段也说得出。 */
+    @Test
+    void zeroPricedServiceCannotBeArranged() {
+        price = 0;
+        var matching = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 1, 60)), List.of(60));
+        var target = new BeautyBooking.Target("H", 1);
+        Map<String, Supplier<AppointmentMatching.Matched>> ways = Map.of(
+                "新约", () -> matching.match(scope, false, items, List.of(), null, at),
+                "改约", () -> matching.match(scope, true, items, List.of(), null, at, target),
+                "现场开单", () -> matching.matchWalkIn(scope, items, List.of(), null, at, Instant.now()),
+                "加项", () -> matching.matchAddition(scope, "SKU", null, null, at.toInstant(), Instant.now()));
+        ways.forEach((way, arrange) -> assertThatThrownBy(arrange::get).as(way)
+                .isInstanceOfSatisfying(BizException.class, failure -> {
+                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(BeautyReasons.reasonOf(failure)).isEqualTo(BeautyReasons.SERVICE_PRICE_ZERO);
+                }));
+        var found = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
+                new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
+        assertThat(found.candidates()).isEmpty();
+        assertThat(found.reason()).isEqualTo(BeautyReasons.SERVICE_PRICE_ZERO);
+        assertThat(reads).hasValue(0);
+    }
+
+    /** 本来就不收钱或已经收过的照排，到店后重排已约好的也照排；店员查时段、改约查时段分不出是不是，留给试算。 */
+    @Test
+    void zeroPriceDoesNotStopWhatIsAlreadySettled() {
+        price = 0;
+        var requirement = rule("A", "STAFF", 1, 60);
+        var matching = fixture(List.of(staff("R1", "P1")), List.of(requirement), List.of(60));
+        var target = new BeautyBooking.Target("H", 1);
+        var frozen = new FrozenAppointmentScope(List.of(new AppointmentPlanItemVO("I", "SKU", "G", "D", 1, 0, 60,
+                at, at.plusHours(1), 1L, 2L)), List.of(new WorkOrderTaskSnapshotVO(1, "G", "SKU", "D", "h", 60, 0, 0,
+                        List.of(requirement), List.of(), List.of())), "P",
+                new PublishStorePolicyVersionReq.CancellationRule(0, true), List.of(), null);
+        assertThat(matching.match(scope, false, items, List.of(), null, at, null, true).startAt()).isEqualTo(at);
+        assertThat(matching.matchFrozen(scope, frozen, List.of(new AppointmentAssignmentReq(0, "A", "R1", "P1")), at,
+                target).startAt()).isEqualTo(at);
+        assertThat(matching.search(scope, false, items, List.of(), null, null).match(at).startAt()).isEqualTo(at);
+        assertThat(matching.search(scope, true, items, List.of(), null, target).match(at).startAt()).isEqualTo(at);
+    }
+
     private static ServiceSalesVO sales(StoreSalesCatalogPort.Window... windows) {
         // saleableNow 固定给 false：不该再有人看它
         return new ServiceSalesVO("C", "GROUP", 0, "UTC", windows.length == 0
@@ -347,7 +389,7 @@ class AppointmentMatchingSearchTest {
                 new PublishStorePolicyVersionReq.CancellationRule(0, true), Set.of("PREPAID_SINGLE"));
         var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null, "TWD",
                 "Asia/Taipei", null);
-        var product = new PublicServiceVO("S", "SKU", "G", "service", null, 1000, "D",
+        var product = new PublicServiceVO("S", "SKU", "G", "service", null, price, "D",
                 new PublishServiceDefinitionVersionReq.Duration(60, 0, 0), List.of(), store,
                 sales, null);
         var catalog = mock(ServiceCatalogQueryService.class);
@@ -357,7 +399,7 @@ class AppointmentMatchingSearchTest {
         var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null, null);
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
-                "service", null, 1000, 60, 1L, 2L, null));
+                "service", null, price, 60, 1L, 2L, null));
         PersonnelFactsPort personnel = q -> {
             read();
             return resources.stream().filter(r -> r.personnelNo() != null).map(r ->

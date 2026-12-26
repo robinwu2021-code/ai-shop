@@ -46,6 +46,12 @@ const REASONS: Record<string, Copy> = {
     "en": "A selected service is not offered at that time. Please choose another time",
     "ar": "إحدى الخدمات المختارة غير متاحة في هذا الوقت، يرجى اختيار وقت آخر",
   },
+  SERVICE_PRICE_ZERO: {
+    "zh-CN": "这个项目暂时不能预约，请选其他项目或联系门店",
+    "zh-TW": "這個項目暫時不能預約，請選其他項目或聯絡門店",
+    "en": "This service cannot be booked right now. Please choose another or contact the store",
+    "ar": "لا يمكن حجز هذه الخدمة حالياً، يرجى اختيار خدمة أخرى أو التواصل مع المتجر",
+  },
   SERVICE_CHANGED: {
     "zh-CN": "项目的价格或内容刚改过，请重新选时间",
     "zh-TW": "項目的價格或內容剛改過，請重新選時間",
