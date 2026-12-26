@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.port;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -111,7 +112,7 @@ public class LogisticsAdminPortImpl implements LogisticsAdminPort {
             w.and(x -> x.like("waybill_no", kw).or().like("biz_ref", kw).or().like("receiver", kw));
         }
         w.orderByDesc("id");
-        Page<LgsWaybill> page = waybills.selectPage(Page.of(Math.max(1, q.page()), Math.max(1, q.size())), w);
+        Page<LgsWaybill> page = waybills.selectPage(Page.of(PageBounds.page(q.page()), q.size()), w);
         Map<String, List<Node>> traces = tracesOf(page.getRecords().stream().map(LgsWaybill::getShipmentNo).toList());
         Map<String, ShipmentSourcePort.UploadState> uploadStates = source == null ? Map.of()
                 : source.uploadStatesOf(page.getRecords().stream().map(LgsWaybill::getBizRef).toList());

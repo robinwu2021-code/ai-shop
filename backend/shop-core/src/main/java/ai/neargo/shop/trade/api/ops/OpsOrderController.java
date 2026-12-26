@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.trade.order.contract.CancellationImpact;
 
 import ai.neargo.shop.auth.Perms;
@@ -72,7 +73,7 @@ public class OpsOrderController {
             @RequestParam(defaultValue = "20") long size) {
         // size 上限 100：运营页面没有一次拉全量的正当理由，而没有上限时
         // 一次 size=100000 就能把连接池占满
-        return platformOrderService.search(status, page, Math.min(size, 100));
+        return platformOrderService.search(status, page, PageBounds.size(size, 100));
     }
 
     @GetMapping("/ops/orders")
@@ -85,7 +86,8 @@ public class OpsOrderController {
             @RequestParam(required = false) String fulfillType,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return orderService.opsList(status, merchantNo, storeNo, keyword, fulfillType, page, Math.min(size, 100));
+        return orderService.opsList(status, merchantNo, storeNo, keyword, fulfillType, page,
+                PageBounds.size(size, 100));
     }
 
     @GetMapping("/ops/orders/{orderNo}")
@@ -107,7 +109,8 @@ public class OpsOrderController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return ai.neargo.shop.common.PageData.ofAll(orderService.exceptions(), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(orderService.exceptions(), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @GetMapping("/ops/orders/{orderNo}/interventions")

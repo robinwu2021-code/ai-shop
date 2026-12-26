@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpScenes;
 import ai.neargo.shop.common.otp.service.OtpSendService;
@@ -96,7 +97,7 @@ public class AccountCredentialServiceImpl implements AccountCredentialService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public String changePhone(String userNo, String currentCode, String newPhone, String newCode, String clientIp) {
-        if (newPhone == null || !newPhone.matches("\\+?\\d{6,20}") || blank(currentCode) || blank(newCode)) {
+        if (!Phones.loginAcceptable(newPhone) || blank(currentCode) || blank(newCode)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         Credentials before = credentials(userNo);

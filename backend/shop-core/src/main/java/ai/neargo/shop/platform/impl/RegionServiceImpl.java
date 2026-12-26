@@ -3,6 +3,7 @@ package ai.neargo.shop.platform.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.platform.RegionService;
 import ai.neargo.shop.platform.entity.SysRegion;
 import ai.neargo.shop.platform.mapper.PlatformMappers.RegionMapper;
@@ -493,7 +494,7 @@ public class RegionServiceImpl implements RegionService {
             return List.of();
         }
         final String key = kw;
-        int cap = Math.max(1, Math.min(limit, 20));
+        int cap = PageBounds.size(limit, 20);
         /*
          * **按距离排，不是按码排**。同名的村全国到处都是 —— 深圳的商家搜「福城」，
          * 排在最前的却是新疆的「同和幸福城」，那条列表对他毫无用处（真机上就是这么撞到的）。
@@ -610,7 +611,7 @@ public class RegionServiceImpl implements RegionService {
          * 「京」「沪」「渝」本身就是完整的省级简称，而区划表只有 4.4 万行、
          * 又按级配额取，一个字不会把列表撑爆；村级 62 万行则不然。
          */
-        int cap = Math.max(1, Math.min(limit, 30));
+        int cap = PageBounds.size(limit, 30);
         List<SysRegion> picked = new ArrayList<>();
         for (String level : SEARCH_LEVELS) {
             picked.addAll(searchOneLevel(level, kw, SEARCH_QUOTA.getOrDefault(level, 5), nearLatE6, nearLngE6));
@@ -665,7 +666,7 @@ public class RegionServiceImpl implements RegionService {
                                                Integer nearLatE6, Integer nearLngE6) {
         String target = segs.get(segs.size() - 1);
         List<String> ancestors = segs.subList(0, segs.size() - 1);
-        int cap = Math.max(1, Math.min(limit, 30));
+        int cap = PageBounds.size(limit, 30);
         List<SysRegion> picked = new ArrayList<>();
         for (String level : SEARCH_LEVELS) {
             // 配额放宽一档：祖先约束会筛掉大部分，按原配额取会把对的那条挡在候选之外

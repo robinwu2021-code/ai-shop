@@ -24,6 +24,7 @@ import ai.neargo.shop.merchant.entity.MchStoreRole;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.common.Phones;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -122,15 +123,6 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setEntityMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper entityMapper) {
         this.entityMapper = entityMapper;
-    }
-
-    /**
-     * 大陆主体保持原口径（11 位数字，不收紧成号段规则 —— 那会让存量里的号加不回来）；
-     * 其它市场用 {@link ai.neargo.shop.common.Phones#INTL_MOBILE} 宽判据。
-     */
-    static boolean validStaffPhone(String phone, String market) {
-        boolean mainland = market == null || market.isBlank() || "CN".equals(market);
-        return mainland ? phone.matches("\\d{11}") : phone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE);
     }
 
     /** 主体的市场码；查不到或未设返回 null，{@code Phones.valid} 把 null 当大陆 */
@@ -330,7 +322,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
          * 按主体市场校验（商户App服务端能力清单 P0）。此前写死 \d{11}：台湾店主送 +886… 一律 10400，
          * 加不了员工。号码存进商家登录凭证时统一换算 E.164。
          */
-        if (loginPhone == null || !validStaffPhone(loginPhone, marketOf(merchantNo))) {
+        if (!Phones.validStaffLogin(loginPhone, marketOf(merchantNo))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         MchAccount existing = holder(merchantNo, accounts(merchantNo), PHONE, loginPhone);
@@ -428,7 +420,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                                 String loginEmail, String employeeCode, String storeNo, String role) {
         if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
         if ((loginPhone == null && loginEmail == null)
-                || (loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE))) {
+                || (loginPhone != null && !Phones.isIntl(loginPhone))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         ownership.lockEntityAndCheck("MAIN", merchantNo);
@@ -587,7 +579,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
             }
             return single(merchantNo, require(merchantNo, vo.mchAccountNo()));
         }
-        if (loginPhone != null && !validStaffPhone(loginPhone, marketOf(merchantNo))) {
+        if (loginPhone != null && !Phones.validStaffLogin(loginPhone, marketOf(merchantNo))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         // 只有手机：沿用「已停用的重新启用」那条路
@@ -662,7 +654,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     public String ownContactTarget(String mchAccountNo, String loginPhone, String loginEmail) {
         if ((loginPhone == null) == (loginEmail == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
         MchAccount a = self(mchAccountNo);
-        if (loginPhone != null && !validStaffPhone(loginPhone, marketOf(a.getEntityNo()))) {
+        if (loginPhone != null && !Phones.validStaffLogin(loginPhone, marketOf(a.getEntityNo()))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         List<MchAccount> members = accounts(a.getEntityNo());
@@ -708,7 +700,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     @Override
     public String contactTarget(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
         if ((loginPhone == null) == (loginEmail == null)
-                || loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE)) {
+                || loginPhone != null && !Phones.isIntl(loginPhone)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         MchAccount a = require(merchantNo, mchAccountNo);
@@ -781,7 +773,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     public StaffVO updateLogin(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
                                String employeeCode) {
         if (loginPhone == null && loginEmail == null && employeeCode == null
-                || loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE)) {
+                || loginPhone != null && !Phones.isIntl(loginPhone)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         ownership.lockEntityAndCheck("MAIN", merchantNo);

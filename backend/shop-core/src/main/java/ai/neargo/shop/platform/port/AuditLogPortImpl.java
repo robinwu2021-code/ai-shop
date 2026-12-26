@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.RequestMetaContext;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.observability.MdcTasks;
@@ -111,7 +112,7 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
                             .eq(SysAuditRecord::getSourceSystem, SOURCE)
                             .lt(SysAuditRecord::getId, beforeId)
                             .orderByDesc(SysAuditRecord::getId)
-                            .last("LIMIT " + Math.max(1, Math.min(limit, 500)))))
+                            .last("LIMIT " + PageBounds.size(limit, 500))))
                     .stream().map(AuditLogPortImpl::toLegacy)
                     .map(r -> new Entry(r.getId(), r.getOpAction(), r.getDetail(), r.getAfterJson(),
                             r.getAt() == null ? 0L : r.getAt()))
@@ -121,7 +122,7 @@ public class AuditLogPortImpl implements AuditLogPort, DisposableBean {
                         .eq(SysAuditLog::getTarget, target)
                         .lt(SysAuditLog::getId, beforeId)
                         .orderByDesc(SysAuditLog::getId)
-                        .last("LIMIT " + Math.max(1, Math.min(limit, 500))))
+                        .last("LIMIT " + PageBounds.size(limit, 500)))
                 .stream()
                 .map(r -> new Entry(r.getId(), r.getOpAction(), r.getDetail(), r.getAfterJson(),
                         r.getAt() == null ? 0L : r.getAt()))

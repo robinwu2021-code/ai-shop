@@ -3,6 +3,7 @@ package ai.neargo.shop.product.service.impl;
 import static ai.neargo.shop.product.policy.StandardGoodsStates.ACTIVE;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.assembler.StandardGoodsAssembler;
 import ai.neargo.shop.product.dto.SpuStdVO;
@@ -19,9 +20,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class StandardGoodsServiceImpl implements StandardGoodsService {
 
-    /** 商家侧搜索的兜底条数：给太多在手机上翻不完，给太少常见品搜不全 */
-    private static final int DEFAULT_LIMIT = 20;
-
     private final StandardGoodsMapper mapper;
     private final StandardGoodsAssembler assembler;
 
@@ -32,7 +30,8 @@ public class StandardGoodsServiceImpl implements StandardGoodsService {
 
     @Override
     public List<SpuStdVO> search(String keyword, String categoryNo, int limit) {
-        int size = limit <= 0 || limit > 50 ? DEFAULT_LIMIT : limit;
+        // 给太多在手机上翻不完
+        int size = PageBounds.size(limit, 50);
         LambdaQueryWrapper<PrdStandardGoods> w = Wrappers.<PrdStandardGoods>lambdaQuery()
                 .eq(PrdStandardGoods::getStatus, ACTIVE)
                 .eq(notBlank(categoryNo), PrdStandardGoods::getCategoryNo, categoryNo);

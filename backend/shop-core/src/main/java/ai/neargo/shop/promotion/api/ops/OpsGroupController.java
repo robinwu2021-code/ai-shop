@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
 import ai.neargo.shop.promotion.dto.OpsGroupVOs;
@@ -60,7 +61,7 @@ public class OpsGroupController {
                                      @RequestParam(defaultValue = "1") long page,
                                      @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(queryService.opsGroups(status), page, size);
+        return PageData.ofAll(queryService.opsGroups(status), page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 中止拼团。理由必填 —— 团没了总得给参团的人一个说法。 */

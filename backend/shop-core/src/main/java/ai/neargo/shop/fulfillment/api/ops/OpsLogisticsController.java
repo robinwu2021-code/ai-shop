@@ -1,5 +1,6 @@
 package ai.neargo.shop.fulfillment.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.fulfillment.service.FreightDraftService;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -57,7 +58,8 @@ public class OpsLogisticsController {
             @RequestParam(defaultValue = "false") boolean showArchived,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return PageData.ofAll(logisticsService.freightTemplates(showArchived), page, size);
+        return PageData.ofAll(logisticsService.freightTemplates(showArchived), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/freight-templates")

@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.OpsSkuDetailVO;
 import ai.neargo.shop.product.service.PlatformProductService;
@@ -61,7 +62,7 @@ public class OpsSkuController {
                                          @RequestParam(defaultValue = "1") long page,
                                          @RequestParam(defaultValue = "20") long size) {
         return platformProductService.listSkus(merchantNo, categoryNo, keyword, status,
-                presaleOnly, page, Math.min(size, 100));
+                presaleOnly, page, PageBounds.size(size, 100));
     }
 
     /**

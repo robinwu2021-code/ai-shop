@@ -3,6 +3,7 @@ package ai.neargo.shop.content.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.content.ContentService;
@@ -172,7 +173,7 @@ public class ContentServiceImpl implements ContentService {
         if (goodsNo == null || goodsNo.isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        int n = Math.min(Math.max(1, limit), 50);
+        int n = PageBounds.size(limit, 50);
         /*
          * **不带数据域**：商品页对游客可见，与评价同一条理由 ——
          * 带上的话游客查出来的是空集，而空集与「还没人问过」看起来一模一样。

@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.trade.support.CounterOperator;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
@@ -132,7 +133,7 @@ public class BizOrderController {
             java.util.List<String> payStates, java.util.List<String> progresses, LocalDate from, LocalDate to,
             String caller, String cursor, long size, java.util.List<String> orderKinds, java.util.List<String> entries, String q) {
         return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(channels, payStates, progresses,
-                from, to, caller, cursor, (int) Math.min(Math.max(size, 1), 50),
+                from, to, caller, cursor, (int) PageBounds.size(size, 50),
                 orderKinds, entries, q);
     }
 
@@ -156,7 +157,7 @@ public class BizOrderController {
                 : java.util.List.of(ctx.currentStoreNo() == null ? "" : ctx.currentStoreNo());
         PageData<OrderVO> full = merchantOrderService.list(ctx.requireMerchantNo(), storeNos,
                 status, fulfillments, from, to, caller,
-                page, Math.min(size, 50));
+                page, PageBounds.size(size, 50));
         return ctx.courierOnlyOrderView() ? narrow(full) : full;
     }
 
@@ -169,7 +170,7 @@ public class BizOrderController {
         PageData<MerchantOrderService.WorkItem> rows = merchantOrderService.worklist(ctx.requireMerchantNo(),
                 java.util.List.of(ctx.currentStoreNo() == null ? "" : ctx.currentStoreNo()),
                 ctx.can(BizPerms.AFTERSALE) && !ctx.courierOnlyOrderView(),
-                Math.max(page, 1), Math.max(1, Math.min(size, 50)));
+                PageBounds.page(page), PageBounds.size(size, 50));
         if (!ctx.courierOnlyOrderView()) return rows;
         return PageData.of(rows.records().stream().map(row -> new CourierWorkItem(
                 CourierOrderVO.of(row.order()), row.actionKind(), row.priority())).toList(),

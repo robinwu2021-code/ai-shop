@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.OpsSpecTemplateVO;
 import ai.neargo.shop.product.service.MerchantGoodsService;
@@ -50,7 +51,8 @@ public class OpsSpecTemplateController {
                                             @RequestParam(defaultValue = "false") boolean showArchived,
                                             @RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "50") long size) {
-        return platformProductService.listSpecTemplates(categoryType, keyword, showArchived, page, size);
+        return platformProductService.listSpecTemplates(categoryType, keyword, showArchived, page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**

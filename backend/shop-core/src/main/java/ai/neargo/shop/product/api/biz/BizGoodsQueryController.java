@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Profile;
 import ai.neargo.shop.auth.BizPerms;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.MerchantGoodsService;
@@ -81,7 +82,7 @@ public class BizGoodsQueryController {
          * 刷新后那件货还写着「在售」，他会以为没点上然后再点一次。
          */
         return goodsList.list(BizContext.requireMerchantNo(), categoryNo, keyword, status,
-                BizContext.current().currentStoreNo(), page, Math.min(size, 50));
+                BizContext.current().currentStoreNo(), page, PageBounds.size(size, 50));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")

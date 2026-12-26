@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.policy.GoodsViewStatuses;
@@ -76,7 +77,7 @@ public class BizRegisterController {
     public PageData<RegisterProduct> registerProducts(@RequestHeader("X-Store-No") String store,
             @RequestParam(defaultValue = "1") long page, @RequestParam(defaultValue = "50") long size) {
         var result = goodsList.list(BizContext.requireMerchantNo(), null, null, GoodsViewStatuses.ON_SALE,
-                store, Math.max(1, page), Math.max(1, Math.min(size, 50)));
+                store, PageBounds.page(page), PageBounds.size(size, 50));
         var catalogPrices = listPrices.catalogPrices(store, result.records().stream().filter(g -> g.skus() != null)
                 .flatMap(g -> g.skus().stream()).map(GoodsVO.SkuVO::skuNo).toList());
         var shelf = shelves.of(store, result.records());

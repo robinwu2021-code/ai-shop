@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.service.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.service.PayMerchantMirror;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -189,7 +190,7 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
             w.in(MchEntity::getEntityNo, inCommunity);
         }
         var result = merchantMapper.selectPage(
-                com.baomidou.mybatisplus.extension.plugins.pagination.Page.of(Math.max(1, page), size), w);
+                com.baomidou.mybatisplus.extension.plugins.pagination.Page.of(PageBounds.page(page), size), w);
         var collecting = collectingOf(result.getRecords().stream().map(MchEntity::getEntityNo).toList());
         List<MerchantProfileVO> pageRows = result.getRecords().stream()
                 .map(m -> toVO(m, settleReady(collecting, m.getEntityNo()))).toList();

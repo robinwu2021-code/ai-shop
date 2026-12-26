@@ -2,6 +2,7 @@ package ai.neargo.shop.merchant.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.merchant.service.StoreQrcodeService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
@@ -68,7 +69,7 @@ public class OpsStoreQrcodeController {
         long end = to == null ? System.currentTimeMillis() : to;
         long start = from == null ? end - DEFAULT_WINDOW_MS : from;
         return qrcodeService.list(keyword, start, end, Boolean.TRUE.equals(codeless),
-                page, Math.min(size, 100));
+                page, PageBounds.size(size, 100));
     }
 
     /**

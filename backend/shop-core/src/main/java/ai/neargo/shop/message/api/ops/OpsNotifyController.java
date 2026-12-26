@@ -1,5 +1,6 @@
 package ai.neargo.shop.message.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -50,7 +51,7 @@ public class OpsNotifyController {
     public PageData<TemplateVO> templates(@RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(messageService.opsTemplates(), page, size);
+        return PageData.ofAll(messageService.opsTemplates(), page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 停用即刻生效：引用这个模板的推送发不出去。 */

@@ -13,8 +13,8 @@ import org.apache.ibatis.session.RowBounds;
  * 分页，但不认「负数条数 = 不分页」。
  *
  * <p>MyBatis-Plus 把 {@code size < 0} 当成「全部查出来」。条数是调用方从查询串传进来的，
- * 控制器大多只写了上限（{@code Math.min(size, 50)}），于是 {@code size=-1} 就能一次取走整张表，
- * 商品列表这类接口还不用登录。在这里统一兜成 1 条，与各处手写的 {@code Math.max(1, …)} 同一口径。
+ * 漏夹一处，{@code size=-1} 就能一次取走整张表，商品列表这类接口还不用登录。
+ * 在这里统一兜成 1 条，与入口处的 {@link ai.neargo.shop.common.PageBounds} 同一口径。
  *
  * <p>只管下限。上限各接口不同，仍由各自的入口定；真要取全部，用 {@code selectList}，不要传负数。
  * {@code size = 0}（只要总数）照旧。

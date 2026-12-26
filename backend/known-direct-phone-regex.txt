@@ -1,0 +1,9 @@
+# 自写手机号正则的主代码 —— **只准变短，不准变长**。
+#
+# 闸门：ArchitectureTest.phoneFormatsGoThroughPhones。格式：<相对仓库根的路径> <处数>。
+# 按用途用 ai.neargo.shop.common.Phones（新录入 valid、换号 loginAcceptable、员工登录号 validStaffLogin、大陆短信 isCnMobile）。
+#
+# 剩下的**长期保留**：
+#      - PhoneRegions：按区号选短信渠道，国际号放到 20 位；Phones.E164 是开户资料的 15 位，两边不合并。
+#
+backend/shop-base/src/main/java/ai/neargo/shop/common/PhoneRegions.java 1

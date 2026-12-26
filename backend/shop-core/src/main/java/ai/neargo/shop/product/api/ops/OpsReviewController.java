@@ -2,6 +2,7 @@ package ai.neargo.shop.product.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.spi.platform.SettingPort;
 import ai.neargo.shop.product.review.ReviewService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
@@ -57,7 +58,8 @@ public class OpsReviewController {
                                                     @RequestParam(required = false) String keyword,
                                                     @RequestParam(defaultValue = "1") long page,
                                                     @RequestParam(defaultValue = "20") long size) {
-        return ai.neargo.shop.common.PageData.ofAll(reviewService.opsList(status, merchantNo, keyword), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(reviewService.opsList(status, merchantNo, keyword), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 评价审核。驳回必须写理由。 */
@@ -76,7 +78,8 @@ public class OpsReviewController {
     public ai.neargo.shop.common.PageData<ReviewService.OpsAppealVO> appeals(@RequestParam(required = false) String status,
                                                     @RequestParam(defaultValue = "1") long page,
                                                     @RequestParam(defaultValue = "20") long size) {
-        return ai.neargo.shop.common.PageData.ofAll(reviewService.appeals(status), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(reviewService.appeals(status), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**

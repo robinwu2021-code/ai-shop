@@ -3,14 +3,26 @@ package ai.neargo.shop.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.community.api.ops.OpsCommunityController;
+import ai.neargo.shop.fulfillment.api.ops.OpsDispatchController;
+import ai.neargo.shop.fulfillment.api.ops.OpsLogisticsController;
+import ai.neargo.shop.message.api.ops.OpsNotifyController;
 import ai.neargo.shop.message.api.ops.OpsNotifyLogController;
 import ai.neargo.shop.message.api.ops.OpsPushTaskController;
+import ai.neargo.shop.message.api.ops.OpsTicketController;
 import ai.neargo.shop.platform.api.ops.OpsMerchantApplyController;
 import ai.neargo.shop.platform.api.ops.OpsPlatformController;
+import ai.neargo.shop.product.api.ops.OpsCategoryController;
+import ai.neargo.shop.product.api.ops.OpsContentSlotController;
 import ai.neargo.shop.product.api.ops.OpsGoodsController;
+import ai.neargo.shop.product.api.ops.OpsReviewController;
 import ai.neargo.shop.product.api.ops.OpsSkuController;
+import ai.neargo.shop.promotion.api.ops.OpsGroupController;
+import ai.neargo.shop.promotion.api.ops.OpsMarketingController;
 import ai.neargo.shop.risk.api.ops.OpsRiskController;
+import ai.neargo.shop.trade.api.ops.OpsAfterSaleController;
 import ai.neargo.shop.trade.api.ops.OpsInvoiceRequestController;
+import ai.neargo.shop.trade.api.ops.OpsQuoteController;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,7 +51,7 @@ class OpsPageSizeCapTest {
 
     @ParameterizedTest
     @MethodSource("pagedByTheDatabase")
-    @DisplayName("★ 一页最多 100 条；没超的原样传下去")
+    @DisplayName("★ 一页最多 100 条，小于 1 按 1 条；没超的原样传下去")
     void pageSizeIsCapped(Class<?> controller, String path) throws Exception {
         List<Method> lists = Arrays.stream(controller.getMethods()).filter(m -> path == null
                 ? pageAt(m) >= 0 : pageAt(m) >= 0 && Arrays.asList(paths(m)).contains(path)).toList();
@@ -47,7 +59,38 @@ class OpsPageSizeCapTest {
         for (Method list : lists) {
             assertThat(sizeSeenBelow(controller, list, 100_000)).as(list.getName()).isEqualTo(100);
             assertThat(sizeSeenBelow(controller, list, 37)).as(list.getName()).isEqualTo(37);
+            assertThat(sizeSeenBelow(controller, list, 0)).as(list.getName()).isEqualTo(1);
+            assertThat(sizeSeenBelow(controller, list, -1)).as(list.getName()).isEqualTo(1);
         }
+    }
+
+    static Stream<Arguments> cutInMemory() {
+        return Stream.of(Arguments.of(OpsCommunityController.class, 200), Arguments.of(OpsDispatchController.class, 200),
+                Arguments.of(OpsLogisticsController.class, 200), Arguments.of(OpsNotifyController.class, 200),
+                Arguments.of(OpsTicketController.class, 200), Arguments.of(OpsContentSlotController.class, 200),
+                Arguments.of(OpsReviewController.class, 200), Arguments.of(OpsGroupController.class, 200),
+                Arguments.of(OpsMarketingController.class, 200), Arguments.of(OpsAfterSaleController.class, 200),
+                Arguments.of(OpsQuoteController.class, 200), Arguments.of(OpsCategoryController.class, 1000));
+    }
+
+    @ParameterizedTest
+    @MethodSource("cutInMemory")
+    @DisplayName("★ 整表取出再切页的列表也有上限；类目树一次取齐，放到 1000")
+    void inMemoryPageSizeIsCapped(Class<?> controller, int max) throws Exception {
+        List<Method> lists = Arrays.stream(controller.getMethods())
+                .filter(m -> pageAt(m) >= 0 && m.getReturnType() == PageData.class).toList();
+        assertThat(lists).as(controller.getSimpleName()).isNotEmpty();
+        for (Method list : lists) {
+            assertThat(sizeReturned(controller, list, 100_000)).as(list.getName()).isEqualTo(max);
+            assertThat(sizeReturned(controller, list, 37)).as(list.getName()).isEqualTo(37);
+            assertThat(sizeReturned(controller, list, -1)).as(list.getName()).isEqualTo(1);
+        }
+    }
+
+    private static long sizeReturned(Class<?> controller, Method list, int asked) throws Exception {
+        var constructor = controller.getConstructors()[0];
+        Object[] beans = Arrays.stream(constructor.getParameterTypes()).map(type -> (Object) mock(type)).toArray();
+        return ((PageData<?>) list.invoke(constructor.newInstance(beans), arguments(list, asked))).size();
     }
 
     /** 最后两个参数是 page、size 的查询 */
@@ -79,10 +122,14 @@ class OpsPageSizeCapTest {
             return call.getMethod().getReturnType() == PageData.class ? PageData.of(List.of(), 0, 1, 1)
                     : org.mockito.Answers.RETURNS_DEFAULTS.answer(call);
         })).toArray();
+        list.invoke(constructor.newInstance(beans), arguments(list, asked));
+        return seen.getLast();
+    }
+
+    private static Object[] arguments(Method list, int asked) {
         Object[] args = Arrays.stream(list.getParameterTypes()).map(t -> t == long.class ? (Object) 1L
                 : t == int.class ? (Object) 1 : t == boolean.class ? (Object) false : null).toArray();
         args[args.length - 1] = list.getParameterTypes()[args.length - 1] == long.class ? (Object) (long) asked : asked;
-        list.invoke(constructor.newInstance(beans), args);
-        return seen.getLast();
+        return args;
     }
 }

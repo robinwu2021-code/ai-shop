@@ -2,6 +2,7 @@ package ai.neargo.shop.gateway.iam.resource;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.commercebridge.StoreAdmissionRoutes;
 import ai.neargo.shop.gateway.core.config.GatewayProperties;
@@ -73,8 +74,8 @@ public class ApiResourceAdmin {
 
     public PageData<ApiResourceVO> page(String endCode, String keyword, String source, String status,
                                         long page, long size) {
-        long pageNo = Math.max(1, page);
-        long pageSize = Math.min(200, Math.max(1, size));
+        long pageNo = PageBounds.page(page);
+        long pageSize = PageBounds.size(size, 200);
         AdminQuery query = new AdminQuery(endCode, keyword, source, status);
         return PageData.of(store.page(query, pageNo, pageSize).stream().map(ApiResourceAdmin::view).toList(),
                 store.count(query), pageNo, pageSize);

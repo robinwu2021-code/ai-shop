@@ -6,6 +6,7 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.IsoTime;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.logistics.LogisticsAdminPort;
 import ai.neargo.shop.spi.logistics.LogisticsAdminPort.Shipment;
@@ -57,9 +58,10 @@ public class OpsShipmentController {
                                           @RequestParam(required = false) String profile,
                                           @RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "20") long size) {
+        long rows = PageBounds.size(size, PageBounds.LIST_MAX);
         var p = logistics.list(new LogisticsAdminPort.ShipmentQuery(status, carrier, keyword, subState, bindState,
-                subChannel, profile, entityScope(), page, size));
-        return new PageData<>(p.records().stream().map(ShipmentVO::of).toList(), p.total(), page, size);
+                subChannel, profile, entityScope(), page, rows));
+        return new PageData<>(p.records().stream().map(ShipmentVO::of).toList(), p.total(), page, rows);
     }
 
     /** O2。原地换号，旧号的订阅与 token 作废，按新号重新订阅 */

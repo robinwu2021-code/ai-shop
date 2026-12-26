@@ -3,6 +3,7 @@ package ai.neargo.shop.message.api.ops;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.IsoTime;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.captcha.CaptchaService;
 import ai.neargo.shop.message.entity.SysNotifyLog;
@@ -160,7 +161,7 @@ public class OpsNotifyLogController {
                                        @RequestParam(defaultValue = "20") long size) {
         // provider 筛选（N3）：终于能只看 FCM / 只看 APNs 的记录，不再混在 PUSH 一格里
         PageData<SysNotifyLog> logs = notifyLogService.list(channel, provider, status, bizType, from, to, target,
-                page, Math.min(size, 100));
+                page, PageBounds.size(size, 100));
         return PageData.of(logs.records().stream().map(NotifyLogVO::of).toList(),
                 logs.total(), logs.page(), logs.size());
     }
@@ -195,7 +196,7 @@ public class OpsNotifyLogController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return messageService.opsInAppMessages(receiverType, receiverNo, from, to, page, Math.min(size, 100));
+        return messageService.opsInAppMessages(receiverType, receiverNo, from, to, page, PageBounds.size(size, 100));
     }
 
     /**

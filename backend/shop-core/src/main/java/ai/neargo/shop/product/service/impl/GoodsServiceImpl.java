@@ -144,7 +144,7 @@ public class GoodsServiceImpl implements GoodsService {
     @Override
     public List<GoodsVO> promoted(String communityNo, String regionCode, Integer size,
                                   Integer latE6, Integer lngE6) {
-        int limit = size == null || size <= 0 ? 6 : size;
+        int limit = size == null ? 6 : size;
         /*
          * **运营配的内容位优先**。配了就按运营给的顺序展示 —— 首页上写的是「推荐」，
          * 在此之前它展示的却是销量事实，运营想推一件新货只能等它先卖起来。

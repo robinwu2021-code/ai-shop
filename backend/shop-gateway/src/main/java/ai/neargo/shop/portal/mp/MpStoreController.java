@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.mp;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.promotion.dto.AttributionVO;
@@ -90,7 +91,7 @@ public class MpStoreController {
                                         @RequestParam(defaultValue = "1") long page,
                                         @RequestParam(defaultValue = "20") long size) {
         return myStoreService.nearby(SecurityUtils.currentUserNoOrNull(), latE6, lngE6,
-                communityNo, keyword, page, Math.min(Math.max(size, 1), 50));
+                communityNo, keyword, page, PageBounds.size(size, 50));
     }
 
     /**
@@ -206,7 +207,7 @@ public class MpStoreController {
                                                               @RequestParam(required = false) String keyword,
                                                               @RequestParam(defaultValue = "1") long page,
                                                               @RequestParam(defaultValue = "20") long size) {
-        return storeService.goodsOfStore(storeOf(no), categoryNo, keyword, page, Math.min(Math.max(size, 1), 50));
+        return storeService.goodsOfStore(storeOf(no), categoryNo, keyword, page, PageBounds.size(size, 50));
     }
 
     /**

@@ -2,6 +2,7 @@ package ai.neargo.shop.fulfillment.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.fulfillment.dto.ArrivalBatchVO;
 import ai.neargo.shop.fulfillment.dto.OverdueRuleVO;
@@ -53,7 +54,7 @@ public class OpsDispatchController {
                                             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
         return PageData.ofAll(dispatchService.batches(communityNo, pickupNo, status, keyword),
-                page, size);
+                page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**
@@ -79,7 +80,7 @@ public class OpsDispatchController {
     public PageData<SortingRowVO> sorting(@RequestParam(required = false) String pickupNo,
                                           @RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "20") long size) {
-        return PageData.ofAll(dispatchService.sorting(pickupNo), page, size);
+        return PageData.ofAll(dispatchService.sorting(pickupNo), page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 核销监控与逾期看板。只读 —— 平台不核销。 */
@@ -88,7 +89,7 @@ public class OpsDispatchController {
     public PageData<RedeemStatVO> redeemStats(@RequestParam(required = false) String pickupNo,
                                               @RequestParam(defaultValue = "1") long page,
                                               @RequestParam(defaultValue = "20") long size) {
-        return PageData.ofAll(dispatchService.redeemStats(pickupNo), page, size);
+        return PageData.ofAll(dispatchService.redeemStats(pickupNo), page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @GetMapping("/ops/fulfillment/overdue-rule")

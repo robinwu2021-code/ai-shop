@@ -81,7 +81,7 @@ public class MerchantServiceImpl implements MerchantService {
 
     @Override
     public List<MerchantVO> promoted(String communityNo, Integer size) {
-        int limit = size == null || size <= 0 ? 4 : size;
+        int limit = size == null ? 4 : size;
 
         var w = Wrappers.<MchEntity>lambdaQuery().eq(MchEntity::getStatus, ACTIVE);
         if (communityNo != null && !communityNo.isBlank()) {

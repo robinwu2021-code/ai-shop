@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.mapper.StoreRefundListMapper;
@@ -49,7 +50,7 @@ public class StoreRefundListServiceImpl implements StoreRefundListService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         var after = q.cursor() == null || q.cursor().isBlank() ? null : decode(q.cursor());
-        int size = Math.clamp(q.size(), 1, MAX_SIZE);
+        int size = PageBounds.size(q.size(), MAX_SIZE);
         var takenOver = takenOver(entityNo, storeNo, days);
         // 主体与门店已写在条件里
         var heads = unscoped(() -> refunds.page(entityNo, storeNo, days, null, takenOver, states,

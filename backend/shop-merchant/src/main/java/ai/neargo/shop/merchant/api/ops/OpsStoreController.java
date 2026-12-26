@@ -2,6 +2,7 @@ package ai.neargo.shop.merchant.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.merchant.service.MerchantGovernService;
 import ai.neargo.shop.merchant.service.StoreOperationalReviewService;
@@ -161,7 +162,7 @@ public class OpsStoreController {
         if (loginCode != null && !loginCode.isBlank()) keyword = loginCode;
         return governService.searchStores(merchantNo, chainNo,
                 new MerchantGovernService.StoreStateFilter(life, businessState, offline, acceptingOrders),
-                businessMode, communityNo, keyword, page, Math.min(size, 100));
+                businessMode, communityNo, keyword, page, PageBounds.size(size, 100));
     }
 
     /**

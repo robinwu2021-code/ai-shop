@@ -2,6 +2,7 @@ package ai.neargo.shop.community.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.community.service.CommunityAdminService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.context.annotation.Profile;
@@ -51,7 +52,7 @@ public class OpsGeoPlaceController {
             @RequestParam(required = false) String kind,
             @RequestParam(required = false) Integer minHits,
             @RequestParam(required = false, defaultValue = "200") int limit) {
-        return adminService.places(kind, minHits, limit);
+        return adminService.places(kind, minHits, PageBounds.size(limit, PageBounds.LIST_MAX));
     }
 
     /**

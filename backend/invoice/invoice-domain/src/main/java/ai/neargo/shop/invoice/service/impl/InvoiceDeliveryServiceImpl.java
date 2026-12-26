@@ -1,5 +1,6 @@
 package ai.neargo.shop.invoice.service.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import static ai.neargo.shop.common.otp.service.OtpSendService.Channel.EMAIL;
 
@@ -125,7 +126,7 @@ public class InvoiceDeliveryServiceImpl implements InvoiceDeliveryService {
     @Override
     public PageData<Delivery> listOfCheckedInvoice(Scope scope, String invoiceNo, int page, int size) {
         var subject = subject(scope, invoiceNo);
-        long current = Math.max(1, page);
+        long current = PageBounds.page(page);
         var rows = deliveries.list(subject, (current - 1) * size, size);
         return PageData.of(rows.stream().map(InvoiceDeliveryServiceImpl::view).toList(),
                 deliveries.count(subject, Set.of(), false), current, size);

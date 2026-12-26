@@ -1,5 +1,6 @@
 package ai.neargo.shop.platform.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.platform.DashboardService;
@@ -141,7 +142,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public List<StoreRankRowVO> storeRanking(int days, int limit) {
         int span = Math.min(Math.max(days, 1), 90);
-        int top = Math.min(Math.max(limit, 1), 100);
+        int top = PageBounds.size(limit, 100);
         List<TradeStatsPort.StoreTotal> totals =
                 tradeStats.storeTotals(BusinessCalendar.current().today().minusDays(span - 1L));
         if (totals.isEmpty()) {
@@ -179,7 +180,7 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public List<MerchantRankRowVO> merchantRanking(int days, int limit) {
         int span = Math.min(Math.max(days, 1), 90);
-        int top = Math.min(Math.max(limit, 1), 100);
+        int top = PageBounds.size(limit, 100);
         LocalDate from = BusinessCalendar.current().today().minusDays(span - 1L);
 
         List<TradeStatsPort.MerchantTotal> totals = tradeStats.merchantTotals(from);

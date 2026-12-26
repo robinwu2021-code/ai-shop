@@ -1,5 +1,6 @@
 package ai.neargo.shop.community.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.spi.platform.MasterDataPort;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -112,7 +113,8 @@ public class OpsCommunityController {
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
         return ai.neargo.shop.common.PageData.ofAll(
-                adminService.communities(keyword, showClosed, showArchived, regionPrefix), page, size);
+                adminService.communities(keyword, showClosed, showArchived, regionPrefix), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     // ---------------------------------------------------------------- 地图小区批量建档（冷启动）
@@ -179,7 +181,8 @@ public class OpsCommunityController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         String s = "ALL".equalsIgnoreCase(status) ? null : status;
-        return ai.neargo.shop.common.PageData.ofAll(adminService.applies(s), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(adminService.applies(s), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**
@@ -352,7 +355,8 @@ public class OpsCommunityController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return ai.neargo.shop.common.PageData.ofAll(adminService.pickups(communityNo, type, status), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(adminService.pickups(communityNo, type, status), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**
@@ -409,7 +413,8 @@ public class OpsCommunityController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return ai.neargo.shop.common.PageData.ofAll(adminService.riskyNeighborPickups(minAcceptCount), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(adminService.riskyNeighborPickups(minAcceptCount), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     public record OpenReq(Boolean opened) {

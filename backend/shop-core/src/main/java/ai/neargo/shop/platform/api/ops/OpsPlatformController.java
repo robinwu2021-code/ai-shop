@@ -1,5 +1,6 @@
 package ai.neargo.shop.platform.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.platform.AuditLogService;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.platform.IndustryService;
@@ -179,7 +180,7 @@ public class OpsPlatformController {
                 .filter(s -> enabled == null || enabled.isBlank()
                         || ("1".equals(enabled)) == "ACTIVE".equals(s.status()))
                 .toList();
-        return PageData.ofAll(filtered, page, size);
+        return PageData.ofAll(filtered, page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**
@@ -272,7 +273,7 @@ public class OpsPlatformController {
                                            @RequestParam(required = false) Boolean critical,
                                            @RequestParam(defaultValue = "1") long page,
                                            @RequestParam(defaultValue = "20") long size) {
-        return auditLogService.page(target, keyword, critical, page, Math.min(size, 100));
+        return auditLogService.page(target, keyword, critical, page, PageBounds.size(size, 100));
     }
 
     @GetMapping("/ops/merchant/apply")
@@ -319,7 +320,7 @@ public class OpsPlatformController {
                                                    @RequestParam(required = false) String keyword,
                                                    @RequestParam(defaultValue = "1") long page,
                                                    @RequestParam(defaultValue = "20") long size) {
-        return opsService.searchApplies(status, keyword, page, Math.min(size, 100));
+        return opsService.searchApplies(status, keyword, page, PageBounds.size(size, 100));
     }
 
     // ---------------------------------------------------------------- 行业主数据

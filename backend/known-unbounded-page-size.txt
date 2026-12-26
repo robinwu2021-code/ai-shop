@@ -1,0 +1,67 @@
+# 收了 size / pageSize / limit、既没写 @Max 也没在同一个方法里交给 PageBounds.size 的接口 —— **只准变短，不准变长**。
+#
+# 闸门：ArchitectureTest.pageSizesAreBounded。格式：<相对仓库根的路径> <处数>。
+# 新接口一律 PageBounds.size(size, 上限)，或在参数上写 @Min/@Max。
+#
+# 剩下的上下限都在，只是不在控制器里：
+#   1) 服务层夹取（多数已改用 PageBounds）：订单、商品查询、评价、会员、看板与门店排行、聚落查重、接口资源、收款账户、
+#      商品问答、经营报表商品榜、库存同步、AI 数据接口、门店订单退款。
+#   2) 服务层拒绝：不合法回 10400，不是夹到边界。改成夹取会让现在报错的请求变成功，口径不同，不换。
+#      品牌、连锁、管理报表、活动预设与版本、渠道接单策略、权益服务单、门店同步、平台商城、订单积分对接、
+#      套餐购买、打印任务，以及 shop-commerce-integration 全部（统一走 CommerceValidation）。
+#   3) 可空，原样转给 nearpay，由它夹 1..50、默认 20：BizFunds、BizPayment。
+#   4) 餐饮插件：服务层各自拒绝，由餐饮会话收成一份。
+#
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizAccountOperationController.java 2
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizCatalogScopeController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelAccountController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelAfterSaleController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelAuthorizationController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelConnectionController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelFulfillmentController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelOrderController.java 3
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelProviderController.java 2
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelStatementController.java 2
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizChannelStatisticsController.java 1
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizInboundEventController.java 2
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizResourceMappingController.java 2
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizStoreOperationController.java 2
+backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz/BizSyncRunController.java 2
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBottleCustodyController.java 2
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReportController.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizMenuChannelBindingController.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java 1
+backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizStationController.java 1
+backend/print/print-web/src/main/java/ai/neargo/shop/portal/biz/BizPrintJobQueryController.java 1
+backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/AiDataEndpoint.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/community/api/ops/OpsCommunityController.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/platform/api/ops/OpsDashboardController.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/platform/api/ops/OpsStoreRankController.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/product/api/biz/BizGoodsQueryController.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/product/api/biz/BizReviewController.java 2
+backend/shop-core/src/main/java/ai/neargo/shop/product/api/mp/MpReviewController.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/trade/api/biz/BizOrderController.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/trade/api/biz/BizStoreOrderRefundController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/iam/resource/api/OpsApiResourceController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizActivityPresetController.java 2
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizBrandController.java 2
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizChainController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizChannelOrderPolicyController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizManagementController.java 6
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizMemberController.java 2
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizReportController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizStockSyncController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizStoreSyncController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizVersionedActivityController.java 2
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/pay/BizFundsController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/biz/pay/BizPaymentController.java 2
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/mp/MpEntitlementServiceOrderController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/mp/MpQuestionController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/ops/OpsMemberController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/ops/OpsPlatformMallController.java 3
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/ops/OpsVersionedActivityController.java 1
+backend/shop-gateway/src/main/java/ai/neargo/shop/portal/ops/pay/OpsOrderPointsIntegrationController.java 1
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/api/ops/OpsPayoutAccountController.java 1
+backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/api/ops/OpsPlanPurchaseController.java 1

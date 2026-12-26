@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.internal;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizIdentityResolver;
@@ -504,8 +505,7 @@ public class AiDataEndpoint {
     }
 
     private static int limit(Map<String, Object> body, int dflt, int max) {
-        Integer n = integer(body == null ? null : body.get("limit"));
-        return n == null || n <= 0 ? dflt : Math.min(n, max);
+        return PageBounds.size(integer(body == null ? null : body.get("limit")), dflt, max);
     }
 
     private static BigDecimal yuan(long minor) {

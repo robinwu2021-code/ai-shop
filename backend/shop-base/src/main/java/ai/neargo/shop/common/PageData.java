@@ -33,7 +33,7 @@ public record PageData<T>(List<T> records, long total, long page, long size) {
      * 真正的大表请走 SQL 分页 —— 这个方法会把整张表读进内存。
      */
     public static <T> PageData<T> ofAll(List<T> all, long page, long size) {
-        long from = Math.max(0, (page - 1) * size);
+        long from = (PageBounds.page(page) - 1) * size;
         List<T> rows = from >= all.size() ? List.of()
                 : all.subList((int) from, (int) Math.min(all.size(), from + size));
         return new PageData<>(rows, all.size(), page, size);

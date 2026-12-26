@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.GoodsVO;
@@ -121,9 +122,7 @@ public class TopicServiceImpl implements TopicService {
          * 为它写一条带 join 的分页 SQL 换不来什么，却要多维护一段手写 SQL。
          */
         List<String> ordered = rows.stream().map(PrdTopicGoods::getGoodsNo).toList();
-        int from = (int) Math.max(0, (page - 1) * size);
-        List<String> pageNos = from >= ordered.size() ? List.of()
-                : ordered.subList(from, (int) Math.min(ordered.size(), from + size));
+        List<String> pageNos = PageData.ofAll(ordered, PageBounds.page(page), size).records();
         if (pageNos.isEmpty()) {
             return PageData.of(List.of(), ordered.size(), page, size);
         }

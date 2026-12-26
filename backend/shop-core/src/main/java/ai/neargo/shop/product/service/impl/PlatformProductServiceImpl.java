@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.TimeInputs;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.dto.OpsSkuDetailVO;
 import ai.neargo.shop.product.dto.OpsSpecTemplateVO;
@@ -33,9 +34,6 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -162,8 +160,8 @@ public class PlatformProductServiceImpl implements PlatformProductService {
             // 表现是「开了预售反而更买不了」，而配置页上看着是开着的
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        LocalDateTime cutoff = parseTime(cutoffAt);
-        LocalDateTime arrive = parseTime(arriveAt);
+        LocalDateTime cutoff = TimeInputs.utc(cutoffAt);
+        LocalDateTime arrive = TimeInputs.utc(arriveAt);
         for (PrdSku row : rows) {
             /*
              * 截单必须早于到货（P-3.3.2）：否则货到了还能继续下单，
@@ -384,29 +382,6 @@ public class PlatformProductServiceImpl implements PlatformProductService {
             return Map.of();
         }
     }
-
-    /**
-     * 端上传来的时间：ISO 瞬时（{@code 2026-08-07T10:00:00Z}）与本地时间两种都收。
-     *
-     * <p>只收一种的代价见过：运营端表单里手打的是 {@code 2026-08-07T10:00}，
-     * 而 mock 数据里全是带 Z 的 —— 于是「mock 上能存，连真后端就报参数错误」，
-     * 且错误信息指着一个格式完全正确的时间。
-     */
-    private LocalDateTime parseTime(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(raw).atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        } catch (DateTimeParseException ignored) {
-            try {
-                return LocalDateTime.parse(raw);
-            } catch (DateTimeParseException e) {
-                throw BizException.of(ErrorCode.BAD_REQUEST);
-            }
-        }
-    }
-
 
     private static int nz(Integer v) {
         return v == null ? 0 : v;

@@ -183,6 +183,11 @@ class OpsProductGovernFlowTest {
          * 于是 cutoff 严格早于 arrive，校验正确放行 —— 而这条用例本来想测的是相等。
          * 第一版就是这么写的，红了之后查了半天实现，问题在测试自己身上。
          */
+        // 不带时区按业务时区（+8）：与带 +08:00 的同一钟点是同一刻；读不懂的报参数有误
+        assertThat(presaleCode(ops, skuNo,
+                "{\"presaleQuota\":5,\"cutoffAt\":\"2099-01-01T10:00\",\"arriveAt\":\"2099-01-01T10:00:00+08:00\"}"))
+                .isEqualTo(ai.neargo.shop.common.ErrorCode.PRESALE_CUTOFF_AFTER_ARRIVAL.code());
+        assertThat(presaleCode(ops, skuNo, "{\"presaleQuota\":5,\"cutoffAt\":\"明天\"}")).isEqualTo(10400);
         String sameMoment = iso(3);
         assertThat(presaleCode(ops, skuNo, "{\"presaleQuota\":5,\"cutoffAt\":\"" + sameMoment
                 + "\",\"arriveAt\":\"" + sameMoment + "\"}"))
