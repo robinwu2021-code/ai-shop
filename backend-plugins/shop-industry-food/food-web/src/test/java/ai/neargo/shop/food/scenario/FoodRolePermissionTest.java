@@ -40,6 +40,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.merchant.StoreStaffPort;
@@ -165,6 +166,10 @@ class FoodRolePermissionTest {
 
     private static final Call CARRY_OWNERS = post("/biz/x/food/business-day/carry-owner/list", "{}");
 
+    private static final Call EXCEPTIONS = post("/biz/x/food/order-exception/list", "{}");
+    private static final Call HANDLE_EXCEPTION = post("/biz/x/food/order-exception/resolve",
+            "{\"exceptionNo\":\"F1\",\"version\":0,\"action\":\"RETRY\"}");
+
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
 
@@ -235,6 +240,18 @@ class FoodRolePermissionTest {
         for (String actor : List.of("FNB_CASHIER", "FNB_WAITER", BizPerms.VERIFY)) {
             verify(actor, REGROUP, NO_PERMISSION, context -> verifyNoInteractions(context.getBean(CheckRegroupService.class)));
         }
+    }
+
+    @Test
+    @DisplayName("订单异常：三个角色都看得到是哪一桌，处理只有店长行")
+    void onlyTheManagerHandlesOrderExceptions() {
+        for (String actor : List.of("FNB_WAITER", "FNB_CASHIER")) {
+            verify(actor, List.of(EXCEPTIONS), OK);
+            verify(actor, List.of(HANDLE_EXCEPTION), NO_PERMISSION);
+        }
+        verify("FNB_MANAGER", List.of(EXCEPTIONS, HANDLE_EXCEPTION), OK);
+        verify(BizPerms.VERIFY, List.of(HANDLE_EXCEPTION), NO_PERMISSION);
+        verify(BizPerms.AFTERSALE, List.of(HANDLE_EXCEPTION), OK);
     }
 
     @Test
@@ -587,6 +604,13 @@ class FoodRolePermissionTest {
         @Bean
         BusinessReturnApprovalService approvals() {
             return mock(BusinessReturnApprovalService.class);
+        }
+
+        @Bean
+        OrderExceptionService exceptions() {
+            var exceptions = mock(OrderExceptionService.class);
+            when(exceptions.list(any(), any(), any())).thenReturn(PageData.of(List.of(), 0, 1, 20));
+            return exceptions;
         }
 
         @Bean

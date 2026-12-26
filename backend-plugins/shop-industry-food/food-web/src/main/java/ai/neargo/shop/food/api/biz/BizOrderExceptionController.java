@@ -51,9 +51,9 @@ public class BizOrderExceptionController {
         return service().list(c.merchantNo(), c.currentStoreNo(), req);
     }
 
-    /** 权限与建退菜相同：其中一种处理就是建退菜。 */
+    /** 处理要有售后权限（用户 2026-12-26）：看得到的人多，处理只归店长。 */
     @PostMapping("/biz/x/food/order-exception/resolve")
-    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.AFTERSALE + "','" + BizPerms.VERIFY + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.AFTERSALE + "')")
     public ExceptionVO handle(@Valid @RequestBody HandleReq req, HttpServletRequest request) {
         var c = scope.current(request);
         return service().handle(c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), req);

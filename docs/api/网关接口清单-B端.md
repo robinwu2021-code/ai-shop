@@ -1906,7 +1906,7 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/food/order-exception/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderExceptionController |
-| POST | `/biz/x/food/order-exception/resolve` | `@perm.canAnyBiz('biz:aftersale','biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderExceptionController |
+| POST | `/biz/x/food/order-exception/resolve` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderExceptionController |
 
 ### x/food/party（3）
 

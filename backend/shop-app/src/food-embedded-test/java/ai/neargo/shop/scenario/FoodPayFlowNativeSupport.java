@@ -61,6 +61,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -456,7 +457,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "FN:" + FoodCommandFingerprint.hash(source).substring(0, 32) + ":%"));
         found.addAll(sql.query("SELECT text,status FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?",
                 (row, n) -> new Notice(row.getString(1), row.getString(2)), source));
-        assertThat(found).as(source).hasSize(1);
+        // 订单异常默认提醒服务员与收银各一条，内容与状态都一样
+        assertThat(new HashSet<>(found)).as(source).hasSize(1);
         return found.getFirst();
     }
 
