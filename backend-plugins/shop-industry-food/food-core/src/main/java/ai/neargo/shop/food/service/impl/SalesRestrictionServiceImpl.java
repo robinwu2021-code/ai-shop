@@ -22,6 +22,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
 import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.food.service.SalesRestrictionService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -61,7 +62,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
     public SalesRestrictionServiceImpl(SalesQuotaPort rows, StorePolicyMapper policies, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json, PlatformTransactionManager manager,
             Clock clock, GoodsCatalogQueryPort goods, OutboxPublisher publisher) {
-        this.rows = rows; this.policies = policies; this.actions = actions; this.idem = idem;
+        this.rows = rows; this.policies = policies; this.actions = actions; this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json; this.clock = clock; this.goods = goods; this.publisher = publisher;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
@@ -87,8 +88,8 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
             }
         }
         try {
-            return DataScopeContext.executeWithoutScope(() -> write.execute(tx ->
-                    idem.execute(key, scope, actor, hash, SalesRestrictionVO.class, () -> {
+            return DataScopeContext.executeWithoutScope(() -> idem.execute(key, scope, actor, hash,
+                    SalesRestrictionVO.class, () -> write.execute(tx -> {
                         var policy = storePolicy(entity, store);
                         var now = UtcTime.nowTruncatedToMillis(clock);
                         if ("CLEAR".equals(req.mode())) {

@@ -15,6 +15,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.MenuDrafts;
 import ai.neargo.shop.food.service.MenuChannelBindingService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.spi.MenuChannelAuthorityPort;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
@@ -47,7 +48,7 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
             ConfigReceipts actions,RequestIdempotencyPort idem,ObjectMapper json,
             PlatformTransactionManager manager,Supplier<MenuChannelAuthorityPort> authority) {
         this.bindings=bindings; this.menus=new MenuDrafts(menus,json); this.actions=actions;
-        this.idem=idem; this.json=json; this.authority=authority;
+        this.idem = ReleasingIdempotency.wrap(idem); this.json=json; this.authority=authority;
         write=new TransactionTemplate(manager); write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         read=new TransactionTemplate(manager); read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -143,8 +144,8 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
             Supplier<MenuChannelBindingVO> action) {
         var replay=completed(key,scope,actor,hash);
         if(replay.isPresent()) return replay.get();
-        try { return DataScopeContext.executeWithoutScope(() -> write.execute(tx ->
-                idem.execute(key,scope,actor,hash,MenuChannelBindingVO.class,action))); }
+        try { return DataScopeContext.executeWithoutScope(() ->
+                idem.execute(key,scope,actor,hash,MenuChannelBindingVO.class,() -> write.execute(tx -> action.get()))); }
         catch(ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

@@ -29,6 +29,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.RecipeAdjustmentPolicy;
 import ai.neargo.shop.food.policy.RecipeDefinitionPolicy;
 import ai.neargo.shop.food.service.RecipeService;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
@@ -104,7 +105,7 @@ public class RecipeServiceImpl implements RecipeService {
         this.heads = heads;
         this.lines = lines;
         this.actions = actions;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.adjustments = adjustments;
         this.options = options;
         this.json = json;
@@ -139,15 +140,13 @@ public class RecipeServiceImpl implements RecipeService {
         yieldUnit(entity, store, req.skuNo(), req.yieldUnit());
         currency.refresh();
         try {
-            return write.execute(
-                    tx ->
-                            idem.execute(
+            return idem.execute(
                                     key,
                                     scope,
                                     actor,
                                     hash,
                                     RecipeResultVO.class,
-                                    () -> {
+                                    () -> write.execute(tx -> {
                                         currency.guardTransaction();
                                         var row = new FnbRecipe();
                                         row.setEntityNo(entity);
@@ -201,15 +200,13 @@ public class RecipeServiceImpl implements RecipeService {
         var facts = facts(entity, req);
         currency.refresh();
         try {
-            return write.execute(
-                    tx ->
-                            idem.execute(
+            return idem.execute(
                                     key,
                                     scope,
                                     actor,
                                     hash,
                                     RecipeResultVO.class,
-                                    () -> product.execute(inner -> {
+                                    () -> write.execute(tx -> product.execute(inner -> {
                                         currency.guardTransaction();
                                         var row = head(entity, store, number, true);
                                         if (!req.version().equals(row.getVersion())
@@ -414,7 +411,7 @@ public class RecipeServiceImpl implements RecipeService {
         String scope = FoodCommandFingerprint.scope("DISABLE_RECIPE", entity, store);
         String hash = FoodCommandFingerprint.hash("disable-recipe:v1", json.writeValueAsString(req));
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, RecipeResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, RecipeResultVO.class, () -> write.execute(tx -> {
                 var row = head(entity, store, req.configNo(), true);
                 if (!req.version().equals(row.getVersion()) || row.getConfigVersion() == null
                         || row.getConfigVersion() == Long.MAX_VALUE

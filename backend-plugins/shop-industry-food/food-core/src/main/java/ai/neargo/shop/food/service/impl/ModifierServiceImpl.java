@@ -84,7 +84,7 @@ public class ModifierServiceImpl implements ModifierService {
         String scope = FoodCommandFingerprint.scope("CREATE_MODIFIER", entity, store);
         String hash = FoodCommandFingerprint.hash("create-modifier:v1", json.writeValueAsString(req));
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, CreateModifierResultVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, CreateModifierResultVO.class, () -> write.execute(tx -> {
                 currency.guardTransaction();
                 validateMembers(entity, req);
                 var number = BizKey.next("FMOD");
@@ -116,7 +116,7 @@ public class ModifierServiceImpl implements ModifierService {
         String hash = FoodCommandFingerprint.hash("update-modifier:v1", number, input.version().toString(),
                 json.writeValueAsString(req));
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> write.execute(tx -> {
                 currency.guardTransaction();
                 var row = modifiers.modifier(entity, number, true);
                 if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
@@ -154,7 +154,7 @@ public class ModifierServiceImpl implements ModifierService {
         String scope = FoodCommandFingerprint.scope("DISABLE_MODIFIER", entity, store);
         String hash = FoodCommandFingerprint.hash("disable-modifier:v1", json.writeValueAsString(req));
         try {
-            return write.execute(tx -> idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> {
+            return idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> write.execute(tx -> {
                 var row = modifiers.modifier(entity, req.configNo(), true);
                 if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
                 if (req.version() != row.version() || !editable(row.status())) {

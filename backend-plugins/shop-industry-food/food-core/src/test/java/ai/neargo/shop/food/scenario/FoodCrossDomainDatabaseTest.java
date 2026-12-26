@@ -968,6 +968,74 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    /** 丙8 重现：业务库在提交那一下失败，数据退回；同一请求重试应当补写，不能回「成功」却没写。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"DISH", "MENU", "OPTION_GROUP", "BUNDLE", "MODIFIER", "STATION", "AREA", "PUBLISH_MODIFIER"})
+    void aCommandLostAtCommitIsWrittenByTheSameRequest(String kind) {
+        var split = splitTrade();
+        splitRunner().run(c -> {
+            store(c);
+            String addon = "PUBLISH_MODIFIER".equals(kind) ? modifier(c, "addon") : null;
+            var request = now(0);
+            var industryKind = java.util.Set.of("STATION", "AREA").contains(kind);
+            var db = industryKind ? ind : split;
+            String count = switch (kind) {
+                case "DISH" -> "SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='CREATE_DISH'";
+                case "MENU" -> "SELECT COUNT(*) FROM prd_store_catalog";
+                case "OPTION_GROUP" -> "SELECT COUNT(*) FROM prd_spec_dim WHERE scope='MCH_OPTION'";
+                case "BUNDLE" -> "SELECT COUNT(*) FROM prd_spec_dim WHERE scope='MCH_BUNDLE'";
+                case "MODIFIER" -> "SELECT COUNT(*) FROM prd_spec_dim WHERE scope='MCH_MODIFIER'";
+                case "PUBLISH_MODIFIER" -> "SELECT COUNT(*) FROM prd_spec_dim WHERE scope='MCH_MODIFIER' AND version>0";
+                case "STATION" -> "SELECT COUNT(*) FROM fnb_station";
+                default -> "SELECT COUNT(*) FROM fnb_table_area WHERE name='露台'";
+            };
+            var target = "DISH".equals(kind) ? ind : db;
+            Runnable command = () -> {
+                switch (kind) {
+                    case "DISH" -> c.getBean(DishService.class).saveDish("E", "A", "G", "actor",
+                            new SaveDishReq("SINGLE", 0, new DishPresentation("茶", List.of(), List.of(), List.of(),
+                                    List.of()), new MeasurementPolicy("EA", "COUNT", 0, null), null), "lost");
+                    case "MENU" -> c.getBean(MenuService.class).createMenu("E", "A", "actor",
+                            new CreateMenuReq("午餐", "TIME", "UTC", 0, null), "lost");
+                    case "OPTION_GROUP" -> c.getBean(OptionGroupService.class).createOptionGroup("E", "A", "actor",
+                            new CreateOptionGroupReq("小料", BigDecimal.ZERO, BigDecimal.ONE), "lost");
+                    case "BUNDLE" -> c.getBean(BundleService.class).createBundle("E", "A", "actor",
+                            new CreateBundleReq("MEAL"), "lost");
+                    case "MODIFIER" -> modifier(c, "lost");
+                    case "PUBLISH_MODIFIER" -> publish(c.getBean(ConfigRevisionService.class), "MODIFIER", addon,
+                            request, "lost");
+                    case "STATION" -> c.getBean(StationService.class).createStation("E", "A", "actor",
+                            new CreateStationReq("水吧", "BAR"), "lost");
+                    default -> c.getBean(TableService.class).createTableArea("E", "A", "actor",
+                            new CreateTableAreaReq("LOST", "露台", 0), "lost");
+                }
+            };
+            var down = new AtomicBoolean(true);
+            var manager = (org.springframework.transaction.ConfigurableTransactionManager) c.getBean(
+                    industryKind ? ModuleDataSources.INDUSTRY_TX_MANAGER : ModuleDataSources.PRODUCT_TX_MANAGER);
+            manager.addListener(new org.springframework.transaction.TransactionExecutionListener() {
+                @Override public void beforeCommit(org.springframework.transaction.TransactionExecution tx) {
+                    if (!tx.isReadOnly() && down.getAndSet(false)) throw new IllegalStateException("commit lost");
+                }
+            });
+            assertThatThrownBy(command::run).hasMessage("commit lost");
+            assertThat(target.queryForObject(count, Long.class)).as("提交失败后").isZero();
+            command.run();
+            assertThat(target.queryForObject(count, Long.class)).as("同一请求重试回了成功").isOne();
+        });
+    }
+
+    /** 顺带：桌区、桌台、门店参数没包「失败释放」，业务拒绝后同一请求一直回处理中。 */
+    @Test
+    void aRefusedAreaKeepsItsRealAnswerOnRetry() {
+        runner().run(c -> {
+            var s = store(c);
+            var again = new CreateTableAreaReq("H", "又一个大厅", 0);
+            for (int i = 0; i < 2; i++) assertThatThrownBy(() -> s.tables().createTableArea("E", "A", "actor", again,
+                    "dup")).isInstanceOf(ai.neargo.shop.common.BizException.class);
+        });
+    }
+
     /** 套餐、加料的草稿在商品表：编辑到最后一步失败，主表与明细一起退回，同一请求重试能做成。 */
     @Test
     void aFailedBundleOrModifierEditRollsBackInTheProductTables() {

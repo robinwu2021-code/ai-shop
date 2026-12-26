@@ -103,7 +103,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final ModifierPort modifiers;
     private final OptionSpecPort options;
     private final ConfigReceipts actions;
-    private RequestIdempotencyPort idem;
+    private final RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort goods;
@@ -202,7 +202,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         this.menus = menus; this.stations = stations; this.channelAuthority = channelAuthority;
         this.recipes = recipes; this.materials = materials;
         this.revisions = revisions; this.modifiers = modifiers;
-        this.options = options; this.actions = actions; this.idem = idem;
+        this.options = options; this.actions = actions; this.idem = ReleasingIdempotency.wrap(idem);
         this.publisher = publisher; this.json = json; this.goods = goods; this.specs = specs; this.clock = clock;
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
@@ -225,11 +225,9 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         industryRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         industrySerializable = new TransactionTemplate(manager);
         industrySerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
-        idem = ReleasingIdempotency.wrap(idem);
         return this;
     }
 
-    /** 回执在平台库、与商品库不同事务：业务失败时要释放自己的占位。 */
     public ConfigRevisionServiceImpl withProductTransactions(PlatformTransactionManager manager) {
         productRead = new TransactionTemplate(manager);
         productRead.setReadOnly(true);
@@ -238,7 +236,6 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         productWrite.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         productSerializable = new TransactionTemplate(manager);
         productSerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
-        idem = ReleasingIdempotency.wrap(idem);
         return this;
     }
 
@@ -377,8 +374,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         currency.refresh();
         final PublicationMarketContext marketContext = currency.frozen();
         try {
-            return publishing(kind).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
-                    PublishConfigResultVO.class, () -> withOptionsLocked(kind, () -> {
+            return idem.execute(key, endpoint, actor, fingerprint,
+                    PublishConfigResultVO.class, () -> publishing(kind).execute(tx -> withOptionsLocked(kind, () -> {
                 currency.guardTransaction();
                 if (requested.isBefore(now.minusMinutes(5))) throw bad();
                 var locked = capture(entity, store, kind, number, effective, true, fullGoods);
@@ -482,8 +479,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         revalidateHistorical(entity, store, source, new HashSet<>(), currency);
         currency.refresh();
         try {
-            return serializable(source.getConfigKind()).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
-                    PublishConfigResultVO.class, () -> {
+            return idem.execute(key, endpoint, actor, fingerprint,
+                    PublishConfigResultVO.class, () -> serializable(source.getConfigKind()).execute(tx -> {
                 currency.guardTransaction();
                 var original = revisions.findRevision(entity, sourceNo);
                 if (original == null || !source.getContentHash().equals(original.getContentHash())
