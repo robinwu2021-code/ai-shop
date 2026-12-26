@@ -57,6 +57,16 @@
 bash deploy/ume/food-release/pack.sh <目录>
 ```
 
+**一定要在本机最新的 `v2` 上跑，不要用首店分支 `claude/food-first-store-pack`**：那边的 `outbox-archive.sql` 还是旧写法（用了 MySQL 9.7 默认没有的 `MD5()`，`.61` 是 9.7.4，会报错），`db.sh` 也没有 `late`、`media` 两项检查。其余 25 份脚本两边逐字相同（12-26 比过）。12-26 以前打好的材料都作废，那时的 `V8` 还没有店长并台、拆单（X86）。打完看两行，都要是 1：
+
+```bash
+grep -c "pos:dine:merge' AS perm" <目录>/sql/V8.sql
+```
+
+```bash
+grep -c 'SHA2(CONCAT' <目录>/sql/outbox-archive.sql
+```
+
 `pack.sh` 直接拷仓库里的原文件，算好 27 份（13 份执行、12 份回退、2 份发件箱）的校验值，不另抄 SQL。以下都在 `.61` 那个目录里执行，用能调容器的帐号。
 
 ```bash
