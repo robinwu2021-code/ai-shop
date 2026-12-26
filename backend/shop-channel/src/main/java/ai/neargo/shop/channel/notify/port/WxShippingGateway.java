@@ -1,6 +1,8 @@
 package ai.neargo.shop.channel.notify.port;
 
 import ai.neargo.shop.common.codec.JsonText;
+import ai.neargo.shop.common.wx.WxAccessToken;
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import ai.neargo.shop.spi.trade.WxShippingPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -42,7 +45,7 @@ public class WxShippingGateway implements WxShippingPort {
     private static final int NOT_TRADE_MANAGED = 10060011;
 
     /**
-     * 值得重试的错误码：-1 微信系统繁忙（官方：稍候再试）、40001 / 42001 token 失效（下一次重新取）、
+     * 值得重试的错误码：-1 微信系统繁忙（官方：稍候再试）、40001 / 42001 令牌失效（已换新重试过一次仍被拒）、
      * 45009 当日额度用完、45011 每分钟次数超限。
      * 其余按不可重试处理 —— 参数错重试一万次也是错，
      * 而不可重试的失败一直占着重试队列，真正该人工看的单就没人看。
@@ -53,20 +56,15 @@ public class WxShippingGateway implements WxShippingPort {
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private final String host;
-    private final String appid;
-    private final String secret;
+    private final WxAccessToken accessToken;
     private final String mchId;
-
-    private volatile String token;
-    private volatile long tokenExpireAt;
 
     public WxShippingGateway(@Value("${shop.wx.host:https://api.weixin.qq.com}") String host,
                              @Value("${shop.wx.appid:}") String appid,
                              @Value("${shop.wx.secret:}") String secret,
-                             @Value("${shop.pay.wechat.mchid:}") String mchId) {
+                             @Value("${shop.pay.wechat.mchid:}") String mchId,
+                             WxAccessTokens accessTokens) {
         this.host = host;
-        this.appid = appid;
-        this.secret = secret;
         this.mchId = mchId;
         if (appid == null || appid.isBlank() || secret == null || secret.isBlank()) {
             throw new IllegalStateException(
@@ -80,6 +78,7 @@ public class WxShippingGateway implements WxShippingPort {
             throw new IllegalStateException(
                     "发货信息录入已开启但缺少 shop.pay.wechat.mchid —— 上报要靠它定位支付单");
         }
+        this.accessToken = accessTokens.of(host, appid, secret);
         log.info("[wxship] 发货信息录入通道已启用 appid={} mchid={}", appid, mchId);
     }
 
@@ -97,13 +96,7 @@ public class WxShippingGateway implements WxShippingPort {
         }
         String body = buildBody(cmd);
         try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(host + "/wxa/sec/order/upload_shipping_info?access_token=" + accessToken()))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
-            HttpResponse<String> answer = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> answer = post("/wxa/sec/order/upload_shipping_info", body);
             String resp = answer.body();
             if (!answered(answer)) {
                 log.warn("[wxship] 上报没有得到有效答复 outTradeNo={} http={}", cmd.outTradeNo(), answer.statusCode());
@@ -127,9 +120,6 @@ public class WxShippingGateway implements WxShippingPort {
                 return Result.fatal(code, "小程序未开通发货信息录入：" + msg);
             }
             boolean retryable = RETRYABLE.contains(code);
-            if (retryable) {
-                token = null;   // 让下一次重新取
-            }
             log.warn("[wxship] 上报失败 outTradeNo={} errcode={} errmsg={} 可重试={}",
                     cmd.outTradeNo(), code, msg, retryable);
             return retryable ? Result.retry(code, msg) : Result.fatal(code, msg);
@@ -160,13 +150,7 @@ public class WxShippingGateway implements WxShippingPort {
         String body = "{\"merchant_id\":\"" + JsonText.escape(mchId) + "\",\"merchant_trade_no\":\""
                 + JsonText.escape(cmd.outTradeNo()) + "\",\"received_time\":" + cmd.receivedAt() + "}";
         try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(host + "/wxa/sec/order/notify_confirm_receive?access_token=" + accessToken()))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
-            HttpResponse<String> answer = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> answer = post("/wxa/sec/order/notify_confirm_receive", body);
             String resp = answer.body();
             if (!answered(answer)) {
                 log.warn("[wxship] 确认收货提醒没有得到有效答复 outTradeNo={} http={}", cmd.outTradeNo(), answer.statusCode());
@@ -179,9 +163,6 @@ public class WxShippingGateway implements WxShippingPort {
                 return Result.ok();
             }
             boolean retryable = RETRYABLE.contains(code);
-            if (retryable) {
-                token = null;
-            }
             log.warn("[wxship] 确认收货提醒失败 outTradeNo={} errcode={} errmsg={} 可重试={}",
                     cmd.outTradeNo(), code, msg, retryable);
             return retryable ? Result.retry(code, msg) : Result.fatal(code, msg);
@@ -253,29 +234,14 @@ public class WxShippingGateway implements WxShippingPort {
         return s.length() <= max ? s : s.substring(0, max);
     }
 
-    /** 与其它通道各管一份 stable_token：拿到的是同一个 token，而可用性不互相绑死 */
-    private String accessToken() throws Exception {
-        long now = System.currentTimeMillis();
-        String t = token;
-        if (t != null && now < tokenExpireAt) {
-            return t;
-        }
-        String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
-                + "\",\"secret\":\"" + JsonText.escape(secret) + "\"}";
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(host + "/cgi-bin/stable_token"))
+    /** 令牌被判失效时在里面换新重发一次；别的答复与异常原样返回，由上面分类 */
+    private HttpResponse<String> post(String path, String body) throws IOException, InterruptedException {
+        return accessToken.call(token -> http.send(HttpRequest.newBuilder()
+                .uri(URI.create(host + path + "?access_token=" + token))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
-        String resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).body();
-        String got = strOf(resp, Pattern.compile("\"access_token\"\\s*:\\s*\"([^\"]*)\""));
-        if (got == null || got.isBlank()) {
-            throw new IllegalStateException("取 access_token 失败：" + strOf(resp, ERRMSG));
-        }
-        // 提前 5 分钟过期，免得卡在边界上用一个刚失效的 token
-        tokenExpireAt = now + (intOf(resp, Pattern.compile("\"expires_in\"\\s*:\\s*(\\d+)"), 7200) - 300) * 1000L;
-        token = got;
-        return got;
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
     }
 
     private static int intOf(String s, Pattern p, int dft) {

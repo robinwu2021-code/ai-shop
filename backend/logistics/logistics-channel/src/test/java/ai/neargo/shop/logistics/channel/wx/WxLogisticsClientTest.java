@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.channel.wx;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,8 @@ class WxLogisticsClientTest {
     @Test
     @DisplayName("开关关着：配了凭据也按未配置处理，且不发任何请求")
     void disabledNeverCallsWechat() {
-        WxLogisticsClient client = new WxLogisticsClient(UNREACHABLE, "wxappid", "secret", false);
+        WxLogisticsClient client = new WxLogisticsClient(UNREACHABLE, "wxappid", "secret", false,
+                new WxAccessTokens());
 
         assertThat(client.configured()).isFalse();
         assertThatThrownBy(() -> client.post("follow_waybill", Map.of(), Duration.ofSeconds(1)))
@@ -30,7 +32,7 @@ class WxLogisticsClientTest {
     @Test
     @DisplayName("开关打开且有凭据：可用")
     void enabledWithCredentialsIsConfigured() {
-        assertThat(new WxLogisticsClient(UNREACHABLE, "wxappid", "secret", true).configured()).isTrue();
-        assertThat(new WxLogisticsClient(UNREACHABLE, "", "secret", true).configured()).isFalse();
+        assertThat(new WxLogisticsClient(UNREACHABLE, "wxappid", "secret", true, new WxAccessTokens()).configured()).isTrue();
+        assertThat(new WxLogisticsClient(UNREACHABLE, "", "secret", true, new WxAccessTokens()).configured()).isFalse();
     }
 }

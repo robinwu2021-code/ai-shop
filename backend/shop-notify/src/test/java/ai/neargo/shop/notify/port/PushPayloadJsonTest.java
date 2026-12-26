@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,7 +112,8 @@ class PushPayloadJsonTest {
 
     @Test
     void wechatSubscribeKeepsLineBreak() {
-        new WxSubscribeGateway(host, "app", "secret", "arrived", "", "", "formal", false)
+        new WxSubscribeGateway(host, "app", "secret", "arrived", "", "", "formal", false,
+                new WxAccessTokens())
                 .sendOrderArrived("OPENID", 2, "pages/index", "甲店\n\"二楼\"自提");
 
         JsonNode data = JSON.readTree(requests.get("/cgi-bin/message/subscribe/send")).path("data");

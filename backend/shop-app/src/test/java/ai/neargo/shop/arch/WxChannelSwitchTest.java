@@ -1,5 +1,6 @@
 package ai.neargo.shop.arch;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import ai.neargo.shop.notify.port.WxSubscribeGateway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class WxChannelSwitchTest {
     @DisplayName("登录还是桩时，订阅消息不许真发 —— 假 openid 发出去每条都是 40003")
     void subscribeCannotGoLiveWhileLoginIsStubbed() {
         assertThatThrownBy(() -> new WxSubscribeGateway(
-                HOST, APPID, SECRET, TPL_ARRIVED, TPL_REFUNDED, TPL_NEW_GOODS, "trial", true))
+                HOST, APPID, SECRET, TPL_ARRIVED, TPL_REFUNDED, TPL_NEW_GOODS, "trial", true, new WxAccessTokens()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("shop.wx.login.stub");
     }
@@ -45,7 +46,7 @@ class WxChannelSwitchTest {
     @DisplayName("登录已切真，但模板号没报备，仍然直接起不来")
     void missingTemplateStillFailsFast() {
         assertThatThrownBy(() -> new WxSubscribeGateway(
-                HOST, APPID, SECRET, "", TPL_REFUNDED, TPL_NEW_GOODS, "trial", false))
+                HOST, APPID, SECRET, "", TPL_REFUNDED, TPL_NEW_GOODS, "trial", false, new WxAccessTokens()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("WX_TPL_ORDER_ARRIVED");
     }
@@ -54,7 +55,7 @@ class WxChannelSwitchTest {
     @DisplayName("两条都切真且配置齐全时，通道正常建起来")
     void bothLiveWithFullConfigIsFine() {
         assertThatCode(() -> new WxSubscribeGateway(
-                HOST, APPID, SECRET, TPL_ARRIVED, TPL_REFUNDED, TPL_NEW_GOODS, "trial", false))
+                HOST, APPID, SECRET, TPL_ARRIVED, TPL_REFUNDED, TPL_NEW_GOODS, "trial", false, new WxAccessTokens()))
                 .doesNotThrowAnyException();
     }
 
@@ -70,7 +71,7 @@ class WxChannelSwitchTest {
     @DisplayName("★★ 新品开售提醒没配模板号，通道照样起得来 —— 它是可选场景")
     void missingNewGoodsTemplateDoesNotBlockStartup() {
         assertThatCode(() -> new WxSubscribeGateway(
-                HOST, APPID, SECRET, TPL_ARRIVED, TPL_REFUNDED, "", "trial", false))
+                HOST, APPID, SECRET, TPL_ARRIVED, TPL_REFUNDED, "", "trial", false, new WxAccessTokens()))
                 .doesNotThrowAnyException();
     }
 }

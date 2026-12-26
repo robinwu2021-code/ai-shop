@@ -31,7 +31,7 @@ public class WxPluginDisplay implements TraceDisplay {
 
     private final WxLogisticsClient client;
 
-    /** token 与 HTTP 交给 {@link WxLogisticsClient}：与换 token、查状态共用同一份 stable_token 缓存 */
+    /** 令牌与 HTTP 交给 {@link WxLogisticsClient} */
     public WxPluginDisplay(WxLogisticsClient client) {
         this.client = client;
     }
@@ -102,6 +102,4 @@ public class WxPluginDisplay implements TraceDisplay {
     private static boolean notBlank(String s) {
         return s != null && !s.isBlank();
     }
-
-    /** 与别的微信通道各管一份 stable_token：拿到的是同一个 token，而可用性不互相绑死 */
 }
