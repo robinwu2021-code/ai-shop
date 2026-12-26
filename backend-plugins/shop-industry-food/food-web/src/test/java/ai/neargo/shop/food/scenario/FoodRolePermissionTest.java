@@ -23,6 +23,7 @@ import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
@@ -30,6 +31,7 @@ import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
+import ai.neargo.shop.food.service.DiningPickupVerificationService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -367,6 +369,28 @@ class FoodRolePermissionTest {
                 BAD_REQUEST);
     }
 
+    private static Call pickup(String batch, String extra) {
+        return post("/biz/x/food/batch/verify-pickup",
+                "{\"batchNo\":\"" + batch + "\",\"expectedVersion\":0,\"verifyCode\":\"123456\"" + extra + "}");
+    }
+
+    @Test
+    @DisplayName("交外带：付清的服务员、收银员凭取餐码就能交；没收清的只有带售后权限的店长能放行")
+    void handingOverTakeawayNeedsAfterSaleOnlyWhenUnpaid() {
+        var paid = pickup("PAID", "");
+        var due = pickup("DUE", "");
+        var release = pickup("DUE", ",\"allowUnpaid\":true,\"reason\":\"熟客\"");
+        for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
+            assertThat(seeded(staff)).doesNotContain(BizPerms.AFTERSALE);
+            verify(staff, List.of(paid), OK);
+            verify(staff, List.of(due), ErrorCode.FOOD_PICKUP_UNPAID.code());
+            verify(staff, List.of(release), ErrorCode.FORBIDDEN.code());
+        }
+        verify("FNB_MANAGER", List.of(paid, release), OK);
+        verify("FNB_MANAGER", List.of(due), ErrorCode.FOOD_PICKUP_UNPAID.code());
+        verify(BizPerms.ORDER_VIEW, List.of(paid), NO_PERMISSION);
+    }
+
     /** {@code actor} 是模板码或单个权限码。 */
     private void verify(String actor, List<Call> calls, int expected) {
         runner.run(context -> {
@@ -505,6 +529,19 @@ class FoodRolePermissionTest {
         @Bean
         KitchenTaskService kitchen() {
             return mock(KitchenTaskService.class);
+        }
+
+        /** 收款这一关照 {@code UnpaidPickupServiceImpl.gate} 的次序：没说要放行先回「没收清」，说了再看权限。 */
+        @Bean
+        DiningPickupVerificationService pickups() {
+            return mock(DiningPickupVerificationService.class, call -> {
+                if (!"verify".equals(call.getMethod().getName())) return null;
+                VerifyPickupReq req = call.getArgument(4);
+                if ("PAID".equals(call.getArgument(3))) return null;
+                if (!Boolean.TRUE.equals(req.allowUnpaid())) throw BizException.of(ErrorCode.FOOD_PICKUP_UNPAID);
+                if (!call.<Boolean>getArgument(6)) throw BizException.of(ErrorCode.FORBIDDEN);
+                return null;
+            });
         }
 
         @Bean
