@@ -108,9 +108,14 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     private record Document(Kind kind, PrintFactRef ref, Instant occurredAt, FrozenJson payload) {
     }
 
-    /** 写单据要用的名字与门店时区，一张工单只查一次。 */
-    private record Names(String store, String timeZone, String customer, Map<String, String> people,
-            Map<String, String> goods) {
+    /**
+     * 写单据要用的名字与门店时区，一张工单只查一次。
+     *
+     * @param customer        店员用的单据上的顾客：先会员名，再账号昵称
+     * @param customerAccount 交给顾客的单据上的顾客：只用账号昵称。会员名是店员写的备注，不给顾客看
+     */
+    private record Names(String store, String timeZone, String customer, String customerAccount,
+            Map<String, String> people, Map<String, String> goods) {
         String people(Collection<String> numbers) {
             var named = numbers.stream().map(no -> people.getOrDefault(no, UNNAMED_PERSON)).distinct()
                     .collect(Collectors.joining("、"));
@@ -252,8 +257,10 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
                     lines(List.of(task), snapshots, names, BtyServiceTask::getQty)));
         }
         if (!done.isEmpty()) {
-            documents.add(document(Kind.COMPLETION, order, names, UtcTime.instant(order.getFinishedAt()),
-                    fields(names, actual), lines(done, snapshots, names, BtyServiceTask::getDoneQty)));
+            var fields = fields(names, actual);
+            fields.put("customerDisplay", names.customerAccount);
+            documents.add(document(Kind.COMPLETION, order, names, UtcTime.instant(order.getFinishedAt()), fields,
+                    lines(done, snapshots, names, BtyServiceTask::getDoneQty)));
         }
         return documents;
     }
@@ -324,12 +331,11 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     private Names names(BtyWorkOrder order, Collection<TaskExecutionSnapshot> snapshots, List<String> people) {
         String storeNo = order.getStoreNo();
         var card = lookups.stores().getObject().cards(List.of(storeNo)).get(storeNo);
-        String customer = Optional.of(order.getCustomerRef()).filter(ref -> ref.startsWith(USER_REF))
-                .flatMap(ref -> lookups.users().getObject().find(ref.substring(USER_REF.length()))).map(user -> {
-                    String name = customerName(order.getEntityNo(), user);
-                    return user.phoneTail() == null || user.phoneTail().isBlank() ? name
-                            : name + "（尾號 " + user.phoneTail() + "）";
-                }).orElse(GUEST);
+        var user = Optional.of(order.getCustomerRef()).filter(ref -> ref.startsWith(USER_REF))
+                .flatMap(ref -> lookups.users().getObject().find(ref.substring(USER_REF.length())));
+        String customer = user.map(found -> display(memberName(order.getEntityNo(), found.userNo()), found))
+                .orElse(GUEST);
+        String customerAccount = user.map(found -> display(null, found)).orElse(GUEST);
         var staff = people.isEmpty() ? Map.<String, String>of()
                 : lookups.personnel().getObject().getBatch(new PersonnelFactsPort.Query(BeautyTenant.NO,
                         order.getEntityNo(), storeNo, Set.copyOf(people), clock.instant())).stream()
@@ -340,15 +346,23 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
                 .collect(Collectors.toMap(GoodsCatalogQueryPort.GoodsSummary::goodsNo,
                         item -> printable(item.title())));
         return new Names(card == null ? storeNo : printable(card.storeName()),
-                lookups.market().timeZone(order.getEntityNo()), printable(customer), staff, goods);
+                lookups.market().timeZone(order.getEntityNo()), printable(customer), printable(customerAccount),
+                staff, goods);
     }
 
-    /** 会员在本店登记的名字，没有就用账号昵称；会员那边查不到不影响打印。 */
-    private String customerName(String entityNo, UserQueryPort.UserBrief user) {
+    /** 会员在本店登记的名字；不是会员、没登记、会员那边查不到都为空，不影响打印。 */
+    private String memberName(String entityNo, String userNo) {
         var member = DisplayNames.quietly("会员名", Map.<String, MemberQueryPort.MemberBrief>of(),
-                () -> lookups.members().getObject().membersAmong(entityNo, Set.of(user.userNo()))).get(user.userNo());
-        return Stream.of(member == null ? "" : Objects.toString(member.name(), ""),
-                        Objects.toString(user.nickname(), "")).filter(name -> !name.isBlank()).findFirst().orElse("顧客");
+                () -> lookups.members().getObject().membersAmong(entityNo, Set.of(userNo))).get(userNo);
+        return member == null ? null : member.name();
+    }
+
+    /** 称呼加电话尾号；没给名字就用账号昵称。 */
+    private static String display(String given, UserQueryPort.UserBrief user) {
+        String name = Stream.of(Objects.toString(given, ""), Objects.toString(user.nickname(), ""))
+                .filter(each -> !each.isBlank()).findFirst().orElse("顧客");
+        return user.phoneTail() == null || user.phoneTail().isBlank() ? name
+                : name + "（尾號 " + user.phoneTail() + "）";
     }
 
     /** 小票上不能有控制字符，打印中心见到会拒绝整张。 */

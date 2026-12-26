@@ -194,8 +194,26 @@ class BeautyPrintSourceFactsPortImplTest {
         assertThat(customer()).isEqualTo("林小姐（尾號 5678）");
     }
 
+    /** 会员名是店员写的备注，不能让顾客看到：交给顾客的消费凭条印账号昵称，店员用的两种印会员名。 */
+    @Test
+    void receiptHandedToTheCustomerDoesNotShowTheStoresNote() {
+        when(members.membersAmong("E", Set.of("U1")))
+                .thenReturn(Map.of("U1", new MemberQueryPort.MemberBrief("三樓陳小姐")));
+        cut.setStatus(BtyServiceTask.DONE);
+        cut.setDoneQty(BigDecimal.ONE);
+        order.setStatus(BtyWorkOrder.SERVICE_FINISHED);
+        order.setFinishedAt(LocalDateTime.parse("2026-12-24T07:30:00"));
+        assertThat(customer("SERVICE_COMPLETE")).isEqualTo("林小姐（尾號 5678）");
+        assertThat(customer("SERVICE_ORDER")).isEqualTo("三樓陳小姐（尾號 5678）");
+        assertThat(customer("SERVICE_START")).isEqualTo("三樓陳小姐（尾號 5678）");
+    }
+
     private String customer() {
-        return content(refs("SERVICE_ORDER").getFirst()).path("fields").path("customerDisplay").asString();
+        return customer("SERVICE_ORDER");
+    }
+
+    private String customer(String scene) {
+        return content(refs(scene).getFirst()).path("fields").path("customerDisplay").asString();
     }
 
     @Test
