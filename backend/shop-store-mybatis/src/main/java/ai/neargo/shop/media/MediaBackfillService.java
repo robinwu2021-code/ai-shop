@@ -6,15 +6,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -38,9 +33,6 @@ import java.util.stream.Stream;
 public class MediaBackfillService {
 
     private static final Logger log = LoggerFactory.getLogger(MediaBackfillService.class);
-
-    /** 与上传端点同一份白名单：目录里的其它东西（.DS_Store、临时文件）不该被记成资产。 */
-    private static final Set<String> ALLOWED = Set.of("jpg", "jpeg", "png", "webp", "gif");
 
     private final SysMediaAssetMapper assetMapper;
     private final Path root;
@@ -66,7 +58,7 @@ public class MediaBackfillService {
             for (Path f : files.filter(Files::isRegularFile).toList()) {
                 scanned++;
                 String key = root.relativize(f).toString().replace('\\', '/');
-                if (known.contains(key) || !ALLOWED.contains(extensionOf(key))) {
+                if (known.contains(key) || !ImageProbe.ALLOWED_EXT.contains(ImageProbe.extensionOf(key))) {
                     skipped++;
                     continue;
                 }
@@ -112,7 +104,7 @@ public class MediaBackfillService {
         }
 
         a.setBytes(Files.size(file));
-        int[] wh = dimensionsOf(file);
+        int[] wh = ImageProbe.dimensionsOf(() -> Files.newInputStream(file));
         a.setWidth(wh[0] > 0 ? wh[0] : null);
         a.setHeight(wh[1] > 0 ? wh[1] : null);
         a.setStatus(SysMediaAsset.ACTIVE);
@@ -127,34 +119,6 @@ public class MediaBackfillService {
         a.setCreatedAt(mtime);
         a.setUpdatedAt(LocalDateTime.now());
         return a;
-    }
-
-    /** 只读文件头，不解码像素 —— 与上传端点同一个理由。 */
-    private static int[] dimensionsOf(Path file) {
-        try (InputStream in = Files.newInputStream(file);
-             ImageInputStream iis = ImageIO.createImageInputStream(in)) {
-            if (iis == null) {
-                return new int[]{0, 0};
-            }
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
-            if (!readers.hasNext()) {
-                return new int[]{0, 0};
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(iis);
-                return new int[]{reader.getWidth(0), reader.getHeight(0)};
-            } finally {
-                reader.dispose();
-            }
-        } catch (Exception e) {
-            return new int[]{0, 0};
-        }
-    }
-
-    private static String extensionOf(String key) {
-        int dot = key.lastIndexOf('.');
-        return dot < 0 ? "" : key.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
     /** @param skipped 已记账的 + 不是图片的 */

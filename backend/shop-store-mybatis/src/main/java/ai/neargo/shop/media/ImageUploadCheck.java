@@ -5,7 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 直传图片的入口检查：大小、后缀白名单、文件头与后缀是同一种。
+ * 直传图片的入口检查：大小、后缀白名单、文件头与后缀是同一种、像素不超过 {@link ImageProbe#MAX_PIXELS}。
  *
  * <p>后缀与 Content-Type 都是客户端说了算，类型以文件头为准：少了这一道，
  * 任意字节都能以 {@code image/png} 落进<b>公开</b>目录并被公开取回。
@@ -26,7 +26,8 @@ public final class ImageUploadCheck {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         String ext = ImageProbe.extensionOf(file.getOriginalFilename());
-        if (!ImageProbe.ALLOWED_EXT.contains(ext) || !ImageProbe.looksLikeImage(file::getInputStream, ext)) {
+        if (!ImageProbe.ALLOWED_EXT.contains(ext) || !ImageProbe.looksLikeImage(file::getInputStream, ext)
+                || ImageProbe.tooManyPixels(file::getInputStream)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         return ext;

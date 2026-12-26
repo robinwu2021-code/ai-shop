@@ -28,6 +28,12 @@ public final class ImageProbe {
      */
     public static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "webp", "gif");
 
+    /**
+     * 像素上限：几十 KB 的图也能声明出几亿像素，全图解码每像素占 3～4 字节。
+     * 1.2 亿放得下 1.08 亿像素的手机直出照片；两亿像素的直出文件远超各入口的大小上限，到不了这里。
+     */
+    public static final long MAX_PIXELS = 120_000_000L;
+
     private ImageProbe() {
     }
 
@@ -93,6 +99,12 @@ public final class ImageProbe {
         return "";
     }
 
+    /** 像素是否超过 {@link #MAX_PIXELS}；读不出宽高的（如 webp）不算超。 */
+    public static boolean tooManyPixels(InputStreamSource source) {
+        int[] wh = dimensionsOf(source);
+        return (long) wh[0] * wh[1] > MAX_PIXELS;
+    }
+
     /**
      * 读宽高，取不到返回 {@code {0, 0}}。
      *
@@ -123,7 +135,7 @@ public final class ImageProbe {
             } finally {
                 reader.dispose();
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {     // 内容损坏时解码器抛的是各种运行时异常
             return new int[]{0, 0};
         }
     }
