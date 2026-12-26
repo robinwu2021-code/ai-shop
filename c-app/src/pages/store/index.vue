@@ -20,6 +20,7 @@ import { useI18n } from "vue-i18n";
 import { fromE6, openLocation } from "@shared/ports/location";
 import { requestSubscribe, SUBSCRIBE_TMPL } from "@shared/ports/push";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useCartStore } from "@/stores/cart";
 import { useUserStore } from "@/stores/user";
 import { useLocationStore } from "@/stores/location";
@@ -144,38 +145,14 @@ function soldOut(g: Goods) {
 
 // ---------------------------------------------------------------- 评价（按门店）
 
-const reviews = ref<Review[]>([]);
-const reviewsLoaded = ref(false);
-/** 接口不给总数：一页给满了就当还有 */
-const reviewsMore = ref(false);
-let reviewsPage = 1;
-let reviewsBusy = false;
-async function loadReviews() {
-  if (reviewsLoaded.value || !storeNo.value) return;
-  try {
-    reviews.value = await api.reviewList({ storeNo: storeNo.value, size: 20 });
-    reviewsMore.value = reviews.value.length >= 20;
-  } finally {
-    reviewsLoaded.value = true;
-  }
-}
-async function moreReviews() {
-  if (reviewsBusy) return;
-  reviewsBusy = true;
-  try {
-    const res = await api.reviewList({ storeNo: storeNo.value, page: reviewsPage + 1, size: 20 });
-    reviews.value = [...reviews.value, ...res];
-    reviewsPage += 1;
-    reviewsMore.value = res.length >= 20;
-  } catch (e) {
-    uni.showToast({ title: (e as Error).message, icon: "none" });
-  } finally {
-    reviewsBusy = false;
-  }
-}
+// 接口不给总数：一页给满了就当还有
+const {
+  rows: reviews, hasMore: reviewsMore, loading: reviewsLoading, loaded: reviewsLoaded,
+  failed: reviewsFailed, moreFailed: reviewsMoreFailed, load: loadReviews, more: moreReviews,
+} = usePagePager(20, (page) => api.reviewList({ storeNo: storeNo.value, page, size: 20 }));
 function switchTab(k: string) {
   tab.value = k as Tab;
-  if (k === "reviews") void loadReviews();
+  if (k === "reviews" && !reviewsLoaded.value && storeNo.value) void loadReviews();
 }
 
 // ---------------------------------------------------------------- 取数与进店
@@ -563,8 +540,8 @@ onShareTimeline(() =>
         <!-- 评价：这一家门店的，带上评的是哪件货（s05） -->
         <view v-else-if="tab === 'reviews'" class="pane sh-block__body">
           <biz-review v-for="r in reviews" :key="r.reviewNo" :review="r"></biz-review>
-          <text v-if="reviewsMore" class="sh-link more" @tap="moreReviews">{{ $t("common.loadMore") }}</text>
-          <sh-empty v-if="!reviews.length" :pending="!reviewsLoaded" :text="String($t('store.noReviews'))"></sh-empty>
+          <sh-more :has-more="reviewsMore" :loading="reviewsLoading" :failed="reviewsMoreFailed" @more="moreReviews"></sh-more>
+          <sh-empty v-if="!reviews.length" :pending="!reviewsLoaded" :failed="reviewsFailed" @retry="loadReviews" :text="String($t('store.noReviews'))"></sh-empty>
         </view>
 
         <!-- 店铺（s06）：营业时间、地址（点开导航）、公告全文，最后一行经营主体与资质 -->
@@ -604,11 +581,6 @@ onShareTimeline(() =>
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 /* 顶部浮层：固定在屏顶。压在底上时透明，滑过那条底后变白底标题条 */
 .topbar {
   position: fixed;

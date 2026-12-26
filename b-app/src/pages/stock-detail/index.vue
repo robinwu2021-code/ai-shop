@@ -13,6 +13,7 @@ import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
+import { useCursorPager } from "@ai-shop/ui/pager";
 import { useMerchantStore } from "@/stores/merchant";
 import { createStockRequestScope } from "@/shared/stock-overview";
 import { sellRuleText } from "@/shared/inv-mode";
@@ -25,8 +26,12 @@ const merchant = useMerchantStore();
 
 const itemId = ref("");
 const detail = ref<StockItemDetail | null>(null);
-const ledger = ref<StockLedgerRow[]>([]);
-const cursor = ref<number | null>(null);
+// 游标由服务端给 —— 自己拿最后一行的 id 推，同一毫秒有多笔时会漏行
+const ledgerPage = useCursorPager(async (cursor?: number) => {
+  const page = await api.mStockLedger({ itemId: itemId.value, cursor, size: 20 });
+  return { records: page.entries, nextCursor: page.nextCursor };
+}, { scope: () => merchant.storeNo });
+const { rows: ledger, hasMore, loading: ledgerLoading, moreFailed, more } = ledgerPage;
 const loading = ref(false);
 const overview = ref<StockOverview | null>(null);
 const requestScope = createStockRequestScope();
@@ -35,8 +40,7 @@ const ruleText = computed(() => overview.value
       param: overview.value.ruleSource.param }) : "—");
 watch(() => merchant.storeNo, () => {
   detail.value = null;
-  ledger.value = [];
-  cursor.value = null;
+  ledgerPage.clear();
   overview.value = null;
   loaded.value = false;
   void load();
@@ -69,14 +73,10 @@ async function load() {
   const current = () => requestScope.current(request, merchant.storeNo ?? "");
   loading.value = true;
   try {
-    const [d, page] = await Promise.all([
-      api.mStockItem(itemId.value),
-      api.mStockLedger({ itemId: itemId.value, size: 20 }),
-    ]);
+    const [d] = await Promise.all([api.mStockItem(itemId.value), ledgerPage.load()]);
     if (!current()) return;
+    if (ledgerPage.failed.value) throw ledgerPage.error.value;
     detail.value = d;
-    ledger.value = page.entries;
-    cursor.value = page.nextCursor ?? null;
     overview.value = null;
     failed.value = false;
     if (d.skuNo && storeNo) {
@@ -93,18 +93,6 @@ async function load() {
       loaded.value = true;
     }
   }
-}
-
-/** 再读一页。**游标由服务端给** —— 自己拿最后一行的 id 推，同一毫秒有多笔时会漏行 */
-async function more() {
-  if (cursor.value == null) return;
-  const storeNo = merchant.storeNo;
-  const expectedDetail = detail.value;
-  const expectedCursor = cursor.value;
-  const page = await api.mStockLedger({ itemId: itemId.value, cursor: expectedCursor, size: 20 });
-  if (merchant.storeNo !== storeNo || detail.value !== expectedDetail || cursor.value !== expectedCursor) return;
-  ledger.value = [...ledger.value, ...page.entries];
-  cursor.value = page.nextCursor ?? null;
 }
 
 /**
@@ -347,9 +335,7 @@ onShow(load);
           </view>
         </view>
 
-        <text v-if="cursor != null" class="sh-link led__more" @tap="more">
-          {{ $t("stockDetail.more") }}
-        </text>
+        <sh-more :has-more="hasMore" :loading="ledgerLoading" :failed="moreFailed" @more="more"></sh-more>
         </view>
       </view>
 
@@ -425,10 +411,5 @@ onShow(load);
 .led__hint {
   display: block;
   padding-bottom: 4rpx;
-}
-.led__more {
-  display: block;
-  text-align: center;
-  padding: 16rpx 0;
 }
 </style>

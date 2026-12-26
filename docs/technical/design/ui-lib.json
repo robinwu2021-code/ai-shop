@@ -318,7 +318,7 @@
       },
       "usage": {
         "b-app": 504,
-        "c-app": 327
+        "c-app": 325
       }
     },
     {
@@ -827,7 +827,7 @@
         "line-height": "1.4"
       },
       "usage": {
-        "b-app": 375,
+        "b-app": 356,
         "c-app": 93
       }
     },
@@ -903,7 +903,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 82,
+        "b-app": 76,
         "c-app": 17
       }
     },
@@ -939,7 +939,7 @@
         "color": "var(--sh-primary-text)"
       },
       "usage": {
-        "b-app": 133,
+        "b-app": 120,
         "c-app": 11
       }
     },
@@ -979,8 +979,8 @@
         "font-weight": "400"
       },
       "usage": {
-        "b-app": 104,
-        "c-app": 31
+        "b-app": 98,
+        "c-app": 24
       }
     },
     {
@@ -1425,7 +1425,7 @@
         "justify-content": "center"
       },
       "usage": {
-        "b-app": 30,
+        "b-app": 31,
         "c-app": 36
       }
     },
@@ -1907,7 +1907,7 @@
         "margin-top": "8px"
       },
       "usage": {
-        "b-app": 152,
+        "b-app": 151,
         "c-app": 3
       }
     },
@@ -2189,7 +2189,7 @@
       "usage": {
         "b-app": 104,
         "c-app": 46,
-        "lib": 1
+        "lib": 2
       },
       "note": "空态",
       "why": "抽出来不是因为重复，是**观感会漂**：曾在 27 个页面各写一份，padding 在 60/80/100rpx 之间随手取",
@@ -2404,6 +2404,45 @@
         "kv"
       ],
       "rootDecl": {}
+    },
+    {
+      "name": "sh-more",
+      "file": "packages/ui/src/components/sh-more.vue",
+      "scope": "跨端",
+      "lines": 32,
+      "props": [
+        "hasMore: boolean",
+        "loading?: boolean",
+        "failed?: boolean",
+        "end?: string"
+      ],
+      "usage": {
+        "b-app": 29,
+        "c-app": 10,
+        "lib": 0
+      },
+      "note": "列表末尾那一行：加载更多 / 加载中 / 没取到可重试 / 到头了",
+      "why": "—",
+      "uses": {
+        "tiers": [
+          "txt-caption"
+        ],
+        "rawFontSize": [],
+        "spacing": [
+          24
+        ],
+        "radius": [],
+        "deps": [
+          "sh-empty"
+        ]
+      },
+      "rootClasses": [
+        "sh-center",
+        "foot"
+      ],
+      "rootDecl": {
+        "padding": "24rpx 0"
+      }
     },
     {
       "name": "sh-option",
@@ -2623,7 +2662,7 @@
       "name": "sh-scaffold",
       "file": "packages/ui/src/components/sh-scaffold.vue",
       "scope": "跨端",
-      "lines": 363,
+      "lines": 374,
       "props": [
         "padded?: boolean",
         "titleKey?: string",
@@ -3740,7 +3779,7 @@
       "name": "StorePointStatements",
       "file": "b-app/src/components/points/StorePointStatements.vue",
       "scope": "B 端",
-      "lines": 149,
+      "lines": 142,
       "props": [
         "typeCode: string",
         "typeName?: string",
@@ -3761,7 +3800,9 @@
         "rawFontSize": [],
         "spacing": [],
         "radius": [],
-        "deps": []
+        "deps": [
+          "sh-more"
+        ]
       },
       "rootClasses": [
         "sh-card",
@@ -3811,14 +3852,15 @@
         "sh-actionbar",
         "sh-empty",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-stat",
         "biz-audience-picker"
       ],
-      "libClassHits": 463,
-      "localSelectors": 13,
-      "localCssLines": 47,
+      "libClassHits": 462,
+      "localSelectors": 12,
+      "localCssLines": 42,
       "rolled": []
     },
     {
@@ -3828,6 +3870,7 @@
       "file": "b-app/src/pages/after-sale/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-option",
         "sh-scaffold",
         "sh-stepper"
@@ -3976,9 +4019,10 @@
       "components": [
         "sh-check",
         "sh-empty",
+        "sh-more",
         "sh-sheet"
       ],
-      "libClassHits": 16,
+      "libClassHits": 14,
       "localSelectors": 1,
       "localCssLines": 3,
       "rolled": []
@@ -3991,9 +4035,10 @@
       "components": [
         "sh-actionbar",
         "sh-kv",
+        "sh-more",
         "sh-scaffold"
       ],
-      "libClassHits": 34,
+      "libClassHits": 32,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -4020,9 +4065,10 @@
       "components": [
         "sh-actionbar",
         "sh-empty",
+        "sh-more",
         "sh-scaffold"
       ],
-      "libClassHits": 16,
+      "libClassHits": 14,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -4130,13 +4176,14 @@
       "components": [
         "sh-empty",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-stat",
         "biz-batch-tag-sheet"
       ],
-      "libClassHits": 44,
-      "localSelectors": 7,
-      "localCssLines": 24,
+      "libClassHits": 43,
+      "localSelectors": 6,
+      "localCssLines": 19,
       "rolled": []
     },
     {
@@ -4146,12 +4193,13 @@
       "file": "b-app/src/pages/delivery/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "biz-store-tag"
       ],
-      "libClassHits": 49,
-      "localSelectors": 9,
-      "localCssLines": 30,
+      "libClassHits": 48,
+      "localSelectors": 8,
+      "localCssLines": 25,
       "rolled": []
     },
     {
@@ -4242,13 +4290,14 @@
         "sh-fab",
         "sh-icon-btn",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-tabs"
       ],
-      "libClassHits": 53,
-      "localSelectors": 20,
-      "localCssLines": 86,
+      "libClassHits": 51,
+      "localSelectors": 19,
+      "localCssLines": 81,
       "rolled": []
     },
     {
@@ -4458,10 +4507,11 @@
       "key": "b-app/management-grants",
       "file": "b-app/src/pages/management-grants/index.vue",
       "components": [
+        "sh-more",
         "sh-scaffold",
         "sh-sheet"
       ],
-      "libClassHits": 22,
+      "libClassHits": 20,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -4475,10 +4525,11 @@
         "sh-actionbar",
         "sh-empty",
         "sh-go",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet"
       ],
-      "libClassHits": 17,
+      "libClassHits": 15,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -4740,6 +4791,7 @@
         "sh-cover",
         "sh-empty",
         "sh-go",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
@@ -4923,12 +4975,13 @@
         "sh-actionbar",
         "sh-empty",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet"
       ],
-      "libClassHits": 92,
-      "localSelectors": 6,
-      "localCssLines": 23,
+      "libClassHits": 91,
+      "localSelectors": 5,
+      "localCssLines": 18,
       "rolled": []
     },
     {
@@ -4961,9 +5014,10 @@
       "file": "b-app/src/pages/points-records/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold"
       ],
-      "libClassHits": 25,
+      "libClassHits": 22,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -5081,12 +5135,13 @@
       "file": "b-app/src/pages/reach-tasks/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 13,
-      "localSelectors": 5,
-      "localCssLines": 24,
+      "libClassHits": 12,
+      "localSelectors": 4,
+      "localCssLines": 19,
       "rolled": []
     },
     {
@@ -5176,7 +5231,7 @@
         "sh-tabs",
         "biz-store-tag"
       ],
-      "libClassHits": 50,
+      "libClassHits": 51,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -5376,13 +5431,14 @@
       "components": [
         "sh-empty",
         "sh-kv",
+        "sh-more",
         "sh-scaffold",
         "sh-section",
         "sh-stat"
       ],
-      "libClassHits": 34,
-      "localSelectors": 14,
-      "localCssLines": 60,
+      "libClassHits": 33,
+      "localSelectors": 13,
+      "localCssLines": 55,
       "rolled": []
     },
     {
@@ -5462,11 +5518,12 @@
       "file": "b-app/src/pages/stock-sync-records/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold"
       ],
-      "libClassHits": 14,
-      "localSelectors": 2,
-      "localCssLines": 6,
+      "libClassHits": 13,
+      "localSelectors": 1,
+      "localCssLines": 1,
       "rolled": []
     },
     {
@@ -5609,9 +5666,10 @@
       "components": [
         "sh-empty",
         "sh-go",
-        "sh-kv"
+        "sh-kv",
+        "sh-more"
       ],
-      "libClassHits": 26,
+      "libClassHits": 24,
       "localSelectors": 1,
       "localCssLines": 1,
       "rolled": []
@@ -5625,9 +5683,10 @@
         "sh-actionbar",
         "sh-empty",
         "sh-icon",
-        "sh-kv"
+        "sh-kv",
+        "sh-more"
       ],
-      "libClassHits": 24,
+      "libClassHits": 22,
       "localSelectors": 1,
       "localCssLines": 1,
       "rolled": []
@@ -5641,9 +5700,10 @@
         "sh-empty",
         "sh-icon",
         "sh-kv",
+        "sh-more",
         "sh-sheet"
       ],
-      "libClassHits": 26,
+      "libClassHits": 24,
       "localSelectors": 1,
       "localCssLines": 1,
       "rolled": []
@@ -5671,10 +5731,11 @@
       "file": "b-app/src/pages/stored-value/components/StoredValueRecordList.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-sheet",
         "sh-tabs"
       ],
-      "libClassHits": 33,
+      "libClassHits": 31,
       "localSelectors": 1,
       "localCssLines": 1,
       "rolled": []
@@ -5718,9 +5779,10 @@
         "sh-actionbar",
         "sh-empty",
         "sh-kv",
+        "sh-more",
         "sh-scaffold"
       ],
-      "libClassHits": 10,
+      "libClassHits": 7,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -5750,11 +5812,12 @@
       "components": [
         "sh-empty",
         "sh-kv",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-tabs"
       ],
-      "libClassHits": 26,
+      "libClassHits": 24,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -5834,11 +5897,12 @@
         "sh-empty",
         "sh-icon",
         "sh-kv",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-tabs"
       ],
-      "libClassHits": 45,
+      "libClassHits": 43,
       "localSelectors": 1,
       "localCssLines": 1,
       "rolled": []
@@ -5879,11 +5943,12 @@
         "sh-actionbar",
         "sh-empty",
         "sh-kv",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-tabs"
       ],
-      "libClassHits": 25,
+      "libClassHits": 23,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -5896,11 +5961,12 @@
       "components": [
         "sh-empty",
         "sh-kv",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-tabs"
       ],
-      "libClassHits": 71,
+      "libClassHits": 65,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -5913,10 +5979,11 @@
       "components": [
         "sh-empty",
         "sh-kv",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet"
       ],
-      "libClassHits": 17,
+      "libClassHits": 15,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -6098,12 +6165,13 @@
       "file": "c-app/src/pages/category/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 6,
-      "localSelectors": 2,
-      "localCssLines": 8,
+      "libClassHits": 5,
+      "localSelectors": 1,
+      "localCssLines": 3,
       "rolled": []
     },
     {
@@ -6155,6 +6223,7 @@
       "file": "c-app/src/pages/favorites/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
@@ -6173,13 +6242,14 @@
         "sh-cover",
         "sh-empty",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-sheet",
         "sh-stepper"
       ],
-      "libClassHits": 227,
-      "localSelectors": 73,
-      "localCssLines": 311,
+      "libClassHits": 226,
+      "localSelectors": 72,
+      "localCssLines": 306,
       "rolled": []
     },
     {
@@ -6221,10 +6291,11 @@
         "sh-actionbar",
         "sh-check",
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 37,
+      "libClassHits": 36,
       "localSelectors": 17,
       "localCssLines": 64,
       "rolled": []
@@ -6361,12 +6432,13 @@
       "components": [
         "sh-empty",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 31,
-      "localSelectors": 15,
-      "localCssLines": 65,
+      "libClassHits": 30,
+      "localSelectors": 14,
+      "localCssLines": 60,
       "rolled": [
         {
           "id": "stat",
@@ -6384,11 +6456,12 @@
       "file": "c-app/src/pages/merchants/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold"
       ],
-      "libClassHits": 11,
-      "localSelectors": 1,
-      "localCssLines": 5,
+      "libClassHits": 10,
+      "localSelectors": 0,
+      "localCssLines": 0,
       "rolled": []
     },
     {
@@ -6478,12 +6551,13 @@
       "file": "c-app/src/pages/orders/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 54,
-      "localSelectors": 17,
-      "localCssLines": 63,
+      "libClassHits": 53,
+      "localSelectors": 16,
+      "localCssLines": 58,
       "rolled": []
     },
     {
@@ -6507,12 +6581,13 @@
       "file": "c-app/src/pages/points/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 40,
-      "localSelectors": 12,
-      "localCssLines": 12,
+      "libClassHits": 39,
+      "localSelectors": 11,
+      "localCssLines": 11,
       "rolled": []
     },
     {
@@ -6597,12 +6672,13 @@
       "file": "c-app/src/pages/search/index.vue",
       "components": [
         "sh-empty",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 15,
-      "localSelectors": 7,
-      "localCssLines": 32,
+      "libClassHits": 14,
+      "localSelectors": 6,
+      "localCssLines": 27,
       "rolled": []
     },
     {
@@ -6613,12 +6689,13 @@
       "components": [
         "sh-empty",
         "sh-icon",
+        "sh-more",
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 58,
-      "localSelectors": 35,
-      "localCssLines": 159,
+      "libClassHits": 57,
+      "localSelectors": 34,
+      "localCssLines": 154,
       "rolled": []
     },
     {
@@ -6890,8 +6967,10 @@
       "page": "StorePointStatements",
       "key": "b-app/StorePointStatements",
       "file": "b-app/src/components/points/StorePointStatements.vue",
-      "components": [],
-      "libClassHits": 27,
+      "components": [
+        "sh-more"
+      ],
+      "libClassHits": 25,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -7244,7 +7323,7 @@
   "counts": {
     "tokens": 16,
     "blocks": 84,
-    "components": 45,
+    "components": 46,
     "pages": 220,
     "gapKinds": 3
   }

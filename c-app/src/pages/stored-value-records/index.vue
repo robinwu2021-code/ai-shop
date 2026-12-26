@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { onLoad, onShow, onReachBottom, onUnload } from "@dcloudio/uni-app";
 import { api } from "@/api";
-import type { StoredValueRecord, StoredValueRecordsQuery, StoredValueRecordsPage, StoredValueType, StoredValueNotificationCapability } from "@/api/contract";
-import { createStoredValuePager } from "@/shared/stored-value-pager";
+import { useCursorPager } from "@ai-shop/ui/pager";
+import type { StoredValueRecordsQuery, StoredValueRecordsPage, StoredValueType, StoredValueNotificationCapability } from "@/api/contract";
 import { requestStoredValueSubscription } from "@/ports/stored-value-subscribe";
 import { reportStoredValueSubscription } from "@/shared/stored-value-subscription";
 import { money } from "@shared/utils/format";
@@ -24,22 +24,28 @@ const capabilityFailed = ref(false);
 const notificationVisible = ref(false); const subscribing = ref(false);
 const nativeWechat = canNativeShare();
 const typeKeys = { ALL: "storedValue.ALL", RECHARGE: "storedValue.RECHARGE", REDEMPTION: "storedValue.REDEMPTION", REFUND: "storedValue.REFUND" };
-const pager = createStoredValuePager<StoredValueRecord, StoredValueRecordsQuery, StoredValueRecordsPage>(
-  (query, cursor) => {
-    const { focusDocumentNo: _focus, ...filters } = query;
-    const params = cursor ? { ...filters, cursor, size: 20 } : { ...query, size: 20 };
-    return readStoredValueWithSession(() => issuerRef.value?api.storedValueIssuerRecords(issuerRef.value,params):api.storedValueRecords(storeNo.value, params), recordsPath);
-  },
-);
-const state = pager.state;
+/** 取首屏时的那组条件。翻页接着用它，不看筛选栏现在选着什么 */
+let query: StoredValueRecordsQuery = { type: "ALL" };
+/** 随列表带回来的门店 / 时区 */
+const page = shallowRef<StoredValueRecordsPage | null>(null);
+const { rows, hasMore, loading, loaded, failed, moreFailed, error, clear, reset, more } = useCursorPager((cursor) => {
+  // 定位那一单只管首屏从哪儿开始
+  const { focusDocumentNo: _focus, ...filters } = query;
+  const params = cursor ? { ...filters, cursor, size: 20 } : { ...query, size: 20 };
+  return readStoredValueWithSession(() => issuerRef.value?api.storedValueIssuerRecords(issuerRef.value,params):api.storedValueRecords(storeNo.value, params), recordsPath);
+}, { onPage(res, first) {
+  page.value = res;
+  if (!first || !res.filter) return;
+  type.value = res.filter.type; startDate.value = res.filter.startDate || ""; endDate.value = res.filter.endDate || "";
+} });
 const tabs = computed(() => (["ALL", "RECHARGE", "REDEMPTION", "REFUND"] as const).map(key => ({ key, label: t(typeKeys[key]) })));
 const filtered = computed(() => type.value !== "ALL" || !!startDate.value || !!endDate.value);
-const unavailable = computed(() => [404, 10404].includes(state.errorCode));
+const unavailable = computed(() => failed.value && [404, 10404].includes(Number((error.value as { code?: number }).code)));
 function recordsPath() {
   return focusDocumentNo.value?`${ROUTES.storedValueRecords}?focusDocumentNo=${encodeURIComponent(focusDocumentNo.value)}`:`${ROUTES.storedValueRecords}?${issuerRef.value?'issuerRef='+encodeURIComponent(issuerRef.value):'storeNo='+encodeURIComponent(storeNo.value)}`;
 }
 async function load() {
-  const epoch=++loadEpoch;pager.invalidate();locationFailed.value=false;
+  const epoch=++loadEpoch;clear();page.value=null;locationFailed.value=false;
   if(locatorDocumentNo.value){
     locating.value=true;
     try{const issuer=await readStoredValueWithSession(()=>api.storedValueLocateIssuer(locatorDocumentNo.value),recordsPath);if(epoch!==loadEpoch)return;issuerRef.value=issuer.issuerRef;}
@@ -47,14 +53,11 @@ async function load() {
     finally{if(epoch===loadEpoch)locating.value=false;}
   }
   if (!storeNo.value&&!issuerRef.value) return;
-  void pager.reset({ type: type.value, ...(startDate.value ? { startDate: startDate.value } : {}),
+  query = { type: type.value, ...(startDate.value ? { startDate: startDate.value } : {}),
     ...(endDate.value ? { endDate: endDate.value } : {}),
     ...(focusDocumentNo.value ? { focusDocumentNo: focusDocumentNo.value } : {}),
-  }).then(() => {
-    if(epoch!==loadEpoch)return;
-    const applied = state.page?.filter;
-    if (applied) { type.value = applied.type; startDate.value = applied.startDate || ""; endDate.value = applied.endDate || ""; }
-  });
+  };
+  void reset();
 }
 function selectType(next: string) {
   if (!["ALL", "RECHARGE", "REDEMPTION", "REFUND"].includes(next)) return;
@@ -105,8 +108,8 @@ onLoad(query => {
   focusDocumentNo.value = typeof query?.focusDocumentNo === "string" ? query.focusDocumentNo : "";locatorDocumentNo.value=focusDocumentNo.value;
 });
 onShow(() => { load(); void loadCapability(); });
-onReachBottom(() => void pager.more());
-onUnload(()=>{++loadEpoch;pager.invalidate();});
+onReachBottom(more);
+onUnload(()=>{++loadEpoch;clear();});
 </script>
 <template>
   <sh-scaffold title-key="storedValue.recordsTitle" :pending="locating">
@@ -114,8 +117,8 @@ onUnload(()=>{++loadEpoch;pager.invalidate();});
     <button v-if="locationFailed || (!storeNo && !issuerRef && !locating) || unavailable" class="sh-btn sh-btn--muted" @tap="backStores">{{ $t("storedValue.backStores") }}</button>
     <template v-else>
       <view class="sh-card header">
-        <text class="txt-title">{{ state.page?.store.storeName || $t("storedValue.recordsTitle") }}</text>
-        <text class="txt-caption sh-muted block">{{ $t(state.page?.issuer?'storedValue.accountLocalTime':'storedValue.storeLocalTime') }}</text>
+        <text class="txt-title">{{ page?.store.storeName || $t("storedValue.recordsTitle") }}</text>
+        <text class="txt-caption sh-muted block">{{ $t(page?.issuer?'storedValue.accountLocalTime':'storedValue.storeLocalTime') }}</text>
         <text class="sh-link txt-caption notify" @tap="showNotifications">{{ $t("storedValue.notifications") }} ›</text>
       </view>
       <view class="filters sh-row sh-row--between">
@@ -123,23 +126,23 @@ onUnload(()=>{++loadEpoch;pager.invalidate();});
         <text class="sh-chip" :class="{ 'sh-chip--primary': startDate || endDate }" @tap="openDates">{{ $t("storedValue.time") }}</text>
       </view>
       <text v-if="startDate || endDate" class="txt-caption sh-muted dates sh-num">{{ startDate || $t("storedValue.unlimited") }} ～ {{ endDate || $t("storedValue.unlimited") }}</text>
-      <sh-empty v-if="!state.records.length" bare :pending="state.loading" :failed="state.failed"
+      <sh-empty v-if="!rows.length" bare :pending="!loaded" :failed="failed"
         :text="$t(filtered ? 'storedValue.emptyFiltered' : 'storedValue.emptyRecords')" @retry="load" />
-      <button v-if="state.loaded && !state.failed && !state.records.length && filtered" class="sh-btn sh-btn--muted" @tap="clearFilters">{{ $t("storedValue.clearFilters") }}</button>
-      <view v-for="(record, index) in state.records" :key="`${record.documentNo || record.occurredAt}-${index}`"
+      <button v-if="loaded && !failed && !rows.length && filtered" class="sh-btn sh-btn--muted" @tap="clearFilters">{{ $t("storedValue.clearFilters") }}</button>
+      <view v-for="(record, index) in rows" :key="`${record.documentNo || record.occurredAt}-${index}`"
         class="sh-card record" :class="{ 'record--focus': focusDocumentNo && record.documentNo === focusDocumentNo }">
         <view class="sh-row sh-row--between record__main">
           <view class="sh-fill"><text class="txt-strong block">{{ record.title }}</text><text class="txt-caption sh-muted block">{{ $t(typeKeys[record.type]) }}</text></view>
           <text class="record__amount sh-num txt-strong txt-bold" :class="{ 'txt-primary': record.signedAmountMinor > 0 }">{{ record.signedAmountMinor > 0 ? '+' : '−' }}{{ money(Math.abs(record.signedAmountMinor), record.currency) }}</text>
         </view>
         <text v-if="record.storeName" class="txt-caption sh-muted block">{{record.storeName}}</text>
-        <text class="txt-caption sh-muted block sh-num">{{ storedValueDateTime(record.occurredAt, state.page?.store.businessTimeZone || "UTC", false) }}</text>
+        <text class="txt-caption sh-muted block sh-num">{{ storedValueDateTime(record.occurredAt, page?.store.businessTimeZone || "UTC", false) }}</text>
         <text v-if="focusDocumentNo && record.documentNo === focusDocumentNo" class="txt-caption txt-primary block">{{ $t("storedValue.focused") }}</text>
       </view>
-      <view v-if="state.moreFailed" class="sh-hint more" @tap="pager.more">{{ $t("storedValue.moreFailed") }}</view>
-      <button v-else-if="state.hasMore" class="sh-btn sh-btn--muted more" :disabled="state.moreLoading" @tap="pager.more">{{ $t(state.moreLoading ? "storedValue.loadingMore" : "storedValue.loadMore") }}</button>
+      <view v-if="moreFailed" class="sh-hint more" @tap="more">{{ $t("storedValue.moreFailed") }}</view>
+      <button v-else-if="hasMore" class="sh-btn sh-btn--muted more" :disabled="loading" @tap="more">{{ $t(loading ? "storedValue.loadingMore" : "storedValue.loadMore") }}</button>
     </template>
-    <sh-sheet :visible="dateVisible" :title="$t('storedValue.timeTitle')" :hint="$t('storedValue.timeHint', { zone: state.page?.store.businessTimeZone || '' })" fit @close="dateVisible = false">
+    <sh-sheet :visible="dateVisible" :title="$t('storedValue.timeTitle')" :hint="$t('storedValue.timeHint', { zone: page?.store.businessTimeZone || '' })" fit @close="dateVisible = false">
       <view class="date-field"><text class="txt-body">{{ $t("storedValue.startDate") }}</text><picker mode="date" :value="draftStart" @change="draftStart = $event.detail.value"><view class="field__input sh-row sh-num">{{ draftStart || $t("storedValue.unlimited") }}</view></picker></view>
       <view class="date-field"><text class="txt-body">{{ $t("storedValue.endDate") }}</text><picker mode="date" :value="draftEnd" @change="draftEnd = $event.detail.value"><view class="field__input sh-row sh-num">{{ draftEnd || $t("storedValue.unlimited") }}</view></picker></view>
       <text v-if="dateError" class="sh-hint">{{ $t("storedValue.invalidDates") }}</text>

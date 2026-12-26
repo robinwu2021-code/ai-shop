@@ -11,6 +11,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useCommunityStore } from "@/stores/community";
 import { ROUTES } from "@shared/utils/constants";
 import { money } from "@shared/utils/format";
@@ -60,44 +61,21 @@ function openRequest(r: GroupRequest) {
  * 勾了之后建的是一个**团粒度的临时自提点**，随团创建、随团消失（ADR-005）。
  */
 const creating = ref(false);
-const groupable = ref<Goods[]>([]);
 const form = ref({ goodsNo: "", toMyHome: false, address: "", timeSlot: "" });
 
-let goodsPage = 0;
-let goodsSeen = 0;
-const moreGoods = ref(false);
-const loadingGoods = ref(false);
-
-/**
- * 再找一批能开团的货。接口不能按「能开团」筛，只能翻页挑 ——
- * 某一页可能一件都没有，所以翻到至少多出一件、或翻完为止，不让人点了没反应。
- */
-async function loadGroupable() {
-  if (loadingGoods.value) return;
-  loadingGoods.value = true;
-  try {
-    for (;;) {
-      const res = await api.goodsList({ page: goodsPage + 1, size: 50 });
-      goodsPage += 1;
-      goodsSeen += res.records.length;
-      moreGoods.value = res.records.length > 0 && goodsSeen < res.total;
-      const hit = res.records.filter((g) => g.groupBuy);
-      groupable.value = [...groupable.value, ...hit];
-      if (hit.length || !moreGoods.value) return;
-    }
-  } catch (e) {
-    uni.showToast({ title: (e as Error).message, icon: "none" });
-  } finally {
-    loadingGoods.value = false;
-  }
-}
+/** 能开团的货。接口不能按「能开团」筛，只能翻页挑 */
+const {
+  rows: groupable, hasMore: moreGoods, loading: loadingGoods, failed: goodsFailed,
+  moreFailed: goodsMoreFailed, error: goodsError, reset: loadGroupable, more: moreGroupable,
+} = usePagePager(50, (page) => api.goodsList({ page, size: 50 }), { keep: (g) => !!g.groupBuy });
 
 async function openCreate() {
   if (loadingGoods.value) return;
-  goodsPage = goodsSeen = 0;
-  groupable.value = [];
-  moreGoods.value = true;
   await loadGroupable();
+  if (goodsFailed.value) {
+    uni.showToast({ title: (goodsError.value as Error).message, icon: "none" });
+    return;
+  }
   form.value = { goodsNo: groupable.value[0]?.goodsNo ?? "", toMyHome: false, address: "", timeSlot: "" };
   creating.value = true;
 }
@@ -168,8 +146,8 @@ onShow(() => {
           >
             {{ g.title }}
           </text>
-          <text v-if="moreGoods" class="sh-link" @tap="loadGroupable">{{ $t("common.loadMore") }}</text>
         </view>
+        <sh-more :has-more="moreGoods" :loading="loadingGoods" :failed="goodsMoreFailed" @more="moreGroupable"></sh-more>
 
         <view class="toggle" @tap="form.toMyHome = !form.toMyHome">
           <sh-check :model-value="form.toMyHome"></sh-check>

@@ -13,6 +13,7 @@ import { computed, ref } from "vue";
 import { onLoad, onReachBottom, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useMerchantStore } from "@/stores/merchant";
 import { FEATURES } from "@shared/utils/constants";
 import { money } from "@shared/utils/money";
@@ -30,14 +31,8 @@ const stats = ref<MemberStats | null>(null);
 function stamp(ts: number) {
   return `${monthDay(ts)} ${hourMinute(ts)}`;
 }
-const list = ref<Member[]>([]);
-/** 这组筛选命中的总人数（列表一页 50 条，触底接着取） */
-const total = ref(0);
 /** 批量打标弹层 */
 const showBatch = ref(false);
-const loading = ref(false);
-const pageNo = ref(1);
-let requestSerial = 0;
 
 /** 四层之一，或空 = 全部。点顶部那四个数字就是在切它 */
 const level = ref("");
@@ -62,50 +57,38 @@ function countOf(lv: string) {
   return s.sleepingCount;
 }
 
-/** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
-const loaded = ref(false);
-/** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
-const failed = ref(false);
-
-async function load(next = false) {
-  if (next && (loading.value || list.value.length >= total.value)) return;
-  // 不能「加载中就不理」：那样切筛选会被吞掉，页面上选的是一组、列出来的是另一组
-  const serial = ++requestSerial;
-  const requestedPage = next ? pageNo.value + 1 : 1;
-  loading.value = true;
-  try {
-    const [s, page] = await Promise.all([
-      next ? Promise.resolve(stats.value) : api.mMemberStats(storeNo.value || undefined),
-      api.mMembers({
-        storeNo: storeNo.value || undefined,
-        level: level.value || undefined,
-        tagNos: pickedTags.value.length ? pickedTags.value.join(",") : undefined,
-        phone: phone.value.length >= 11 ? phone.value : undefined,
-        page: requestedPage,
-        size: 50,
-      }),
-    ]);
-    if (serial !== requestSerial) return;
-    stats.value = s;
-    list.value = next ? [...list.value, ...page.records] : page.records;
-    total.value = page.total;
-    pageNo.value = requestedPage;
-    failed.value = false;
-    if (next) return;
+const pager = usePagePager(50, async (page) => {
+  const [s, res] = await Promise.all([
+    page > 1 ? Promise.resolve(stats.value) : api.mMemberStats(storeNo.value || undefined),
+    api.mMembers({
+      storeNo: storeNo.value || undefined,
+      level: level.value || undefined,
+      tagNos: pickedTags.value.length ? pickedTags.value.join(",") : undefined,
+      phone: phone.value.length >= 11 ? phone.value : undefined,
+      page,
+      size: 50,
+    }),
+  ]);
+  return { records: res.records, total: res.total, stats: s };
+}, {
+  onPage(res, first) {
+    stats.value = res.stats;
     // 每次回到本页都重拉：去标签页新建 / 停用完回来，筛选区要跟上（只拉一次的话新标签在这里永远不出现）
-    const all = await api.mMemberTags().catch(() => tags.value);
-    if (serial !== requestSerial) return;
-    tags.value = all.filter((x) => x.status === "ACTIVE");
-  } catch (e) {
-    if (serial !== requestSerial) return;
-    uni.showToast({ title: (e as Error).message, icon: "none" });
-    failed.value = true;
-  } finally {
-    if (serial === requestSerial) {
-      loading.value = false;
-      loaded.value = true;
-    }
-  }
+    if (first) void loadTags();
+  },
+});
+/** `total` 是这组筛选命中的总人数，不是已加载的条数 */
+const { rows: list, total, loading, loaded, failed, hasMore, moreFailed, error, more } = pager;
+
+async function loadTags() {
+  const all = await api.mMemberTags().catch(() => null);
+  if (all) tags.value = all.filter((x) => x.status === "ACTIVE");
+}
+
+async function load() {
+  await pager.load();
+  // 列表还是上一次的，不说一声他会以为筛选没生效
+  if (failed.value) uni.showToast({ title: (error.value as Error).message, icon: "none" });
 }
 
 function pickLevel(v: string) {
@@ -239,7 +222,7 @@ onLoad((q) => {
   if (q?.tagNo) pickedTags.value = [String(q.tagNo)];
 });
 
-onReachBottom(() => { void load(true); });
+onReachBottom(more);
 onShow(() => {
   void load();
   /*
@@ -389,7 +372,7 @@ onShow(() => {
       <sh-icon name="chevronRight" :size="22" color="var(--sh-sub)"></sh-icon>
     </view>
 
-    <text v-if="list.length && list.length < total" class="sh-link more" @tap="load(true)">{{ $t("common.loadMore") }}</text>
+    <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
     <text v-if="list.length" class="sh-hint sh-mt-md">{{ $t("members.privacyHint") }}</text>
 
     <!-- 口径开关只给店主：它一改，全主体的分层与所有活动受众跟着变 -->
@@ -413,11 +396,6 @@ onShow(() => {
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .bar {
   gap: 12rpx;
 }

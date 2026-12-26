@@ -4192,12 +4192,6 @@
           "ar": "لا توجد طلبات بعد"
         },
         {
-          "key": "orders.hiddenCount",
-          "zh-CN": "还有 {n} 笔更早的订单未显示",
-          "en": "{n} older orders not shown",
-          "ar": "{n} طلبات أقدم غير معروضة"
-        },
-        {
           "key": "orders.moreItems",
           "zh-CN": "等共 {n} 件其他商品",
           "en": "and {n} more items",
@@ -4874,18 +4868,6 @@
           "zh-CN": "连续 {n} 天无积分变动后到期",
           "en": "Expires after {n} days without points activity",
           "ar": "تنتهي بعد {n} يومًا دون نشاط نقاط"
-        },
-        {
-          "key": "points.loadMore",
-          "zh-CN": "加载更多",
-          "en": "Load more",
-          "ar": "عرض المزيد"
-        },
-        {
-          "key": "points.loadingMore",
-          "zh-CN": "加载中…",
-          "en": "Loading…",
-          "ar": "جارٍ التحميل…"
         },
         {
           "key": "points.nameLoadFailed",
@@ -15570,12 +15552,6 @@
           "zh-CN": "收款配置",
           "en": "Payment configuration",
           "ar": "إعدادات التحصيل"
-        },
-        {
-          "key": "management.more",
-          "zh-CN": "加载更多",
-          "en": "Load more",
-          "ar": "تحميل المزيد"
         },
         {
           "key": "management.noAccess",
@@ -26624,12 +26600,6 @@
           "ar": "اضغط سطراً لفتح مستنده"
         },
         {
-          "key": "stockDetail.more",
-          "zh-CN": "再读一页",
-          "en": "Load more",
-          "ar": "تحميل المزيد"
-        },
-        {
           "key": "stockDetail.reasonHint",
           "zh-CN": "差异 {n}。请选择原因；自由文本无法汇总「本月报损总量」。",
           "en": "Difference {n}. Select a reason; free text cannot be totalled into monthly write-offs.",
@@ -31014,12 +30984,6 @@
           "zh-CN": "请填写有效的管控规则",
           "en": "Enter valid policy limits",
           "ar": "أدخل حدودا صحيحة"
-        },
-        {
-          "key": "svGov.more",
-          "zh-CN": "加载更多",
-          "en": "Load more",
-          "ar": "تحميل المزيد"
         },
         {
           "key": "svGov.name",

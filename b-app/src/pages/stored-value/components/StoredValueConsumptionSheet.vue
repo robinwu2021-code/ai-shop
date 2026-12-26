@@ -3,20 +3,20 @@ import {computed,ref,watch,onUnmounted} from 'vue';
 import {onHide,onShow} from '@dcloudio/uni-app';
 import {useI18n} from 'vue-i18n';
 import {api} from '@/api';
+import {usePagePager} from '@ai-shop/ui/pager';
 import {selectStoredValueMember} from '@/api/member-scopes';
 import {useMerchantStore} from '@/stores/merchant';
 import {idempotencyKey} from '@shared/net/http-client';
 import {serverAnswered} from '@ai-shop/core/pending-command';
 import {uniPendingCommand} from '@shared/ports/pending-command';
 import {money} from '@shared/utils/money';
-import type {Goods} from '@shared/types';
 import type {SvSelectedCustomer,SvSelectionSource,SvWallet,SvConsumptionCreate,SvConsumptionPreview,SvServiceView} from '@/api/stored-value-types';
 const props=defineProps<{visible:boolean;customer:SvSelectedCustomer;wallet:SvWallet;source?:SvSelectionSource}>();
 const emit=defineEmits<{close:[];consumed:[]}>();
 const {t}=useI18n();const merchant=useMerchantStore();
 type Original={key:string;body:SvConsumptionCreate;preview:SvConsumptionPreview|null;serviceOrderNo?:string;unknown?:boolean};
-const goods=ref<Goods[]>([]),counts=ref<Record<string,number>>({}),original=ref<Original|null>(null),order=ref<SvServiceView|null>(null);
-const loading=ref(false),busy=ref(false),error=ref(''),page=ref(1),more=ref(false);
+const counts=ref<Record<string,number>>({}),original=ref<Original|null>(null),order=ref<SvServiceView|null>(null);
+const opening=ref(false),busy=ref(false),error=ref('');
 let generation=0,store='',storage='',foreground=true,timer:ReturnType<typeof setTimeout>|undefined;
 const terminal=computed(()=>!!order.value&&['COMMITTED','CANCELLED','RELEASED','EXPIRED','REFUNDED'].includes(order.value.status));
 const lines=computed(()=>Object.entries(counts.value).filter(([,quantity])=>quantity>0).map(([skuNo,quantity])=>({skuNo,quantity})));
@@ -28,21 +28,22 @@ const command=uniPendingCommand(original,()=>storage,{save:'memory-first',decode
 }});
 function accept(value:SvServiceView){order.value=value;if(terminal.value){command.forget();if(value.status==='COMMITTED')emit('consumed');}}
 function schedule(){clearTimeout(timer);if(props.visible&&foreground&&(original.value?.preview||original.value?.serviceOrderNo)&&!terminal.value)timer=setTimeout(()=>void refresh(),3000);}
-async function products(append=false){
- if(loading.value||busy.value||!merchant.can('biz:stock'))return;const token=generation;loading.value=true;error.value='';
- try{const next=append?page.value+1:1;const list=await api.mGoodsList({status:'ON_SALE',page:next,size:20});if(!live(token))return;
-  goods.value=append?[...goods.value,...list.records.filter(g=>g.type==='SERVICE')]:list.records.filter(g=>g.type==='SERVICE');page.value=next;more.value=list.page*list.size<list.total;
- }catch(e){if(live(token))error.value=(e as Error).message;}finally{if(token===generation)loading.value=false;}
+// 接口筛不了服务类，端上挑；一页里一个都没有就接着往下取
+const {rows:goods,hasMore,loading:listing,moreFailed,more,...list}=usePagePager(20,page=>api.mGoodsList({status:'ON_SALE',page,size:20}),{scope:()=>live(generation)&&generation,keep:g=>g.type==='SERVICE'});
+const loading=computed(()=>opening.value||listing.value);
+async function products(){
+ if(!merchant.can('biz:stock'))return;error.value='';
+ await list.load();if(list.failed.value)error.value=(list.error.value as Error).message;
 }
 async function load(){
- const token=++generation;clearTimeout(timer);busy.value=false;store=merchant.storeNo;goods.value=[];counts.value={};original.value=null;order.value=null;error.value='';loading.value=true;let saved:Original|null=null;
+ const token=++generation;clearTimeout(timer);busy.value=false;store=merchant.storeNo;list.clear();counts.value={};original.value=null;order.value=null;error.value='';opening.value=true;let saved:Original|null=null;
  try{
   await merchant.ensureScope();
   if(!canConsume.value)throw Error(t('storedValue.noPermission'));
   const actor=await api.mManagementContext();if(!live(token))return;
   storage=['sv.consume.v1',actor.actorKey,merchant.profile?.merchantNo,store,props.customer.pendingScope||props.customer.memberNo,props.wallet.scopeType].map(v=>encodeURIComponent(String(v||''))).join(':');
   saved=command.restore();
- }catch(e){if(live(token))error.value=(e as Error).message;return;}finally{if(token===generation)loading.value=false;}
+ }catch(e){if(live(token))error.value=(e as Error).message;return;}finally{if(token===generation)opening.value=false;}
  if(!live(token))return;
  if(saved?.preview||saved?.serviceOrderNo){await refresh();}else if(saved){await preview();}else await products();
 }
@@ -109,7 +110,7 @@ onHide(()=>{foreground=false;clearTimeout(timer);});onShow(()=>{const returning=
  <view class="sv-consume">
   <view class="sh-row sh-row--between"><text class="txt-strong">{{customer.displayName}}</text><text>{{t(wallet.scopeType==='BRAND'?'issuer.brandScope':'issuer.storeScope')}}</text></view>
   <text class="sh-muted">{{wallet.name}}</text>
-  <sh-empty v-if="loading" pending compact/>
+  <sh-empty v-if="loading&&!goods.length" pending compact/>
   <template v-if="!original&&merchant.can('biz:stock')">
    <view v-for="good in goods" :key="good.goodsNo" class="sh-card">
     <text class="txt-strong">{{good.title}}</text>
@@ -119,7 +120,7 @@ onHide(()=>{foreground=false;clearTimeout(timer);});onShow(()=>{const returning=
     </view>
    </view>
    <sh-empty v-if="!loading&&!goods.length" :text="t('storedValue.noServices')" compact/>
-   <view v-if="more&&!loading" class="sh-btn sh-btn--soft" @tap="products(true)">{{t('storedValue.more')}}</view>
+   <sh-more :has-more="hasMore" :loading="listing" :failed="moreFailed" @more="more"/>
   </template>
   <template v-if="order">
    <view class="sh-card"><text class="txt-strong">{{t('storedValue.consumeState.'+order.status)}}</text><sh-kv v-for="(item,i) in order.items" :key="i" :label="item.title" between>× {{item.quantity}}</sh-kv><sh-kv v-if="order.payment" :label="t('storedValue.consumeAmount')" between>{{money(order.payment.amountMinor,order.payment.currency)}}</sh-kv></view>

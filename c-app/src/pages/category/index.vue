@@ -3,6 +3,7 @@
 import { ref } from "vue";
 import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useCartStore } from "@/stores/cart";
 import { useCommunityStore } from "@/stores/community";
 import { useLocationStore } from "@/stores/location";
@@ -16,11 +17,6 @@ const cart = useCartStore();
 const community = useCommunityStore();
 const location = useLocationStore();
 const active = ref<CategoryType>(CATEGORY_TYPE.FRESH);
-const list = ref<Goods[]>([]);
-const total = ref(0);
-const page = ref(1);
-const loading = ref(false);
-let requestSerial = 0;
 
 const tabs = [
   { type: CATEGORY_TYPE.FRESH, key: "fresh" },
@@ -38,50 +34,23 @@ const tabs = [
  * 只是走店铺页与搜索触达。二期若真有量，再决定给不给独立入口。
  */
 
-/** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
-const loaded = ref(false);
-/** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
-const failed = ref(false);
-
-async function load(next = false) {
-  if (next && (loading.value || list.value.length >= total.value)) return;
-  const serial = ++requestSerial;
-  loading.value = true;
-  try {
-    const requestedPage = next ? page.value + 1 : 1;
-    // 与首页同一条约束：送不到我这个社区的商品不该出现在「逛」的场景里 ——
-    // 让人点进去才发现没法自提，比一开始就不展示更糟。
-    // （搜索页不加这个限制：那是**主动找特定商家**，用户自己清楚在找什么。）
-    const res = await api.goodsList({
-      type: active.value,
-      page: requestedPage,
-      size: 20,
-      communityNo: community.community?.communityNo,
-      // 坐标让商家画的地图范围也参与筛（ADR-034）；取不到就不传
-      ...(location.browsePointE6 ?? {}),
-    });
-    if (serial !== requestSerial) return;
-    list.value = next ? [...list.value, ...res.records] : res.records;
-    total.value = res.total;
-    page.value = requestedPage;
-    failed.value = false;
-  } catch {
-    if (serial === requestSerial) failed.value = true;
-  } finally {
-    if (serial === requestSerial) {
-      loading.value = false;
-      loaded.value = true;
-    }
-  }
-}
+const { rows: list, hasMore, loading, loaded, failed, moreFailed, load, reset, more } = usePagePager(20, (page) =>
+  // 与首页同一条约束：送不到我这个社区的商品不该出现在「逛」的场景里 ——
+  // 让人点进去才发现没法自提，比一开始就不展示更糟。
+  // （搜索页不加这个限制：那是**主动找特定商家**，用户自己清楚在找什么。）
+  api.goodsList({
+    type: active.value,
+    page,
+    size: 20,
+    communityNo: community.community?.communityNo,
+    // 坐标让商家画的地图范围也参与筛（ADR-034）；取不到就不传
+    ...(location.browsePointE6 ?? {}),
+  }));
 
 function switchTab(type: CategoryType) {
   active.value = type;
   // 别让上一个品类的货留在新页签底下
-  list.value = [];
-  total.value = 0;
-  loaded.value = false;
-  void load();
+  void reset();
 }
 
 async function add(g: Goods, e: unknown) {
@@ -102,7 +71,7 @@ function openGoods(g: Goods) {
   uni.navigateTo({ url: goodsUrl(g) });
 }
 
-onReachBottom(() => { void load(true); });
+onReachBottom(more);
 onShow(() => {
   load();
   // 进页即弹（2026-10-08 拍板）：没手机号就把授权层摆出来
@@ -137,7 +106,7 @@ onShow(() => {
         @tap="openGoods(g)"
       ></biz-goods-card>
 
-      <text v-if="list.length && list.length < total" class="sh-link more" @tap="load(true)">{{ $t("common.loadMore") }}</text>
+      <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
 
       <!-- 加了社区过滤之后，「空」的含义变了：不是没上架，是**这个社区没人做这门生意**。
            照旧显示「还没有内容」会让人以为 App 坏了 -->
@@ -151,11 +120,6 @@ onShow(() => {
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .searchentry {
   margin-bottom: 24rpx;
 }
