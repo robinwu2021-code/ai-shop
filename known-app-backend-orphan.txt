@@ -74,7 +74,6 @@ c-app GET /mp/merchant/*/score
 c-app GET /mp/pickup/*
 c-app GET /mp/search/hot
 c-app GET /mp/search/suggest
-c-app GET /mp/stores/*/appointment-slots
 c-app GET /mp/ticket
 c-app GET /mp/ticket/*
 c-app GET /mp/topics

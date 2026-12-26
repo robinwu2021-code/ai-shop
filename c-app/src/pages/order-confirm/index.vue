@@ -9,7 +9,7 @@
 //   APPOINTMENT  → 无收货，展示已选预约时段
 //   INSTANT      → 无收货，发码到订单
 // 差异只在这一块，金额与提交是共用的 —— 与 strategies 的分层保持一致。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { onHide, onLoad, onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
@@ -24,14 +24,15 @@ import BizLoginConsent from "@/components/biz/biz-login-consent.vue";
 import BizPhoneLoginButton from "@/components/biz/biz-phone-login-button.vue";
 import { ACTIVITY_NONE, FULFILLMENT, PAY_MODE, PICKUP_FAR_M, ROUTES, TRADE_RULES } from "@shared/utils/constants";
 import { distance as fmtDistance, money } from "@shared/utils/format";
-import { commonOffset, dateTimeAt, hoursAhead } from "@ai-shop/core/datetime";
+import { commonOffset, dateTimeAt } from "@ai-shop/core/datetime";
+import { choicesOf, loadSchedule, type AppointmentChoice } from "@/shared/appointment-choices";
 import { pricingFor } from "@shared/strategies/pricing";
 import type { OrderPointsQuote } from "@/api/contract";
 // 券能减多少与后端同一套算法算 —— 两处各写一遍就会出现「页面说减 8，付完只减 5」
 import { couponDiscount } from "@shared/strategies/pricing/types";
 import { currentCurrency } from "@shared/utils/money";
-import type { ActivityChoice, Address, CartItem, CheckoutCapability, CheckoutOffers, CouponBestResult, DiscountLine, FulfillmentType, OrderItem, OrderAmount, UserCoupon } from "@shared/types";
-import { confirm, pick } from "@ai-shop/ui/prompt";
+import type { ActivityChoice, Address, CartItem, CheckoutCapability, CheckoutOffers, CouponBestResult, DiscountLine, FulfillmentType, OrderItem, OrderAmount, StoreSchedule, UserCoupon } from "@shared/types";
+import { confirm } from "@ai-shop/ui/prompt";
 import { metersBetweenE6, withinDeliveryRange } from "@shared/utils/geo";
 import { pickedAddress } from "@/shared/address-pick";
 import { orderSubscribeTmpls, requestSubscribe } from "@shared/ports/push";
@@ -65,6 +66,8 @@ const pointBalance = ref(0);
 const submitting = ref(false);
 /** 预约时段：从商品详情带过来 */
 const appointmentAt = ref<number | undefined>(undefined);
+/** 门店开了排期才有 */
+const appointmentSlotNo = ref<string | undefined>(undefined);
 
 /**
  * 需要收货地址的履约方式。
@@ -85,47 +88,79 @@ const needAppointment = computed(() => fulfillment.value === FULFILLMENT.APPOINT
 
 /** 这一单各门店的时区，试算带回来；试算没成功过就是空的 */
 const storeZones = ref<(string | null | undefined)[]>([]);
+const storeNos = ref<string[]>([]);
 /**
  * 预约按门店时区算，不看手机时区。一次结算只提交一个时刻，所以几家店的时区要相同（"MIXED" = 不同）。
  * null = 还不知道，这时不给选也不给提交，不猜。
  */
 const storeOffset = computed(() => commonOffset(storeZones.value));
+/** 这一单各门店的排期，与 `storeNos` 一一对应。null = 还没取到 */
+const schedules = ref<StoreSchedule[] | null>(null);
+const scheduleFailed = ref(false);
+const choices = ref<AppointmentChoice[]>([]);
+/** 原来选的时段约不上了，等他重选 */
+const slotLost = ref(false);
 /** 约不了时间的原因；空串 = 能约 */
 const appointmentBlocked = computed(() => {
-  if (typeof storeOffset.value === "number") return "";
   if (storeOffset.value === "MIXED") return String(t("confirm.whyStoreTimeMixed"));
-  return String(t(amountPending.value ? "confirm.calculating" : "confirm.whyNoStoreTime"));
+  if (storeOffset.value === null) return String(t(amountPending.value ? "confirm.calculating" : "confirm.whyNoStoreTime"));
+  if (scheduleFailed.value) return String(t("confirm.whyNoSchedule"));
+  if (!schedules.value) return String(t("confirm.calculating"));
+  // 一个时段只属于一家店，几家店没法共用一个时段号
+  if (schedules.value.length > 1 && schedules.value.some((s) => s.scheduled)) return String(t("confirm.whySlotSeparate"));
+  if (!choices.value.length) return String(t("confirm.whyNoOpenSlot", { n: TRADE_RULES.appointmentWindowDays }));
+  return "";
 });
 const appointmentText = computed(() => (appointmentAt.value && typeof storeOffset.value === "number"
   ? dateTimeAt(appointmentAt.value, storeOffset.value) : ""));
 
-/**
- * 可选时段：门店的今天起 `appointmentWindowDays` 天，每天几个整点。
- *
- * **不做真正的排期**（师傅有没有空）—— 那是另一个量级，一期明确不做。
- * 这里只解决「买家说个时间、商家知道几点去」，商家线下确认。
- */
-const SLOT_HOURS = [9, 11, 14, 16, 18];
-
-async function pickSlot() {
+let scheduleSeq = 0;
+/** 取各门店的排期，并核对已选的时段还在不在 */
+async function refreshSchedule() {
   const offset = storeOffset.value;
-  if (offset === null) {
+  const seq = ++scheduleSeq;
+  if (!needAppointment.value || typeof offset !== "number") return;
+  scheduleFailed.value = false;
+  try {
+    const got = await Promise.all(storeNos.value.map((no) => loadSchedule(no, offset)));
+    if (seq !== scheduleSeq) return;
+    schedules.value = got;
+    choices.value = choicesOf(got[0]!, offset, Date.now());
+  } catch {
+    if (seq === scheduleSeq) scheduleFailed.value = true;
+    return;
+  }
+  if (appointmentAt.value && !slotStillOpen()) loseSlot();
+}
+
+/** 门店没开排期时，从别处带来的时刻不一定是整点，没过就算数 */
+function slotStillOpen(): boolean {
+  if (!schedules.value?.[0]?.scheduled) return !appointmentSlotNo.value && appointmentAt.value! > Date.now();
+  return choices.value.some((c) => c.slotNo === appointmentSlotNo.value && c.at > Date.now());
+}
+
+/** 只清掉时段，地址、券、备注都留着 */
+function loseSlot() {
+  appointmentAt.value = undefined;
+  appointmentSlotNo.value = undefined;
+  slotLost.value = true;
+}
+
+const slotPanel = ref(false);
+function openSlotPanel() {
+  if (storeOffset.value === null) {
     if (!amountPending.value) void refreshAmount();
     return;
   }
-  if (offset === "MIXED") return;
-  // 点开时才算：页面放久了，算好的列表里会有已经过去的时段
-  const list = hoursAhead(Date.now(), offset, TRADE_RULES.appointmentWindowDays, SLOT_HOURS).slice(0, 12);
-  if (!list.length) return;
-  const idx = await pick({
-    title: String(t("confirm.pickSlot")),
-    items: list.map((at) => dateTimeAt(at, offset)),
-    // 系统面板做不到的一件事：把当前已选的那一档打上勾
-    selected: list.findIndex((at) => at === appointmentAt.value),
-  });
-  if (idx === null) return;
-  const picked = list[idx];
-  if (picked) appointmentAt.value = picked;
+  // 点开时重取：页面放久了，名额和已过的时段都会变
+  void refreshSchedule();
+  slotPanel.value = !appointmentBlocked.value;
+}
+function pickSlot(c: AppointmentChoice) {
+  appointmentAt.value = c.at;
+  appointmentSlotNo.value = c.slotNo;
+  slotLost.value = false;
+  slotPanel.value = false;
 }
 
 const location = useLocationStore();
@@ -729,6 +764,7 @@ async function refreshAmount() {
     if (seq !== amountSeq || user.token !== token) return;
     serverAmount.value = p.amount;
     storeZones.value = (p.subOrders ?? []).map((s) => s.store?.timeZone);
+    storeNos.value = (p.subOrders ?? []).map((s) => s.store?.storeNo ?? "");
     endedNotice.value = endedActivities(discountLines.value, p.discountLines ?? []);
     discountLines.value = p.discountLines ?? [];
     serverOutOfRange.value = p.outOfRange ?? [];
@@ -783,6 +819,12 @@ async function refreshAmount() {
     if (seq === amountSeq) amountPending.value = false;
   }
 }
+
+// 换了门店（或刚拿到时区）才重取，改数量、换券不用
+watch(() => [needAppointment.value, storeOffset.value, storeNos.value.join(",")].join("|"), () => {
+  schedules.value = null;
+  void refreshSchedule();
+});
 
 /**
  * 能力提示与金额分开问：金额随优惠、地址、履约方式变，能力只随**车里有谁**变。
@@ -1123,6 +1165,8 @@ function gotoAddressFor(merchantNo: string) {
 const COUPON_ERRORS = new Set([40001, 40002]);
 /** 与后端 ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE 同号：顾客选的活动此刻不成立了 */
 const ACTIVITY_CHOICE_UNAVAILABLE = 40035;
+/** 时段约满（80014）、停约或已开始（80015） */
+const SLOT_ERRORS = new Set([80014, 80015]);
 
 /**
  * 建单失败时**说清是哪一条变了**（执行计划 B4）。
@@ -1137,12 +1181,20 @@ function submitFailText(e: unknown): string {
   if (code === 20001 || code === 20005) return String(t("confirm.failStock"));
   if (COUPON_ERRORS.has(code)) return String(t("confirm.failCoupon"));
   if (code === 20003) return String(t("confirm.failRange"));
+  if (SLOT_ERRORS.has(code)) return String(t("confirm.failSlot"));
   if (code === ACTIVITY_CHOICE_UNAVAILABLE) return String(t("confirm.failActivity"));
   return (e as Error).message;
 }
 
 async function submit(fromGesture = false) {
   if (!user.isPhoneLogin || !canSubmit.value || !pageActive) return;
+  if (needAppointment.value && appointmentAt.value! <= Date.now()) {
+    // 页面放着的时候时段开始了
+    loseSlot();
+    void refreshSchedule();
+    uni.showToast({ title: String(t("confirm.failSlot")), icon: "none" });
+    return;
+  }
   const generation = pageGeneration;
   const token = user.token;
   const current = () => pageActive && pageGeneration === generation && user.token === token;
@@ -1226,6 +1278,7 @@ async function submit(fromGesture = false) {
       activityChoices: choicesPayload(),
       remark: remark.value || undefined,
       appointmentAt: appointmentAt.value,
+      appointmentSlotNo: appointmentSlotNo.value,
       groupNo: groupNo.value || undefined,
       openGroup: openGroup.value || undefined,
     };
@@ -1258,6 +1311,10 @@ async function submit(fromGesture = false) {
       couponNo.value = "";
       void refreshAmount();
     }
+    if (e instanceof ApiError && SLOT_ERRORS.has(e.code)) {
+      loseSlot();
+      void refreshSchedule();
+    }
   } finally {
     submitting.value = false;
   }
@@ -1276,6 +1333,7 @@ onLoad((q) => {
   openGroup.value = q?.openGroup === "1";
   fulfillment.value = (q?.fulfillment as FulfillmentType) || FULFILLMENT.PICKUP;
   appointmentAt.value = q?.appointmentAt ? Number(q.appointmentAt) : undefined;
+  appointmentSlotNo.value = (q?.appointmentSlotNo as string) || undefined;
 
   // 来源两种：购物车按履约方式分组结算 / 详情页立即购买（skus 参数指定）
   const only = (q?.skus as string) || "";
@@ -1374,6 +1432,10 @@ async function onPhoneReady(result: { userChanged: boolean }) {
   await refreshPoints();
   if (!current()) return;
   const priced = await refreshAmount();
+  if (!current()) return;
+  // 等「换了门店就重取」那个 watch 先跑完，否则它会把这一次作废
+  await nextTick();
+  await refreshSchedule();
   if (!current()) return;
   if (!checks.every(Boolean) || !priced || amountStale.value || amountPending.value) {
     uni.showToast({ title: String(t("common.loadFailed")), icon: "none" });
@@ -1525,7 +1587,7 @@ function onSubmitReady(result: { userChanged: boolean }) {
       预约时段。**与地址并列而不是塞进地址块** —— 它们回答两个不同的问题：
       「去哪」和「几点」，缺任何一个这单都履约不了。
     -->
-    <view v-if="needAppointment" class="sh-card block recv" @tap="pickSlot">
+    <view v-if="needAppointment" class="sh-card block recv" @tap="openSlotPanel">
       <view class="sh-row sh-row--baseline">
         <text class="txt-strong">{{ $t("confirm.appointmentSlot") }}</text>
         <text v-if="!appointmentBlocked" class="txt-caption recv__more">{{ appointmentAt ? $t("confirm.change") : $t("confirm.pick") }}</text>
@@ -1534,7 +1596,7 @@ function onSubmitReady(result: { userChanged: boolean }) {
       <text v-else-if="appointmentText" class="txt-caption recv__sub sh-num">
         {{ $t("confirm.appointmentAt", { t: appointmentText }) }}
       </text>
-      <text v-else class="txt-body recv__empty-text sh-row">{{ $t("confirm.pickSlotHint") }}</text>
+      <text v-else class="txt-body recv__empty-text sh-row">{{ slotLost ? $t("confirm.failSlot") : $t("confirm.pickSlotHint") }}</text>
     </view>
 
     <!-- 商品 -->
@@ -1707,6 +1769,11 @@ function onSubmitReady(result: { userChanged: boolean }) {
     <view v-if="submitBlockedReason" class="txt-caption sh-notice sh-notice--warning why">
       <text>{{ submitBlockedReason }}</text>
     </view>
+
+    <sh-sheet :visible="slotPanel && !appointmentBlocked" :title="String($t('confirm.pickSlot'))" @close="slotPanel = false">
+      <biz-appointment-picker v-if="typeof storeOffset === 'number'" :choices="choices" :offset="storeOffset"
+        :selected="appointmentAt ? { at: appointmentAt, slotNo: appointmentSlotNo } : undefined" @pick="pickSlot"></biz-appointment-picker>
+    </sh-sheet>
 
     <!--
       优惠面板（原型 k03）：**三段回答三个问题** ——

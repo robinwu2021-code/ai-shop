@@ -35,7 +35,8 @@ public class AppointmentSlotPortImpl implements AppointmentSlotPort {
         if (slotNo == null || slotNo.isBlank() || storeNo == null || storeNo.isBlank()) {
             return BookResult.of(BookOutcome.UNAVAILABLE);
         }
-        int hit = DataScopeContext.executeWithoutScope(() -> slotMapper.tryBook(slotNo, storeNo));
+        long now = System.currentTimeMillis();
+        int hit = DataScopeContext.executeWithoutScope(() -> slotMapper.tryBook(slotNo, storeNo, now));
         if (hit == 1) {
             /*
              * 抢到之后再读一次，只为把时段的起止带回去 —— 让子单的 appointment_at
@@ -58,7 +59,7 @@ public class AppointmentSlotPortImpl implements AppointmentSlotPort {
                         .eq(MchAppointmentSlot::getSlotNo, slotNo)
                         .eq(MchAppointmentSlot::getStoreNo, storeNo)
                         .last("LIMIT 1")));
-        if (slot == null || !MchAppointmentSlot.OPEN.equals(slot.getStatus())) {
+        if (slot == null || !MchAppointmentSlot.OPEN.equals(slot.getStatus()) || slot.getStartAt() <= now) {
             return BookResult.of(BookOutcome.UNAVAILABLE);
         }
         return BookResult.of(BookOutcome.FULL);

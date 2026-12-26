@@ -23,7 +23,8 @@ import { useLocationStore } from "@/stores/location";
 import { buildShareMessage, buildShareTimeline, shareImageUrl } from "@shared/ports/share";
 import { navBox as readNavBox } from "@shared/ports/capsule";
 import { CATEGORY_TYPE, FEATURES, FULFILLMENT, ROUTES, TRADE_RULES } from "@shared/utils/constants";
-import { countdown, offsetOfZone, timestampOf, wallMonthDay } from "@ai-shop/core/datetime";
+import { countdown, offsetOfZone, wallMonthDay } from "@ai-shop/core/datetime";
+import { choicesOf, loadSchedule, sameChoice, type AppointmentChoice } from "@/shared/appointment-choices";
 import { money } from "@shared/utils/format";
 import { provinceNamesByCodes } from "@shared/utils/region";
 import {
@@ -36,7 +37,7 @@ import {
 import { buyNGetM, giftQtyFor, promoLabelArgs } from "@shared/utils/promotion";
 import { scrollToTop, scrollToY } from "@ai-shop/ui/scroll";
 import { defaultFulfillment } from "@shared/utils/goods";
-import type { ActivityTag, Coupon, Goods, GoodsBatch, GoodsGroup, Review, Sku, Question, ReviewFilter } from "@shared/types";
+import type { ActivityTag, Coupon, Goods, GoodsBatch, GoodsGroup, Review, Sku, Question, ReviewFilter, StoreSchedule } from "@shared/types";
 
 const { t } = useI18n();
 const cart = useCartStore();
@@ -106,9 +107,8 @@ function preview(urls: string[], current: string): void {
 const chosen = ref<string[]>([]);
 const qty = ref(1);
 const now = ref(Date.now());
-/** 预约：选中的日期与时刻 */
-const slotDate = ref("");
-const slotTime = ref("");
+/** 预约：点中的那一档 */
+const tappedChoice = ref<AppointmentChoice>();
 let timer: ReturnType<typeof setInterval> | undefined;
 
 const isFresh = computed(() => goods.value?.type === CATEGORY_TYPE.FRESH);
@@ -196,7 +196,7 @@ const cutoffText = computed(() =>
   goods.value?.cutoffAt ? countdown(goods.value.cutoffAt - now.value) : "",
 );
 const soldOut = computed(() => (sku.value?.stock ?? 0) <= 0);
-const appointmentReady = computed(() => !needAppointment.value || !!appointmentAt.value);
+const appointmentReady = computed(() => !needAppointment.value || !!slotChoice.value);
 const buyable = computed(
   () => !!sku.value && !soldOut.value && !cutoffPassed.value && appointmentReady.value
     && !outOfScope.value && !offSale.value,
@@ -242,7 +242,12 @@ const buyBlockedReason = computed(() => {
   if (!sku.value) return String(t("goods.whyNoSku"));
   if (soldOut.value || cutoffPassed.value) return "";
   if (storeTimeMissing.value) return String(t("goods.whyNoStoreTime"));
-  if (!appointmentReady.value) return String(t("goods.whyNoSlot"));
+  if (!appointmentReady.value) {
+    if (scheduleFailed.value) return String(t("goods.whyNoSchedule"));
+    if (!schedule.value) return String(t("common.loading"));
+    if (!choices.value.length) return String(t("goods.whyNoOpenSlot", { n: TRADE_RULES.appointmentWindowDays }));
+    return String(t("goods.whyNoSlot"));
+  }
   return "";
 });
 
@@ -476,23 +481,36 @@ const activityClosed = computed(() => !directBuyable.value && !grp.value);
 
 /** 门店时区的偏移。日期与钟点都是门店当地的，不能按手机时区换算 */
 const storeOffset = computed(() => offsetOfZone(goods.value?.store?.timeZone));
-/** 有时段却不知道门店时区：不给选，说明原因 */
-const storeTimeMissing = computed(() => !!needAppointment.value && !!goods.value?.slots?.length && storeOffset.value === null);
+/** 不知道门店时区：不给选，说明原因 */
+const storeTimeMissing = computed(() => !!needAppointment.value && storeOffset.value === null);
 /** 按分钟走就够：跟着秒表的话，时段列表每秒重画一次 */
 const nowMinute = computed(() => Math.floor(now.value / 60_000) * 60_000);
-/** 还能约的日期与时刻；门店当地已过的去掉 */
-const slotDays = computed(() => {
-  const offset = storeOffset.value;
-  if (offset === null) return [];
-  return (goods.value?.slots ?? []).map((d) => ({
-    date: d.date,
-    times: d.times.map((tm) => ({ ...tm, at: timestampOf(d.date, tm.time, offset) })).filter((tm) => tm.at > nowMinute.value),
-  })).filter((d) => d.times.length);
-});
-/** 当前选中日期的可选时刻 */
-const times = computed(() => slotDays.value.find((d) => d.date === slotDate.value)?.times ?? []);
-/** 选中的那一档的时刻。没选、或停在页面上时它过了，都是空 */
-const appointmentAt = computed(() => times.value.find((tm) => tm.time === slotTime.value)?.at);
+/** 门店的排期。null = 还没取到 */
+const schedule = ref<StoreSchedule | null>(null);
+const scheduleFailed = ref(false);
+/** 现在还能约的时刻 */
+const choices = computed(() => (schedule.value && storeOffset.value !== null
+  ? choicesOf(schedule.value, storeOffset.value, nowMinute.value) : []));
+/** 选中的那一档。没选、或停在页面上时它过了，都是空 */
+const slotChoice = computed(() => choices.value.find((c) => sameChoice(c, tappedChoice.value)));
+
+async function fetchSchedule(g: Goods) {
+  const offset = offsetOfZone(g.store?.timeZone);
+  if (!g.fulfillments.includes(FULFILLMENT.APPOINTMENT) || !g.store || offset === null) return;
+  scheduleFailed.value = false;
+  try {
+    const got = await loadSchedule(g.store.storeNo, offset);
+    if (currentNo.value === g.goodsNo) schedule.value = got;
+  } catch {
+    if (currentNo.value === g.goodsNo) scheduleFailed.value = true;
+  }
+}
+
+/** 带到确认订单的预约参数 */
+function slotQuery(): string {
+  const c = needAppointment.value ? slotChoice.value : undefined;
+  return c ? `&appointmentAt=${c.at}${c.slotNo ? `&appointmentSlotNo=${c.slotNo}` : ""}` : "";
+}
 
 /** 这次没取到。**与「这个东西不存在」是两件事** —— 整页都挂在 `goods` 后面，
  *  拉不到连外壳都不渲染，是一整块白屏：没有导航栏、没有一个字、退不回去 */
@@ -623,10 +641,12 @@ async function load(goodsNo: string) {
      */
     const g = await api.goodsDetail(goodsNo, community.community?.communityNo,
       viaStore.value || undefined, location.browsePointE6 ?? undefined);
+    schedule.value = null;
     const [grpNow, allNow, batchNow] = await Promise.all([
       within(groupP, FIRST_SCREEN_WAIT_MS),
       within(couponsP, FIRST_SCREEN_WAIT_MS),
       within(batchP, FIRST_SCREEN_WAIT_MS),
+      within(fetchSchedule(g), FIRST_SCREEN_WAIT_MS),
     ]);
     grp.value = grpNow ?? null;
     coupons.value = allNow ? couponsFor(allNow, g) : [];
@@ -642,7 +662,6 @@ async function load(goodsNo: string) {
   // 默认选中第一个有货的 SKU 的组合
   const first = g.skus.find((s) => s.stock > 0) ?? g.skus[0];
   chosen.value = first ? [...first.optionValues] : [];
-  slotDate.value = slotDays.value[0]?.date ?? "";
   uni.setNavigationBarTitle({ title: g.title });
   measureCartAnchor();
     const [rs, qs] = await Promise.all([
@@ -798,7 +817,7 @@ async function openGroupBuy() {
     // 设成 1 件而不是再加 1 件 —— 理由见 cart.setForCheckout
     await cart.setForCheckout(g.goodsNo, sku.value.skuNo, 1, viaStore.value || undefined);
     uni.navigateTo({
-      url: `${ROUTES.orderConfirm}?fulfillment=${defaultFulfillment(g)}&skus=${sku.value.skuNo}&openGroup=1`,
+      url: `${ROUTES.orderConfirm}?fulfillment=${defaultFulfillment(g)}&skus=${sku.value.skuNo}&openGroup=1${slotQuery()}`,
     });
   } catch (e) {
     uni.showToast({ title: (e as Error).message, icon: "none" });
@@ -824,10 +843,8 @@ async function buyNow() {
   try {
     await cart.setForCheckout(g.goodsNo, sku.value.skuNo, qty.value, viaStore.value || undefined);
     const f = defaultFulfillment(g);
-    const at = needAppointment.value ? appointmentAt.value : undefined;
     uni.navigateTo({
-      url: `${ROUTES.orderConfirm}?fulfillment=${f}&skus=${sku.value.skuNo}` +
-        (at ? `&appointmentAt=${at}` : ""),
+      url: `${ROUTES.orderConfirm}?fulfillment=${f}&skus=${sku.value.skuNo}${slotQuery()}`,
     });
   } catch (e) {
     uni.showToast({ title: (e as Error).message, icon: "none" });
@@ -1230,33 +1247,10 @@ onShareTimeline(() =>
           规格面板只从底栏两颗按钮打开。截单倒计时仍在价格下（它影响「要不要现在买」）。
         -->
         <!-- 预约：日期 + 时刻 -->
-        <view v-if="needAppointment && !storeTimeMissing" class="sh-card block">
-          <text class="sh-muted">{{ $t("goods.pickDate") }}</text>
-          <scroll-view class="dates" scroll-x>
-            <view
-              v-for="s in slotDays"
-              :key="s.date"
-              class="sh-seg date"
-              :class="{ 'sh-seg--on': slotDate === s.date }"
-              @tap="((slotDate = s.date), (slotTime = ''))"
-            >
-              <text class="txt-bold sh-num">{{ wallMonthDay(s.date) }}</text>
-            </view>
-          </scroll-view>
-
-          <text class="sh-muted times-label sh-wrap">{{ $t("goods.pickTime") }}</text>
-          <view class="times sh-wrap">
-            <view
-              v-for="tm in times"
-              :key="tm.time"
-              class="sh-seg time"
-              :class="{ 'sh-seg--on': slotTime === tm.time, 'sh-seg--off': tm.left <= 0 }"
-              @tap="tm.left > 0 && (slotTime = tm.time)"
-            >
-              <text class="txt-bold time__t sh-num">{{ tm.time }}</text>
-              <text class="txt-caption time__left">{{ $t("goods.slotLeft", { n: tm.left }) }}</text>
-            </view>
-          </view>
+        <view v-if="scheduleFailed || choices.length" class="sh-card block">
+          <sh-empty v-if="scheduleFailed" line failed @retry="goods && fetchSchedule(goods)"></sh-empty>
+          <biz-appointment-picker v-else :choices="choices" :offset="storeOffset!" :selected="slotChoice"
+            @pick="tappedChoice = $event"></biz-appointment-picker>
 
           <view class="sh-notice notice">
             <text class="txt-caption notice__text">
@@ -1710,41 +1704,6 @@ onShareTimeline(() =>
 }
 .qty {
   margin-top: 32rpx;
-}
-.dates {
-  white-space: nowrap;
-  margin-top: 16rpx;
-}
-/* 横滚排里才需要这两条：块本身的形态归 .sh-seg */
-.date {
-  display: inline-block;
-  margin-inline-end: 12rpx;
-}
-.times-label {
-  display: block;
-  margin-top: 32rpx;
-}
-.times {
-  gap: 16rpx;
-  margin-top: 16rpx;
-}
-.time {
-  text-align: center;
-}
-.time__t {
-  display: block;
-}
-/*
- * 「剩 3 位」是**次要档**，平时要比时刻淡一档 —— 所以它自己声明了 color，
- * 也因此不会跟着块继承反白。选中时补这一条，否则实底主色上留着一行 sub 灰字，
- * 那一行恰恰是这个块里最需要看清的信息。
- */
-.time__left {
-  display: block;
-  margin-top: 2rpx;
-}
-.sh-seg--on .time__left {
-  color: var(--sh-on-primary);
 }
 .fact {
   gap: 32rpx;

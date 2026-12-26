@@ -7,7 +7,7 @@
 import { CATEGORY_TYPE, FULFILLMENT, GROUP_BUY, TRADE_RULES, MOCK_DB_KEY } from "@shared/utils/constants";
 import { currentLang } from "@shared/utils/locale";
 import { currentCurrency } from "@shared/utils/money";
-import { dayAt, offsetOfZone } from "@ai-shop/core/datetime";
+import { offsetOfZone, timeOnDayAt } from "@ai-shop/core/datetime";
 import { todayAtLocal } from "@shared/utils/datetime";
 import type {
   CouponIssueBatch,
@@ -39,7 +39,6 @@ import type {
   Address,
   Message,
   PointRecord,
-  AppointmentDaySlots,
   AppointmentSlot,
   CartItem,
   Community,
@@ -113,18 +112,6 @@ function todayCutoff(): number {
 
 /** mock 里的门店都在这个时区；后端取的是门店所在市场的 */
 export const MOCK_STORE_ZONE = "Asia/Shanghai";
-
-/** 未来 N 天的预约时段，日期与钟点都是门店当地的 */
-function buildSlots(times: string[]): AppointmentDaySlots[] {
-  const out: AppointmentDaySlots[] = [];
-  for (let i = 1; i <= TRADE_RULES.appointmentWindowDays; i += 1) {
-    out.push({
-      date: dayAt(Date.now() + i * DAY, offsetOfZone(MOCK_STORE_ZONE)!),
-      times: times.map((time, idx) => ({ time, left: ((i + idx) % 3) + 1 })),
-    });
-  }
-  return out;
-}
 
 interface SkuSeed extends Omit<Sku, "spec" | "optionValues"> {
   optionValues: I18nText[];
@@ -583,7 +570,6 @@ const goodsSeeds: GoodsSeed[] = [
     sales: 180,
     durationMin: 60,
     storeName: t("邻里家政（文三路店）", "Neighbourly Home Care", "خدمات الجوار المنزلية"),
-    slots: buildSlots(["09:00", "11:00", "14:00", "16:00"]),
     limitPerUser: 0,
     onSale: true,
   },
@@ -2133,6 +2119,12 @@ export const db = {
       remaining: 0,
       status: "OPEN",
     },
+    // 顾客端 mock 里唯一的上门商品（G201）所在的店：接下来三天，每天两档
+    ...[1, 2, 3].flatMap((day) => ["09:00", "14:00"].map((clock) => {
+      const startAt = timeOnDayAt(Date.now(), offsetOfZone(MOCK_STORE_ZONE)!, clock, day);
+      return { slotNo: `APS-M003-${day}-${clock.slice(0, 2)}`, storeNo: "STM003", startAt, endAt: startAt + 3_600_000,
+        capacity: 2, booked: 0, remaining: 2, status: "OPEN" };
+    })),
   ] as AppointmentSlot[],
 
   /** 商家自送规则（按当前登录商家，一期单商家够用） */

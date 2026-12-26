@@ -47,6 +47,7 @@ import type {
   StoreHome,
   StoreCard,
   StoreCodeImage,
+  StoreSchedule,
   StoreChoice,
   Message,
   Review,
@@ -175,7 +176,7 @@ export interface CreateOrderReq {
   payMode?: string;
   /**
    * APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 ——
-   * 没开则忽略，走 `appointmentAt` 那条旧路（兼容期）。
+   * 没开则不传，走 `appointmentAt` 那条旧路；传了就一定按时段判。
    */
   appointmentSlotNo?: string;
 }
@@ -606,6 +607,8 @@ export interface ShopApi {
   storeGoods(no: string, q?: StoreGoodsQuery): Promise<PageResult<Goods>>;
   /** 门店小程序码（海报用）。通道未开启时 `imageBase64` 为 null */
   storeAcode(no: string): Promise<StoreCodeImage>;
+  /** 门店开始时间在 [from, to) 的可约时段。列表是快照，约不约得上以下单为准 */
+  appointmentSlots(storeNo: string, from: number, to: number): Promise<StoreSchedule>;
   /**
    * 扫码进店：拿印在贴纸上的短码换门店主页。
    *

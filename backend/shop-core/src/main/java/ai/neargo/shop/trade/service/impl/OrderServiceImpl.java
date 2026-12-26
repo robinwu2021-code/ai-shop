@@ -5035,9 +5035,13 @@ public class OrderServiceImpl implements OrderService {
          * 与门店渠道「一行都没有 = 还没迁过来，按旧口径放行」同一条兼容规矩。
          * 不留这条后路的话，这批代码一上线，所有做上门服务的商家
          * 在开出时段之前一单都接不了，而他们不会收到任何提示。
+         *
+         * 带了时段号的一律按时段判：他挑好之后门店可能把最后一个时段停了，
+         * 这时当成「没开排期」放行，等于约进了一个停掉的时段。
          */
-        if (anyStoreHasSlots(split, storeOfMerchant)) {
-            if (cmd.appointmentSlotNo() == null || cmd.appointmentSlotNo().isBlank()) {
+        boolean picked = pickedSlot(cmd);
+        if (picked || anyStoreHasSlots(split, storeOfMerchant)) {
+            if (!picked) {
                 throw BizException.of(ErrorCode.APPOINTMENT_SLOT_UNAVAILABLE);
             }
             /*
@@ -5056,6 +5060,10 @@ public class OrderServiceImpl implements OrderService {
         if (at == null || at <= System.currentTimeMillis()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
+    }
+
+    private static boolean pickedSlot(CreateOrderCommand cmd) {
+        return cmd.appointmentSlotNo() != null && !cmd.appointmentSlotNo().isBlank();
     }
 
     private boolean anyStoreHasSlots(Split split, Map<String, String> storeOfMerchant) {
@@ -5079,8 +5087,7 @@ public class OrderServiceImpl implements OrderService {
             CreateOrderCommand cmd, Split split, Map<String, String> storeOfMerchant) {
         if (cmd.fulfillment() == null
                 || !Fulfillments.NEEDS_APPOINTMENT.contains(cmd.fulfillment())
-                || cmd.appointmentSlotNo() == null || cmd.appointmentSlotNo().isBlank()
-                || !anyStoreHasSlots(split, storeOfMerchant)) {
+                || !pickedSlot(cmd)) {
             return null;
         }
         String storeNo = storeOfMerchant.get(split.groups.get(0).key());
@@ -5088,7 +5095,7 @@ public class OrderServiceImpl implements OrderService {
         /*
          * 两种失败分开报，因为**给买家看的话不一样**：
          *   FULL        这一档满了 → 换个时间
-         *   UNAVAILABLE 不存在/已停约/不是这家店的 → 重新挑一个
+         *   UNAVAILABLE 不存在/已停约/已开始/不是这家店的 → 重新挑一个
          * 合成一个码的话，端上只能说「约不了」，而用户不知道下一步该做什么。
          */
         if (r.outcome() == ai.neargo.shop.spi.user.AppointmentSlotPort.BookOutcome.FULL) {
