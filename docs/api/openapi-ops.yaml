@@ -1480,8 +1480,10 @@ components:
           type: "string"
           description: "子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位"
         parentNo:
-          type: "string"
-          description: "父单号（同一次结算拆出的子订单共享）"
+          type:
+            - "string"
+            - "null"
+          description: "父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null"
         status:
           "$ref": "#/components/schemas/OrderStatus"
           description: "订单状态。允许的流转见 `ORDER_TRANSITIONS`"
@@ -1489,8 +1491,10 @@ components:
           type: "string"
           description: "归属商家。一个子订单只属于一个商家"
         merchantName:
-          type: "string"
-          description: "商家名快照"
+          type:
+            - "string"
+            - "null"
+          description: "商家名快照。门店单建单时没有写，为 null，界面退到商家编号"
         communityNo:
           type: "string"
           description: "归属社区。运营按社区做数据域隔离"
@@ -1501,8 +1505,10 @@ components:
           type: "string"
           description: "自提点编号；配送/快递单为空"
         fulfillType:
-          "$ref": "#/components/schemas/FulfillmentType"
-          description: "履约方式"
+          anyOf:
+            - "$ref": "#/components/schemas/FulfillmentType"
+            - type: "null"
+          description: "履约方式。门店单当面交付，为 null"
         trafficSource:
           "$ref": "#/components/schemas/TrafficSource"
           description: "流量来源。**决定平台费率档**（P-12.1.7）"

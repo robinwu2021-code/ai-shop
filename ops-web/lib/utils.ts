@@ -38,13 +38,18 @@ function localeTag() {
   return TAG[useLocaleStore.getState().locale] ?? "zh-CN";
 }
 
+const MONEY_TAG = "zh-CN";
+
 /**
  * 金额展示。**入参是最小货币单位整数（分）**，与契约一致（见 lib/types/common.ts）——
  * 页面拿到的 payAmount 是 12800，不是 128。在这里除以 100，别在页面里各除各的。
  * 多市场（矩阵 P-17.1.3）时 currency 由数据带下来，不要在页面写死。
+ *
+ * **符号不随界面语言变**：台币三语都写「NT$」。按 zh-TW 格式化时台币是「$」，与美元分不开；
+ * 固定用 zh-CN，得到的 NT$ / ¥ / US$ / HK$ 与商城金额（lib/commerce-money.ts）的符号表一致。
  */
 export function money(minorAmount: number, currency = DEFAULT_CURRENCY) {
-  return new Intl.NumberFormat(localeTag(), { style: "currency", currency }).format(minorToMajor(minorAmount ?? 0));
+  return new Intl.NumberFormat(MONEY_TAG, { style: "currency", currency }).format(minorToMajor(minorAmount ?? 0));
 }
 
 /** 单据金额。币种由后端给，后端也取不到时只显示数字、不带货币符号 —— 不猜成人民币。 */
