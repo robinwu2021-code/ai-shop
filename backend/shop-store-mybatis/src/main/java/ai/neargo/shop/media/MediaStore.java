@@ -38,6 +38,14 @@ public interface MediaStore {
     }
 
     /**
+     * 服务端读公开图的字节。只有地址是站内相对路径的实现（本地盘）需要它 ——
+     * 对象存储的公开图直接按 {@link #publicUrl} 取。私有图与不合规的 key 一律拒绝。
+     */
+    default InputStream openPublic(String key) throws IOException {
+        throw new UnsupportedOperationException("PUBLIC_STREAM_NOT_SUPPORTED");
+    }
+
+    /**
      * 删字节。<b>幂等</b>：已不存在的 key 直接跳过，不抛异常 ——
      * 回收批次失败后要能整批重跑。
      */

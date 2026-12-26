@@ -1,5 +1,6 @@
 package ai.neargo.shop.channel.notify.port;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import ai.neargo.shop.spi.trade.WxShippingPort;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -181,7 +182,7 @@ class WxShippingGatewayTest {
             }
             server.start();
             gateway = new WxShippingGateway("http://127.0.0.1:" + server.getAddress().getPort(),
-                    appid, secret, "LOCAL-MCH");
+                    appid, secret, "LOCAL-MCH", new WxAccessTokens());
         }
         JsonNode body() throws Exception { return new ObjectMapper().readTree(bodies.getFirst()); }
         @Override public void close() { server.stop(0); }
