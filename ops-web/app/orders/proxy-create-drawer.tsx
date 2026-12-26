@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { merchantSource, proxySkuSource } from "@/lib/option-sources";
 import { useI18n } from "@/lib/i18n";
 import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
@@ -18,10 +19,16 @@ import { Drawer, FieldGrid } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RemoteSelect } from "@/components/ui/remote-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { OrdersCopy } from "./copy";
 
-interface Line { skuNo: string; qty: string }
+/** `price` 是选中那一刻的单价，只用来在底栏估个总价，不提交 */
+interface Line { skuNo: string; qty: string; price: number }
+const EMPTY_LINE: Line = { skuNo: "", qty: "1", price: 0 };
+
+// ★ 状态词是 ACTIVE 不是 APPROVED —— 后者是进件申请单的词，商家档案上从来没有过，写错就是空下拉
+const ACTIVE_MERCHANTS = merchantSource({ status: "ACTIVE" });
 
 /**
  * 代客能选的履约方式：**到点自取那几种**（与后端 PROXY_FULFILLMENTS 同一份）。
@@ -39,7 +46,7 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
     merchantNo: "", fulfillType: "STORE_PICKUP" as FulfillmentType,
     payMode: "OFFLINE" as "OFFLINE" | "ONLINE", reason: "",
   });
-  const [lines, setLines] = useState<Line[]>([{ skuNo: "", qty: "1" }]);
+  const [lines, setLines] = useState<Line[]>([EMPTY_LINE]);
   /** 顾客：按手机后四位在人档里找。**先有人，才有单** */
   const [phoneTail, setPhoneTail] = useState("");
   const [picked, setPicked] = useState<{ personNo: string; phoneTail: string | null } | null>(null);
@@ -69,24 +76,12 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
   /** 人档里找到人（且绑了账号），或者填了完整手机号 —— 两条路都能落到一个真实账号上 */
   const canSubmitCustomer = !!customerUserNo || isCustomerPhone(fullPhone);
 
-  const merchants = useQuery({
-    queryKey: ["merchants", "proxy"],
-    enabled: open,
-    // ★ 状态词是 ACTIVE 不是 APPROVED —— 后者是进件那条线的词（申请单审批通过），
-    // 商家档案上从来没有过。写错的表现是**下拉框恒为空**：真后端返回 0 条，
-    // 而页面看不出任何异常，客服只会以为「一个商家都没有」
-    queryFn: () => api.listMerchants({ size: 100, status: "ACTIVE" }),
-  });
-  // 商品按所选商家过滤：跨商家下单在 mock 层就会被拒，选项里干脆不给
-  const skus = useQuery({
-    queryKey: ["skus", "proxy", form.merchantNo],
-    queryFn: () => api.listSkus({ size: 100, merchantNo: form.merchantNo, status: "ON_SALE" }),
-    enabled: !!form.merchantNo,
-  });
+  // 商品按所选商家过滤：跨商家下单会被拒，选项里干脆不给
+  const skuSource = proxySkuSource(form.merchantNo, (n) => fill(c.stockLeft, { n }));
 
   const reset = () => {
     setForm({ merchantNo: "", fulfillType: "STORE_PICKUP", payMode: "OFFLINE", reason: "" });
-    setLines([{ skuNo: "", qty: "1" }]);
+    setLines([EMPTY_LINE]);
     setPhoneTail(""); setPicked(null); setFullPhone("");
     setIdemKey(crypto.randomUUID());
   };
@@ -111,8 +106,7 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
     },
   });
 
-  const skuOf = (skuNo: string) => skus.data?.records.find((s) => s.skuNo === skuNo);
-  const total = lines.reduce((s, l) => s + (skuOf(l.skuNo)?.prices.CN ?? 0) * (Number(l.qty) || 0), 0);
+  const total = lines.reduce((s, l) => s + l.price * (Number(l.qty) || 0), 0);
 
   return (
     <Drawer
@@ -179,11 +173,9 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
         <FieldGrid>
           <div className="space-y-1">
             <Label htmlFor="px-merchant" required>{c.fieldMerchant}</Label>
-            <Select id="px-merchant" className="w-full" value={form.merchantNo}
-              onChange={(e) => { setForm((p) => ({ ...p, merchantNo: e.target.value })); setLines([{ skuNo: "", qty: "1" }]); }}>
-              <option value="">{c.pickMerchant}</option>
-              {merchants.data?.records.map((x) => <option key={x.merchantNo} value={x.merchantNo}>{x.name}</option>)}
-            </Select>
+            <RemoteSelect id="px-merchant" className="w-full" source={ACTIVE_MERCHANTS} aria-label={c.fieldMerchant}
+              value={form.merchantNo} placeholder={c.pickMerchant}
+              onChange={(merchantNo) => { setForm((p) => ({ ...p, merchantNo })); setLines([EMPTY_LINE]); }} />
             <p className="txt-caption text-muted-foreground">{c.merchantHint}</p>
           </div>
           <div className="space-y-1">
@@ -214,16 +206,9 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
           <Label required>{c.fieldItems}</Label>
           {lines.map((l, i) => (
             <div key={i} className="flex items-center gap-2">
-              <Select className="flex-1" disabled={!form.merchantNo} value={l.skuNo}
-                aria-label={c.fieldItems}
-                onChange={(e) => setLines((p) => p.map((x, j) => (j === i ? { ...x, skuNo: e.target.value } : x)))}>
-                <option value="">{form.merchantNo ? c.pickSku : c.pickMerchantFirst}</option>
-                {skus.data?.records.map((s) => (
-                  <option key={s.skuNo} value={s.skuNo}>
-                    {s.title.zh} · {money(s.prices.CN ?? 0)} · {fill(c.stockLeft, { n: s.stock })}
-                  </option>
-                ))}
-              </Select>
+              <RemoteSelect className="min-w-0 flex-1" source={skuSource} disabled={!form.merchantNo} value={l.skuNo}
+                aria-label={c.fieldItems} placeholder={form.merchantNo ? c.pickSku : c.pickMerchantFirst}
+                onChange={(skuNo, sku) => setLines((p) => p.map((x, j) => (j === i ? { ...x, skuNo, price: sku?.prices.CN ?? 0 } : x)))} />
               <Input className="w-24" value={l.qty} aria-label={c.fieldQty}
                 onChange={(e) => setLines((p) => p.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
               <Button size="sm" variant="ghost" disabled={lines.length === 1}
@@ -233,7 +218,7 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
             </div>
           ))}
           <Button size="sm" variant="outline" disabled={!form.merchantNo}
-            onClick={() => setLines((p) => [...p, { skuNo: "", qty: "1" }])}>
+            onClick={() => setLines((p) => [...p, EMPTY_LINE])}>
             {c.btnAddLine}
           </Button>
         </div>

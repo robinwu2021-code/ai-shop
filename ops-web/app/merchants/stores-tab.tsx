@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { isApiError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
+import { communitySource } from "@/lib/option-sources";
 import { storeStateOf } from "@ai-shop/core/store-state";
 import { closeBlockersOf, type StoreCloseBlocker } from "@/lib/store-state";
 import type { StoreGovern } from "@/lib/types";
@@ -30,6 +31,7 @@ import { RowActions } from "@/components/ui/dropdown-menu";
 import { FilterSelect, TextFilter } from "@/components/ui/filter-select";
 import { IdCell } from "@/components/ui/misc";
 import { PagedTable } from "@/components/ui/paged-table";
+import { RemoteFilterSelect, useOptionNames } from "@/components/ui/remote-select";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { MerchantsCopy as Copy } from "./copy";
 import { FOOD_CAPABILITY_COPY } from "./food-capability-copy";
@@ -87,14 +89,7 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
   };
   const list = useQuery({ queryKey: ["stores-govern", q], queryFn: () => api.listStores(q) });
 
-  /*
-   * 社区目录（P-11.2.1b）。只取启用中的 —— 归档的小区不该还能被当筛选项，
-   * 选了只会得到一份空列表而看不出原因。
-   */
-  const communities = useQuery({
-    queryKey: ["communities", "for-store-filter"],
-    queryFn: () => api.listCommunities({ page: 1, size: 200 }),
-  });
+  const communityName = useOptionNames(communitySource, communityNo ? [communityNo] : [])[communityNo];
 
   /*
    * 平台动作三个维度：下线（解除）、营业（停业 / 恢复）、生命周期（关店）。
@@ -250,9 +245,8 @@ export function StoresTab({ c, detailActions }: { c: Copy; detailActions?: (stor
           options={modeOptions} onChange={(v) => { setBusinessMode(v); setPage(1); }}
         />
         {/* BD 的问题是「这个片区有哪些店」，片区就是他跑的单位 */}
-        <FilterSelect
-          aria-label={c.stFilterCommunity} value={communityNo} allLabel={c.stFilterCommunityAll}
-          options={(communities.data?.records ?? []).map((x) => ({ value: x.communityNo, label: x.name }))}
+        <RemoteFilterSelect
+          source={communitySource} aria-label={c.stFilterCommunity} value={communityNo} chipLabel={communityName} placeholder={c.stFilterCommunityAll}
           onChange={(v) => { setCommunityNo(v); setPage(1); }}
         />
       </Toolbar>

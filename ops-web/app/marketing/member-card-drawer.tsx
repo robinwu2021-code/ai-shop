@@ -3,10 +3,11 @@
 // 会员卡的新建 / 编辑抽屉。启停在列表的「更多」里，这里只有保存。
 import { majorToMinor, minorToMajor } from "@ai-shop/core/money";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
+import { activeCouponSource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import type { Benefit, BenefitKind, MemberCard } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { Drawer, DrawerSection, FieldGrid } from "@/components/ui/drawer";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { RemoteSelect } from "@/components/ui/remote-select";
 import type { MarketingCopy } from "./copy";
 
 interface Form {
@@ -46,12 +48,6 @@ export function MemberCardDrawer({ c, card, onClose }: { c: MarketingCopy; card:
   // 持卡人数决定权益能不能改
   const holders = card?.holderCount ?? 0;
   const locked = holders > 0;
-
-  // 赠券权益要绑一张已启用的券：下拉里只给 ACTIVE 的，选不出草稿券
-  const activeCoupons = useQuery({
-    queryKey: ["coupons", "active"],
-    queryFn: () => api.listCoupons({ status: "ACTIVE", size: 100 }),
-  });
 
   const save = useMutation({
     mutationFn: () =>
@@ -126,13 +122,9 @@ export function MemberCardDrawer({ c, card, onClose }: { c: MarketingCopy; card:
               <Input className="w-24" value={String(b.value)} disabled={locked} aria-label={c.fieldBenefitValue}
                 onChange={(e) => setBenefit(i, { value: Number(e.target.value) })} />
               {b.kind === "COUPON_PACK" && (
-                <Select className="flex-1" value={b.couponNo ?? ""} disabled={locked} aria-label={c.fieldCoupon}
-                  onChange={(e) => setBenefit(i, { couponNo: e.target.value })}>
-                  <option value="">{c.pickCoupon}</option>
-                  {activeCoupons.data?.records.map((cp) => (
-                    <option key={cp.couponNo} value={cp.couponNo}>{cp.name}</option>
-                  ))}
-                </Select>
+                // 赠券权益要绑一张已启用的券：只给 ACTIVE 的，选不出草稿券
+                <RemoteSelect className="min-w-0 flex-1" source={activeCouponSource} aria-label={c.fieldCoupon} disabled={locked}
+                  value={b.couponNo ?? ""} placeholder={c.pickCoupon} onChange={(couponNo) => setBenefit(i, { couponNo })} />
               )}
               <Button size="sm" variant="ghost" disabled={locked}
                 onClick={() => setEditing((p) => ({ ...p, benefits: p.benefits.filter((_, j) => j !== i) }))}>

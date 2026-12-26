@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { operableStoreSource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import { usePaging } from "@/lib/use-paging";
 import { fmtTime } from "@/lib/utils";
@@ -14,6 +15,7 @@ import type { Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field } from "@/components/ui/drawer";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { PagedTable } from "@/components/ui/paged-table";
+import { RemoteSelect } from "@/components/ui/remote-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toolbar } from "@/components/ui/toolbar";
 import { Button } from "@/components/ui/button";
@@ -25,7 +27,6 @@ import type { MerchantsCopy } from "./copy";
 import { MerchantBrief } from "./merchant-brief";
 import { violationActionMap, violationTypeMap } from "./violation-maps";
 import { useI18n } from "@/lib/i18n";
-import { storeStateOf } from "@ai-shop/core/store-state";
 
 /** 快捷按钮只铺前几家：再多就把表格挤出视野了，其余靠搜索缩小 */
 const QUICK_PICKS = 8;
@@ -55,16 +56,6 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
   const suspended = useQuery({
     queryKey: ["merchants", "banned", keyword],
     queryFn: () => api.listMerchants({ keyword, status: "SUSPENDED", size: 100 }),
-  });
-
-  /*
-   * 该商家的门店，只在选中商家后拉：门店级处置要选**具体哪一家**，
-   * 让人手敲门店号等于把一次选择变成一次记忆测验，敲错了压的是别人家的店。
-   */
-  const stores = useQuery({
-    queryKey: ["stores-govern", "ban", target?.merchantNo],
-    queryFn: () => api.listStores({ merchantNo: target!.merchantNo, size: 100 }),
-    enabled: !!target,
   });
 
   const record = useMutation({
@@ -208,20 +199,10 @@ export function BanTab({ c, canBan }: { c: MerchantsCopy; canBan: boolean }) {
               {form.action === "STORE_OFFLINE" && (
                 <div className="mb-3 space-y-1">
                   <Label htmlFor="vl-store" required>{c.vlStoreLabel}</Label>
-                  <Select id="vl-store" className="w-full" value={form.storeNo}
-                    onChange={(e) => setForm((p) => ({ ...p, storeNo: e.target.value }))}>
-                    <option value="">{c.vlStorePick}</option>
-                    {(stores.data?.records ?? []).map((s) => (
-                      // 已被压下 / 已关店的店不可选：重复压一次会抛错，摆出来是在骗人点
-                      <option key={s.storeNo} value={s.storeNo}
-                        disabled={storeStateOf(s).offline || storeStateOf(s).lifecycle === "CLOSED"}>
-                        {s.name} · {s.storeNo}
-                      </option>
-                    ))}
-                  </Select>
-                  {stores.data && stores.data.records.length === 0 && (
-                    <p className="txt-caption text-muted-foreground">{c.vlStoreEmpty}</p>
-                  )}
+                  {/* 选具体哪一家而不是手敲门店号：敲错了压的是别人家的店 */}
+                  <RemoteSelect id="vl-store" className="w-full" source={operableStoreSource(target.merchantNo)} aria-label={c.vlStoreLabel}
+                    value={form.storeNo} placeholder={c.vlStorePick} emptyText={c.vlStoreEmpty}
+                    onChange={(storeNo) => setForm((p) => ({ ...p, storeNo }))} />
                 </div>
               )}
               <Field className="mb-0" label={c.colDetail}>

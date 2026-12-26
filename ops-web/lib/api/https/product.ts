@@ -51,7 +51,8 @@ export const productHttp: ProductApi = {
    * size 给大一点：类目树总量有限，契约本来就是「一次给全量」，
    * 不能被默认的 50 条分页悄悄截断。
    */
-  listCategories: (q) => client.get("/ops/categories", { ...q, size: q?.size ?? 500 }),
+  // 类目树要一次取全，1000 是后端给这个接口的上限
+  listCategories: (q) => client.get("/ops/categories", { ...q, size: q?.size ?? 1000 }),
   saveCategory: (v) => client.post("/ops/categories", v),
   // ── 标准品库（TDD-标准品库）——「运营录入」这一步，缺了它整个功能就是锁着的
   listSpuStd: (q) => client.get("/ops/spu-std", q),

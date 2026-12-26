@@ -56,7 +56,7 @@ export function FilterSelect<K extends string>({
  * 只剥中文的那版会让 chip 变成 "Filter by status: Paid"，比不带前缀更糟。
  */
 /** 两种语言的模式都要剥，见上。`TextFilter` 用的是同一份 —— 前缀风格必须一致。 */
-const chipName = (ariaLabel?: string) =>
+export const chipName = (ariaLabel?: string) =>
   (ariaLabel ?? "")
     .replace(/^按/, "")
     .replace(/筛选$/, "")

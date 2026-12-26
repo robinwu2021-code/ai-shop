@@ -61,6 +61,7 @@
 | `MultiSelect` | `ui/multi-select.tsx` | |
 | `StatusBadge` / `StatusMap` / `statusOptions` | `ui/status-badge.tsx` | 「枚举 → 徽标」的渲染与类型。**映射表本身留在页面** |
 | `FilterSelect` | `ui/filter-select.tsx` | 列表页筛选下拉；传 `StatusMap` 时选项自动派生。挂了 `toChip` → 选中态自动进筛选回显 |
+| `RemoteSelect` / `RemoteMultiSelect` / `RemoteFilterSelect` | `ui/remote-select.tsx` | 可搜索下拉：候选会越长越多的（商家、门店、小区、商品、券）用它，边搜边取、可继续加载。候选来源统一写在 `lib/option-sources.ts`。固定短枚举、一次取得全的仍用 `Select` / `FilterSelect` |
 | `TextFilter` | `ui/filter-select.tsx` | 列表页**文本**筛选框。工具栏里要按编号/关键字实时筛就用它 —— 自带防抖（值进 `queryKey` 时，裸 `Input` 是每敲一个字符一次请求）与 `toChip`。带查询按钮的表单不算筛选，那种照旧用裸 `Input` |
 | `FilterChip` / `chipsFrom` | `ui/filter-chip.ts` | 「生效中的筛选」chip 的登记契约。**新增筛选控件时必须挂 `toChip`**，否则它的选中态不会出现在回显里（`design-tokens.test.ts` 挡） |
 | `Tree` | `ui/tree.tsx` | 层级树（类目树 / 权限树），可勾选（半选态复用 `Checkbox` 原语） |
