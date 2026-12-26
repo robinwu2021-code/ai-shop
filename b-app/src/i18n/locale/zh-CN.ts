@@ -1426,6 +1426,12 @@ export default {
 
     pastSlot: "过去的时段开出来也没人约得上",
 
+    startsAt: "将开在门店当地时间 {when}（{zone}）",
+
+    whyNoStoreTime: "取不到门店时间，暂时不能开时段",
+
+    badInput: "天数填整数，几点填 0–23，时长和名额至少 1",
+
   },
 
   verify: {

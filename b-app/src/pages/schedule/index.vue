@@ -8,12 +8,12 @@
 // ⚠️ **只有开与停，没有改容量。** 把容量调到比已约数小，那几个已经约上的单
 // 立刻处于「超卖」状态，而没有任何地方会报错。要支持得先有一套
 // 「挤出去谁、怎么通知」的规则 —— 在那之前，正确的做法是停掉旧的、开一个新的。
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
-import { datetime, todayAtLocal } from "@shared/utils/datetime";
+import { dateTimeAt, timeOnDayAt } from "@ai-shop/core/datetime";
 import type { AppointmentSlot } from "@shared/types";
 
 const { t } = useI18n();
@@ -36,36 +36,83 @@ const form = ref({ dayOffset: 1, hour: 9, hours: 1, capacity: 1 });
 const loaded = ref(false);
 /** 这次没取到。**与「确定为空」是两件事** —— 整页内容都挂在拉来的数据后面 */
 const failed = ref(false);
+/** 问过门店时区了没有。问过还是不知道，整页换成「没取到 + 重试」 */
+const zoneAsked = ref(false);
+
+/**
+ * 当前门店的时区偏移，不知道就是 null。
+ * 不用 `datetime` / `todayAtLocal`：它们不知道时退回本机的市场设置，会不声不响开错时刻。
+ */
+const offset = computed(() => merchant.storeOffsetMinutes);
+
+/** 「几天后」从哪一刻算起，每次拉列表时更新 */
+const now = ref(Date.now());
+
+/** 换店或再次进来会重拉，只认最后一次的结果 */
+let turn = 0;
 
 async function load() {
-  const storeNo = merchant.storeNo || "default";
+  const mine = ++turn;
+  now.value = Date.now();
+  await merchant.ensureStoreTimeZone().catch(() => null);
+  if (mine !== turn) return;
+  zoneAsked.value = true;
+  if (!merchant.storeNo) return;
   const from = Date.now();
   try {
-    slots.value = await api.mAppointmentSlots(storeNo, from, from + WINDOW_DAYS * DAY);
+    const rows = await api.mAppointmentSlots(merchant.storeNo, from, from + WINDOW_DAYS * DAY);
+    if (mine !== turn) return;
+    slots.value = rows;
     failed.value = false;
   } catch {
+    if (mine !== turn) return;
     failed.value = true;
   }
   loaded.value = true;
 }
 
-function startAtOf(): number {
-  return todayAtLocal(`${form.value.hour}:00`, form.value.dayOffset);
-}
+// 换了店，上一家的时段不能留在页面上
+watch(() => merchant.storeNo, () => {
+  slots.value = [];
+  loaded.value = false;
+  failed.value = false;
+  zoneAsked.value = false;
+  void load();
+});
+
+const inputOk = computed(() => {
+  const { dayOffset, hour, hours, capacity } = form.value;
+  return Number.isInteger(dayOffset) && dayOffset >= 0 && Number.isInteger(hour) && hour >= 0 && hour <= 23
+    && hours >= 1 && Number.isInteger(capacity) && capacity >= 1;
+});
+
+/** 页面上显示的时刻就是提交的时刻，两处用同一个值 */
+const startAt = computed(() => (offset.value == null || !inputOk.value ? null
+  : timeOnDayAt(now.value, offset.value, `${form.value.hour}:00`, form.value.dayOffset)));
+
+/** 提交前先让人看见要开的是哪一天几点 */
+const startsText = computed(() => (startAt.value == null || offset.value == null ? String(t("schedule.badInput"))
+  : String(t("schedule.startsAt", { when: dateTimeAt(startAt.value, offset.value), zone: merchant.storeTimeZone ?? "" }))));
 
 async function open() {
   if (busy.value || !canEdit.value) return;
-  const startAt = startAtOf();
+  // 门店号与时刻在这里一起取定，提交途中换店也不会把这家店的时刻开到另一家
+  const storeNo = merchant.storeNo;
+  const at = startAt.value;
+  if (!storeNo || at == null) {
+    uni.showToast({ title: t(offset.value == null ? "schedule.whyNoStoreTime" : "schedule.badInput"), icon: "none" });
+    return;
+  }
   // 过去的时段开出来也没人约得上，只会让列表变长。后端也拒，早点拦住比让他撞一次好
-  if (startAt <= Date.now()) {
+  if (at <= Date.now()) {
     uni.showToast({ title: t("schedule.pastSlot"), icon: "none" });
     return;
   }
   busy.value = true;
   try {
-    await api.mOpenAppointmentSlot(merchant.storeNo || "default", {
-      startAt,
-      endAt: startAt + form.value.hours * 3_600_000,
+    await api.mOpenAppointmentSlot(storeNo, {
+      startAt: at,
+      endAt: at + form.value.hours * 3_600_000,
       capacity: form.value.capacity,
     });
     await load();
@@ -106,7 +153,14 @@ onShow(() => {
 </script>
 
 <template>
-  <sh-scaffold title-key="schedule.title" :denied="!canEdit">
+  <sh-scaffold
+    title-key="schedule.title"
+    :denied="!canEdit"
+    :pending="offset == null"
+    :failed="offset == null && zoneAsked"
+    :failed-text="String($t('schedule.whyNoStoreTime'))"
+    @retry="load"
+  >
     <view class="sh-card">
       <text class="txt-title">{{ $t("schedule.newSlot") }}</text>
       <view class="sh-row sh-mt-sm">
@@ -125,6 +179,7 @@ onShow(() => {
         <input maxlength="6" v-model.number="form.capacity" class="field__input row__in sh-num" type="number" />
       </view>
       <text class="sh-muted sh-hint">{{ $t("schedule.capacityHint") }}</text>
+      <text class="txt-body starts sh-mt-sm">{{ startsText }}</text>
       <view class="sh-btn sh-mt-sm" @tap="open">{{ $t("schedule.open") }}</view>
     </view>
 
@@ -148,7 +203,7 @@ onShow(() => {
       ></sh-empty>
       <view v-for="s in slots" :key="s.slotNo" class="slot sh-row">
         <view class="sh-fill">
-          <text class="txt-body slot__when sh-num">{{ datetime(s.startAt) }}</text>
+          <text class="txt-body slot__when sh-num">{{ dateTimeAt(s.startAt, offset ?? 0) }}</text>
           <text class="sh-muted">{{ $t("schedule.booked", { b: s.booked, c: s.capacity }) }}</text>
         </view>
         <text class="sh-chip" :class="{ 'sh-chip--primary': s.status === 'OPEN' && s.remaining > 0 }">
@@ -167,6 +222,10 @@ onShow(() => {
 .row__in {
   width: 120rpx;
   text-align: center;
+}
+
+.starts {
+  display: block;
 }
 
 .slot {
