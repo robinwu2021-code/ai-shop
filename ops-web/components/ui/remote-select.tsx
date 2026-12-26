@@ -161,7 +161,7 @@ interface CommonProps<T> {
   "aria-label"?: string;
 }
 
-const TRIGGER = "flex min-h-[var(--ctl-h)] items-center gap-2 rounded-field bg-secondary px-3.5 py-1 text-start txt-body transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+const TRIGGER = "flex min-h-[var(--ctl-h)] items-center gap-2 rounded-field bg-secondary px-3.5 py-1 text-start txt-body transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 /** 单选。`onChange` 的第二个参数是选中那一行的完整数据，清空时没有 */
 export function RemoteSelect<T>({ source, value, onChange, placeholder, id, disabled, invalid, className, emptyText, "aria-label": label }: CommonProps<T> & {
@@ -180,7 +180,7 @@ export function RemoteSelect<T>({ source, value, onChange, placeholder, id, disa
       <PopoverTrigger asChild>
         <button type="button" id={id} disabled={disabled} aria-haspopup="listbox" aria-invalid={invalid || undefined}
           aria-label={label && `${label}：${value ? names[value] : placeholder ?? t("form.selectPlaceholder")}`}
-          className={cn(TRIGGER, invalid && ERR_RING, className)}>
+          className={cn("focus-ring", TRIGGER, invalid && ERR_RING, className)}>
           <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>
             {value ? names[value] : placeholder ?? t("form.selectPlaceholder")}
           </span>
@@ -238,7 +238,7 @@ export function RemoteMultiSelect<T>({ source, values, onChange, knownNames, id,
       <Popover modal open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" id={id} disabled={disabled} aria-haspopup="listbox" aria-invalid={invalid || undefined}
-            aria-label={label && `${label}：${t("picker.add")}`} className={cn(TRIGGER, "w-full", invalid && ERR_RING)}>
+            aria-label={label && `${label}：${t("picker.add")}`} className={cn("focus-ring", TRIGGER, "w-full", invalid && ERR_RING)}>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{t("picker.add")}</span>
             <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
           </button>
