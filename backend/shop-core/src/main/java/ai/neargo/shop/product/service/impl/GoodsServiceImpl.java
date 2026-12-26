@@ -8,6 +8,7 @@ import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.product.service.SkuListPrices.ListPrice;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -70,6 +71,7 @@ public class GoodsServiceImpl implements GoodsService {
         this.skuSql = skuSql;
     }
     private final MerchantQueryPort merchantPort;
+    private final MarketPort markets;
     private final ObjectMapper json;
     /** 限时特价覆盖展示价。product → marketing 走 Port（ArchUnit 守着不许直连） */
     private final ai.neargo.shop.spi.marketing.CampaignPort campaignPort;
@@ -91,7 +93,8 @@ public class GoodsServiceImpl implements GoodsService {
                             ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper,
                             ai.neargo.shop.product.service.StoreStockReader storeStockReader,
                             GoodsVisibility visibility,
-                            SkuListPrices listPrices) {
+                            SkuListPrices listPrices, MarketPort markets) {
+        this.markets = markets;
         this.listPrices = listPrices;
         this.visibility = visibility;
         this.storeGoodsMapper = storeGoodsMapper;
@@ -611,7 +614,10 @@ public class GoodsServiceImpl implements GoodsService {
             final String rs = resolvedStore;
             String name = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(
                     () -> merchantPort.storeNames(List.of(rs)).get(rs));
-            v = v.withStore(new GoodsVO.StoreBriefVO(rs, name));
+            // 预约的钟点是门店当地的：与 /biz/stores/mine 的 timeZone 同一来源，查不到给 null，端上不猜
+            String zone = v.merchant() == null ? null : markets.find(merchantPort.marketOf(v.merchant().merchantNo()))
+                    .map(MarketPort.MarketBrief::timeZone).orElse(null);
+            v = v.withStore(new GoodsVO.StoreBriefVO(rs, name, zone));
         }
         return v;
     }

@@ -7,7 +7,8 @@
 import { CATEGORY_TYPE, FULFILLMENT, GROUP_BUY, TRADE_RULES, MOCK_DB_KEY } from "@shared/utils/constants";
 import { currentLang } from "@shared/utils/locale";
 import { currentCurrency } from "@shared/utils/money";
-import { isoDate, todayAtLocal } from "@shared/utils/datetime";
+import { dayAt, offsetOfZone } from "@ai-shop/core/datetime";
+import { todayAtLocal } from "@shared/utils/datetime";
 import type {
   CouponIssueBatch,
   MyMembership,
@@ -110,12 +111,15 @@ function todayCutoff(): number {
   return todayAtLocal(TRADE_RULES.freshCutoffTime);
 }
 
-/** 未来 N 天的预约时段 */
+/** mock 里的门店都在这个时区；后端取的是门店所在市场的 */
+export const MOCK_STORE_ZONE = "Asia/Shanghai";
+
+/** 未来 N 天的预约时段，日期与钟点都是门店当地的 */
 function buildSlots(times: string[]): AppointmentDaySlots[] {
   const out: AppointmentDaySlots[] = [];
   for (let i = 1; i <= TRADE_RULES.appointmentWindowDays; i += 1) {
     out.push({
-      date: isoDate(Date.now() + i * DAY),
+      date: dayAt(Date.now() + i * DAY, offsetOfZone(MOCK_STORE_ZONE)!),
       times: times.map((time, idx) => ({ time, left: ((i + idx) % 3) + 1 })),
     });
   }
@@ -189,6 +193,7 @@ export function toGoods(seed: GoodsSeed): Goods {
       storeNo: `ST${seed.merchantNo}`,
       storeName: `${pick(merchantSeeds.find((m) => m.merchantNo === seed.merchantNo)?.name
         ?? merchantSeeds[0]!.name)}·门店`,
+      timeZone: MOCK_STORE_ZONE,
     },
     title: pick(seed.title),
     subtitle: pick(seed.subtitle),

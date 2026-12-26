@@ -2,7 +2,7 @@
 // 结果不许受机器时区影响：用 TZ=UTC / Asia/Taipei / America/New_York 各跑一遍都要过。
 import { describe, expect, it } from "vitest";
 import {
-  countdown, countdownShort, dateTimeAt, dayAt, endOfDayAt, hourMinuteAt, monthDayAt, offsetOfZone, timeOnDayAt, timestampOf, wallDateTime, wallDay, wallMonthDay, wallMonthDayTime, wallTime, zoneOfMarket,
+  commonOffset, countdown, countdownShort, dateTimeAt, dayAt, endOfDayAt, hourMinuteAt, hoursAhead, monthDayAt, offsetOfZone, timeOnDayAt, timestampOf, wallDateTime, wallDay, wallMonthDay, wallMonthDayTime, wallTime, zoneOfMarket,
 } from "../src/datetime";
 
 const T = [
@@ -86,5 +86,31 @@ describe("市场时区", () => {
     expect(timestampOf("2027-01-01", "00:30", 480)).toBe(Date.UTC(2026, 11, 31, 16, 30));
     expect(timestampOf("2026-12-31", "23:59:59", 240)).toBe(Date.UTC(2026, 11, 31, 19, 59, 59));
     expect(dateTimeAt(timestampOf("2027-01-01", "00:30", 480), 480)).toBe("2027-01-01 00:30");
+  });
+});
+
+describe("预约时段按门店时区", () => {
+  // 台北 2027-01-01 00:30；迪拜还是 2026-12-31 20:30；纽约 2026-12-31 11:30
+  const NOW = Date.UTC(2026, 11, 31, 16, 30);
+  const shown = (now: number, offset: number, days: number) => hoursAhead(now, offset, days, [9, 18]).map((t) => dateTimeAt(t, offset));
+
+  it("★★★ 从门店的今天起，每个都是门店当地的整点", () => {
+    expect(shown(NOW, 480, 2)).toEqual(["2027-01-01 09:00", "2027-01-01 18:00", "2027-01-02 09:00", "2027-01-02 18:00"]);
+    // 迪拜今天的 9 点和 18 点都过了
+    expect(shown(NOW, 240, 2)).toEqual(["2027-01-01 09:00", "2027-01-01 18:00"]);
+  });
+
+  it("★★ 正好到点的不再给，差一毫秒的还给", () => {
+    const nine = timestampOf("2027-01-01", "09:00", 480);
+    expect(shown(nine, 480, 1)).toEqual(["2027-01-01 18:00"]);
+    expect(shown(nine - 1, 480, 1)).toEqual(["2027-01-01 09:00", "2027-01-01 18:00"]);
+  });
+
+  it("★★★ 几家店偏移相同才有共同的偏移；有一家不知道就不知道，不同就是不同", () => {
+    expect(commonOffset(["Asia/Taipei", "Asia/Shanghai"])).toBe(480);
+    expect(commonOffset(["Asia/Taipei", "Asia/Dubai"])).toBe("MIXED");
+    for (const zones of [[], [null], [undefined, "Asia/Taipei"], ["Asia/Taipei", "Asia/Dubai", "America/New_York"]]) {
+      expect(commonOffset(zones)).toBeNull();
+    }
   });
 });

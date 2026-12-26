@@ -29,6 +29,14 @@ public class StoreCalendars {
         return markets.find(merchants.marketOf(entityNo)).map(StoreCalendars::of).orElseGet(BusinessCalendar::current);
     }
 
+    /**
+     * 下发给端上的门店时区名，与门店资料里的 {@code timeZone} 同义：主体没有市场或市场查不到时为 null，
+     * 不用平台业务时区顶替 —— 端上要能分清「知道」与「不知道」。
+     */
+    public String timeZoneOf(String entityNo) {
+        return markets.find(merchants.marketOf(entityNo)).map(MarketBrief::timeZone).orElse(null);
+    }
+
     /** 已经查到市场的调用方（班次、日结、线下记账要用它的币种）直接换算，不再查一遍 */
     public static BusinessCalendar of(MarketBrief market) {
         return BusinessCalendar.current().in(ZoneId.of(market.timeZone()));
