@@ -8,6 +8,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.media.ImageProbe;
 import ai.neargo.shop.media.ImageUploadCheck;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.MediaUploadService;
@@ -133,7 +134,7 @@ public class BizUploadController {
                 key,
                 file::getInputStream,
                 file.getSize(),
-                file.getContentType(),
+                ImageProbe.contentTypeOf(ext),
                 type,
                 entityNo,
                 storeNo,

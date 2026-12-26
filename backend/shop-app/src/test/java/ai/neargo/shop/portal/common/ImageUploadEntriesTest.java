@@ -84,7 +84,7 @@ class ImageUploadEntriesTest {
 
     @ParameterizedTest
     @EnumSource(Entry.class)
-    @DisplayName("五种后缀、刚好到上限都收；后缀不分大小写，按原后缀进 key")
+    @DisplayName("五种后缀、刚好到上限都收；后缀不分大小写，按原后缀进 key；存储类型按内容，不用客户端报的")
     void accepted(Entry entry) throws IOException {
         accept(entry, "a.jpg", JPEG, "jpg", 64);
         accept(entry, "a.jpeg", JPEG, "jpeg", 64);
@@ -117,7 +117,8 @@ class ImageUploadEntriesTest {
         clearInvocations(uploads);
         call(entry, file(name, head, size));
         var key = ArgumentCaptor.forClass(String.class);
-        verify(uploads).store(key.capture(), any(), eq((long) size), anyString(), anyString(), anyString(), anyString(),
+        verify(uploads).store(key.capture(), any(), eq((long) size),
+                eq("image/" + ("jpg".equals(ext) ? "jpeg" : ext)), anyString(), anyString(), anyString(),
                 anyString());
         assertThat(key.getValue()).matches(entry.keyPrefix + ext);
     }
@@ -137,6 +138,6 @@ class ImageUploadEntriesTest {
     }
 
     private static MockMultipartFile file(String name, byte[] head, int size) {
-        return new MockMultipartFile("file", name, "image/any", Arrays.copyOf(head, size));
+        return new MockMultipartFile("file", name, "text/html", Arrays.copyOf(head, size));
     }
 }

@@ -48,6 +48,11 @@ public final class ImageProbe {
                 : filename.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
     }
 
+    /** 白名单内后缀对应的 Content-Type。先过 {@link #looksLikeImage}，它才等于真实内容的类型。 */
+    public static String contentTypeOf(String ext) {
+        return "image/" + ("jpg".equals(ext) ? "jpeg" : ext);
+    }
+
     /**
      * 头几个字节是不是一张图，且与后缀说的是同一种。
      *

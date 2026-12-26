@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.mp;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.media.ImageProbe;
 import ai.neargo.shop.media.ImageUploadCheck;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.MediaUploadService;
@@ -100,7 +101,7 @@ public class MpUploadController {
                 LocalDateTime.now().format(MONTH),
                 java.util.UUID.randomUUID().toString().replace("-", "") + "." + ext);
 
-        mediaUpload.store(key, file::getInputStream, file.getSize(), file.getContentType(),
+        mediaUpload.store(key, file::getInputStream, file.getSize(), ImageProbe.contentTypeOf(ext),
                 SysMediaAsset.EVIDENCE, SysMediaAsset.USER_SCOPE, SysMediaAsset.USER_SCOPE, userNo);
 
         /*

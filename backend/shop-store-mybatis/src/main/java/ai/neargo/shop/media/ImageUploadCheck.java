@@ -19,7 +19,7 @@ public final class ImageUploadCheck {
 
     /**
      * @param file 可以为 null：缺文件与文件不合格回同一个错误码
-     * @return 小写后缀，拼 key 用
+     * @return 小写后缀，拼 key 与 {@link ImageProbe#contentTypeOf} 用；存储类型不要用客户端报的那个
      */
     public static String requireImage(MultipartFile file, long maxBytes) {
         if (file == null || file.isEmpty() || file.getSize() > maxBytes) {

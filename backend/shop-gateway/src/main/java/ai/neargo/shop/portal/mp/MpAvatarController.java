@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.mp;
 
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.media.ImageProbe;
 import ai.neargo.shop.media.ImageUploadCheck;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.SysMediaAsset;
@@ -97,7 +98,7 @@ public class MpAvatarController {
                 LocalDateTime.now().format(MONTH),
                 java.util.UUID.randomUUID().toString().replace("-", "") + "." + ext);
 
-        mediaUpload.store(key, file::getInputStream, file.getSize(), file.getContentType(),
+        mediaUpload.store(key, file::getInputStream, file.getSize(), ImageProbe.contentTypeOf(ext),
                 SysMediaAsset.AVATAR, SysMediaAsset.USER_SCOPE, SysMediaAsset.USER_SCOPE, userNo);
 
         /*

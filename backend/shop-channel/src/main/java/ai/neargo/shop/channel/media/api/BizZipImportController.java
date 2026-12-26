@@ -208,7 +208,7 @@ public class BizZipImportController {
                 java.util.UUID.randomUUID().toString().replace("-", "") + "." + ext);
 
         ImageProbe.InputStreamSource src = () -> new ByteArrayInputStream(bytes);
-        mediaUpload.store(key, src, bytes.length, "image/" + ext, type, entityNo, storeNo, uploadedBy);
+        mediaUpload.store(key, src, bytes.length, ImageProbe.contentTypeOf(ext), type, entityNo, storeNo, uploadedBy);
 
         int[] wh = ImageProbe.dimensionsOf(src);
         Integer w = wh != null && wh.length == 2 && wh[0] > 0 ? wh[0] : null;
