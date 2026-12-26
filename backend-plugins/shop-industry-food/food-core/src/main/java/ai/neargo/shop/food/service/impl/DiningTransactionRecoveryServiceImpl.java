@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.support.HandoverReports;
 import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
@@ -26,6 +27,10 @@ import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 
 import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import ai.neargo.shop.food.service.support.OriginalOrderRecovery;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Duration;
@@ -38,7 +43,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -56,10 +60,7 @@ import java.util.function.Supplier;
  */
 public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRecoveryService {
     private static final Logger LOG = LoggerFactory.getLogger(DiningTransactionRecoveryServiceImpl.class);
-    static final List<String> ORDER_PENDING =
-            List.of("PREPARED", "PLACING", "UNKNOWN", FnbReturn.CANCEL_PENDING);
     static final List<String> CHECKOUT_PENDING = List.of("FROZEN", "COLLECTING", "SETTLED");
-    static final LocalDateTime FINISHED = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
     private final OrderBatchMapper batches;
     private final SettlementMapper settlements;
     private final ReturnMapper returns;
@@ -132,24 +133,13 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
         }
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now(clock);
         List<Candidate> due = candidates(now);
         due.sort(
                 Comparator.comparing(Candidate::effectiveDue)
                         .thenComparing(Candidate::id)
                         .thenComparing(row -> row.kind().name()));
-        int claimed = 0, complete = 0, pending = 0, failed = 0;
-        for (Candidate row : due) {
-            if (claimed == limit) break;
-            var outcome = process(row, now);
-            if (outcome == Outcome.SKIPPED) continue;
-            claimed++;
-            switch (outcome) {
-                case COMPLETE -> complete++;
-                case PENDING -> pending++;
-                default -> failed++;
-            }
-        }
+        var round = advance(due, limit, now);
         reconcilePrepaid(now);
         settleCarts();
         settleQuotas();
@@ -157,7 +147,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         orderExceptions();
         writtenOffKitchens();
         // Complete counts source projections, never full-batch refund or kitchen completion.
-        return new Report(claimed, complete, pending, failed, unreportedHandovers());
+        return new Report(round.examined(), round.done(), round.pending(), round.failed(), unreportedHandovers());
     }
 
     /** 送厨时购物车锁在「提交中」超过这么久还没有结果，就按它名下批次的情况收尾。 */
@@ -370,20 +360,16 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         }
     }
 
-    private enum Outcome { SKIPPED, COMPLETE, PENDING, FAILED }
-
     /** 抢租约 → 按原请求向权威方恢复 → 终态才收尾；轮询与已付事件共用这一段。 */
-    private Outcome process(Candidate row, LocalDateTime now) {
+    private Tally advance(List<Candidate> due, int limit, LocalDateTime now) {
         LocalDateTime lease = now.plusMinutes(2);
-        if (!transaction(() -> claim(row, now, lease))) return Outcome.SKIPPED;
-        try {
+        // No second key/charge or cancellation inference; another due record can now advance.
+        return RecoveryBatch.runClaimed(due, limit, row -> transaction(() -> claim(row, now, lease)) ? row : null, row -> {
             if (!recover(row)) return Outcome.PENDING;
             transaction(() -> finish(row, lease));
-            return Outcome.COMPLETE;
-        } catch (RuntimeException ownerUnavailableOrConflict) {
-            // No second key/charge or cancellation inference; another due record can now advance.
-            return Outcome.FAILED;
-        }
+            return Outcome.DONE;
+        }, (row, ownerUnavailableOrConflict) -> LOG.warn("FOOD {} recovery failed, retried after the lease: {} {}",
+                row.kind(), row.number(), ownerUnavailableOrConflict.toString()));
     }
 
     private SettlementItemMapper items;
@@ -404,7 +390,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
         }
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDateTime now = UtcTime.now(clock);
         List<Candidate> due =
                 sql(() -> {
                     var numbers = items.selectList(
@@ -427,9 +413,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                                     row.getCreatedAt()))
                             .toList();
                 });
-        int complete = 0;
-        for (Candidate row : due) if (process(row, now) == Outcome.COMPLETE) complete++;
-        return complete;
+        return advance(due, due.size(), now).done();
     }
 
     private List<Candidate> candidates(LocalDateTime now) {
@@ -440,7 +424,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                                     Wrappers.<FnbOrderBatch>lambdaQuery()
                                             .eq(FnbOrderBatch::getTenantNo, "MAIN")
                                             .isNotNull(FnbOrderBatch::getFrozenRequest)
-                                            .in(FnbOrderBatch::getStatus, ORDER_PENDING)
+                                            .in(FnbOrderBatch::getStatus, OrderRecoveryLease.ORDER_PENDING)
                                             .ne(FnbOrderBatch::getPayMode, "CHANNEL")
                                             .and(
                                                     q ->
@@ -543,7 +527,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         // step.
         return switch (row.kind()) {
             case ORDER ->
-                    orderLease.claim(row.id(), row.entity(), row.store(), row.due(), ORDER_PENDING, now, lease);
+                    orderLease.claim(row.id(), row.entity(), row.store(), row.due(), OrderRecoveryLease.ORDER_PENDING, now, lease);
             case CHECKOUT ->
                     settlements.update(
                                     null,
@@ -610,7 +594,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     private boolean recover(Candidate row) {
         return switch (row.kind()) {
             case ORDER -> {
-                String status = FoodStuckOrderServiceImpl.recoverOrder(
+                String status = OriginalOrderRecovery.recover(
                         orders, row.entity(), row.store(), row.number());
                 yield status != null && List.of("BOUND", "ACCEPTED", "CANCELLED", "FAILED").contains(status);
             }
@@ -637,7 +621,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         // a later claimant.
         // Retiring the lease is bookkeeping, so it leaves the business version alone.
         return switch (row.kind()) {
-            case ORDER -> orderLease.finish(row.id(), row.entity(), row.store(), lease, FINISHED);
+            case ORDER -> orderLease.finish(row.id(), row.entity(), row.store(), lease, OrderRecoveryLease.FINISHED);
             case CHECKOUT ->
                     settlements.update(
                                     null,
@@ -647,7 +631,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                                             .eq(FnbSettlement::getTenantNo, "MAIN")
                                             .eq(FnbSettlement::getStoreNo, row.store())
                                             .eq(FnbSettlement::getNextRecoveryAt, lease)
-                                            .set(FnbSettlement::getNextRecoveryAt, FINISHED))
+                                            .set(FnbSettlement::getNextRecoveryAt, OrderRecoveryLease.FINISHED))
                             == 1;
             case RETURN ->
                     returns.update(
@@ -658,7 +642,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                                             .eq(FnbReturn::getTenantNo, "MAIN")
                                             .eq(FnbReturn::getStoreNo, row.store())
                                             .eq(FnbReturn::getNextRecoveryAt, lease)
-                                            .set(FnbReturn::getNextRecoveryAt, FINISHED))
+                                            .set(FnbReturn::getNextRecoveryAt, OrderRecoveryLease.FINISHED))
                             == 1;
         };
     }

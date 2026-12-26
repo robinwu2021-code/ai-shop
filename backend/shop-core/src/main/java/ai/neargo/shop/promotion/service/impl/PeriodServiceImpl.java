@@ -4,6 +4,9 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.promotion.dto.PeriodVOs.Decision;
 import ai.neargo.shop.promotion.dto.PeriodVOs.GoodsQty;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodDetailVO;
@@ -28,9 +31,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** {@link PeriodService} 的实现。状态机见 {@link PmtPeriod} 的类注释。 */
@@ -164,7 +169,7 @@ public class PeriodServiceImpl implements PeriodService {
             throw BizException.of(ErrorCode.PERIOD_STATE_CONFLICT);
         }
         if (PmtPeriod.CANCELLED.equals(to)) {
-            int refunds = orderPort.refundAll(periodNo, CANCEL_REASON);
+            int refunds = orderPort.refundAll(periodNo, CANCEL_REASON).done();
             log.info("[集单] 商家取消本期 {}，发起退款 {} 张 by {}", periodNo, refunds, operatorNo);
         }
         return reload(entityNo, periodNo);
@@ -173,48 +178,71 @@ public class PeriodServiceImpl implements PeriodService {
     // ---------------------------------------------------------------- 任务
 
     @Override
-    public int advanceDue(long now) {
+    public Tally advanceDue(long now) {
         List<PmtPeriod> due = scoped(() -> periodMapper.selectList(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getStatus, PmtPeriod.OPEN)
                 .le(PmtPeriod::getCutoffAt, UtcTime.of(now))
                 .last("limit 500")));
-        int n = 0;
-        for (PmtPeriod p : due) {
-            if (advance(p)) {
-                n++;
-            }
-        }
-        return n;
+        return RecoveryBatch.run(due, p -> advance(p) ? Outcome.DONE : Outcome.SKIPPED,
+                (p, e) -> log.error("[集单] {} 截单失败，下一轮再试", p.getPeriodNo(), e));
     }
 
     @Override
-    public int cancelUndecided(long now) {
+    public CancelRound cancelUndecided(long now) {
         int refunds = 0;
+        Set<String> unfinished = new HashSet<>();
         List<PmtPeriod> overdue = scoped(() -> periodMapper.selectList(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getStatus, PmtPeriod.SHORT)
                 .le(PmtPeriod::getDecideDeadline, UtcTime.of(now))
                 .last("limit 200")));
-        for (PmtPeriod p : overdue) {
+        List<PmtPeriod> cancelled = new ArrayList<>();
+        RecoveryBatch.run(overdue, p -> {
             int n = casUpdate(p, PmtPeriod.SHORT, w -> w.set(PmtPeriod::getStatus, PmtPeriod.CANCELLED)
                     .set(PmtPeriod::getDecidedBy, PmtPeriod.BY_SYSTEM)
                     .set(PmtPeriod::getDecidedAt, UtcTime.of(now)));
-            if (n > 0) {
-                refunds += orderPort.refundAll(p.getPeriodNo(), CANCEL_REASON);
-                log.info("[集单] 未达起订量且超时未处理，自动取消 {}", p.getPeriodNo());
+            if (n == 0) {
+                return Outcome.SKIPPED;
             }
+            log.info("[集单] 未达起订量且超时未处理，自动取消 {}", p.getPeriodNo());
+            cancelled.add(p);
+            return Outcome.DONE;
+        }, (p, e) -> {
+            log.error("[集单] {} 超时取消失败，下一轮再试", p.getPeriodNo(), e);
+            unfinished.add(p.getPeriodNo());
+        });
+        for (PmtPeriod p : cancelled) {
+            // 没退完不在这里记：期已是 CANCELLED，下面的补扫马上会再碰到它，以那一次为准
+            refunds += refund(p).done();
         }
         /*
          * 补扫：截单后才完成支付的单（下单在截单前、付款在截单后）会挂在一个
-         * 已经取消的期上。refundAll 幂等（已退、退款中的都跳过），重复扫不会退两次。
+         * 已经取消的期上；上一轮没退成的也在这里。处理时限可以设得比 3 天长，
+         * 所以除了截单时刻还要按取消时刻找，否则取消那天早就过了补扫窗口。
+         * refundAll 幂等（已退、退款中的都跳过），重复扫不会退两次。
          */
+        LocalDateTime since = UtcTime.of(now).minus(LATE_PAY_SWEEP);
         List<PmtPeriod> recent = scoped(() -> periodMapper.selectList(Wrappers.<PmtPeriod>lambdaQuery()
                 .eq(PmtPeriod::getStatus, PmtPeriod.CANCELLED)
-                .ge(PmtPeriod::getCutoffAt, UtcTime.of(now).minus(LATE_PAY_SWEEP))
+                .and(w -> w.ge(PmtPeriod::getCutoffAt, since).or().ge(PmtPeriod::getDecidedAt, since))
                 .last("limit 200")));
         for (PmtPeriod p : recent) {
-            refunds += orderPort.refundAll(p.getPeriodNo(), CANCEL_REASON);
+            Tally t = refund(p);
+            refunds += t.done();
+            if (t.failed() > 0) {
+                unfinished.add(p.getPeriodNo());
+            }
         }
-        return refunds;
+        return new CancelRound(refunds, unfinished.size());
+    }
+
+    /** 退一期；一期退不动不影响别的期 */
+    private Tally refund(PmtPeriod p) {
+        try {
+            return orderPort.refundAll(p.getPeriodNo(), CANCEL_REASON);
+        } catch (RuntimeException e) {
+            log.error("[集单] {} 退款没做成，下一轮补扫再试", p.getPeriodNo(), e);
+            return new Tally(0, 0, 1);
+        }
     }
 
     /**

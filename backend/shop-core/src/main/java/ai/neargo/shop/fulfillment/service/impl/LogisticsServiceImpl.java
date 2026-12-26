@@ -17,13 +17,20 @@ import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.FreightTemplateMappe
 import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.ShipmentMapper;
 import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.ShipmentTraceMapper;
 import ai.neargo.shop.fulfillment.service.LogisticsService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.logistics.LogisticsTracePort;
 import ai.neargo.shop.spi.logistics.TraceResult;
 import ai.neargo.shop.spi.logistics.TraceStatus;
 import ai.neargo.shop.spi.trade.FulfillmentStatsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,6 +50,8 @@ import java.util.Set;
  */
 @Service
 public class LogisticsServiceImpl implements LogisticsService {
+
+    private static final Logger log = LoggerFactory.getLogger(LogisticsServiceImpl.class);
 
     /** 在途：还没签收、也没异常终止的单。停用运力时按它判断有没有单卡在手上 */
     private static final Set<String> IN_FLIGHT =
@@ -68,13 +77,15 @@ public class LogisticsServiceImpl implements LogisticsService {
      * 测试里手工 new 时必须显式给值，免得测的是一个与生产不同的默认。
      */
     private final int traceCacheTtlMinutes;
+    private final TransactionTemplate traceTx;
 
     public LogisticsServiceImpl(ShipmentMapper shipmentMapper, ShipmentTraceMapper traceMapper,
                                 FreightTemplateMapper templateMapper, CarrierMapper carrierMapper,
                                 FulfillmentStatsPort statsPort, LogisticsTracePort tracePort,
                                 ObjectMapper json,
                                 @org.springframework.beans.factory.annotation.Value(
-                                        "${shop.express.trace.cache-ttl-minutes:30}") int traceCacheTtlMinutes) {
+                                        "${shop.express.trace.cache-ttl-minutes:30}") int traceCacheTtlMinutes,
+                                @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeTx) {
         this.shipmentMapper = shipmentMapper;
         this.traceMapper = traceMapper;
         this.templateMapper = templateMapper;
@@ -83,6 +94,7 @@ public class LogisticsServiceImpl implements LogisticsService {
         this.tracePort = tracePort;
         this.json = json;
         this.traceCacheTtlMinutes = traceCacheTtlMinutes;
+        this.traceTx = new TransactionTemplate(tradeTx);
     }
 
     // ---------------------------------------------------------------- 运单
@@ -95,11 +107,13 @@ public class LogisticsServiceImpl implements LogisticsService {
      *
      * <p>已存在的行只<b>同步状态</b>，<b>不覆盖运单号</b>：换单号是运营在这一页唯一的写动作，
      * 而 {@code ord_sub_order.express_no} 还留着旧号 —— 跟着回写等于每刷一次列表就把运营改的撤销一次。
+     *
+     * @return 没补成的单数；一单补不成不影响别的单
      */
-    private void ensureShipments() {
+    private int ensureShipments() {
         List<FulfillmentStatsPort.ExpressOrder> orders = statsPort.expressOrders();
         if (orders.isEmpty()) {
-            return;
+            return 0;
         }
         List<FulShipment> existing = DataScopeContext.executeWithoutScope(() ->
                 shipmentMapper.selectList(Wrappers.<FulShipment>lambdaQuery()
@@ -116,7 +130,7 @@ public class LogisticsServiceImpl implements LogisticsService {
             taken.add(s.getCarrier() + "|" + s.getWaybillNo());
         }
 
-        for (FulfillmentStatsPort.ExpressOrder o : orders) {
+        return RecoveryBatch.run(orders, o -> {
             FulShipment cur = bySubOrder.get(o.subOrderNo());
             if (cur != null) {
                 /*
@@ -132,7 +146,7 @@ public class LogisticsServiceImpl implements LogisticsService {
                     cur.setStatus(next);
                     DataScopeContext.executeWithoutScope(() -> shipmentMapper.updateById(cur));
                 }
-                continue;
+                return Outcome.DONE;
             }
             /*
              * 承运商取**商家发货时选的那个**（存在 ord_sub_order.express_company）——
@@ -144,12 +158,12 @@ public class LogisticsServiceImpl implements LogisticsService {
             if (carrier == null) {
                 // 商家没选、平台也一家启用运力都没有：这一单建不出（承运商是快照，不能留空）。
                 // **只跳过这一单**，不中断整轮 —— 别的单该补的还要补
-                continue;
+                return Outcome.DONE;
             }
             if (!taken.add(carrier + "|" + o.expressNo())) {
                 // 同承运商下这个单号已经被别的子单占了。补齐是个读操作，
                 // 不该因为一条冲突数据把整张列表打不开 —— 冲突那一单在这里就是「没有运单记录」
-                continue;
+                return Outcome.DONE;
             }
             FulShipment s = new FulShipment();
             s.setShipmentNo(BizKey.next(BizKey.SHIPMENT));
@@ -171,7 +185,8 @@ public class LogisticsServiceImpl implements LogisticsService {
             } catch (org.springframework.dao.DuplicateKeyException e) {
                 // 过渡期（TDD-物流模块 批 2a）：发货事件那一路的登记可能刚刚先建了这一行 —— 撞键即已登记，跳过
             }
-        }
+            return Outcome.DONE;
+        }, (o, e) -> log.warn("[trace] 子单 {} 的运单没补成，下一轮再试", o.subOrderNo(), e)).failed();
     }
 
     /** 当时优先级最高的启用运力。一家都没启用时给 null。 */
@@ -213,8 +228,10 @@ public class LogisticsServiceImpl implements LogisticsService {
 
     // ---------------------------------------------------------------- 轨迹轮询（Y3）
 
+    /**
+     * 一单一个事务：查轨迹在事务外，查到后节点与状态一起落；一单失败只回滚它自己。
+     */
     @Override
-    @Transactional
     public TraceRefreshResult refreshInTransitTraces(int limit) {
         /*
          * **先物化**：ful_shipment 是 ord_sub_order 快递数据的投影（见 ensureShipments）。
@@ -222,8 +239,8 @@ public class LogisticsServiceImpl implements LogisticsService {
          * 「快递与轨迹」列表才补。轮询也必须补一遍，否则「商家发了货、运营没点那个列表」
          * 的单永远不在 ful_shipment 里，轮询扫不到、轨迹永远不查。
          */
-        ensureShipments();
-        // 扫在途运单（有单号的）。最久没刷的优先 —— updateById 会顺带把 updated_at 当「上次刷新」推上去
+        int notEnsured = ensureShipments();
+        // 扫在途运单（有单号的）。最久没刷的优先 —— 认领时把 updated_at 当「上次刷新」推上去
         List<FulShipment> rows = DataScopeContext.executeWithoutScope(() ->
                 shipmentMapper.selectList(Wrappers.<FulShipment>lambdaQuery()
                         .in(FulShipment::getStatus, POLL_STATES)
@@ -232,68 +249,99 @@ public class LogisticsServiceImpl implements LogisticsService {
                         .orderByAsc(FulShipment::getUpdatedAt)
                         .last("limit " + Math.max(1, limit))));
         if (rows.isEmpty()) {
-            return new TraceRefreshResult(0, 0, 0, 0, 0);
+            return new TraceRefreshResult(0, 0, 0, 0, 0, notEnsured);
         }
         List<String> subOrderNos = rows.stream().map(FulShipment::getSubOrderNo).toList();
         Map<String, String> stores = statsPort.storesOf(subOrderNos);
         // 顺丰、中通在快递100 查询时要校验收件人手机号（TDD-快递100轨迹查询 AC2）
         Map<String, String> phones = statsPort.receiverPhonesOf(subOrderNos);
 
-        int queried = 0;
-        int appended = 0;
-        int advanced = 0;
-        int delivered = 0;
+        var count = new TraceCount();
         long now = System.currentTimeMillis();
-        for (FulShipment s : rows) {
-            /*
-             * **缓存闸（默认 30 分钟）**：距上次查不足 TTL 就跳过这一单。
-             * 两个理由叠在一起：按单计费，而且快递100 明说同一单间隔 <30 分钟会锁单。
-             * 轮询本身就是 30 分钟一轮，但调度有抖动、limit 调大后同一单也可能连着两轮被选中 ——
-             * 靠「每轮间隔」保证不了，得有显式判据。
-             */
-            if (s.getTraceQueriedAt() != null
-                    && now - s.getTraceQueriedAt() < traceCacheTtlMinutes * 60_000L) {
-                continue;
+        int failed = RecoveryBatch.run(rows, s -> {
+            if (!claimQuery(s, now)) {
+                return Outcome.SKIPPED;
             }
             // 门店没解出来 → 传 null，路由落到默认 provider（圆通）
             Optional<TraceResult> hit = tracePort.trace(
                     stores.get(s.getSubOrderNo()), s.getCarrier(), s.getWaybillNo(), phones.get(s.getSubOrderNo()));
             if (hit.isEmpty()) {
-                // 缺凭据 / 查不到：**不编造推进**（ADR-005 §5 的原话），本单保持原样
-                continue;
+                // 缺凭据 / 查不到：**不编造推进**（ADR-005 §5 的原话），本单状态保持原样
+                return Outcome.PENDING;
             }
-            queried++;
-            TraceResult tr = hit.get();
-            s.setTraceQueriedAt(now);
-
-            int added = appendNodes(s.getShipmentNo(), tr.nodes());
-            if (added > 0) {
-                appended++;
+            count.queried++;
+            String before = s.getStatus();
+            boolean appended = Boolean.TRUE.equals(traceTx.execute(tx -> saveTrace(s, hit.get(), now)));
+            // 提交了才计数：回滚的单不算追加、也不算推进
+            if (appended) {
+                count.appended++;
             }
-
-            String next = mapStatus(tr.status(), s.getStatus());
-            boolean statusChanged = next != null && !next.equals(s.getStatus());
-            if (statusChanged) {
-                s.setStatus(next);
-                advanced++;
-                if (FulShipment.DELIVERED.equals(next)) {
-                    delivered++;
-                    /*
-                     * **签收那一刻就记下签收时间**（批 A）。事后从轨迹节点反推不可靠：
-                     * 节点会被后续查询继续追加、顺序也不保证，而微信确认收货提醒要求
-                     * received_time 晚于发货时间，反推出一个早于发货的时间就是 10060029。
-                     * 取承运商给的签收节点时间；它没给（节点里找不到 SIGNED）就用此刻 ——
-                     * 宁可晚一点也不要早于发货。
-                     */
-                    s.setSignedAt(signedAtOf(tr, now));
+            if (!s.getStatus().equals(before)) {
+                count.advanced++;
+                if (FulShipment.DELIVERED.equals(s.getStatus())) {
+                    count.delivered++;
                 }
             }
-            // 查到了就回写一次：既落状态变更，也把 updated_at 当「上次刷新」推上去，
-            // 让下一轮轮到别的单（按 updated_at 升序取）。查不到的单不回写，下一轮优先再试
-            FulShipment toSave = s;
-            DataScopeContext.executeWithoutScope(() -> shipmentMapper.updateById(toSave));
+            return Outcome.DONE;
+        }, (s, e) -> log.warn("[trace] 运单 {} 这一轮没处理成，已处理的单不受影响，下一轮再试", s.getShipmentNo(), e)).failed();
+        return new TraceRefreshResult(rows.size(), count.queried, count.appended, count.advanced, count.delivered,
+                failed + notEnsured);
+    }
+
+    private static final class TraceCount {
+        private int queried;
+        private int appended;
+        private int advanced;
+        private int delivered;
+    }
+
+    /**
+     * 查之前先占住这一单的查询间隔（默认 30 分钟），占不到就不查。
+     *
+     * <p>两个理由叠在一起：按单计费，而且快递100 明说同一单间隔 &lt;30 分钟会锁单。
+     * 轮询本身就是 30 分钟一轮，但调度有抖动、limit 调大后同一单也可能连着两轮被选中，
+     * 两个实例也可能扫到同一批 —— 靠「每轮间隔」保证不了，得有显式判据。
+     *
+     * <p><b>先占再查</b>：查询抛异常、查不到、查完落库失败，都照样算查过一次，
+     * 间隔内不会再查；updated_at 一起推上去，下一轮先轮到别的单，不会总排在最前。
+     */
+    private boolean claimQuery(FulShipment s, long now) {
+        long due = now - traceCacheTtlMinutes * 60_000L;
+        if (s.getTraceQueriedAt() != null && s.getTraceQueriedAt() > due) {
+            return false;
         }
-        return new TraceRefreshResult(rows.size(), queried, appended, advanced, delivered);
+        int claimed = DataScopeContext.executeWithoutScope(() -> shipmentMapper.update(null,
+                Wrappers.<FulShipment>lambdaUpdate()
+                        .set(FulShipment::getTraceQueriedAt, now)
+                        .set(FulShipment::getUpdatedAt, LocalDateTime.now())
+                        .eq(FulShipment::getId, s.getId())
+                        .and(w -> w.isNull(FulShipment::getTraceQueriedAt).or().le(FulShipment::getTraceQueriedAt, due))));
+        if (claimed == 0) {
+            return false;
+        }
+        s.setTraceQueriedAt(now);
+        return true;
+    }
+
+    /** 节点与状态一起落。返回有没有追加新节点 */
+    private boolean saveTrace(FulShipment s, TraceResult tr, long now) {
+        boolean appended = appendNodes(s.getShipmentNo(), tr.nodes()) > 0;
+        String next = mapStatus(tr.status(), s.getStatus());
+        if (next != null && !next.equals(s.getStatus())) {
+            s.setStatus(next);
+            if (FulShipment.DELIVERED.equals(next)) {
+                /*
+                 * **签收那一刻就记下签收时间**（批 A）。事后从轨迹节点反推不可靠：
+                 * 节点会被后续查询继续追加、顺序也不保证，而微信确认收货提醒要求
+                 * received_time 晚于发货时间，反推出一个早于发货的时间就是 10060029。
+                 * 取承运商给的签收节点时间；它没给（节点里找不到 SIGNED）就用此刻 ——
+                 * 宁可晚一点也不要早于发货。
+                 */
+                s.setSignedAt(signedAtOf(tr, now));
+            }
+        }
+        DataScopeContext.executeWithoutScope(() -> shipmentMapper.updateById(s));
+        return appended;
     }
 
     /**

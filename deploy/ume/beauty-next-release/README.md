@@ -32,7 +32,7 @@
 | 1 | `n_trade_full` | [`55`](../v2-166-release/55-trade-pricing-definition-versions.sql)（代码 `V22`） | 换包前，旧包照常营业 | 美业每次送审都报错。不要再跑 `V22` 本身，两者是同一份改动 |
 | 2 | `n_member` | [`V13`](../../../backend/shop-core/src/main/resources/db/n_member/V13__target_constraints.sql) | 换包前，旧包照常营业 | 新旧包都能跑在它上面；不跑，重复的会员设置、券、名额没有唯一键兜底 |
 | 3 | `n_member` | [`V14`](../../../backend/shop-core/src/main/resources/db/n_member/V14__amount_columns.sql)、[`V15`](../../../backend/shop-core/src/main/resources/db/n_member/V15__time_columns.sql)、[`V16`](../../../backend/shop-core/src/main/resources/db/n_member/V16__column_defaults.sql) | 只有 B 要。**停了旧包、起新包之前**，按顺序 | 不跑 V14、V15：会员、活动、储值全部报错。不跑 V16：商家自己建的活动显示进行中，但一单都不减 |
-| 4 | `n_base` | [`30`](../n-base-four-domains/30-number-range.sql) 发号计数搬到新表（代码 `V793`） | **这次不用**：首店正式包 `6661e2ff2b-food`（12-25 替掉 `79b838413a-food`）不带发号改动。包里带 `b8287a233c`（12-25 合入 `v2`）就必须跑：换包前，旧包照常营业。**没有执行过，执行要用户批准** | 新包一取号就报错，下单、开新店都失败 |
+| 4 | `n_base` | [`30`](../n-base-four-domains/30-number-range.sql) 发号计数搬到新表（代码 `V793`） | **这次不用**：首店正式包 `139e3a3914-food`（和 12-25 第三次演练通过的 `c5899f8d6c` 只差一个类，替掉 `6661e2ff2b-food`；餐饮会话在本机和 `66755bacf-beauty` 互换演练通过：换过去、退回、再换回，每步停机 11～14 秒，退回后美业走了一单正常；退回包是从 `66755bacf1` 重编的，真实支付、真机、打印机没验）不带发号改动。包里带 `b8287a233c`（12-25 合入 `v2`）就必须跑：换包前，旧包照常营业。**没有执行过，执行要用户批准** | 新包一取号就报错，下单、开新店都失败 |
 | — | `n_base` | [`56`](../v2-166-release/56-platform-user-address.sql) 顾客地址 | 等用户定放哪个库 | 正式库现在就没有这张表，不是这次新增的问题，不挡换包 |
 
 第 4 份怎么跑（[TDD §12.4](../../../docs/technical/TDD-号码生成换CosId.md)）：先备份 `n_base.sys_sequence`；从跑脚本到新包起来，暂停开新店；脚本最后一段 `missing`、`behind` 都是 0 才换包。可以重复跑，隔了几天才换包就在换包前再跑一次。换回旧包时库不用动。先看包里带不带：`git merge-base --is-ancestor b8287a233c <打包提交> && echo 要跑`。

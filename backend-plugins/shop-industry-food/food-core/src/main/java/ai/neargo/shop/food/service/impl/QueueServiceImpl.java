@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -29,6 +30,8 @@ import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.lifecycle.QueueNotificationLifecycle;
 import ai.neargo.shop.food.service.QueueService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
@@ -384,18 +387,14 @@ public class QueueServiceImpl implements QueueService {
                                                 .orderByAsc(FnbQueueTicket::getTicketNo)
                                                 .last("LIMIT " + limit)));
         seatingCursor.set(page.size() < limit ? "" : page.getLast().getTicketNo());
-        int handled = 0;
-        for (var row : page) {
+        return RecoveryBatch.run(page, row -> {
             try {
-                if (!"SEATING".equals(resume(row.getEntityNo(), row.getStoreNo(), "SYSTEM", row, true).status()))
-                    handled++;
+                return Outcome.of(!"SEATING".equals(
+                        resume(row.getEntityNo(), row.getStoreNo(), "SYSTEM", row, true).status()));
             } catch (BizException rejected) {
-                handled++;
-            } catch (RuntimeException unknown) {
-                log.warn("queue seating recovery skipped ticket {}", row.getTicketNo(), unknown);
+                return Outcome.DONE;
             }
-        }
-        return handled;
+        }, (row, unknown) -> log.warn("queue seating recovery skipped ticket {}", row.getTicketNo(), unknown)).done();
     }
 
     /**
@@ -511,7 +510,7 @@ public class QueueServiceImpl implements QueueService {
 
     /** 记一次叫号：第一次叫的时间不变，次数与最近时间更新。 */
     private void called(FnbQueueTicket row) {
-        var at = now();
+        var at = UtcTime.nowTruncatedToMillis();
         if (row.getCalledAt() == null) row.setCalledAt(at);
         row.setCallCount((row.getCallCount() == null ? 0 : row.getCallCount()) + 1);
         row.setLastCalledAt(at);
@@ -679,9 +678,6 @@ public class QueueServiceImpl implements QueueService {
         if (date == null || date.getYear() < 1000 || date.getYear() > 9999) throw bad();
     }
 
-    private LocalDateTime now() {
-        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
-    }
 
     private void outside() {
         if (TransactionSynchronizationManager.isActualTransactionActive())

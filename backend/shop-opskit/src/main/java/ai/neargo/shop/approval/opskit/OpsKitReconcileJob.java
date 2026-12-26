@@ -61,7 +61,7 @@ public class OpsKitReconcileJob implements JobHandler {
     @Scheduled(cron = "${shop.job.opskit-approval-reconcile.cron:0 0 3 * * *}", zone = "Asia/Taipei")
     @SchedulerLock(name = "opskit-approval-reconcile", lockAtMostFor = "PT30M")
     public void reconcile() {
-        jobs.run("opskit-approval-reconcile", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

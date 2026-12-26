@@ -8,6 +8,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.dto.PublishPreviewVO;
 import ai.neargo.shop.product.policy.RevisionStates;
@@ -19,8 +20,11 @@ import ai.neargo.shop.spi.platform.BannedWordPort;
 import ai.neargo.shop.spi.platform.ProductPolicyPort;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdGoodsRevision;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
@@ -40,12 +44,16 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
     private final ProductPolicyPort policies;
     private final BannedWordPort bannedWords;
     private final MerchantGoodsQueryService query;
+    private final GoodsTaxPreset taxPresets;
+    private final TransactionTemplate transactions;
 
     public MerchantGoodsEditServiceImpl(GoodsSaveEngine engine, GoodsWriteSupport writes, GoodsSaveSupport support,
                                         GoodsDraftSwap swap, PublishPreviewBuilder previews, GoodsRevisionService revisions,
                                         ListingGate gate, SpecBaker baker, StoreShelfRows shelf,
                                         OnSaleEffects effects, ProductPolicyPort policies, BannedWordPort bannedWords,
-                                        MerchantGoodsQueryService query) {
+                                        MerchantGoodsQueryService query, GoodsTaxPreset taxPresets,
+                                        @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER)
+                                        PlatformTransactionManager manager) {
         this.engine = engine;
         this.writes = writes;
         this.support = support;
@@ -59,12 +67,14 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
         this.policies = policies;
         this.bannedWords = bannedWords;
         this.query = query;
+        this.taxPresets = taxPresets;
+        this.transactions = new TransactionTemplate(manager);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO save(String merchantNo, SaveCommand cmd) {
-        return engine.save(merchantNo, cmd, false);
+        TaxClass taxPreset = taxPresets.forSave(merchantNo, cmd);
+        return transactions.execute(status -> engine.save(merchantNo, cmd, false, taxPreset));
     }
 
     @Override
@@ -109,8 +119,12 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public GoodsVO publishDraft(String merchantNo, String goodsNo, Long confirmVersion) {
+        TaxClass taxPreset = taxPresets.forGoods(goodsNo);
+        return transactions.execute(status -> publish(merchantNo, goodsNo, confirmVersion, taxPreset));
+    }
+
+    private GoodsVO publish(String merchantNo, String goodsNo, Long confirmVersion, TaxClass taxPreset) {
         String current = BizContext.current().currentStoreNo();
         writes.lockOwnership(merchantNo, current);
         PrdGoods live = writes.mine(merchantNo, goodsNo, false);
@@ -131,7 +145,7 @@ public class MerchantGoodsEditServiceImpl implements MerchantGoodsEditService {
             revisions.updateDraft(draft);
             return query.detail(merchantNo, goodsNo, current);
         }
-        return swap.swap(live, draft, merchantNo);
+        return swap.swap(live, draft, merchantNo, taxPreset);
     }
 
     @Override

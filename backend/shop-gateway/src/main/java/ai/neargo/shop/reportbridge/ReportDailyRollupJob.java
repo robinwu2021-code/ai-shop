@@ -78,7 +78,7 @@ public class ReportDailyRollupJob implements JobHandler {
     @Scheduled(cron = "${shop.job.report-daily-rollup.cron:0 30 1 * * *}")
     @SchedulerLock(name = NAME, lockAtLeastFor = "PT1M", lockAtMostFor = "PT2H")
     public void rollup() {
-        jobs.run(NAME, () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

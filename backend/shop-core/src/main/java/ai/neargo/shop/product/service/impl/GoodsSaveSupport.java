@@ -56,14 +56,19 @@ public class GoodsSaveSupport {
         PrdGoods g = new PrdGoods();
         g.setGoodsNo(BizKey.next(BizKey.GOODS));
         g.setEntityNo(merchantNo);
-        String store = BizContext.current().currentStoreNo();
-        g.setStoreNo(store != null && !store.isBlank() ? store : merchants.defaultStoreNo(merchantNo).orElse(null));
+        g.setStoreNo(homeStore(merchantNo));
         g.setRating(50);
         g.setRatingCount(0);
         g.setSales(0);
         g.setLimitPerUser(0);
         g.setFulfillments(commands.write(new ArrayList<>(Fulfillments.PHYSICAL)));
         return g;
+    }
+
+    /** 新商品归属的门店 */
+    public String homeStore(String merchantNo) {
+        String store = BizContext.current().currentStoreNo();
+        return store != null && !store.isBlank() ? store : merchants.defaultStoreNo(merchantNo).orElse(null);
     }
 
     /** 运费模板是物流设置不是买家看的内容：放在草稿分支之前直接落主行；不传不改、空串清空、只能选平台在用的 */

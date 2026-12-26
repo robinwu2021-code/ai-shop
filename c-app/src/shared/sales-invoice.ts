@@ -68,11 +68,6 @@ export function invoiceMoney(minor: number | null | undefined, currency?: string
   return `${currency || ""} ${groupedMajor(v)}`.trim();
 }
 
-/** 后端 LocalDateTime（`2026-11-21T15:30:00`）→ `2026-11-21 15:30`，不做时区换算（就是开立当地时间） */
-export function invoiceTime(s: string | null | undefined): string {
-  return (s ?? "").replace("T", " ").slice(0, 16);
-}
-
 /** 默认选哪种开法：有默认载具就用它，否则会员载具 */
 export function defaultChoice(carriers: readonly InvoiceCarrier[]): { kind: InvoiceChoiceKind; carrierNo: string } {
   const d = carriers.find((c) => c.isDefault);

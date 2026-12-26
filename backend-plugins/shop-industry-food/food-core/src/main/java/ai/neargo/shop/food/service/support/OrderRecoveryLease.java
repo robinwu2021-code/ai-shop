@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -15,6 +16,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 和结帐单、退菜单的租约放在同一个类；搬到这里后恢复作业不再直接写下单的表。
  */
 public final class OrderRecoveryLease {
+    /** 还没落定、要接着查的批次状态 */
+    public static final List<String> ORDER_PENDING =
+            List.of("PREPARED", "PLACING", "UNKNOWN", FnbReturn.CANCEL_PENDING);
+    /** 查完了，不再到期 */
+    public static final LocalDateTime FINISHED = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+
     private final OrderBatchMapper batches;
     private final TransactionTemplate tx;
 

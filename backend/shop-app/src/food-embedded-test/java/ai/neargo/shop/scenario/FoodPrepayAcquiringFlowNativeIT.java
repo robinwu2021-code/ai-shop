@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.payclient.port.InMemoryAcquiring;
 import ai.neargo.shop.spi.pay.PaymentPort;
 
@@ -38,6 +40,13 @@ class FoodPrepayAcquiringFlowNativeIT extends FoodPayFlowNativeSupport {
                 .when(nearPay).queryPayment(any(), any(), any());
         doAnswer(c -> acquiring.payOrders.closePayment(c.getArgument(0), c.getArgument(1), c.getArgument(2),
                 c.getArgument(3))).when(nearPay).closePayment(any(), any(), any(), any());
+        // 退款也认这里建的支付单：单号或业务类型不对就与 near-pay 一样回找不到
+        doAnswer(c -> {
+            PaymentPort.InternalRefundCmd refund = c.getArgument(0);
+            if (acquiring.payOrders.queryPayment(refund.bizType(), refund.payOrderNo()) == null)
+                throw BizException.of(ErrorCode.PAY_ORDER_NOT_FOUND);
+            return new PaymentPort.RefundHandle("PR-" + refund.outRefundNo(), "SUCCEEDED", null);
+        }).when(nearPay).requestRefund(any());
     }
 
     @Test

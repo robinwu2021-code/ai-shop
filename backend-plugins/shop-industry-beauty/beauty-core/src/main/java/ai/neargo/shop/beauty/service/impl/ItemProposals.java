@@ -6,6 +6,7 @@ import ai.neargo.shop.beauty.dto.ItemProposalVO;
 import ai.neargo.shop.beauty.entity.BtyItemProposal;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.common.time.UtcTime;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -15,7 +16,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -81,7 +81,8 @@ public final class ItemProposals {
     }
 
     private boolean waiting(BtyItemProposal row) {
-        return BtyItemProposal.PENDING.equals(row.getStatus()) && row.getExpiresAt().isAfter(now());
+        return BtyItemProposal.PENDING.equals(row.getStatus())
+                && row.getExpiresAt().isAfter(UtcTime.nowTruncatedToMillis(clock));
     }
 
     /** 新建一条；上一条已经过期的先标成过期。必须在锁住服务单的事务里调。 */
@@ -94,7 +95,7 @@ public final class ItemProposals {
         row.setTenantNo(BeautyTenant.NO);
         row.setStatus(BtyItemProposal.PENDING);
         row.setOpenKey(row.getWorkOrderNo());
-        row.setExpiresAt(now().plus(VALID));
+        row.setExpiresAt(UtcTime.nowTruncatedToMillis(clock).plus(VALID));
         rows.insert(row);
     }
 
@@ -113,7 +114,7 @@ public final class ItemProposals {
                 .set(BtyItemProposal::getStatus, decision.status()).set(BtyItemProposal::getOpenKey, null)
                 .set(BtyItemProposal::getDecidedKind, decision.kind())
                 .set(BtyItemProposal::getDecidedBy, decision.by())
-                .set(BtyItemProposal::getDecidedAt, decision.by() == null ? null : now())
+                .set(BtyItemProposal::getDecidedAt, decision.by() == null ? null : UtcTime.nowTruncatedToMillis(clock))
                 .set(BtyItemProposal::getConfirmReason, decision.reason())
                 .set(BtyItemProposal::getConfirmNote, decision.note())
                 .set(BtyItemProposal::getUpdatedBy, decision.by())
@@ -149,9 +150,5 @@ public final class ItemProposals {
 
     private static LambdaQueryWrapper<BtyItemProposal> query() {
         return Wrappers.<BtyItemProposal>lambdaQuery().eq(BtyItemProposal::getTenantNo, BeautyTenant.NO);
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 }

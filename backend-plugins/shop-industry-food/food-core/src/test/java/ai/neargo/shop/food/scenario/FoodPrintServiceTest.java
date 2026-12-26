@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.spi.food.DiningServiceEvent;
+import ai.neargo.shop.food.entity.FnbOrderComponent;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.common.codec.Digests;
 import java.time.ZoneOffset;
 import java.time.Clock;
@@ -102,11 +105,11 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             for (var type : List.of(OrderBatchMapper.class, OrderLineMapper.class, SettlementMapper.class,
                     KitchenTicketMapper.class, KitchenTaskMapper.class, StationMapper.class, TableMapper.class,
                     TableOccupancyMapper.class, StorePolicyMapper.class, PrintFactMapper.class, CheckMapper.class,
-                    OrderLinePortionMapper.class, LineGiftMapper.class, ReturnMapper.class))
+                    OrderLinePortionMapper.class, LineGiftMapper.class, ReturnMapper.class, OrderComponentMapper.class))
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
             for (var entity : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class,
                     FnbKitchenTicket.class, FnbKitchenTask.class, FnbStation.class, FnbTable.class,
-                    FnbTableOccupancy.class, FnbStorePolicy.class, FnbReturn.class))
+                    FnbTableOccupancy.class, FnbStorePolicy.class, FnbReturn.class, FnbOrderComponent.class))
                 create(f, entity);
             IndustrySchema.create(f.source(), "fnb_print_fact", "fnb_check_batch_membership",
                     "fnb_check_line_membership", "fnb_order_line_portion", "fnb_line_gift");
@@ -127,7 +130,8 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     new FoodPrintServiceImpl.Orders(sql.getMapper(OrderBatchMapper.class),
                             sql.getMapper(OrderLineMapper.class), sql.getMapper(SettlementMapper.class),
                             sql.getMapper(CheckMapper.class), new LinePortions(sql.getMapper(OrderLinePortionMapper.class),
-                                    sql.getMapper(LineGiftMapper.class), sql.getMapper(ReturnMapper.class), JSON)),
+                                    sql.getMapper(LineGiftMapper.class), sql.getMapper(ReturnMapper.class), JSON),
+                            sql.getMapper(OrderComponentMapper.class)),
                     new FoodPrintServiceImpl.Places(sql.getMapper(TableOccupancyMapper.class),
                             sql.getMapper(TableMapper.class), sql.getMapper(StorePolicyMapper.class),
                             new PrepayDiningBatches(sql.getMapper(OrderBatchMapper.class), null,
@@ -253,6 +257,81 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             assertThat(line.path("variant").asString()).isEqualTo("少辣、加蛋 ×2");
             assertThat(line.path("preparationNote").asString()).isEqualTo("不要葱；整单：赶时间");
         });
+    }
+
+    /** 套餐：大字是本站那样，小字是同一份的其余菜；同站两样只在最后一样下面写一次。 */
+    @Test void aBundlePrintsWhatThisStationMakes() {
+        run(c -> {
+            bundle(c.f(), "1");
+            var refs = c.service().kitchen("E", "A", "B1");
+            var hot = c.document(refs.get(0)).path("lines");
+            assertThat(hot).hasSize(2);
+            assertThat(hot.get(0).path("title").asString()).as("普通菜不变").isEqualTo("宫保鸡丁");
+            assertThat(hot.get(0).has("preparationNote")).isFalse();
+            assertThat(hot.get(1).path("title").asString()).isEqualTo("滷肉饭");
+            assertThat(hot.get(1).path("variant").asString()).isEqualTo("少辣");
+            assertThat(hot.get(1).path("preparationNote").asString()).isEqualTo("不要葱；套餐：烫青菜 · 红茶 ×2");
+            var cold = c.document(refs.get(1)).path("lines");
+            assertThat(cold).extracting(l -> l.path("title").asString()).containsExactly("烫青菜", "红茶");
+            assertThat(cold).extracting(l -> l.path("quantity").asString()).containsExactly("1", "2");
+            assertThat(cold.get(0).path("preparationNote").asString()).isEqualTo("不要葱");
+            assertThat(cold.get(1).path("preparationNote").asString()).isEqualTo("不要葱；同一份套餐，还有：滷肉饭");
+        });
+    }
+
+    /** 两份套餐写几份；叫起、换桌、退菜的票写法一致，退一份就写一份。 */
+    @Test void everyKitchenTicketNamesTheBundleDish() {
+        run(c -> {
+            bundle(c.f(), "2");
+            var moved = c.document(c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2")).get(0))
+                    .path("lines");
+            assertThat(moved).extracting(l -> l.path("title").asString()).contains("滷肉饭");
+            assertThat(moved.toString()).contains("不要葱；套餐 2 份：烫青菜 · 红茶 ×2");
+            var fired = c.service().fire("E", "A", "EVF", List.of(new DiningServiceEvent.Fired("TB2", new BigDecimal("2")),
+                    new DiningServiceEvent.Fired("TB3", new BigDecimal("4"))));
+            var dishes = c.document(fired.getFirst()).path("lines");
+            assertThat(dishes.get(1).path("preparationNote").asString())
+                    .isEqualTo("不要葱；同一份套餐，共 2 份，还有：滷肉饭");
+            var voided = c.document(c.service().taskEvent("E", "A", "EVV", "TB3", "VOID", new BigDecimal("2"), "客人不要")
+                    .getFirst()).path("lines").get(0);
+            assertThat(voided.path("title").asString()).isEqualTo("红茶");
+            assertThat(voided.path("preparationNote").asString()).isEqualTo("不要葱；套餐：滷肉饭 · 烫青菜");
+        });
+    }
+
+    /** 下单时没存套餐菜名的旧单照旧印套餐名与整份选项。 */
+    @Test void anOldBundlePrintsAsBefore() {
+        run(c -> {
+            bundle(c.f(), "1");
+            c.f().sql().update("UPDATE fnb_order_line SET display_snapshot='{\"options\":[\"滷肉饭\",\"红茶\"]}'"
+                    + " WHERE food_line_no='FLB'");
+            var cold = c.document(c.service().kitchen("E", "A", "B1").get(1)).path("lines").get(0);
+            assertThat(cold.path("title").asString()).isEqualTo("拍黄瓜");
+            assertThat(cold.path("variant").asString()).isEqualTo("滷肉饭、红茶");
+            assertThat(cold.has("preparationNote")).isFalse();
+        });
+    }
+
+    /** B1 里把凉菜那道换成一份套餐：滷肉饭在热菜站，烫青菜、红茶（一份两杯）在凉菜站。 */
+    private static void bundle(Fixture f, String sets) {
+        var db = f.sql();
+        var count = new BigDecimal(sets);
+        db.update("DELETE FROM fnb_kitchen_task WHERE task_no='TK2'");
+        db.update("DELETE FROM fnb_order_line WHERE food_line_no='FL2'");
+        line(db, "FLB", "B1", "G2", "SET", sets);
+        db.update("UPDATE fnb_order_line SET display_snapshot='{\"selections\":[{}],\"note\":\"不要葱\",\"options\":"
+                + "[\"少辣\",\"x\"],\"bundle\":[{\"skuNo\":\"R\",\"name\":\"滷肉饭\",\"qty\":1},{\"skuNo\":\"V\",\"name\":"
+                + "\"烫青菜\",\"qty\":1},{\"skuNo\":\"T\",\"name\":\"红茶\",\"qty\":2}]}' WHERE food_line_no='FLB'");
+        bundleDish(db, "TB1", "R", "ST1", count);
+        bundleDish(db, "TB2", "V", "ST2", count);
+        bundleDish(db, "TB3", "T", "ST2", count.multiply(BigDecimal.TWO));
+    }
+
+    private static void bundleDish(JdbcTemplate db, String task, String sku, String station, BigDecimal qty) {
+        db.update("INSERT INTO fnb_order_component(entity_no,component_no,food_line_no,component_kind,sku_no,qty) "
+                + "VALUES('E',?,'FLB','BUNDLE_INCLUDED',?,?)", "C" + task, sku, qty);
+        task(db, task, "K1", "FLB", station, qty.toPlainString());
+        db.update("UPDATE fnb_kitchen_task SET component_no=? WHERE task_no=?", "C" + task, task);
     }
 
     @Test void prepaidDineInBatchPrintsItsFrozenTable() {

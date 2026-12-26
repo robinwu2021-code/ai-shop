@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { checkoutMock } from "./mock";
 
@@ -7,6 +8,7 @@ import { checkoutMock } from "./mock";
 const mock = process.env.CHECKOUT_MOCK === "1";
 
 export default defineConfig({
+  resolve: { alias: { "@ai-shop/core": fileURLToPath(new URL("../packages/core/src", import.meta.url)) } },
   build: { target: "es2020", cssCodeSplit: false, sourcemap: false },
   plugins: mock ? [checkoutMock()] : [],
   server: mock ? {} : {

@@ -1,5 +1,7 @@
 package ai.neargo.shop.support;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.pay.CallSource;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
@@ -22,7 +24,7 @@ import org.springframework.stereotype.Component;
  * {@code /mp/order/{no}/pay-result} 回查转已支付。0 元单（FREE）发起即成功，与 near-pay 一致。
  *
  * <p>也顶替支付单入口 {@link PaymentPort}（{@code /internal/pay/v1/payments}）：建单按调用方单号幂等，
- * 查单 / 关单按该订单的收款状态回答，退款直接成功。
+ * 查单 / 关单按该订单的收款状态回答；退款找得到单、业务类型也对就直接成功，否则与 near-pay 一样回 PAY_ORDER_NOT_FOUND。
  */
 @Primary
 @Component
@@ -133,8 +135,7 @@ public class FakeNearPay implements OrdinaryPaymentInitiationPort, OrdinaryPayme
 
     @Override
     public synchronized PaymentHandle queryPayment(String bizType, String payOrderNo, CallSource source) {
-        return payOrders.entrySet().stream().filter(e -> e.getValue().equals(payOrderNo)).findFirst()
-                .map(e -> handle(payOrderNo, e.getKey().substring(e.getKey().indexOf(':') + 1))).orElse(null);
+        return orderOf(bizType, payOrderNo).map(orderNo -> handle(payOrderNo, orderNo)).orElse(null);
     }
 
     @Override
@@ -152,7 +153,17 @@ public class FakeNearPay implements OrdinaryPaymentInitiationPort, OrdinaryPayme
 
     @Override
     public synchronized RefundHandle requestRefund(InternalRefundCmd cmd) {
+        if (orderOf(cmd.bizType(), cmd.payOrderNo()).isEmpty()) throw BizException.of(ErrorCode.PAY_ORDER_NOT_FOUND);
         return new RefundHandle("FPR-" + seq.incrementAndGet(), "SUCCEEDED", null);
+    }
+
+    /** 这种业务类型下，支付单是哪张订单的。真的 near-pay 里支付单号就是收款的商户单号，这里是两套号，都认 */
+    private Optional<String> orderOf(String bizType, String payOrderNo) {
+        String paidOrder = find(a -> a.outTradeNo().equals(payOrderNo)).map(Attempt::orderNo).orElse(null);
+        String prefix = bizType + ":";
+        return payOrders.entrySet().stream().filter(e -> e.getKey().startsWith(prefix))
+                .filter(e -> e.getValue().equals(payOrderNo) || e.getKey().equals(prefix + paidOrder))
+                .map(e -> e.getKey().substring(prefix.length())).findFirst();
     }
 
     private PaymentHandle handle(String payOrderNo, String orderNo) {

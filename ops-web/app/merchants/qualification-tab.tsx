@@ -18,7 +18,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import { fmtTime } from "@/lib/utils";
+import { isQualificationDay, qualificationDay, qualificationExpiry } from "@/lib/qualification-date";
 import { useCan } from "@/lib/use-can";
 import type { Qualification } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -75,7 +75,7 @@ export function QualificationTab({ c }: { c: MerchantsCopy }) {
       qualNumber: String(form!.qualNumber ?? "") || undefined,
       imageUrl: String(form!.imageUrl ?? "") || undefined,
       // 空 = 长期有效，要发 null 而不是 0
-      expireAt: form!.expireAt ? new Date(`${form!.expireAt}T00:00:00`).getTime() : null,
+      expireAt: qualificationExpiry(String(form!.expireAt ?? ""), form!.storedExpireAt as number | null),
     }),
     onSuccess: () => {
       notify.success(c.qualSaved);
@@ -92,7 +92,11 @@ export function QualificationTab({ c }: { c: MerchantsCopy }) {
     { key: "qualName", label: c.qualFieldName, required: true },
     { key: "qualNumber", label: c.qualFieldNumber },
     { key: "imageUrl", label: c.qualFieldImage },
-    { key: "expireAt", label: c.qualFieldExpire, type: "date" },
+    {
+      key: "expireAt", label: c.qualFieldExpire, type: "date",
+      // 写错的日期算出来是 NaN，发出去就是 null = 长期有效，所以必须在这里拦住
+      pattern: isQualificationDay(String(form?.expireAt ?? "")) ? undefined : { re: "(?!)", msg: c.qualExpireInvalid },
+    },
   ];
 
   /** 分 → 表单。到期日从毫秒转 YYYY-MM-DD；null 保持空串 = 长期有效 */
@@ -102,7 +106,8 @@ export function QualificationTab({ c }: { c: MerchantsCopy }) {
     qualName: q?.qualName ?? "",
     qualNumber: q?.qualNumber ?? "",
     imageUrl: q?.imageUrl ?? "",
-    expireAt: q?.expireAt ? new Date(q.expireAt).toISOString().slice(0, 10) : "",
+    expireAt: qualificationDay(q?.expireAt),
+    storedExpireAt: q?.expireAt ?? null,
   });
 
   const revoke = useMutation({
@@ -126,7 +131,7 @@ export function QualificationTab({ c }: { c: MerchantsCopy }) {
       // 运营会以为这条资料缺失而去补一个日期，而那会让它开始过期
       cell: (q) =>
         q.expireAt
-          ? <span className="tabular-nums">{fmtTime(q.expireAt)}</span>
+          ? <span className="tabular-nums">{qualificationDay(q.expireAt)}</span>
           : <span className="text-muted-foreground">{c.applyQualForever}</span>,
     },
     {

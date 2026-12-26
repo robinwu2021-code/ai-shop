@@ -8,6 +8,7 @@ import static ai.neargo.shop.food.dto.FoodStuckContracts.RETURN;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.FoodStuckContracts.StuckVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ExceptionVO;
@@ -24,12 +25,11 @@ import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.FoodStuckOrderService;
 import ai.neargo.shop.food.service.OrderExceptionService;
+import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import ai.neargo.shop.food.service.support.OriginalOrderRecovery;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -65,29 +65,29 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
 
     @Override
     public List<StuckVO> pending(String entity, String store) {
-        var before = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).minus(STUCK);
+        var before = UtcTime.now(clock).minus(STUCK);
         var result = new ArrayList<StuckVO>();
         scoped(() -> batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
                 .isNotNull(FnbOrderBatch::getFrozenRequest)
-                .in(FnbOrderBatch::getStatus, DiningTransactionRecoveryServiceImpl.ORDER_PENDING)
+                .in(FnbOrderBatch::getStatus, OrderRecoveryLease.ORDER_PENDING)
                 .ne(FnbOrderBatch::getPayMode, "CHANNEL")
                 .lt(FnbOrderBatch::getCreatedAt, before)
                 .orderByAsc(FnbOrderBatch::getId).last("LIMIT 100")))
                 .forEach(row -> result.add(new StuckVO(ORDER_BATCH, row.getBatchNo(), row.getStatus(),
-                        at(row.getCreatedAt()), BOTH)));
+                        UtcTime.instant(row.getCreatedAt()), BOTH)));
         scoped(() -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
                 .eq(FnbSettlement::getEntityNo, entity)
                 .eq(FnbSettlement::getStoreNo, store)
                 .isNotNull(FnbSettlement::getRequestSnapshot)
                 .in(FnbSettlement::getStatus, DiningTransactionRecoveryServiceImpl.CHECKOUT_PENDING)
                 .and(q -> q.isNull(FnbSettlement::getNextRecoveryAt).or()
-                        .lt(FnbSettlement::getNextRecoveryAt, DiningTransactionRecoveryServiceImpl.FINISHED))
+                        .lt(FnbSettlement::getNextRecoveryAt, OrderRecoveryLease.FINISHED))
                 .lt(FnbSettlement::getCreatedAt, before)
                 .orderByAsc(FnbSettlement::getId).last("LIMIT 100")))
                 .forEach(row -> result.add(new StuckVO(CHECKOUT, row.getSettlementNo(), row.getStatus(),
-                        at(row.getCreatedAt()), RETRY_ONLY)));
+                        UtcTime.instant(row.getCreatedAt()), RETRY_ONLY)));
         scoped(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
                 .eq(FnbReturn::getEntityNo, entity)
                 .eq(FnbReturn::getStoreNo, store)
@@ -98,7 +98,7 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
                 .lt(FnbReturn::getCreatedAt, before)
                 .orderByAsc(FnbReturn::getId).last("LIMIT 100")))
                 .forEach(row -> result.add(new StuckVO(RETURN, row.getReturnNo(), row.getStatus(),
-                        at(row.getCreatedAt()), RETRY_ONLY)));
+                        UtcTime.instant(row.getCreatedAt()), RETRY_ONLY)));
         exceptions.list(entity, store, new ListReq(null, null, 1, 100)).records()
                 .forEach(row -> result.add(new StuckVO(ORDER_EXCEPTION, row.exceptionNo(), row.kind(),
                         row.occurredAt(), supportActions(row))));
@@ -112,7 +112,7 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
     @Override
     public StuckVO retry(String entity, String store, String actor, String kind, String sourceNo) {
         return switch (kind) {
-            case ORDER_BATCH -> done(kind, sourceNo, recoverOrder(orders, entity, store, sourceNo));
+            case ORDER_BATCH -> done(kind, sourceNo, OriginalOrderRecovery.recover(orders, entity, store, sourceNo));
             case CHECKOUT -> done(kind, sourceNo, checkout.recoverOriginal(entity, store, sourceNo).status());
             case RETURN -> done(kind, sourceNo, afterSales.recoverOriginal(entity, store, sourceNo).status());
             case ORDER_EXCEPTION -> {
@@ -143,18 +143,6 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
         };
     }
 
-    /** 按原请求补查一次下单结果；零售从来没有这张单的，标失败。回批次现在的状态。 */
-    static String recoverOrder(DiningOrderService orders, String entity, String store, String batchNo) {
-        try {
-            var result = orders.recoverOriginal(entity, store, batchNo);
-            return result == null ? null : result.status();
-        } catch (BizException absent) {
-            if (absent.errorCode() != ErrorCode.NOT_FOUND || !orders.settleRejected(entity, store, batchNo))
-                throw absent;
-            return "FAILED";
-        }
-    }
-
     private ExceptionVO exception(String entity, String store, String number) {
         return exceptions.list(entity, store, new ListReq(null, null, 1, 100)).records().stream()
                 .filter(row -> number.equals(row.exceptionNo())).findFirst()
@@ -174,9 +162,6 @@ public class FoodStuckOrderServiceImpl implements FoodStuckOrderService {
         return new StuckVO(kind, sourceNo, status, null, List.of());
     }
 
-    private static Instant at(LocalDateTime time) {
-        return time == null ? null : time.toInstant(ZoneOffset.UTC);
-    }
 
     private static <T> T scoped(Supplier<T> work) {
         return DataScopeContext.executeWithoutScope(work);

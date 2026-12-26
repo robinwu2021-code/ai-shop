@@ -58,7 +58,7 @@ public class SessionPurgeJob implements JobHandler {
     @SchedulerLock(name = "session-purge", lockAtLeastFor = "PT1M", lockAtMostFor = "PT30M")
     public void purge() {
         // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("session-purge", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

@@ -160,9 +160,11 @@ public class WeComBotSender {
         } catch (OutboxLeaseLostException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("企微群机器人发送异常 bizType={} {}", bizType, e.toString());
+            // 只留异常类型：地址不合法时，异常文字里是整条地址，而地址自带密钥
+            String type = e.getClass().getSimpleName();
+            log.warn("企微群机器人发送异常 bizType={} {}", bizType, type);
             logWriter.write(SysNotifyLog.WEBHOOK, bizType, TARGET, null, null,
-                    SysNotifyLog.FAILED, e.toString(), null, null, "WECOM");
+                    SysNotifyLog.FAILED, type, null, null, "WECOM");
             return false;
         }
     }

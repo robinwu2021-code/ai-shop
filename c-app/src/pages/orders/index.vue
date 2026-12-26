@@ -8,7 +8,9 @@ import { onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { api } from "@/api";
 import { ROUTES } from "@shared/utils/constants";
-import { countdown, datetime, money } from "@shared/utils/format";
+import { countdown } from "@ai-shop/core/datetime";
+import { datetime, money } from "@shared/utils/format";
+import { appointmentTime } from "@/shared/appointment-time";
 import { expressOrderStatusKey } from "@ai-shop/core/trace-step";
 import type { Order } from "@shared/types";
 import {
@@ -164,7 +166,7 @@ function statusText(o: Order): string {
   const expressStatus = expressOrderStatusKey(o);
   if (expressStatus) return String(t(expressStatus));
   const v = orderView(o.status, o.fulfillment, { appointmentAt: o.appointmentAt });
-  return String(v.needsTime ? t(v.labelKey, { t: datetime(o.appointmentAt!) }) : t(v.labelKey));
+  return String(v.needsTime ? t(v.labelKey, { t: appointmentTime(o) }) : t(v.labelKey));
 }
 
 function open(o: Order) {

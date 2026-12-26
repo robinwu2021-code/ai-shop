@@ -1124,7 +1124,7 @@ _无字段_
 | `loginCode` | `string,null` | 否 | 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） |
 | `switches` | [`Record_string_boolean`](#record_string_boolean) | 否 | 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。 <p>`categoryGate`：类目资质校验**是否真的拦人**。 <p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。 <p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。 |
 | `perms` | `string`\[\] | 是 | 这些角色合起来的权限码，**已取并集**（老板是 `["*"]`）。 端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。 |
-| `actorNo` | `string` | 否 | 当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。 |
+| `actorNo` | `string` | 否 | 当前登录号（店主是 C 端用户号，手机号登录的店员是店员账号号）。 判断收款记录是不是「我记的」用 `staffNo`，不要用它：`recordedBy`、`history[].by` 记的是员工号， 店主的登录号与员工号不同。 |
 
 
 ### coupon-issues
@@ -13615,7 +13615,7 @@ App 平台（版本策略按它分行）。与后端 sys_app_version.platform �
 | `loginCode` | `string,null` | 否 | 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） |
 | `switches` | [`Record_string_boolean`](#record_string_boolean) | 否 | 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。 <p>`categoryGate`：类目资质校验**是否真的拦人**。 <p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。 <p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。 |
 | `perms` | `string`\[\] | 是 | 这些角色合起来的权限码，**已取并集**（老板是 `["*"]`）。 端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。 |
-| `actorNo` | `string` | 否 | 当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。 |
+| `actorNo` | `string` | 否 | 当前登录号（店主是 C 端用户号，手机号登录的店员是店员账号号）。 判断收款记录是不是「我记的」用 `staffNo`，不要用它：`recordedBy`、`history[].by` 记的是员工号， 店主的登录号与员工号不同。 |
 
 ### BookExpressReq
 
@@ -14430,12 +14430,13 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 
 ### GoodsStoreBrief
 
-提供这件货的门店。只有端上要显示的两项：名字与门店号（点进门户要用）
+提供这件货的门店
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `storeNo` | `string` | 是 | 门店号。点进门户（`pages/store?no=`）与带进详情/加购的就是它 |
 | `storeName` | `string` | 是 | 门店名，如「虹选粮油·深圳测试店」。**不是主体名** |
+| `timeZone` | `string,null` | 否 | 门店所在市场的时区名（如 `Asia/Taipei`）。**只有商品详情给**，列表恒空；市场查不到也为空 |
 
 ### GoodsTextParse
 
@@ -16747,6 +16748,7 @@ Processing state of the order points refund projection.
 |---|---|:---:|---|
 | `storeNo` | `string` | 是 | 门店号：同主体两张子单靠它分开（商家号相同） |
 | `storeName` | `string,null` | 否 | 门店名：段头 / 收银台子单列表显示它；取不到为空，回落商家名 |
+| `timeZone` | `string,null` | 否 | 门店所在市场的时区名（如 `Asia/Taipei`），与商家端 `Store.timeZone` 同义。旧后端不给；市场查不到为空 |
 
 ### OrderTimelineNode
 
@@ -17123,7 +17125,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | `scope` | [`PickupScope`](#pickupscope) | 是 | 常驻 \| 团粒度（一团一销） |
 | `groupNo` | `string` | 否 | type=NEIGHBOR 时必填：这个点只服务这一个团 |
 | `name` | `string` | 是 | 自提点名称 |
-| `address` | `string` | 是 | 展示地址。**成团前只到楼栋，付款后才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。 |
+| `address` | `string` | 是 | 展示地址。**成团前只到楼栋，成团后买家参了团才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。 |
 | `timeSlot` | `string` | 否 | 约定取货时段。邻居家不能一直堆着货（B15） |
 | `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。**必须显式标出用哪一种** —— 库里按件与按率两列长期并存， 没有判别列的话结算侧只能猜，猜错就是给自提点少付或多付钱。 之所以两种都留：费率是**线下逐点协商**的，有的点谈成按件、有的谈成按成交额抽成， 硬统一成一种会让运营在谈判里没有筹码。 |
 | `serviceFeePerItemMinor` | `number` | 是 | feeMode=PER_ITEM 时的按件服务费。STORE 与 NEIGHBOR 恒为 0 |

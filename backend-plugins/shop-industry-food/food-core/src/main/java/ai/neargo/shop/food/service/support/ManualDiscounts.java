@@ -4,6 +4,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.ManualOff;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningManualDiscount;
 import ai.neargo.shop.food.dto.DiningPlaceAuthority;
@@ -17,7 +19,6 @@ import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.function.Supplier;
 import org.springframework.dao.DuplicateKeyException;
@@ -57,8 +58,7 @@ public class ManualDiscounts {
     static long off(DiningManualDiscount manual, long goods, long fee, String currency, long step) {
         if (!manual.isShapeValid()) throw BizException.of(ErrorCode.BAD_REQUEST);
         long asked = DiningManualDiscount.AMOUNT.equals(manual.kind()) ? manual.amountMinor()
-                : step == 1 ? goods - (Math.multiplyExact(goods, (long) manual.payableRateBp()) + 5_000) / 10_000
-                : Math.multiplyExact(goods, 10_000L - manual.payableRateBp()) / 10_000;
+                : ManualOff.percent(goods, manual.payableRateBp(), step);
         long off = CashStepPolicy.floor(asked, step);
         // 整单免费走赠菜，不走折扣：至少收 1 元
         if (off <= 0 || off > goods || goods + fee - off < least(currency))
@@ -119,7 +119,7 @@ public class ManualDiscounts {
                 .filter(d -> IndustryStoreOrderPort.Discount.MANUAL.equals(d.kind()))
                 .mapToLong(IndustryStoreOrderPort.Discount::amountMinor).findFirst().orElse(0);
         insert(batch.getEntityNo(), batch.getStoreNo(), PickupReceipts.BATCH, batch.getBatchNo(), batch.getRequestKey(),
-                batch.getOperatorNo(), manual.reason(), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
+                batch.getOperatorNo(), manual.reason(), UtcTime.now(clock),
                 new Record(new DiningManualDiscount(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
                         manual.reason()), off, quote.totals().receivableMinor(), quote.currency(),
                         granted ? approval.approverNo() : null, granted ? approval.grantNo() : null));
@@ -131,7 +131,7 @@ public class ManualDiscounts {
         var manual = promotion.chosen().manual();
         // 帐单的操作记录都是本机时间，外带批次的是 UTC（TDD-餐饮整桌操作记录与取消结帐提醒 §1）：混着写，读出来会差几小时
         var now = batchNo == null ? RowTimes.local(clock.instant())
-                : LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+                : UtcTime.now(clock);
         try {
             insert(settlement.getEntityNo(), settlement.getStoreNo(), batchNo == null ? "CHECK" : PickupReceipts.BATCH,
                     batchNo == null ? frozen.checkNo() : batchNo, settlement.getSettlementNo(), actor, manual.reason(),

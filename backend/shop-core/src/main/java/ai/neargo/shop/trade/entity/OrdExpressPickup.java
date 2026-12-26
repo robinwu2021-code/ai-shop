@@ -54,4 +54,9 @@ public class OrdExpressPickup extends BaseEntity {
     private String failReason;
     /** 快递测试模式下的单（V352）：走快递100 测试环境，取消回同一环境；运费不记商家欠款 */
     private Boolean sandbox;
+
+    /** 叫件结果未知（TDD-快递100商家寄件 §10）：已提交，但一直没拿到通道的任何单号 */
+    public boolean unconfirmed() {
+        return CREATED.equals(status) && taskId == null && providerOrderId == null;
+    }
 }

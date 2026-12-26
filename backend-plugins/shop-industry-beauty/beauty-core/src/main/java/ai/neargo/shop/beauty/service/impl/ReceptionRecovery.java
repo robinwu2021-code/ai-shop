@@ -6,6 +6,7 @@ import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.ReceptionPreparation.WalkInPayload;
 import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.observability.MdcTasks;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -127,7 +128,7 @@ public final class ReceptionRecovery {
                 row.setPhase(BtyReceptionOperation.REJECTED); row.setFailureCode(BeautyReasons.RESOURCE_REJECTED);
             }
             steps.save(row);
-            String requestId = MDC.get("requestId");
+            String requestId = MDC.get(MdcTasks.REQUEST_ID);
             String receptionState = row.getPhase();
             String appointmentState = outcome.state();
             AfterCommit.run("beauty.reception.recovery_projected", () -> LOG.info(

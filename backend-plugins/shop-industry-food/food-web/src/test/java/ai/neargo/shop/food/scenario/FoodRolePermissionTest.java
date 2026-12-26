@@ -22,6 +22,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CarryList;
+import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
@@ -29,6 +31,7 @@ import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
+import ai.neargo.shop.food.service.DiningPickupVerificationService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -147,6 +150,9 @@ class FoodRolePermissionTest {
                     {"closeNo":"CL1","exceptionNo":"X1","version":0,"ownerNo":"SF2","nextDayNo":"D2","reason":"等回执"}"""),
             post("/biz/x/food/business-day/carry/approve", "{\"closeNo\":\"CL1\",\"exceptionNo\":\"X1\",\"version\":1}"));
 
+    private static final Call OPEN_CARRIES = post("/biz/x/food/business-day/carry/list", "{}");
+    private static final Call CHECK_CARRY = post("/biz/x/food/business-day/carry/check", "{\"exceptionNo\":\"X1\"}");
+
     private static final Call CARRY_OWNERS = post("/biz/x/food/business-day/carry-owner/list", "{}");
 
     private static final List<Call> OPENED_READS =
@@ -243,6 +249,33 @@ class FoodRolePermissionTest {
     }
 
     @Test
+    @DisplayName("留下来还没办完的：看得到订单的人都能看、能再查；能关日结的看全店，其余只看自己负责的")
+    void whoSeesWhatIsStillOpen() {
+        for (String actor : List.of("FNB_WAITER", "FNB_CASHIER", BizPerms.ORDER_VIEW)) {
+            verify(actor, List.of(CHECK_CARRY), REACHED);
+            assertThat(seesAllCarries(actor)).as(actor).isFalse();
+        }
+        assertThat(seesAllCarries("FNB_MANAGER")).isTrue();
+        verify(BizPerms.VERIFY, List.of(OPEN_CARRIES, CHECK_CARRY), NO_PERMISSION);
+    }
+
+    private boolean seesAllCarries(String actor) {
+        var all = new java.util.concurrent.atomic.AtomicBoolean();
+        runner.run(context -> {
+            var token = context.getBean(MemoryTokenStore.class)
+                    .issue(TokenStore.SessionData.of(LoginUser.merchant(actor, actor)));
+            var body = MockMvcBuilders.webAppContextSetup(context).addFilters(context.getBean(FilterChainProxy.class))
+                    .build().perform(request(OPEN_CARRIES.method(), OPEN_CARRIES.path())
+                            .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                            .content(OPEN_CARRIES.body())).andReturn().getResponse().getContentAsString();
+            var answer = JsonMapper.shared().readTree(body);
+            assertThat(answer.get("code").asInt()).as(actor).isEqualTo(OK);
+            all.set(answer.get("data").get("all").asBoolean());
+        });
+        return all.get();
+    }
+
+    @Test
     @DisplayName("用桌记录：店员只能查一张桌，不带桌号的全店记录只给店长")
     void wholeStoreTableHistoryIsForTheManager() {
         for (String staff : List.of("FNB_WAITER", "FNB_CASHIER", BizPerms.ORDER_VIEW)) {
@@ -334,6 +367,28 @@ class FoodRolePermissionTest {
                 discounted(check, table, "{\"kind\":\"AMOUNT\",\"payableRateBp\":9000,\"reason\":\"熟客\"}"),
                 discounted(check, table, "{\"kind\":\"PERCENT\",\"payableRateBp\":10000,\"reason\":\"熟客\"}")),
                 BAD_REQUEST);
+    }
+
+    private static Call pickup(String batch, String extra) {
+        return post("/biz/x/food/batch/verify-pickup",
+                "{\"batchNo\":\"" + batch + "\",\"expectedVersion\":0,\"verifyCode\":\"123456\"" + extra + "}");
+    }
+
+    @Test
+    @DisplayName("交外带：付清的服务员、收银员凭取餐码就能交；没收清的只有带售后权限的店长能放行")
+    void handingOverTakeawayNeedsAfterSaleOnlyWhenUnpaid() {
+        var paid = pickup("PAID", "");
+        var due = pickup("DUE", "");
+        var release = pickup("DUE", ",\"allowUnpaid\":true,\"reason\":\"熟客\"");
+        for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
+            assertThat(seeded(staff)).doesNotContain(BizPerms.AFTERSALE);
+            verify(staff, List.of(paid), OK);
+            verify(staff, List.of(due), ErrorCode.FOOD_PICKUP_UNPAID.code());
+            verify(staff, List.of(release), ErrorCode.FORBIDDEN.code());
+        }
+        verify("FNB_MANAGER", List.of(paid, release), OK);
+        verify("FNB_MANAGER", List.of(due), ErrorCode.FOOD_PICKUP_UNPAID.code());
+        verify(BizPerms.ORDER_VIEW, List.of(paid), NO_PERMISSION);
     }
 
     /** {@code actor} 是模板码或单个权限码。 */
@@ -476,6 +531,19 @@ class FoodRolePermissionTest {
             return mock(KitchenTaskService.class);
         }
 
+        /** 收款这一关照 {@code UnpaidPickupServiceImpl.gate} 的次序：没说要放行先回「没收清」，说了再看权限。 */
+        @Bean
+        DiningPickupVerificationService pickups() {
+            return mock(DiningPickupVerificationService.class, call -> {
+                if (!"verify".equals(call.getMethod().getName())) return null;
+                VerifyPickupReq req = call.getArgument(4);
+                if ("PAID".equals(call.getArgument(3))) return null;
+                if (!Boolean.TRUE.equals(req.allowUnpaid())) throw BizException.of(ErrorCode.FOOD_PICKUP_UNPAID);
+                if (!call.<Boolean>getArgument(6)) throw BizException.of(ErrorCode.FORBIDDEN);
+                return null;
+            });
+        }
+
         @Bean
         FoodPrintService prints() {
             return mock(FoodPrintService.class);
@@ -496,6 +564,8 @@ class FoodRolePermissionTest {
             // 控制器要在日结单上补姓名，空值会出错：替身一律回「没有这张」，回这个码就是放行了
             return mock(BusinessCloseService.class, call -> {
                 if (call.getMethod().getDeclaringClass() == Object.class) return "closes";
+                if ("openCarries".equals(call.getMethod().getName()))
+                    return new CarryList(call.getArgument(3), List.of());
                 throw BizException.of(ErrorCode.NOT_FOUND);
             });
         }

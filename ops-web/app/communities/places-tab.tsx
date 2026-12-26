@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { wallDay } from "@ai-shop/core/datetime";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,7 @@ export function PlacesTab({ enabled }: { enabled: boolean }) {
     },
     { header: c.geoColAddress, cell: (r) => r.address ?? "—" },
     { header: c.geoColHits, cell: (r) => <span className="tabular-nums">{r.hitCount}</span> },
-    { header: c.geoColVerified, cell: (r) => r.verifiedAt?.slice(0, 10) ?? "—" },
+    { header: c.geoColVerified, cell: (r) => r.verifiedAt == null ? "—" : wallDay(r.verifiedAt) },
     {
       header: c.geoColPromoted,
       // 已升级的那些从此走聚落那条更靠前的路 —— 它们不再依赖地图

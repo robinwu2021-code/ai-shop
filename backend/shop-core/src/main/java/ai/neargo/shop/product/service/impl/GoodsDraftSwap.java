@@ -2,6 +2,7 @@ package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.GoodsRevisionService;
 import ai.neargo.shop.product.service.MerchantGoodsService.SaveCommand;
@@ -25,13 +26,14 @@ public class GoodsDraftSwap {
         this.commands = commands;
     }
 
-    public GoodsVO swap(PrdGoods live, PrdGoodsRevision draft, String publishedBy) {
+    /** @param taxPreset 换版这一刻的门店预设税别，给草稿里新加的规格用 */
+    public GoodsVO swap(PrdGoods live, PrdGoodsRevision draft, String publishedBy, TaxClass taxPreset) {
         SaveCommand cmd = commands.parse(draft.getPayload());
         if (cmd == null) {
             log.warn("[换版] 草稿 payload 解析失败：goods={}", draft.getGoodsNo());
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         revisions.publishDraft(draft, publishedBy);
-        return engine.save(live.getEntityNo(), cmd, true);
+        return engine.save(live.getEntityNo(), cmd, true, taxPreset);
     }
 }

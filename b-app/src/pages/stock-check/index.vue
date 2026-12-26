@@ -12,6 +12,7 @@
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockBalance, StockCount } from "@shared/types";
@@ -314,10 +315,6 @@ function diffClass(n: number | null): string {
   return n < 0 ? "is-danger" : "is-success";
 }
 
-/** 「08-26 09:02」。切片不解析 —— 后端发的是不带时区的 LocalDateTime */
-function at(iso?: string): string {
-  return iso && iso.length >= 16 ? iso.slice(5, 16).replace("T", " ") : "";
-}
 </script>
 
 <template>
@@ -386,7 +383,7 @@ function at(iso?: string): string {
           <text class="txt-strong sh-num">{{ doc.countNo }}</text>
           <text class="sh-chip sh-chip--warning">{{ $t("stockCheck.counting") }}</text>
         </view>
-        <text class="txt-caption">{{ $t("stockCheck.lockedAt", { at: at(doc.startedAt) }) }}</text>
+        <text class="txt-caption">{{ $t("stockCheck.lockedAt", { at: wallMonthDayTime(doc.startedAt) }) }}</text>
         <text class="sh-hint sh-mt-sm">{{ $t("stockCheck.cutoffHint") }}</text>
         <text v-if="overdue" class="sh-hint is-danger sh-mt-sm">{{ $t("stockCheck.overdueHint") }}</text>
         <text class="txt-caption sh-mt-sm">{{ $t("stockCheck.unfilled", { n: unfilledCount }) }}</text>

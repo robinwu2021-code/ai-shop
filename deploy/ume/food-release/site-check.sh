@@ -85,6 +85,9 @@ echo '— 收单调用方凭证（不显示内容）'
 cred MALL no
 cred FOOD tip '。首店不用，不挡换包；开放顾客线上付款前要配好'
 
+echo '— 线上收款口径（打开后不要再关，关之前建的单会退不出去；没设就是关）'
+look SHOP_ORDER_ONLINE_PAY_UNIFIED
+
 echo '— 图片记账（新包启动时要读 n_service.file_media_asset）'
 filled SHOP_SERVICE_DB_URL; filled SHOP_SERVICE_DB_USER; filled SHOP_SERVICE_DB_PASS
 get SHOP_MODULES_MEDIA_DATASOURCE

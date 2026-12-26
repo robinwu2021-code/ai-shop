@@ -35,7 +35,7 @@ public class IndustryNonPaymentRecoveryJob implements JobHandler {
     @Scheduled(cron = "${shop.job.industry-non-payment-recovery.cron:*/15 * * * * *}")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT2M")
     public void scan() {
-        jobs.run(NAME, () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

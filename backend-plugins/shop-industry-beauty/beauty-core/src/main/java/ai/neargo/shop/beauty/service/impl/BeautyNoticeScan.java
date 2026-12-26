@@ -4,11 +4,11 @@ import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.mapper.HeldSpanRow;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.common.time.UtcTime;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.LinkedHashSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,8 +51,8 @@ public final class BeautyNoticeScan {
     /** @return 扫到几张该提醒的预约，含之前已提醒过的 */
     public int appointments() {
         var now = clock.instant();
-        var due = db.read(() -> db.roots.selectStarting(utc(now.plus(REMIND_AHEAD).minus(REMIND_CATCH_UP)),
-                utc(now.plus(REMIND_AHEAD)), utc(now.minus(REMIND_CATCH_UP)), LIMIT));
+        var due = db.read(() -> db.roots.selectStarting(UtcTime.of(now.plus(REMIND_AHEAD).minus(REMIND_CATCH_UP)),
+                UtcTime.of(now.plus(REMIND_AHEAD)), UtcTime.of(now.minus(REMIND_CATCH_UP)), LIMIT));
         due.forEach(notices::appointmentDue);
         return due.size();
     }
@@ -60,9 +60,9 @@ public final class BeautyNoticeScan {
     /** @return 扫到几段还没做完、已经过点的 */
     public int overdue() {
         var now = clock.instant();
-        var spans = db.read(() -> segments.selectOverdueSpans(BeautyTenant.NO, utc(now.minus(OVERRUN_LOOK_BACK)),
-                utc(now), LIMIT));
-        var recent = utc(now.minus(OVERDUE_CATCH_UP));
+        var spans = db.read(() -> segments.selectOverdueSpans(BeautyTenant.NO, UtcTime.of(now.minus(OVERRUN_LOOK_BACK)),
+                UtcTime.of(now), LIMIT));
+        var recent = UtcTime.of(now.minus(OVERDUE_CATCH_UP));
         var stores = new LinkedHashSet<Store>();
         for (var span : spans) {
             stores.add(new Store(span.entityNo(), span.storeNo()));
@@ -82,7 +82,7 @@ public final class BeautyNoticeScan {
 
     /** 还没到开始时间就会被压到的，是有人延长并确认过的，到了开始时间再提醒。 */
     private void overlapped(Store store, Instant now) {
-        LocalDateTime from = utc(now.minus(OVERLAP_CATCH_UP)), to = utc(now);
+        LocalDateTime from = UtcTime.of(now.minus(OVERLAP_CATCH_UP)), to = UtcTime.of(now);
         overruns.overlapped(store.entityNo(), store.storeNo(), now).stream()
                 .filter(row -> row.startAt().isAfter(from) && !row.startAt().isAfter(to))
                 .map(HeldSpanRow::appointmentNo).distinct()
@@ -91,14 +91,10 @@ public final class BeautyNoticeScan {
 
     /** @return 现在有几条没处理的收退款异常 */
     public int tradeExceptions() {
-        var found = exceptions.unhandled(utc(clock.instant().minus(SETTLING)));
+        var found = exceptions.unhandled(UtcTime.of(clock.instant().minus(SETTLING)));
         found.forEach(each -> notices.tradeException(each.row(), each.unused()));
         return found.size();
     }
 
     private record Store(String entityNo, String storeNo) { }
-
-    private static LocalDateTime utc(Instant at) {
-        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
-    }
 }

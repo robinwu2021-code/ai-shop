@@ -1816,6 +1816,12 @@
           "ar": "اختر موعد الزيارة للمتابعة"
         },
         {
+          "key": "confirm.whyNoStoreTime",
+          "zh-CN": "暂时取不到门店时间，点「上门时段」重试",
+          "en": "Couldn't get the store's local time. Tap \"Appointment slot\" to retry",
+          "ar": "تعذّر الحصول على توقيت المتجر. اضغط على «موعد الزيارة» لإعادة المحاولة"
+        },
+        {
           "key": "confirm.whyOutOfRange",
           "zh-CN": "有商家送不到这个地址，换个地址或把这家的货挪出这一单",
           "en": "A shop cannot deliver here — change the address or drop that shop",
@@ -1826,6 +1832,12 @@
           "zh-CN": "有商家本期收款额度不足，暂时下不了单",
           "en": "A shop has used up its collection quota for this period",
           "ar": "نفد حدّ التحصيل لأحد المتاجر هذه الفترة"
+        },
+        {
+          "key": "confirm.whyStoreTimeMixed",
+          "zh-CN": "这几家店不在同一个时区，请分开下单",
+          "en": "These stores are in different time zones. Please order separately",
+          "ar": "هذه المتاجر في مناطق زمنية مختلفة. يرجى الطلب من كل متجر على حدة"
         },
         {
           "key": "country.AE",
@@ -2540,6 +2552,12 @@
           "zh-CN": "请先选择上门时段",
           "en": "Pick a visit time to continue",
           "ar": "اختر موعد الزيارة للمتابعة"
+        },
+        {
+          "key": "goods.whyNoStoreTime",
+          "zh-CN": "暂时取不到门店时间，请稍后再试",
+          "en": "Couldn't get the store's local time. Please try again later",
+          "ar": "تعذّر الحصول على توقيت المتجر. يرجى المحاولة لاحقًا"
         },
         {
           "key": "goods.whyOffSale",
@@ -10160,6 +10178,12 @@
           "ar": "مبلغ الاسترداد"
         },
         {
+          "key": "bizPay.refund.check",
+          "zh-CN": "确认结果",
+          "en": "Check result",
+          "ar": "التحقق من النتيجة"
+        },
+        {
           "key": "bizPay.refund.confirmHint",
           "zh-CN": "原路退回顾客的付款账户；命中平台复核规则时要等平台通过。",
           "en": "The money goes back to the customer's original account. Refunds that hit a platform review rule wait for approval.",
@@ -10184,10 +10208,40 @@
           "ar": "يمكن استرداد حتى {amount} من هذه الدفعة"
         },
         {
+          "key": "bizPay.refund.pendingHint",
+          "zh-CN": "退款请求已发出，但没有收到结果。点「确认结果」查清楚，不会重复退款；查清之前这笔不能再发起新的退款。",
+          "en": "The refund was sent but no result came back. Tap “Check result” to find out; it won’t refund twice. You can’t start another refund for it until then.",
+          "ar": "أُرسل طلب الاسترداد لكن لم تصل نتيجته. اضغط «التحقق من النتيجة» لمعرفتها، ولن يتكرر الاسترداد. لا يمكن بدء استرداد آخر لهذه الدفعة قبل ذلك."
+        },
+        {
+          "key": "bizPay.refund.pendingTitle",
+          "zh-CN": "退款结果待确认",
+          "en": "Refund result not confirmed",
+          "ar": "نتيجة الاسترداد غير مؤكدة"
+        },
+        {
           "key": "bizPay.refund.reason",
           "zh-CN": "退款原因",
           "en": "Reason",
           "ar": "السبب"
+        },
+        {
+          "key": "bizPay.refund.resumeHint",
+          "zh-CN": "会用原来的退款号、金额和原因再提交一次：已经退过的不会再退，还没退的会按原金额退出。",
+          "en": "The original refund number, amount and reason are submitted again. If it already went through, nothing more is refunded; if not, the original amount is refunded now.",
+          "ar": "سيُعاد الإرسال برقم الاسترداد والمبلغ والسبب نفسها: إن كان قد تم فلن يُسترد مرة أخرى، وإلا فسيُسترد المبلغ الأصلي الآن."
+        },
+        {
+          "key": "bizPay.refund.resumeTitle",
+          "zh-CN": "确认这笔退款 {amount} 的结果？",
+          "en": "Check the result of this {amount} refund?",
+          "ar": "التحقق من نتيجة استرداد {amount}؟"
+        },
+        {
+          "key": "bizPay.refund.unknown",
+          "zh-CN": "没有收到退款结果，请点「确认结果」，不要另外退款",
+          "en": "No refund result received. Tap “Check result”, don’t refund it another way",
+          "ar": "لم تصل نتيجة الاسترداد. اضغط «التحقق من النتيجة» ولا تسترد المبلغ بطريقة أخرى"
         },
         {
           "key": "bizPay.refundPending.MANUAL_CONFIRM",
@@ -17690,12 +17744,6 @@
           "ar": "عنوان روبوت المجموعة"
         },
         {
-          "key": "notifySetting.wecomBad",
-          "zh-CN": "地址不对，要以 https://qyapi.weixin.qq.com/ 开头",
-          "en": "Address must start with https://qyapi.weixin.qq.com/",
-          "ar": "يجب أن يبدأ العنوان بـ https://qyapi.weixin.qq.com/"
-        },
-        {
           "key": "notifySetting.wecomHint",
           "zh-CN": "在企业微信群里添加「群机器人」，复制它的 Webhook 地址",
           "en": "Add a group bot in your WeCom group and copy its webhook address",
@@ -17978,6 +18026,36 @@
           "ar": "إلغاء هذا الاستلام؟"
         },
         {
+          "key": "order.expressClose",
+          "zh-CN": "已核实没叫到，关闭",
+          "en": "Verified not booked, close",
+          "ar": "تم التحقق من عدم الحجز، إغلاق"
+        },
+        {
+          "key": "order.expressCloseAsk",
+          "zh-CN": "确认快递没有叫到？",
+          "en": "Was the courier really not booked?",
+          "ar": "هل تأكدت أن الاستلام لم يُحجز؟"
+        },
+        {
+          "key": "order.expressCloseHint",
+          "zh-CN": "请先联系平台核实取件单 {no}。没核实就关闭再叫一次，可能来两个快递员、付两笔运费。",
+          "en": "Ask the platform to check pickup {no} first. Closing without checking and booking again may bring two couriers and two shipping charges.",
+          "ar": "اطلب من المنصة التحقق من الاستلام {no} أولًا. الإغلاق دون تحقق ثم الحجز مجددًا قد يجلب مندوبين ورسوم شحن مرتين."
+        },
+        {
+          "key": "order.expressCloseOk",
+          "zh-CN": "已核实，关闭",
+          "en": "Verified, close",
+          "ar": "تم التحقق، إغلاق"
+        },
+        {
+          "key": "order.expressConfirm",
+          "zh-CN": "再次确认",
+          "en": "Confirm again",
+          "ar": "تأكيد مرة أخرى"
+        },
+        {
           "key": "order.expressCourier",
           "zh-CN": "快递员",
           "en": "Courier",
@@ -18042,6 +18120,18 @@
           "zh-CN": "已取件",
           "en": "Picked up",
           "ar": "تم الاستلام"
+        },
+        {
+          "key": "order.expressUnconfirmed",
+          "zh-CN": "待核实",
+          "en": "To verify",
+          "ar": "بانتظار التحقق"
+        },
+        {
+          "key": "order.expressUnconfirmedHint",
+          "zh-CN": "没收到快递公司的回复，快递可能已经叫上了。先点「再次确认」，不会重复叫件。仍没有结果，请联系平台核实取件单 {no}。",
+          "en": "No reply from the courier, so a pickup may already be booked. Tap Confirm again first; it will not book twice. If there is still no result, ask the platform to check pickup {no}.",
+          "ar": "لم يصل رد من شركة الشحن، وقد يكون الاستلام محجوزًا بالفعل. اضغط «تأكيد مرة أخرى» أولًا، ولن يتكرر الحجز. إذا لم تظهر نتيجة، اطلب من المنصة التحقق من الاستلام {no}."
         },
         {
           "key": "order.expressWeight",
@@ -34731,10 +34821,22 @@
           "ar": "رفضت شركة الشحن هذا الطلب: {0}"
         },
         {
+          "key": "err.express.result_unknown",
+          "zh-CN": "还没收到快递公司的回复，快递可能已经叫上了。请过 1 分钟再确认一次，不会重复叫件；先不要另外叫快递",
+          "en": "No reply from the courier yet, so a pickup may already be booked. Wait 1 minute and confirm again; this will not book twice. Do not book another courier",
+          "ar": "لم يصل رد من شركة الشحن بعد، وقد يكون الاستلام محجوزًا بالفعل. انتظر دقيقة ثم أكّد مرة أخرى، ولن يتكرر الحجز. لا تحجز شركة أخرى الآن"
+        },
+        {
           "key": "err.express.sender_incomplete",
           "zh-CN": "门店寄件信息不全：请在店铺设置里填好门店地址，并确认店主账号绑定了手机号",
           "en": "Store sender details are incomplete: set the store address in shop settings and make sure the owner account has a phone number",
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
+        },
+        {
+          "key": "err.express.verify_first",
+          "zh-CN": "这次叫件结果不明。请先联系平台核实取件单 {0} 有没有下单成功，确认没有后关闭它，再重新叫快递",
+          "en": "The result of this booking is unclear. Ask the platform whether pickup {0} was booked. If it was not, close it and book again",
+          "ar": "نتيجة هذا الحجز غير واضحة. اسأل المنصة هل تم حجز الاستلام {0}. إذا لم يتم، أغلقه ثم احجز من جديد"
         },
         {
           "key": "err.food.adjust_approver_invalid",
@@ -35871,6 +35973,12 @@
           "ar": "لا يوجد جهاز مرتبط بهذا المستخدم: التطبيق غير مثبّت، أو لم يسجّل الدخول، أو أُلغي الربط عند الخروج"
         },
         {
+          "key": "err.notify.webhook_invalid",
+          "zh-CN": "地址格式不对。请在群机器人里重新复制完整地址：以 https://qyapi.weixin.qq.com/ 开头，中间没有空格，结尾是 key= 加一串字符",
+          "en": "The address format is wrong. Copy the full address from the group bot again: it starts with https://qyapi.weixin.qq.com/, has no spaces, and ends with key= and a string",
+          "ar": "صيغة العنوان غير صحيحة. انسخ العنوان الكامل من روبوت المجموعة مرة أخرى: يبدأ بـ https://qyapi.weixin.qq.com/ وبلا مسافات وينتهي بـ key= يليها رمز"
+        },
+        {
           "key": "err.notify.wx_quota_empty",
           "zh-CN": "该用户没有可用的订阅额度，这条测试会白发。请改用有额度的测试账号",
           "en": "This user has no subscribe-message quota left, so the test would go nowhere. Use a test account that still has quota",
@@ -36919,6 +37027,12 @@
           "zh-CN": "收款金额与这张订单的剩余应收不一致",
           "en": "The payment amount does not match the amount still due on this order",
           "ar": "مبلغ الدفعة لا يطابق المبلغ المتبقي المستحق على هذا الطلب"
+        },
+        {
+          "key": "err.trade.store_order_collect_on_bill",
+          "zh-CN": "这张单还没结账，请先结账，再在结账单上收款",
+          "en": "This order has not been checked out yet. Check out first, then collect the payment on the bill.",
+          "ar": "لم تُغلق فاتورة هذا الطلب بعد. أصدر الفاتورة أولاً ثم حصّل المبلغ من خلالها."
         },
         {
           "key": "err.trade.store_order_collection_in_progress",
@@ -50237,6 +50351,7 @@
           "AFTERSALE_LINES_STOCK_RESERVED",
           "AFTERSALE_LINES_REFUND_ONLY",
           "ORDER_PAY_AT_COUNTER",
+          "STORE_ORDER_COLLECT_ON_BILL",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -50436,6 +50551,8 @@
           "EXPRESS_SENDER_INCOMPLETE",
           "EXPRESS_PROVIDER_REJECTED",
           "EXPRESS_NOT_CANCELLABLE",
+          "EXPRESS_RESULT_UNKNOWN",
+          "EXPRESS_VERIFY_FIRST",
           "PAY_CHANNEL_UNAVAILABLE",
           "PROXY_ORDER_AMOUNT_LIMIT",
           "PROXY_ORDER_DAILY_LIMIT",
@@ -50505,6 +50622,7 @@
           "SPEC_VALUE_NEEDS_QUANTITY",
           "NOTIFY_WX_QUOTA_EMPTY",
           "NOTIFY_NO_DEVICE",
+          "NOTIFY_WEBHOOK_INVALID",
           "TRACK_NOT_RECIPIENT",
           "BEAUTY_SEARCH_INCOMPLETE",
           "BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE",
@@ -58323,6 +58441,22 @@
       "module": "shop-base"
     },
     {
+      "host": "Result",
+      "name": "LOCAL_REJECTED",
+      "type": "int",
+      "value": "-1001",
+      "zh": "本地就拦下了，没有请求微信。",
+      "module": "shop-base"
+    },
+    {
+      "host": "Result",
+      "name": "NO_ANSWER",
+      "type": "int",
+      "value": "-1002",
+      "zh": "没拿到微信的有效答复：断网、超时、HTTP 5xx / 429、回应里没有 errcode",
+      "module": "shop-base"
+    },
+    {
       "host": "AccountStatus",
       "name": "USABLE",
       "type": "List<String>",
@@ -61716,6 +61850,14 @@
     },
     {
       "host": "CollectionAttemptStatus",
+      "name": "ENDED",
+      "type": "Set<String>",
+      "value": "Set.of(EXPIRED, CANCELLED)",
+      "zh": "没收到钱就了结的：放开了子单，但渠道可能之后才付成，了结后一段时间内还要回查",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionAttemptStatus",
       "name": "ACTIVE_SQL",
       "type": "String",
       "value": "\"('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION')\"",
@@ -62270,8 +62412,8 @@
       "host": "StoreOrderGate",
       "name": "COUNTER_KNOWN",
       "type": "String",
-      "value": "\"(\" + ATTACHABLE + \" OR admission_kind = '\" + StoreOrderValues.Admission.MANUAL_OFFLINE + \"')\"",
-      "zh": "更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）也认出来：它不能收款，入口要明确拒绝，不能当成不认识的单号把钱记成无主的",
+      "value": "\"(\" + ATTACHABLE + \" OR admission_kind = '\" + StoreOrderValues.Admission.MANUAL_OFFLINE + \"' OR order_kind = '\" + OrdSubOrder.DINE_BATCH + \"')\"",
+      "zh": "更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）与后付点菜单也认出来：它们不能收款，入口要明确拒绝， 不能当成不认识的单号把钱记成无主的",
       "module": "shop-core"
     },
     {

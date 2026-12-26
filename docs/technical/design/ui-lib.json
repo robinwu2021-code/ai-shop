@@ -257,7 +257,7 @@
         "line-height": "1.5"
       },
       "usage": {
-        "b-app": 642,
+        "b-app": 643,
         "c-app": 116
       }
     },
@@ -280,7 +280,7 @@
       },
       "usage": {
         "b-app": 501,
-        "c-app": 103
+        "c-app": 104
       }
     },
     {
@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 500,
+        "b-app": 503,
         "c-app": 327
       }
     },
@@ -469,7 +469,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 104,
+        "b-app": 105,
         "c-app": 36
       }
     },
@@ -491,7 +491,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 213,
+        "b-app": 215,
         "c-app": 64
       }
     },
@@ -635,7 +635,7 @@
         "padding": "var(--sh-pad-card, 16px)"
       },
       "usage": {
-        "b-app": 398,
+        "b-app": 399,
         "c-app": 104
       }
     },
@@ -827,7 +827,7 @@
         "line-height": "1.4"
       },
       "usage": {
-        "b-app": 373,
+        "b-app": 375,
         "c-app": 93
       }
     },
@@ -849,7 +849,7 @@
         "padding": "14px 0"
       },
       "usage": {
-        "b-app": 12,
+        "b-app": 13,
         "c-app": 1
       }
     },
@@ -979,7 +979,7 @@
         "font-weight": "400"
       },
       "usage": {
-        "b-app": 96,
+        "b-app": 97,
         "c-app": 24
       }
     },
@@ -1035,7 +1035,7 @@
         "line-height": "1.5"
       },
       "usage": {
-        "b-app": 188,
+        "b-app": 189,
         "c-app": 37
       }
     },
@@ -1095,7 +1095,7 @@
         "unicode-bidi": "isolate"
       },
       "usage": {
-        "b-app": 452,
+        "b-app": 454,
         "c-app": 178
       }
     },
@@ -1479,8 +1479,8 @@
         "gap": "8px"
       },
       "usage": {
-        "b-app": 779,
-        "c-app": 226
+        "b-app": 781,
+        "c-app": 227
       }
     },
     {
@@ -1511,7 +1511,7 @@
         "justify-content": "space-between"
       },
       "usage": {
-        "b-app": 473,
+        "b-app": 475,
         "c-app": 116
       }
     },
@@ -1527,7 +1527,7 @@
         "padding": "8px 0"
       },
       "usage": {
-        "b-app": 37,
+        "b-app": 38,
         "c-app": 7
       }
     },
@@ -1907,7 +1907,7 @@
         "margin-top": "8px"
       },
       "usage": {
-        "b-app": 148,
+        "b-app": 151,
         "c-app": 3
       }
     },
@@ -1923,7 +1923,7 @@
         "margin-top": "4px"
       },
       "usage": {
-        "b-app": 39,
+        "b-app": 40,
         "c-app": 0
       }
     }
@@ -3013,10 +3013,11 @@
       "name": "sh-trace",
       "file": "packages/ui/src/components/sh-trace.vue",
       "scope": "跨端",
-      "lines": 307,
+      "lines": 308,
       "props": [
         "trace: ShipmentTrace",
         "foldAt?: number",
+        "utcOffset?: number",
         "showMap?: boolean"
       ],
       "usage": {
@@ -3736,7 +3737,7 @@
       "name": "StorePointStatements",
       "file": "b-app/src/components/points/StorePointStatements.vue",
       "scope": "B 端",
-      "lines": 144,
+      "lines": 149,
       "props": [
         "typeCode: string",
         "typeName?: string",
@@ -4722,7 +4723,7 @@
         "sh-sheet",
         "sh-trace"
       ],
-      "libClassHits": 223,
+      "libClassHits": 231,
       "localSelectors": 20,
       "localCssLines": 80,
       "rolled": []
@@ -4770,7 +4771,7 @@
         "sh-kv",
         "sh-scaffold"
       ],
-      "libClassHits": 44,
+      "libClassHits": 60,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -6461,7 +6462,7 @@
         "sh-stepper",
         "sh-switch"
       ],
-      "libClassHits": 180,
+      "libClassHits": 182,
       "localSelectors": 28,
       "localCssLines": 110,
       "rolled": []

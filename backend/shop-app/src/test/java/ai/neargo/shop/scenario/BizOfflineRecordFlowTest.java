@@ -197,14 +197,14 @@ class BizOfflineRecordFlowTest {
     }
 
     @Test
-    @DisplayName("★★ /biz/context 的 actorNo 与记录的 recordedBy 同值：店主、店员都能认出「我记的」（2026-11-09 166 联调）")
-    void context_actor_no_matches_recorded_by_for_owner_and_clerk() throws Exception {
+    @DisplayName("★★ /biz/context 的 staffNo 与记录的 recordedBy 同值：店主、店员都能认出「我记的」")
+    void context_staff_no_matches_recorded_by_for_owner_and_clerk() throws Exception {
         Shop s = shop();
         for (String token : new String[]{s.owner(), s.clerk()}) {
             String recordedBy = data(record(token, s, key(), body(1000, "TWD", "CASH", null, null, null)))
                     .get("recordedBy").asString();
             JsonNode ctx = data(call(token, s, get("/biz/context")));
-            assertThat(ctx.get("actorNo").asString()).as("actorNo").isNotBlank().isEqualTo(recordedBy);
+            assertThat(ctx.get("staffNo").asString()).as("staffNo").isNotBlank().isEqualTo(recordedBy);
         }
     }
 
@@ -351,6 +351,60 @@ class BizOfflineRecordFlowTest {
         data(record(s.owner(), s, key(), body(48000, "TWD", "CASH", sub, null, null)));
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("WAIT_OFFLINE_PAY");
+    }
+
+    // ------------------------------------------------------------------ AC11 后付点菜单由结帐单收
+
+    @Test
+    @DisplayName("★★★ AC11 还没结帐的点菜单不收现金：回 20052，不留记录，也不动它名下的收款")
+    void unsettled_batch_order_is_collected_on_its_bill() throws Exception {
+        Shop s = shop();
+        String batch = saleOrder(s, "LEGACY_FUNDED", "FOOD", "DINE_BATCH", "ACCEPTED", "UNPAID");
+        jdbc.update("INSERT INTO ord_terminal_payment (tenant_no, attempt_no, entity_no, store_no, store_order_no, entry,"
+                + " present_as, amount_minor, currency, status, idem_key, request_sha256, expire_at)"
+                + " VALUES ('MAIN', ?, ?, ?, ?, 'QR', 'QR', 100000, 'TWD', 'PENDING', ?, ?, ?)", "TPA" + batch,
+                s.entityNo(), s.storeNo(), batch, "K" + batch, "0".repeat(64),
+                Timestamp.from(Instant.now().plusSeconds(600)));
+        for (long amount : List.of(10000L, 100000L)) {
+            JsonNode refused = json.readTree(record(s.clerk(), s, key(), body(amount, "TWD", "CASH", batch, null, null)));
+            assertThat(refused.get("code").asInt()).isEqualTo(20052);
+            assertThat(refused.get("msg").asString()).contains("结账");
+        }
+        assertThat(count(s)).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_terminal_payment WHERE store_order_no=?", String.class,
+                batch)).as("拒绝在作废收款码之前").isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("★★ AC11 已结帐的点菜单照旧只记一笔作参考")
+    void settled_batch_order_still_takes_a_reference_record() throws Exception {
+        Shop s = shop();
+        String batch = saleOrder(s, "LEGACY_FUNDED", "FOOD", "DINE_BATCH", "COMPLETED", "PAID");
+        data(record(s.clerk(), s, key(), body(10000, "TWD", "CASH", batch, null, null)));
+        assertThat(count(s)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("★★★ AC11 先付单照常收现金")
+    void prepay_order_still_takes_cash() throws Exception {
+        Shop s = shop();
+        collects(s, saleOrder(s, "LEGACY_FUNDED", "FOOD", "NORMAL", "WAIT_PAY", "UNPAID"));
+    }
+
+    @Test
+    @DisplayName("★★★ AC11 零售单照常收现金")
+    void retail_order_still_takes_cash() throws Exception {
+        Shop s = shop();
+        collects(s, saleOrder(s, "STORE_SALE", "RETAIL", "NORMAL", "WAIT_PAY", "UNPAID"));
+    }
+
+    /** 收一部分：钱记上，单还没收齐 */
+    private void collects(Shop s, String order) throws Exception {
+        data(record(s.clerk(), s, key(), body(10000, "TWD", "CASH", order, null, null)));
+        assertThat(jdbc.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_order_no=?", Long.class,
+                order)).isEqualTo(10000);
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, order))
+                .isEqualTo("WAIT_PAY");
     }
 
     // ------------------------------------------------------------------ AC4 列表
@@ -767,6 +821,19 @@ class BizOfflineRecordFlowTest {
                         + " tenant_no, created_at, updated_at) VALUES (?, ?, 'U-OFFLINE-BUYER', ?, ?, ?, 'MAIN', NOW(), NOW())",
                 sub, "SO" + sub.substring(3), s.entityNo(), s.storeNo(), status);
         return sub;
+    }
+
+    /** 一张应收 1000 元的门店订单 */
+    private String saleOrder(Shop s, String admission, String caller, String kind, String status, String payState) {
+        String no = subOrder(s, status);
+        // 门店开的单不记买家，也没有合并支付单
+        String walkIn = "STORE_SALE".equals(admission)
+                ? " customer_kind='WALK_IN', user_no=NULL, identity_revision=NULL, pay_group_no=NULL, order_channel='STORE',"
+                : "";
+        jdbc.update("UPDATE ord_store_order SET" + walkIn + " admission_kind=?, caller=?, order_kind=?, pay_state=?,"
+                + " currency='TWD', pay_amount=100000, goods_amount=100000 WHERE store_order_no=?", admission, caller, kind,
+                payState, no);
+        return no;
     }
 
     private static String phone() {

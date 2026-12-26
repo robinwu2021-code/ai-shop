@@ -128,10 +128,30 @@ class WxConfirmReceiveServiceTest {
     @Test
     @DisplayName("★★ 可重试的失败不落标记 —— 取 token 失败这类下一轮会好")
     void keepsRetryable() {
-        wire(1_791_500_000_000L, 1, TrdShippingUpload.SUCCESS, null);
+        wire(System.currentTimeMillis() - 3_600_000L, 1, TrdShippingUpload.SUCCESS, null);
         when(shipping.notifyConfirmReceive(any())).thenReturn(Result.retry(40001, "access_token 失效"));
 
         assertThat(service().notifyPending(50).notified()).isZero();
+        verify(uploadMapper, never()).updateById(any(TrdShippingUpload.class));
+    }
+
+    @Test
+    @DisplayName("★★★ 可重试也有尽头：签收超过 3 天还没提醒成功就不再扫，不能每半小时撞一次微信")
+    void retryableStopsThreeDaysAfterSigning() {
+        wire(System.currentTimeMillis() - 4 * 86_400_000L, 1, TrdShippingUpload.SUCCESS, null);
+        when(shipping.notifyConfirmReceive(any())).thenReturn(Result.retry(-1, "system error"));
+
+        assertThat(service().notifyPending(50).notified()).isZero();
+        verify(uploadMapper).updateById(any(TrdShippingUpload.class));
+    }
+
+    @Test
+    @DisplayName("★★★ 统一投递：微信繁忙、5xx、读不懂都要重投 —— 次数由投递框架封顶；重复提醒微信会拒，没有副作用")
+    void unifiedDeliveryRetriesTemporaryFailures() {
+        wire(1_791_500_000_000L, 1, TrdShippingUpload.SUCCESS, null);
+        when(shipping.notifyConfirmReceive(any())).thenReturn(Result.retry(-1, "system error"));
+        assertThat(service().deliverOne("SO-1", 1_791_500_000_000L).kind())
+                .isEqualTo(DeliveryResult.Kind.RETRYABLE);
         verify(uploadMapper, never()).updateById(any(TrdShippingUpload.class));
     }
 

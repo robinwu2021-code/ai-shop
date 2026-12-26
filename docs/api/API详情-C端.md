@@ -4363,12 +4363,13 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 
 ### GoodsStoreBrief
 
-提供这件货的门店。只有端上要显示的两项：名字与门店号（点进门户要用）
+提供这件货的门店
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `storeNo` | `string` | 是 | 门店号。点进门户（`pages/store?no=`）与带进详情/加购的就是它 |
 | `storeName` | `string` | 是 | 门店名，如「虹选粮油·深圳测试店」。**不是主体名** |
+| `timeZone` | `string,null` | 否 | 门店所在市场的时区名（如 `Asia/Taipei`）。**只有商品详情给**，列表恒空；市场查不到也为空 |
 
 ### GrantType
 
@@ -5057,6 +5058,7 @@ Processing state of the order points refund projection.
 |---|---|:---:|---|
 | `storeNo` | `string` | 是 | 门店号：同主体两张子单靠它分开（商家号相同） |
 | `storeName` | `string,null` | 否 | 门店名：段头 / 收银台子单列表显示它；取不到为空，回落商家名 |
+| `timeZone` | `string,null` | 否 | 门店所在市场的时区名（如 `Asia/Taipei`），与商家端 `Store.timeZone` 同义。旧后端不给；市场查不到为空 |
 
 ### OrderTimelineNode
 
@@ -5167,7 +5169,7 @@ Processing state of the order points refund projection.
 | `scope` | [`PickupScope`](#pickupscope) | 是 | 常驻 \| 团粒度（一团一销） |
 | `groupNo` | `string` | 否 | type=NEIGHBOR 时必填：这个点只服务这一个团 |
 | `name` | `string` | 是 | 自提点名称 |
-| `address` | `string` | 是 | 展示地址。**成团前只到楼栋，付款后才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。 |
+| `address` | `string` | 是 | 展示地址。**成团前只到楼栋，成团后买家参了团才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。 |
 | `timeSlot` | `string` | 否 | 约定取货时段。邻居家不能一直堆着货（B15） |
 | `feeMode` | [`PickupFeeMode`](#pickupfeemode) | 是 | 计费口径。**必须显式标出用哪一种** —— 库里按件与按率两列长期并存， 没有判别列的话结算侧只能猜，猜错就是给自提点少付或多付钱。 之所以两种都留：费率是**线下逐点协商**的，有的点谈成按件、有的谈成按成交额抽成， 硬统一成一种会让运营在谈判里没有筹码。 |
 | `serviceFeePerItemMinor` | `number` | 是 | feeMode=PER_ITEM 时的按件服务费。STORE 与 NEIGHBOR 恒为 0 |

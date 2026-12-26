@@ -15,6 +15,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { money } from "@shared/utils/money";
 import type { PlatformActivity } from "@shared/types";
+import { monthDay } from "@shared/utils/datetime";
 
 const { t } = useI18n();
 const tt = (k: string, a?: Record<string, unknown>) => String(t(k, a ?? {}));
@@ -51,8 +52,7 @@ const shown = computed(() => list.value);
 
 function md(ms?: number | null): string {
   if (!ms) return "";
-  const d = new Date(ms);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return monthDay(ms);
 }
 
 /** 「满 99 减 20」「立减 5」「满 3 件减 5」 */

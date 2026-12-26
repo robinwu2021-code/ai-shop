@@ -45,7 +45,7 @@ public class StockSyncSweepJob implements JobHandler {
     @Scheduled(cron = "${shop.job.stock-sync-sweep.cron:0 10 4 * * *}")
     @SchedulerLock(name = "stock-sync-sweep", lockAtLeastFor = "PT1M", lockAtMostFor = "PT30M")
     public void scan() {
-        jobs.run("stock-sync-sweep", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

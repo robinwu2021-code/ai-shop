@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.order.contract.CancellationImpact;
 
@@ -122,9 +123,10 @@ public interface OrderService {
      * 由定时任务调用；参数化「当前时间」是为了让测试不必真等 15 分钟。
      *
      * @param now 判定基准时间（毫秒）
-     * @return 真正关掉的合并支付单数，不含跳过与失败的
+     * @return 按合并支付单计数：done 关掉的；pending 这一轮不该关的（已付款、改期、正在当面收款、历史积分待人工处理）；
+     *         failed 出错没关掉的
      */
-    int closeExpiredOrders(long now);
+    RecoveryBatch.Tally closeExpiredOrders(long now);
 
     /**
      * 超时自动确认收货（TDD-快递100商家寄件 §9 · B 批）。

@@ -29,6 +29,8 @@ import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.OrderChangeEvents;
 import ai.neargo.shop.food.service.support.PaidReturnApproval;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
@@ -494,23 +496,16 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                                                 "UNKNOWN"))
                                                 .orderByAsc(FnbReturnAmendment::getUpdatedAt)
                                                 .last("LIMIT " + limit)));
-        int completed = 0;
-        for (var row : rows) {
-            ApprovalVO result;
-            try {
-                result = execute(row);
-            } catch (RuntimeException unresolved) {
-                recoveryLog.failed(row.getApprovalNo(), unresolved);
-                continue;
-            }
+        var round = RecoveryBatch.run(rows, row -> {
+            var result = execute(row);
             if (result.pending()) {
                 recoveryLog.pending(row.getApprovalNo(), result.status());
-            } else {
-                completed++;
-                recoveryLog.resolved(row.getApprovalNo());
+                return Outcome.PENDING;
             }
-        }
-        return new Report(completed, rows.size() - completed);
+            recoveryLog.resolved(row.getApprovalNo());
+            return Outcome.DONE;
+        }, (row, unresolved) -> recoveryLog.failed(row.getApprovalNo(), unresolved));
+        return new Report(round.done(), round.pending() + round.failed());
     }
 
     private ApprovalVO view(FnbReturnAmendment row) {

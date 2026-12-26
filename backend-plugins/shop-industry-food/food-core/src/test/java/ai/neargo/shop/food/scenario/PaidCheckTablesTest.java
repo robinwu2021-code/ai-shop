@@ -101,7 +101,10 @@ class PaidCheckTablesTest extends FoodWriteGuardFixture {
     }
 
     private void room(Consumer<Room> test) {
-        runner().withUserConfiguration(KitchenLifecycleAcceptanceTest.Mappers.class).run(c -> {
+        // 只给一条连接：上菜、退菜后看桌子能不能转待清，不能握着一条又去要第二条
+        runner().withPropertyValues("spring.datasource.hikari.maximum-pool-size=1",
+                "spring.datasource.hikari.connection-timeout=1000")
+                .withUserConfiguration(KitchenLifecycleAcceptanceTest.Mappers.class).run(c -> {
             var kitchen = new KitchenLifecycleAcceptanceTest().kitchen(c);
             var db = kitchen.sql();
             for (var type : new Class<?>[] {FnbTable.class, FnbTableArea.class, FnbTableOccupancy.class, FnbReturn.class,
@@ -123,7 +126,7 @@ class PaidCheckTablesTest extends FoodWriteGuardFixture {
             var industry = new FoodIndustryOperationsMapper(db.getDataSource());
             var tables = new TableOccupancyOperations(mapper(template, TableAreaMapper.class),
                     mapper(template, TableMapper.class), mapper(template, TableOccupancyMapper.class), null, null, industry,
-                    manager, json, (entity, store, table, actor) -> { });
+                    manager, json, (entity, store, table, actor) -> db.queryForObject("SELECT 1", Integer.class));
             OutboxPublisher silent = (event, options) -> null;
             var checks = c.getBean(CheckMapper.class);
             var paid = new PaidCheckTables(checks, c.getBean(OrderLineMapper.class),

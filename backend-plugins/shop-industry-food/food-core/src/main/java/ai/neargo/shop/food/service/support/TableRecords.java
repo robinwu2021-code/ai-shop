@@ -4,6 +4,7 @@ import static ai.neargo.shop.food.dto.TableRecordVO.CUSTOMER;
 import static ai.neargo.shop.food.dto.TableRecordVO.STAFF;
 import static ai.neargo.shop.food.dto.TableRecordVO.SYSTEM;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.service.impl.CheckGiftServiceImpl;
 import ai.neargo.shop.food.service.impl.CheckRegroupServiceImpl;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -63,7 +64,6 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -214,7 +214,7 @@ public final class TableRecords {
             cleaned(seats(number));
             cart(carts);
             served();
-            settlements(List.of(DiningPostpayCheckout.QUOTE_PREFIX + number), List.of(), utc(check.getClosedAt()));
+            settlements(List.of(DiningPostpayCheckout.QUOTE_PREFIX + number), List.of(), UtcTime.instant(check.getClosedAt()));
         }
 
         /** 先付、外带没有预点单：先付桌是同一桌客人的几批，外带就是这一批。 */
@@ -257,7 +257,7 @@ public final class TableRecords {
                 var closing = closings.get(storeOrderOf.get(batch.getBatchNo()));
                 var order = OrderedSummary.read(batch.getFrozenRequest());
                 if (batch.getAcceptedAt() != null)
-                    closed("PAY:" + batch.getBatchNo(), Closing.PAID, "PAID", closing, utc(batch.getAcceptedAt()),
+                    closed("PAY:" + batch.getBatchNo(), Closing.PAID, "PAID", closing, UtcTime.instant(batch.getAcceptedAt()),
                             order.quotedAmountMinor(), order.currency());
                 else
                     // 没付就撤掉的：行业库只剩批次的状态，谁撤的、为什么都在零售
@@ -328,7 +328,7 @@ public final class TableRecords {
                 var operation = orders.operations().selectOne(Wrappers.<FnbTableOperation>lambdaQuery()
                         .eq(FnbTableOperation::getEntityNo, entity)
                         .eq(FnbTableOperation::getOperationNo, move.operationNo()));
-                add("MOVE:" + move.operationNo(), "TRANSFER", utc(move.movedAt()), kind(move.operatorNo()),
+                add("MOVE:" + move.operationNo(), "TRANSFER", UtcTime.instant(move.movedAt()), kind(move.operatorNo()),
                         move.operatorNo(), operation == null ? null : operation.getReason(), null, null, null, null,
                         code(List.of(move.fromTableNo())), code(List.of(move.toTableNo())));
                 var before = orders.occupancies().selectOne(Wrappers.<FnbTableOccupancy>lambdaQuery()
@@ -338,7 +338,7 @@ public final class TableRecords {
                 cleaned(List.of(before));
                 earliest = before;
             }
-            add("SEAT:" + earliest.getOccupancyNo(), "SEATED", utc(earliest.getStartedAt()), SYSTEM, null, null, null,
+            add("SEAT:" + earliest.getOccupancyNo(), "SEATED", UtcTime.instant(earliest.getStartedAt()), SYSTEM, null, null, null,
                     null, null, null, null, code(List.of(earliest.getTableNo())));
         }
 
@@ -424,7 +424,7 @@ public final class TableRecords {
                 }
                 String source = receipt == null ? null : receipt.getObjectNo();
                 if (source != null && !source.equals(checkNo)) sources.add(source);
-                var at = utc(first.attachedAt());
+                var at = UtcTime.instant(first.attachedAt());
                 boolean dishes = first.foodLineNo() != null;
                 var items = dishes ? items(group.stream().map(Attachment::foodLineNo).toList())
                         : items(group.stream().flatMap(a -> linesOf(a.batchNo())).toList());
@@ -454,7 +454,7 @@ public final class TableRecords {
         private void released(List<FnbTableOccupancy> stays) {
             if (stays.isEmpty()) return;
             var last = stays.stream().max(Comparator.comparing(FnbTableOccupancy::getEndedAt)).orElseThrow();
-            add("LEFT:" + last.getOccupancyNo(), "TABLE_RELEASED", utc(last.getEndedAt()), SYSTEM, null, null, null,
+            add("LEFT:" + last.getOccupancyNo(), "TABLE_RELEASED", UtcTime.instant(last.getEndedAt()), SYSTEM, null, null, null,
                     null, null, null, code(stays.stream().map(FnbTableOccupancy::getTableNo).toList()), null);
         }
 
@@ -470,7 +470,7 @@ public final class TableRecords {
         /** 占用是店员清台时结束的：两者在同一个事务，差几毫秒。 */
         private boolean clearedByStaff(FnbTableOccupancy stay) {
             var row = cleanedAfter(stay);
-            return row != null && !row.getCreatedAt().isAfter(RowTimes.local(utc(stay.getEndedAt()).plusSeconds(1)));
+            return row != null && !row.getCreatedAt().isAfter(RowTimes.local(UtcTime.instant(stay.getEndedAt()).plusSeconds(1)));
         }
 
         private FnbOperationReceipt cleanedAfter(FnbTableOccupancy stay) {
@@ -481,7 +481,7 @@ public final class TableRecords {
                     .eq(FnbOperationReceipt::getObjectNo, stay.getTableNo())
                     .eq(FnbOperationReceipt::getAction, "CLEAN_TABLE")
                     // 付过钱的客人离开时，占用结束与清台在同一个事务，差几毫秒
-                    .ge(FnbOperationReceipt::getCreatedAt, RowTimes.local(utc(stay.getEndedAt()).minusSeconds(1)))
+                    .ge(FnbOperationReceipt::getCreatedAt, RowTimes.local(UtcTime.instant(stay.getEndedAt()).minusSeconds(1)))
                     .orderByAsc(FnbOperationReceipt::getCreatedAt)
                     .orderByAsc(FnbOperationReceipt::getId)
                     .last("LIMIT 1"));
@@ -494,7 +494,7 @@ public final class TableRecords {
                 boolean staff = "MERCHANT".equals(batch.getActorRealm());
                 boolean whole = linesOf(batch.getBatchNo()).allMatch(mine.get(batch.getBatchNo())::contains);
                 var amount = OrderedSummary.read(batch.getFrozenRequest());
-                var at = utc(batch.getCreatedAt());
+                var at = UtcTime.instant(batch.getCreatedAt());
                 add("BATCH:" + batch.getBatchNo(), "PLACE_ORDER", at, staff ? STAFF : CUSTOMER, batch.getOperatorNo(),
                         null, items(mine.get(batch.getBatchNo())), whole ? amount.quotedAmountMinor() : null,
                         whole ? amount.currency() : null, origin(batch), originTable(batch, at), null);
@@ -502,7 +502,7 @@ public final class TableRecords {
             for (var row : receipts("ORDER_BATCH", mine.keySet())) {
                 // 收清那条记的是发起结帐的人，不是收款的人；收款另从结帐单出
                 if (PickupReceipts.COLLECTED.equals(row.getAction())) {
-                    collected.put(row.getObjectNo(), utc(row.getCreatedAt()));
+                    collected.put(row.getObjectNo(), UtcTime.instant(row.getCreatedAt()));
                     continue;
                 }
                 // 上菜报给零售的记录，不是谁做的操作
@@ -531,7 +531,7 @@ public final class TableRecords {
                 var line = lines.get(tasks.get(row.getTaskNo()).getFoodLineNo());
                 var batch = batches.get(line.getBatchNo());
                 if (repeated(row.getAction(), done.get(line.getFoodLineNo()), batch)) continue;
-                var at = utc(row.getCreatedAt());
+                var at = UtcTime.instant(row.getCreatedAt());
                 add("KITCHEN:" + row.getEventNo(), row.getAction(), at, kind(row.getCreatedBy()), row.getCreatedBy(),
                         row.getReason(), List.of(new Item(title(line), row.getQty())), null, null, origin(batch),
                         originTable(batch, at), null);
@@ -589,7 +589,7 @@ public final class TableRecords {
                 shown.put(row.getReturnNo(), row);
                 dishes.put(row.getReturnNo(), own.stream()
                         .map(i -> new Item(title(lines.get(i.getFoodLineNo())), i.getQty())).toList());
-                returned(row, "RETURN:" + row.getReturnNo(), "RETURN_REQUEST", utc(row.getCreatedAt()),
+                returned(row, "RETURN:" + row.getReturnNo(), "RETURN_REQUEST", UtcTime.instant(row.getCreatedAt()),
                         row.getCreatedBy(), row.getReason(), dishes);
             }
             if (shown.isEmpty()) return;
@@ -601,7 +601,7 @@ public final class TableRecords {
                         "RETURN_" + row.getAction(),
                         // 后厨处理那一步按本机时区写，其余动作按 UTC
                         ReturnKitchenClaims.HANDLED.equals(row.getAction()) ? local(row.getCreatedAt())
-                                : utc(row.getCreatedAt()), row.getOperatorNo(), row.getReason(), dishes);
+                                : UtcTime.instant(row.getCreatedAt()), row.getOperatorNo(), row.getReason(), dishes);
             for (var row : followups.approvals().selectList(Wrappers.<FnbReturnAmendment>lambdaQuery()
                     .eq(FnbReturnAmendment::getEntityNo, entity)
                     .eq(FnbReturnAmendment::getStoreNo, store)
@@ -668,7 +668,7 @@ public final class TableRecords {
                 // 先付当面收清时系统会取消顾客没付的那张，不是谁取消的；付清另按受理时间出
                 boolean prepaid = prepaid(row);
                 if (prepaid && "CANCELLED".equals(row.getStatus())) continue;
-                add("CHECKOUT:" + row.getSettlementNo(), "CHECKOUT_START", utc(row.getCreatedAt()),
+                add("CHECKOUT:" + row.getSettlementNo(), "CHECKOUT_START", UtcTime.instant(row.getCreatedAt()),
                         customer ? CUSTOMER : kind(row.getCreatedBy()), row.getCreatedBy(), null, null,
                         row.getDueAmount(), row.getCurrency(), null, null, null);
                 if (prepaid) continue;
@@ -780,8 +780,8 @@ public final class TableRecords {
         /** 那张预点单当时坐的桌；那一刻没有占用（刚放台）就给它坐过的最后一段。 */
         private String tablesAt(String check, Instant at) {
             var stays = seats(check);
-            var then = stays.stream().filter(s -> !utc(s.getStartedAt()).isAfter(at)
-                    && (s.getEndedAt() == null || utc(s.getEndedAt()).isAfter(at))).toList();
+            var then = stays.stream().filter(s -> !UtcTime.instant(s.getStartedAt()).isAfter(at)
+                    && (s.getEndedAt() == null || UtcTime.instant(s.getEndedAt()).isAfter(at))).toList();
             return code((then.isEmpty() && !stays.isEmpty() ? List.of(stays.getLast()) : then).stream()
                     .map(FnbTableOccupancy::getTableNo).toList());
         }
@@ -802,7 +802,7 @@ public final class TableRecords {
         }
 
         private void receipt(FnbOperationReceipt row, boolean utc, FnbOrderBatch batch, String from, String to) {
-            var at = utc ? utc(row.getCreatedAt()) : local(row.getCreatedAt());
+            var at = utc ? UtcTime.instant(row.getCreatedAt()) : local(row.getCreatedAt());
             boolean gift = GIFTS.contains(row.getAction());
             String amount = UNPAID.contains(row.getAction()) ? "unpaidMinor" : gift ? "giftMinor"
                     : ManualDiscounts.ACTION.equals(row.getAction()) ? "discountMinor" : null;
@@ -839,9 +839,6 @@ public final class TableRecords {
         return node.isString() ? node.asString() : null;
     }
 
-    private static Instant utc(LocalDateTime at) {
-        return at == null ? null : at.toInstant(ZoneOffset.UTC);
-    }
 
     private static Instant local(LocalDateTime at) {
         return at == null ? null : RowTimes.instant(at);

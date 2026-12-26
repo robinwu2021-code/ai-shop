@@ -59,7 +59,7 @@ public class MediaReconcileJob implements JobHandler {
     @SchedulerLock(name = "media-reconcile", lockAtLeastFor = "PT1M", lockAtMostFor = "PT10M")
     public void reconcile() {
         // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("media-reconcile", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

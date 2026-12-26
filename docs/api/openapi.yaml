@@ -653,7 +653,7 @@ components:
           description: "自提点名称"
         address:
           type: "string"
-          description: "展示地址。**成团前只到楼栋，付款后才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。"
+          description: "展示地址。**成团前只到楼栋，成团后买家参了团才给完整门牌**（B13）—— 未成团的团不该暴露发起人住址。"
         timeSlot:
           type: "string"
           description: "约定取货时段。邻居家不能一直堆着货（B15）"
@@ -4957,7 +4957,7 @@ components:
           description: "这些角色合起来的权限码，**已取并集**（老板是 `[\"*\"]`）。\n\n端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。"
         actorNo:
           type: "string"
-          description: "当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。"
+          description: "当前登录号（店主是 C 端用户号，手机号登录的店员是店员账号号）。 判断收款记录是不是「我记的」用 `staffNo`，不要用它：`recordedBy`、`history[].by` 记的是员工号， 店主的登录号与员工号不同。"
       required:
         - "merchantNo"
         - "currentStoreNo"
@@ -8211,11 +8211,16 @@ components:
         storeName:
           type: "string"
           description: "门店名，如「虹选粮油·深圳测试店」。**不是主体名**"
+        timeZone:
+          type:
+            - "string"
+            - "null"
+          description: "门店所在市场的时区名（如 `Asia/Taipei`）。**只有商品详情给**，列表恒空；市场查不到也为空"
       required:
         - "storeNo"
         - "storeName"
       additionalProperties: false
-      description: "提供这件货的门店。只有端上要显示的两项：名字与门店号（点进门户要用）"
+      description: "提供这件货的门店"
     ReviewSummary:
       type: "object"
       properties:
@@ -11085,6 +11090,11 @@ components:
             - "string"
             - "null"
           description: "门店名：段头 / 收银台子单列表显示它；取不到为空，回落商家名"
+        timeZone:
+          type:
+            - "string"
+            - "null"
+          description: "门店所在市场的时区名（如 `Asia/Taipei`），与商家端 `Store.timeZone` 同义。旧后端不给；市场查不到为空"
       required:
         - "storeNo"
       additionalProperties: false

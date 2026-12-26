@@ -24,7 +24,7 @@ class FoodPrepayTimeoutNativeIT extends FoodPayFlowNativeSupport {
         String order = placed.path("subOrderNo").asString();
         tradeSql().update("UPDATE ord_pay_group SET pay_deadline_at=1 WHERE pay_group_no="
                 + "(SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?)", order);
-        assertThat(orders.closeExpiredOrders(System.currentTimeMillis())).as("自动关单任务做的就是这一步").isPositive();
+        assertThat(orders.closeExpiredOrders(System.currentTimeMillis()).done()).as("自动关单任务做的就是这一步").isPositive();
         assertThat(await("CANCELLED", "SELECT status FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", batch))
                 .isEqualTo("CANCELLED");
         // 放桌在批次作废之后另做一步，要等

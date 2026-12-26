@@ -48,6 +48,7 @@
 | AC8 | 店员能记、能看，不能改、不能作废；店长四个都能；店主全有 | 7-20～7-23「角色」列 | `BizPerms` 两个新码 + 角色模板 |
 | AC9 | 新模型门店不被 70006 `CONTACT_ADMIN` 拦 | §3 常用错误码、附录 B | `ShopStoreMemberRoutes` 已有 `/biz/payment(?:/.*)?`，**不改**；`StoreScopedDailyRoutesFlowTest` 加用例锁住 |
 | AC10 | 金额用最小单位整数 + 币种，币种与小数位跟门店市场（台湾 TWD 小数位 2：NT$480 存 `48000`），且必须是整元 | 交接文档 §3 金额约定、§7 待决第 1 条；评审开头表第 6 行 | `amountMinor`(long) + `currency`；服务端按主体市场取币种与 `currencyScale` 校验（§2「金额与小数位」） |
+| AC11 | Given 先吃后付的点菜单（`order_kind=DINE_BATCH`）还没结账 When 带它的单号记现金或其他付款、出收款码、发付款链接、「＋收款」 Then 一律拒绝，回 20052「这张单还没结账，请先结账，再在结账单上收款」，不留记录，也不动它名下已有的收款。已结账的点菜单、结账单、先付单、零售单收现金照旧 | 餐饮任务清单 X79（2026-12-25） | `OfflineRecordServiceImpl#record` 在作废收款码之前判 `StoreOrderGate#awaitingBill`；`StoreOrderCollectionService#collectableOrder` 同一条件 |
 
 **孤立项**：
 - 没落点的 AC：无。
@@ -166,7 +167,7 @@
 
   - `history[].action`：`CREATE | CORRECT | VOID`，按时间正序；App 按 `action` 与前后值自己拼文字（同 `/biz/payment/orders/{payOrderNo}` 的 `timeline.kind` 做法）。
   - `version`：每次更正 / 作废 +1，更正与作废要带回来（`expectedVersion`）。
-  - `recordedByName`（以及 `history[].byName`）：取店员在本主体下的显示名（「我的 › 显示名」/ 店员管理里填的姓名）；没填过退回账号昵称，但注册默认昵称「微信用户」不算名字；都取不到时为 `null`，App 自己退回显示（如「店主」「店员」或脱敏手机号），不要直接显示 `recordedBy` 这串账号号。判断「是不是我记的」用 `GET /biz/context` 新增的 `actorNo`（与 `recordedBy`、`history[].by` 同值），相等就显示「我」。（2026-11-09 166 联调：原先取账号昵称，店主显示成「微信用户」，按用户拍板改为店员名。）
+  - `recordedByName`（以及 `history[].byName`）：取店员在本主体下的显示名（「我的 › 显示名」/ 店员管理里填的姓名）；没填过退回账号昵称，但注册默认昵称「微信用户」不算名字；都取不到时为 `null`，App 自己退回显示（如「店主」「店员」或脱敏手机号），不要直接显示 `recordedBy` 这串账号号。判断「是不是我记的」用 `GET /biz/context` 的 `staffNo`（与 `recordedBy`、`history[].by` 同值），相等就显示「我」；`actorNo` 是登录号，店主的登录号与员工号不同，不能拿来比（2026-12-25 更正：2026-12-23 `f6ed0ce1f7` 起操作人一律记员工号，更早的记录仍是登录号）。（2026-11-09 166 联调：原先取账号昵称，店主显示成「微信用户」，按用户拍板改为店员名。）
   - 列表每行都带 `history`：一条记录通常 1–3 个事件，一页 ≤ 50 行，体积可接受；不另开详情接口。若日后出现大量多次更正，再改成列表只给 `corrected`、详情另取（契约加法，不破坏旧包）。
 
 ### 金额与小数位
@@ -242,7 +243,7 @@ App 收款 Tab **已经**在客户端把支付单与外部记录合并显示（`
 | 请求体 | `amountMinor`(long, 必填) · `currency`(必填) · `method`(必填) · `orderNo?`(≤64) · `note?`(≤100 字) · `receivedAt?`(ISO 8601；不传 = 服务器当前时间；不得晚于现在 +2 分钟；不得早于**门店市场时区**「今天 − 31 天」的 00:00 —— App 时间选择器按同一下限限制) |
 | `orderNo` 是什么 | `GET /biz/order` 返回的订单号，即子单号（`ord_sub_order.sub_order_no`）；App 两个来源（订单详情入口、记账页「選擇訂單」走 `/biz/order?caller=RETAIL`）都是它。校验条件同 `MerchantOrderServiceImpl#require`（主体 + 当前门店 + 子单号）。不在 `ord_sub_order` 里的号（手填的其他单据号、主单号）→ 10404。App 手填框保留，但 10404 时提示「找不到這張訂單，可不填訂單號」 |
 | 响应 | `OfflineRecordView` |
-| 错误 | 10400 参数不合法 / 币种不是门店币种 / 金额不在币种步长上 / `receivedAt` 越界 / 未知字段（含旧字段 `requestId`）；10404 `orderNo` 不是本店的订单；20024 `orderNo` 是零售线上单、还在等顾客线上付款（2026-12-25 加）；10409 同一幂等键但请求体不同；70006 无权限 |
+| 错误 | 10400 参数不合法 / 币种不是门店币种 / 金额不在币种步长上 / `receivedAt` 越界 / 未知字段（含旧字段 `requestId`）；10404 `orderNo` 不是本店的订单；20024 `orderNo` 是零售线上单、还在等顾客线上付款（2026-12-25 加）；20052 `orderNo` 是还没结账的后付点菜单（2026-12-25 加，AC11）；10409 同一幂等键但请求体不同；70006 无权限 |
 | 幂等 | 唯一键 `(tenant_no, entity_no, store_no, idem_key_hash)`；命中且请求摘要相同 → 原样返回第一次那条（HTTP 200、`code=0`）；摘要不同 → 10409。并发双写靠唯一键兜底：`DuplicateKeyException` 后重查一次（同 `OfflineReceiptServiceImpl#confirm`） |
 
 #### 2. `GET /biz/payment/offline-records` —— 列表
@@ -286,6 +287,9 @@ App 收款 Tab **已经**在客户端把支付单与外部记录合并显示（`
 #### 已拍板各条落到契约上的地方
 
 - **D3（2026-12-25 补）**：带的 `orderNo` 是零售线上单、还在等顾客线上付款时拒收，回 20024；其余仍只作引用。
+- **D3（2026-12-25 再补，X79）**：带的 `orderNo` 是还没结账的后付点菜单时拒收，回 20052。钱由结账单收；单独记一笔，点菜单仍是未付，之后结账会再收一次，收款汇总比餐饮日结多出这一笔。现在的代码里没有正当的单独收款路径：点菜单的合并支付单一直是 `WAIT_PAY`，「当面收款确认」只认 `WAIT_OFFLINE_PAY`；投影里判 `paid_at` 非空，只为兼容更早单独收过款的旧单。
+- **收款码、付款链接、「＋收款」（X79）**：出码与付款链接原来回 10404，现在回 20052；「＋收款」原来不认得这张单，会当成别的业务单号另建一笔挂不上订单的收款，现在同样拒。已结账的点菜单走这三样回 20024。指定终端收款与储值付款原来就拒，没动。
+- **端上要跟的（X79）**：Pocket 登记收款遇到不认得的码只显示「登記收款失敗，請稍後再試」，要给 20052 配一句（`OrderManualActions.kt` 的 `manualText`）。b-app 没有页面用记一笔，不用改。
 - **D3-D**：列表加 `orderNo?`（精确匹配），订单详情据此判断「已有外部記錄」、隐藏 / 置灰「記一筆」。C（记完再问是否标已付、调已有 `confirm-offline-pay`）全在 App 侧，后端不改。
 - **D7-C**：更正 / 作废只在「记账时刻（`recordedAt`）不早于门店市场时区今天 − 31 天 00:00」时允许；越界回 **10409**（状态不允许，不是参数错）。App 按 `recordedAt` 自己判断、超窗隐藏按钮。
 - **D10-B**：更正请求体加 `receivedAt?`（不传 = 不改；上下界同接口 1）；事件表加 `from_received_at` / `to_received_at`，`history[]` 加 `fromReceivedAt` / `toReceivedAt`（只在这一步改了实收时间时有值）。「新值与旧值完全相同」把实收时间也算进去。
@@ -432,6 +436,8 @@ App 侧（ai-shop-bapp，不在本仓库）：按「差异」表改 `features/co
 | AC9 | `StoreScopedDailyRoutesFlowTest#new_model_store_member_reaches_offline_records` | ✓ | — |
 | AC10 | `BizOfflineRecordFlowTest#twd_store_records_480_dollars_as_48000_minor` | ✓ | — |
 | AC10 | `BizOfflineRecordFlowTest#twd_amount_not_whole_dollar_rejected_on_record_and_correct` | ✓ | 未做（按 java.md §八不强制） |
+| AC11 | `BizOfflineRecordFlowTest#unsettled_batch_order_is_collected_on_its_bill`、`#settled_batch_order_still_takes_a_reference_record`、`#prepay_order_still_takes_cash`、`#retail_order_still_takes_cash` | ✓ | — |
+| AC11 | `StoreOrderCollectionServiceTest#aBatchOrderIsCollectedOnItsBill`；整链 `FoodPostpaySceneNativeIT#twoTablesBecomeOneBill`（结账前两个入口都拒，之后结账单照常收现金） | ✓ | — |
 
 真实输出（surefire 摘要）：
 

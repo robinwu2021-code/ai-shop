@@ -5,6 +5,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
@@ -13,11 +16,14 @@ import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import ai.neargo.shop.promotion.service.GroupSettleService;
 import ai.neargo.shop.spi.trade.GroupOrderPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +32,8 @@ import java.util.function.Supplier;
 /** 拼团的状态收口：审核、到期未成团、中止、散团、改状态。凡是置 {@code FAILED} 的都在这里，退款跟着走。 */
 @Service
 public class GroupSettleServiceImpl implements GroupSettleService {
+
+    private static final Logger log = LoggerFactory.getLogger(GroupSettleServiceImpl.class);
 
     private final GroupBuyMapper groupBuyMapper;
     private final GroupOrderPort groupOrderPort;
@@ -52,25 +60,44 @@ public class GroupSettleServiceImpl implements GroupSettleService {
      * 某张在分账回退上失败的，或团失败之后才付进来的，下一轮会被接住。
      */
     @Override
-    public int expireOverdue(long now) {
+    public Tally expireOverdue(long now) {
         List<MktGroupBuy> due = scoped(() -> groupBuyMapper.selectList(Wrappers.<MktGroupBuy>lambdaQuery()
                 .eq(MktGroupBuy::getStatus, MktGroupBuy.OPEN)
                 .lt(MktGroupBuy::getEndAt, UtcTime.of(now))
                 .last("limit 200")));
-        int failed = 0;
-        for (MktGroupBuy g : due) {
-            if (fail(g.getGroupNo(), List.of(MktGroupBuy.OPEN))) {
-                failed++;
-                groupOrderPort.refundAll(g.getGroupNo(), "拼团未成团，自动退款");
+        Set<String> unfinished = new HashSet<>();
+        int failed = RecoveryBatch.run(due, g -> {
+            if (!fail(g.getGroupNo(), List.of(MktGroupBuy.OPEN))) {
+                return Outcome.SKIPPED;
             }
-        }
+            // 没退完不在这里记：团已是 FAILED，下面的补扫马上会再碰到它，以那一次为准
+            refundOverdue(g.getGroupNo());
+            return Outcome.DONE;
+        }, (g, e) -> {
+            log.error("[拼团] {} 到期处理失败，下一轮再试", g.getGroupNo(), e);
+            unfinished.add(g.getGroupNo());
+        }).done();
         LocalDateTime since = LocalDateTime.now().minusDays(3);
         scoped(() -> groupBuyMapper.selectList(Wrappers.<MktGroupBuy>lambdaQuery()
                         .eq(MktGroupBuy::getStatus, MktGroupBuy.FAILED)
                         .ge(MktGroupBuy::getUpdatedAt, since)
                         .select(MktGroupBuy::getGroupNo)))
-                .forEach(g -> groupOrderPort.refundAll(g.getGroupNo(), "拼团未成团，自动退款"));
-        return failed;
+                .forEach(g -> {
+                    if (!refundOverdue(g.getGroupNo())) {
+                        unfinished.add(g.getGroupNo());
+                    }
+                });
+        return new Tally(failed, 0, unfinished.size());
+    }
+
+    /** 退一个团；一个团退不动不影响别的团。返回是否退完 */
+    private boolean refundOverdue(String groupNo) {
+        try {
+            return groupOrderPort.refundAll(groupNo, "拼团未成团，自动退款").failed() == 0;
+        } catch (RuntimeException e) {
+            log.error("[拼团] {} 退款没做成，下一轮补扫再试", groupNo, e);
+            return false;
+        }
     }
 
     /*

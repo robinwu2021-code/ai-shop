@@ -5,6 +5,7 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.job.JobResults;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -18,7 +19,7 @@ public class DiningTransactionRecoveryJob implements JobHandler {
     public DiningTransactionRecoveryJob(DiningTransactionRecoveryService recovery) { this.recovery = recovery; }
     @Override public String name() { return NAME; }
     @Override public JobResult run(JobInvocation invocation) {
-        try {
+        return JobResults.guarded("FOOD source recovery unavailable", () -> {
             var result = recovery.recoverDue(50);
             String detail = "Source projections: claimed=" + result.claimed() + ", synchronized=" + result.complete()
                     + ", pending=" + result.pending() + ", failed=" + result.failed()
@@ -26,9 +27,7 @@ public class DiningTransactionRecoveryJob implements JobHandler {
             var round = result.failed() == 0 ? JobResult.ok(detail)
                     : JobResult.failed(detail, "FOOD_SOURCE_RECOVERY_PENDING");
             return round.withBacklog(result.unreportedHandovers().size());
-        } catch (RuntimeException unavailable) {
-            return JobResult.failed("FOOD source recovery unavailable", unavailable.getClass().getSimpleName());
-        }
+        });
     }
     /** 上菜很久还没报到零售的，写出批次号给人看；多了只列前几个 */
     private static String unreported(List<String> batches) {

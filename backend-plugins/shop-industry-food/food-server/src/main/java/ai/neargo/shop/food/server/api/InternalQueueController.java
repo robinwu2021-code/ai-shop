@@ -1,6 +1,9 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus.On;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
@@ -14,8 +17,6 @@ import ai.neargo.shop.food.spi.QueueInternalApi.ChangeCommand;
 import ai.neargo.shop.food.spi.QueueInternalApi.SeatCommand;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC, on = {@On(status = 409, codes = ErrorCode.FOOD_TABLE_RESERVED)})
 public class InternalQueueController {
     private final QueueService service;
     public InternalQueueController(QueueService service) { this.service=service; }
@@ -54,17 +56,5 @@ public class InternalQueueController {
     @PostMapping("/internal/food/queue/recoverSeating")
     public QueueVO recoverSeating(@Valid @RequestBody Identity c) {
         return service.recoverSeating(c.entity(),c.store(),c.actor(),c.ticketNo());
-    }
-
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status=switch(failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case CONFLICT, FOOD_TABLE_RESERVED -> 409;
-            default -> 500;
-        };
-        return ResponseEntity.status(status).build();
     }
 }

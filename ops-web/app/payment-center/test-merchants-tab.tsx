@@ -11,7 +11,7 @@ import type { ActionSpec } from "@/components/ui/action-host";
 import { DetailBody } from "@/components/ui/detail-drawer";
 import { PayListPage, PayRefCell } from "@/app/payment-center/_kit/pay-kit";
 import { MERCHANT_STATUSES, type MerchantRow } from "@/app/payment-center/_api/types";
-import { fmtTime } from "@/lib/utils";
+import { fmtMarketTime } from "@/lib/utils";
 import { useCopy } from "@/lib/use-copy";
 import { usePc, useRun, useStatusMap, useTabList } from "./shared";
 import { useMerchantPageActions } from "./merchant-workspace";
@@ -44,7 +44,7 @@ export function TestMerchantsTab({ header }: { header: React.ReactNode }) {
         { label: c.merchantName, value: r.displayName },
         { label: c.colStatus, value: <StatusBadge value={r.status} map={statusMap} /> },
         { label: c.storeCount, value: r.storeCount },
-        { label: c.colCreated, value: fmtTime(r.createdAt) },
+        { label: c.colCreated, value: fmtMarketTime(r.createdAt, r.market) },
       ] }]} />;
     },
   }];
@@ -53,7 +53,7 @@ export function TestMerchantsTab({ header }: { header: React.ReactNode }) {
     { header: c.merchantName, cell: (r) => r.displayName },
     { header: c.colStatus, cell: (r) => <StatusBadge value={r.status} map={statusMap} /> },
     { header: c.storeCount, numeric: true, cell: (r) => r.storeCount },
-    { header: c.colCreated, cell: (r) => fmtTime(r.createdAt) },
+    { header: c.colCreated, cell: (r) => fmtMarketTime(r.createdAt, r.market) },
   ];
 
   return (

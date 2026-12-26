@@ -16,6 +16,7 @@ import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { money } from "@shared/utils/money";
 import type { MarketingSummary } from "@shared/types";
+import { hourMinute } from "@shared/utils/datetime";
 
 const merchant = useMerchantStore();
 const sum = ref<MarketingSummary | null>(null);
@@ -28,11 +29,6 @@ async function load() {
   } catch {
     failed.value = true;
   }
-}
-
-function hhmm(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function go(url: string) {
@@ -82,7 +78,7 @@ onShow(async () => {
             {{ $t("marketing.periodsShort", { n: sum.periodsShort }) }}
           </text>
           <text v-else-if="sum && sum.periodTodayCutoffAt" class="sh-muted sh-num">
-            {{ $t("marketing.periodToday", { n: sum.periodTodayQty, t: hhmm(sum.periodTodayCutoffAt) }) }}
+            {{ $t("marketing.periodToday", { n: sum.periodTodayQty, t: hourMinute(sum.periodTodayCutoffAt) }) }}
           </text>
           <text v-else-if="sum" class="sh-muted">{{ $t("marketing.periodNone") }}</text>
           <sh-icon name="chevronRight" :size="22" color="var(--sh-sub)"></sh-icon>

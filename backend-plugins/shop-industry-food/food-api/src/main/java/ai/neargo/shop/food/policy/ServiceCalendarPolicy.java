@@ -3,6 +3,7 @@ package ai.neargo.shop.food.policy;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OpenHours;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 
 import java.time.Instant;
@@ -34,9 +35,7 @@ public final class ServiceCalendarPolicy {
 
     /** Calendar readers need only original clock fields, without fabricating a payment policy. */
     public static LocalDate businessDate(Instant at, String timezone, int cutoverMinute) {
-        var local = at.atZone(ZoneId.of(timezone));
-        int minute = local.getHour() * 60 + local.getMinute();
-        return minute < cutoverMinute ? local.toLocalDate().minusDays(1) : local.toLocalDate();
+        return BusinessCalendar.current().in(ZoneId.of(timezone)).cutover(cutoverMinute).dateOf(at);
     }
 
     /**

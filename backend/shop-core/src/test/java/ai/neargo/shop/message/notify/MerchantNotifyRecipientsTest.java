@@ -1,6 +1,7 @@
 package ai.neargo.shop.message.notify;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.message.entity.MchNotifyRecipient;
 import ai.neargo.shop.message.mapper.MessageMappers.MchNotifyRecipientMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -76,6 +77,21 @@ class MerchantNotifyRecipientsTest {
         var s = service(null);
         assertThatThrownBy(() -> s.setWecom(STORE, "https://example.com/hook", "op"))
                 .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("★★★ 前缀对但地址坏了（夹空格、换行、非法字符、没有 key）也拒 —— 存进去就永远发不出去")
+    void rejectsMalformedWebhook() {
+        String send = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send";
+        for (String bad : List.of(send + "?key=abc def", send + "?key=abc\ndef", send + "?key=<abc>", send + "?key=abc%zz",
+                send, send + "?key=", "https://qyapi.weixin.qq.com/ 复制 " + send + "?key=abc")) {
+            assertThatThrownBy(() -> service(null).setWecom(STORE, bad, "op")).as(bad)
+                    .isInstanceOf(BizException.class)
+                    .satisfies(e -> assertThat(String.valueOf(e.getMessage())).doesNotContain("abc"))
+                    .extracting("errorCode").isEqualTo(ErrorCode.NOTIFY_WEBHOOK_INVALID);
+        }
+        service(null).setWecom(STORE, "  " + send + "?key=693a91f6-7xxx-4bc4-97a0-0ec2sifa5aaa ", "op");
+        service(null).setWecom(STORE, "", "op");
     }
 
     @Test

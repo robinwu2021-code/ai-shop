@@ -53,7 +53,7 @@ public class InvoiceTransmissionJob implements JobHandler {
     @Scheduled(cron = "${shop.invoice.transmission.cron:15 * * * * *}")
     @SchedulerLock(name = "invoice-transmission", lockAtLeastFor = "PT10S", lockAtMostFor = "PT5M")
     public void scan() {
-        jobs.run(name(), () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

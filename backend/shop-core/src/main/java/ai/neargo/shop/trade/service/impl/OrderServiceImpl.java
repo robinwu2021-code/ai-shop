@@ -106,6 +106,7 @@ import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderStatusView;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import java.security.SecureRandom;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -225,6 +226,7 @@ public class OrderServiceImpl implements OrderService {
     @Value("${shop.trade.online-pricing:LEGACY}")
     private OnlinePricing onlinePricing = OnlinePricing.LEGACY;
     @Autowired private OrderBenefitPort orderBenefits;
+    @Autowired private StoreCalendars storeCalendars;
     @Autowired private OnlineSaleQuote saleQuotes;
     @Autowired
     private OrderCreateRequestHasher createRequestHasher;
@@ -670,6 +672,13 @@ public class OrderServiceImpl implements OrderService {
         return DataScopeContext.executeWithoutScope(() -> merchantPort.storeNames(nos));
     }
 
+    /** 主体号 → 门店时区。同一主体只查一次 */
+    private Map<String, String> timeZonesOf(Stream<String> entityNos) {
+        Map<String, String> out = new HashMap<>();
+        entityNos.filter(Objects::nonNull).distinct().forEach(no -> out.put(no, storeCalendars.timeZoneOf(no)));
+        return out;
+    }
+
     private static java.util.Set<String> intersect(java.util.Set<String> a,
                                                    java.util.Set<String> b) {
         java.util.Set<String> out = new java.util.LinkedHashSet<>(a);
@@ -706,7 +715,8 @@ public class OrderServiceImpl implements OrderService {
         // 但**优惠要按下单时同一套规则算**，否则结算页显示的金额和实付对不上
         Benefits benefits = benefitsOf(cmd, split, group, userNo, PricingUse.PREVIEW);
         String currency = currencyOf(split);
-        return split.toVO(benefits.discounts(), pickups, remainingOf(split, userNo), storeNamesOf(split), currency)
+        return split.toVO(benefits.discounts(), pickups, remainingOf(split, userNo), storeNamesOf(split),
+                        timeZonesOf(split.groups.stream().map(Group::merchantNo)), currency)
                 .withDiscountLines(discountLinesOf(benefits))
                 // 优惠选项与最省组合（批 2）：只在预览算，下单时按顾客提交的选择走
                 .withOffers(benefits.offers())
@@ -3216,7 +3226,7 @@ public class OrderServiceImpl implements OrderService {
              * 「已评价的单照样显示去评价」「售后进行中整张卡不显示」
              * 「拆单提示不显示」，三条都不报错。见 TDD-交互清单缺口修复 G15。
              */
-            OrderVO vo = orderView(material).withDetail(
+            OrderVO vo = orderView(material, storeCalendars.timeZoneOf(sub.getEntityNo())).withDetail(
                     reviewQueryPort.reviewed(sub.getStoreOrderNo()),
                     afterSaleService.ofSubOrder(sub.getStoreOrderNo()).orElse(null),
                     sub.getPayGroupNo() == null ? 1 : subOrderMapper.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
@@ -3422,7 +3432,8 @@ public class OrderServiceImpl implements OrderService {
         var summaries = logisticsPort == null ? java.util.Map.<String, ai.neargo.shop.spi.logistics.LogisticsPort.SyncResult>of()
                 : logisticsPort.summariesOf(result.records().stream()
                         .map(m -> m.order().getStoreOrderNo()).toList());
-        return PageData.of(result.records().stream().map(m -> orderView(m)
+        var zones = timeZonesOf(result.records().stream().map(m -> m.order().getEntityNo()));
+        return PageData.of(result.records().stream().map(m -> orderView(m, zones.get(m.order().getEntityNo()))
                         .withPaymentResolution(m.payment().getPayGroupNo() == null ? null
                                 : conflicts.get(m.payment().getPayGroupNo()))
                         .withLogisticsSync(asLogisticsSync(summaries.get(m.order().getStoreOrderNo())))).toList(),
@@ -3600,19 +3611,24 @@ public class OrderServiceImpl implements OrderService {
      * <p>不设条数上限，关不掉的单不会占住别人的名额。
      */
     @Override
-    public int closeExpiredOrders(long now) {
+    public RecoveryBatch.Tally closeExpiredOrders(long now) {
         creationRecovery.recoverAbandoned(now);
         List<OrdOrder> expired = orderMapper.selectList(unpaidPast(now).apply(DineBatchMapper.NOT_DINE_BATCH_GROUP));
         return RecoveryBatch.run(expired,
-                order -> RecoveryBatch.Outcome.of(Boolean.TRUE.equals(
-                        closeTransactions.execute(tx -> closeExpired(order.getPayGroupNo(), now)))),
-                (order, e) -> {
-                    if (e instanceof BizException biz && biz.errorCode() == ErrorCode.ORDER_POINTS_MANUAL_REQUIRED) {
-                        log.warn("[close] {} 历史积分待人工处理，不自动关闭", order.getPayGroupNo());
-                    } else {
-                        log.error("[close] {} 超时关单失败，已回滚这一单，下一轮再试", order.getPayGroupNo(), e);
-                    }
-                }).done();
+                order -> closeInOwnTransaction(order.getPayGroupNo(), now),
+                (order, e) -> log.error("[close] {} 超时关单失败，已回滚这一单，下一轮再试", order.getPayGroupNo(), e));
+    }
+
+    private RecoveryBatch.Outcome closeInOwnTransaction(String orderNo, long now) {
+        try {
+            return RecoveryBatch.Outcome.of(
+                    Boolean.TRUE.equals(closeTransactions.execute(tx -> closeExpired(orderNo, now))));
+        } catch (BizException e) {
+            if (e.errorCode() != ErrorCode.ORDER_POINTS_MANUAL_REQUIRED) throw e;
+            // 等人处理，重试也不会好：算失败的话任务会一直红
+            log.warn("[close] {} 历史积分待人工处理，不自动关闭", orderNo);
+            return RecoveryBatch.Outcome.PENDING;
+        }
     }
 
     /** 扫到之后可能已经付款、取消或改了到期时间：锁住再看一眼，仍待付且到期才关。付款也是先锁这一行 */
@@ -4349,9 +4365,11 @@ public class OrderServiceImpl implements OrderService {
          *     确认页据它按取货点分组 —— 两家配到同一个点要合并成一组，
          *     按商家分会让人以为要跑两趟
          * @param storeNames 门店号 → 店名：子单段头显示门店名（ADR-031）
+         * @param timeZones 主体号 → 时区：预约时段按门店当地时间选
          */
         OrderVO toVO(Discounts discounts, java.util.Map<String, PickupPick> pickups,
-                     Map<String, Quota> quotas, Map<String, String> storeNames, String currency) {
+                     Map<String, Quota> quotas, Map<String, String> storeNames,
+                     Map<String, String> timeZones, String currency) {
             List<OrderVO> children = groups.stream().map(g -> new OrderVO(
                     null, null, OrdOrder.WAIT_PAY, null, g.merchantNo, g.merchantName,
                     g.lines.stream().map(l -> itemOf(l, g.merchantNo, quotas)).toList(),
@@ -4369,7 +4387,8 @@ public class OrderServiceImpl implements OrderService {
                     .withPickupDistance(pickups.containsKey(g.key())
                             ? pickups.get(g.key()).distanceM() : null)
                     .withStore(g.storeNo() == null ? null
-                            : new OrderVO.StoreBrief(g.storeNo(), storeNames.get(g.storeNo())))).toList();
+                            : new OrderVO.StoreBrief(g.storeNo(), storeNames.get(g.storeNo()),
+                                    timeZones.get(g.merchantNo())))).toList();
 
             return new OrderVO(null, null, OrdOrder.WAIT_PAY, null, null, null,
                     children.stream().flatMap(c -> c.items().stream()).toList(),
@@ -4476,12 +4495,12 @@ public class OrderServiceImpl implements OrderService {
         return orderViewBase(s, order).withGroup(s.getGroupNo());
     }
 
-    private OrderVO orderView(StoreOrderMaterial material) {
+    private OrderVO orderView(StoreOrderMaterial material, String timeZone) {
         var nodes = material.timeline().stream().map(log -> new OrderVO.TimelineNode(log.getStatus(),
                 log.getLabel(), nz(log.getAt()))).toList();
         String storeNo = material.order().getStoreNo();
         OrderVO.StoreBrief store = storeNo == null || storeNo.isBlank() ? null
-                : new OrderVO.StoreBrief(storeNo, material.storeName());
+                : new OrderVO.StoreBrief(storeNo, material.storeName(), timeZone);
         return orderViewBase(material.order(), material.payment(), material.items(), nodes, store)
                 .withGroup(material.order().getGroupNo());
     }
@@ -4605,7 +4624,7 @@ public class OrderServiceImpl implements OrderService {
         }
         String name = DataScopeContext.executeWithoutScope(
                 () -> merchantPort.storeNames(List.of(no)).get(no));
-        return new OrderVO.StoreBrief(no, name);
+        return new OrderVO.StoreBrief(no, name, storeCalendars.timeZoneOf(s.getEntityNo()));
     }
 
     /** 子单上的收件人快照 → VO。三列都空（自提单）时给 null，让端上少判一层 */

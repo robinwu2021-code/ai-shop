@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
+import ai.neargo.shop.observability.MdcTasks;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.shop.auth.SecurityUtils;
@@ -628,7 +629,7 @@ public final class WorkOrderCoordinator {
                 : result));
         steps.save(op);
         notices.tasksOpened(scope.storeNo(), op.getAppointmentNo(), opened);
-        String requestId = MDC.get("requestId");
+        String requestId = MDC.get(MdcTasks.REQUEST_ID);
         AfterCommit.run("beauty.work_order.opened", () -> LOG.info(
                 "beauty.work_order.opened requestId={} operationNo={} appointmentNo={} workOrderNo={}",
                 requestId, result.operationNo(), result.appointmentNo(), result.workOrderNo()));

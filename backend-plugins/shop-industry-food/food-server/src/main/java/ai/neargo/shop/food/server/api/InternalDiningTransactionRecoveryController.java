@@ -1,14 +1,14 @@
 package ai.neargo.shop.food.server.api;
 
-import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.InternalFailureStatus.Base;
+import ai.neargo.shop.common.InternalFailureStatus.On;
+import ai.neargo.shop.common.InternalFailureStatus;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.spi.DiningTransactionRecoveryInternalApi;
 import org.springframework.context.annotation.Conditional;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,15 +17,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@InternalFailureStatus(base = Base.BASIC, fallback = 503, on = {
+        @On(status = 503, codes = {ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND, ErrorCode.CONFLICT})})
 public class InternalDiningTransactionRecoveryController {
     private final DiningTransactionRecoveryService recovery;
     public InternalDiningTransactionRecoveryController(DiningTransactionRecoveryService recovery) { this.recovery = recovery; }
     @PostMapping(DiningTransactionRecoveryInternalApi.PATH)
     public DiningTransactionRecoveryService.Report recover(@RequestBody DiningTransactionRecoveryInternalApi.Scan request) {
         return recovery.recoverDue(request.limit());
-    }
-    @ExceptionHandler(BizException.class)
-    public ResponseEntity<Void> businessFailure(BizException failure) {
-        return ResponseEntity.status(failure.errorCode() == ErrorCode.BAD_REQUEST ? 400 : 503).build();
     }
 }

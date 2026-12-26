@@ -14,6 +14,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** Source metrics distinguish restaurant metadata from authoritative financial evidence. */
 public final class BusinessCloseContracts {
@@ -39,6 +44,13 @@ public final class BusinessCloseContracts {
      * @param handleAt     去哪处理，取值见同一节
      * @param businessDate 它属于哪个营业日；可能早于正在关的这一天
      * @param amountMinor  牵涉的金额；说不出就为空
+     * @param originalRef  前几天留下来的那条才有：最早是哪一件，批次号、营运事项号、预订单号、交接号
+     * @param originalDate 那件的营业日
+     * @param originalReason 那件是哪一种：ORDER_PENDING、OPERATION_CASE、SERVICE_FORM、HANDOVER
+     * @param ownerNo      最近一次留下来时定的负责人
+     * @param ownerName    姓名在读的时候查，不进签核快照；查不到就没有，页面显示编号
+     * @param proposedBy   最近一次是谁提出的
+     * @param carryReason  最近一次写的原因
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Issue(
@@ -51,7 +63,45 @@ public final class BusinessCloseContracts {
             String checkNo,
             String tableNo,
             String tableName,
-            Long amountMinor) {}
+            Long amountMinor,
+            String originalRef,
+            LocalDate originalDate,
+            String originalReason,
+            String ownerNo,
+            String ownerName,
+            String proposedBy,
+            String proposedByName,
+            String carryReason) {
+        public Issue(String kind, String sourceRef, String reason, String handleAt, LocalDate businessDate,
+                String batchNo, String checkNo, String tableNo, String tableName, Long amountMinor) {
+            this(kind, sourceRef, reason, handleAt, businessDate, batchNo, checkNo, tableNo, tableName, amountMinor,
+                    null, null, null, null, null, null, null, null);
+        }
+
+        public Issue withOrigin(String ref, LocalDate date, String why) {
+            return new Issue(kind, sourceRef, reason, handleAt, businessDate, batchNo, checkNo, tableNo, tableName,
+                    amountMinor, ref, date, why, ownerNo, ownerName, proposedBy, proposedByName, carryReason);
+        }
+
+        public Issue withCarry(String owner, String proposer, String why) {
+            return new Issue(kind, sourceRef, reason, handleAt, businessDate, batchNo, checkNo, tableNo, tableName,
+                    amountMinor, originalRef, originalDate, originalReason, owner, null, proposer, null, why);
+        }
+
+        public Issue withTable(String no, String name) {
+            return new Issue(kind, sourceRef, reason, handleAt, businessDate, batchNo, checkNo, no, name, amountMinor,
+                    originalRef, originalDate, originalReason, ownerNo, ownerName, proposedBy, proposedByName,
+                    carryReason);
+        }
+
+        public Issue withNames(Map<String, String> names) {
+            if (ownerNo == null && proposedBy == null) return this;
+            return new Issue(kind, sourceRef, reason, handleAt, businessDate, batchNo, checkNo, tableNo, tableName,
+                    amountMinor, originalRef, originalDate, originalReason, ownerNo,
+                    ownerNo == null ? null : names.get(ownerNo), proposedBy,
+                    proposedBy == null ? null : names.get(proposedBy), carryReason);
+        }
+    }
 
     /**
      * 这个营业日的单收了多少（最小货币单位），逐单取自零售。按下单的营业日算：跨日收的、跨日退的都算回原来那天；
@@ -76,6 +126,33 @@ public final class BusinessCloseContracts {
 
     /** 这天赠掉的菜，不在实收里。{@code count} 是几笔，{@code amountMinor} 是免掉多少；赠过又退掉的不算 */
     public record Gifts(long count, long amountMinor) {}
+
+    /**
+     * 这天不是餐饮的单收了多少，只给人看，不并进 {@link Money}。
+     *
+     * @param count          收过钱的单有几张
+     * @param collectedMinor 实收，不减退款
+     * @param refundedMinor  这天退出去的，正数
+     */
+    public record PosSales(long count, long collectedMinor, long refundedMinor) {}
+
+    /** 没有这一栏就是没有，明确写着 null 才是读不到；默认的读法把两样都当成读不到，快照就比不上了 */
+    static final class PosSalesReader extends ValueDeserializer<Optional<PosSales>> {
+        @Override
+        public Optional<PosSales> deserialize(JsonParser parser, DeserializationContext context) {
+            return Optional.of(context.readValue(parser, PosSales.class));
+        }
+
+        @Override
+        public Optional<PosSales> getNullValue(DeserializationContext context) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Object getAbsentValue(DeserializationContext context) {
+            return null;
+        }
+    }
 
     public record ReportVO(
             LocalDate businessDate,
@@ -112,18 +189,39 @@ public final class BusinessCloseContracts {
             /** 没赠过不带 */
             @JsonInclude(JsonInclude.Include.NON_NULL) Gifts gifts,
             /** 现在关到哪了；只有查报表时带，签核快照里没有 */
-            @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing,
+            /**
+             * 收银另收。返回前才补，签核快照里没有这一栏；返回时读不到就明确给 null（{@code Optional.empty()}），
+             * 和三个 0 分得开
+             */
+            @JsonInclude(JsonInclude.Include.NON_NULL) @JsonDeserialize(using = PosSalesReader.class)
+                    Optional<PosSales> posSales) {
         public ReportVO {
             if (originalOrderReceivables != null)
                 originalOrderReceivables = List.copyOf(originalOrderReceivables);
         }
 
         public ReportVO withClosing(Closing value) {
+            return with(issues, value, posSales);
+        }
+
+        /** @param value 读不到给 null */
+        public ReportVO withPosSales(PosSales value) {
+            return with(issues, closing, Optional.ofNullable(value));
+        }
+
+        /** 前几天留下来的那几条补上负责人、提出人的姓名 */
+        public ReportVO withNames(Map<String, String> names) {
+            return with(issues.stream().map(i -> i.withNames(names)).toList(), closing, posSales);
+        }
+
+        private ReportVO with(List<Issue> rows, Closing value, Optional<PosSales> pos) {
             return new ReportVO(businessDate, currency, batchCount, quantitiesByUnit,
                     originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
                     requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
-                    issues, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
-                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, gifts, value);
+                    rows, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, gifts, value,
+                    pos);
         }
     }
 
@@ -182,9 +280,14 @@ public final class BusinessCloseContracts {
             /** 姓名在读的时候查；查不到就没有，页面显示编号 */
             @JsonInclude(JsonInclude.Include.NON_NULL) String previewedByName,
             @JsonInclude(JsonInclude.Include.NON_NULL) String signedByName) {
+        public CloseVO withPosSales(PosSales value) {
+            return new CloseVO(closeNo, dayNo, currency, revision, status, snapshotHash, previousCloseNo,
+                    previewedBy, signedBy, signedAt, report.withPosSales(value), version, previewedByName, signedByName);
+        }
+
         public CloseVO withNames(Map<String, String> names) {
             return new CloseVO(closeNo, dayNo, currency, revision, status, snapshotHash, previousCloseNo,
-                    previewedBy, signedBy, signedAt, report, version,
+                    previewedBy, signedBy, signedAt, report == null ? null : report.withNames(names), version,
                     previewedBy == null ? null : names.get(previewedBy),
                     signedBy == null ? null : names.get(signedBy));
         }
@@ -248,6 +351,84 @@ public final class BusinessCloseContracts {
                     ownerNo == null ? null : names.get(ownerNo),
                     proposedBy == null ? null : names.get(proposedBy),
                     approvedBy == null ? null : names.get(approvedBy));
+        }
+    }
+
+    /** 留下来的那件现在怎样了；页面只看它决定写什么。 */
+    public enum CarryOutcome {
+        /** 单已送到厨房 */
+        SENT(true),
+        /** 客人已付清，正在送厨房；几分钟内没送到会另外列成点单异常 */
+        PAID(true),
+        /** 确定没有这张单，也没有收钱 */
+        NOT_SENT(true),
+        /** 单已撤掉 */
+        CANCELLED(true),
+        /** 先付单建成了，等客人付款 */
+        WAIT_PAY(false),
+        /** 送单还是没有结果 */
+        UNKNOWN(false),
+        /** 营运事项、预订、交接办完了 */
+        DONE(true),
+        /** 营运事项、预订、交接还没办完 */
+        PENDING(false);
+
+        private final boolean resolved;
+
+        CarryOutcome(boolean resolved) { this.resolved = resolved; }
+
+        /** 办完了没有；办完的不再列 */
+        public boolean resolved() { return resolved; }
+    }
+
+    /**
+     * 留下来的一件。编号与日期的意思同 {@link Issue}。
+     *
+     * @param carriedTo 留到哪个营业日
+     * @param state     那件事自己的状态；查不到了就没有
+     * @param mine      是不是交给看的这个人
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CarryItem(
+            String exceptionNo,
+            String currency,
+            String originalRef,
+            LocalDate originalDate,
+            String originalReason,
+            String ownerNo,
+            String ownerName,
+            String proposedBy,
+            String proposedByName,
+            String carryReason,
+            LocalDate carriedTo,
+            CarryOutcome outcome,
+            String state,
+            boolean mine) {
+        public CarryItem withNames(Map<String, String> names) {
+            return new CarryItem(exceptionNo, currency, originalRef, originalDate, originalReason, ownerNo,
+                    names.get(ownerNo), proposedBy, names.get(proposedBy), carryReason, carriedTo, outcome, state,
+                    mine);
+        }
+    }
+
+    /** @param all 是全店的，还是只有自己负责的 */
+    public record CarryList(boolean all, List<CarryItem> items) {
+        public CarryList withNames(Map<String, String> names) {
+            return new CarryList(all, items.stream().map(i -> i.withNames(names)).toList());
+        }
+    }
+
+    public record CarryCheckReq(@NotBlank @Size(max = 32) String exceptionNo) {}
+
+    /**
+     * 再查一次的结果。
+     *
+     * @param resolved 办完了，清单里不再有它
+     * @param checked  这次有没有真的查到；没查到时 {@code outcome} 是现在的状态，可以再按
+     */
+    public record CarryCheck(boolean resolved, boolean checked, CarryOutcome outcome, String state, CarryItem item) {
+        public CarryCheck withNames(Map<String, String> names) {
+            return new CarryCheck(resolved, checked, outcome, state, item.withNames(names));
         }
     }
 

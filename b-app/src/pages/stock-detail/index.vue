@@ -11,6 +11,7 @@
 import { computed, ref, watch } from "vue";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
+import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { createStockRequestScope } from "@/shared/stock-overview";
@@ -212,11 +213,7 @@ function safetyText(n?: number): string {
  * 于是同一笔流水在不同设备上差几个小时，而且不报错。直接重排字符串没有这个洞。
  */
 function at(iso: string): string {
-  // 切片而不是正则：UnoCSS 的 variant-group transformer 会把正则里的
-  // `(\d{2}-\d{2})` 当成 class 变体组去改写，构建直接报
-  // 「Cannot split a chunk that has already been edited」——
-  // 报错指向这一行，但原因与这一行的逻辑毫无关系。
-  return iso.length >= 16 ? `${iso.slice(5, 16).replace("T", " ")}` : iso;
+  return wallMonthDayTime(iso) || iso;
 }
 
 /**
