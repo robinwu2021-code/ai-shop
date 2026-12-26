@@ -979,8 +979,8 @@
         "font-weight": "400"
       },
       "usage": {
-        "b-app": 98,
-        "c-app": 24
+        "b-app": 104,
+        "c-app": 31
       }
     },
     {
@@ -1035,7 +1035,7 @@
         "line-height": "1.5"
       },
       "usage": {
-        "b-app": 191,
+        "b-app": 196,
         "c-app": 37
       }
     },
@@ -1777,7 +1777,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 103,
+        "b-app": 105,
         "c-app": 26
       }
     },
@@ -3254,7 +3254,7 @@
       "name": "biz-item-picker",
       "file": "b-app/src/components/biz/biz-item-picker.vue",
       "scope": "B 端",
-      "lines": 290,
+      "lines": 346,
       "props": [
         "visible: boolean",
         "title: string",
@@ -3262,6 +3262,8 @@
         "picked?: string[]",
         "qtyLabel?: (b: StockBalance) => string",
         "failed?: boolean",
+        "limited?: boolean",
+        "search?: (q: string) => Promise<StockPick>",
         "autoScan?: boolean"
       ],
       "usage": {
@@ -3279,6 +3281,7 @@
         "spacing": [
           8,
           12,
+          16,
           20
         ],
         "radius": [],
@@ -3813,9 +3816,9 @@
         "sh-stat",
         "biz-audience-picker"
       ],
-      "libClassHits": 461,
-      "localSelectors": 12,
-      "localCssLines": 42,
+      "libClassHits": 463,
+      "localSelectors": 13,
+      "localCssLines": 47,
       "rolled": []
     },
     {
@@ -4131,9 +4134,9 @@
         "sh-stat",
         "biz-batch-tag-sheet"
       ],
-      "libClassHits": 43,
-      "localSelectors": 6,
-      "localCssLines": 19,
+      "libClassHits": 44,
+      "localSelectors": 7,
+      "localCssLines": 24,
       "rolled": []
     },
     {
@@ -4146,9 +4149,9 @@
         "sh-scaffold",
         "biz-store-tag"
       ],
-      "libClassHits": 48,
-      "localSelectors": 8,
-      "localCssLines": 25,
+      "libClassHits": 49,
+      "localSelectors": 9,
+      "localCssLines": 30,
       "rolled": []
     },
     {
@@ -4923,9 +4926,9 @@
         "sh-scaffold",
         "sh-sheet"
       ],
-      "libClassHits": 90,
-      "localSelectors": 5,
-      "localCssLines": 18,
+      "libClassHits": 92,
+      "localSelectors": 6,
+      "localCssLines": 23,
       "rolled": []
     },
     {
@@ -5081,9 +5084,9 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 12,
-      "localSelectors": 4,
-      "localCssLines": 19,
+      "libClassHits": 13,
+      "localSelectors": 5,
+      "localCssLines": 24,
       "rolled": []
     },
     {
@@ -5314,7 +5317,7 @@
         "sh-stat",
         "sh-tabs"
       ],
-      "libClassHits": 40,
+      "libClassHits": 41,
       "localSelectors": 20,
       "localCssLines": 78,
       "rolled": []
@@ -5345,7 +5348,7 @@
         "sh-empty",
         "sh-scaffold"
       ],
-      "libClassHits": 63,
+      "libClassHits": 64,
       "localSelectors": 8,
       "localCssLines": 29,
       "rolled": []
@@ -5360,7 +5363,7 @@
         "sh-go",
         "sh-scaffold"
       ],
-      "libClassHits": 20,
+      "libClassHits": 21,
       "localSelectors": 6,
       "localCssLines": 23,
       "rolled": []
@@ -5393,7 +5396,7 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 25,
+      "libClassHits": 26,
       "localSelectors": 11,
       "localCssLines": 43,
       "rolled": []
@@ -5461,9 +5464,9 @@
         "sh-empty",
         "sh-scaffold"
       ],
-      "libClassHits": 13,
-      "localSelectors": 1,
-      "localCssLines": 1,
+      "libClassHits": 14,
+      "localSelectors": 2,
+      "localCssLines": 6,
       "rolled": []
     },
     {
@@ -6098,9 +6101,9 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 5,
-      "localSelectors": 1,
-      "localCssLines": 3,
+      "libClassHits": 6,
+      "localSelectors": 2,
+      "localCssLines": 8,
       "rolled": []
     },
     {
@@ -6174,9 +6177,9 @@
         "sh-sheet",
         "sh-stepper"
       ],
-      "libClassHits": 226,
-      "localSelectors": 72,
-      "localCssLines": 306,
+      "libClassHits": 227,
+      "localSelectors": 73,
+      "localCssLines": 311,
       "rolled": []
     },
     {
@@ -6221,7 +6224,7 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 36,
+      "libClassHits": 37,
       "localSelectors": 17,
       "localCssLines": 64,
       "rolled": []
@@ -6361,9 +6364,9 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 30,
-      "localSelectors": 14,
-      "localCssLines": 60,
+      "libClassHits": 31,
+      "localSelectors": 15,
+      "localCssLines": 65,
       "rolled": [
         {
           "id": "stat",
@@ -6383,9 +6386,9 @@
         "sh-empty",
         "sh-scaffold"
       ],
-      "libClassHits": 10,
-      "localSelectors": 0,
-      "localCssLines": 0,
+      "libClassHits": 11,
+      "localSelectors": 1,
+      "localCssLines": 5,
       "rolled": []
     },
     {
@@ -6597,9 +6600,9 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 14,
-      "localSelectors": 6,
-      "localCssLines": 27,
+      "libClassHits": 15,
+      "localSelectors": 7,
+      "localCssLines": 32,
       "rolled": []
     },
     {
@@ -6613,9 +6616,9 @@
         "sh-scaffold",
         "sh-tabs"
       ],
-      "libClassHits": 57,
-      "localSelectors": 34,
-      "localCssLines": 154,
+      "libClassHits": 58,
+      "localSelectors": 35,
+      "localCssLines": 159,
       "rolled": []
     },
     {
@@ -6742,9 +6745,9 @@
         "sh-empty",
         "sh-sheet"
       ],
-      "libClassHits": 12,
-      "localSelectors": 8,
-      "localCssLines": 29,
+      "libClassHits": 13,
+      "localSelectors": 9,
+      "localCssLines": 33,
       "rolled": []
     },
     {
