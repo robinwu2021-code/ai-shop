@@ -23,10 +23,12 @@ class BizStockControllerRoutingTest {
         SummaryVO summary = controller.summary();
         assertThat(summary.itemCount()).isEqualTo(7);
         controller.balances("shortage", null, 500);
+        controller.balances("shortage", null, -1);
         controller.adjust(new BizStockController.AdjustReq("ITEM-1", 4, "OTHER"));
         assertThat(sent).containsExactly(
                 "GET /api/inventory/v1/console/stock/summary?storeRef=S-01 as E100",
-                "GET /api/inventory/v1/console/stock/balances?filter=shortage&storeRef=S-01&size=500 as E100",
+                "GET /api/inventory/v1/console/stock/balances?filter=shortage&storeRef=S-01&size=200 as E100",
+                "GET /api/inventory/v1/console/stock/balances?filter=shortage&storeRef=S-01&size=1 as E100",
                 "POST /api/inventory/v1/console/stock/adjust as E100 by U1");
     }
 }

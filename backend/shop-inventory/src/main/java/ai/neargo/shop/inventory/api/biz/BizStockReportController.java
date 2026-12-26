@@ -1,5 +1,6 @@
 package ai.neargo.shop.inventory.api.biz;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.inventory.api.console.InventoryVOs.DocumentVO;
@@ -48,7 +49,7 @@ public class BizStockReportController {
                                       @RequestParam(required = false) String no,
                                       @RequestParam(defaultValue = "30") int size) {
         return route.console(c -> c.get("/documents", params("kind", kind, "no", no, "storeRef", route.store(),
-                "size", size), new tools.jackson.core.type.TypeReference<List<DocumentVO>>() { }));
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)), new tools.jackson.core.type.TypeReference<List<DocumentVO>>() { }));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
@@ -62,7 +63,8 @@ public class BizStockReportController {
     public List<RankVO> ranking(@RequestParam(defaultValue = "fast") String type,
                                 @RequestParam(defaultValue = "30") int days,
                                 @RequestParam(defaultValue = "10") int limit) {
-        return route.console(c -> c.get("/report/ranking", params("type", type, "days", days, "limit", limit,
+        return route.console(c -> c.get("/report/ranking", params("type", type, "days", days,
+                "limit", PageBounds.size(limit, PageBounds.LIST_MAX),
                 "storeRef", route.store()), new tools.jackson.core.type.TypeReference<List<RankVO>>() { }));
     }
 

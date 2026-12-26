@@ -1,5 +1,6 @@
 package ai.neargo.shop.inventory.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -53,7 +54,8 @@ public class OpsInventoryController {
                                   @RequestParam(defaultValue = "todo") String type,
                                   @RequestParam(defaultValue = "100") int size) {
         return route.consoleFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/balances",
-                params("type", type, "size", size), new tools.jackson.core.type.TypeReference<List<BalanceVO>>() { }));
+                params("type", type,
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)), new tools.jackson.core.type.TypeReference<List<BalanceVO>>() { }));
     }
 
     /** 商家台账（**只读**）。客服回答「我的货怎么少了」时有据可查。 */
@@ -64,6 +66,7 @@ public class OpsInventoryController {
                                @RequestParam(required = false) Long cursor,
                                @RequestParam(defaultValue = "50") int size) {
         return route.consoleFor(entityNo, SecurityUtils.currentUserNo(), c -> c.get("/platform/ledger",
-                params("itemId", itemId, "cursor", cursor, "size", size), LedgerPageVO.class));
+                params("itemId", itemId, "cursor", cursor,
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)), LedgerPageVO.class));
     }
 }

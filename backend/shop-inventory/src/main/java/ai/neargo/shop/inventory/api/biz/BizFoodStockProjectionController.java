@@ -16,7 +16,7 @@ public class BizFoodStockProjectionController {
     public BizFoodStockProjectionController(FoodStockProjectionQueryService service){this.service=service;}
     @GetMapping("/biz/inventory/food-stock-projections")
     @PreAuthorize("@perm.canBiz('"+BizPerms.STOCK+"')")
-    public PageData<ProjectionVO> list(@RequestParam(defaultValue="1")int page,@RequestParam(defaultValue="20")int size,@RequestParam(required=false)String storeNo){var scope=scope(storeNo);return service.list(scope.merchantNo(),scope.currentStoreNo(),page,size);}
+    public PageData<ProjectionVO> list(@RequestParam(defaultValue="1")int page,@RequestParam(defaultValue="20")int size,@RequestParam(required=false)String storeNo){var scope=scope(storeNo);return service.list(scope.merchantNo(),scope.currentStoreNo(),page,PageBounds.size(size,PageBounds.LIST_MAX));}
     @GetMapping("/biz/inventory/food-stock-projections/{sourceItemNo}")
     @PreAuthorize("@perm.canBiz('"+BizPerms.STOCK+"')")
     public ProjectionVO get(@PathVariable String sourceItemNo,@RequestParam(required=false)String storeNo){var scope=scope(storeNo);return service.get(scope.merchantNo(),scope.currentStoreNo(),sourceItemNo);}
