@@ -787,6 +787,7 @@ public class ReservationServiceImpl implements ReservationService {
         row.setContactRef(req.contactRef().trim());
         if (req.contactPhone() != null)
             row.setContactPhone(req.contactPhone().isBlank() ? null : req.contactPhone().trim());
+        if (req.note() != null) row.setNote(req.note().isBlank() ? null : req.note().trim());
     }
 
     private void update(FnbReservation row, String actor) {
@@ -794,7 +795,7 @@ public class ReservationServiceImpl implements ReservationService {
         if (row.getVersion() == Long.MAX_VALUE || reservations.updateById(row) != 1) conflict();
     }
 
-    /** 写接口与操作记录用的：不带姓名电话。 */
+    /** 写接口与操作记录用的：不带姓名、电话、备注。 */
     private DetailVO detail(FnbReservation row) {
         return new DetailVO(view(row, false), tableNos(row));
     }
@@ -811,7 +812,8 @@ public class ReservationServiceImpl implements ReservationService {
                 row.getVersion(),
                 contact ? row.getContactRef() : null,
                 contact ? row.getContactPhone() : null,
-                noShowFrom(row).toInstant(ZoneOffset.UTC));
+                noShowFrom(row).toInstant(ZoneOffset.UTC),
+                contact ? row.getNote() : null);
     }
 
     /** 不等到时段结束之后：时段比 15 分钟短的，结束就能标。 */

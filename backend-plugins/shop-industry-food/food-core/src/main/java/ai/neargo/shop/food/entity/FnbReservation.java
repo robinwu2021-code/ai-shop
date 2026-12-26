@@ -25,6 +25,9 @@ public class FnbReservation extends BaseEntity {
     /** 可以清掉，所以空值也要写回去；更新一律是整行读出来再写 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String contactPhone;
+    /** 预订备注；同电话，可以清掉 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String note;
     private Integer partySize;
     private LocalDateTime startAt;
     private LocalDateTime endAt;

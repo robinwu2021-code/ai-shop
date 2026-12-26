@@ -247,6 +247,7 @@ CREATE TABLE `fnb_reservation` (
   `buyer_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '真实顾客',
   `contact_ref` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '预订人姓名',
   `contact_phone` varchar(32) DEFAULT NULL COMMENT '预订人电话，明文；没留为空',
+  `note` varchar(200) DEFAULT NULL COMMENT '预订备注，如过敏、儿童椅；没写为空',
   `party_size` int NOT NULL COMMENT '人数',
   `start_at` datetime(3) NOT NULL COMMENT '开始',
   `end_at` datetime(3) NOT NULL COMMENT '结束',

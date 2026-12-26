@@ -31,7 +31,7 @@ class ReservationApiTest {
                     ListReservationsQuery query=call.getArgument(2);
                     assertThat(entity).isEqualTo("E");assertThat(store).isEqualTo("A");
                     assertThat(query.from()).isEqualTo(Instant.parse("2026-10-21T12:00:00Z"));
-                    return PageData.of(List.of(new ReservationVO("R1",2,query.from(),query.to(),"CONFIRMED",null,null,0L,"王","0912",query.to())),1,1,20);
+                    return PageData.of(List.of(new ReservationVO("R1",2,query.from(),query.to(),"CONFIRMED",null,null,0L,"王","0912",query.to(),"靠窗")),1,1,20);
                 });
                 return service;
             }).withPropertyValues("shop.food.enabled=true","spring.profiles.active=api");
@@ -43,6 +43,7 @@ class ReservationApiTest {
             mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.records[0].reservationNo").value("R1"))
                     .andExpect(jsonPath("$.data.records[0].contactRef").value("王"))
                     .andExpect(jsonPath("$.data.records[0].contactPhone").value("0912"))
+                    .andExpect(jsonPath("$.data.records[0].note").value("靠窗"))
                     .andExpect(jsonPath("$.data.records[0].noShowFrom").exists());
             mvc.perform(get("/biz/x/food/stores/A/reservations").header("Authorization",auth)).andExpect(jsonPath("$.code").value(10400));
             mvc.perform(get("/biz/x/food/stores/A/reservations").header("Authorization",helper.auth(c,"denied"))
@@ -64,6 +65,17 @@ class ReservationApiTest {
             mvc.perform(create(auth,body.formatted(""))).andExpect(jsonPath("$.code").value(0));
             for(String phone:List.of("0912abc678","12","---","1".repeat(33))) mvc.perform(create(auth,
                     body.formatted(",\"contactPhone\":\""+phone+"\""))).andExpect(jsonPath("$.code").value(10400));
+        });
+    }
+    /** 备注最多 200 字，空的也收（表示清掉） */
+    @Test void noteLengthIsCheckedAtTheEdge() {
+        runner.run(c -> {
+            var helper=new CheckApiTest();var mvc=helper.mvc(c);var auth=helper.auth(c,"staff");
+            String body="{\"partySize\":2,\"startAt\":\"2026-12-30T12:00:00Z\",\"endAt\":\"2026-12-30T13:00:00Z\","
+                    +"\"contactRef\":\"王\",\"tables\":[{\"tableNo\":\"T\",\"version\":0}],\"note\":\"%s\"}";
+            for(String note:List.of("","对花生过敏","字".repeat(200)))
+                mvc.perform(create(auth,body.formatted(note))).andExpect(jsonPath("$.code").value(0));
+            mvc.perform(create(auth,body.formatted("字".repeat(201)))).andExpect(jsonPath("$.code").value(10400));
         });
     }
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder create(String auth,String body) {

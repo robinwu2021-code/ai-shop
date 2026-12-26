@@ -365,6 +365,32 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
         assertThat(result.path("data").path("reason").asString()).as(result.toString()).isEqualTo(reason);
     }
 
+    /** 备注：建时去掉首尾空白，只有列表与详情回；换桌没带就留着，空字串才清掉；防重与操作记录里都没有 */
+    @Test
+    void theNoteStaysUntilTheStaffClearsIt() throws Exception {
+        String table = host.table(staff).path("tableNo").asString();
+        var start = Instant.now().plus(5, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
+        var body = booked(table, start);
+        body.put("note", " 对花生过敏 ");
+        var created = host.post("/biz/x/food/reservation/create", body, staff, host.key()).path("reservation");
+        assertThat(created.path("note").asString(null)).isNull();
+        var booking = new Booking(created.path("reservationNo").asString(), table, null);
+        assertThat(shown(booking).path("reservation").path("note").asString()).isEqualTo("对花生过敏");
+        move(booking, host.table(staff).path("tableNo").asString());
+        var seen = shown(booking);
+        assertThat(seen.path("reservation").path("note").asString()).isEqualTo("对花生过敏");
+        String moved = seen.path("tableNos").get(0).asString();
+        var cleared = new java.util.HashMap<>(appointment(moved, start));
+        cleared.put("note", "");
+        host.post("/biz/x/food/reservation/update", Map.of("reservationNo", booking.number(), "version",
+                version(booking), "appointment", cleared, "reason", "不过敏了"), staff, host.key());
+        assertThat(shown(booking).path("reservation").path("note").asString(null)).isNull();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_idempotent WHERE result_json LIKE '%对花生过敏%'",
+                Long.class)).isZero();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_operation_receipt")
+                + " WHERE result_json LIKE '%对花生过敏%' OR reason LIKE '%对花生过敏%'", Long.class)).isZero();
+    }
+
     /** 离预约不到 2 小时：散客开台、排队入座都不行，店员看得到是几点的预约；排队的号退回已叫号 */
     @Test
     void walkInsCannotTakeATableReservedWithinTwoHours() throws Exception {

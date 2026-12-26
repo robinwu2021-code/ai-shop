@@ -222,29 +222,32 @@ class ReservationLifecycleTest {
                 .isEqualTo("NO_SHOW");
     }
 
-    /** 姓名电话只有查询回；写接口的回应会存进防重记录，不能带。改期没带电话不抹掉，空字符串才清 */
+    /** 姓名、电话、备注只有查询回；写接口的回应会存进防重记录，不能带。改期没带的不抹掉，空字符串才清 */
     @Test void contactIsReturnedByReadsOnlyAndSurvivesAnOldAppsChange() {
         var asked=request(); var tables=asked.tables();
         var created=service.create("E","S","staff",new CreateReq(2,asked.startAt(),asked.endAt()," 王小明 ",tables,
-                "02-2345 6789#12"),"create-key").reservation();
-        assertThat(created.contactRef()).isNull(); assertThat(created.contactPhone()).isNull();
+                "02-2345 6789#12"," 对花生过敏，要儿童椅 "),"create-key").reservation();
+        assertThat(created.note()).isNull(); assertThat(created.contactRef()).isNull(); assertThat(created.contactPhone()).isNull();
         String number=created.reservationNo();
         var read=service.get("E","S",number).reservation();
         assertThat(read.contactRef()).isEqualTo("王小明"); assertThat(read.contactPhone()).isEqualTo("02-2345 6789#12");
+        assertThat(read.note()).isEqualTo("对花生过敏，要儿童椅");
         var changed=service.change("E","S","staff",number,new ai.neargo.shop.food.dto.ReservationContracts.ChangeReq(0L,
                 new CreateReq(3,asked.startAt(),asked.endAt(),"王小明",tables),"多一人"),"change-1").reservation();
         assertThat(changed.contactRef()).isNull(); assertThat(changed.contactPhone()).isNull();
-        assertThat(service.get("E","S",number).reservation().contactPhone()).isEqualTo("02-2345 6789#12");
+        var kept=service.get("E","S",number).reservation();
+        assertThat(kept.contactPhone()).isEqualTo("02-2345 6789#12"); assertThat(kept.note()).isEqualTo("对花生过敏，要儿童椅");
         service.change("E","S","staff",number,new ai.neargo.shop.food.dto.ReservationContracts.ChangeReq(1L,
-                new CreateReq(3,asked.startAt(),asked.endAt(),"王小明",tables,""),"不留电话"),"change-2");
-        assertThat(service.get("E","S",number).reservation().contactPhone()).isNull();
+                new CreateReq(3,asked.startAt(),asked.endAt(),"王小明",tables,"","  "),"都不留"),"change-2");
+        var cleared=service.get("E","S",number).reservation();
+        assertThat(cleared.contactPhone()).isNull(); assertThat(cleared.note()).isNull();
     }
 
-    /** 不带电话的请求，摘要的内容与加这一项之前一样：换包前后同一个请求键重送仍认得 */
+    /** 不带电话、备注的请求，摘要的内容与加这一项之前一样：换包前后同一个请求键重送仍认得 */
     @Test void aRequestWithoutAPhoneSerializesAsBefore() {
         var at=Instant.parse("2026-12-26T10:00:00Z");
         assertThat(new ObjectMapper().writeValueAsString(new CreateReq(2,at,at.plusSeconds(60),"A",
-                List.of(new TableVersionReq("T",3L))))).doesNotContain("contactPhone");
+                List.of(new TableVersionReq("T",3L))))).doesNotContain("contactPhone","note");
     }
 
     @Test void cancellationEndsLocalHoldThroughOwnerStateAndEmitsAudit() {

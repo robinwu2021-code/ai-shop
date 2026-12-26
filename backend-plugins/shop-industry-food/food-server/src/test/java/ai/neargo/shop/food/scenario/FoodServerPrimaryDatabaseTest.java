@@ -793,7 +793,7 @@ class FoodServerPrimaryDatabaseTest {
                                                         Integer.class))
                                         .isZero();
                                 assertThat(context.getBean(FoodSchemaReady.class).version())
-                                        .isEqualTo("51");
+                                        .isEqualTo("52");
                                 var extraTables = new ArrayList<String>();
                                 for (String code : List.of("T03", "T04"))
                                     extraTables.add(
@@ -1057,9 +1057,10 @@ class FoodServerPrimaryDatabaseTest {
                                                 .andReturn()
                                                 .getResponse()
                                                 .getContentAsString();
+                                // 列表回姓名、电话、备注（丙17、X96）；防重记录里不能有，见下
                                 assertThat(reservations)
-                                        .doesNotContain("protected-contact")
-                                        .doesNotContain("contactRef");
+                                        .contains("\"contactRef\":\"protected-contact\"")
+                                        .contains("\"note\":null");
                                 for (String text :
                                         sql.queryForList(
                                                 "SELECT result_json FROM sys_idempotent",
