@@ -13,7 +13,7 @@ vi.mock("@dcloudio/uni-app", () => ({
   onShow: (f: () => unknown) => void hooks.show.push(f), onLoad: (f: (q: object) => unknown) => void hooks.load.push(f),
   onHide: () => {}, onUnload: () => {}, onPullDownRefresh: () => {}, onReachBottom: () => {},
 }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (k: string, p?: { s?: string }) => (p?.s ? `${k} ${p.s}` : k), te: () => true }) }));
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (k: string, p?: { s?: string; when?: string; zone?: string }) => (p?.when ? `${k} ${p.when} ${p.zone}` : p?.s ? `${k} ${p.s}` : k), te: () => true }) }));
 vi.mock("@shared/ports/push", () => ({ getPushDevice: async () => null }));
 vi.mock("@ai-shop/ui/prompt", () => ({ prompt: vi.fn(), confirm: async () => true, pick: vi.fn() }));
 const api = vi.hoisted(() => ({ list: {} as Record<string, ReturnType<typeof import("vitest").vi.fn>> }));
@@ -86,6 +86,134 @@ describe("时区跟着当前门店", () => {
     expect(m.entityGroups).toHaveLength(1);
     expect(currentOffset()).toBe(480);
   });
+});
+
+/** 与真的 sh-scaffold 同一套规则：没取到、还不知道时，页面正文都不出来 */
+const scaffold = {
+  props: ["pending", "failed", "failedText"], emits: ["retry"],
+  template: `<main><p v-if="failed" class="why" @click="$emit('retry')">{{ failedText }}</p><slot v-else-if="!pending"/></main>`,
+};
+const T9 = { TPE: Date.UTC(2027, 0, 2, 1), DXB: Date.UTC(2027, 0, 1, 5) };
+const slot = (slotNo: string, startAt: number) =>
+  ({ slotNo, startAt, endAt: startAt + 3_600_000, capacity: 1, booked: 0, remaining: 1, status: "OPEN" });
+function later<T>() {
+  let done!: (v: T) => void;
+  return { wait: new Promise<T>((r) => { done = r; }), done };
+}
+const mine = (...nos: string[]) => nos.map((no) => ({ entity: { entityNo: no }, stores: [store(no, zones[no])] }));
+
+describe("排期页：不知道门店时区就不许开", () => {
+  /** 不替页面等时区，直接打开。返回「点开时段」：按钮在就点按钮，不在就直接调，两条路都不许开错 */
+  async function visit() {
+    // App.vue 冷启动做的事：都发出去，都不等
+    const m = useMerchantStore();
+    void m.ensureScope(); void m.ensureStores(); void m.ensureStoreTimeZone();
+    await flushPromises();
+    hooks.show = []; hooks.load = [];
+    const w = mount(Schedule, { global: { mocks: { $t: (k: string) => k }, stubs: { "sh-scaffold": scaffold } } });
+    hooks.show.forEach((f) => f());
+    await flushPromises();
+    const page = (w.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState as
+      { form: { dayOffset: number; hour: number; hours: number; capacity: number }; open(): Promise<void> };
+    const tap = async () => {
+      const btn = w.findAll(".sh-btn").find((b) => b.text() === "schedule.open");
+      await (btn ? btn.trigger("tap") : page.open());
+      await flushPromises();
+    };
+    return { w, page, tap };
+  }
+
+  it("★★★ 时区接口慢：到之前不许开、不显示时刻，到了按门店时间开", async () => {
+    start("DXB");
+    const zone = later<unknown>();
+    api.list.mMyStores = vi.fn(() => zone.wait) as never;
+    answer("mAppointmentSlots", [slot("S1", T9.DXB)]);
+    const opened = answer("mOpenAppointmentSlot", null);
+    const { w, tap } = await visit();
+    await tap();
+    expect(opened).not.toHaveBeenCalled();
+    expect(w.text()).not.toMatch(/\d\d:\d\d/);
+
+    zone.done(mine("DXB"));
+    await flushPromises();
+    expect(w.find(".starts").text()).toBe("schedule.startsAt 2027-01-01 09:00 Asia/Dubai");
+    expect(w.find(".slot__when").text()).toBe("2027-01-01 09:00");
+    await tap();
+    expect(opened).toHaveBeenCalledExactlyOnceWith("DXB", { startAt: T9.DXB, endAt: T9.DXB + 3_600_000, capacity: 1 });
+  });
+
+  it("★★★ 时区取不到：说明原因、不许开，重试成功后能开", async () => {
+    start("DXB");
+    const ok = api.list.mMyStores!;
+    api.list.mMyStores = vi.fn(async () => { throw new Error("offline"); }) as never;
+    answer("mAppointmentSlots", [slot("S1", T9.DXB)]);
+    const opened = answer("mOpenAppointmentSlot", null);
+    const { w, tap } = await visit();
+    await tap();
+    expect(opened).not.toHaveBeenCalled();
+    expect(w.text()).toBe("schedule.whyNoStoreTime");
+
+    api.list.mMyStores = ok;
+    await w.find(".why").trigger("click");
+    await flushPromises();
+    await tap();
+    expect(opened).toHaveBeenCalledExactlyOnceWith("DXB", expect.objectContaining({ startAt: T9.DXB }));
+  });
+
+  it("★★★ 换店后新店时区还没到：不许开，上一家的时段也不留在页面上", async () => {
+    const m = start("TPE");
+    answer("mMyStores", mine("TPE"));
+    answer("mAppointmentSlots", [slot("S1", T9.TPE)]);
+    const opened = answer("mOpenAppointmentSlot", null);
+    const { w, tap } = await visit();
+    expect(w.find(".slot__when").text()).toBe("2027-01-02 09:00");
+
+    const zone = later<unknown>();
+    api.list.mMyStores = vi.fn(() => zone.wait) as never;
+    answer("mStoreList", [store("DXB")]);
+    answer("mAppointmentSlots", []);
+    void m.switchStore("DXB");
+    await flushPromises();
+    await tap();
+    expect(opened).not.toHaveBeenCalled();
+    expect(w.text()).not.toMatch(/\d\d:\d\d/);
+
+    zone.done(mine("TPE", "DXB"));
+    await flushPromises();
+    expect(w.find(".slot").exists()).toBe(false);
+    await tap();
+    expect(opened).toHaveBeenCalledExactlyOnceWith("DXB", expect.objectContaining({ startAt: T9.DXB }));
+  });
+
+  it("★★★ 提交途中换店：A 店的时刻只开给 A 店，A 店晚到的列表不盖住 B 店", async () => {
+    const m = start("TPE");
+    const oldList = later<unknown>();
+    api.list.mAppointmentSlots = vi.fn((no: string) => (no === "TPE" ? oldList.wait : Promise.resolve([slot("B", T9.DXB)]))) as never;
+    const sent = later<unknown>();
+    const opened = (api.list.mOpenAppointmentSlot = vi.fn(() => sent.wait) as never) as ReturnType<typeof vi.fn>;
+    const { w, tap } = await visit();
+    await tap();
+    answer("mStoreList", [store("DXB")]);
+    await m.switchStore("DXB");
+    sent.done(null);
+    await flushPromises();
+    oldList.done([slot("A", T9.TPE)]);
+    await flushPromises();
+    expect(opened).toHaveBeenCalledExactlyOnceWith("TPE", expect.objectContaining({ startAt: T9.TPE }));
+    expect(w.findAll(".slot__when").map((x) => x.text())).toEqual(["2027-01-01 09:00"]);
+  });
+
+  it.each([{ hour: 25 }, { hour: "" }, { hours: 0 }, { dayOffset: -1 }, { capacity: 0 }])(
+    "★★ 填得不对就不提交，也不显示时刻：%o", async (bad) => {
+      start("DXB");
+      answer("mAppointmentSlots", []);
+      const opened = answer("mOpenAppointmentSlot", null);
+      const { w, page, tap } = await visit();
+      Object.assign(page.form, bad);
+      await tap();
+      expect(opened).not.toHaveBeenCalled();
+      expect(w.find(".starts").text()).toBe("schedule.badInput");
+    });
 });
 
 describe("跨零点", () => {

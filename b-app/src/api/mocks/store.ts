@@ -36,6 +36,9 @@ import {
 import type { MerchantApi, ShipSetting } from "../contract";
 import { EXPRESS_COMPANIES } from "@shared/utils/express-companies";
 
+/** 后端按证照分组的门店都带市场时区；没有它，按门店时间的页面在 mock 下用不了 */
+const MOCK_ZONE = "Asia/Shanghai";
+
 export const storeMock: Pick<MerchantApi,
   "mStore"
   | "mScopePreview"
@@ -353,11 +356,11 @@ export const storeMock: Pick<MerchantApi,
           isPrimary: true,
           canManage: true,
         },
-        stores: db.stores.map((s) => ({ ...s })),
+        stores: db.stores.map((s) => ({ ...s, timeZone: MOCK_ZONE })),
       },
       {
         entity: { ...db.secondEntity, storeCount: db.secondEntityStores.length },
-        stores: db.secondEntityStores.map((s) => ({ ...s })),
+        stores: db.secondEntityStores.map((s) => ({ ...s, timeZone: MOCK_ZONE })),
       },
     ]);
   },
