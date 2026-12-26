@@ -82,6 +82,26 @@ class StoreSalePaymentsTest {
                 tuple("T3", at(1)), tuple("T2", at(2)), tuple("T1", at(3)));
     }
 
+    /** 建单存到毫秒、收款只到秒：建单又立刻收款时，收款的时刻看着比建单还早（验证 D59） */
+    @Test
+    @DisplayName("同一秒里建单又收款，先建单后收款；两笔收款按流水先后")
+    void thingsInTheSameSecondStayInTheOrderTheyHappened() {
+        var sub = new OrdSubOrder();
+        sub.setTenantNo("MAIN");
+        sub.setEntityNo("E1");
+        sub.setStoreNo("S1");
+        sub.setStoreOrderNo("OS1");
+        sub.setCreatedAt(local(0).plusNanos(700_000_000));
+        var journal = mock(OfflinePaymentMapper.class);
+        when(journal.storeSaleEvents("MAIN", "E1", "S1", "OS1")).thenReturn(List.of(
+                new SaleEvent("PAY", 100, utc(0).plusNanos(300_000_000), null, "SF-1", null, null, null),
+                new SaleEvent("REFUND", -100, utc(0), null, "SF-1", null, null, null)));
+
+        assertThat(new StoreSaleDetail(journal, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class))
+                .operations(sub)).extracting(Operation::event)
+                .containsExactly("CREATED", "PAYMENT_SUCCEEDED", "REFUND_SUCCEEDED");
+    }
+
     private static long at(int minutes) {
         return moment(minutes).toEpochMilli();
     }

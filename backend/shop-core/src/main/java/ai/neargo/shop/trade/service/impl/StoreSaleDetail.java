@@ -87,7 +87,8 @@ public class StoreSaleDetail {
                 result.add(operation(local(x.settledAt()), EXCEPTION_RETURNED, null, OrderLogAction.SALE_EXCEPTION_RETURNED, null));
             }
         }
-        result.sort(Comparator.comparingLong(MerchantOrderFullVO.Operation::at));
+        // 收款时间只到秒、建单到毫秒：按秒比，同一秒内保持上面放进来的先后（先建单，再按流水号）
+        result.sort(Comparator.comparingLong(operation -> operation.at() / 1000));
         return List.copyOf(result);
     }
 

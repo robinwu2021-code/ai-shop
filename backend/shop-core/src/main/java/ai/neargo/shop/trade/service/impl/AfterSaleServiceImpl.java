@@ -1165,7 +1165,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             }
             transit(as, event, actor, operatorNo, note, context.build());
         }
-        // 时间线上商家的操作人记商家号，不是员工；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
+        // 入口传下来的是商家号（操作纪录写入时才换成员工号）；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
         prepareOrdinaryAfterDecision(as, route, operatorNo,
                 actor == Actor.MERCHANT && operators != null ? operators.currentNoOrNull(as.getEntityNo()) : null);
     }

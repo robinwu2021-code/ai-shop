@@ -156,9 +156,14 @@ public class PermChecker {
          * 一个都没有 = 这家店没给他任何角色，与 canBiz 同一个码。
          * 这里列出**其中一样**而不是全部：汇总端点动辄五六个码，
          * 全列出来是一句读不完的话，而他缺的通常不止一样 —— 给一个具体的更可行动。
+         *
+         * 一个码都没给，说明没有哪个权限能放行（如没登记的业务端）：找店主加角色也没用，交给通用的「没有操作权限」。
          */
+        if (codes.length == 0) {
+            return false;
+        }
         throw ai.neargo.shop.common.BizException.of(
                 ai.neargo.shop.common.ErrorCode.BIZ_ROLE_FORBIDDEN,
-                codes.length == 0 ? "" : BizPerms.labelOf(codes[0]));
+                BizPerms.labelOf(codes[0]));
     }
 }
