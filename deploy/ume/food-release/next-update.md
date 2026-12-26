@@ -8,7 +8,7 @@
 | 1 | 执行三份加列脚本，可以重复跑：`food-tables/20-n_industry-reservation-phone.sql`、`food-tables/21-n_industry-reservation-note.sql`（都是 `n_industry`，先 20 后 21）、`n-base-four-domains/31-manager-grant-amount.sql`（`n_base`） | 新后端启动时要查前两列，签发店长授权单要写第三列。没加就换包，餐饮起不来，退款和赠菜的授权也会失败。旧后端不受影响 |
 | 2 | 发新版 App，所有机器都更新；`reservations` 仍关着 | 新后端只认绑了单号与减额的授权单。App 没更新的机器，需要店长授权的打折会一直被拒 |
 | 3 | 换后端 | |
-| 4 | 打开 `reservations` | 新 App 会送预订电话和备注，旧后端见到不认识的栏位会拒收，所以要在换后端之后 |
+| 4 | 打开 `reservations` | 新 App 会送预订电话和备注，旧后端见到不认识的栏位会拒收，所以要在换后端之后。打开前先确认 `food-table-recovery` 任务已启用：取消开桌退回预订若中断，靠它补做，而且只补一天内的 |
 
 **回退**：先关 `reservations`，再换回旧后端。三列留着不用删，旧后端照常读写。新 App 配旧后端可以用，多带的授权栏位会被忽略。
 
