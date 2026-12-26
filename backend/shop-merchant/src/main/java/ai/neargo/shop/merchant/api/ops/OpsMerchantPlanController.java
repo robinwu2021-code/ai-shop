@@ -2,6 +2,7 @@ package ai.neargo.shop.merchant.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.merchant.chain.ChainDefaultService;
 import ai.neargo.shop.merchant.plan.entity.MchEntityPlan;
@@ -61,7 +62,7 @@ public class OpsMerchantPlanController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return planService.search(filter, keyword, page, Math.min(size, 100));
+        return planService.search(filter, keyword, page, PageBounds.size(size, 100));
     }
 
     @GetMapping("/ops/merchant-plans/upgrade-signals")

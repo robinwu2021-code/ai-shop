@@ -1,6 +1,7 @@
 package ai.neargo.shop.merchant.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.merchant.service.MerchantAuthCodeService;
 import ai.neargo.shop.merchant.service.MerchantGovernService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
@@ -122,7 +123,7 @@ public class OpsMerchantAuthController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         return governService.list(status, communityNo, keyword, tier, showArchived,
-                page, Math.min(size, 100));
+                page, PageBounds.size(size, 100));
     }
 
     @GetMapping("/ops/merchant")
@@ -167,7 +168,8 @@ public class OpsMerchantAuthController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return ai.neargo.shop.common.PageData.ofAll(governService.violations(merchantNo, type, keyword), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(governService.violations(merchantNo, type, keyword), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**
@@ -225,7 +227,7 @@ public class OpsMerchantAuthController {
             @RequestParam(defaultValue = "20") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
         return ai.neargo.shop.common.PageData.ofAll(
-                governService.storeAudits(status, kind, keyword), page, size);
+                governService.storeAudits(status, kind, keyword), page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 裁决。通过 → 内容这时才生效；驳回 → 必须写原因，它原样出现在商家 B 端。 */
