@@ -363,7 +363,7 @@ class ReservationLifecycleTest {
                 .thenReturn(new CheckResultVO(new CheckVO("CHECK","S",at.toLocalDate(),"OPEN","POSTPAY",2,List.of("T"),0)));
         // 第 ① 步按回执重放（上次开台被拒、订位已退回 CONFIRMED）：第 ③ 步不能把帐单挂到 CONFIRMED 上。
         when(idem.execute(anyString(),eq(FoodCommandFingerprint.scope("RESERVATION_ARRIVE","E","S")),anyString(),anyString(),eq(DetailVO.class),any()))
-                .thenAnswer(call -> null);
+                .thenAnswer(call -> split.get("E","S",row.getReservationNo()));
         var result=split.arrive("E","S","staff",row.getReservationNo(),
                 new ArriveReq(0L,List.of(new TableVersionReq("T",3L))),"arrive");
         assertThat(result.reservation().status()).isEqualTo("ARRIVED");
@@ -408,5 +408,56 @@ class ReservationLifecycleTest {
         assertThat(split.recoverArrivals(java.time.Duration.ofMinutes(5),10)).isEqualTo(1);
         assertThat(row.getStatus()).isEqualTo("CONFIRMED");
         assertThat(row.getCheckNo()).isNull();
+    }
+
+    // ---- 没点过菜就取消开桌：预订回到待到店（清单第 118 项）----
+    private void seatedOn(FnbReservation row,String check) {
+        row.setStatus("ARRIVED"); row.setCheckNo(check); row.setUpdatedBy("staff");
+        row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+    }
+    /** 操作记录真的留下来，退回过的查得到 */
+    private void rememberActions() {
+        var receipts=new java.util.ArrayList<FnbOperationReceipt>();
+        doAnswer(call -> { receipts.addFirst(call.getArgument(0)); return 1; }).when(actions).insert(any(FnbOperationReceipt.class));
+        when(actions.selectList(any())).thenAnswer(call -> receipts.stream()
+                .filter(a -> "RESERVATION_UNSEATED".equals(a.getAction())).limit(1).toList());
+    }
+    @Test void unseatingGivesTheReservationBackOnceAndOnlyForItsOwnCheck() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get(); rememberActions();
+        seatedOn(row,"CHECK");
+        assertThat(split.unseat("E","OTHER","CHECK","staff")).isFalse();
+        assertThat(split.unseat("E","S","ANOTHER","staff")).isFalse();
+        assertThat(split.unseat("E","S","CHECK","staff")).isTrue();
+        assertThat(row.getStatus()).isEqualTo("CONFIRMED"); assertThat(row.getCheckNo()).isNull();
+        assertThat(split.unseat("E","S","CHECK","staff")).isFalse();
+        verify(preorders,times(1)).unseated("E","S",row.getReservationNo(),"staff");
+    }
+    /** 退回过的，开台换一把请求键；中断后后台按同一把去找那张帐单 */
+    @Test void seatingAgainUsesANewKeyThatTheRecoveryAlsoKnows() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get(); rememberActions();
+        seatedOn(row,"CHECK"); split.unseat("E","S","CHECK","staff");
+        String key="RSV-"+row.getReservationNo()+"-"+row.getVersion();
+        when(policies.getPolicy(eq("E"),eq("S"),any()))
+                .thenReturn(new StoreOperationPolicyResultVO("POL","UTC",0,"POSTPAY",List.of(),0));
+        when(checks.openReservedCheck(any(),any(),any(),any(),any(),any())).thenThrow(new IllegalStateException("answer lost"));
+        assertThatThrownBy(() -> split.arrive("E","S","staff",row.getReservationNo(),
+                new ArriveReq(row.getVersion(),List.of(new TableVersionReq("T",3L))),"again")).hasMessage("answer lost");
+        verify(checks).openReservedCheck(eq("E"),eq("S"),eq("staff"),any(),eq(key),any());
+        row.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        String reserved=ai.neargo.shop.food.service.support.CommandBusinessKey.derive(
+                "FCHK","OPEN_RESERVED_CHECK","E","S","staff",key);
+        when(checks.getCheck("E","S",reserved)).thenReturn(new ai.neargo.shop.food.dto.CheckDetailVO(
+                new CheckVO(reserved,"S",row.getStartAt().toLocalDate(),"OPEN","POSTPAY",2,List.of("T"),0),List.of(),List.of()));
+        assertThat(split.recoverArrivals(Duration.ofMinutes(5),10)).isEqualTo(1);
+        assertThat(row.getCheckNo()).isEqualTo(reserved);
+    }
+    /** 桌位订给别人、拿光了的，仍能取消；本来就没有桌位的旧资料照旧不能动 */
+    @Test void aReservationLeftWithoutTablesCanStillBeCancelled() {
+        split.create("E","S","staff",request(),"create-key"); var row=saved.get(); rememberActions();
+        when(memberships.selectList(any())).thenReturn(List.of());
+        code(() -> split.cancel("E","S","staff",row.getReservationNo(),new TransitionReq(0L,"x"),"legacy"),ErrorCode.FORBIDDEN);
+        seatedOn(row,"CHECK"); split.unseat("E","S","CHECK","staff");
+        assertThat(split.cancel("E","S","staff",row.getReservationNo(),new TransitionReq(row.getVersion(),"x"),"cancel")
+                .reservation().status()).isEqualTo("CANCELLED");
     }
 }

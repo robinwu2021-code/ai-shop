@@ -73,7 +73,10 @@ import ai.neargo.shop.food.service.support.UnsettledOrders;
 import ai.neargo.shop.food.service.support.ClearRefusal;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.ReservationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.CheckChanged;
 
@@ -122,6 +125,7 @@ import java.util.stream.Stream;
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
 public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CheckServiceImpl.class);
     /** 先付客人入座时开的空帐单，点单付款后不用了 */
     private static final String PREPAY_SEATED = "PREPAY_SEATED";
     private static final long SEAT_HANDOVER_MINUTES = 10;
@@ -191,6 +195,57 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     private void closeCarts(String entity, String store, String number, String actor) {
         var service = carts.get();
         if (service != null) service.closeCheckCarts(entity, store, number, actor);
+    }
+
+    /** 没点过菜就取消开桌、作废的，桌上的预订要回到待到店；预订一侧自己改自己的表。 */
+    private Supplier<ReservationService> reservations = () -> null;
+
+    @Autowired(required = false)
+    public void setReservations(ObjectProvider<ReservationService> provider) {
+        this.reservations = provider::getIfAvailable;
+    }
+
+    /** 帐单已经作废、桌台收完之后叫；没做成不影响取消开桌，{@link #recoverUnseated} 补做。 */
+    private void unseat(String entity, String store, String number, String actor) {
+        try {
+            if (reservations.get() instanceof ReservationServiceImpl booked
+                    && leftWithoutOrdering(find(entity, store, number, false)))
+                booked.unseat(entity, store, number, actor);
+        } catch (RuntimeException failed) {
+            LOG.warn("reservation on check {} not given back yet", number, failed);
+        }
+    }
+
+    /** 先付单接手时作废的，服务状态还开着；并桌的不是作废：都不算客人没点就走 */
+    private boolean leftWithoutOrdering(FnbCheck check) {
+        return "VOIDED".equals(check.getStatus()) && "RELEASED".equals(check.getServiceState())
+                && tradeFacts(check) == 0;
+    }
+
+    private final java.util.concurrent.atomic.AtomicLong unseatCursor = new java.util.concurrent.atomic.AtomicLong();
+
+    /** 取消开桌后预订没退回的补做：扫一天内作废的帐单，按编号逐页，返回退回的预订数。 */
+    public int recoverUnseated(int limit) {
+        if (!(reservations.get() instanceof ReservationServiceImpl booked)) return 0;
+        var page = checks.selectList(
+                Wrappers.<FnbCheck>lambdaQuery()
+                        .eq(FnbCheck::getStatus, "VOIDED")
+                        .eq(FnbCheck::getServiceState, "RELEASED")
+                        // 更新时间按公共填充的口径写，这里用同一口径比
+                        .gt(FnbCheck::getUpdatedAt, LocalDateTime.now().minusDays(1))
+                        .gt(FnbCheck::getId, unseatCursor.get())
+                        .orderByAsc(FnbCheck::getId)
+                        .last("LIMIT " + limit));
+        unseatCursor.set(page.size() < limit ? 0 : page.getLast().getId());
+        var stuck = new ArrayList<FnbCheck>();
+        page.stream().collect(Collectors.groupingBy(FnbCheck::getEntityNo)).forEach((entity, rows) -> {
+            var seated = booked.seatedChecks(entity, rows.stream().map(FnbCheck::getCheckNo).toList());
+            rows.stream().filter(row -> seated.contains(row.getCheckNo())).forEach(stuck::add);
+        });
+        return RecoveryBatch.run(stuck, check -> !leftWithoutOrdering(check) ? Outcome.SKIPPED
+                        : Outcome.of(booked.unseat(check.getEntityNo(), check.getStoreNo(), check.getCheckNo(), "SYSTEM")),
+                (check, failed) -> LOG.warn("reservation on check {} not given back yet", check.getCheckNo(), failed))
+                .done();
     }
 
     private List<String> formNos(FnbCheck row) {
@@ -1072,7 +1127,10 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
             tableOps.step(entity, operationNo, () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, null));
             land(entity, operationNo);
             var check = find(entity, store, number, false);
-            if (!CheckSettlementState.live(check.getStatus())) closeCarts(entity, store, number, actor);
+            if (!CheckSettlementState.live(check.getStatus())) {
+                closeCarts(entity, store, number, actor);
+                unseat(entity, store, number, actor);
+            }
             return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
         }
         var current = find(entity, store, number, false);
@@ -1120,6 +1178,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                     operationNo,
                     () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, expected));
             closeCarts(entity, store, number, actor);
+            unseat(entity, store, number, actor);
             return result;
         }
         // 部分清台：只改业务域（结束选中的占台、其余重新分配座位），订单域随后给账单加版本、记事件。
@@ -1239,6 +1298,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                         });
         tableOps.release(entity, store, number, actor);
         closeCarts(entity, store, number, actor);
+        unseat(entity, store, number, actor);
         return result;
     }
 

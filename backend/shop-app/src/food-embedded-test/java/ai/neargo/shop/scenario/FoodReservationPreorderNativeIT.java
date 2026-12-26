@@ -127,13 +127,231 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
         refused(arrive(booking), "TABLE_IN_USE");
         assertThat(reservationStatus(booking)).isEqualTo("CONFIRMED");
         String free = host.table(staff).path("tableNo").asString();
-        var seen = host.post("/biz/x/food/reservation/get", Map.of("reservationNo", booking.number()), staff, null)
-                .path("reservation");
+        move(booking, free);
+        checkOf(arrive(new Booking(booking.number(), free, null)));
+    }
+
+    /** 入座后没点菜就取消开桌：预订回到待到店，重送不重复；清好桌能再入座、是新的一张帐单，还能再取消 */
+    @Test
+    void cancellingAnEmptyTableGivesTheBookingBack() throws Exception {
+        var booking = seatedBooking();
+        String table = booking.table();
+        String arriveKey = host.key();
+        var arriving = Map.of("version", version(booking), "tables", List.of(tableVersion(table)));
+        String first = checkOf(arrive(booking, arriving, arriveKey));
+        String clearKey = host.key();
+        var clearing = clearing(first);
+        assertThat(clear(clearing, clearKey).path("code").asInt()).isZero();
+        givenBack(booking, first);
+        assertThat(clear(clearing, clearKey).path("code").asInt()).as("重送").isZero();
+        assertThat(unseatings(booking)).isOne();
+        assertThat(arrive(booking, arriving, arriveKey).path("data").path("reservation").path("status").asString())
+                .as("旧的入座请求晚到，不再开台").isEqualTo("CONFIRMED");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_occupancy")
+                + " WHERE table_no=? AND ended_at IS NULL", Long.class, table)).isZero();
+
+        refused(arrive(booking), "TABLE_TO_CLEAN");
+        clean(table);
+        String second = checkOf(arrive(booking));
+        assertThat(second).isNotEqualTo(first);
+        assertThat(ofCheck(second, "status")).isEqualTo("OPEN");
+        assertThat(arrive(booking, arriving, arriveKey).path("data").path("reservation").path("checkNo").asString())
+                .isEqualTo(second);
+
+        assertThat(clear(clearing(second), host.key()).path("code").asInt()).isZero();
+        givenBack(booking, second);
+        clean(table);
+        String third = checkOf(arrive(booking));
+        assertThat(third).isNotIn(first, second);
+        assertThat(clear(clearing(third), host.key()).path("code").asInt()).isZero();
+        host.post("/biz/x/food/reservation/cancel", Map.of("reservationNo", booking.number(), "version",
+                version(booking), "reason", "不来了"), staff, host.key());
+        assertThat(reservationStatus(booking)).isEqualTo("CANCELLED");
+    }
+
+    /** 先放台再作废，也是没点菜：一样回到待到店；过了时间能标未到 */
+    @Test
+    void voidingAReleasedEmptyCheckGivesTheBookingBackAndItCanBeMarkedNoShow() throws Exception {
+        var booking = seatedBooking();
+        String check = checkOf(arrive(booking));
+        host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", check,
+                "version", Long.parseLong(ofCheck(check, "version")), "reason", "先走了"), staff, host.key());
+        assertThat(reservationStatus(booking)).as("只放台，帐单还开着").isEqualTo("ARRIVED");
+        host.post("/biz/x/food/check/cancel", Map.of("checkNo", check, "version",
+                Long.parseLong(ofCheck(check, "version")), "reason", "没点", "writeOff", false), staff, host.key());
+        givenBack(booking, check);
+        sql.update("UPDATE " + ind("fnb_reservation") + " SET start_at=TIMESTAMPADD(MINUTE,-16,UTC_TIMESTAMP(3))"
+                + " WHERE reservation_no=?", booking.number());
+        host.post("/biz/x/food/reservation/no-show", Map.of("reservationNo", booking.number(), "version",
+                version(booking), "reason", "没来"), staff, host.key());
+        assertThat(reservationStatus(booking)).isEqualTo("NO_SHOW");
+    }
+
+    /** 坐着的时候桌子订给了别人：不抢回来，从这笔拿掉；店员换一张桌再入座，别人那笔不受影响 */
+    @Test
+    void aTableBookedByOthersMeanwhileIsNotTakenBack() throws Exception {
+        String table = host.table(staff).path("tableNo").asString();
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        var booking = reserve(table, now.plus(30, ChronoUnit.MINUTES), now.plus(5, ChronoUnit.HOURS));
+        String check = checkOf(arrive(booking));
+        var other = reserve(table, now.plus(4, ChronoUnit.HOURS), now.plus(6, ChronoUnit.HOURS));
+        assertThat(clear(clearing(check), host.key()).path("code").asInt()).isZero();
+        var back = shown(booking);
+        assertThat(back.path("reservation").path("status").asString()).isEqualTo("CONFIRMED");
+        assertThat(back.path("tableNos")).isEmpty();
+        assertThat(shown(other).path("tableNos").valueStream().map(JsonNode::asString).toList()).containsExactly(table);
+
+        String free = host.table(staff).path("tableNo").asString();
+        move(booking, free);
+        checkOf(arrive(new Booking(booking.number(), free, null)));
+        assertThat(reservationStatus(other)).isEqualTo("CONFIRMED");
+    }
+
+    /** 预点的菜已放进旧桌的车：取消开桌后回到草稿，再入座只送一次、送到新帐单 */
+    @Test
+    void preorderedDishesFollowTheBookingToTheNextTable() throws Exception {
+        var booking = book(line("A"), line("B"));
+        guestsAreDue(booking);
+        String first = checkOf(arrive(booking));
+        quotedByHand(booking);
+        assertThat(preorder(booking, "status")).isEqualTo("READY");
+        refused(clear(clearing(first), host.key()), "CART_NOT_EMPTY");
+        String cart = preorder(booking, "cart_no");
+        host.post("/biz/x/food/cart/archive", Map.of("cartNo", cart, "version", sql.queryForObject("SELECT version FROM "
+                + ind("fnb_check_cart") + " WHERE cart_no=?", Long.class, cart)), staff, host.key());
+        var cleared = clear(clearing(first), host.key());
+        assertThat(cleared.path("code").asInt()).as(cleared.toString()).isZero();
+        givenBack(booking, first);
+        assertThat(preorder(booking, "status")).isEqualTo("DRAFT");
+        assertThat(preorder(booking, "cart_no")).isNull();
+        assertThat(run()).isEqualTo(new Report(0, 0));
+
+        clean(booking.table());
+        String second = checkOf(arrive(booking));
+        assertThat(run()).as(preorder(booking, "send_error")).isEqualTo(new Report(1, 0));
+        sentOnce(booking, second);
+        assertThat(clear(clearing(second), host.key()).path("code").asInt()).as("点过菜的不能取消开桌").isNotZero();
+        assertThat(reservationStatus(booking)).isEqualTo("ARRIVED");
+    }
+
+    /** 点过菜、放台后作废不收的：客人来过，预订不动，补做也不动 */
+    @Test
+    void anOrderedCheckThatIsWrittenOffLeavesTheBookingAlone() throws Exception {
+        var booking = book(line("A"));
+        guestsAreDue(booking);
+        String check = checkOf(arrive(booking));
+        assertThat(run()).as(preorder(booking, "send_error")).isEqualTo(new Report(1, 0));
+        sql.update("UPDATE " + ind("fnb_check") + " SET status='VOIDED',service_state='RELEASED',"
+                + "updated_at=CURRENT_TIMESTAMP(3) WHERE check_no=?", check);
+        maintenance.run(Task.TABLE_RECOVERY, 100);
+        assertThat(reservation(booking)).containsEntry("status", "ARRIVED").containsEntry("check_no", check);
+    }
+
+    /** 取消开桌做完、预订那一步没做成（中断、出错）：后台补做，只补一次 */
+    @Test
+    void theJobFinishesAnUnseatingThatWasInterrupted() throws Exception {
+        var booking = seatedBooking();
+        String check = checkOf(arrive(booking));
+        assertThat(clear(clearing(check), host.key()).path("code").asInt()).isZero();
+        sql.update("UPDATE " + ind("fnb_reservation") + " SET status='ARRIVED',check_no=?,version=version+1"
+                + " WHERE reservation_no=?", check, booking.number());
+        maintenance.run(Task.TABLE_RECOVERY, 100);
+        givenBack(booking, check);
+        long version = version(booking);
+        maintenance.run(Task.TABLE_RECOVERY, 100);
+        assertThat(version(booking)).isEqualTo(version);
+    }
+
+    /** 两台机器取消同一桌、后台补做、旧的入座请求重送、店员取消预订同时发生：只退回一次，不会留下「已入座」挂着作废帐单 */
+    @Test
+    void unseatingAtTheSameMomentAsEverythingElseHappensOnce() throws Exception {
+        for (int round = 1; round <= 5; round++) {
+            var booking = seatedBooking();
+            String arriveKey = host.key();
+            var arriving = Map.of("version", version(booking), "tables", List.of(tableVersion(booking.table())));
+            String check = checkOf(arrive(booking, arriving, arriveKey));
+            var clearing = clearing(check);
+            var go = new CountDownLatch(1);
+            List<Callable<JsonNode>> together = List.of(
+                    () -> clear(clearing, host.key()),
+                    () -> clear(clearing, host.key()),
+                    () -> arrive(booking, arriving, arriveKey),
+                    () -> {
+                        maintenance.run(Task.TABLE_RECOVERY, 100);
+                        return null;
+                    },
+                    () -> host.request("POST", "/biz/x/food/reservation/cancel", Map.of("reservationNo",
+                            booking.number(), "version", version(booking), "reason", "不来了"), staff, host.key()));
+            try (var pool = Executors.newFixedThreadPool(together.size())) {
+                var results = together.stream().map(step -> pool.submit(() -> {
+                    go.await();
+                    return step.call();
+                })).toList();
+                go.countDown();
+                for (var result : results) {
+                    var answer = result.get(60, TimeUnit.SECONDS);
+                    if (answer != null) assertThat(answer.path("code").asInt()).as(answer.toString()).isIn(0, 10409);
+                }
+            }
+            maintenance.run(Task.TABLE_RECOVERY, 100);
+            assertThat(ofCheck(check, "status")).isEqualTo("VOIDED");
+            assertThat(reservationStatus(booking)).isIn("CONFIRMED", "CANCELLED");
+            assertThat(reservation(booking).get("check_no")).isNull();
+            assertThat(unseatings(booking)).as("只退回一次").isOne();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_occupancy")
+                    + " WHERE table_no=? AND ended_at IS NULL", Long.class, booking.table())).isZero();
+        }
+    }
+
+    /** 半小时后的预订，现在就能入座 */
+    private Booking seatedBooking() throws Exception {
+        var start = Instant.now().plus(30, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MILLIS);
+        return reserve(host.table(staff).path("tableNo").asString(), start, start.plus(2, ChronoUnit.HOURS));
+    }
+
+    private void givenBack(Booking booking, String check) {
+        assertThat(ofCheck(check, "status")).isEqualTo("VOIDED");
+        assertThat(reservation(booking)).containsEntry("status", "CONFIRMED").containsEntry("check_no", null);
+    }
+
+    private long unseatings(Booking booking) {
+        return sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_operation_receipt")
+                + " WHERE object_no=? AND action='RESERVATION_UNSEATED'", Long.class, booking.number());
+    }
+
+    private String ofCheck(String check, String column) {
+        return sql.queryForObject("SELECT " + column + " FROM " + ind("fnb_check") + " WHERE check_no=?",
+                String.class, check);
+    }
+
+    private Map<String, Object> clearing(String check) {
+        return Map.of("checkNo", check, "version", Long.parseLong(ofCheck(check, "version")), "reason", "开错桌",
+                "occupancyNos", sql.queryForList("SELECT occupancy_no FROM " + ind("fnb_table_occupancy")
+                        + " WHERE check_no=? AND ended_at IS NULL", String.class, check));
+    }
+
+    private JsonNode clear(Map<String, Object> request, String key) throws Exception {
+        return host.request("POST", "/biz/x/food/check/clear", request, staff, key);
+    }
+
+    private void clean(String table) throws Exception {
+        host.post("/biz/x/food/table/clean", tableVersion(table), staff, host.key());
+    }
+
+    private JsonNode shown(Booking booking) throws Exception {
+        return host.post("/biz/x/food/reservation/get", Map.of("reservationNo", booking.number()), staff, null);
+    }
+
+    private void move(Booking booking, String table) throws Exception {
+        var seen = shown(booking).path("reservation");
         host.post("/biz/x/food/reservation/update", Map.of("reservationNo", booking.number(), "version",
                 version(booking), "appointment", Map.of("partySize", 2, "startAt", seen.path("startAt").asString(),
                         "endAt", seen.path("endAt").asString(), "contactRef", "guest",
-                        "tables", List.of(tableVersion(free))), "reason", "换桌"), staff, host.key());
-        checkOf(arrive(new Booking(booking.number(), free, null)));
+                        "tables", List.of(tableVersion(table))), "reason", "换桌"), staff, host.key());
+    }
+
+    private JsonNode arrive(Booking booking, Map<String, Object> request, String key) throws Exception {
+        return host.request("POST", "/biz/x/food/reservations/" + booking.number() + ":arrive", request, staff, key);
     }
 
     private Map<String, Object> booked(String table, Instant start) {
@@ -388,8 +606,8 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
     }
 
     private JsonNode arrive(Booking booking) throws Exception {
-        return host.request("POST", "/biz/x/food/reservations/" + booking.number() + ":arrive",
-                Map.of("version", version(booking), "tables", List.of(tableVersion(booking.table()))), staff, host.key());
+        return arrive(booking, Map.of("version", version(booking), "tables",
+                List.of(tableVersion(booking.table()))), host.key());
     }
 
     private long version(Booking booking) {

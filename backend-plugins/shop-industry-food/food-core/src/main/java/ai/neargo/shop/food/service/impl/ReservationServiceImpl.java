@@ -197,7 +197,7 @@ public class ReservationServiceImpl implements ReservationService {
                         row.setVersion(0L);
                         apply(row, req);
                         reservations.insert(row);
-                        replace(row, req.tables(), actor);
+                        replace(row, chosen(req), actor);
                         return new Written(row, true);
                     });
                     if (created.fresh()) audit(created.row(), actor, "RESERVATION_CREATE", null, key);
@@ -229,7 +229,7 @@ public class ReservationServiceImpl implements ReservationService {
                         allocate(entity, store, req.appointment(), current);
                         apply(current, req.appointment());
                         update(current, actor);
-                        replace(current, req.appointment().tables(), actor);
+                        replace(current, chosen(req.appointment()), actor);
                         return current;
                     });
                     audit(row, actor, "RESERVATION_CHANGE", req.reason(), key);
@@ -359,6 +359,8 @@ public class ReservationServiceImpl implements ReservationService {
                             return detail(row);
                         }));
         var row = transaction(() -> find(entity, store, number, false));
+        // 这次入座的桌后来被取消开桌，旧请求才重送过来：不再开台
+        if (arrived.reservation().version() < unseatedAt(row)) return transaction(() -> detail(row));
         if (row.getCheckNo() != null) return transaction(() -> detail(find(entity, store, number, false)));
         String pay = payPolicy(entity, store, UtcTime.nowTruncatedToMillis(clock));
         // 帐单号按开台人 + 订位号派生：沿用标到店的人（换店员续开时也命中同一张帐单，回收也按它找）。
@@ -379,7 +381,7 @@ public class ReservationServiceImpl implements ReservationService {
                                     "EXCLUSIVE",
                                     List.of(),
                                     null),
-                            "RSV-" + number,
+                            openingKey(row),
                             row.getEndAt().toInstant(ZoneOffset.UTC));
             check = opened == null ? null : opened.check();
         } catch (BizException rejected) {
@@ -403,6 +405,8 @@ public class ReservationServiceImpl implements ReservationService {
                 () -> {
                     var current = find(entity, store, number, true);
                     if (current.getCheckNo() == null) {
+                        // 开台后、挂帐单前，别人已经接着入座又取消了
+                        if (unseatedAt(current) > row.getVersion()) return detail(current);
                         // 第 ① 步可能是按回执重放的（开台曾被拒、订位已退回）：只给仍有效的订位挂帐单，并标为已到店。
                         if (!Set.of("HELD", "CONFIRMED", "ARRIVED").contains(current.getStatus())) conflict();
                         current.setStatus("ARRIVED");
@@ -442,7 +446,7 @@ public class ReservationServiceImpl implements ReservationService {
             if (opener == null) continue;
             String reserved =
                     ai.neargo.shop.food.service.support.CommandBusinessKey.derive(
-                            "FCHK", "OPEN_RESERVED_CHECK", entity, store, opener, "RSV-" + number);
+                            "FCHK", "OPEN_RESERVED_CHECK", entity, store, opener, openingKey(pending));
             final boolean exists;
             try {
                 exists = present(entity, store, reserved);
@@ -464,10 +468,71 @@ public class ReservationServiceImpl implements ReservationService {
             if (done == null) continue;
             if (exists)
                 tradeTx.executeWithoutResult(
-                        status -> audit(done, "SYSTEM", "RESERVATION_ARRIVE", "RECOVERED", "recover:" + number));
+                        status -> audit(done, "SYSTEM", "RESERVATION_ARRIVE", "RECOVERED", "recover:" + reserved));
             handled++;
         }
         return handled;
+    }
+
+    /**
+     * 没点过菜就取消开桌：坐在这张帐单上的预订回到待到店，之后能再入座、取消、标未到。
+     * 帐单作废由帐单一侧先做完再叫这里；预订已经不在这张帐单上的不动，所以重送、同时做都只退回一次。
+     */
+    public boolean unseat(String entity, String store, String checkNo, String actor) {
+        var seated = seatedOn(entity, List.of(checkNo)).stream()
+                .filter(row -> store.equals(row.getStoreNo())).findFirst().orElse(null);
+        if (seated == null) return false;
+        return transaction(() -> {
+            var row = find(entity, store, seated.getReservationNo(), true);
+            if (!"ARRIVED".equals(row.getStatus()) || !checkNo.equals(row.getCheckNo())) return false;
+            var held = tableNos(row);
+            locks.lock(entity, store, held, null, false);
+            // 坐着的这段时间订给别人的桌不抢回来：两笔同时占一张桌，谁都入不了座
+            var kept = held.stream()
+                    .filter(table -> memberships.overlaps(entity, store, table, row.getStartAt(), row.getEndAt(),
+                            row.getReservationNo()) == 0)
+                    .toList();
+            if (kept.size() < held.size()) replace(row, kept, actor);
+            row.setStatus("CONFIRMED");
+            row.setCheckNo(null);
+            update(row, actor);
+            if (preorderLifecycle != null)
+                preorderLifecycle.unseated(entity, store, row.getReservationNo(), actor);
+            audit(row, actor, UNSEATED, null, checkNo + ":" + row.getVersion(),
+                    json.writeValueAsString(new Unseated(row.getVersion())));
+            return true;
+        });
+    }
+
+    /** 这些帐单里，还有预订坐着的 */
+    Set<String> seatedChecks(String entity, List<String> checkNos) {
+        return seatedOn(entity, checkNos).stream().map(FnbReservation::getCheckNo)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    private List<FnbReservation> seatedOn(String entity, List<String> checkNos) {
+        return reservations.selectList(
+                Wrappers.<FnbReservation>lambdaQuery()
+                        .eq(FnbReservation::getEntityNo, entity)
+                        .in(FnbReservation::getCheckNo, checkNos)
+                        .eq(FnbReservation::getStatus, "ARRIVED"));
+    }
+
+    private static final String UNSEATED = "RESERVATION_UNSEATED";
+
+    /** 退回待到店那一刻的版本，存在操作记录里 */
+    private record Unseated(long version) { }
+
+    /** 最近一次取消开桌退回时的版本；没退回过是 0 */
+    private long unseatedAt(FnbReservation row) {
+        var last = actions.selectList(audits(row, UNSEATED).orderByDesc(FnbOperationReceipt::getId).last("LIMIT 1"));
+        return last.isEmpty() ? 0 : json.readValue(last.getFirst().getResultJson(), Unseated.class).version();
+    }
+
+    /** 开台的请求键：同一次入座重送、后台接着做都一样；取消开桌之后再入座要换一把，不然拿回的是作废的那张帐单 */
+    private String openingKey(FnbReservation row) {
+        long back = unseatedAt(row);
+        return "RSV-" + row.getReservationNo() + (back == 0 ? "" : "-" + back);
     }
 
     private final java.util.concurrent.atomic.AtomicReference<String> transitionCursor =
@@ -577,13 +642,17 @@ public class ReservationServiceImpl implements ReservationService {
     private record Written(FnbReservation row, boolean fresh) { }
 
     private boolean audited(FnbReservation row, String operation) {
-        return actions.selectCount(
-                        Wrappers.<FnbOperationReceipt>lambdaQuery()
-                                .eq(FnbOperationReceipt::getEntityNo, row.getEntityNo())
-                                .eq(FnbOperationReceipt::getObjectType, "RESERVATION")
-                                .eq(FnbOperationReceipt::getObjectNo, row.getReservationNo())
-                                .eq(FnbOperationReceipt::getAction, operation))
-                > 0;
+        return actions.selectCount(audits(row, operation)) > 0;
+    }
+
+    private static com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<FnbOperationReceipt> audits(
+            FnbReservation row, String operation) {
+        return Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getEntityNo, row.getEntityNo())
+                .eq(FnbOperationReceipt::getStoreNo, row.getStoreNo())
+                .eq(FnbOperationReceipt::getObjectType, "RESERVATION")
+                .eq(FnbOperationReceipt::getObjectNo, row.getReservationNo())
+                .eq(FnbOperationReceipt::getAction, operation);
     }
 
     private FnbReservation find(String entity, String store, String number, boolean lock) {
@@ -606,7 +675,8 @@ public class ReservationServiceImpl implements ReservationService {
         if (row.getResourceHoldNo() != null
                 || row.getDepositRef() != null
                 || row.getBuyerNo() != null
-                || tableNos(row).isEmpty()) throw BizException.of(ErrorCode.FORBIDDEN);
+                // 取消开桌退回来时桌已订给别人的，桌位可以是空的：能改桌、取消、标未到
+                || tableNos(row).isEmpty() && unseatedAt(row) == 0) throw BizException.of(ErrorCode.FORBIDDEN);
         return row;
     }
 
@@ -690,7 +760,11 @@ public class ReservationServiceImpl implements ReservationService {
         return toClean ? ReservationRefusal.TABLE_TO_CLEAN.refused() : rejected;
     }
 
-    private void replace(FnbReservation row, List<TableVersionReq> selected, String actor) {
+    private static List<String> chosen(CreateReq req) {
+        return req.tables().stream().map(TableVersionReq::tableNo).toList();
+    }
+
+    private void replace(FnbReservation row, List<String> selected, String actor) {
         // Membership is derived configuration; transactional outbox facts retain prior selections.
         memberships.clear(row.getEntityNo(), row.getStoreNo(), row.getReservationNo());
         for (var table : selected) {
@@ -698,7 +772,7 @@ public class ReservationServiceImpl implements ReservationService {
             membership.setEntityNo(row.getEntityNo());
             membership.setStoreNo(row.getStoreNo());
             membership.setReservationNo(row.getReservationNo());
-            membership.setTableNo(table.tableNo());
+            membership.setTableNo(table);
             membership.setVersion(0L);
             membership.setCreatedBy(actor);
             membership.setUpdatedBy(actor);
@@ -748,6 +822,11 @@ public class ReservationServiceImpl implements ReservationService {
 
     private void audit(
             FnbReservation row, String actor, String operation, String reason, String key) {
+        audit(row, actor, operation, reason, key, null);
+    }
+
+    private void audit(
+            FnbReservation row, String actor, String operation, String reason, String key, String result) {
         var action = new FnbOperationReceipt();
         action.setEntityNo(row.getEntityNo());
         action.setStoreNo(row.getStoreNo());
@@ -765,6 +844,7 @@ public class ReservationServiceImpl implements ReservationService {
                         key));
         action.setReason(reason);
         action.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(detail(row))));
+        action.setResultJson(result);
         actions.insert(action);
     }
 

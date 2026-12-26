@@ -188,7 +188,7 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
                                 s,
                                 a,
                                 new CreateCartReq(check, null, null, "WAITER", "DINE_IN", null),
-                                "RSP_CART_" + no)
+                                "RSP_CART_" + no + "_" + check)
                         .cart();
         var wanted = get(e, s, reservation, no).lines();
         for (var line : wanted) {
@@ -209,12 +209,14 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
                     line.sourceLineRef(),
                     a,
                     new ReplaceCartLineReq(line, current.version()),
-                    "RSP_LINE_" + no + "_" + line.sourceLineRef());
+                    "RSP_LINE_" + cart.cartNo() + "_" + line.sourceLineRef());
         }
         var ready = carts.getCart(e, s, cart.cartNo());
         tx.execute(
                 t -> {
                     preorder(e, s, reservation, no, true);
+                    // 放菜的时候这桌被取消开桌了
+                    if (!check.equals(reservation(e, s, reservation, false).text("check_no"))) conflict();
                     mapper.reservationPreorderUpdateReservationPreorder2(cart.cartNo(), a, e, no);
                     return null;
                 });

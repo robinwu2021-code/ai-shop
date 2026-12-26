@@ -291,6 +291,10 @@ ALTER TABLE `fnb_reservation`
 
 **并发**：都靠预订那一行的行锁加状态核对。取消开桌与入座撞上，入座看到的不是待到店就回 10409；两个取消开桌只退回一次。
 
+**预点的菜还在车里**：取消开桌照旧先被 `CART_NOT_EMPTY` 挡住，店员清掉购物车再取消。
+
+**已实现（2026-12-26）**：先红后绿。`ReservationLifecycleTest` 24 条；真 MySQL 整链 `FoodReservationPreorderNativeIT` 19 条过，新增的看：取消开桌与重送、旧入座请求晚到、连续三次入座各是一张帐单、放台后作废、标未到、桌子已订给别人、预点的菜只送一次、点过菜的不动、中断后补做；取消两次＋补做＋旧入座请求＋取消预订同时发生跑 5 轮，只退回一次。
+
 ### §10.3 预订备注（X96）
 
 `n_industry.fnb_reservation` 加一列 `note varchar(200)`，可空，放在 `contact_phone` 后面。私有迁移 `V52`，执行稿 `deploy/ume/food-tables/21-n_industry-reservation-note.sql` 与回退稿，写法同 20 号；有数据时回退会停下。

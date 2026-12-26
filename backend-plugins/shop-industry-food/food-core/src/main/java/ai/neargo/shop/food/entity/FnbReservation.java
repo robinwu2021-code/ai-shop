@@ -30,5 +30,7 @@ public class FnbReservation extends BaseEntity {
     private LocalDateTime endAt;
     private String status;
     private String depositRef;
+    /** 取消开桌后要写回空 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String checkNo;
 }

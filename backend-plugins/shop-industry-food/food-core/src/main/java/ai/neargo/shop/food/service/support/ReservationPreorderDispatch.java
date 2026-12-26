@@ -171,8 +171,10 @@ public class ReservationPreorderDispatch {
         var current = find(row.getEntityNo(), row.getStoreNo(), row.getPreorderNo());
         if (failure instanceof BizException && "CONVERTING".equals(current.getStatus())
                 && current.getBatchNo() == null && !live(current)) unfreeze(current);
-        if (row.getSendAttempts() < REMIND_AFTER) return;
-        exceptions.openForCheck(row.getEntityNo(), row.getStoreNo(), reservation(row).getCheckNo(),
+        String check = reservation(row).getCheckNo();
+        // 桌已经取消了，不用提醒
+        if (row.getSendAttempts() < REMIND_AFTER || check == null) return;
+        exceptions.openForCheck(row.getEntityNo(), row.getStoreNo(), check,
                 OrderExceptionContracts.PREORDER_NOT_SENT, row.getPreorderNo(),
                 OrderExceptionRecords.Detail.refused(error), OrderExceptionContracts.OPEN,
                 () -> !settled(row.getEntityNo(), row.getStoreNo(), row.getPreorderNo()));

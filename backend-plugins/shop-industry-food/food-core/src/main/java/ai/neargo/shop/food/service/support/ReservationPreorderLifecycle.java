@@ -35,4 +35,14 @@ public class ReservationPreorderLifecycle {
                     != 1) throw BizException.of(ErrorCode.CONFLICT);
         }
     }
+
+    /** 没点过菜就取消开桌：放进旧桌车里、还没下单的退回草稿，下次入座重新放。 */
+    public void unseated(String entity, String store, String reservation, String actor) {
+        for (var row : mapper.reservationActivePreorders(entity, store, reservation)) {
+            if ("DRAFT".equals(row.get("status")) || row.get("batch_no") != null) continue;
+            if (row.get("cart_no") != null)
+                slots.releaseCart(entity, store, actor, row.text("cart_no"));
+            mapper.redraftReservationPreorder(entity, row.text("preorder_no"), actor);
+        }
+    }
 }
