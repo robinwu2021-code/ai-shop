@@ -6,6 +6,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
@@ -219,9 +220,10 @@ public class FoodBusinessOperationsConfiguration {
             FoodBusinessOperationsMapper mapper,
             FoodIndustryOperationsMapper industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            KitchenTaskService kitchen) {
+            KitchenTaskService kitchen,
+            ObjectProvider<FoodPrintService> prints) {
         return new ScheduledDiningDispatchServiceImpl(
-                mapper, industry, manager, kitchen, Clock.systemUTC());
+                mapper, industry, manager, kitchen, prints::getIfAvailable, Clock.systemUTC());
     }
 
     @Bean
