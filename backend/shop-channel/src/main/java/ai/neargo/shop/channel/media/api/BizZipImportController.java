@@ -150,8 +150,9 @@ public class BizZipImportController {
                  * 一段纯文本改名 x.png 就能以 image/png 落进公开桶（BizUploadController 实测过）。
                  * 不过就跳过，而不是整包失败 —— 一张坏图不该让商家重打一次包。
                  */
-                if (!ImageProbe.looksLikeImage(() -> new ByteArrayInputStream(bytes), ext)) {
-                    log.warn("[zip-import] 跳过不是图片的条目：{}", path);
+                ImageProbe.InputStreamSource image = () -> new ByteArrayInputStream(bytes);
+                if (!ImageProbe.looksLikeImage(image, ext) || ImageProbe.tooManyPixels(image)) {
+                    log.warn("[zip-import] 跳过不是图片或像素过大的条目：{}", path);
                     continue;
                 }
                 files.add(storeImage(path, bytes, ext, entityNo, storeNo, uploadedBy));
@@ -207,7 +208,7 @@ public class BizZipImportController {
                 java.util.UUID.randomUUID().toString().replace("-", "") + "." + ext);
 
         ImageProbe.InputStreamSource src = () -> new ByteArrayInputStream(bytes);
-        mediaUpload.store(key, src, bytes.length, "image/" + ext, type, entityNo, storeNo, uploadedBy);
+        mediaUpload.store(key, src, bytes.length, ImageProbe.contentTypeOf(ext), type, entityNo, storeNo, uploadedBy);
 
         int[] wh = ImageProbe.dimensionsOf(src);
         Integer w = wh != null && wh.length == 2 && wh[0] > 0 ? wh[0] : null;
