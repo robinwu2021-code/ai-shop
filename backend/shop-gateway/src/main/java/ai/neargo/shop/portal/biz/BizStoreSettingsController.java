@@ -1,7 +1,6 @@
 package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.merchant.service.StoreSettingsService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -18,13 +17,14 @@ import java.util.List;
 @RestController @Profile("api") @Validated
 public class BizStoreSettingsController {
     private final StoreSettingsService service;
-    private final PermChecker permissions;
-    public BizStoreSettingsController(StoreSettingsService service,PermChecker permissions) { this.service=service;this.permissions=permissions; }
+    public BizStoreSettingsController(StoreSettingsService service) { this.service=service; }
     public record View(ai.neargo.shop.merchant.dto.StoreProfileVO profile,java.util.Map<String,String> sectionVersions,List<String> allowedActions) {}
+    /** 用 can 而不是 PermChecker.canBiz：后者缺权限时直接抛 70006，会让只有部分权限的员工读不到、存成功也收到失败。 */
     private View view(StoreSettingsService.View v) {
+        BizContext ctx=BizContext.current();
         List<String> allowed=new ArrayList<>();
-        if(permissions.canBiz(BizPerms.STORE_ADMIN)) { allowed.add("EDIT_BASIC"); allowed.add("EDIT_CONTACT"); allowed.add("EDIT_PUBLIC_PHONE"); }
-        if(permissions.canBiz(BizPerms.STORE)) allowed.add("EDIT_HOURS");
+        if(ctx.can(BizPerms.STORE_ADMIN)) { allowed.add("EDIT_BASIC"); allowed.add("EDIT_CONTACT"); allowed.add("EDIT_PUBLIC_PHONE"); }
+        if(ctx.can(BizPerms.STORE)) allowed.add("EDIT_HOURS");
         return new View(v.profile(),v.sectionVersions(),List.copyOf(allowed));
     }
     @GetMapping("/biz/store/settings") @PreAuthorize("@perm.merchantAccount()")
